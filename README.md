@@ -2,6 +2,8 @@
 
 Private, research-oriented NEPSE market analysis platform. This repository starts with a deliberately conservative backend foundation; it does not place trades or promise predictive accuracy.
 
+**Evidence rule:** All agents and workflows must follow [AGENTS.md](AGENTS.md) and the [open evidence acceptance policy](docs/EVIDENCE_ACCEPTANCE_POLICY.md). Evidence may come from any credible, traceable source; named providers are examples, not an allowlist. No evidence means no change or promotion.
+
 ## Status
 - Foundation scaffold: initial implementation
 - Data ingestion: CSV OHLCV with validation and audit metadata; API uploads and history now persist in a local DuckDB database (`backend/data/nepse-api.duckdb` by default)

@@ -1,0 +1,2 @@
+date,baseline_status,proposed_disposition,approval,candidate_replacement_session,raw_records
+"2016-09-03","project_accepted_open","EXCLUDE_AS_LIKELY_MISDATED_SUNDAY_DATA; NO_EXCHANGE_CLOSURE_ASSERTION","PENDING_INDEPENDENT_REVIEW","2016-09-04","PRESERVE; DO NOT OVERWRITE OR COPY OHLCV"

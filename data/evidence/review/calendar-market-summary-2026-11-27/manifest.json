@@ -1,0 +1,24 @@
+{
+  "source_id": "NEPSE_OFFICIAL_MARKET_SUMMARY_HISTORY",
+  "source_url": "https://nepalstock.com.np/api/nots/market-summary-history",
+  "retrieved_at_utc": "2026-11-27T10:45:17.238648Z",
+  "http_status": 200,
+  "response_bytes": 31150,
+  "response_sha256": "7165788ee78b0bfcb5cbcbc5f204120c258e67a5081fa61c9b4d78058c14a546",
+  "content_type": "application/json",
+  "source_base_commit": "ddefe73b0805494ae9e2721cf129b9b66dbb1244",
+  "raw_path": "data/evidence/raw/nepse/market-summary-history/2026-11-27/response-body.bin",
+  "raw_matches_both_browser_captures": 229,
+  "repeated_browser_capture_utc": "2026-11-29T20:06:14.452Z",
+  "remaining_baseline_dates": 3401,
+  "additional_official_archive_leads": [
+    "2025-11-26"
+  ],
+  "canonical_admitted": 0,
+  "independent_approved": 0,
+  "production_ready": false,
+  "derived_files": {
+    "remaining-date-blockers.csv": "e7c75be1e260872a4cf18b99ac8a210fbf5c67e88dc976a758830dbcf39698d6",
+    "session-candidates.csv": "77512c3e0dc11afed91a75649339b15fc4e229cd18ed347944f9093d3ed5d273"
+  }
+}

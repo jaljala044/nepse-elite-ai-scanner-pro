@@ -1,0 +1,39 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "scope": "Cross-validation of nepse-history-starter scanner_inputs/broker_summary daily aggregates against local rajeevpaudel-nepse-history floorsheet transaction files for overlapping dates",
+ "method": "Re-aggregated floorsheet transactions by (symbol,broker) for buy/sell qty+value; compared to broker_summary rows; quantities exact, values within 0.01",
+ "dates": {
+  "2026-11-18": {
+   "floorsheet_pairs": 11326,
+   "broker_summary_pairs": 11353,
+   "common_pairs": 11326,
+   "quantity_mismatches": 0,
+   "value_mismatches_over_0.01": 0,
+   "broker_summary_only_pairs": [
+    "ICFCD89",
+    "NMLBBLP",
+    "RSY2 symbol-broker rows (non-equity instruments absent from local floorsheet file)"
+   ]
+  },
+  "2026-11-19": {
+   "floorsheet_pairs": 11265,
+   "broker_summary_pairs": 11276,
+   "common_pairs": 11265,
+   "quantity_mismatches": 0,
+   "value_mismatches_over_0.01": 0,
+   "broker_summary_only_pairs": [
+    "RSY2 symbol-broker rows"
+   ]
+  }
+ },
+ "floorsheet_symbols_2026_11_19": 346,
+ "broker_summary_symbols_2026_11_19": 347,
+ "floorsheet_non_equity_symbols_observed": 66,
+ "verdict": "broker_summary aggregates are faithful reconstructions of floorsheet transactions for all overlapping symbol-broker pairs (22,591 pairs, 0 mismatches). broker_summary additionally covers non-equity instruments (e.g., RSY2) absent from the local floorsheet file.",
+ "limitations": [
+  "Only 2 overlapping dates validated; remaining 42 broker_summary dates lack local floorsheet files for row-level comparison",
+  "nepse-history-starter repo files not hash-verified against upstream source in this pass",
+  "CDSC directory remains current-state only"
+ ]
+}

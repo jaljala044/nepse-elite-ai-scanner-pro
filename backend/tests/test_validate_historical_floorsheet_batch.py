@@ -1,0 +1,35 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from validate_historical_floorsheet_batch import validate
+
+
+class HistoricalFloorsheetBatchTest(unittest.TestCase):
+    def run_csv(self, rows, header="date,transaction_no,symbol,buyer,seller,quantity,rate,amount"):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "source.csv"
+            path.write_text(header + "\n" + "\n".join(rows) + "\n")
+            return validate(("2024-01-01", path))
+
+    def test_duplicate_and_conflict_are_separated(self):
+        a = "2024-01-01,202401010000001,ABC,12,13,2,10.50,21"
+        b = "2024-01-01,202401010000002,ABC,12,13,3,10,30"
+        result = self.run_csv([a, a, b, b.replace(",3,10,30", ",4,10,40")])
+        self.assertEqual((result["valid_contracts"], result["exact_duplicates"], result["conflicting_ids"]), (1, 1, 1))
+        self.assertEqual(result["turnover_npr"], "21.00")
+        self.assertEqual(result["complete_session"], "UNESTABLISHED")
+
+    def test_wrong_date_and_nonpositive_values_are_excluded(self):
+        result = self.run_csv([
+            "2024-01-02,202401020000001,ABC,12,13,2,10,20",
+            "2024-01-01,202401010000002,ABC,12,13,0,10,0",
+        ])
+        self.assertEqual((result["valid_contracts"], result["wrong_session"], result["invalid_rows"]), (0, 1, 1))
+
+    def test_alternate_integer_quantity_and_broker_coverage(self):
+        result = self.run_csv(
+            ["202401010000001,ABC,0,13,2.0,10,20.1,2024-01-01"],
+            header="transaction,symbol,buyer,seller,quantity,rate,amount,date",
+        )
+        self.assertEqual((result["valid_contracts"], result["broker_pair_numeric"], result["amount_mismatches"]), (1, 0, 1))

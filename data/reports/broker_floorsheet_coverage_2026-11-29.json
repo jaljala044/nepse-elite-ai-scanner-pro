@@ -1,0 +1,95 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "scope": "local floorsheet archives only (3 files); broker_summary archive in nepse-history-starter not yet cross-validated",
+ "files": [
+  {
+   "date": "2015-01-04",
+   "transactions": 2343,
+   "symbols": 126,
+   "distinct_broker_codes": 49,
+   "top5": [
+    [
+     "56",
+     73278
+    ],
+    [
+     "49",
+     62264
+    ],
+    [
+     "44",
+     52771
+    ],
+    [
+     "43",
+     48860
+    ],
+    [
+     "45",
+     41047
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-18",
+   "transactions": 41594,
+   "symbols": 344,
+   "distinct_broker_codes": 91,
+   "top5": [
+    [
+     "58",
+     1632799
+    ],
+    [
+     "34",
+     1152441
+    ],
+    [
+     "17",
+     1116885
+    ],
+    [
+     "45",
+     650222
+    ],
+    [
+     "42",
+     570759
+    ]
+   ]
+  },
+  {
+   "date": "2026-11-19",
+   "transactions": 40818,
+   "symbols": 346,
+   "distinct_broker_codes": 91,
+   "top5": [
+    [
+     "58",
+     1265822
+    ],
+    [
+     "34",
+     744473
+    ],
+    [
+     "42",
+     677148
+    ],
+    [
+     "44",
+     673578
+    ],
+    [
+     "17",
+     654172
+    ]
+   ]
+  }
+ ],
+ "cdsc_directory_numbers": 92,
+ "observed_codes_all_in_cdsc_directory": true,
+ "orphan_codes": [],
+ "limitation": "CDSC directory is current-state (retrieved 2026-11-25); historical effective-dated broker identity not established. Floorsheet coverage is sparse: 3 sessions only."
+}

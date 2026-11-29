@@ -59,18 +59,18 @@
   },
   "historical_join_admission_allowed": false,
   "lifecycle_start_evidence": {
-    "dated_start_count": 193,
+    "dated_start_count": 200,
     "primary_start_evidence_count": 119,
     "row_count": 281,
-    "secondary_start_evidence_count": 74,
-    "sha256": "22240fc9d831e6390ee281ac3158dc279fcf5c9306089ad41f1984940bca9605",
+    "secondary_start_evidence_count": 81,
+    "sha256": "5220b925a1b5b33e2effa694295fb3aeb5f9aa4ac4e0356df9f72d4e6ebaa8c3",
     "status_counts": {
-      "unverified": 88,
+      "unverified": 81,
       "verified_primary_notice": 119,
-      "verified_secondary_first_trade_archive_match": 33,
+      "verified_secondary_first_trade_archive_match": 40,
       "verified_secondary_notice": 41
     },
-    "undated_start_count": 88
+    "undated_start_count": 81
   },
   "policy": "current_snapshot_and_secondary_lifecycle_evidence_are_context_only_no_historical_id_or_adjustment_without_primary_effective_date_and_stable_id_proof",
   "runtime_gates": {

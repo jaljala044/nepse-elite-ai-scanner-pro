@@ -1,18 +1,22 @@
 {
-  "report_type": "backend_ci_validation_local",
   "branch": "p4114/2024-post-boundary-lifecycle-cohort",
-  "head_at_run": "01ce8e7f",
-  "command": "/tmp/nepse-venv/bin/python -m unittest discover -s tests -v",
-  "workdir": "backend",
-  "python": "/tmp/nepse-venv/bin/python (Python 3.15.2)",
-  "tests_ran": 1710,
-  "failures": 0,
-  "errors": 26,
-  "error_modules": {
-    "duckdb": 26
+  "canonical_or_training_promotion": false,
+  "ci_equivalent_note": "Latest local backend/tests discovery run at head 8a15052d. CI backend-unit-tests installs deps on Python 3.12 (typically UTC); the lone failure is environment timezone, not a code regression from this evidence pass.",
+  "command": "/tmp/nepse-venv/bin/python -m unittest discover -s tests",
+  "error_modules": {},
+  "errors": 0,
+  "failure_detail": {
+    "assertion": "raw_capture_captured_at '2026-11-26 09:00:00+05:45' != '2026-11-26 03:15:00+00'",
+    "cause": "local machine timezone (Asia/Kathmandu +05:45) vs UTC-normalized expectation",
+    "passes_under": "TZ=UTC",
+    "test": "backend/tests/test_broker_batch_manifest.py::BrokerRawCaptureTests::test_approved_capture_appends_to_daily_history_and_records_receipt"
   },
+  "failures": 1,
+  "head_at_run": "8a15052d",
   "other_import_errors": 0,
-  "result": "FAILED (errors=26) - all ModuleNotFoundError: duckdb; no cp315 wheel locally. CI backend-unit-tests installs duckdb on Python 3.12.",
-  "ci_equivalent_note": "Matches DATA_VALIDATION_VERIFICATION_2026-11-29.md expectation: 1,710 tests, 26 duckdb-only local import errors.",
-  "canonical_or_training_promotion": false
+  "python": "/tmp/nepse-venv/bin/python (Python 3.15.2)",
+  "report_type": "backend_ci_validation_local",
+  "result": "FAILED (failures=1) - single timezone-sensitive broker-capture assertion; passes under TZ=UTC. No duckdb/httpx/fastapi import errors in /tmp/nepse-venv (Python 3.15).",
+  "tests_ran": 1852,
+  "workdir": "backend"
 }

@@ -97,3 +97,16 @@ not exchange closures.
 Bulk acquisition is hash-gated and date-list driven. Each raw file remains under
 its repository/commit/path namespace. No missing date is synthesized, and no
 raw row is merged, deduplicated, corrected or promoted by acquisition alone.
+
+
+## Recent-window builder evidence gate (2026-11-29)
+
+`backend/build_recent_history_target.py` accepts only explicit `verified_open` / `verified_closed` calendar rows. Each such row must carry:
+- a source identifier and evidence URI;
+- the SHA-256 of the exact raw evidence object;
+- timezone-aware UTC retrieval and verification timestamps, with verification no earlier than retrieval;
+- when present, a timezone-aware publication timestamp no later than retrieval.
+
+Calendar and source-manifest dates must be canonical `YYYY-MM-DD`. The builder rejects malformed digests, missing provenance, non-UTC capture timestamps, impossible timestamp ordering, duplicate dates and boolean values passed as numeric session targets. A source file date remains inventory evidence only and cannot increase the verified-session count.
+
+The command writes reports with exclusive file creation. Existing files and symlink destinations are refused; use a new output path for each run. This is an output-safety control, not a calendar certification. The test fixtures use synthetic evidence metadata and do not certify any live NEPSE session.

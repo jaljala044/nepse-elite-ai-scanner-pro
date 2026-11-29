@@ -10,6 +10,7 @@ import argparse
 import csv
 import hashlib
 import json
+import io
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -49,9 +50,12 @@ def summarize(input_csv: Path) -> dict:
     date_symbols: dict[str, set[str]] = defaultdict(set)
     seen = set()
 
-    with input_csv.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
+    raw = input_csv.read_bytes()
+    with io.StringIO(raw.decode("utf-8-sig"), newline="") as stream:
+        reader = csv.DictReader(stream, strict=True)
         headers = reader.fieldnames or []
+        if any(not h.strip() for h in headers):
+            raise ValueError("gap CSV contains blank column headers")
         if len(headers) != len(set(headers)):
             raise ValueError("gap CSV contains duplicate column headers")
         missing = REQUIRED - set(headers)
@@ -60,6 +64,8 @@ def summarize(input_csv: Path) -> dict:
         for line, row in enumerate(reader, start=2):
             if None in row:
                 raise ValueError(f"unexpected extra CSV fields at line {line}")
+            if any(value is None for field, value in row.items() if field not in REQUIRED):
+                raise ValueError(f"missing optional CSV fields at line {line}")
             repository = _required_text(row, "repository", line)
             raw_symbol = _required_text(row, "symbol", line)
             day = _required_text(row, "trade_date", line)
@@ -73,7 +79,7 @@ def summarize(input_csv: Path) -> dict:
                 parsed = date.fromisoformat(day)
             except (TypeError, ValueError):
                 raise ValueError(f"invalid trade date at line {line}: {day!r}") from None
-            if parsed.isoformat() != day:
+            if parsed.isoformat() != row["trade_date"]:
                 raise ValueError(f"noncanonical trade date at line {line}: {day!r}")
             if gap_status != GAP_STATUS:
                 raise ValueError(f"unexpected gap status at line {line}")
@@ -146,7 +152,7 @@ def summarize(input_csv: Path) -> dict:
 
     return {
         "report_type": "issue5_cross_source_gap_overlap_descriptive_only",
-        "input_csv_sha256": sha256(input_csv),
+        "input_csv_sha256": hashlib.sha256(raw).hexdigest(),
         "source_gap_rows": sum(source_rows.values()),
         "source_gap_rows_by_repository": dict(sorted(source_rows.items())),
         "unique_symbol_date_keys": len(pair_sources),
@@ -167,16 +173,24 @@ def summarize(input_csv: Path) -> dict:
 
 
 def write_report(report: dict, output_dir: Path) -> None:
+    expected = "issue5_cross_source_gap_pair_classification.csv"
+    if report["pair_classification_csv"] != expected:
+        raise ValueError("unexpected pair report filename")
+    filenames = ("issue5_cross_source_gap_overlap.json", expected,
+                 "issue5_cross_source_gap_top_symbols.csv", "issue5_cross_source_gap_top_dates.csv")
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "issue5_cross_source_gap_overlap.json").write_text(
-        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    for filename in filenames:
+        target = output_dir / filename
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(f"refusing to overwrite report path: {target}")
+    with (output_dir / "issue5_cross_source_gap_overlap.json").open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
     pair_fields = [
         "symbol", "trade_date", "gap_source_count", "gap_sources",
         "overlap_classification", "adjudication", "canonical_promotion_allowed",
     ]
     with (output_dir / report["pair_classification_csv"]).open(
-        "w", encoding="utf-8", newline=""
+        "x", encoding="utf-8", newline=""
     ) as stream:
         writer = csv.DictWriter(stream, fieldnames=pair_fields)
         writer.writeheader()
@@ -186,7 +200,7 @@ def write_report(report: dict, output_dir: Path) -> None:
         ("top_dates", "issue5_cross_source_gap_top_dates.csv"),
     ):
         rows = report[key]
-        with (output_dir / filename).open("w", encoding="utf-8", newline="") as stream:
+        with (output_dir / filename).open("x", encoding="utf-8", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]) if rows else [])
             writer.writeheader()
             writer.writerows(rows)

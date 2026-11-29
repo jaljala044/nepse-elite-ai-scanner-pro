@@ -25,3 +25,13 @@ The canonical calendar blob c5fe82bea1796fd14a004878c1c7178a75c0bf31 contains 3,
 - [ ] Recompute readiness only from validated evidence. No automatic canonical promotion or model training.
 
 This policy does not modify canonical calendar data or runtime eligibility by itself. Implementation and independent review are tracked in Issue #20. Evidence PRs #485 and #486 remain subject to their own review requirements.
+
+## Read-only audit command
+
+From backend/:
+
+```bash
+python -m app.historical_scope --calendar ../data/reference/nepse_session_calendar.csv --as-of 2026-11-29T20:30:00Z --output /tmp/nepse-scope-report.json
+```
+
+Use the actual decision cutoff for each run. Output binds the calendar SHA-256, distinguishes unresolved dates and schedule-only non-sessions, and never authorizes training or canonical admission. Lifecycle/strategy warmup sufficiency and consumer integration remain separate work.

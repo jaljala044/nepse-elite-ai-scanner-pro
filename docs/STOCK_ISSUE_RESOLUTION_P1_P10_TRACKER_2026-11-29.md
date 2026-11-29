@@ -35,10 +35,41 @@ All 1,331 rows originate in `nepse-smc-data`, remain `quarantined_unresolved`, a
 | SPDL | 53 |
 | CHL | 45 |
 | HIDCL | 30 |
-| Remaining 8 symbols | 12 (ledger artifact needed for names) |
+| RADHI | 2 |
+| RAWA | 2 |
+| UAIL | 2 |
+| UNHPL | 2 |
+| BGWT | 1 |
+| HRL | 1 |
+| KDBY | 1 |
+| KEF | 1 |
 | **Total** | **1,331** |
 
 Rule split: high below open/low/close = 796; low above open/high/close = 535. Priority rows (external-invalid, external-missing, external-no-match) are listed in the triage doc; next step is NEPSE/CDSC-origin evidence for those 14 rows, then batch review of Open-only differences starting with AHPC/SKBBL.
+
+### Remaining-8 symbol detail (ledger artifact retrieved 2026-11-29)
+
+The 1,339-record ledger artifact (`ohlcv-row-level-exception-ledger`, latest validated run `46241401302`, artifact `15302102459`, head `effe777b` on `test/issue4-hrl-ledger-validator-ci-20261129`; earlier run `45933953438`/artifact `15169872483` has byte-identical invalid-row set) was downloaded and preserved at `data/reports/ohlcv_exception_ledger_run46241401302.{csv,json}` (CSV SHA-256 `74d2f2af…`, JSON `d85f8db6…`; 1,339 records = 1,331 invalid + 8 conflict keys). Note: the newest artifact reflects the in-flight HRL ledger-validator branch — HRL 2026-11-19 shows `quarantined_unresolved` there pending merge; the 1,331 invalid rows are identical across both artifacts. The 12 remaining invalid rows:
+
+| Symbol | Date | Rule violated | SMC O/H/L/C | External O/H/L/C | External class |
+|---|---|---|---|---|---|
+| BGWT | 2026-04-29 | high below open | 740.0/731.0/718.0/730.0 | 720.0/731.0/718.0/730.0 | partial_or_conflicting |
+| HRL | 2026-04-29 | high below open | 685.5/685.0/676.1/679.2 | 685.0/685.0/676.4/679.2 | partial_or_conflicting |
+| KDBY | 2026-04-29 | high below open | 11.54/11.5/11.25/11.38 | 11.25/11.5/11.25/11.38 | partial_or_conflicting |
+| KEF | 2026-04-28 | high below open | 10.89/10.8/10.7/10.79 | 10.7/10.8/10.7/10.79 | partial_or_conflicting |
+| RADHI | 2018-06-19 | high below open | 262.0/257.0/243.0/250.0 | 257.0/257.0/243.0/250.0 | partial_or_conflicting |
+| RADHI | 2026-04-29 | high below open | 780.0/775.0/755.0/764.8 | 775.0/775.0/755.0/764.8 | partial_or_conflicting |
+| RAWA | 2026-04-27 | high below open | 648.7/645.0/625.0/630.0 | 640.0/645.0/625.0/630.0 | partial_or_conflicting |
+| RAWA | 2026-04-29 | high below open | 615.0/610.0/587.0/610.0 | 610.0/610.0/587.0/610.0 | partial_or_conflicting |
+| UAIL | 2026-04-24 | high below open | 449.9/449.8/440.5/445.1 | 445.0/449.8/440.5/445.1 | partial_or_conflicting |
+| UAIL | 2026-04-29 | high below open | 446.0/444.9/438.0/438.0 | 442.6/444.9/438.0/438.0 | partial_or_conflicting |
+| UNHPL | 2020-06-29 | low above open/high/close | 51.0/51.0/51.0/50.0 | — (symbol absent) | symbol_not_in_external_file |
+| UNHPL | 2026-04-29 | high below open | 487.9/487.0/475.0/475.4 | 480.2/487.0/475.0/475.4 | partial_or_conflicting |
+
+Pattern: 11/12 rows have SMC `Open` above `High` while the external row's
+open sits at/below high — consistent with an Open-field capture defect,
+not a true price-range violation. All remain `quarantined_unresolved`;
+external agreement is corroboration only, never a repair.
 
 ## P5 — Repeated candles — review flags, not deletions
 

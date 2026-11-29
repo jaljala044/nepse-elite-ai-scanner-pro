@@ -39,7 +39,7 @@ def classify(listing, first, delay_limit):
     if gap < 0:
         return "date_suspect", gap, "observation_before_listing"
     if gap > delay_limit:
-        return "date_suspect", gap, "late_archive_or_lifecycle_boundary"
+        return "archive_boundary_unresolved", gap, "late_archive_or_lifecycle_boundary"
     return "date_consistent_with_archive", gap, "within_review_threshold_not_proof"
 
 def build(candidates, calendar, universe, audit, delay_limit=30):
@@ -77,7 +77,9 @@ def build(candidates, calendar, universe, audit, delay_limit=30):
             status, gap, reason = classify(listing, first, delay_limit)
             derived = derive(listing, sessions)
             result.append({**r, "source_repository": repo, "source_commit": pin,
-                "source_file_sha256": f.get("sha256", ""), "first_valid_ohlcv_date": first,
+                "source_file_sha256": f.get("sha256", ""),
+                "first_raw_ohlcv_date": f.get("first_raw_date") or "",
+                "first_positive_volume_date": f.get("first_positive_volume_date") or "", "first_valid_ohlcv_date": first,
                 "last_valid_ohlcv_date": f.get("last_date") or "", "listing_gap_days": gap,
                 "comparison_status": status, "review_reason": reason,
                 "derived_trading_start_candidate": derived,
@@ -104,6 +106,8 @@ def main():
                "delay_limit_calendar_days": a.delay_limit, "eligibility_allowed": False,
                "inputs_sha256": {k: digest(getattr(a,k)) for k in ("candidates","calendar","universe","audit")},
                "comparison_sha256": digest(target),
+               "evidence_tier_counts": dict(Counter(r["evidence_tier"] for r in result)),
+               "calendar_status_counts": dict(Counter(r["calendar_status"] for r in result)),
                "limitations": ["Archive first valid observation is not first executed trade.", "Symbol join is not historical identity proof.", "Raw and positive-volume first dates are not available in the existing summary.", "Calendar next observed open is a research candidate, not certified first trade.", "Delay threshold is triage only."]}
     (a.output / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     print(json.dumps(summary))

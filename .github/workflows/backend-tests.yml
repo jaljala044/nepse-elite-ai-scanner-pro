@@ -30,3 +30,4 @@ jobs:
 
       - name: Run project file register tests
         run: python -m unittest discover -s tests -p 'test_project_file_completion_register.py' -v
+        working-directory: .

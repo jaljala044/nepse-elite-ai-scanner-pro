@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Capture NEPSE's official security-classification API as immutable raw evidence.
 
-The endpoint is paginated (20 rows per page). Raw response bytes are preserved
-per page before parsing; authentication tokens are never written to disk.
+A capture is complete only when every reported page is present exactly once,
+all responses are successful and parseable, and row IDs/symbols are unique.
+A partial capture is retained for diagnosis but the command exits non-zero.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 SOURCE_ID = "NEPSE_OFFICIAL_SECURITY_CLASSIFICATION"
 ENDPOINT_PATH = "/api/nots/security/classification"
@@ -20,9 +21,51 @@ PAGE_SIZE = 20
 OFFICIAL_HOSTS = {"nepalstock.com.np", "www.nepalstock.com.np", "newweb.nepalstock.com"}
 
 
+def _capture_integrity_errors(page_reports: list[dict], total_pages: int | None,
+                              all_rows: list[dict], request_errors: list[dict]) -> list[str]:
+    errors: list[str] = []
+    if request_errors:
+        errors.append("request_errors_present")
+    if not isinstance(total_pages, int) or total_pages < 1:
+        errors.append("total_pages_missing_or_invalid")
+        return errors
+    observed_pages = [item.get("requested_page") for item in page_reports]
+    if len(page_reports) != total_pages:
+        errors.append(f"page_count:{len(page_reports)}:expected:{total_pages}")
+    if sorted(p for p in observed_pages if isinstance(p, int)) != list(range(total_pages)):
+        errors.append("page_sequence_incomplete_or_duplicated")
+    for item in page_reports:
+        page = item.get("requested_page")
+        if item.get("http_status") != 200:
+            errors.append(f"page_{page}:http_status_not_200")
+        if item.get("origin_verified") is not True:
+            errors.append(f"page_{page}:official_https_origin_not_verified")
+        if not item.get("response_sha256") or item.get("response_bytes", 0) <= 0:
+            errors.append(f"page_{page}:response_body_missing")
+        if item.get("payload_valid") is not True:
+            errors.append(f"page_{page}:payload_invalid")
+        if item.get("total_pages_reported") != total_pages:
+            errors.append(f"page_{page}:total_pages_inconsistent")
+    ids = [str(row.get("id", "")).strip() for row in all_rows]
+    symbols = [str(row.get("symbol", "")).strip().upper() for row in all_rows]
+    if not all(ids):
+        errors.append("security_id_missing")
+    if not all(symbols):
+        errors.append("symbol_missing")
+    if len(ids) != len(set(ids)):
+        errors.append("duplicate_security_id")
+    if len(symbols) != len(set(symbols)):
+        errors.append("duplicate_symbol")
+    if not all_rows:
+        errors.append("no_security_rows_captured")
+    return errors
+
+
 def capture(output_dir: Path, max_pages: int = 40) -> dict:
     from nepse_client import NepseClient
 
+    if max_pages < 1:
+        raise ValueError("max_pages must be at least 1")
     output_dir.mkdir(parents=True, exist_ok=True)
     client = NepseClient(timeout=60.0)
     captured_pages: list[dict] = []
@@ -34,6 +77,10 @@ def capture(output_dir: Path, max_pages: int = 40) -> dict:
         response.read()
         captured_pages.append({
             "url": str(response.url),
+            "requested_page": (
+                int(parse_qs(parsed.query).get("page", [""])[0])
+                if parse_qs(parsed.query).get("page", [""])[0].isdigit() else None
+            ),
             "status": response.status_code,
             "headers": {
                 key: response.headers.get(key)
@@ -50,9 +97,9 @@ def capture(output_dir: Path, max_pages: int = 40) -> dict:
 
     client.client.event_hooks["response"].append(save_response)
     request_errors: list[dict] = []
+    total_pages = None
     try:
         page = 0
-        total_pages = None
         while page < max_pages:
             before = len(captured_pages)
             try:
@@ -67,16 +114,26 @@ def capture(output_dir: Path, max_pages: int = 40) -> dict:
             if isinstance(payload, dict):
                 tp = payload.get("totalPages")
                 if isinstance(tp, int):
+                    if total_pages is not None and total_pages != tp:
+                        request_errors.append({
+                            "page": page, "type": "InconsistentTotalPages",
+                            "message": f"reported {tp}, previously {total_pages}",
+                        })
                     total_pages = tp
             content = payload.get("content", []) if isinstance(payload, dict) else payload
             if not content:
                 break
+            if len(captured_pages) == before:
+                request_errors.append({"page": page, "type": "NoResponseCaptured"})
+                break
             page += 1
             if total_pages is not None and page >= total_pages:
                 break
-            if len(captured_pages) == before:
-                request_errors.append({"page": page - 1, "type": "NoResponseCaptured"})
-                break
+        if total_pages is not None and total_pages > max_pages:
+            request_errors.append({
+                "page": max_pages, "type": "MaxPagesExceeded",
+                "message": f"API reports {total_pages} pages; configured limit is {max_pages}",
+            })
     finally:
         client.close()
 
@@ -93,24 +150,41 @@ def capture(output_dir: Path, max_pages: int = 40) -> dict:
         except Exception:
             pass
         rows = []
+        reported_pages = None
         if isinstance(parsed_payload, dict):
-            rows = parsed_payload.get("content", [])
+            candidate = parsed_payload.get("content")
+            if isinstance(candidate, list):
+                rows = candidate
+            reported_pages = parsed_payload.get("totalPages")
         elif isinstance(parsed_payload, list):
             rows = parsed_payload
+        payload_valid = (
+            item["status"] == 200
+            and isinstance(parsed_payload, dict)
+            and isinstance(parsed_payload.get("content"), list)
+            and isinstance(reported_pages, int)
+        )
         all_rows.extend(row for row in rows if isinstance(row, dict))
         page_reports.append({
             "page_index": index,
+            "requested_page": item["requested_page"],
             "request_url": item["url"],
             "http_status": item["status"],
             "response_bytes": len(body),
             "response_sha256": sha,
             "response_headers": item["headers"],
             "origin_verified": item["origin_verified"],
+            "payload_valid": payload_valid,
+            "total_pages_reported": reported_pages,
             "row_count": len(rows),
             "filename": filename,
         })
 
     symbols = [row.get("symbol") for row in all_rows]
+    ids = [row.get("id") for row in all_rows]
+    integrity_errors = _capture_integrity_errors(
+        page_reports, total_pages, all_rows, request_errors
+    )
     report = {
         "source_id": SOURCE_ID,
         "endpoint_path": ENDPOINT_PATH,
@@ -122,12 +196,16 @@ def capture(output_dir: Path, max_pages: int = 40) -> dict:
         "row_count": len(all_rows),
         "unique_symbol_count": len({s for s in symbols if s}),
         "duplicate_symbol_count": len(symbols) - len({s for s in symbols if s}),
+        "unique_security_id_count": len({str(value) for value in ids if value not in (None, "")}),
+        "duplicate_security_id_count": len(ids) - len({str(value) for value in ids if value not in (None, "")}),
         "fields_of_interest": ["id", "symbol", "listingDate", "tradingStartDate",
                                "activeStatus", "isin", "instrumentType"],
         "request_errors": request_errors,
+        "integrity_errors": integrity_errors,
+        "capture_complete": not integrity_errors,
         "calendar_claims_promoted": False,
         "canonical_promotion_allowed": False,
-        "policy": "raw primary-source capture only; review schema and semantics before any lifecycle promotion",
+        "policy": "raw primary-source capture only; incomplete captures are diagnostic and cannot support lifecycle promotion",
     }
     (output_dir / "capture-report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -151,9 +229,9 @@ def main() -> int:
     report = capture(args.output_dir, args.max_pages)
     print(json.dumps({k: report[k] for k in (
         "source_id", "retrieved_at_utc", "pages_captured", "total_pages_reported",
-        "row_count", "unique_symbol_count", "duplicate_symbol_count", "request_errors")},
-        indent=2))
-    return 0
+        "row_count", "unique_symbol_count", "duplicate_symbol_count",
+        "capture_complete", "integrity_errors", "request_errors")}, indent=2))
+    return 0 if report["capture_complete"] else 1
 
 
 if __name__ == "__main__":

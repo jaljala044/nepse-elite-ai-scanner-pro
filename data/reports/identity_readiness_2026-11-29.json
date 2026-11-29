@@ -85,21 +85,23 @@
   "typed_security_lifecycle_events": {
     "event_count": 127,
     "event_type_counts": {
-      "first_executed_trade": 121,
+      "exchange_reported_trading_start_reference": 52,
+      "first_executed_trade": 69,
       "merger_joint_operations_start": 2,
       "original_listing_date": 1,
       "post_merger_shares_listed": 2,
       "post_merger_shares_listed_and_trading_released": 1
     },
     "evidence_tier_counts": {
-      "primary_nepse_notice": 121,
+      "primary_nepse_notice": 54,
       "secondary_company_metadata": 1,
+      "secondary_market_data_archive": 67,
       "secondary_nepse_listing_report": 3,
       "secondary_notice": 2
     },
     "first_executed_trade_dates_verified_by_event_ledger": false,
     "historical_security_ids_verified": false,
-    "primary_notice_count": 121,
+    "primary_notice_count": 54,
     "raw_event_source_bytes_archived_count": 0
   }
 }

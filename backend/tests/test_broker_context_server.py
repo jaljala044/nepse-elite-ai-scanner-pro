@@ -28,10 +28,15 @@ class BrokerContextServerTests(unittest.TestCase):
                 server_context({},[],[],[],decision_time=self.ts,expected_sessions=[self.days[0],self.days[-1]])
     def test_project_accepted_calendar_is_not_exchange_verified(self):
         days=["2015-06-"+str(x) for x in range(21,26)]
-        result = server_context(
-            {}, [], [], [], decision_time="2015-06-25T18:00:00+05:45",
-            expected_sessions=days,
-        )
+        rows = {date.fromisoformat(d): {"scope": "market_wide",
+                "status": "project_accepted_open"} for d in days}
+        with patch("app.broker_context_server.load_calendar", return_value=rows), patch(
+                "app.broker_context_server.build_context") as calc:
+            result = server_context(
+                {}, [], [], [], decision_time="2015-06-25T18:00:00+05:45",
+                expected_sessions=days,
+            )
+            calc.assert_not_called()
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertEqual(result["reason"], "calendar_project_accepted_not_exchange_verified")
         self.assertEqual(result["calendar_tier"], "project_accepted_not_exchange_certified")

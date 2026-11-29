@@ -57,7 +57,20 @@ def load_existing(path: Path) -> dict[str, dict[str, str]]:
     if not path.exists():
         return {}
     with path.open(newline="", encoding="utf-8") as handle:
-        return {row["path"]: row for row in csv.DictReader(handle)}
+        reader = csv.DictReader(handle)
+        if reader.fieldnames is None or set(reader.fieldnames) != set(FIELDS):
+            raise ValueError("existing register header does not match the required schema")
+        existing: dict[str, dict[str, str]] = {}
+        for line_number, row in enumerate(reader, start=2):
+            key = row.get("path")
+            if not key or not key.strip():
+                raise ValueError(f"existing register has a blank path at line {line_number}")
+            if key in existing:
+                raise ValueError(f"existing register has duplicate path {key!r}")
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"existing register has malformed columns at line {line_number}")
+            existing[key] = row
+        return existing
 
 
 def build_rows(paths: list[str], existing: dict[str, dict[str, str]]) -> list[dict[str, str]]:

@@ -2,6 +2,20 @@ import unittest
 from datetime import date
 from scripts.audit_issue20_listing_archive import classify, derive, build
 
+from scripts.audit_issue20_listing_archive import archive_lineage
+
+class LineageTests(unittest.TestCase):
+    def test_identical(self):
+        records=[{"symbol":"A","source_file_sha256":"a"*64} for _ in range(2)]
+        self.assertEqual(archive_lineage(records),{"identical_archive_bytes":1})
+        self.assertTrue(all(not r["source_independence_verified"] for r in records))
+    def test_different(self):
+        records=[{"symbol":"A","source_file_sha256":x*64} for x in ("a","b")]
+        self.assertEqual(archive_lineage(records),{"different_bytes_independence_unverified":1})
+    def test_missing(self):
+        records=[{"symbol":"A","source_file_sha256":""}]
+        self.assertEqual(archive_lineage(records),{"incomplete_source_evidence":1})
+
 class ListingAuditTests(unittest.TestCase):
     def test_prelisting(self):
         self.assertEqual(classify(date(2020,1,2),"2020-01-01",30)[0],"date_suspect")

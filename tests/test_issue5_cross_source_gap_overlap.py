@@ -290,5 +290,33 @@ class Issue5CrossSourceGapOverlapTests(unittest.TestCase):
             self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, original)
 
 
+    def test_report_manifest_hashes_every_published_data_file(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = summarize(self.write(root, [self.row(SMC, "ABC", "2026-01-02")]))
+            out = root / "out"
+            write_report(report, out)
+            manifest_path = out / "issue5_cross_source_gap_overlap.manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertFalse(manifest["gap_adjudication_complete"])
+            self.assertFalse(manifest["canonical_or_training_promotion"])
+            for entry in manifest["files"]:
+                data = (out / entry["path"]).read_bytes()
+                self.assertEqual(entry["size_bytes"], len(data))
+                self.assertEqual(entry["sha256"], hashlib.sha256(data).hexdigest())
+
+    def test_manifest_is_published_only_after_all_data_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = summarize(self.write(root, [self.row(SMC, "ABC", "2026-01-02")]))
+            out = root / "out"
+            write_report(report, out)
+            names = {path.name for path in out.iterdir() if path.is_file()}
+            self.assertIn("issue5_cross_source_gap_overlap.manifest.json", names)
+            self.assertEqual(len(names), 5)
+
+
 if __name__ == "__main__":
     unittest.main()

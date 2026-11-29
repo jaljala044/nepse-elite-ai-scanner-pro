@@ -9,8 +9,10 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import os
 import json
 import io
+import hashlib
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -173,37 +175,76 @@ def summarize(input_csv: Path) -> dict:
 
 
 def write_report(report: dict, output_dir: Path) -> None:
+    """Stage a complete deterministic report set before publishing its files.
+
+    Each file is atomically replaced into its final name after all staged
+    payloads have been generated and hashed. The manifest is published last,
+    so its presence identifies a complete publication. A crash during the
+    rename sequence may leave unmanifested files; reruns fail closed rather
+    than overwrite them.
+    """
     expected = "issue5_cross_source_gap_pair_classification.csv"
     if report["pair_classification_csv"] != expected:
         raise ValueError("unexpected pair report filename")
-    filenames = ("issue5_cross_source_gap_overlap.json", expected,
-                 "issue5_cross_source_gap_top_symbols.csv", "issue5_cross_source_gap_top_dates.csv")
-    output_dir.mkdir(parents=True, exist_ok=True)
-    for filename in filenames:
-        target = output_dir / filename
-        if target.exists() or target.is_symlink():
-            raise FileExistsError(f"refusing to overwrite report path: {target}")
-    with (output_dir / "issue5_cross_source_gap_overlap.json").open("x", encoding="utf-8") as stream:
-        stream.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
     pair_fields = [
         "symbol", "trade_date", "gap_source_count", "gap_sources",
         "overlap_classification", "adjudication", "canonical_promotion_allowed",
     ]
-    with (output_dir / report["pair_classification_csv"]).open(
-        "x", encoding="utf-8", newline=""
-    ) as stream:
-        writer = csv.DictWriter(stream, fieldnames=pair_fields)
+
+    def csv_bytes(rows: list[dict], fields: list[str]) -> bytes:
+        buffer = io.StringIO(newline="")
+        writer = csv.DictWriter(buffer, fieldnames=fields, lineterminator="\\n")
         writer.writeheader()
-        writer.writerows(report["pair_classifications"])
-    for key, filename in (
-        ("top_symbols", "issue5_cross_source_gap_top_symbols.csv"),
-        ("top_dates", "issue5_cross_source_gap_top_dates.csv"),
-    ):
-        rows = report[key]
-        with (output_dir / filename).open("x", encoding="utf-8", newline="") as stream:
-            writer = csv.DictWriter(stream, fieldnames=list(rows[0]) if rows else [])
-            writer.writeheader()
-            writer.writerows(rows)
+        writer.writerows(rows)
+        return buffer.getvalue().encode("utf-8")
+
+    payloads = {
+        "issue5_cross_source_gap_overlap.json":
+            (json.dumps(report, indent=2, sort_keys=True) + "\\n").encode("utf-8"),
+        expected: csv_bytes(report["pair_classifications"], pair_fields),
+        "issue5_cross_source_gap_top_symbols.csv": csv_bytes(
+            report["top_symbols"], list(report["top_symbols"][0]) if report["top_symbols"] else []
+        ),
+        "issue5_cross_source_gap_top_dates.csv": csv_bytes(
+            report["top_dates"], list(report["top_dates"][0]) if report["top_dates"] else []
+        ),
+    }
+    manifest = {
+        "manifest_version": 1,
+        "report_type": report["report_type"],
+        "input_csv_sha256": report["input_csv_sha256"],
+        "files": [
+            {"path": name, "size_bytes": len(data),
+             "sha256": hashlib.sha256(data).hexdigest()}
+            for name, data in sorted(payloads.items())
+        ],
+        "gap_adjudication_complete": False,
+        "canonical_or_training_promotion": False,
+    }
+    payloads["issue5_cross_source_gap_overlap.manifest.json"] = (
+        json.dumps(manifest, indent=2, sort_keys=True) + "\\n"
+    ).encode("utf-8")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    names = sorted(payloads)
+    for name in names:
+        target = output_dir / name
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(f"refusing to overwrite report path: {target}")
+
+    import tempfile
+    staging = Path(tempfile.mkdtemp(prefix=".issue5-report-", dir=output_dir))
+    try:
+        for name, data in payloads.items():
+            (staging / name).write_bytes(data)
+        # Publish data files first and the manifest last as the completion marker.
+        for name in sorted(n for n in payloads if n.endswith(".manifest.json") is False):
+            os.replace(staging / name, output_dir / name)
+        os.replace(staging / "issue5_cross_source_gap_overlap.manifest.json",
+                   output_dir / "issue5_cross_source_gap_overlap.manifest.json")
+    finally:
+        import shutil
+        shutil.rmtree(staging, ignore_errors=True)
 
 
 def main() -> int:

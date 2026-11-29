@@ -1,5 +1,7 @@
 # Issue #4 follow-up — HRL 2026-11-19 raw-field reconciliation
 
+> Update 2026-11-29: resolved at field level — low = 480.00 certified (NEPSE primary + P115 owner decision); see the ISSUE #4 ledger disposition correction and `docs/issue4/HRL_2026-11-19_adjudication.md`. Canonical promotion remains disabled.
+
 Generated 2026-11-28 by inspecting the merged row-level ledger artifact from PR #355 (workflow artifact `15274540199`).
 
 ## Finding: project-designated low is not the raw source low

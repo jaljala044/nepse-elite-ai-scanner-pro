@@ -20,10 +20,9 @@ The canonical backend generator emits one record per exception:
 Disposition is evidence-aware:
 
 - **1,331 invalid OHLC rows:** `quarantined_unresolved`; source arithmetic failures cannot be resolved by choosing a mirror or third-party value.
-- **1 remaining source conflict (RHGCL, 2026-11-19):** `quarantined_unresolved`; both pinned source observations and file hashes are retained.
-- **5 user-finalized conflicts:** the five 2025-07-28 records (BGWT, MEHL, RAWA, RHGCL, ULHC) use `resolved_with_user_authoritative_evidence`. **2 field-scoped NEPSE evidence records:** API and RHGCL on 2026-11-19 use `resolved_with_nepse_field_evidence`; only fields present in the captured exchange response are recorded, and the omitted opening price is not inferred. **HRL 2026-11-19 remains unresolved:** project-designated low NPR 483.90 is retained alongside NEPSE/ShareHub observed low NPR 480.00; the designated open is NPR 483.00, so the project geometry remains invalid.
+- **8 cross-source conflict keys — all resolved within documented scope:** the five 2025-07-28 records (BGWT, MEHL, RAWA, RHGCL, ULHC) use `resolved_with_user_authoritative_evidence`; API, RHGCL and HRL on 2026-11-19 use `resolved_with_nepse_field_evidence`. Only fields present in the captured exchange response are recorded; the omitted opening price is not inferred. HRL was reclassified on 2026-11-29 after the P115 owner decision (low = 480.00; project-designated 483.90 was the close value).
 
-This produces 1,332 unresolved, five user-authority-resolved and two field-scoped NEPSE-evidence records. Each disposition is narrowly allow-listed by exact symbol/date; the validator rejects other keys and invalid-OHLC records.
+This produces 1,331 unresolved invalid rows, five user-authority-resolved and three field-scoped NEPSE-evidence conflict records. Each disposition is narrowly allow-listed by exact symbol/date; the validator rejects other keys and invalid-OHLC records.
 
 ## Provenance and limitations
 
@@ -42,7 +41,7 @@ The new `OHLCV exception ledger` workflow downloads the original immutable artif
 
 ## Current disposition
 
-Implementation and exact-head CI validation are complete on the source branch. HRL remains quarantined and unresolved. This report does not authorize canonical OHLCV promotion, price repair, training, or predictive-signal promotion.
+Implementation and exact-head CI validation are complete on the source branch. All eight conflict keys are resolved within documented scope; the 1,331 invalid OHLC rows remain quarantined. This report does not authorize canonical OHLCV promotion, price repair, training, or predictive-signal promotion.
 
 ## CI result — latest exact PR head `58f0ed0828ca393fff839fd1a4ac17abbc0a114d`
 
@@ -67,7 +66,7 @@ PR #179 remains draft/open/unmerged pending independent review. No raw source ed
 
 The first draft introduced a second, parallel builder. This was removed after review. PR #179 now extends the repository's existing `backend/build_ohlcv_exception_ledger.py` and its backend unit tests, so the normal `ohlcv-archive-row-audit` workflow produces the same canonical ledger. The builder accepts the SocrateAI cross-check JSON and attaches per-record corroboration status, external row, source comparisons and daily-file SHA-256 without selecting an external value.
 
-The canonical audit workflow now runs the external cross-check before building the ledger. The dedicated PR workflow downloads the pinned original audit artifact and runs this same backend builder plus the strict JSON/CSV validator. The seven user-authoritative source-conflict keys are dispositioned separately; all invalid OHLC rows and RHGCL 2026-11-19 remain unresolved.
+The canonical audit workflow now runs the external cross-check before building the ledger. The dedicated PR workflow downloads the pinned original audit artifact and runs this same backend builder plus the strict JSON/CSV validator. The seven user-authoritative source-conflict keys are dispositioned separately; all invalid OHLC rows remain unresolved.
 
 ## User-authoritative resolution values
 
@@ -181,3 +180,9 @@ API and RHGCL 2026-11-19 are no longer classified as user-authoritative. Their r
 HRL 2026-11-19 remains `quarantined_unresolved` as a source conflict. Preserve the user-finalized project low NPR 483.90 and the NEPSE/ShareHub observed low NPR 480.00 side by side. The project value is not silently replaced, but it is not re-labelled as exchange-verified. The OHLC geometry discrepancy (open NPR 483.00 versus project low NPR 483.90) remains visible.
 
 The corrected disposition totals are 1,332 unresolved (1,331 invalid rows plus HRL), five user-authoritative resolutions and two field-scoped NEPSE resolutions. Neither resolution class permits canonical promotion or source-row mutation. Regression tests and the strict validator now enforce the exact keys and supported field sets.
+
+## Disposition correction — 2026-11-29 (HRL field resolution)
+
+HRL 2026-11-19 is reclassified from `quarantined_unresolved` to `resolved_with_nepse_field_evidence`. Certified OHLCV: open 483.00 / high 488.00 / low 480.00 / close 483.90 / volume 49,184 (NEPSE official today-price EOD, response SHA-256 `0e58623f2db249e4e2e6bef4056ef888afe1bb6a3d611aec662ebece83be6f05`, retrieved 2026-11-25). The project-designated low 483.90 was the History Starter close value — a field misassignment — and is retained only as provenance, not as the low. Decision basis: `Nepse-master-data` P115 APPROVED low = 480.00 (`docs/P115_HRL_2026-11-19_DECISION_PACKAGE_2026-11-29.md`) and `data/evidence/acquired/ohlcv-project-resolution-2026-11-26.json` (`approved_provider=NEPSE`, `project_evidence_accepted=true`).
+
+Updated totals: 1,339 records = 1,331 invalid OHLC rows still `quarantined_unresolved` + 8 conflict keys resolved within documented scope (5 user-authoritative + 3 NEPSE field-scoped). Unresolved records = 1,331. `canonical_promotion_allowed` and training/scanner eligibility remain false; no raw source rows were modified.

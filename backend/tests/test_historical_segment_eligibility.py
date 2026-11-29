@@ -419,6 +419,10 @@ class HistoricalSegmentEligibilityTests(unittest.TestCase):
             retrieved_at="2026-01-01T00:20:00+05:45",
         )
         inputs["records"][-1] = row
+        inputs["records"] = [
+            dict(record, adjustment_basis="verified_adjusted")
+            for record in inputs["records"]
+        ]
         result = self.evaluate(segment=segment, **inputs)
         self.assertTrue(result["exploratory_replay_eligible"], result["reasons"])
 

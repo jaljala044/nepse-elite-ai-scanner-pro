@@ -246,7 +246,7 @@ def evaluate_historical_segment(*, segment, expected_sessions, session_statuses,
                 and factor is not None
                 and factor > 0
                 and factor_effective_date is not None
-                and factor_effective_date <= cutoff.date()
+                and factor_effective_date <= market_cutoff_date
                 and isinstance(claims, dict)
                 and all(claims.get(key) == value
                         for key, value in expected_adjustment_claims.items())

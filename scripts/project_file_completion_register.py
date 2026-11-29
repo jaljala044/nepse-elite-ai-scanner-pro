@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 FIELDS = [
@@ -83,13 +85,32 @@ def build_rows(paths: list[str], existing: dict[str, dict[str, str]]) -> list[di
 
 
 def generate(root: Path, output: Path) -> int:
+    if output.is_symlink():
+        raise ValueError("refusing to read or replace a symlink output")
     old = load_existing(output)
     rows = build_rows(tracked_paths(root), old)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=FIELDS, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(rows)
+    temporary_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", newline="", encoding="utf-8",
+            dir=output.parent, prefix=f".{output.name}.", suffix=".tmp",
+            delete=False,
+        ) as handle:
+            temporary_name = handle.name
+            writer = csv.DictWriter(handle, fieldnames=FIELDS, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_name, output)
+        temporary_name = None
+    finally:
+        if temporary_name is not None:
+            try:
+                os.unlink(temporary_name)
+            except FileNotFoundError:
+                pass
     return len(rows)
 
 
@@ -101,8 +122,9 @@ def main() -> None:
         default=Path("project/PROJECT_FILE_COMPLETION_REGISTER.csv"),
     )
     args = parser.parse_args()
-    count = generate(args.root.resolve(), (args.root / args.output).resolve()
-                     if not args.output.is_absolute() else args.output)
+    root = args.root.resolve()
+    output = args.output if args.output.is_absolute() else root / args.output
+    count = generate(root, output)
     print(f"Updated {count} tracked file records; new records default to UNASSESSED.")
 
 

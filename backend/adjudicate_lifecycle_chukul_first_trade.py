@@ -28,6 +28,15 @@ from pathlib import Path
 
 NPT = timezone(timedelta(hours=5, minutes=45))
 CHUKUL_COVERAGE_BOUNDARY = date(2012, 1, 1)
+
+# Adjudicated Chukul phantom dates: bars published on non-session dates
+# whose OHLC duplicates an adjacent real session (zero corroboration in
+# zeuton/aabishkar2/HF-index/kaggle-floorsheet). See master-data
+# docs/CHUKUL_PHANTOM_DATE_INGEST_FILTER_2026-11-29.md. Excluded so a
+# phantom bar can never become a false first-trade date.
+CHUKUL_PHANTOM_DATES = frozenset({
+    "2015-02-19", "2015-12-04", "2015-12-25", "2019-03-09", "2021-03-08",
+})
 MAX_LISTING_GAP_DAYS = 45
 MIGRATION_ARTIFACT_END = date(2008, 1, 1)
 CLASSIFICATION_EVIDENCE_URI = "https://nepalstock.com.np/api/nots/security/classification"
@@ -119,6 +128,11 @@ def _load_chukul_first_dates(chukul_dir: Path) -> dict[str, dict]:
         if error is not None:
             out[symbol] = {"error": error}
             continue
+        kept = [(d, v) for d, v in zip(dates, vols)
+                if d not in CHUKUL_PHANTOM_DATES]
+        if kept:
+            dates = [d for d, _ in kept]
+            vols = [v for _, v in kept]
         valid = [d for d in dates if d]
         out[symbol] = {
             "first_bar_date": min(valid) if valid else None,

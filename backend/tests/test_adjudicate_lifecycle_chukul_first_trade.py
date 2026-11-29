@@ -138,6 +138,20 @@ class ChukulArrayValidationTests(unittest.TestCase):
         self.assertEqual(len(dates), 3)
         self.assertEqual(vols, [0.0, 0.0, 0.0])
 
+    def test_phantom_dates_excluded_from_first_trade(self):
+        # 2019-03-09 is an adjudicated Chukul phantom date (duplicates the
+        # 2019-03-10 session); it must never become a first-trade date.
+        payload = {"t": [_chukul_ts(2019, 3, 9), _chukul_ts(2019, 3, 10)],
+                   "o": [1, 1], "h": [1, 1], "l": [1, 1], "c": [1, 1],
+                   "vol": [50, 10], "amt": [1, 1]}
+        with tempfile.TemporaryDirectory() as tmp:
+            chukul_dir = Path(tmp) / "chukul"
+            _write_chukul(chukul_dir, "AAA", payload)
+            info = adj._load_chukul_first_dates(chukul_dir)["AAA"]
+        self.assertEqual(info["first_positive_volume_date"], "2019-03-10")
+        self.assertEqual(info["first_bar_date"], "2019-03-10")
+        self.assertEqual(info["bar_count"], 1)
+
     def test_payload_error_propagates_to_adjudication_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

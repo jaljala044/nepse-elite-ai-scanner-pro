@@ -7,6 +7,7 @@ trading session. Only calendar rows marked verified_open count toward the target
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import re
 from datetime import datetime, timezone

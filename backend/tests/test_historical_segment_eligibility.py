@@ -397,6 +397,17 @@ class HistoricalSegmentEligibilityTests(unittest.TestCase):
         result = self.evaluate(segment=segment)
         self.assertIn("adjustment_factor_evidence_unverified", result["reasons"])
 
+    def test_adjustment_effective_date_uses_kathmandu_date_across_utc_midnight(self):
+        segment = dict(
+            self.segment,
+            adjustment_basis="verified_adjusted",
+            adjustment_evidence=self.adjustment_evidence(effective_date="2026-01-01"),
+        )
+        inputs = self._same_day_session_inputs("2026-01-01T00:15:00+05:45")
+        inputs["decision_cutoff"] = "2026-01-01T00:30:00+05:45"
+        result = self.evaluate(segment=segment, **inputs)
+        self.assertTrue(result["exploratory_replay_eligible"], result["reasons"])
+
     def test_adjustment_factor_claims_must_match_evidence_fields(self):
         evidence = self.adjustment_evidence(
             claims={"factor": "0.25", "factor_version": "bonus-v1",

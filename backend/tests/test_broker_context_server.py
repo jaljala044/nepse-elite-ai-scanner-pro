@@ -27,9 +27,10 @@ class BrokerContextServerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 server_context({},[],[],[],decision_time=self.ts,expected_sessions=[self.days[0],self.days[-1]])
     def test_project_accepted_calendar_is_not_exchange_verified(self):
+        days=["2015-06-"+str(x) for x in range(21,26)]
         result = server_context(
-            {}, [], [], [], decision_time="2026-04-24T18:00:00+05:45",
-            expected_sessions=self.days,
+            {}, [], [], [], decision_time="2015-06-25T18:00:00+05:45",
+            expected_sessions=days,
         )
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertEqual(result["reason"], "calendar_project_accepted_not_exchange_verified")

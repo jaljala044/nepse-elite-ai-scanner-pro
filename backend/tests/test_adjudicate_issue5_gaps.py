@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from adjudicate_issue5_gaps import adjudicate
+from adjudicate_issue5_gaps import adjudicate, write_outputs_exclusive
 
 GAP_FIELDS = ["repository", "symbol", "trade_date", "gap_status"]
 EVIDENCE_FIELDS = [
@@ -136,8 +136,85 @@ class Issue5EvidenceAdjudicationTests(unittest.TestCase):
             gaps = self.write(root / "gaps.csv", GAP_FIELDS, [self.gap()])
             bad = self.evidence(source_url="http://example.invalid/evidence")
             evidence = self.write(root / "evidence.csv", EVIDENCE_FIELDS, [bad])
-            with self.assertRaisesRegex(ValueError, "must use HTTPS"):
+            with self.assertRaisesRegex(ValueError, "absolute HTTPS URL"):
                 adjudicate(gaps, evidence)
+
+
+    def test_csv_hash_is_for_the_exact_bytes_parsed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gaps = self.write(root / "gaps.csv", GAP_FIELDS, [self.gap()])
+            evidence = self.write(root / "evidence.csv", EVIDENCE_FIELDS, [self.evidence()])
+            gap_bytes = gaps.read_bytes()
+            evidence_bytes = evidence.read_bytes()
+            report = adjudicate(gaps, evidence)
+            import hashlib
+            self.assertEqual(report["gap_csv_sha256"], hashlib.sha256(gap_bytes).hexdigest())
+            self.assertEqual(report["evidence_csv_sha256"], hashlib.sha256(evidence_bytes).hexdigest())
+
+    def test_malformed_csv_quoting_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gaps = root / "gaps.csv"
+            gaps.write_text(
+                'repository,symbol,trade_date,gap_status\n'
+                f'"{SMC},ABC,2026-01-02,{STATUS}\n',
+                encoding="utf-8",
+            )
+            evidence = self.write(root / "evidence.csv", EVIDENCE_FIELDS, [self.evidence()])
+            with self.assertRaisesRegex(ValueError, "malformed CSV quoting"):
+                adjudicate(gaps, evidence)
+
+    def test_whitespace_padded_gap_date_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gaps = root / "gaps.csv"
+            gaps.write_text(
+                'repository,symbol,trade_date,gap_status\n'
+                f'{SMC},ABC," 2026-01-02 ",{STATUS}\n',
+                encoding="utf-8",
+            )
+            evidence = self.write(root / "evidence.csv", EVIDENCE_FIELDS, [self.evidence()])
+            with self.assertRaisesRegex(ValueError, "whitespace-padded CSV field"):
+                adjudicate(gaps, evidence)
+
+    def test_https_url_with_userinfo_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "absolute HTTPS URL"):
+            self.run_case([self.evidence(
+                source_url="https://user:password@example.invalid/evidence")])
+
+    def test_output_files_are_created_exclusively(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "new-output"
+            report = self.run_case([self.evidence()])
+            write_outputs_exclusive(output, report)
+            self.assertTrue((output / "issue5_gap_adjudication.json").is_file())
+            self.assertTrue((output / "issue5_gap_adjudication.csv").is_file())
+
+    def test_existing_output_is_refused_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            existing = output / "issue5_gap_adjudication.json"
+            existing.write_text("preserve-me", encoding="utf-8")
+            with self.assertRaises(FileExistsError):
+                write_outputs_exclusive(output, self.run_case([self.evidence()]))
+            self.assertEqual(existing.read_text(encoding="utf-8"), "preserve-me")
+            self.assertFalse((output / "issue5_gap_adjudication.csv").exists())
+
+    def test_symlink_output_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            target = output / "target.json"
+            target.write_text("preserve-me", encoding="utf-8")
+            link = output / "issue5_gap_adjudication.json"
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks are unavailable on this platform")
+            with self.assertRaises(FileExistsError):
+                write_outputs_exclusive(output, self.run_case([self.evidence()]))
+            self.assertEqual(target.read_text(encoding="utf-8"), "preserve-me")
+            self.assertFalse((output / "issue5_gap_adjudication.csv").exists())
 
     def test_effective_range_must_cover_trade_date(self):
         with self.assertRaisesRegex(ValueError, "does not cover"):

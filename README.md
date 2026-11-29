@@ -72,6 +72,10 @@ including floorsheet arithmetic, broker-flow reconciliation, OHLC anomalies and 
 source-overlap differences. It does not auto-correct prices or generate buy/sell instructions.
 
 
+## Historical data scope
+
+Prioritize rolling three-year operational and five-year research history; retain 2015 onward for extended research and defer 2011–2014 recovery without deleting evidence. See [historical data scope policy](docs/HISTORICAL_DATA_SCOPE_POLICY.md). Existing evidence and release gates remain in force.
+
 ## Historical coverage matrix (new)
 
 The first coverage utility is deliberately conservative. It compares dated source

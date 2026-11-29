@@ -86,7 +86,7 @@ class LedgerValidationTests(unittest.TestCase):
         records[-1]["evidence_pointer"]="conversation-memory://user-final-authoritative-2025-07-28-records"
         with tempfile.TemporaryDirectory() as tmp:
             jp,cp=write_fixture(Path(tmp),records)
-            self.assertTrue(any("outside approved" in e for e in validate(jp,cp)))
+            self.assertTrue(any("outside the five approved July keys" in e for e in validate(jp,cp)))
 
 
     def test_hrl_project_designation_is_separate_and_unresolved(self):

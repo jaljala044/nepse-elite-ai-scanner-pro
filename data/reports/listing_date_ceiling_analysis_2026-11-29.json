@@ -1,0 +1,29 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "aabishkar2_crosscheck": {
+  "repo": "Aabishkar2/nepse-data",
+  "pinned_ref": "b5d75c0830e3aa151a7615590044662a61651690",
+  "symbols_present": 43,
+  "symbols_absent": 45,
+  "confirmed_lineage_conflicts": [
+   "CZBIL",
+   "GBIME",
+   "JBBL",
+   "KBL"
+  ],
+  "weak_near_matches_not_promoted": [
+   "ADBL",
+   "AHPC",
+   "ALICL",
+   "BPCL"
+  ]
+ },
+ "listingDate_analysis": {
+  "shared_batch_defaults": 35,
+  "artifact_window": "2007-07-25..30",
+  "unique_pre2012": 44,
+  "in_range_conflicts": 29
+ },
+ "verdict": "88 unverified at external evidence ceiling; listingDate is not first-trade proof per P4.11.5 semantics"
+}

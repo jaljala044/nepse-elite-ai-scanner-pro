@@ -138,6 +138,13 @@ class HistoricalSegmentEligibilityTests(unittest.TestCase):
         self.assertTrue(result["exploratory_replay_eligible"])
         self.assertEqual(result["verified_traded_session_count"], 121)
 
+    def test_same_day_session_uses_kathmandu_date_across_utc_midnight(self):
+        inputs = self._same_day_session_inputs("2026-01-01T00:15:00+05:45")
+        inputs["decision_cutoff"] = "2026-01-01T00:30:00+05:45"
+        result = self.evaluate(**inputs)
+        self.assertTrue(result["exploratory_replay_eligible"], result["reasons"])
+        self.assertNotIn("future_session:2026-01-01", result["reasons"])
+
     def test_same_day_finality_after_cutoff_is_rejected(self):
         result = self.evaluate(**self._same_day_session_inputs("2026-01-01T15:31:00+05:45"))
         self.assertIn("same_day_session_finality_unverified:2026-01-01", result["reasons"])

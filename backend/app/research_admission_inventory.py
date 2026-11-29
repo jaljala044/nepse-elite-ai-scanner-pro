@@ -8,7 +8,6 @@ from decimal import Decimal, InvalidOperation
 from .research_admission_tiers import Evidence, classify
 
 CLOSED = {"verified_closed", "verified_exceptional_closed"}
-CONFLICTS = {("HRL", "2026-11-19")}
 
 
 def canonical_date(value):
@@ -52,10 +51,19 @@ def valid_bar(row):
         return False
 
 
-def inventory(equities, sessions, observations):
+def inventory(equities, sessions, observations, conflicts=()):
     """No caller-supplied flags can grant rights, provenance or corroboration.
     Until validated evidence adapters exist, all bars remain quarantined.
+
+    ``conflicts`` is an iterable of (symbol, date) keys sourced from a
+    validated conflict ledger (e.g. the HRL 2026-11-19 field dispute
+    resolved in the P115 decision package); it is never hardcoded here.
     """
+    conflict_keys = set()
+    for s, d in conflicts:
+        if not canonical_date(d):
+            raise ValueError("invalid conflict date")
+        conflict_keys.add((s, d))
     rows = list(observations)
     keys = Counter((r["symbol"], r["date"]) for r in rows)
     summary = {s: Counter() for s in sorted(equities)}
@@ -66,7 +74,7 @@ def inventory(equities, sessions, observations):
         assessment = classify(Evidence(
             valid_ohlcv=valid_bar(row),
             unique_key=keys[symbol, day] == 1,
-            conflict_free=(symbol, day) not in CONFLICTS,
+            conflict_free=(symbol, day) not in conflict_keys,
             current_identity=symbol in equities,
             project_open=status == "project_accepted_open",
             explicit_closure=status in CLOSED,

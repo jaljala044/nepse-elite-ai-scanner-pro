@@ -32,7 +32,8 @@ class InventoryTests(unittest.TestCase):
 
     def test_inventory_quarantine_and_empty_equity(self):
         equities, sessions = load_reference(EQUITIES, CALENDAR)
-        result = inventory(equities, sessions, [BAR, BAR])
+        result = inventory(equities, sessions, [BAR, BAR],
+                           conflicts={("HRL", "2026-11-19")})
         self.assertEqual(result["equities"]["API"], {})
         self.assertEqual(len(result["findings"]), 2)
         for row in result["findings"]:

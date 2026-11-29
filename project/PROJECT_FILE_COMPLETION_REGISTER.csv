@@ -2045,3 +2045,6 @@ path,category,implementation_status,test_status,acceptance_status,priority,evide
 "tests/test_rank_unlisted_date_batches.py","test","UNASSESSED","NOT_REVIEWED","UNASSESSED","UNASSESSED","","File-level review required; do not infer completion from existence or CI",""
 "tests/test_repeated_adjacent_ohlcv.py","test","UNASSESSED","NOT_REVIEWED","UNASSESSED","UNASSESSED","","File-level review required; do not infer completion from existence or CI",""
 "tests/test_validate_repeated_adjacent_ohlcv.py","test","UNASSESSED","NOT_REVIEWED","UNASSESSED","UNASSESSED","","File-level review required; do not infer completion from existence or CI",""
+"project/PROJECT_FILE_COMPLETION_REGISTER.csv","documentation","UNASSESSED","NOT_REVIEWED","UNASSESSED","UNASSESSED","","File-level review required; do not infer completion from existence or CI",""
+"scripts/project_file_completion_register.py","source_code","UNASSESSED","NOT_REVIEWED","UNASSESSED","UNASSESSED","","File-level review required; do not infer completion from existence or CI",""
+"tests/test_project_file_completion_register.py","test","UNASSESSED","NOT_REVIEWED","UNASSESSED","UNASSESSED","","File-level review required; do not infer completion from existence or CI",""

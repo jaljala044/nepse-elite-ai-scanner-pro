@@ -82,7 +82,8 @@ def ledger_profiles(*,as_of_date,decision_time,window):
             mapping.setdefault(r["security_id"],set()).add(r["symbol"].strip().upper())
     registry=json.loads((ROOT/"data/reference/p443_equity_quarantine.json").read_text())
     q={(r["symbol"],date.fromisoformat(r["date"]).isoformat()) for r in registry["records"]}
-    if registry["schema_version"]!=1 or len(q)!=1329 or len(registry["records"])!=1329:
+    declared=registry.get("record_count")
+    if registry["schema_version"]!=1 or not isinstance(declared,int) or declared<=0 or len(q)!=declared or len(registry["records"])!=declared:
         return unavailable("invalid_quarantine_registry")
     blocked=unknown=clear=0
     lifecycle=load_lifecycle()

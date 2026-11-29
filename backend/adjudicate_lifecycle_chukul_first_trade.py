@@ -20,6 +20,9 @@ import argparse
 import csv
 import hashlib
 import json
+import math
+import os
+import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -28,8 +31,6 @@ CHUKUL_COVERAGE_BOUNDARY = date(2012, 1, 1)
 MAX_LISTING_GAP_DAYS = 45
 MIGRATION_ARTIFACT_END = date(2008, 1, 1)
 CLASSIFICATION_EVIDENCE_URI = "https://nepalstock.com.np/api/nots/security/classification"
-CLASSIFICATION_RAW_PATH = "data/evidence/raw/nepse/security-classification/2026-11-28"
-CHUKUL_RAW_PATH = "data/evidence/raw/chukul/historydata/2026-11-29"
 
 COVERAGE_FIELDS = [
     "security_id", "symbol", "instrument_type", "valid_from", "valid_to",
@@ -51,23 +52,45 @@ def _as_date(value: object) -> date | None:
         return None
 
 
-def _chukul_bar_dates(payload: object) -> tuple[list[str], list[float]]:
-    """Return (NPT bar dates, volumes) from a Chukul historydata payload."""
+def _chukul_bar_dates(payload: object) -> tuple[list[str], list[float], str | None]:
+    """Return (NPT bar dates, volumes, error) from a Chukul historydata payload.
+
+    The TradingView-style columns must be positionally aligned: ``vol`` must be
+    a list of the same length as ``t`` when present, every timestamp must be a
+    finite number, and every volume must be a finite non-negative number.
+    Structural violations are reported via ``error`` rather than silently
+    producing a partial series.
+    """
     if not isinstance(payload, dict):
-        return [], []
+        return [], [], "payload_not_object"
     times = payload.get("t")
     vols = payload.get("vol")
     if not isinstance(times, list):
-        return [], []
+        return [], [], "missing_timestamps"
+    if vols is None:
+        vols = []
     if not isinstance(vols, list):
-        vols = [0.0] * len(times)
+        return [], [], "volume_not_list"
+    if vols and len(vols) != len(times):
+        return [], [], "volume_length_mismatch"
     dates = []
-    for ts in times:
-        if not isinstance(ts, (int, float)):
-            dates.append(None)
+    volumes = []
+    for index, (ts, vol) in enumerate(zip(times, vols or [None] * len(times))):
+        if not isinstance(ts, (int, float)) or isinstance(ts, bool) or not math.isfinite(ts):
+            return [], [], f"invalid_timestamp_at_{index}"
+        try:
+            dates.append(datetime.fromtimestamp(ts, tz=NPT).date().isoformat())
+        except (OverflowError, OSError, ValueError):
+            return [], [], f"unrepresentable_timestamp_at_{index}"
+        if vol is None:
+            volumes.append(0.0)
             continue
-        dates.append(datetime.fromtimestamp(ts, tz=NPT).date().isoformat())
-    return dates, [float(v) if isinstance(v, (int, float)) else 0.0 for v in vols]
+        if not isinstance(vol, (int, float)) or isinstance(vol, bool) or not math.isfinite(vol) or vol < 0:
+            return [], [], f"invalid_volume_at_{index}"
+        volumes.append(float(vol))
+    if vols and len(volumes) != len(times):
+        return [], [], "volume_length_mismatch"
+    return dates, volumes, None
 
 
 def _first_positive_volume_date(dates: list[str | None], vols: list[float]) -> str | None:
@@ -92,7 +115,10 @@ def _load_chukul_first_dates(chukul_dir: Path) -> dict[str, dict]:
         except Exception:
             out[symbol] = {"error": "unparseable_payload"}
             continue
-        dates, vols = _chukul_bar_dates(payload)
+        dates, vols, error = _chukul_bar_dates(payload)
+        if error is not None:
+            out[symbol] = {"error": error}
+            continue
         valid = [d for d in dates if d]
         out[symbol] = {
             "first_bar_date": min(valid) if valid else None,
@@ -104,31 +130,59 @@ def _load_chukul_first_dates(chukul_dir: Path) -> dict[str, dict]:
     return out
 
 
+def _load_classification_by_id(classification_path: Path) -> dict[str, dict]:
+    """Index official classification rows by security id, verifying symbol uniqueness."""
+    rows = json.loads(classification_path.read_text(encoding="utf-8"))
+    by_id: dict[str, dict] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        security_id = str(row.get("id") or "")
+        symbol = row.get("symbol")
+        if not security_id.isdigit() or not symbol:
+            continue
+        existing = by_id.get(security_id)
+        if existing is not None and existing.get("symbol") != symbol:
+            by_id[security_id] = {"_conflict": True}
+            continue
+        by_id.setdefault(security_id, row)
+    return by_id
+
+
 def adjudicate(coverage_path: Path, classification_path: Path,
                chukul_dir: Path) -> tuple[list[dict], list[dict]]:
     with coverage_path.open(encoding="utf-8-sig", newline="") as stream:
         coverage = [{k: (v or "").strip() for k, v in row.items()}
                     for row in csv.DictReader(stream)]
-    classification = {
-        row["symbol"]: row
-        for row in json.loads(classification_path.read_text(encoding="utf-8"))
-        if row.get("symbol")
-    }
+    classification = _load_classification_by_id(classification_path)
     chukul = _load_chukul_first_dates(chukul_dir)
 
     adjudicated: list[dict] = []
     promotions: list[dict] = []
     for row in coverage:
         symbol = row["symbol"]
-        cls = classification.get(symbol, {})
+        security_id = row["security_id"]
+        # Lifecycle identity is the official security id; the symbol is only a
+        # cross-check. Chukul payloads are symbol-keyed upstream, so the symbol
+        # must still agree with the classification row for the same id.
+        cls = classification.get(security_id, {})
+        identity_conflict = bool(
+            cls.get("_conflict") or (cls and cls.get("symbol") != symbol))
+        if identity_conflict:
+            cls = {}
         chu = chukul.get(symbol, {})
+        chukul_error = chu.get("error", "")
+        if chukul_error:
+            chu = {}
         trading_start = _as_date(cls.get("tradingStartDate"))
         listing_date = _as_date(cls.get("listingDate"))
         chukul_first = _as_date(chu.get("first_positive_volume_date"))
         chukul_any = _as_date(chu.get("first_bar_date"))
 
         listing_gap = (trading_start - listing_date).days if trading_start and listing_date else None
-        if not trading_start or not chukul_first:
+        if identity_conflict:
+            verdict = "security_id_symbol_conflict"
+        elif not trading_start or not chukul_first:
             verdict = "insufficient_evidence"
         elif chukul_first == trading_start:
             verdict = "exact_match"
@@ -157,6 +211,7 @@ def adjudicate(coverage_path: Path, classification_path: Path,
             "chukul_first_positive_volume_date": str(chukul_first) if chukul_first else "",
             "chukul_bar_count": chu.get("bar_count", ""),
             "chukul_response_sha256": chu.get("response_sha256", ""),
+            "chukul_error": chukul_error,
             "adjudication": verdict,
             "promotion_candidate": "yes" if promote else "no",
         }
@@ -166,20 +221,42 @@ def adjudicate(coverage_path: Path, classification_path: Path,
     return adjudicated, promotions
 
 
+def _display_path(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def apply_promotions(coverage_path: Path, events_path: Path,
-                     promotions: list[dict]) -> None:
+                     promotions: list[dict],
+                     classification_path: Path, chukul_dir: Path) -> None:
     # Coverage CSV convention: unquoted header line, CRLF-free LF endings,
     # every data field double-quoted (QUOTE_ALL).
-    raw_lines = coverage_path.read_text(encoding="utf-8-sig").splitlines()
+    classification_raw_path = _display_path(classification_path.parent)
+    chukul_raw_path = _display_path(chukul_dir.parent)
+
+    coverage_original = coverage_path.read_bytes()
+    events_original = events_path.read_bytes()
+
+    raw_lines = coverage_original.decode("utf-8-sig").splitlines()
     header_line = raw_lines[0]
     with coverage_path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         fields = reader.fieldnames or COVERAGE_FIELDS
         rows = list(reader)
+    promoted_ids = set()
     for row in rows:
-        match = next((p for p in promotions if p["symbol"] == row["symbol"]), None)
+        # Lifecycle identity is the security id; symbol is only a cross-check.
+        match = next(
+            (p for p in promotions
+             if p["security_id"] == row["security_id"]
+             and p["symbol"] == row["symbol"]),
+            None,
+        )
         if match is None:
             continue
+        promoted_ids.add(row["security_id"])
         row["valid_from"] = match["official_trading_start_date"]
         row["valid_from_evidence_status"] = "verified_primary_notice"
         row["valid_from_evidence_uri"] = CLASSIFICATION_EVIDENCE_URI
@@ -187,9 +264,9 @@ def apply_promotions(coverage_path: Path, events_path: Path,
             f"Official NEPSE security-classification API reports listingDate "
             f"{match['official_listing_date']} and tradingStartDate "
             f"{match['official_trading_start_date']} for security id "
-            f"{match['security_id']} (raw capture {CLASSIFICATION_RAW_PATH}). "
+            f"{match['security_id']} (raw capture {classification_raw_path}). "
             f"Independent Chukul unadjusted-history capture "
-            f"({CHUKUL_RAW_PATH}/symbols/{match['symbol']}.json, sha256 "
+            f"({chukul_raw_path}/symbols/{match['symbol']}.json, sha256 "
             f"{match['chukul_response_sha256'][:16]}…) shows first positive-volume "
             f"bar on the same date across {match['chukul_bar_count']} bars; "
             f"listing/trading gap {match['listing_gap_days']}d is a fresh-listing "
@@ -205,7 +282,8 @@ def apply_promotions(coverage_path: Path, events_path: Path,
     buf = io.StringIO()
     writer = csv.DictWriter(buf, fieldnames=EVENT_FIELDS, lineterminator="\n")
     appended = 0
-    for p in promotions:
+    applied_promotions = [p for p in promotions if p["security_id"] in promoted_ids]
+    for p in applied_promotions:
         event_date = p["official_trading_start_date"]
         compact = event_date.replace("-", "")
         key = (p["symbol"], "first_executed_trade", event_date)
@@ -226,7 +304,7 @@ def apply_promotions(coverage_path: Path, events_path: Path,
                 f"{event_date} (listingDate {p['official_listing_date']}, security id "
                 f"{p['security_id']}); corroborated by Chukul unadjusted-history "
                 f"first positive-volume bar on the same date "
-                f"(raw {CHUKUL_RAW_PATH}/symbols/{p['symbol']}.json)."
+                f"(raw {chukul_raw_path}/symbols/{p['symbol']}.json)."
             ),
         })
         appended += 1
@@ -237,12 +315,37 @@ def apply_promotions(coverage_path: Path, events_path: Path,
     cov_writer = csv.DictWriter(cov_buf, fieldnames=fields,
                                 quoting=csv.QUOTE_ALL, lineterminator="\n")
     cov_writer.writerows(rows)
-    coverage_path.write_text(cov_buf.getvalue(), encoding="utf-8")
+    coverage_content = cov_buf.getvalue().encode("utf-8")
+    events_append = buf.getvalue().encode("utf-8") if appended else b""
+    if events_append and not events_original.endswith(b"\n"):
+        events_append = b"\n" + events_append
 
-    # Events: append-only so existing quoting style is untouched.
-    if appended:
-        with events_path.open("a", encoding="utf-8", newline="") as stream:
-            stream.write(buf.getvalue())
+    # Two-file update is not atomic; snapshot both originals and restore them
+    # if either write fails so the registers never diverge.
+    coverage_tmp = None
+    try:
+        fd, coverage_tmp = tempfile.mkstemp(
+            dir=coverage_path.parent, prefix=coverage_path.name + ".", suffix=".tmp")
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(coverage_content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(coverage_tmp, coverage_path)
+        coverage_tmp = None
+        if events_append:
+            with events_path.open("ab") as stream:
+                stream.write(events_append)
+                stream.flush()
+                os.fsync(stream.fileno())
+    except BaseException:
+        if coverage_tmp is not None:
+            try:
+                os.unlink(coverage_tmp)
+            except OSError:
+                pass
+        coverage_path.write_bytes(coverage_original)
+        events_path.write_bytes(events_original)
+        raise
 
 
 def main() -> int:
@@ -269,7 +372,8 @@ def main() -> int:
     if args.apply:
         if args.events is None:
             parser.error("--apply requires --events")
-        apply_promotions(args.coverage, args.events, promotions)
+        apply_promotions(args.coverage, args.events, promotions,
+                         args.classification, args.chukul_dir)
 
     from collections import Counter
     verdicts = Counter(r["adjudication"] for r in adjudicated)

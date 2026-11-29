@@ -1,6 +1,8 @@
+import json
 import unittest
 from unittest.mock import patch
 from datetime import date
+from pathlib import Path
 from pydantic import ValidationError
 from app.main import BrokerContextRequest,broker_context_research
 from app.broker_context_server import server_context
@@ -22,7 +24,11 @@ class BrokerContextServerTests(unittest.TestCase):
         rows={date.fromisoformat(d):{"scope":"market_wide","verified_at_utc":"2026-04-24T00:00:00Z","status":"verified_open"} for d in self.days}
         with patch("app.broker_context_server.load_calendar",return_value=rows),patch("app.broker_context_server.build_context",return_value={"production_eligible":False}) as calc:
             broker_context_research(BrokerContextRequest(**self.request))
-            self.assertEqual(len(calc.call_args.kwargs["quarantine_keys"]),1329)
+            registry = json.loads(
+                (Path(__file__).resolve().parents[2]
+                 / "data/reference/p443_equity_quarantine.json").read_text())
+            self.assertEqual(len(calc.call_args.kwargs["quarantine_keys"]),
+                             registry["record_count"])
             self.assertEqual(calc.call_args.kwargs["expected_sessions"],self.days)
             with self.assertRaises(ValueError):
                 server_context({},[],[],[],decision_time=self.ts,expected_sessions=[self.days[0],self.days[-1]])

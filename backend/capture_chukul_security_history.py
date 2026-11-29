@@ -41,13 +41,18 @@ def _first_last_bar(payload: object) -> tuple[str | None, str | None, int]:
         return None, None, 0
     # Chukul timestamps are epoch seconds at ~18:15 UTC, i.e. NPT midnight of
     # the following calendar day; convert to NPT (UTC+5:45) before taking date.
+    import math
     from datetime import timedelta
     npt = timezone(timedelta(hours=5, minutes=45))
     dates = []
     for ts in times:
-        if not isinstance(ts, (int, float)):
+        if (not isinstance(ts, (int, float)) or isinstance(ts, bool)
+                or not math.isfinite(ts)):
             continue
-        dates.append(datetime.fromtimestamp(ts, tz=npt).date().isoformat())
+        try:
+            dates.append(datetime.fromtimestamp(ts, tz=npt).date().isoformat())
+        except (OverflowError, OSError, ValueError):
+            continue
     if not dates:
         return None, None, 0
     return min(dates), max(dates), len(times)

@@ -89,6 +89,26 @@ def build(candidates, calendar, universe, audit, delay_limit=30):
                 "eligibility_allowed": False})
     return result
 
+def archive_lineage(result):
+    """Matching bytes prove duplication, differing bytes do not prove independence."""
+    by_symbol = {}
+    for row in result:
+        by_symbol.setdefault(row["symbol"], []).append(row)
+    counts = Counter()
+    for group in by_symbol.values():
+        hashes = [row["source_file_sha256"] for row in group]
+        if len(group) != len(PINS) or not all(hashes):
+            status = "incomplete_source_evidence"
+        elif len(set(hashes)) == 1:
+            status = "identical_archive_bytes"
+        else:
+            status = "different_bytes_independence_unverified"
+        counts[status] += 1
+        for row in group:
+            row["archive_lineage_status"] = status
+            row["source_independence_verified"] = False
+    return dict(counts)
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for arg in ("candidates", "calendar", "universe", "audit", "output"):
@@ -96,6 +116,7 @@ def main():
     p.add_argument("--delay-limit", type=int, default=30)
     a = p.parse_args()
     result = build(rows(a.candidates), rows(a.calendar), rows(a.universe), json.loads(a.audit.read_text()), a.delay_limit)
+    lineage_counts = archive_lineage(result)
     a.output.mkdir(parents=True, exist_ok=True)
     target = a.output / "listing_archive_comparison.csv"
     with target.open("w", encoding="utf-8", newline="") as f:
@@ -106,9 +127,10 @@ def main():
                "delay_limit_calendar_days": a.delay_limit, "eligibility_allowed": False,
                "inputs_sha256": {k: digest(getattr(a,k)) for k in ("candidates","calendar","universe","audit")},
                "comparison_sha256": digest(target),
+               "archive_lineage_counts_by_symbol": lineage_counts,
                "evidence_tier_counts": dict(Counter(r["evidence_tier"] for r in result)),
                "calendar_status_counts": dict(Counter(r["calendar_status"] for r in result)),
-               "limitations": ["Archive first valid observation is not first executed trade.", "Symbol join is not historical identity proof.", "Raw and positive-volume first dates are not available in the existing summary.", "Calendar next observed open is a research candidate, not certified first trade.", "Delay threshold is triage only."]}
+               "limitations": ["Archive first valid observation is not first executed trade.", "Symbol join is not historical identity proof.", "Raw and positive-volume boundaries describe archived observations only; missing values remain unknown.", "Calendar next observed open is a research candidate, not certified first trade.", "Delay threshold is triage only."]}
     (a.output / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
     print(json.dumps(summary))
 

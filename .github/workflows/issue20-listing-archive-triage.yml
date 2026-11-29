@@ -1,0 +1,40 @@
+name: Issue 20 listing archive triage
+on:
+  pull_request:
+    paths:
+      - "scripts/audit_issue20_listing_archive.py"
+      - "tests/test_issue20_listing_archive.py"
+      - "data/reference/issue20_listing_candidates_2026-11-29.csv"
+      - ".github/workflows/issue20-listing-archive-triage.yml"
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -p test_issue20_listing_archive.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: ohlcv-row-level-exception-ledger
+          run-id: 46171839262
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifacts/ohlcv-ledger
+      - run: |
+          python scripts/audit_issue20_listing_archive.py \
+            --candidates data/reference/issue20_listing_candidates_2026-11-29.csv \
+            --calendar data/reference/nepse_session_calendar.csv \
+            --universe data/reference/nepse_active_equity_manifest_2026-11-26.csv \
+            --audit artifacts/ohlcv-ledger/ohlcv-archive-audit.json \
+            --output output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: issue20-listing-archive-review
+          path: output/
+          if-no-files-found: error
+          retention-days: 90

@@ -455,9 +455,9 @@ def evaluate_historical_segment(*, segment, expected_sessions, session_statuses,
         elif digest != source_digest or digest != payload_digest:
             reasons.append(f"evidence_hash_binding_mismatch:{day_text}")
 
-        if len(reasons) == candle_reason_start and day <= cutoff.date():
+        if len(reasons) == candle_reason_start and day <= market_cutoff_date:
             eligible_candles += 1
-        elif day > cutoff.date():
+        elif day > market_cutoff_date:
             reasons.append(f"future_session:{day.isoformat()}")
 
     if eligible_candles < required_sessions:

@@ -9,13 +9,11 @@ Scope: 281-equity universe plus the documented cross-source/file-version excepti
 - Disposition: `resolved_with_nepse_field_evidence`; record stays `HOLD_FIELD_EVIDENCE_ONLY`; `canonical_promotion_allowed=false`.
 - Evidence: `Nepse-master-data` P115 APPROVED package; scanner `data/evidence/acquired/ohlcv-project-resolution-2026-11-26.json`; docs updated in commit `3274356e`.
 
-## P2 — SAIL 2025-11-23 first-trade candle — BLOCKED (external floorsheet)
+## P2 — SAIL first trade — RESOLVED (2026-11-29)
 
-- Lifecycle: `verified_secondary_notice`, official trading start `2025-11-23`.
-- OHLCV archive / Chukul first positive volume: `2025-11-24` (306 rows, range `2025-11-24..2026-11-20`).
-- Calendar: `2025-11-23` is `verified_open`.
-- Adjudication: `later_within_chukul_coverage` — discrepancy preserved; date **not** shifted to fit archive.
-- Required next evidence: complete NEPSE floorsheet for 2025-11-23 (external acquisition).
+- Master-data P121 (`3c450e2`): complete floorsheet shows **0 contracts on 2025-11-23**; debut first trade **2025-11-24 @ 301.70**.
+- Lifecycle start remains `verified_secondary_notice` 2025-11-23 (listing/commencement); OHLCV/Chukul first positive volume 2025-11-24 is now consistent — no missing candle.
+- Calendar `2025-11-23` `verified_open` stands (session open, zero SAIL trades). Discrepancy closed; no date shift.
 
 ## P3 — API / RHGCL 2026-11-19 field verification — RESOLVED (field scoped)
 
@@ -109,14 +107,14 @@ Rule: no OHLCV/admission decision from a single source; require ≥2 independent
 | HRL | — | — | 2026-11-19 resolved (NEPSE, low=480) | — | unverified |
 | RHGCL | — | — | 2025-07-28 + 2026-11-19 resolved | yes | unverified |
 | BGWT / MEHL / RAWA / ULHC | — | — | 2025-07-28 resolved (user) | ULHC yes | unverified |
-| SAIL | — | — | — | — | verified start 2025-11-23; archive starts 2025-11-24 (P2 blocker) |
+| SAIL | — | — | — | — | verified start 2025-11-23; debut 2025-11-24 @301.70 (P121 resolved) |
 
 File-version differences (25 instruments, `nepse-smc-data` vs `nepse-history-starter`): API, ULHC, RAWA, AHPC, KEF*, MERO, SPDL, SMJC, HLI, CHL, HDHPC, HIDCL, UNHPL, RADHI, UAIL, MEHL, HRL, BGWT, SOHL, KDBY*, SKBBL, NRIC, NIFRA, RHGCL, MEL. (*KEF/KDBY are mutual funds — secondary priority.)
 
 ## Status summary
 
 - Resolved at field level (no canonical promotion): HRL, API, RHGCL (2026-11-19); five 2025-07-28 conflicts user-authoritative.
-- Blocked on external evidence: SAIL floorsheet (P2); 81 unverified lifecycle equities; pre-2012 session calendar.
+- Blocked on external evidence: 81 unverified lifecycle equities; pre-2012 session calendar adjudication.
 - Quarantined unresolved: 1,331 invalid OHLC rows; 3,121 gap keys; repeated-candle review flags.
 - Pending quantification: per-stock repeated candles, floorsheet exceptions, broker mismatches.
 - Release: `admitted=0` / `canonical_promotion_allowed=false` until human release-gate approval.

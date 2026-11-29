@@ -67,3 +67,24 @@ class HistoricalScopeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             audit_scope({}, available_as_of="2026-11-30T12:00:00Z", years=3,
                         warmup_start=date(2026, 1, 1))
+
+
+    def test_file_audit_binds_hash_and_rejects_invalid_calendar(self):
+        import hashlib
+        import tempfile
+        from pathlib import Path
+        from app.historical_scope import audit_calendar_file
+        from app.session_calendar import CALENDAR_FIELDS
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "calendar.csv"
+            path.write_text(",".join(CALENDAR_FIELDS) + "\n"
+                            "2026-11-27,project_accepted_open,archive,https://example.org,,,,,baseline,\n",
+                            encoding="utf-8")
+            result = audit_calendar_file(path, available_as_of="2026-11-30T12:00:00Z")
+            self.assertEqual(result["calendar_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertIn("2026-11-27", result["windows"]["operational"]["groups"]["unresolved"])
+            self.assertFalse(result["training_allowed"])
+            path.write_text("invalid\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                audit_calendar_file(path, available_as_of="2026-11-30T12:00:00Z")

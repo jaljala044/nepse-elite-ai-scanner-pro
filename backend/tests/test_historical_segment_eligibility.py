@@ -141,6 +141,13 @@ class HistoricalSegmentEligibilityTests(unittest.TestCase):
     def test_same_day_session_uses_kathmandu_date_across_utc_midnight(self):
         inputs = self._same_day_session_inputs("2026-01-01T00:15:00+05:45")
         inputs["decision_cutoff"] = "2026-01-01T00:30:00+05:45"
+        row = dict(inputs["records"][-1], available_at="2026-01-01T00:20:00+05:45")
+        row["source_evidence"] = dict(
+            row["source_evidence"],
+            available_at="2026-01-01T00:20:00+05:45",
+            retrieved_at="2026-01-01T00:20:00+05:45",
+        )
+        inputs["records"][-1] = row
         result = self.evaluate(**inputs)
         self.assertTrue(result["exploratory_replay_eligible"], result["reasons"])
         self.assertNotIn("future_session:2026-01-01", result["reasons"])
@@ -405,6 +412,13 @@ class HistoricalSegmentEligibilityTests(unittest.TestCase):
         )
         inputs = self._same_day_session_inputs("2026-01-01T00:15:00+05:45")
         inputs["decision_cutoff"] = "2026-01-01T00:30:00+05:45"
+        row = dict(inputs["records"][-1], available_at="2026-01-01T00:20:00+05:45")
+        row["source_evidence"] = dict(
+            row["source_evidence"],
+            available_at="2026-01-01T00:20:00+05:45",
+            retrieved_at="2026-01-01T00:20:00+05:45",
+        )
+        inputs["records"][-1] = row
         result = self.evaluate(segment=segment, **inputs)
         self.assertTrue(result["exploratory_replay_eligible"], result["reasons"])
 

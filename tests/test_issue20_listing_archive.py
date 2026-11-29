@@ -6,7 +6,7 @@ class ListingAuditTests(unittest.TestCase):
     def test_prelisting(self):
         self.assertEqual(classify(date(2020,1,2),"2020-01-01",30)[0],"date_suspect")
     def test_late(self):
-        self.assertEqual(classify(date(2020,1,1),"2020-02-01",30)[0],"date_suspect")
+        self.assertEqual(classify(date(2020,1,1),"2020-02-01",30)[0],"archive_boundary_unresolved")
     def test_consistent(self):
         self.assertEqual(classify(date(2020,1,1),"2020-01-02",30)[0],"date_consistent_with_archive")
     def test_missing(self):

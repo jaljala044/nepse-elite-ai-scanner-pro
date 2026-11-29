@@ -4,8 +4,6 @@ from scripts.validate_ohlcv_exception_ledger import validate
 
 USER_KEYS=[("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),("RHGCL","2025-07-28"),("ULHC","2025-07-28")]
 NEPSE_KEYS=[("API","2026-11-19"),("RHGCL","2026-11-19")]
-OTHER_KEYS=NEPSE_KEYS+[HRL_KEY]
-
 HRL_KEY=("HRL","2026-11-19")
 HRL_CONTEXT={
     "project_designated":{"open":"483.00","low":"483.90"},
@@ -16,6 +14,8 @@ HRL_CONTEXT={
     "canonical_promotion_allowed":False,
     "raw_source_rows_modified":False,
 }
+
+OTHER_KEYS=NEPSE_KEYS+[HRL_KEY]
 
 def record(kind, number):
     common={"exception_id":f"{kind}:{number}","exception_type":kind,"symbol":f"S{number}","trade_date":"2026-01-01","source_repository":"jaljala044/nepse-smc-data","disposition":"quarantined_unresolved","reviewer_rationale":"Fixture only; retain unresolved.","evidence_pointer":"fixture://source"}

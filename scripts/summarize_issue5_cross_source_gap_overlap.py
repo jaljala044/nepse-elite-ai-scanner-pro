@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import csv
 import hashlib
-import os
-import json
 import io
-import hashlib
+import json
+import os
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -239,7 +239,7 @@ def write_report(report: dict, output_dir: Path) -> None:
             (staging / name).write_bytes(data)
         # Publish data files first and the manifest last as the completion marker.
         for name in sorted(n for n in payloads if n.endswith(".manifest.json") is False):
-            os.replace(staging / name, output_dir / name)
+            os.link(staging / name, output_dir / name)\n            (staging / name).unlink()
         os.replace(staging / "issue5_cross_source_gap_overlap.manifest.json",
                    output_dir / "issue5_cross_source_gap_overlap.manifest.json")
     finally:

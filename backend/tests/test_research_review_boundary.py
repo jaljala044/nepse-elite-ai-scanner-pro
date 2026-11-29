@@ -31,3 +31,15 @@ class BoundaryTests(unittest.TestCase):
         self.assertTrue(result["document_integrity"])
         self.assertFalse(result["rights_verified"])
         self.assertFalse(result["admission_allowed"])
+
+
+class ConsensusKeysTests(unittest.TestCase):
+    def test_consensus_review_keys(self):
+        from app.research_review_boundary import consensus_review_keys
+        csv_bytes = (b"symbol,date,chukul_all_ohlc_match,sharesansar_all_ohlc_match\n"
+                     b"HRL,2026-11-19,false,true\n"
+                     b"API,2026-11-20,true,false\n"
+                     b"BAD,2026-11-21,false,false\n"
+                     b",2026-11-22,true,true\n")
+        self.assertEqual(consensus_review_keys(csv_bytes),
+                         {("HRL", "2026-11-19"), ("API", "2026-11-20")})

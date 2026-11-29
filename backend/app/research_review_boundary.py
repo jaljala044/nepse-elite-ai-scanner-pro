@@ -51,3 +51,27 @@ def compare_candidate_bars(first, second, first_row, second_row, cutoff):
             "independent_corroboration_verified": False,
             "rights_verified": False, "scanner_admission": False,
             "production_admission": False}
+
+
+def consensus_review_keys(csv_bytes):
+    """Load a cross-source consensus matrix into corroboration candidates.
+
+    Accepts the exception-evidence consensus matrix format
+    (``symbol,date,...,chukul_all_ohlc_match,sharesansar_all_ohlc_match,...``)
+    and returns ``{(symbol, date)}`` for rows where a secondary archive
+    reproduces the full OHLC tuple. These are *review candidates* for the
+    ``independent_corroboration`` evidence field — the matrix is derived
+    evidence, so callers must still route them through attestation before
+    treating corroboration as verified. Malformed rows are skipped.
+    """
+    import csv
+    import io
+    keys = set()
+    for row in csv.DictReader(io.StringIO(csv_bytes.decode("utf-8-sig"), newline="")):
+        symbol, day = (row.get("symbol") or "").strip(), (row.get("date") or "").strip()
+        if not symbol or not day:
+            continue
+        if (row.get("chukul_all_ohlc_match") or "").strip().lower() == "true" or \
+           (row.get("sharesansar_all_ohlc_match") or "").strip().lower() == "true":
+            keys.add((symbol, day))
+    return keys

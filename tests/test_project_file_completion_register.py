@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from scripts.project_file_completion_register import (
-    DEFAULTS, build_rows, classify, generate,
+    DEFAULTS, build_rows, classify, generate, load_existing,
 )
 
 
@@ -36,6 +36,43 @@ class CompletionRegisterTests(unittest.TestCase):
 
     def test_duplicate_paths_are_deduplicated(self):
         self.assertEqual(len(build_rows(["a.py", "a.py"], {})), 1)
+
+
+    def test_existing_register_rejects_duplicate_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "register.csv"
+            with path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=[
+                    "path", "category", "implementation_status", "test_status",
+                    "acceptance_status", "priority", "evidence_reference",
+                    "remaining_work", "reviewed_at",
+                ])
+                writer.writeheader()
+                writer.writerow({"path": "a.py"})
+                writer.writerow({"path": "a.py"})
+            with self.assertRaisesRegex(ValueError, "duplicate path"):
+                load_existing(path)
+
+    def test_existing_register_rejects_wrong_schema(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "register.csv"
+            path.write_text("path,status\\na.py,DONE\\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "header"):
+                load_existing(path)
+
+    def test_existing_register_rejects_blank_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "register.csv"
+            with path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=[
+                    "path", "category", "implementation_status", "test_status",
+                    "acceptance_status", "priority", "evidence_reference",
+                    "remaining_work", "reviewed_at",
+                ])
+                writer.writeheader()
+                writer.writerow({"path": ""})
+            with self.assertRaisesRegex(ValueError, "blank path"):
+                load_existing(path)
 
     def test_generator_writes_only_git_tracked_paths(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -23,7 +23,7 @@ class MainUniverseGateTests(unittest.TestCase):
         for symbol, security_id in (("SWMF", "706"), ("NMBMF", "704")):
             with self.subTest(symbol=symbol):
                 self.assertIn(symbol, universe["symbols"])
-                self.assertEqual(universe["security_ids_by_symbol"][symbol], security_id)
+                self.assertEqual(main.EQUITY_UNIVERSE["security_ids_by_symbol"][symbol], security_id)
         result = main.scan(main.ScanRequest(symbols=["SWMF", "NMBMF"]))
         self.assertEqual({item["symbol"] for item in result["results"]}, {"SWMF", "NMBMF"})
         for item in result["results"]:

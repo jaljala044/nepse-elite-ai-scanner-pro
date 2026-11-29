@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import csv
 import hashlib
 import io
 import json
@@ -240,8 +239,9 @@ def write_report(report: dict, output_dir: Path) -> None:
         # Publish data files first and the manifest last as the completion marker.
         for name in sorted(n for n in payloads if n.endswith(".manifest.json") is False):
             os.link(staging / name, output_dir / name)\n            (staging / name).unlink()
-        os.replace(staging / "issue5_cross_source_gap_overlap.manifest.json",
-                   output_dir / "issue5_cross_source_gap_overlap.manifest.json")
+        os.link(staging / "issue5_cross_source_gap_overlap.manifest.json",
+                output_dir / "issue5_cross_source_gap_overlap.manifest.json")
+        (staging / "issue5_cross_source_gap_overlap.manifest.json").unlink()
     finally:
         import shutil
         shutil.rmtree(staging, ignore_errors=True)

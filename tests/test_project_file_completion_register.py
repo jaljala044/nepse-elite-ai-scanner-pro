@@ -1,6 +1,12 @@
+import csv
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
-from scripts.project_file_completion_register import DEFAULTS, build_rows, classify
+from scripts.project_file_completion_register import (
+    DEFAULTS, build_rows, classify, generate,
+)
 
 
 class CompletionRegisterTests(unittest.TestCase):
@@ -30,6 +36,35 @@ class CompletionRegisterTests(unittest.TestCase):
 
     def test_duplicate_paths_are_deduplicated(self):
         self.assertEqual(len(build_rows(["a.py", "a.py"], {})), 1)
+
+    def test_generator_writes_only_git_tracked_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "src" / "module.py"
+            source.parent.mkdir()
+            source.write_text("# tracked\\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.email", "test@example.invalid"],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(root), "config", "user.name", "Register Test"],
+                check=True,
+            )
+            subprocess.run(["git", "-C", str(root), "add", "src/module.py"], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "commit", "-qm", "fixture"], check=True
+            )
+
+            output = root / "register.csv"
+            self.assertEqual(generate(root, output), 1)
+            with output.open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+
+            self.assertEqual([row["path"] for row in rows], ["src/module.py"])
+            self.assertEqual(rows[0]["implementation_status"], "UNASSESSED")
+            self.assertEqual(rows[0]["acceptance_status"], "UNASSESSED")
 
 
 if __name__ == "__main__":

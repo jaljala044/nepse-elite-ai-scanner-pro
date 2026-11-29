@@ -51,3 +51,29 @@ class InventoryTests(unittest.TestCase):
         finding = inventory(equities, sessions, [row])["findings"][0]
         for reason in ("explicit_closure", "research_rights", "provenance"):
             self.assertIn(reason, finding["reasons"])
+
+    def test_evidence_factory_overrides_inline_defaults(self):
+        from app.research_admission_tiers import Evidence, Tier
+        equities, sessions = load_reference(EQUITIES, CALENDAR)
+
+        def factory(row, **kw):
+            return Evidence(provenance=True, research_rights=True,
+                            valid_ohlcv=True, conflict_free=True,
+                            unique_key=kw["unique_key"],
+                            available_at_cutoff=True, project_open=True,
+                            current_identity=kw["current_identity"],
+                            verified_open=True, effective_lifecycle=True,
+                            independent_corroboration=True,
+                            official_fields=True, independent_review=True)
+
+        finding = inventory(equities, sessions, [BAR],
+                            evidence_factory=factory)["findings"][0]
+        self.assertEqual(finding["tier"], Tier.A.value)
+        self.assertEqual(finding["reasons"], ())
+        self.assertFalse(finding["canonical_admission"])
+
+    def test_evidence_factory_must_return_evidence(self):
+        equities, sessions = load_reference(EQUITIES, CALENDAR)
+        with self.assertRaises(ValueError):
+            inventory(equities, sessions, [BAR],
+                      evidence_factory=lambda row, **kw: None)

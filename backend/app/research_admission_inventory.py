@@ -51,13 +51,20 @@ def valid_bar(row):
         return False
 
 
-def inventory(equities, sessions, observations, conflicts=()):
+def inventory(equities, sessions, observations, conflicts=(),
+              evidence_factory=None):
     """No caller-supplied flags can grant rights, provenance or corroboration.
     Until validated evidence adapters exist, all bars remain quarantined.
 
     ``conflicts`` is an iterable of (symbol, date) keys sourced from a
     validated conflict ledger (e.g. the HRL 2026-11-19 field dispute
     resolved in the P115 decision package); it is never hardcoded here.
+
+    ``evidence_factory`` optionally maps each row to a fully-derived
+    ``Evidence`` (see ``research_manifest_evidence.evidence_for_bar``); it
+    is invoked as ``factory(row, session_status=..., current_identity=...,
+    unique_key=...)`` and must return an ``Evidence`` instance. Without it
+    the conservative inline defaults apply and every bar stays quarantined.
     """
     conflict_keys = set()
     for s, d in conflicts:
@@ -71,14 +78,22 @@ def inventory(equities, sessions, observations, conflicts=()):
     for row in rows:
         symbol, day = row["symbol"], row["date"]
         status = sessions.get(day)
-        assessment = classify(Evidence(
-            valid_ohlcv=valid_bar(row),
-            unique_key=keys[symbol, day] == 1,
-            conflict_free=(symbol, day) not in conflict_keys,
-            current_identity=symbol in equities,
-            project_open=status == "project_accepted_open",
-            explicit_closure=status in CLOSED,
-        ))
+        if evidence_factory is not None:
+            ev = evidence_factory(row, session_status=status,
+                                  current_identity=symbol in equities,
+                                  unique_key=keys[symbol, day] == 1)
+            if not isinstance(ev, Evidence):
+                raise ValueError("evidence_factory must return Evidence")
+        else:
+            ev = Evidence(
+                valid_ohlcv=valid_bar(row),
+                unique_key=keys[symbol, day] == 1,
+                conflict_free=(symbol, day) not in conflict_keys,
+                current_identity=symbol in equities,
+                project_open=status == "project_accepted_open",
+                explicit_closure=status in CLOSED,
+            )
+        assessment = classify(ev)
         findings.append({"symbol": symbol, "date": day,
                          "tier": assessment.tier.value,
                          "reasons": assessment.reasons,

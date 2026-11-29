@@ -192,14 +192,14 @@ def write_report(report: dict, output_dir: Path) -> None:
 
     def csv_bytes(rows: list[dict], fields: list[str]) -> bytes:
         buffer = io.StringIO(newline="")
-        writer = csv.DictWriter(buffer, fieldnames=fields, lineterminator="\\n")
+        writer = csv.DictWriter(buffer, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
         return buffer.getvalue().encode("utf-8")
 
     payloads = {
         "issue5_cross_source_gap_overlap.json":
-            (json.dumps(report, indent=2, sort_keys=True) + "\\n").encode("utf-8"),
+            (json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8"),
         expected: csv_bytes(report["pair_classifications"], pair_fields),
         "issue5_cross_source_gap_top_symbols.csv": csv_bytes(
             report["top_symbols"], list(report["top_symbols"][0]) if report["top_symbols"] else []
@@ -221,7 +221,7 @@ def write_report(report: dict, output_dir: Path) -> None:
         "canonical_or_training_promotion": False,
     }
     payloads["issue5_cross_source_gap_overlap.manifest.json"] = (
-        json.dumps(manifest, indent=2, sort_keys=True) + "\\n"
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n"
     ).encode("utf-8")
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -238,7 +238,8 @@ def write_report(report: dict, output_dir: Path) -> None:
             (staging / name).write_bytes(data)
         # Publish data files first and the manifest last as the completion marker.
         for name in sorted(n for n in payloads if n.endswith(".manifest.json") is False):
-            os.link(staging / name, output_dir / name)\n            (staging / name).unlink()
+            os.link(staging / name, output_dir / name)
+            (staging / name).unlink()
         os.link(staging / "issue5_cross_source_gap_overlap.manifest.json",
                 output_dir / "issue5_cross_source_gap_overlap.manifest.json")
         (staging / "issue5_cross_source_gap_overlap.manifest.json").unlink()

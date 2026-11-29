@@ -74,6 +74,22 @@ class CompletionRegisterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "blank path"):
                 load_existing(path)
 
+
+    def test_generator_refuses_symlink_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "tracked.py"
+            source.write_text("# tracked\\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "add", "tracked.py"], check=True)
+            target = root / "protected.csv"
+            target.write_text("do not overwrite\\n", encoding="utf-8")
+            output = root / "register.csv"
+            output.symlink_to(target)
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                generate(root, output)
+            self.assertEqual(target.read_text(encoding="utf-8"), "do not overwrite\\n")
+
     def test_generator_writes_only_git_tracked_paths(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -83,3 +83,48 @@ def audit_scope(calendar, *, available_as_of: str, years: int | None = None,
 def audit_historical_windows(calendar, *, available_as_of: str):
     return {name: audit_scope(calendar, available_as_of=available_as_of, years=years)
             for name, years in (("operational", 3), ("research", 5), ("extended", None))}
+
+
+def audit_calendar_file(path, *, available_as_of: str):
+    """Validate canonical CSV structure and bind the audit to exact input bytes."""
+    import hashlib
+    from pathlib import Path
+    from .session_calendar import load_calendar
+
+    path = Path(path)
+    before = hashlib.sha256(path.read_bytes()).hexdigest()
+    calendar = load_calendar(path)
+    after = hashlib.sha256(path.read_bytes()).hexdigest()
+    if before != after:
+        raise ValueError("calendar changed during audit")
+    windows = audit_historical_windows(calendar, available_as_of=available_as_of)
+    return {"calendar_sha256": before, "windows": windows,
+            "summary": {name: {key: len(dates) for key, dates in window["groups"].items()}
+                        for name, window in windows.items()},
+            "canonical_promotion_allowed": False, "training_allowed": False}
+
+
+def main():
+    import argparse
+    import json
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--calendar", required=True)
+    parser.add_argument("--as-of", required=True)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    report = audit_calendar_file(args.calendar, available_as_of=args.as_of)
+    output = Path(args.output)
+    if output.resolve() == Path(args.calendar).resolve():
+        parser.error("output must not overwrite the input calendar")
+    if output.exists():
+        parser.error("output already exists; choose a new evidence report path")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with output.open("x", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+
+
+if __name__ == "__main__":
+    main()

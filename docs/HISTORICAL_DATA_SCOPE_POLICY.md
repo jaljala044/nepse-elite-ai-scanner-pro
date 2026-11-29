@@ -1,18 +1,18 @@
 # Historical data scope policy (2026-11-30)
 
-User-directed scope revision: prioritize rolling three-year operational history and rolling five-year research/training history. Retain existing historical data from 2015 onward for extended research. Preserve all existing 2011–2014 data and evidence as optional archive; defer new recovery work for that period unless explicitly requested. This is a scope decision, not evidence admission or release approval.
+User-directed scope revision: prioritize completion of historical evidence from January 1, 2015 onward as the primary research and acquisition target. Retain rolling three-year operational and five-year research/training windows as separate use-case requirements. Preserve all existing 2011–2014 data and evidence as optional archive; defer new recovery work for that period unless explicitly requested. This is a scope decision, not evidence admission or release approval.
 
 ## Windows and priorities
 
 - P0: latest three calendar years, ending at the requested point-in-time cutoff, for operational historical coverage; latest five calendar years preferred for research and training. Evaluate actual applicable trading sessions, not calendar-day counts or fixed 252-session multiples.
 - P0: independently reviewed calendar admission, OHLCV integrity, source rights, broker identity and completeness; retain 120/252-session use-case checks.
-- P1: investigate remaining unresolved sessions from 2015 onward, prioritizing the latest five years; backtesting and training readiness.
-- P2: extended research from 2015 onward.
+- P0: resolve all remaining historical date dispositions from 2015 onward, including 2016–2020 gaps; do not deprioritize them solely because they fall outside rolling windows.
+- P1: backtesting and training readiness, subject to all existing evidence gates.
 - Deferred: 2011–2014 recovery. Never delete or rewrite prior evidence solely because of scope.
 
 ## Baseline and evidence
 
-The canonical calendar blob c5fe82bea1796fd14a004878c1c7178a75c0bf31 contains 3,630 project_accepted_open rows: 910 before 2015 and 2,720 from 2015 onward; 40 verified_closed and one verified_exceptional_closed are retained. These are baseline counts, not proof of trading or expected future coverage. The prior PR #485/#486 evidence report identifies 2,673 positive-trade candidates in the retained period and 47 unresolved (including one conflict); these are reported candidate counts, not admitted records. Recompute from current evidence for each run.
+The canonical calendar blob c5fe82bea1796fd14a004878c1c7178a75c0bf31 contains 3,630 project_accepted_open rows: 910 before 2015 and 2,720 from 2015 onward; 40 verified_closed and one verified_exceptional_closed are retained. These are baseline counts, not proof of trading or expected future coverage. The prior PR #485/#486 evidence report identifies 2,673 positive-trade candidates in the retained period and 47 unresolved (including one conflict); these are reported candidate counts, not admitted records. Follow-up evidence package reported 2,704/2,720 positive-trade candidates as of 2026-11-27, with 15 source-lineage leads and one disputed date remaining; see Issue #20 comment 7262435893. These are not canonical admissions. Aim for independently supported disposition of every baseline date, including evidence-backed closure corrections where appropriate, rather than forcing all dates to be open. Recompute from current evidence for each run.
 
 ## Implementation acceptance
 

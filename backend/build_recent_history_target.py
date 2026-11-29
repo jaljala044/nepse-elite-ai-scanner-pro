@@ -8,29 +8,77 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+from datetime import datetime, timezone
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
 from typing import Any
 
+_SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
+_CALENDAR_STATUSES = {"verified_open", "verified_closed"}
+_CALENDAR_FIELDS = {"date", "status", "source_id", "evidence_uri", "raw_evidence_sha256", "retrieved_at_utc", "verified_at_utc", "published_at"}
+
+
+def _canonical_date(value: Any, field: str) -> date:
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be canonical YYYY-MM-DD")
+    try:
+        parsed = date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"{field} must be canonical YYYY-MM-DD") from None
+    if parsed.isoformat() != value:
+        raise ValueError(f"{field} must be canonical YYYY-MM-DD")
+    return parsed
+
+
+def _aware_timestamp(value: Any, field: str) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field} must be a timezone-aware ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError(f"{field} must be a timezone-aware ISO-8601 timestamp") from None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field} must be timezone-aware")
+    return parsed
+
 
 def load_calendar(path: str | Path) -> dict[date, dict[str, str]]:
     result: dict[date, dict[str, str]] = {}
-    with Path(path).open(encoding="utf-8", newline="") as handle:
-        import csv
-        for line_no, row in enumerate(csv.DictReader(handle), 2):
+    with Path(path).open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        missing = _CALENDAR_FIELDS - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError("calendar missing columns: " + ", ".join(sorted(missing)))
+        for line_no, row in enumerate(reader, 2):
             try:
-                day = date.fromisoformat(row["date"])
+                day = _canonical_date(row["date"], "calendar date")
                 status = row["status"].strip()
+                if status not in _CALENDAR_STATUSES:
+                    raise ValueError("status must be verified_open or verified_closed")
                 source_id = row["source_id"].strip()
                 evidence_uri = row["evidence_uri"].strip()
-                if status not in {"verified_open", "verified_closed"}:
-                    raise ValueError("status must be verified_open or verified_closed")
                 if not source_id or not evidence_uri:
                     raise ValueError("verified calendar rows require source_id and evidence_uri")
+                digest = row["raw_evidence_sha256"].strip()
+                if not _SHA256.fullmatch(digest):
+                    raise ValueError("raw_evidence_sha256 must be a 64-character hex digest")
+                retrieved = _aware_timestamp(row["retrieved_at_utc"], "retrieved_at_utc")
+                verified = _aware_timestamp(row["verified_at_utc"], "verified_at_utc")
+                if retrieved.utcoffset() != timezone.utc.utcoffset(retrieved):
+                    raise ValueError("retrieved_at_utc must use UTC")
+                if verified.utcoffset() != timezone.utc.utcoffset(verified):
+                    raise ValueError("verified_at_utc must use UTC")
+                if verified < retrieved:
+                    raise ValueError("verified_at_utc cannot precede retrieved_at_utc")
+                if row["published_at"].strip():
+                    published = _aware_timestamp(row["published_at"], "published_at")
+                    if published > retrieved:
+                        raise ValueError("published_at cannot follow retrieved_at_utc")
                 if day in result:
                     raise ValueError(f"duplicate calendar date {day}")
-                result[day] = {"status": status, "source_id": source_id, "evidence_uri": evidence_uri}
+                result[day] = {key: (value or "").strip() for key, value in row.items()}
             except (KeyError, ValueError, AttributeError) as exc:
                 raise ValueError(f"{path}:{line_no}: invalid calendar row: {exc}") from exc
     return result
@@ -46,7 +94,7 @@ def load_source_dates(paths: list[str | Path]) -> dict[date, dict[str, list[str]
                     continue
                 try:
                     row = json.loads(line)
-                    day = date.fromisoformat(str(row["date"]))
+                    day = _canonical_date(row["date"], "source manifest date")
                     source = str(row.get("repo_id") or row.get("repository") or row.get("source_id") or row.get("source") or "").strip()
                     path = str(row["path"]).strip()
                     if not source or not path:
@@ -67,8 +115,9 @@ def build_target(
     minimum_sessions: int = 90,
     target_sessions: int = 120,
 ) -> dict[str, Any]:
-    if minimum_sessions < 1 or target_sessions < minimum_sessions:
-        raise ValueError("require 1 <= minimum_sessions <= target_sessions")
+    if (type(minimum_sessions) is not int or type(target_sessions) is not int
+            or minimum_sessions < 1 or target_sessions < minimum_sessions):
+        raise ValueError("require integer 1 <= minimum_sessions <= target_sessions")
     calendar = load_calendar(calendar_path)
     source_dates = load_source_dates(manifests)
     verified_open = sorted(
@@ -124,6 +173,15 @@ def build_target(
     }
 
 
+def write_report_exclusive(output: str | Path, report: dict[str, Any]) -> None:
+    """Write a report only to a new path; never follow or overwrite an existing path."""
+    destination = Path(output)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("x", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2, ensure_ascii=False)
+        handle.write("\n")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", action="append", required=True)
@@ -133,8 +191,10 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     report = build_target(args.manifest, args.calendar, args.minimum_sessions, args.target_sessions)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    try:
+        write_report_exclusive(args.output, report)
+    except FileExistsError:
+        parser.error("output already exists (including symlinks); choose a fresh destination")
     print(json.dumps({k: report[k] for k in (
         "verified_open_sessions_available", "verified_sessions_selected",
         "minimum_target_met", "preferred_target_met", "selected_start_date", "selected_end_date"

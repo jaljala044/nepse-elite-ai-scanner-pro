@@ -74,13 +74,13 @@ Top gap-key symbols:
 
 Unblocking requires the pre-2012 session-calendar extension (HF `urekmazino69` index files are the queued evidence source) plus lifecycle classification of each gap.
 
-## P7 — Incomplete floorsheets — mostly covered, one gap
+## P7 — Incomplete floorsheets — coverage quantified, transaction audit pending
 
-`symbol_evidence_matrix_2026-11-29.csv`: `in_floorsheet=True` for 280/281; the only symbol without floorsheet coverage is **NLO**. `in_broker_summary=True` and `in_chukul=True` for all 281. Deeper floorsheet quantity/rate/amount exceptions are not yet quantified — next step is floorsheet-vs-OHLCV reconciliation per symbol.
+`symbol_evidence_matrix_2026-11-29.csv`: `in_floorsheet=True` for 280/281; the only symbol without floorsheet coverage is **NLO**. `in_broker_summary=True` and `in_chukul=True` for all 281. Local floorsheet archives are limited (3 files: 2015-01-04, 2026-11-18, 2026-11-19 per `broker_floorsheet_coverage_2026-11-29.json`), so floorsheet quantity/rate/amount exceptions are **not yet quantified** — next step is a transaction-level floorsheet-vs-OHLCV reconciliation once more floorsheet dates are captured.
 
-## P8 — Broker-code / quantity / transaction mismatches — not yet quantified
+## P8 — Broker-code / quantity / transaction mismatches — no mismatches in validated scope
 
-Broker summary coverage exists (`data/reports/broker_*_2026-11-29.json`), but per-symbol broker mismatches are not yet enumerated. Next step: reconcile broker summary vs floorsheet vs OHLCV turnover per symbol.
+`broker_summary_cross_validation_2026-11-29.json`: 22,591 symbol-broker pairs across 2026-11-18/19 reconciled with **0 quantity mismatches and 0 value mismatches**; `broker_summary_market_total_reconciliation_2026-11-29.json`: all 44 broker_summary dates match published market traded shares exactly (0 mismatches). Coverage is limited to the broker_summary 44-date window (2026-07-24..2026-11-25) and 2 row-level floorsheet dates; per-symbol broker exceptions outside that window remain unenumerated.
 
 ## P9 — Two-website verification rule — documented gate
 

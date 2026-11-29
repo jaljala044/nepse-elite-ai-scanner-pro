@@ -79,14 +79,23 @@ jobs:
             echo "No staging dir; nothing to commit."
             exit 0
           fi
-          shopt -s nullglob
-          bodies=("$staging"/*-response-body.bin)
-          if [ ${#bodies[@]} -eq 0 ]; then
-            echo "No response bodies captured (non-trading window); nothing to commit."
+          # Only commit bodies for business dates that returned HTTP 200
+          # with rows; error bodies (e.g. weekend "date is not valid"
+          # 500s) are evidence in the report but not price data.
+          mapfile -t good < <(python3 - "$staging/capture-report.json" <<'PY'
+import json, sys
+report = json.load(open(sys.argv[1]))
+for d in report.get("day_reports", []):
+    if d.get("http_status") == 200 and (d.get("row_count") or 0) > 0:
+        print(d["filename"])
+PY
+)
+          if [ ${#good[@]} -eq 0 ]; then
+            echo "No valid session bodies captured (non-trading window); nothing to commit."
             exit 0
           fi
           mkdir -p "$target"
-          cp "${bodies[@]}" "$target/"
+          for f in "${good[@]}"; do cp "$staging/$f" "$target/"; done
           cp "$staging"/capture-report.json "$staging"/SHA256SUMS "$target/"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

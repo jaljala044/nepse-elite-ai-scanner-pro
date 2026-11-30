@@ -184,8 +184,10 @@ class FeaturePipelineTests(unittest.TestCase):
                 "source_payload_sha256": digest,
             })
         decision_time = (start + timedelta(days=260)).isoformat() + "T12:00:00Z"
+        calendar = [(start + timedelta(days=i)).isoformat() for i in range(260)]
         result = build_feature_snapshot(rows, decision_time, ["AAA", "BBB"],
-                                         session_dates=[(start + timedelta(days=i)).isoformat() for i in range(260)])
+                                         session_dates=calendar,
+                                         session_calendar_evidence=calendar_evidence(calendar))
         self.assertEqual(result["relative_strength"]["status"], "observed")
         self.assertEqual(result["relative_strength"]["eligible_symbols"], 2)
         self.assertGreater(

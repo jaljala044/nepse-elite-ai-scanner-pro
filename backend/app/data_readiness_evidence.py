@@ -141,14 +141,16 @@ def assemble_training_evidence(*, universe_report: dict | None,
         and universe_report.get("scope_sha256") == digest and digest)
 
     sessions = session_reports if isinstance(session_reports, list) else []
-    sessions_ok = bool(manifest and _inventory_matches(sessions, "session_date", manifest["session_reports_sha256"])\n        and _exact_ids(sessions, "session_date", expected_sessions)
+    sessions_ok = bool(manifest and _inventory_matches(sessions, "session_date", manifest["session_reports_sha256"])
+        and _exact_ids(sessions, "session_date", expected_sessions)
         and all(item.get("status") == "verified"
                 and item.get("session_state") in {"confirmed_trading_session",
                     "confirmed_exchange_closure", "exceptional_session"}
                 and _available_by_cutoff(item, cutoff) for item in sessions))
 
     provenance = provenance_reports if isinstance(provenance_reports, list) else []
-    provenance_ok = bool(manifest and _inventory_matches(provenance, "source_record_id", manifest["provenance_reports_sha256"])\n        and _exact_ids(provenance, "capture.source_record_id", expected_sources)
+    provenance_ok = bool(manifest and _inventory_matches(provenance, "source_record_id", manifest["provenance_reports_sha256"])
+        and _exact_ids(provenance, "capture.source_record_id", expected_sources)
         and all(_available_by_cutoff(item, cutoff) for item in provenance))
     rights_ok = provenance_ok and all(
         (_nested_dict(item, "training_eligibility") or {}).get("rights_clearance") is True

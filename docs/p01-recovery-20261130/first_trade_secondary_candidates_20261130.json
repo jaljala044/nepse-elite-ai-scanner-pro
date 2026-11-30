@@ -1,0 +1,360 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-11-30",
+  "purpose": "Research-only secondary first-trade date candidates for securities still marked unverified in the 2026-11-26 lifecycle coverage input.",
+  "input_snapshot": "data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv at main; all 16 listed symbols were checked as valid_from_evidence_status=unverified.",
+  "authoritative_input_modified": false,
+  "canonical_lifecycle_events_added": false,
+  "first_trade_verified": false,
+  "promotion_allowed": false,
+  "methodology": {
+    "rule": "Record the SRAN company-profile First Trade date as a candidate and distinguish it from IPO/listing date. Where available, attach contemporaneous ShareSansar market reports showing the security traded on or after that date.",
+    "limits": [
+      "SRAN is a secondary profile source; its upstream data lineage and source-record provenance are not independently established.",
+      "ShareSansar daily market reports are secondary market summaries, not NEPSE primary floorsheets or official first-trade notices.",
+      "A listing notice and opening-price range do not prove a transaction executed; only a same-day market report or positive contract record supports activity on the date.",
+      "No captured page payloads or SHA-256 hashes are available in this research pass; URLs and statements are recorded for later capture/review.",
+      "No lifecycle valid_from field is populated and the authoritative coverage input remains unchanged."
+    ]
+  },
+  "candidates": [
+    {
+      "symbol": "AHL",
+      "company": "Asian Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-03-22",
+      "first_trade_date_candidate": "2023-03-23",
+      "evidence_strength": "secondary_profile_plus_same_day_market_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/ahl",
+          "claim": "Company profile states IPO Date Mar 22, 2023 and First Trade Mar 23, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-index-sheds-1815-points-to-close-at-191514-ipo-rookie-stocks-mkhc-and-ahl-hit-positive-circuit-2023-03-23",
+          "claim": "Same-day market report states AHL gained 9.97% and hit positive circuit on Mar 23, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "ANLB",
+      "company": "Aatmanirbhar Laghubitta Bittiya Sanstha Limited",
+      "sector": "Microfinance",
+      "listing_date": "2023-04-30",
+      "first_trade_date_candidate": "2023-05-02",
+      "evidence_strength": "secondary_profile_plus_same_day_market_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/anlb",
+          "claim": "Company profile states IPO Date Apr 30, 2023 and First Trade May 2, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-fall-mere-023-to-settle-at-186640-levels-hdl-sees-highest-turnover-among-all-scrips-2023-05-02",
+          "claim": "Same-day market report states ANLB gained 8.20% on May 2, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "AVYAN",
+      "company": "Aviyan Laghubitta Bittiya Sanstha Limited",
+      "sector": "Microfinance",
+      "listing_date": "2022-09-23",
+      "first_trade_date_candidate": "2022-09-25",
+      "evidence_strength": "secondary_profile_plus_same_day_market_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/avyan",
+          "claim": "Company profile states IPO Date Sep 23, 2022 and First Trade Sep 25, 2022."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-free-fall-plunged-2383-points-today-to-settle-at-181513-levels-intraday-turnover-stood-at-rs-1072-arba-2022-09-25",
+          "claim": "Same-day market report states AVYAN gained 10% and hit positive circuit on Sep 25, 2022."
+        }
+      ]
+    },
+    {
+      "symbol": "BEDC",
+      "company": "Bhugol Energy Development Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-06-07",
+      "first_trade_date_candidate": "2023-06-08",
+      "evidence_strength": "secondary_profile_plus_same_day_market_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/bedc",
+          "claim": "Company profile states IPO Date Jun 7, 2023 and First Trade Jun 8, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-gains-1195-points-in-two-days-settles-today-at-193961-level-ipo-rookie-dolti-hits-circuit-breaker-2023-06-08",
+          "claim": "Same-day market report states BEDC gained 9.96% on Jun 8, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "BGWT",
+      "company": "Bhagawati Hydropower Development Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-10-11",
+      "first_trade_date_candidate": "2023-10-12",
+      "evidence_strength": "secondary_profile_plus_same_day_debut_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/bgwt",
+          "claim": "Company profile states IPO Date Oct 11, 2023 and First Trade Oct 12, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/bgwt-and-mshl-make-a-splash-on-debut-trigger-positive-circuits-within-minutes-2023-10-12",
+          "claim": "Same-day debut report says BGWT and MSHL both traded and hit positive circuit within two minutes of market opening."
+        }
+      ]
+    },
+    {
+      "symbol": "KDL",
+      "company": "Kalinchowk Darshan Limited",
+      "sector": "Hotels and Tourism",
+      "listing_date": "2023-03-22",
+      "first_trade_date_candidate": "2023-03-23",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/kdl",
+          "claim": "Company profile states IPO Date Mar 22, 2023 and First Trade Mar 23, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "MKHC",
+      "company": "Maya Khola Hydropower Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-03-20",
+      "first_trade_date_candidate": "2023-03-22",
+      "evidence_strength": "secondary_profile_plus_next_session_market_report",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/mkhc",
+          "claim": "Company profile states IPO Date Mar 20, 2023 and First Trade Mar 22, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-index-sheds-1815-points-to-close-at-191514-ipo-rookie-stocks-mkhc-and-ahl-hit-positive-circuit-2023-03-23",
+          "claim": "Market report on Mar 23, 2023 confirms MKHC was actively traded the following session; it does not independently prove Mar 22 was the first trade."
+        }
+      ]
+    },
+    {
+      "symbol": "DOLTI",
+      "company": "Dolti Power Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-06-07",
+      "first_trade_date_candidate": "2023-06-08",
+      "evidence_strength": "secondary_profile_plus_same_day_market_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/dolti",
+          "claim": "Company profile states IPO Date Jun 7, 2023 and First Trade Jun 8, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-gains-1195-points-in-two-days-settles-today-at-193961-level-ipo-rookie-dolti-hits-circuit-breaker-2023-06-08",
+          "claim": "Same-day market report states DOLTI gained 10% on Jun 8, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "MSHL",
+      "company": "Mid Solu Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-10-11",
+      "first_trade_date_candidate": "2023-10-12",
+      "evidence_strength": "secondary_profile_plus_same_day_debut_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/mshl",
+          "claim": "Company profile states IPO Date Oct 11, 2023 and First Trade Oct 12, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/bgwt-and-mshl-make-a-splash-on-debut-trigger-positive-circuits-within-minutes-2023-10-12",
+          "claim": "Same-day debut report says BGWT and MSHL both traded and hit positive circuit within two minutes of market opening."
+        }
+      ]
+    },
+    {
+      "symbol": "SMHL",
+      "company": "Super Madi Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-03-03",
+      "first_trade_date_candidate": "2023-03-05",
+      "evidence_strength": "secondary_profile_plus_same_day_first_trade_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/smhl",
+          "claim": "Company profile states IPO Date Mar 3, 2023 and First Trade Mar 5, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-down-3077-points-with-intraday-turnover-of-rs-1392-arba-rookie-stock-smhl-hits-positive-circuit-on-first-trading-day-2023-03-05",
+          "claim": "Same-day market report explicitly calls Mar 5, 2023 the first trading day for SMHL and reports a 10% positive circuit."
+        }
+      ]
+    },
+    {
+      "symbol": "CITY",
+      "company": "City Hotel Limited",
+      "sector": "Hotels and Tourism",
+      "listing_date": "2023-06-08",
+      "first_trade_date_candidate": "2023-06-11",
+      "evidence_strength": "secondary_profile_plus_same_day_market_report",
+      "same_day_activity_report": true,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/city",
+          "claim": "Company profile states IPO Date Jun 8, 2023 and First Trade Jun 11, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-index-rises-by-significant-4048-points-to-198009-levels-volume-highest-in-4-months-2023-06-11",
+          "claim": "Same-day market report states CITY gained 9.99% on Jun 11, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "IHL",
+      "company": "Ingwa Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-06-19",
+      "first_trade_date_candidate": "2023-06-20",
+      "evidence_strength": "secondary_profile_plus_listing_notice",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/ihl",
+          "claim": "Company profile states IPO Date Jun 19, 2023 and First Trade Jun 20, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/ipo-shares-of-ingwa-hydropower-now-listed-in-nepse-what-are-the-opening-ranges-2023-06-19",
+          "claim": "Listing report published Jun 19, 2023 gives the first-transaction opening range and says secondary trading would start the next day if the NEPSE agreement was signed."
+        },
+        {
+          "publisher": "Merolagani",
+          "url": "https://eng.merolagani.com/NewsDetail.aspx?newsID=92760",
+          "claim": "Jun 19, 2023 report confirms NEPSE assigned IHL trading code and first-transaction opening range; it does not itself prove the first trade executed."
+        }
+      ]
+    },
+    {
+      "symbol": "MCHL",
+      "company": "Menchhiyam Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-06-15",
+      "first_trade_date_candidate": "2023-06-18",
+      "evidence_strength": "secondary_profile_plus_historical_chart_start",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/mchl",
+          "claim": "Company profile states IPO Date Jun 15, 2023 and First Trade Jun 18, 2023."
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/ipo-shares-of-menchhiyam-hydropower-now-listed-in-nepse-what-are-the-opening-ranges-2023-06-15",
+          "claim": "Jun 15 listing report gives the first-transaction opening range."
+        },
+        {
+          "publisher": "NEPSEDATA",
+          "url": "https://nepsedata.com/stock/MCHL/",
+          "claim": "Historical chart page states its price history begins Jun 18, 2023; this is archive coverage evidence, not a primary contract."
+        }
+      ]
+    },
+    {
+      "symbol": "MHCL",
+      "company": "Molung Hydropower Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-04-12",
+      "first_trade_date_candidate": "2023-04-13",
+      "evidence_strength": "two_secondary_profiles",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/mhcl",
+          "claim": "Company profile states IPO Date Apr 12, 2023 and First Trade Apr 13, 2023."
+        },
+        {
+          "publisher": "NepseLabs",
+          "url": "https://nepselabs.com/stocks/MHCL",
+          "claim": "Company info states Listed Date Apr 12, 2023 and Trading Started Apr 13, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "SMH",
+      "company": "Super Mai Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-03-20",
+      "first_trade_date_candidate": "2023-03-22",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/smh",
+          "claim": "Company profile states IPO Date Mar 20, 2023 and First Trade Mar 22, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "HHL",
+      "company": "Himalayan Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-08-05",
+      "first_trade_date_candidate": "2022-08-07",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/hhl",
+          "claim": "Company profile states IPO Date Aug 5, 2022 and First Trade Aug 7, 2022."
+        }
+      ]
+    }
+  ],
+  "review_requirements": [
+    "Capture the cited profile/report pages as immutable raw evidence with capture timestamps and SHA-256 hashes.",
+    "Verify all candidate dates against a NEPSE primary listing/first-trade notice or complete positive-contract floorsheet where available.",
+    "Review publisher lineage and determine whether SRAN and ShareSansar records are independent.",
+    "Check effective-dated security identity and corporate-action continuity before adding any lifecycle event.",
+    "Independent reviewer must approve each symbol/date pair; do not bulk promote."
+  ]
+}

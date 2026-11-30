@@ -5,7 +5,7 @@ from datetime import date, datetime
 import re
 
 
-def validate_verified_session_calendar(session_dates, evidence_records, decision_time):
+def validate_verified_session_calendar(session_dates, evidence_records, decision_time, calendar_manifest):
     """Require date-matched, reviewed primary-exchange evidence available by cutoff."""
     unavailable = {
         "status": "unavailable_or_invalid",
@@ -17,6 +17,8 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
         return False, set(), unavailable
     if not isinstance(evidence_records, list) or not evidence_records:
         return False, set(), unavailable
+    if not isinstance(calendar_manifest, dict):
+        return False, set(), {**unavailable, "reason": "complete_session_calendar_manifest_missing"}
     try:
         cutoff = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00"))
         if cutoff.tzinfo is None or cutoff.utcoffset() is None:
@@ -28,6 +30,25 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
             normalized.append(value)
         if normalized != sorted(normalized) or len(normalized) != len(set(normalized)):
             return False, set(), {**unavailable, "reason": "session_dates_must_be_sorted_and_unique"}
+        manifest_digest = str(calendar_manifest.get("source_payload_sha256") or "").lower()
+        expected_count = calendar_manifest.get("expected_session_count")
+        if (calendar_manifest.get("status") != "verified_complete"
+                or calendar_manifest.get("evidence_tier") != "primary_exchange"
+                or calendar_manifest.get("reviewed") is not True
+                or not isinstance(calendar_manifest.get("manifest_id"), str) or not calendar_manifest["manifest_id"].strip()
+                or not isinstance(calendar_manifest.get("source_id"), str) or not calendar_manifest["source_id"].strip()
+                or not re.fullmatch(r"[0-9a-f]{64}", manifest_digest)
+                or isinstance(expected_count, bool) or not isinstance(expected_count, int)
+                or expected_count != len(normalized)
+                or calendar_manifest.get("first_session_date") != normalized[0]
+                or calendar_manifest.get("last_session_date") != normalized[-1]):
+            return False, set(), {**unavailable, "reason": "session_calendar_manifest_incomplete_or_unverified"}
+        manifest_available_at = calendar_manifest.get("available_at")
+        if not isinstance(manifest_available_at, str):
+            return False, set(), {**unavailable, "reason": "session_calendar_manifest_availability_missing"}
+        manifest_available = datetime.fromisoformat(manifest_available_at.replace("Z", "+00:00"))
+        if manifest_available.tzinfo is None or manifest_available.utcoffset() is None or manifest_available > cutoff:
+            return False, set(), {**unavailable, "reason": "session_calendar_manifest_not_available_as_of_cutoff"}
         evidence_by_date = {}
         for index, item in enumerate(evidence_records):
             if not isinstance(item, dict):
@@ -55,6 +76,10 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
             return False, set(), {**unavailable, "reason": "session_evidence_dates_do_not_match_calendar"}
         return True, set(normalized), {
             "status": "verified",
+            "calendar_manifest_id": calendar_manifest["manifest_id"],
+            "calendar_manifest_source_id": calendar_manifest["source_id"],
+            "calendar_manifest_sha256": manifest_digest,
+            "expected_session_count": expected_count,
             "date_count": len(normalized),
             "evidence_count": len(evidence_by_date),
             "source_ids": sorted({item["source_id"] for item in evidence_by_date.values()}),

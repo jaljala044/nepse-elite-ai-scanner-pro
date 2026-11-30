@@ -126,12 +126,59 @@
     "nearest_whole_npr_rounding_matches": 59,
     "other_mismatches": 0
   },
-  "interpretation": "All 59 non-exact rows in this selected sample equal nearest-whole-NPR rounding of quantity×rate; no other amount mismatches were observed. This is consistent with a historical rounding convention but does not prove an official NEPSE rule or generalize beyond the selected files.",
+  "interpretation": "The selected 2015 files show 59 rows consistent with nearest-whole-NPR rounding and zero other mismatches. The selected 2016–2017 files show exact quantity×rate matches for all 24,047 rows. The difference suggests the rounding behavior may be period-specific or source-specific; it cannot be generalized. No official NEPSE rounding rule has been verified.",
   "limitations": [
     "Selected sample, not a full 2015 census",
     "No official NEPSE rounding specification located in the sources reviewed",
     "No conclusion for other years, sources, or current NEPSE systems",
-    "Source redistribution rights not assessed; raw floorsheet rows are not reproduced in this artifact"
+    "Source redistribution rights not assessed; raw floorsheet rows are not reproduced in this artifact",
+    "Selected 2016–2017 comparison sample shows exact arithmetic; possible period/source differences prevent generalizing the 2015 rounding observation."
   ],
-  "canonical_promotion_allowed": false
+  "canonical_promotion_allowed": false,
+  "cross_year_comparison": {
+    "source_id": "rajeevpaudel/nepse-history",
+    "source_revision": "adc277640ae5d6840eea59b3a134e4dd6b502d56",
+    "sample_selection": "four nonempty files sampled from 2016 and 2017",
+    "files": [
+      {
+        "trade_date": "2016-01-03",
+        "source_blob_oid": "47d0ef8c531aec9fb3eb1b091eeab6f66794d735",
+        "contract_rows": 4454,
+        "exact_amount_matches": 4454,
+        "nearest_whole_npr_rounding_matches": 0,
+        "other_mismatches": 0
+      },
+      {
+        "trade_date": "2016-09-04",
+        "source_blob_oid": "39c24153be1cc36a592b91e8be1cfc503c2a6ac2",
+        "contract_rows": 8972,
+        "exact_amount_matches": 8972,
+        "nearest_whole_npr_rounding_matches": 0,
+        "other_mismatches": 0
+      },
+      {
+        "trade_date": "2016-12-01",
+        "source_blob_oid": "3671beddabebb3b1481c1e744159ff7607a7273c",
+        "contract_rows": 7877,
+        "exact_amount_matches": 7877,
+        "nearest_whole_npr_rounding_matches": 0,
+        "other_mismatches": 0
+      },
+      {
+        "trade_date": "2017-01-04",
+        "source_blob_oid": "871433706036e5c93ef39d035ebf9bf47726d1b7",
+        "contract_rows": 2744,
+        "exact_amount_matches": 2744,
+        "nearest_whole_npr_rounding_matches": 0,
+        "other_mismatches": 0
+      }
+    ],
+    "totals": {
+      "trade_rows": 24047,
+      "exact_amount_matches": 24047,
+      "nearest_whole_npr_rounding_matches": 0,
+      "other_mismatches": 0
+    },
+    "limitation": "Selected cross-year sample only. Three queried dates (2016-04-05, 2017-03-06 and 2017-10-17) returned the connector's common empty placeholder response and were excluded; they are not evidence of empty trading days."
+  }
 }

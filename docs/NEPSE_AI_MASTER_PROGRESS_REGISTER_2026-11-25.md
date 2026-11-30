@@ -1,3 +1,12 @@
+## December 1, 2026 release-gate evidence reconciliation checkpoint (Devin assignment P144)
+
+- **PR #528** still open @ `fc8710fa` (not merged); all five P143 docs verified present on `docs/p143-release-gate-blockers`; CI green.
+- **Parallel P144 workspace detected:** `nepse-scanner-p141` worktree holds branch `fix/nimb-sail-identity-provenance-p141` — #529 head advanced to `1095f96d` (merge of `e86b94de` + "P144: review fixes"); all checks green. Devin did not duplicate that work.
+- **Lifecycle evidence reduction (master-data `9b0532b`):** all 8 identity-boundary cases (CZBIL, GBIME, JBBL, KBL, MNBBL, PCBL, SADBL, SANIMA) show **continuous Chukul trading through exchange tradingStartDate** (≤10d gap, max close jump 2.0–3.7%) — entity-continuity pattern, NOT NIMB-style ticker reuse. None promoted; missing primary listing/continuity notices + pre-2012 coverage.
+- **Disagreement drivers (77 unverified in master-data sweep):** coverage-boundary divergence 70, ShareSansar-lineage outlier 77 (universal — archive artifact, not independent), agreement-after-lineage-collapse 17. Dominant cause = coverage boundaries + source duplication, not contradictory trades.
+- **Backup readiness:** main `e2e28960` — 25 `test_evidence_backup*` + 8 `test_evidence_recovery*` pass; off-host mount/quiescence/encryption remain owner/ops dependencies; no real backup claimed.
+- **PR state:** #522 head `0c01b1dd` (new UI commits, all checks green); #523 `a4bed743`, #525 `f8913388`, #526 `78ff5f11`, #527 `10806c11` unchanged, all open, none merged.
+
 ## November 30, 2026 release-gate blocker reduction checkpoint (Devin assignment P143)
 
 - **PR #528** `docs/p143-release-gate-blockers` @ `fc8710fa` → main: five review-ready docs under `docs/p143/` — blocker register + owner-decision matrix, independent-review packages (#526/#527/#522/#523/#525), reproduced 62-case lifecycle matrix, P01 calendar authorization matrix, real-backup operational readiness checklist. CI `unit-tests` green on exact head.

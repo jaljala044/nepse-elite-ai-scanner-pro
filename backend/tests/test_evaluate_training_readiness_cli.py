@@ -1,14 +1,18 @@
-import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from evaluate_training_readiness import evaluate_from_paths
+from app.training_scope_manifest import approve_training_scope, build_training_scope_proposal
+from evaluate_training_readiness import _reviewer_keys_from_env, evaluate_from_paths
 
 
 class ReadinessCliTests(unittest.TestCase):
+    review_key = "cli-test-review-secret-key-minimum-32-bytes"
+
     def write_json(self, root, name, value):
         path = root / name
         path.write_text(json.dumps(value), encoding="utf-8")
@@ -33,27 +37,29 @@ class ReadinessCliTests(unittest.TestCase):
     def test_complete_scope_bound_reports_can_pass(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            scope = {
-                "scope_id": "cli-test-scope",
-                "as_of": "2026-11-30T12:00:00+05:45",
-                "expected_session_dates": ["2026-11-30"],
-                "expected_source_record_ids": ["row-1"],
-            }
-            canonical = json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
-            digest = hashlib.sha256(canonical).hexdigest()
-            scope = {**scope, "scope_sha256": digest, "reviewed": True}
+            cutoff = "2026-11-30T12:00:00+05:45"
+            sessions = [{
+                "session_date": "2026-11-30", "status": "verified",
+                "session_state": "confirmed_trading_session", "available_at": cutoff,
+            }]
+            provenance = [{
+                "training_eligibility": {"rights_clearance": True},
+                "capture": {"payload_sha256": "a" * 64, "source_record_id": "row-1"},
+                "provenance_sha256": "b" * 64, "available_at": cutoff,
+            }]
+            proposal = build_training_scope_proposal(
+                scope_id="cli-test-scope", as_of=cutoff,
+                session_reports=sessions, provenance_reports=provenance)
+            scope = approve_training_scope(
+                proposal, reviewer_id="cli-reviewer",
+                reviewed_at="2026-11-30T12:01:00+05:45", hmac_key=self.review_key)
+            digest = scope["scope_sha256"]
             args = self.args(
                 scope_manifest=self.write_json(root, "scope.json", scope),
                 universe_report=self.write_json(root, "universe.json", {
                     "manifest_verified": True, "scope_sha256": digest}),
-                session_reports=self.write_json(root, "sessions.json", [{
-                    "session_date": "2026-11-30", "status": "verified",
-                    "session_state": "confirmed_trading_session",
-                    "available_at": "2026-11-30T12:00:00+05:45"}]),
-                provenance_reports=self.write_json(root, "provenance.json", [{
-                    "training_eligibility": {"rights_clearance": True},
-                    "capture": {"payload_sha256": "a"*64, "source_record_id": "row-1"},
-                    "provenance_sha256": "b"*64, "available_at": "2026-11-30T12:00:00+05:45"}]),
+                session_reports=self.write_json(root, "sessions.json", sessions),
+                provenance_reports=self.write_json(root, "provenance.json", provenance),
                 ohlcv_report=self.write_json(root, "ohlcv.json", {
                     "scope_sha256": digest, "covered_session_dates": ["2026-11-30"],
                     "integrity_status": "passed", "unresolved_exception_count": 0}),
@@ -68,9 +74,23 @@ class ReadinessCliTests(unittest.TestCase):
                 historical_coverage=self.write_json(root, "coverage.json", {
                     "scope_sha256": digest, "covered_session_dates": ["2026-11-30"]}),
                 evidence_snapshot_id="snapshot-1")
-            result = evaluate_from_paths(args)
-            self.assertTrue(result["training_readiness"]["training_ready"])
+            with patch.dict(os.environ, {
+                "NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON": json.dumps({"cli-reviewer": self.review_key})
+            }):
+                result = evaluate_from_paths(args)
+            self.assertTrue(result["training_readiness"]["training_ready"], result)
             self.assertFalse(result["training_readiness"]["model_performance_claimed"])
+
+    def test_reviewer_registry_rejects_malformed_or_short_secrets(self):
+        with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON": "{broken"}):
+            self.assertIsNone(_reviewer_keys_from_env())
+        with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON": json.dumps({"reviewer": "short"})}):
+            self.assertIsNone(_reviewer_keys_from_env())
+
+    def test_reviewer_registry_loads_only_well_formed_key_mapping(self):
+        mapping = {"reviewer-1": "a" * 40, "reviewer-2": "b" * 40}
+        with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON": json.dumps(mapping)}):
+            self.assertEqual(_reviewer_keys_from_env(), mapping)
 
     def test_legacy_scalar_coverage_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

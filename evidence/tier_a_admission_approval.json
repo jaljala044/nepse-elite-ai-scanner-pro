@@ -1,0 +1,25 @@
+{
+  "record_schema_version": 1,
+  "record_type": "submitted_human_decision",
+  "submitted_decision": {
+    "kind": "release_gate_approval",
+    "decision": "APPROVED",
+    "request_sha256": "40991066b9739dfae938cdc2befb0843936da09088cb15e79a01143da94174cd",
+    "reviewer": "Jaljala",
+    "decided_at": "2026-11-29T22:00:00+05:45",
+    "rationale": "Reviewed tier assignments and evidence packages; approving Tier A admission."
+  },
+  "validation": {
+    "request_artifact_found": false,
+    "request_sha256_verified": false,
+    "reviewer_authority_independently_verified": false,
+    "tier_a_admission_applied": false,
+    "status": "PENDING_VALIDATION",
+    "notes": [
+      "The submitted decision is preserved verbatim under submitted_decision.",
+      "The referenced request hash was not found in the repository search and has not been matched to an immutable request artifact.",
+      "The existing evidence/release_gate_approval.json targets commit 2024592d33ad01f44fb9b3e75b7f75534d2942bf; this submission references a different request hash and is not treated as approval of that commit.",
+      "No evidence tier, canonical dataset, training set, historical join, or production scanner eligibility is changed by recording this submission."
+    ]
+  }
+}

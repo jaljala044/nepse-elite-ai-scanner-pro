@@ -1,3 +1,71 @@
+## November 30, 2026 integration checkpoint (second pass)
+
+Continuation of the morning checkpoint after dependency integration. All merges are squash merges on exact reviewed head SHAs with green required checks; no self-approval of own changes.
+
+### Integrated to main
+
+- **#488 P01 evidence readiness chain**: #488 merged as `ede9ca6a35` after #494, #495, #496, #497 and #510 merged into its branch. One semantic conflict (#494 scope-bound coverage vs #510 fail-closed unbound evidence) resolved conservatively: scope-bound computation retained for `unbound_subset_checks` diagnostics while all four training gates remain fail-closed pending authenticated scope inventory (`BLOCKED_AUTHENTICATED_SCOPE_INVENTORY_REQUIRED`). Two scope-bound positive tests updated to assert blocked-pending-authenticated-inventory. Local unittest 19/19; CI green on `11d0acf0`/`2064c0eb`.
+- **#486** floorsheet-file validation (2,471 files): rebased onto main, merged.
+- **#487** rolling 3–5 year historical scope policy: merged.
+- **#485** 229 calendar candidates review: merged.
+- **#479, #482, #484, #490, #491, #512, #513, #515**: merged (Issue #5 adjudication binding, shared-validation fix, Issue #20 listing triage, PIT feature-calendar gate, Ignore->NO_TRADE mapping, portfolio decimal idempotency, broker review validation, positive-volume eligibility).
+- **#514** this register: merged.
+- **#518** independent calendar review for 2016-09-03 (new work this session): merged. Verdict CONFIRM_PROPOSED_CLOSED with cross-source timestamp forensics (zeuton byte-identical 09-03/09-04 rows; chukul UTC->NPT mapping shows zero bars for trading 2016-09-03; srijan has bars for exactly one Saturday in 2016). Canonical calendar unchanged pending human approval.
+
+### Retargeted but still draft (need author completion/rebase)
+
+- P01 evidence drafts #498-#508 chain and #499-#502/#507: bases retargeted from merged evidence branches to `main`; now show conflicts and require author rebase. Left as drafts.
+- #503-#506 (OHLCV turnover separation, P01 research summary, first-trade audit/candidates): drafts on p01 branch (now merged); need retarget+rebase.
+- #511/#516 P0 historical integrity chain: draft on `research/p0-historical-integrity`.
+- #320 portfolio Slice A2: dirty draft on `feature/issue-85-portfolio-foundation`.
+- #471 lifecycle first-trade cohort, #474/#475/#477/#478/#480/#481/#483/#517: drafts to main.
+
+### Next ten priority tasks (updated)
+
+| Order | Work | Completion evidence |
+| --- | --- | --- |
+| 1 | Rebase and complete the P01 draft evidence chain (#498-#508, #499-#502, #503-#507) onto main | Green CI per head; independent review records |
+| 2 | Human decision on 2016-09-03 calendar correction (independent review now on file via #518) | Signed calendar change or retained-open rationale |
+| 3 | Recover April 5, 2016 primary trading activity and SKDBL/SAPDBL first-trade identity | Date-matched exchange summary or executed contract + stable security identity |
+| 4 | Adjudicate September 4, 2016 floorsheet 110-contract shortfall (five securities) | Original missing rows or authoritative scope explanation |
+| 5 | Recover March 6 and October 17, 2017 primary session controls | Authenticated daily activity + turnover reconciliation |
+| 6 | Resolve pending lifecycle identities (44 secondary / 237 undated starts) | Dated primary records for listing, first trade, boundaries |
+| 7 | Wire rolling 3–5y coverage (#487 policy) into historical eligibility runtime | Boundary tests + fail-closed integration evidence |
+| 8 | Finish P0 OHLCV integrity chain (#511/#516) and Issue #5 repeated-row adjudication | Field-level decisions with source hashes |
+| 9 | Broker ingestion/reconciliation under #90 and broker-context profiles under #106 | Effective-dated identity, rights, contract/share/NPR totals |
+| 10 | Portfolio foundation under #85 (#462-#466, #472 chain + #320) | Dependency-ordered review, owner-isolation, ledger regressions |
+
+Production recommendations and production backtesting remain gated.
+
+## November 30, 2026 development checkpoint
+
+Snapshot of `main` at `dbcd7d45619691383951ab2db2e00031d88be41b`. Reviewed the open inventory of 191 PRs and 10 standalone issues for overlap and dependencies.
+
+- P01 integration order: #485 → #486 → #487 → #488. No submitted GitHub reviews were recorded on these four PRs. At `92e01a5f0ae6b5d4de4de70c1dd7d3dce28e9bd5`, #488 passed Docker persistence acceptance, backend-tests and Backend contract tests. Each successive head diverges from its stated predecessor in Git ancestry. Compare patch equivalence after each dependency merge, then run CI on the resulting head before integration.
+- Four date dispositions remain pending. #495/#499/#507 provide secondary evidence for April 5, 2016 and SKDBL. #497/#500 document the September 3 date mismatch. #496/#501/#502 provide secondary comparisons for March 6 and October 17, 2017. The September 4 floorsheet completeness shortfall of 110 contracts is a separate reconciliation issue.
+- #505/#506 provide first-trade research leads. Require primary evidence for effective-dated lifecycle facts. Listing notices, trading commencement notices and proof of the first executed trade establish different facts.
+- #487 implements the rolling calendar audit. Runtime eligibility integration remains pending. #494/#498/#508/#510 cover readiness validation and approval binding.
+- #511 reports an exact aggregate match after recovering the 33 November 18 contracts and narrows the separate 110-contract shortfall to five securities. These are pending review. #503 separates OHLCV matching from turnover reconciliation. #515 excludes zero-volume rows marked traded from lifecycle eligibility. Issue #5 and PR #198 remain the repeated-row workstream. Keep unadjudicated rows in review.
+- Issue #90 tracks broker ingestion and reconciliation. #511 adds 50 SEBON roster observations without inferring effective dates. #513 validates broker review inputs. Effective dates, source authorization and full-session controls remain evidence gates.
+- Issue #85 portfolio dashboard stack: #462 → #464 → #465 → #466 → #472. #320 also remains open on its portfolio foundation base. #512 fixes idempotent retries with equivalent decimal formatting.
+
+### Next ten priority tasks
+
+| Order | Work | Completion evidence |
+| --- | --- | --- |
+| 1 | Obtain independent review for #485, then integrate #485–#488 in order | Review records and CI at each final head |
+| 2 | Recover April 5 primary trading activity and SKDBL first trade | Date-matched exchange summary or executed contract plus stable security identity |
+| 3 | Adjudicate September 3 and September 4 separately | Independent signed decisions with immutable evidence references |
+| 4 | Recover March 6 and October 17 primary session controls | Authenticated daily activity and turnover reconciliation |
+| 5 | Resolve pending security lifecycle identities | Dated primary records for listing, first trade and later boundaries |
+| 6 | Wire approved rolling coverage into historical eligibility | Three- and five-year boundary tests and fail-closed integration |
+| 7 | Reconcile invalid OHLCV and turnover exceptions | Field-level decisions with original rows and source hashes |
+| 8 | Resolve Issue #5 repeated rows | Endpoints joined to accepted session evidence, with unresolved rows retained |
+| 9 | Verify broker evidence and controls | Effective-dated identity links, source rights and contract/share/NPR totals |
+| 10 | Integrate the private portfolio foundation under #85 | Dependency-ordered review, owner-isolation and ledger regression tests |
+
+Production recommendations and production backtesting remain gated.
+
 ## Latest whole-project live verification — 2026-11-28 (newest exact heads)
 
 This section supersedes earlier PR-head and workflow statements below where they differ. All ten active issue records and the listed active/secondary PRs were re-fetched. No submitted GitHub review/approval was present on the PRs listed here.

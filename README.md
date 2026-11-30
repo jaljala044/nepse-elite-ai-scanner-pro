@@ -2,6 +2,8 @@
 
 Private, research-oriented NEPSE market analysis platform. This repository starts with a deliberately conservative backend foundation; it does not place trades or promise predictive accuracy.
 
+**Evidence rule:** All agents and workflows must follow [AGENTS.md](AGENTS.md) and the [open evidence acceptance policy](docs/EVIDENCE_ACCEPTANCE_POLICY.md). Evidence may come from any credible, traceable source; named providers are examples, not an allowlist. No evidence means no change or promotion.
+
 ## Status
 - Foundation scaffold: initial implementation
 - Data ingestion: CSV OHLCV with validation and audit metadata; API uploads and history now persist in a local DuckDB database (`backend/data/nepse-api.duckdb` by default)
@@ -71,6 +73,10 @@ The loader preserves the six source tables separately in DuckDB and emits row-le
 including floorsheet arithmetic, broker-flow reconciliation, OHLC anomalies and EOD
 source-overlap differences. It does not auto-correct prices or generate buy/sell instructions.
 
+
+## Historical data scope
+
+Prioritize rolling three-year operational and five-year research history; retain 2015 onward for extended research and defer 2011–2014 recovery without deleting evidence. See [historical data scope policy](docs/HISTORICAL_DATA_SCOPE_POLICY.md). Existing evidence and release gates remain in force.
 
 ## Historical coverage matrix (new)
 

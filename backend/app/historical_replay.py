@@ -45,17 +45,35 @@ def calendar_as_of(records, day, cutoff, first_input=None):
 
 def replay(symbol, rows, *, reviewed=None, decision_dates=None, calendar_records=None):
     reviewed = REVIEWED_ROWS if reviewed is None else reviewed
-    errors = quality_errors(rows)
     result = {"method":METHOD,"symbol":symbol,"status":"unavailable",
               "observations":[],"excluded":[],"performance":None}
-    if errors or not rows:
-        return dict(result, reasons=errors or ["no_rows"])
-    ordered = sorted(rows,key=lambda r:str(r["date"]))
-    decisions = sorted({date.fromisoformat(str(d)) for d in decision_dates}) if decision_dates is not None else [date.fromisoformat(str(r["date"])) for r in ordered]
+    if not rows:
+        return dict(result, reasons=["no_rows"])
+    dated_rows = []
+    for index, row in enumerate(rows):
+        try:
+            dated_rows.append((date.fromisoformat(str(row["date"])), row))
+        except (KeyError, TypeError, ValueError):
+            return dict(result, reasons=[f"malformed_row:{index}"])
+    dated_rows.sort(key=lambda item: item[0])
+    decisions = sorted({date.fromisoformat(str(d)) for d in decision_dates}) if decision_dates is not None else sorted({day for day, _ in dated_rows})
     calendar_records = None if calendar_records is None else list(calendar_records)
+    prefix = []
+    rows_by_date = iter(dated_rows)
+    next_row = next(rows_by_date, None)
+    valid_prefix_seen = False
     for day in decisions:
         cutoff = datetime.combine(day,time.max,ZoneInfo("Asia/Kathmandu"))
-        prefix = [r for r in ordered if date.fromisoformat(str(r["date"]))<=day]
+        while next_row is not None and next_row[0] <= day:
+            prefix.append(next_row[1])
+            next_row = next(rows_by_date, None)
+        errors = quality_errors(prefix)
+        if errors:
+            if not valid_prefix_seen:
+                return dict(result, reasons=errors)
+            result["excluded"].append({"date":day.isoformat(),"reasons":errors})
+            continue
+        valid_prefix_seen = True
         issues = assess(symbol,prefix,cutoff.isoformat(),reviewed)
         if issues:
             result["excluded"].append({"date":day.isoformat(),"reasons":issues})

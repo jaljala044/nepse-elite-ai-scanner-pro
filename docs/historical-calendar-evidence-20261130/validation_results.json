@@ -1,0 +1,26 @@
+{
+  "baseline": 3630,
+  "initial_archive_paths": 2401,
+  "initial_missing_paths": 1000,
+  "initial_source_availability_pct": 72.4518,
+  "official": 230,
+  "primary_positive": 2367,
+  "alternate_checked": 70,
+  "alternate_positive": 70,
+  "main_backend_tests_passed": 1844,
+  "branch_backend_tests_passed": 1847,
+  "prior_samples_reproduced": 12,
+  "prior_sample_contracts": 344595,
+  "early_index_leads": 907,
+  "early_dated_press_recoveries": 4,
+  "classified": {
+    "UNKNOWN": 959,
+    "SINGLE_SOURCE_OPEN": 2440,
+    "CONFLICT": 1,
+    "EXCHANGE_VERIFIED_OPEN": 230
+  },
+  "independently_approved": 0,
+  "backtest_promoted": 0,
+  "ohlcv_coverage": null,
+  "training_ready": false
+}

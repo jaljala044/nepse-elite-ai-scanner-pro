@@ -170,7 +170,7 @@ def build_lifecycle_eligibility_manifest(
                 else:
                     try:
                         o, h, l, c, v = (_decimal(values[k], k) for k in _OHLCV)
-                        if min(o, h, l, c) <= 0 or v < 0 or v != v.to_integral_value():
+                        if min(o, h, l, c) <= 0 or v <= 0 or v != v.to_integral_value():
                             reasons.append("ohlcv_domain_violation")
                         if h < max(o, l, c) or l > min(o, h, c):
                             reasons.append("invalid_ohlc_geometry")

@@ -58,3 +58,14 @@ The source-row total is larger than the unique key count because the 1,640 share
 - The overlap report is descriptive and does not close Issue #5.
 
 The reproducible script is scripts/summarize_issue5_cross_source_gap_overlap.py; focused tests validate source identity, canonical dates, duplicate keys and no-promotion controls. Its CI workflow runs the focused tests independently of cross-run artifact credentials.
+
+
+## Adjudication I/O integrity hardening — 2026-11-29
+
+The retrospective evidence-adjudication CLI now:
+- hashes the exact immutable CSV bytes that it parses (rather than reopening the input after parsing);
+- rejects malformed CSV quoting, duplicate/blank headers, extra or truncated fields and whitespace-padded field values;
+- validates source links as absolute HTTPS URLs with a hostname and without embedded user credentials;
+- creates JSON and CSV reports exclusively, refusing existing files and symlinks and rolling back a partial pair if the second output cannot be created.
+
+These controls protect evidence binding and report integrity only. They do not validate the factual truth of any evidence record, adjudicate any of the 3,122 symbol-date gaps, or change any gap disposition. All gaps remain unclassified until qualifying date-scoped evidence is independently reviewed; no OHLCV mutation or promotion is permitted.

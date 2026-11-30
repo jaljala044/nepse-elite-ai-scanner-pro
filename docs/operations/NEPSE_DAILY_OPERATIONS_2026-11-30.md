@@ -1,0 +1,109 @@
+# NEPSE Daily Operations — 2026-11-30
+
+**Run time:** 2026-11-30 15:22 Asia/Dubai  
+**Repository:** `jaljala044/nepse-elite-ai-scanner-pro`  
+**Verified main head:** `dbcd7d45619691383951ab2db2e00031d88be41b`  
+**Official market-data cutoff:** 2026-11-30 10:59:30.338992Z (NEPSE capture)  
+**Disposition:** Research-only. No trades, canonical OHLCV admission, training approval, backtest promotion or production signals.
+
+## 1. Repository and engineering work
+
+- Main is at `dbcd7d45619691383951ab2db2e00031d88be41b` (2026-11-30 10:59:30Z), which adds the preserved official NEPSE market-summary-history capture for 2026-11-30.
+- PR [#511](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/511) is open/draft and mergeable. Exact head `3813e02589900b27368539bc29d2d9f982bf267b` has four successful GitHub checks: backend-unit-tests, unit-tests, restart-persistence and build-and-validate. Its description reports 174 focused local tests; that local count was not independently reproduced in this run.
+- A concrete follow-up was implemented in [PR #516](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/516), stacked on #511. It fixes scoped-audit accounting so rows with an unparseable date remain gate-failing exceptions but do not inflate a requested `--start-date` denominator. The row is explicitly tagged `UNSCOPED_INVALID_DATE`; the new regression also preserves all-row counting when no cutoff is supplied.
+- The first #516 CI attempt exposed a malformed newline escape in the new test fixture. That fixture was corrected in commit `ff3fdffe397aa4978c4abdeea7e05963765fa7ee`. At report cutoff, the rerun checks were still in progress; no pass is claimed.
+- PR #510 remains open and fail-closed: unbound historical evidence subsets cannot authorize training. No merge or protected-setting change was made.
+
+## 2. Official NEPSE data integrity
+
+Source: [NEPSE market-summary-history endpoint](https://nepalstock.com.np/api/nots/market-summary-history).
+
+Repository capture:
+`data/evidence/raw/nepse/market-summary-history/2026-11-30/`
+
+- HTTP 200 from the NEPSE host; 31,150 response bytes.
+- Raw response SHA-256: `383fd227ad95a87659d2b67b19a9d515391e1ea65ad67ca8dc74399acf16020a`.
+- 229 unique dated records, 2025-11-30 through 2026-11-30; zero duplicate dates, zero invalid date rows and 229/229 records with validated positive activity fields.
+- The capture report matches **223 of 616** historical candidate dates to this rolling primary summary. The other 393 are not covered by this response; they are **unknown**, not closed or non-trading. Six primary-summary dates fall outside the candidate-date set: 2026-11-23, 24, 25, 26, 27 and 30.
+- Earlier PR #233 documented 225/616 against a different rolling response (2025-11-26 through 2026-11-26). The new rolling window begins 2025-11-30, so its overlap is 223/616. Do not carry the older 225 count forward.
+- The capture report explicitly keeps `calendar_claims_promoted=false` and `canonical_calendar_promotion_allowed=false`. No calendar or OHLCV row is promoted.
+
+### Official market-wide controls
+
+| Metric | 2026-11-30 | Previous session 2026-11-27 | Change |
+|---|---:|---:|---:|
+| Turnover | NPR 3,997,080,405.93 | NPR 4,824,732,213.82 | -17.15% |
+| Traded shares | 10,116,988 | 13,198,757 | -23.35% |
+| Transactions | 42,776 | 42,821 | -0.11% |
+| Traded scrips | 358 | 353 | +5 |
+
+These are exchange-host market-summary aggregates, not a per-security OHLCV feed or a broker-level floorsheet.
+
+## 3. Market health and sector participation
+
+Secondary EOD snapshot: [NepseIQ — 30 Nov 2026](https://nepseiq.com/nepse-today/2026-11-30).
+
+- NEPSE closed at **2,616.64**, down **11.53 points (-0.44%)**.
+- Ordinary-share breadth: **57 advancers, 211 decliners, 12 unchanged** across 280 ordinary shares. This is a broad negative session.
+- NepseIQ's rounded turnover is Rs 4.00 arba, consistent with the official NEPSE aggregate above. Its 280 ordinary-share count is a different scope from the official summary's 358 traded scrips.
+- NepseIQ's sector page reported the NEPSE index down 1.3% over one month and 1.8% over one year as of 2026-11-27. One-week, three-month and six-month sector comparisons were not verified in this run.
+
+### 30 November daily sector snapshot
+
+The following are NepseIQ-reported average constituent moves and turnover, not a verified official sector-index return series.
+
+| Sector | Average move | Turnover |
+|---|---:|---:|
+| Hotels & Tourism | -0.08% | NPR 23.25 crore |
+| Commercial Banks | -0.18% | NPR 75.48 crore |
+| Investment | -0.47% | NPR 13.20 crore |
+| Finance | -0.48% | NPR 27.45 crore |
+| Development Banks | -0.64% | NPR 22.53 crore |
+| Life Insurance | -0.73% | NPR 10.94 crore |
+| Non-Life Insurance | -0.73% | NPR 6.26 crore |
+| Microfinance | -0.87% | NPR 13.92 crore |
+| Hydro Power | -0.89% | NPR 150.00 crore |
+| Others | -1.25% | NPR 11.11 crore |
+| Manufacturing & Processing | -1.91% | NPR 39.77 crore |
+
+**Interpretation:** risk-off / bearish breadth on the day; Hotels & Tourism and Commercial Banks were the least weak on the reported average-move measure, while Manufacturing & Processing was weakest. A formal Wyckoff regime (distribution, markdown, correction, etc.) and a 0–100 market-health score are **UNVERIFIED** because the complete point-in-time index, breadth and sector history needed for that classification was not available in this run. Conditions do not support aggressive trading.
+
+### Active names — monitor only, not scanner signals
+
+NepseIQ reported CFCL as the highest-turnover ordinary share: close NPR 550.00, -0.18%, turnover NPR 18.93 crore. Other high-turnover names included LBBL (NPR 553.00, +1.99%, NPR 12.63 crore), CITY (NPR 319.00, +4.25%, NPR 11.85 crore), GHL (NPR 313.50, -1.29%, NPR 10.30 crore) and LSL (NPR 275.00, +0.61%, NPR 10.21 crore). These single-session observations are not enough to generate T+2, swing, positional or investment entries.
+
+## 4. Universe and scanner disposition
+
+- Issue #6's 2026-11-26 manifest contains **281 candidate equity rows with 281 unique symbols and IDs**. The structural uniqueness check is strong, but the reconciliation document explicitly says authoritative membership is **false** and the 284-entry provider comparison is not reproducible because the raw 284-row export is unavailable. The three-count difference is unresolved; do not call 281 an exchange-certified active universe.
+- The project retains **47 mutual-fund candidates**, but an exact current fund universe was not independently verified in this run.
+- Suspended/delisted lifecycle boundaries and security-level historical eligibility remain separate controls.
+- A market-wide technical scan was **NOT RUN**: the official market-summary endpoint supplies aggregates, not the complete 281-security EOD OHLCV set; current point-in-time per-symbol bars, verified corporate-action states, sector evidence and current broker/floorsheet inputs were not available together. No BUY, SELL, entry, stop, target or liquidity zone is issued. No forced Top 20 list.
+
+## 5. Broker footprint
+
+**NOT RUN for 2026-11-30.** No current-day timestamped contract-level floorsheet was available in the inspected project state. The #511 research package reconciles the 2026-11-18 floorsheet control totals: 33 contracts were recovered in a second archive, bringing it to 41,627 transactions, 10,162,605 shares, NPR 4,154,925,107.54 turnover and 347 scrips, matching the preserved official aggregate. This is historical aggregate reconciliation, not current broker net buying/selling and not evidence of beneficial ownership.
+
+## 6. Corporate actions
+
+**PARTIAL — third-party notice aggregation; original company/NEPSE circulars still need to be bound before price-history changes.**
+
+- NepseIQ lists LSL book closure on 2026-11-30 for 0.26% cash plus 5% bonus; Hamroshare reports its reference price was adjusted from NPR 287.00 to NPR 273.33 on 2026-11-27 after the 5% bonus. Treat this as an event requiring adjustment-state awareness, not permission to rewrite archived candles.
+- Recent notice aggregations also report DDBL's 5% cash + 10% bonus and MLBBL's 0.5% cash + 9.5% bonus declarations on 2026-11-27, plus upcoming book closures in early December. Confirm each original notice and effective date before applying it to scanner data.
+- NICA's 50% rights and GILB's 6% bonus adjustments are reported for 2026-11-26. Keep adjusted and unadjusted price bases distinct.
+
+Sources: [NepseIQ book-closure list](https://nepseiq.com/book-closure), [Hamroshare disclosures](https://hamroshare.com.np/disclosure), [ShareSansar book-closure news](https://www.sharesansar.com/category/book-closure).
+
+## 7. Release, integration and weekly checks
+
+- No merge, deployment, production API test or live-feed ingestion was performed.
+- Backend/frontend end-to-end integration and security/dependency-alert inventory were **NOT RUN** in this environment. Main README continues to describe live feeds, paid broker integrations, deployment and scheduled automation as not yet connected or verified.
+- The weekly bundle is **not due** on Monday 2026-11-30; it runs Friday. No backtest was run because approved point-in-time session/lifecycle coverage, source-rights clearance and realistic execution-cost calibration are not established.
+
+## 8. Next highest-priority actions
+
+1. Complete the corrected #516 CI run; keep the scoped-audit fix separate from the parent #511 evidence package until its checks pass.
+2. Obtain independent review for #511 and the outstanding Issue #20 historical-session evidence; keep all unresolved dates and source conflicts quarantined.
+3. Complete the 2015-onward per-security lifecycle/120-session eligibility manifest and source-rights binding before any historical backtest or training-readiness promotion.
+4. Resolve Issue #4's remaining HRL 2026-11-19 field conflict and retain all 1,331 invalid OHLC rows in quarantine until independent evidence supports a disposition.
+
+**No canonical data promotion, raw OHLCV edits, forward-fills, training, approved backtests, production signals or external financial actions were performed.**

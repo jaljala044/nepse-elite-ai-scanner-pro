@@ -1,5 +1,5 @@
 date,status,blocker
-2016-04-05,OHLCV_LEAD_ONLY,No same-session trade report or authenticated contract found; April 26 article and bonus listing disclosures are different evidence classes.
+2016-04-05,TRADING_COMMENCEMENT_LEAD_ONLY,"ShareSansar reports SKDBL trading commenced on NEPSE with an open range; no executed first trade or positive contract is identified."
 2016-09-03,PROPOSED_DATE_CORRECTION_PENDING,Keep in denominator until independent approval. Archive labels Saturday; all 65 shared securities match Sunday on HLCV. Header-only floorsheet is neither positive evidence nor official closure certification.
-2017-03-06,CONFLICTING_REPORT_LEAD,"Artha Bazar item published March 6 at 12:30 PM reports NPR 747.3 million; existing archive sum NPR 655,004,593. Trading period in article could not be independently validated. https://arthabazar.com/9203"
-2017-10-17,RETROSPECTIVE_INDEX_LEAD,"NRB reports a month-end index figure, while contemporaneous Tihar reports do not identify executed trades. A session-specific traded-volume, turnover or contract record is still needed."
+2017-03-06,SECONDARY_SESSION_REPORT_CONFLICT,"Artha Bazar reports NEPSE close 1,358.41, 141 companies, ~1.5m shares and NPR 747.3m turnover; retained archive sum NPR 655,004,593 (difference NPR 92,295,407). Publication time 12:30 PM vs reported close needs validation; primary confirmation and reconciliation required. https://arthabazar.com/9203"
+2017-10-17,SECONDARY_SESSION_REPORT,"Artha Bazar same-day report at 3:17 PM states NEPSE closed down 5.72 points; 162 companies, 1,413,446 shares, NPR 612,092,451 turnover. Secondary source only; obtain NEPSE primary record or independent corroboration. https://arthabazar.com/16209"

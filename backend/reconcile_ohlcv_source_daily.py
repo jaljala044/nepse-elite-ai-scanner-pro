@@ -104,7 +104,9 @@ def _compare_values(by_source: dict[str, list[dict]], fields: tuple[str, ...]) -
     return matched, differences
 
 
-def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | None = None,\n                            source_ids: list[str | None] | None = None) -> dict[str, Any]:\n    rows = _read_rows(paths, source_ids)
+def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | None = None,
+                            source_ids: list[str | None] | None = None) -> dict[str, Any]:
+    rows = _read_rows(paths, source_ids)
     by_source_day = defaultdict(list)
     by_day_symbol = defaultdict(list)
     for row in rows:
@@ -266,7 +268,8 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", action="append", required=True,\n                        help="CSV path, or source_id=CSV path when the file has no source_id column")
+    parser.add_argument("--input", action="append", required=True,
+                        help="CSV path, or source_id=CSV path when the file has no source_id column")
     parser.add_argument("--control-totals", type=Path)
     parser.add_argument("--output", type=Path, default=Path("data/reports/ohlcv-source-daily-reconciliation.json"))
     args = parser.parse_args()
@@ -281,7 +284,8 @@ def main() -> int:
             source_ids.append(None)
     report = reconcile_ohlcv_sources(paths, args.control_totals, source_ids)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "
+", encoding="utf-8")
     print(json.dumps({
         "source_date_count": report["source_date_count"],
         "duplicate_source_symbol_date_count": len(report["duplicate_source_symbol_dates"]),

@@ -58,6 +58,7 @@ class CalendarMarketSummaryReviewTests(unittest.TestCase):
         baseline = read_csv(ROOT / "data/reference/nepse_session_calendar.csv")
         opens = {row["date"] for row in baseline if row["status"] == "project_accepted_open"}
         candidates = {row["date"] for row in read_csv(REVIEW / "session-candidates.csv")}
+        self.assertTrue(candidates <= opens, "official summary candidates must belong to the accepted-open baseline")
         blockers = read_csv(REVIEW / "remaining-date-blockers.csv")
         self.assertEqual(len(blockers), 3401)
         self.assertEqual({row["date"] for row in blockers}, opens - candidates)

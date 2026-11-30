@@ -32,7 +32,7 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
         if normalized != sorted(normalized) or len(normalized) != len(set(normalized)):
             return False, set(), {**unavailable, "reason": "session_dates_must_be_sorted_and_unique"}
         manifest_digest = str(calendar_manifest.get("source_payload_sha256") or "").lower()
-        session_dates_digest = hashlib.sha256("\\n".join(normalized).encode("utf-8")).hexdigest()
+        session_dates_digest = hashlib.sha256("\n".join(normalized).encode("utf-8")).hexdigest()
         expected_count = calendar_manifest.get("expected_session_count")
         manifest_tier = calendar_manifest.get("evidence_tier")
         manifest_secondary_ok = (

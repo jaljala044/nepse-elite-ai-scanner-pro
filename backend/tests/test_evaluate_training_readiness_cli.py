@@ -30,7 +30,7 @@ class ReadinessCliTests(unittest.TestCase):
         self.assertEqual(result["readiness_report_policy"],
                          "read_only_no_canonical_promotion_no_training_execution")
 
-    def test_complete_scope_bound_reports_can_pass(self):
+    def test_complete_scope_bound_reports_still_blocked_pending_authenticated_inventory(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             scope = {
@@ -69,7 +69,10 @@ class ReadinessCliTests(unittest.TestCase):
                     "scope_sha256": digest, "covered_session_dates": ["2026-11-30"]}),
                 evidence_snapshot_id="snapshot-1")
             result = evaluate_from_paths(args)
-            self.assertTrue(result["training_readiness"]["training_ready"])
+            self.assertFalse(result["training_readiness"]["training_ready"])
+            self.assertEqual(result["scope_binding_status"],
+                             "BLOCKED_AUTHENTICATED_SCOPE_INVENTORY_REQUIRED")
+            self.assertTrue(result["unbound_subset_checks"]["historical_coverage_threshold_met"])
             self.assertFalse(result["training_readiness"]["model_performance_claimed"])
 
     def test_legacy_scalar_coverage_fails_closed(self):

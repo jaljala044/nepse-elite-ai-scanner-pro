@@ -39,6 +39,7 @@ For each date/symbol with at least two sources, the report records:
 - all source values, duplicates, row counts, volume totals and turnover totals.
 
 A missing turnover value is not a zero observation. A source's reported total
-is never overwritten by another source's value. The report is descriptive only:
-it does not select a winner, correct data, certify an exchange session, infer
-publisher independence, or permit canonical/training/backtest admission.
+is never overwritten by another source's value. The report also pins each input file path, source ID, byte count and SHA-256
+for exact-byte reproducibility. The report is descriptive only: it does not
+select a winner, correct data, certify an exchange session, infer publisher
+independence, or permit canonical/training/backtest admission.

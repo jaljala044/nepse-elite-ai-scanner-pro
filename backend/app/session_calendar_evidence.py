@@ -40,7 +40,7 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
                 and isinstance(calendar_manifest.get("corroborating_source_ids"), list)
                 and len({x for x in calendar_manifest["corroborating_source_ids"] if isinstance(x, str) and x.strip()}) >= 2
                 and isinstance(calendar_manifest.get("corroborating_payload_sha256s"), list)
-                and len({str(x).lower() for x in calendar_manifest["corroborating_payload_sha256s"] if re.fullmatch(r"[0-9a-fA-F]{64}", str(x))}) >= 2)
+                and len([x for x in calendar_manifest["corroborating_payload_sha256s"] if re.fullmatch(r"[0-9a-fA-F]{64}", str(x))]) >= 2)
         )
         if (calendar_manifest.get("status") != "verified_complete"
                 or manifest_tier not in {"primary_exchange", "independent_secondary"}
@@ -76,7 +76,7 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
                     and isinstance(item.get("corroborating_source_ids"), list)
                     and len({x for x in item["corroborating_source_ids"] if isinstance(x, str) and x.strip()}) >= 2
                     and isinstance(item.get("corroborating_payload_sha256s"), list)
-                    and len({str(x).lower() for x in item["corroborating_payload_sha256s"] if re.fullmatch(r"[0-9a-fA-F]{64}", str(x))}) >= 2)
+                    and len([x for x in item["corroborating_payload_sha256s"] if re.fullmatch(r"[0-9a-fA-F]{64}", str(x))]) >= 2)
             )
             if (item.get("status") != "verified"
                     or item.get("session_status") not in {"confirmed_open", "exceptional_open"}

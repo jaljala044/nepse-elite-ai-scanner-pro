@@ -75,7 +75,7 @@ class ReadinessCliTests(unittest.TestCase):
                 historical_coverage=self.write_json(root, "coverage.json", {
                     "scope_sha256": digest, "covered_session_dates": ["2026-11-30"]}),
                 evidence_snapshot_id="snapshot-1")
-            with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEW_HMAC_KEY": "cli-test-review-secret-key-minimum-32-bytes"}):
+            with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON": json.dumps({"cli-reviewer": "cli-test-review-secret-key-minimum-32-bytes"})}):
                 result = evaluate_from_paths(args)
             self.assertTrue(result["training_readiness"]["training_ready"], result)
             self.assertFalse(result["training_readiness"]["model_performance_claimed"])

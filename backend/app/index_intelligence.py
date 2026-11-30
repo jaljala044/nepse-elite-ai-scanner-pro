@@ -14,7 +14,10 @@ def index_intelligence(rows, *, sessions, benchmark, expected_indices, calendar_
     )
     if not valid_calendar:
         return dict(base,reason="verified_calendar_evidence_missing",session_calendar_evidence=calendar_audit)
-    days=[date.fromisoformat(str(x)).isoformat() for x in sessions]
+    local_cutoff = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00")).astimezone(
+        timezone(timedelta(hours=5, minutes=45))
+    ).date().isoformat()
+    days=[date.fromisoformat(str(x)).isoformat() for x in sessions if str(x) <= local_cutoff]
     if len(days)<51 or days!=sorted(set(days)):
         return dict(base,reason="verified_calendar_or_history_missing")
     expected=set(expected_indices)

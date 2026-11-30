@@ -14,7 +14,8 @@ plain JSON field such as `reviewed: true` is not an approval.
 3. An authorized reviewer signs the proposal with
    `approve_training_scope`, using a reviewer-controlled secret of at least
    32 bytes. The signature binds the reviewer ID, review timestamp, decision,
-   and scope SHA-256.
+   scope SHA-256, and SHA-256 fingerprints of the complete session and
+   provenance report inventories.
 4. Store the approved manifest as a controlled evidence artifact. Supply the
    same protected key to the read-only readiness CLI through
    `NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON`, a protected JSON object mapping each authorized reviewer ID to that reviewer’s unique secret.

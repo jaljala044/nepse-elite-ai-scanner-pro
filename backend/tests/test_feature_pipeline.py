@@ -1,3 +1,4 @@
+import hashlib
 import unittest
 from app.feature_pipeline import build_feature_snapshot
 
@@ -9,7 +10,8 @@ def calendar_manifest(days, available_at=None):
         "manifest_id": "calendar-manifest-v1", "status": "verified_complete",
         "source_id": "nepse-primary-calendar-manifest", "source_payload_sha256": DIGEST,
         "evidence_tier": "primary_exchange", "reviewed": True,
-        "expected_session_count": len(days), "first_session_date": days[0],
+        "expected_session_count": len(days), "session_dates_sha256": hashlib.sha256("\n".join(days).encode("utf-8")).hexdigest(),
+        "first_session_date": days[0],
         "last_session_date": days[-1], "available_at": available_at or days[-1] + "T16:00:00Z",
     }
 
@@ -279,6 +281,16 @@ class FeaturePipelineTests(unittest.TestCase):
         self.assertEqual(result["input_contracts"]["canonical_session_calendar_evidence"]["reason"],
                          "complete_session_calendar_manifest_missing")
         self.assertFalse(result["input_contracts"]["ohlcv"]["score_eligible"])
+
+    def test_calendar_manifest_date_hash_mismatch_is_rejected(self):
+        dates = ["2026-11-23"]
+        manifest = calendar_manifest(dates)
+        manifest["session_dates_sha256"] = "0" * 64
+        result = build_feature_snapshot(
+            [], "2026-11-24T12:00:00Z", ["AAA"], session_dates=dates,
+            session_calendar_evidence=calendar_evidence(dates), session_calendar_manifest=manifest
+        )
+        self.assertEqual(result["input_contracts"]["canonical_session_calendar"], "unavailable_or_invalid")
 
     def test_independently_corroborated_secondary_calendar_evidence_is_accepted(self):
         rows = [{

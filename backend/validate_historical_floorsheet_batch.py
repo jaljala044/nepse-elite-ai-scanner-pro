@@ -60,11 +60,10 @@ def validate(job):
             amounts += 1
         signature = (symbol, buyer, seller, quantity, price, Decimal(amount) if RATE.fullmatch(amount) else amount)
         previous = seen.setdefault(contract, signature)
-        if previous is not signature:
-            if previous == signature:
-                dup += 1
-            else:
-                conflicts.add(contract)
+        if previous == signature:
+            dup += 1
+        else:
+            conflicts.add(contract)
     quantity = broker = valid = 0
     turnover = Decimal(0)
     for contract, (_, buyer, seller, qty, rate, _) in seen.items():
@@ -85,7 +84,14 @@ def safe_validate(job):
     except (csv.Error, UnicodeError, OSError, ValueError) as error:
         date, filename = job
         path = Path(filename)
-        raw = path.read_bytes() if path.is_file() else b''
+        raw = b''
+        try:
+            if path.is_file():
+                raw = path.read_bytes()
+        except OSError:
+            # Preserve the original validation failure even when the source
+            # cannot be reopened to calculate a fallback digest.
+            pass
         return dict(date=date, sha256=hashlib.sha256(raw).hexdigest() if raw else '',
                     byte_count=len(raw), activity=f'ERROR_{type(error).__name__}', complete_session='UNESTABLISHED')
 

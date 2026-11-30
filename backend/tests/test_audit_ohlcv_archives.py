@@ -57,10 +57,10 @@ class AuditOhlcvCsvTests(unittest.TestCase):
 
     def test_scoped_audit_keeps_unparseable_dates_out_of_scoped_row_count(self):
         content = (
-            "Date,Open,High,Low,Close,Volume\\n"
-            "not-a-date,10,11,9,10,200\\n"
-            "2014-12-31,10,11,9,10,200\\n"
-            "2015-01-01,10,11,9,10,200\\n"
+            "Date,Open,High,Low,Close,Volume\n"
+            "not-a-date,10,11,9,10,200\n"
+            "2014-12-31,10,11,9,10,200\n"
+            "2015-01-01,10,11,9,10,200\n"
         ).encode()
         result = audit_ohlcv_csv(content, "TEST_OHLCV.csv", start_date=date(2015, 1, 1))
         self.assertEqual(result["rows"], 1)

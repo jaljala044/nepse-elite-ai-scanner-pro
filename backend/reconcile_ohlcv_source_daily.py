@@ -110,8 +110,8 @@ def _read_rows(paths: list[str | Path], source_ids: list[str | None] | None = No
                 except (InvalidOperation, ValueError) as exc:
                     raise ValueError(f"{source_path}:{line}: {exc}") from exc
                 rows.append(item)
-        if len(rows) == source_row_start:
-            raise ValueError(f"{source_path}: input CSV contains no data rows")
+        if len(rows) == source_row_start and not source_id_override:
+            raise ValueError(f"{source_path}: empty input requires an explicit source_id for missing-row reconciliation")
     return rows
 
 

@@ -1,5 +1,5 @@
 import unittest
-from datetime import date
+from datetime import date, datetime
 from app.broker_identity import (
     BrokerIdentityLink, aggregate_broker_side, resolve_broker_identity,
     validate_identity_link, BrokerNameObservation, BrokerEntityName,
@@ -25,6 +25,17 @@ class BrokerIdentityTests(unittest.TestCase):
         link = BrokerIdentityLink(None, "42", "B42", "verified", "e1")
         with self.assertRaisesRegex(ValueError, "source_id"):
             validate_identity_link(link)
+
+    def test_optional_link_evidence_must_be_a_nonblank_string(self):
+        for value in (True, 23, "", " "):
+            with self.subTest(value=value):
+                link = BrokerIdentityLink("src", "42", None, "ambiguous", value)
+                with self.assertRaisesRegex(ValueError, "evidence_id"):
+                    resolve_broker_identity("src", "42", [link])
+
+    def test_name_reconciliation_rejects_datetime(self):
+        with self.assertRaisesRegex(ValueError, "as_of must be a date"):
+            reconcile_broker_source_name("Broker Ltd", datetime(2024, 1, 1), [])
 
     def test_unmapped_code_never_gets_entity(self):
         link = BrokerIdentityLink("src", "42", None, "unmapped", "registry-snapshot")

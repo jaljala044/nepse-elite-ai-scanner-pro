@@ -86,7 +86,7 @@ class DataReadinessEvidenceTests(unittest.TestCase):
 
     def test_naked_coverage_scalar_cannot_clear_historical_scope(self):
         inputs = self.inputs(historical_coverage=0.99)
-        result = assemble_training_evidence(**inputs)
+        result = assemble_training_evidence(**inputs, scope_review_hmac_key=self.review_key)
         self.assertFalse(result["historical_coverage_threshold_met"])
 
     def test_report_with_wrong_scope_digest_is_rejected(self):

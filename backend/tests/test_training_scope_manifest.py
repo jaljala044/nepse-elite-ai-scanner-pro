@@ -44,7 +44,8 @@ class TrainingScopeManifestTests(unittest.TestCase):
         approved = approve_training_scope(
             proposal, reviewer_id="reviewer-1", reviewed_at=self.cutoff, hmac_key=self.key)
         self.assertTrue(verify_training_scope_approval(approved, {"reviewer-1": self.key}))
-        self.assertFalse(verify_training_scope_approval(approved, {"reviewer-1": "different-key-minimum-32-bytes"}))\n        self.assertFalse(verify_training_scope_approval(approved, {"unlisted-reviewer": self.key}))
+        self.assertFalse(verify_training_scope_approval(approved, {"reviewer-1": "different-key-minimum-32-bytes"}))
+        self.assertFalse(verify_training_scope_approval(approved, {"unlisted-reviewer": self.key}))
 
     def test_scope_tampering_invalidates_signature(self):
         sessions, sources = self.inputs()

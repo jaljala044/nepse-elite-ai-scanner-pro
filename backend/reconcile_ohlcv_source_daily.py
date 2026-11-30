@@ -1,16 +1,25 @@
 #!/usr/bin/env python3
-"""Reconcile source-specific daily OHLCV counts/totals and cross-source rows."""
+"""Reconcile source-specific daily OHLCV counts, volume, turnover and row values.
+
+Volume (shares) and turnover (NPR) are separate measures. Missing turnover is
+never converted to zero and never inferred from volume. The report preserves
+both sources and never selects a canonical winner.
+"""
 from __future__ import annotations
 
 import argparse
 import csv
 import json
 from collections import Counter, defaultdict
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
 REQUIRED = {"source_id", "symbol", "date", "open", "high", "low", "close", "volume"}
+OPTIONAL = {"turnover"}
+PRICE_VOLUME_FIELDS = ("open", "high", "low", "close", "volume")
+HCLV_FIELDS = ("high", "low", "close", "volume")
 
 
 def _read_rows(paths: list[str | Path]) -> list[dict]:
@@ -22,7 +31,7 @@ def _read_rows(paths: list[str | Path]) -> list[dict]:
             if len(headers) != len(set(headers)):
                 raise ValueError(f"{source_path}: duplicate CSV headers are not allowed")
             missing = REQUIRED - set(headers)
-            extra = set(headers) - REQUIRED
+            extra = set(headers) - REQUIRED - OPTIONAL
             if missing:
                 raise ValueError(f"{source_path}: missing columns: " + ", ".join(sorted(missing)))
             if extra:
@@ -31,27 +40,51 @@ def _read_rows(paths: list[str | Path]) -> list[dict]:
                 try:
                     if None in raw:
                         raise ValueError("extra_unmapped_columns")
-                    item = {key: (raw.get(key) or "").strip() for key in REQUIRED}
+                    item = {key: (raw.get(key) or "").strip() for key in REQUIRED | (OPTIONAL & set(headers))}
                     item["source_row_number"] = line
                     if not item["source_id"] or not item["symbol"]:
                         raise ValueError("source_id and symbol are required")
                     item["symbol"] = item["symbol"].upper()
-                    from datetime import date
                     date.fromisoformat(item["date"])
-                    for field in ("open", "high", "low", "close", "volume"):
+                    for field in PRICE_VOLUME_FIELDS:
                         value = Decimal(item[field].replace(",", ""))
                         if not value.is_finite():
                             raise ValueError(f"{field} must be finite")
                         item[field] = value
-                    if item["volume"] < 0 or any(item[field] <= 0 for field in ("open","high","low","close")):
+                    if item["volume"] < 0 or any(
+                        item[field] <= 0 for field in ("open", "high", "low", "close")
+                    ):
                         raise ValueError("prices must be positive and volume non-negative")
                     if (item["high"] < max(item["open"], item["close"], item["low"])
                             or item["low"] > min(item["open"], item["close"], item["high"])):
                         raise ValueError("invalid_ohlc_bounds")
+                    turnover = item.get("turnover", "")
+                    if turnover == "":
+                        item["turnover"] = None
+                    else:
+                        amount = Decimal(turnover.replace(",", ""))
+                        if not amount.is_finite() or amount < 0:
+                            raise ValueError("turnover must be finite and non-negative NPR")
+                        item["turnover"] = amount
                 except (InvalidOperation, ValueError) as exc:
                     raise ValueError(f"{source_path}:{line}: {exc}") from exc
                 rows.append(item)
     return rows
+
+
+def _decimal_text(value: Decimal | None) -> str | None:
+    return str(value) if value is not None else None
+
+
+def _compare_values(by_source: dict[str, list[dict]], fields: tuple[str, ...]) -> tuple[list[str], dict]:
+    matched, differences = [], {}
+    for field in fields:
+        values = {source: str(rows[0][field]) for source, rows in by_source.items()}
+        if len(set(values.values())) == 1:
+            matched.append(field)
+        else:
+            differences[field] = values
+    return matched, differences
 
 
 def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | None = None) -> dict[str, Any]:
@@ -70,10 +103,17 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
         for symbol in duplicate_symbols:
             duplicates.append({"source_id": source_id, "date": day, "symbol": symbol,
                                "row_count": symbols.count(symbol)})
+        turnover_values = [row["turnover"] for row in group]
+        turnover_complete = all(value is not None for value in turnover_values)
         daily.append({
             "source_id": source_id, "date": day,
             "row_count": len(group), "unique_symbol_count": len(set(symbols)),
             "total_volume": str(sum((row["volume"] for row in group), Decimal("0"))),
+            "turnover_row_count": sum(value is not None for value in turnover_values),
+            "turnover_complete": turnover_complete,
+            "total_turnover_npr": (
+                str(sum(turnover_values, Decimal("0"))) if turnover_complete else None
+            ),
             "duplicate_symbols": duplicate_symbols,
         })
 
@@ -87,19 +127,42 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
         source_ids = sorted(by_source)
         if any(len(by_source[source_id]) != 1 for source_id in source_ids):
             classification = "duplicate_within_source"
+            matched_fields, field_differences = [], {}
         else:
-            signatures = {
-                source_id: tuple(str(by_source[source_id][0][field])
-                                 for field in ("open","high","low","close","volume"))
-                for source_id in source_ids
-            }
-            classification = "exact_cross_source_match" if len(set(signatures.values())) == 1 else "cross_source_conflict"
+            matched_fields, field_differences = _compare_values(by_source, PRICE_VOLUME_FIELDS)
+            if len(matched_fields) == len(PRICE_VOLUME_FIELDS):
+                classification = "exact_cross_source_match"
+            elif all(field in matched_fields for field in HCLV_FIELDS):
+                classification = "exact_hclv_open_difference"
+            elif matched_fields:
+                classification = "partial_cross_source_match"
+            else:
+                classification = "cross_source_conflict"
+
+        turnover_values = {
+            source_id: _decimal_text(by_source[source_id][0]["turnover"])
+            for source_id in source_ids
+        } if all(len(by_source[source_id]) == 1 for source_id in source_ids) else {}
+        turnover_comparable = bool(turnover_values) and all(
+            value is not None for value in turnover_values.values()
+        )
+        turnover_equal = (
+            len(set(turnover_values.values())) == 1 if turnover_comparable else None
+        )
         cross_source.append({
             "date": day, "symbol": symbol, "classification": classification,
+            "matched_fields": matched_fields,
+            "field_differences": field_differences,
+            "hclv_exact": all(field in matched_fields for field in HCLV_FIELDS),
+            "ohlcv_exact": len(matched_fields) == len(PRICE_VOLUME_FIELDS),
+            "turnover_comparable": turnover_comparable,
+            "turnover_equal": turnover_equal,
+            "turnover_values_npr": turnover_values,
             "source_ids": source_ids,
             "source_values": {
                 source_id: [
-                    {field: str(row[field]) for field in ("open","high","low","close","volume")}
+                    {field: _decimal_text(row[field]) for field in PRICE_VOLUME_FIELDS}
+                    | {"turnover_npr": _decimal_text(row["turnover"])}
                     for row in by_source[source_id]
                 ] for source_id in source_ids
             },
@@ -114,8 +177,12 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
                 raise ValueError("control file has duplicate CSV headers")
             required = {"source_id", "date", "row_count", "total_volume"}
             missing = required - set(headers)
-            if missing:
-                raise ValueError("control file missing columns: " + ", ".join(sorted(missing)))
+            extra = set(headers) - required - {"total_turnover_npr"}
+            if missing or extra:
+                raise ValueError(
+                    "control file columns invalid; missing="
+                    + ", ".join(sorted(missing)) + "; extra=" + ", ".join(sorted(extra))
+                )
             controls = {}
             for line, row in enumerate(reader, 2):
                 if None in row:
@@ -124,20 +191,23 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
                 if not source_id or not day:
                     raise ValueError(f"control line {line}: source_id and date are required")
                 try:
-                    from datetime import date
                     date.fromisoformat(day)
                     row_count = int(row["row_count"])
                     total_volume = Decimal(row["total_volume"])
+                    raw_turnover = (row.get("total_turnover_npr") or "").strip()
+                    total_turnover = Decimal(raw_turnover) if raw_turnover else None
                 except (TypeError, ValueError, InvalidOperation) as exc:
                     raise ValueError(f"control line {line}: invalid date or numeric control") from exc
                 if row_count < 0 or str(row_count) != str(row["row_count"]).strip():
                     raise ValueError(f"control line {line}: row_count must be a non-negative integer")
                 if not total_volume.is_finite() or total_volume < 0:
                     raise ValueError(f"control line {line}: total_volume must be finite and non-negative")
+                if total_turnover is not None and (not total_turnover.is_finite() or total_turnover < 0):
+                    raise ValueError(f"control line {line}: total_turnover_npr must be finite and non-negative")
                 key = (source_id, day)
                 if key in controls:
                     raise ValueError(f"control line {line}: duplicate source/date")
-                controls[key] = (row_count, total_volume)
+                controls[key] = (row_count, total_volume, total_turnover)
         daily_keys = set()
         for item in daily:
             key = (item["source_id"], item["date"])
@@ -151,6 +221,11 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
                     differences.append("row_count")
                 if Decimal(item["total_volume"]) != expected[1]:
                     differences.append("total_volume")
+                if expected[2] is not None:
+                    if not item["turnover_complete"]:
+                        differences.append("turnover_not_completely_observed")
+                    elif Decimal(item["total_turnover_npr"]) != expected[2]:
+                        differences.append("total_turnover_npr")
             control_results.append({"source_id": key[0], "date": key[1],
                                     "differences": differences,
                                     "status": "passed" if not differences else "failed"})
@@ -164,6 +239,10 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
         "cross_source_comparison_count": len(cross_source),
         "cross_source_comparisons": cross_source,
         "control_total_results": control_results,
+        "field_semantics": {
+            "volume": "shares traded; never substitute for turnover",
+            "turnover_npr": "value traded in Nepalese rupees; absent values remain null",
+        },
         "promotion_allowed": False,
         "policy": "source_specific_totals_and_row_comparisons_no_auto_repair_or_source_selection",
     }
@@ -183,6 +262,8 @@ def main() -> int:
         "duplicate_source_symbol_date_count": len(report["duplicate_source_symbol_dates"]),
         "cross_source_comparison_count": report["cross_source_comparison_count"],
         "cross_source_conflict_count": sum(x["classification"] == "cross_source_conflict" for x in report["cross_source_comparisons"]),
+        "exact_hclv_match_count": sum(x["hclv_exact"] for x in report["cross_source_comparisons"]),
+        "exact_ohlcv_match_count": sum(x["ohlcv_exact"] for x in report["cross_source_comparisons"]),
         "control_total_failure_count": sum(x["status"] == "failed" for x in report["control_total_results"]),
         "promotion_allowed": report["promotion_allowed"],
     }, indent=2))

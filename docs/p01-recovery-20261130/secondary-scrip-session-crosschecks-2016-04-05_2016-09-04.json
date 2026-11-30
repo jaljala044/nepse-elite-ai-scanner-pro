@@ -71,12 +71,55 @@
         "symbol_mismatch": "SAPDBL in archive vs SKDBL in contemporaneous ShareSansar report; no effective-dated alias is asserted",
         "nepse_index_close_npr_points": 1375.26
       },
-      "conclusion": "The trading session on 2016-04-05 is now supported by multiple positive-volume scrip observations from a second publisher plus the contemporaneous SKDBL trading-commencement report. This does not prove an executed SKDBL contract, does not resolve SAPDBL/SKDBL identity, and does not establish full-market completeness or exact turnover.",
+      "conclusion": "Market activity on 2016-04-05 is supported by multiple positive-volume secondary records. A ShareSansar-derived daily archive contains an exact SKDBL aggregate row (high/low/close NPR 316, volume 10, turnover NPR 3,160, one transaction), consistent across two community rearchives and with ShareSansar's contemporaneous commencement report. This is materially stronger security-specific evidence, but both archives trace to ShareSansar, rights are not established, the row has open=0, and no primary executed contract/floorsheet or independent exchange source is attached. Keep canonical/lifecycle admission pending independent review.",
       "next_required": [
-        "Preserve the Sajilo pages as raw response artifacts with retrieval headers/body and hashes if the source permits",
-        "Obtain the original NEPSE notice or contract/floorsheet for SKDBL",
-        "Independently adjudicate SAPDBL/SKDBL identity and effective dates"
-      ]
+        "Obtain the original NEPSE notice or executed SKDBL contract/floorsheet row if available",
+        "Have an independent reviewer assess the contemporaneous ShareSansar report plus the ShareSansar-derived aggregate row",
+        "Resolve the open=0 OHLC anomaly under the source's schema without rewriting the raw value",
+        "Do not redistribute the full archive CSV until its licence/rights are established"
+      ],
+      "sharesansar_derived_archive": {
+        "repository": "srijankarki07/nepse-data",
+        "repository_url": "https://github.com/srijankarki07/nepse-data",
+        "pinned_commit": "f25f12679fd969b2ab00776d61dcd59eca81552b",
+        "file_path": "data/daily/2016/2016-04-05.csv",
+        "pinned_file_url": "https://github.com/srijankarki07/nepse-data/blob/f25f12679fd969b2ab00776d61dcd59eca81552b/data/daily/2016/2016-04-05.csv",
+        "git_blob_sha1": "45e6312475d9358a7a97b48456edeeb4f09411ff",
+        "upstream_publisher": "ShareSansar",
+        "lineage": "community rearchive of ShareSansar daily-price pages; same publisher as contemporaneous article, not independent source",
+        "repository_license": "NOASSERTION",
+        "redistribution_rights": "not established; only a factual row extract is recorded, raw CSV not copied",
+        "archive_rows": 124,
+        "extracted_skdbl_row": {
+          "symbol": "SKDBL",
+          "open_npr": 0,
+          "high_npr": 316,
+          "low_npr": 316,
+          "close_npr": 316,
+          "volume_shares": 10,
+          "turnover_npr": 3160,
+          "transactions": 1
+        },
+        "caveat": "Open=0 is preserved exactly and makes the row unsuitable for an unqualified OHLC geometry pass. Daily aggregate row is not a contract-level execution record."
+      },
+      "cross_archive_consistency": {
+        "repository": "shawinCreates/Nepse-Market-Data",
+        "pinned_commit": "17a8ea39683b198272c8fb3e43003244c0a59524",
+        "file_path": "Data/csv/daily_price/2016_04_05.csv",
+        "git_blob_sha1": "14fb1bcdeaffbae7e14c2a124d029cc314c37e74",
+        "upstream_publisher": "ShareSansar",
+        "same_skdbl_row": {
+          "high_npr": 316,
+          "low_npr": 316,
+          "close_npr": 316,
+          "volume_shares": 10,
+          "turnover_npr": 3160,
+          "transactions": 1
+        },
+        "lineage": "second scraper/rearchive of the same ShareSansar publisher; consistency check, not independent publisher corroboration",
+        "repository_license": "NOASSERTION",
+        "redistribution_rights": "not established; raw CSV not copied"
+      }
     },
     "2016-09-03": {
       "question": "Is 2016-09-03 a non-session date mislabeled in the historical archive?",

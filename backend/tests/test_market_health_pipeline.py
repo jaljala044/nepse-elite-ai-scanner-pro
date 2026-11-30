@@ -43,6 +43,16 @@ def turnover_rows(calendar):
     } for day in calendar[-21:]]
 
 
+def calendar_manifest(calendar):
+    return {
+        "manifest_id": "calendar-manifest-v1", "status": "verified_complete",
+        "source_id": "verified-nepse-calendar-manifest-v1", "source_payload_sha256": DIGEST,
+        "evidence_tier": "primary_exchange", "reviewed": True,
+        "expected_session_count": len(calendar), "first_session_date": calendar[0],
+        "last_session_date": calendar[-1], "available_at": "2026-12-31T15:00:00+05:45",
+    }
+
+
 def calendar_evidence(calendar):
     return [{
         "date": day, "status": "verified", "session_status": "confirmed_open",
@@ -93,6 +103,7 @@ class MarketHealthPipelineTests(unittest.TestCase):
             market_summary_rows=turnover_rows(calendar) if full else [],
             session_dates=calendar,
             session_calendar_evidence=(calendar_evidence(calendar) if calendar_evidence_records is None else calendar_evidence_records),
+            session_calendar_manifest=calendar_manifest(calendar),
             expected_symbols=symbols,
             equity_universe_provenance=manifest("verified-mature-equity-universe-v1", as_of),
             sector_features=sector_features(as_of) if full else {

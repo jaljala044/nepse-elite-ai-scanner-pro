@@ -20,7 +20,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                            sector_membership: dict | None = None,
                            expected_sector_members: dict | None = None,
                            session_dates: list[str] | None = None,
-                           session_calendar_evidence: list[dict] | None = None) -> dict:
+                           session_calendar_evidence: list[dict] | None = None,
+                           session_calendar_manifest: dict | None = None) -> dict:
     """Filter inputs by availability and require reviewed primary session evidence.
 
     session_dates is never trusted by itself: every date must have one
@@ -37,7 +38,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     # A sorted list of dates is not proof of an exchange calendar. Require
     # date-matched, reviewed primary-exchange evidence that existed by cutoff.
     valid_calendar, canonical_sessions, calendar_evidence_audit = validate_verified_session_calendar(
-        session_dates, session_calendar_evidence, decision_time
+        session_dates, session_calendar_evidence, decision_time, session_calendar_manifest
     )
     from datetime import date, datetime, timedelta, timezone
     local_cutoff_date = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00")).astimezone(

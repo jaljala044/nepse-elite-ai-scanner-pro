@@ -26,7 +26,7 @@ def _aware_cutoff(value) -> datetime | None:
 
 
 def _valid_iso_date(value: str) -> bool:
-    if not isinstance(value, str) or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
         return False
     try:
         return date.fromisoformat(value).isoformat() == value

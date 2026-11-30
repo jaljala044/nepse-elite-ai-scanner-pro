@@ -135,6 +135,8 @@ def _compare_values(by_source: dict[str, list[dict]], fields: tuple[str, ...]) -
 
 def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | None = None,
                             source_ids: list[str | None] | None = None) -> dict[str, Any]:
+    if not paths:
+        raise ValueError("at least one source CSV is required")
     input_file_manifest = _input_file_manifest(paths, source_ids or [None] * len(paths))
     rows = _read_rows(paths, source_ids)
     by_source_day = defaultdict(list)

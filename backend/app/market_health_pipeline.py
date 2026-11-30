@@ -64,7 +64,7 @@ def build_market_health_snapshot(
     )
     turnover = nepse_market_turnover_component(
         market_summary_rows,
-        session_dates=session_dates,
+        session_dates=eligible_session_dates,
         decision_time=decision_time,
     )
     volatility = nepse_index_volatility_component(
@@ -104,7 +104,6 @@ def build_market_health_snapshot(
             ),
             "required_component_count": len(components),
             "production_data_claim": False,
-            "session_calendar_evidence": calendar_audit,
             "note": "Component status reflects supplied evidence only; synthetic tests do not establish live source verification.",
         },
         "policy": "fail_closed_unknown_and_preserve_capital_when_market_regime_evidence_is_insufficient",

@@ -35,11 +35,14 @@
             "captured_at": "2026-11-30T09:41:29.241Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4300,
-            "content_sha256": "4c5870cde66052992e5ec667ad4db5a1f0d67ac0f27ea7116817f6ed4adc1b94",
+            "content_sha256": "acc0940f8a65069a4d8b1d25c37204b643cc4ebbac19211b5ee06653f4c9ca9d",
             "listing_date_extracted": "2023-03-22",
             "first_trade_date_extracted": "2023-03-23",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_ahl.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_ahl.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         },
         {
@@ -50,7 +53,7 @@
             "captured_at": "2026-11-30T09:47:53.151Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 1985,
-            "content_sha256": "b4706657c73d8f214d7ccd78dc4b759d60bc7c93c9e635b96d29abdd65e49616",
+            "content_sha256": "47d3325acafd4f373fe11b83f9d0a15724d8cc8fa364c075c7c7fe61cd7e3567",
             "title": "NEPSE Index Sheds 18.15 Points to Close at 1,915.14; IPO Rookie Stocks MKHC and AHL Hit Positive Circuit",
             "contains_symbols": [
               {
@@ -64,7 +67,10 @@
             ],
             "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_ahl_mkhc_2023-03-23.html",
             "role": "same_day_or_later_market_activity_report",
-            "activity_date": "2023-03-23"
+            "activity_date": "2023-03-23",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         }
       ]
@@ -86,11 +92,14 @@
             "captured_at": "2026-11-30T09:41:29.241Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4126,
-            "content_sha256": "8a1a2a066932c75972ab5a5eeef0ed100bf5270583bef7f7d62198f7f1c3999a",
+            "content_sha256": "412e135c67201eebf5fc43f1191f49a623f40f732bcf18ebe348db2a31a7d437",
             "listing_date_extracted": "2023-04-30",
             "first_trade_date_extracted": "2023-05-02",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_anlb.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_anlb.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         },
         {
@@ -101,7 +110,7 @@
             "captured_at": "2026-11-30T09:47:53.151Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 1955,
-            "content_sha256": "efc953bcf89a313ec0e2e3d652bca41a79e2017ab95d2d51df8255440870f0fd",
+            "content_sha256": "a40c2a51fad945c443f796ef19bbdaf1d9c5b1c64d0e15dd808dfdad75fc54d7",
             "title": "NEPSE Fall Mere 0.23% to Settle at 1,866.40 Levels; HDL Sees Highest Turnover Among All Scrips",
             "contains_symbols": [
               {
@@ -111,7 +120,10 @@
             ],
             "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_anlb_2023-05-02.html",
             "role": "same_day_or_later_market_activity_report",
-            "activity_date": "2023-05-02"
+            "activity_date": "2023-05-02",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         }
       ]
@@ -133,11 +145,14 @@
             "captured_at": "2026-11-30T09:41:29.241Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4212,
-            "content_sha256": "f1d9d8fa6702fb7ffa298b23231b3066437047f92d57f2cd107e098a89dbb3a8",
+            "content_sha256": "cdcf008a9a723db8a57bb6f66a6ec2dd8b2970839bd119350273536d934da012",
             "listing_date_extracted": "2022-09-23",
             "first_trade_date_extracted": "2022-09-25",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_avyan.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_avyan.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         },
         {
@@ -148,7 +163,7 @@
             "captured_at": "2026-11-30T09:47:53.151Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 1970,
-            "content_sha256": "89c86e6ad38e4923ca1dd55a1b7be30d2b3d504db6344ec3a90e73665bb48808",
+            "content_sha256": "7bc850b408e39e438e9d262828e2c5a30535c3c90ef2bfe362f38b4f24ec1590",
             "title": "NEPSE Free Fall: Plunged 23.83 Points Today To Settle At 1,815.13 Levels, Intraday Turnover Stood at Rs. 1.072 Arba",
             "contains_symbols": [
               {
@@ -158,7 +173,10 @@
             ],
             "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_avyan_2022-09-25.html",
             "role": "same_day_or_later_market_activity_report",
-            "activity_date": "2022-09-25"
+            "activity_date": "2022-09-25",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         }
       ]
@@ -180,11 +198,14 @@
             "captured_at": "2026-11-30T09:41:29.241Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4283,
-            "content_sha256": "0cab75ac692a2938679b8068ff5318abd709ef211403c622cbc5aec6a433869d",
+            "content_sha256": "8cd0ccdd82cfa7a631813d5818980228454726a5bc97fce933718cca4cd68667",
             "listing_date_extracted": "2023-06-07",
             "first_trade_date_extracted": "2023-06-08",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_bedc.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_bedc.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         },
         {
@@ -195,7 +216,7 @@
             "captured_at": "2026-11-30T09:47:53.151Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 1994,
-            "content_sha256": "bb57df5047ce06785a0225ad2a4ff2b34ceb8e0ab8bb7e044207c7d939f1307f",
+            "content_sha256": "5e720cad006d773669546eaf65bc0f9d3914050f439ab6063a07ab160c0ef3ba",
             "title": "NEPSE Gains 11.95 Points in Two Days, Settles Today at 1,939.61 Level; IPO Rookie DOLTI Hits Circuit Breaker",
             "contains_symbols": [
               {
@@ -209,7 +230,10 @@
             ],
             "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_bedc_dolti_2023-06-08.html",
             "role": "same_day_or_later_market_activity_report",
-            "activity_date": "2023-06-08"
+            "activity_date": "2023-06-08",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         }
       ]
@@ -231,11 +255,14 @@
             "captured_at": "2026-11-30T09:41:29.241Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4509,
-            "content_sha256": "92a31ce9318c576495ca522ec2ce32c3091c883bd1f1168053c74a64fc48d542",
+            "content_sha256": "251b7e01958b6be2ecbd6a5732cec4ffe67a7376836561ebc8f0af51c56f1fd4",
             "listing_date_extracted": "2023-10-11",
             "first_trade_date_extracted": "2023-10-12",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_bgwt.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_bgwt.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         },
         {
@@ -246,7 +273,7 @@
             "captured_at": "2026-11-30T09:47:53.151Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 1992,
-            "content_sha256": "7df53116067dc70bbbb1009ab4c70d3d7a033c34a15d02a303b87f8d878758c9",
+            "content_sha256": "3764b55f6180bf60c5ead376f54e3d761ff033ac80592c73ddf5101cdfe2878c",
             "title": "BGWT and MSHL Make a Splash on Debut, Trigger Positive Circuits Within Minutes",
             "contains_symbols": [
               {
@@ -260,7 +287,10 @@
             ],
             "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_bgwt_mshl_2023-10-12.html",
             "role": "same_day_or_later_market_activity_report",
-            "activity_date": "2023-10-12"
+            "activity_date": "2023-10-12",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:50:25.840Z"
           }
         }
       ]

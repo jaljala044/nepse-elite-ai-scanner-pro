@@ -40,6 +40,10 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
         self.assertEqual(result["cross_source_comparisons"][0]["classification"], "exact_cross_source_match")
         self.assertFalse(result["promotion_allowed"])
 
+    def test_empty_input_list_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "at least one source CSV"):
+            reconcile_ohlcv_sources([])
+
     def test_empty_source_csv_is_rejected(self):
         self.a.write_text(
             "source_id,symbol,date,open,high,low,close,volume\n", encoding="utf-8")

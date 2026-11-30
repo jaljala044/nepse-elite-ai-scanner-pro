@@ -15,7 +15,7 @@ from audit_issue20_listing_archive import PINS, rows
 def boundaries(payload, expected_sha):
     if hashlib.sha256(payload).hexdigest() != expected_sha:
         raise ValueError("source SHA-256 mismatch")
-    reader = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")))
+    reader = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")), strict=True)
     raw, valid, positive = [], [], []
     for row in reader:
         r = {k.strip().lower(): v for k,v in row.items() if k}

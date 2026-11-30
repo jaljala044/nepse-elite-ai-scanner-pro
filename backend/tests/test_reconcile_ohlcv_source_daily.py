@@ -20,13 +20,14 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
     def write_rows(self, path, rows):
         with path.open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=[
-                "source_id","symbol","date","open","high","low","close","volume"])
+                "source_id","symbol","date","open","high","low","close","volume","turnover"])
             writer.writeheader()
             writer.writerows(rows)
 
-    def row(self, source, symbol="AAA", close="10", volume="100"):
+    def row(self, source, symbol="AAA", close="10", volume="100", open="9", turnover="900"):
         return {"source_id":source,"symbol":symbol,"date":"2026-11-24",
-                "open":"9","high":"11","low":"8","close":close,"volume":volume}
+                "open":open,"high":"11","low":"8","close":close,"volume":volume,
+                "turnover":turnover}
 
     def test_daily_source_totals_and_cross_source_match(self):
         self.write_rows(self.a, [self.row("A")])
@@ -34,8 +35,43 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
         result = reconcile_ohlcv_sources([self.a, self.b])
         self.assertEqual(result["source_date_count"], 2)
         self.assertEqual(result["daily_source_totals"][0]["total_volume"], "100")
+        self.assertEqual(result["daily_source_totals"][0]["total_turnover_npr"], "900")
         self.assertEqual(result["cross_source_comparisons"][0]["classification"], "exact_cross_source_match")
         self.assertFalse(result["promotion_allowed"])
+
+    def test_hclv_match_with_open_difference_is_distinguished(self):
+        self.write_rows(self.a, [self.row("A", open="9", turnover="900")])
+        self.write_rows(self.b, [self.row("B", open="9.5", turnover="901")])
+        result = reconcile_ohlcv_sources([self.a, self.b])
+        item = result["cross_source_comparisons"][0]
+        self.assertEqual(item["classification"], "exact_hclv_open_difference")
+        self.assertEqual(item["matched_fields"], ["high", "low", "close", "volume"])
+        self.assertTrue(item["hclv_exact"])
+        self.assertFalse(item["ohlcv_exact"])
+        self.assertTrue(item["turnover_comparable"])
+        self.assertFalse(item["turnover_equal"])
+
+    def test_missing_turnover_remains_null_and_is_not_volume(self):
+        self.a.write_text(
+            "source_id,symbol,date,open,high,low,close,volume\\n"
+            "A,AAA,2026-11-24,9,11,8,10,100\\n", encoding="utf-8")
+        result = reconcile_ohlcv_sources([self.a])
+        daily = result["daily_source_totals"][0]
+        self.assertEqual(daily["total_volume"], "100")
+        self.assertFalse(daily["turnover_complete"])
+        self.assertIsNone(daily["total_turnover_npr"])
+        self.assertEqual(result["field_semantics"]["volume"], "shares traded; never substitute for turnover")
+
+    def test_turnover_control_total_is_checked_separately(self):
+        self.write_rows(self.a, [self.row("A", turnover="900")])
+        with self.controls.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=[
+                "source_id", "date", "row_count", "total_volume", "total_turnover_npr"])
+            writer.writeheader()
+            writer.writerow({"source_id":"A","date":"2026-11-24","row_count":1,
+                             "total_volume":"100","total_turnover_npr":"901"})
+        result = reconcile_ohlcv_sources([self.a], self.controls)
+        self.assertEqual(result["control_total_results"][0]["differences"], ["total_turnover_npr"])
 
     def test_cross_source_conflict_preserves_both_values(self):
         self.write_rows(self.a, [self.row("A", close="10")])

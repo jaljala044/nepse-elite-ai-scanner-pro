@@ -82,6 +82,16 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
         self.assertEqual(item["source_values"]["A"][0]["close"], "10")
         self.assertEqual(item["source_values"]["B"][0]["close"], "10.01")
 
+    def test_all_numeric_fields_differ_is_a_full_conflict(self):
+        self.write_rows(self.a, [self.row("A", open="9", close="10", volume="100", turnover="900")])
+        self.write_rows(self.b, [self.row("B", open="9.5", close="10.5", volume="101", turnover="901")])
+        result = reconcile_ohlcv_sources([self.a, self.b])
+        item = result["cross_source_comparisons"][0]
+        self.assertEqual(item["classification"], "cross_source_conflict")
+        self.assertEqual(item["matched_fields"], [])
+        self.assertFalse(item["hclv_exact"])
+        self.assertFalse(item["ohlcv_exact"])
+
     def test_duplicate_source_symbol_date_is_preserved_and_flagged(self):
         self.write_rows(self.a, [self.row("A"), self.row("A")])
         result = reconcile_ohlcv_sources([self.a])

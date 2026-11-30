@@ -1,9 +1,12 @@
-import hashlib
+import os
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
+
+from app.training_scope_manifest import approve_training_scope
 
 from evaluate_training_readiness import evaluate_from_paths
 
@@ -39,9 +42,13 @@ class ReadinessCliTests(unittest.TestCase):
                 "expected_session_dates": ["2026-11-30"],
                 "expected_source_record_ids": ["row-1"],
             }
+            import hashlib
             canonical = json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()
             digest = hashlib.sha256(canonical).hexdigest()
-            scope = {**scope, "scope_sha256": digest, "reviewed": True}
+            scope = approve_training_scope(
+                {**scope, "scope_sha256": digest, "review_status": "review_required", "reviewed": False},
+                reviewer_id="cli-reviewer", reviewed_at="2026-11-30T12:01:00+05:45",
+                hmac_key="cli-test-review-secret-key-minimum-32-bytes")
             args = self.args(
                 scope_manifest=self.write_json(root, "scope.json", scope),
                 universe_report=self.write_json(root, "universe.json", {
@@ -68,7 +75,8 @@ class ReadinessCliTests(unittest.TestCase):
                 historical_coverage=self.write_json(root, "coverage.json", {
                     "scope_sha256": digest, "covered_session_dates": ["2026-11-30"]}),
                 evidence_snapshot_id="snapshot-1")
-            result = evaluate_from_paths(args)
+            with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEW_HMAC_KEY": "cli-test-review-secret-key-minimum-32-bytes"}):
+                result = evaluate_from_paths(args)
             self.assertTrue(result["training_readiness"]["training_ready"])
             self.assertFalse(result["training_readiness"]["model_performance_claimed"])
 

@@ -145,14 +145,18 @@ def approve_training_scope(manifest: dict, *, reviewer_id: str,
     _timestamp(reviewed_at)
     if not isinstance(hmac_key, str) or len(hmac_key.encode()) < 32:
         raise ValueError("review HMAC key must contain at least 32 bytes")
-    expected = scope_sha256(
-        manifest["scope_id"], manifest["as_of"],
-        manifest["expected_session_dates"], manifest["expected_source_record_ids"],
-        manifest["session_reports_sha256"], manifest["provenance_reports_sha256"])
-    if (not hmac.compare_digest(str(manifest.get("scope_sha256", "")), expected)
-            or not isinstance(manifest.get("session_reports_sha256"), str)
-            or not isinstance(manifest.get("provenance_reports_sha256"), str)):
-        raise ValueError("scope digest mismatch")
+    try:
+        session_hash = manifest["session_reports_sha256"]
+        provenance_hash = manifest["provenance_reports_sha256"]
+        if (not isinstance(session_hash, str) or len(session_hash) != 64
+                or not isinstance(provenance_hash, str) or len(provenance_hash) != 64):
+            raise ValueError("report hashes are required")
+        expected = scope_sha256(
+            manifest["scope_id"], manifest["as_of"],
+            manifest["expected_session_dates"], manifest["expected_source_record_ids"],
+            session_hash, provenance_hash)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("scope digest mismatch") from exc
     if not hmac.compare_digest(str(manifest.get("scope_sha256", "")), expected):
         raise ValueError("scope digest mismatch")
     attested = _attestation_payload(manifest, reviewer_id, reviewed_at, "approve")
@@ -196,6 +200,9 @@ def verify_training_scope_approval(manifest: dict | None, reviewer_keys: dict[st
         return False
     if not hmac.compare_digest(str(manifest.get("scope_sha256", "")), expected_scope):
         return False
-    payload = _attestation_payload(manifest, reviewer_id, reviewed_at, "approve")
-    expected_signature = hmac.new(hmac_key.encode(), _canonical(payload), hashlib.sha256).hexdigest()
+    try:
+        payload = _attestation_payload(manifest, reviewer_id, reviewed_at, "approve")
+        expected_signature = hmac.new(hmac_key.encode(), _canonical(payload), hashlib.sha256).hexdigest()
+    except (KeyError, TypeError, ValueError):
+        return False
     return hmac.compare_digest(str(attestation.get("signature", "")), expected_signature)

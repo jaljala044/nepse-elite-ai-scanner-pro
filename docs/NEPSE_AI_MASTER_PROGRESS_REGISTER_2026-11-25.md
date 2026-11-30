@@ -1,3 +1,12 @@
+## November 30, 2026 release-gate blocker reduction checkpoint (Devin assignment P143)
+
+- **PR #528** `docs/p143-release-gate-blockers` @ `fc8710fa` → main: five review-ready docs under `docs/p143/` — blocker register + owner-decision matrix, independent-review packages (#526/#527/#522/#523/#525), reproduced 62-case lifecycle matrix, P01 calendar authorization matrix, real-backup operational readiness checklist. CI `unit-tests` green on exact head.
+- **Live-state changes detected:** #522 head advanced `e009ad24`→`1a9627f8` (new transaction/holding-preference UI commit, CI green, now draft); #469 head advanced `0e8aaee0`→`e86b94de` (merge of main, all checks green); 62 unverified reproduced at new head.
+- **Reviewer requests:** attempted via API for #526/#527/#522/#523/#525 — rejected ("cannot request review from pull request author"); sole collaborator `jaljala044` is also the author identity. Independent review requires a human reviewer; packages delivered instead.
+- **Lifecycle matrix:** 62 cases classified — 27 pre-archive-boundary, 25 earlier-independent-positive-volume, 8 identity-boundary, 2 coverage-incomplete; 52/62 have zero five-archive agreement. All remain `HOLD_LIFECYCLE_UNVERIFIED`; `admitted=0`.
+- **P01:** authorization matrix documents paired 2016-09-03/09-04 ruling requirement + per-date proposals; nothing applied.
+- **Real backup:** readiness checklist confirms code paths verified synthetically only; off-host mount, quiescence, encryption, real restore drill remain owner/ops dependencies.
+
 ## November 30, 2026 deployment follow-up checkpoint (Devin assignment P142)
 
 ### PR #526 — independent-review ready (head `78ff5f11`, base main `e2e28960`)

@@ -1,3 +1,36 @@
+## November 30, 2026 deployment follow-up checkpoint (Devin assignment P142)
+
+### PR #526 — independent-review ready (head `78ff5f11`, base main `e2e28960`)
+
+- Diff is exactly 3 files / +56 −10: `docker-persistence.yml`, `P4_29_DOCKER_PERSISTENCE_TEST.md`, `verify_docker_persistence.py`. No unrelated changes.
+- Checklist verified and posted on the PR (comment 7288224881): push-to-main + workflow_dispatch triggers, restart+force-recreate drill on the same named volume, triple row verification, step-summary + artifact evidence, `if: always()` teardown, fail-closed job, no secrets.
+- Exact-head CI: `restart-persistence` success (run 46481018181, batch `0a02d0a4-48bd-485c-b706-d3d35f77326e`) + `unit-tests` success. Local: py_compile OK; 54/54 `test_evidence*` pass. Awaiting independent review; not merged.
+
+### PR #83 → ported to PR #527 (head `10806c11`)
+
+- Unique scope confirmed: 8 commits / 3 files (+519) — advisory-only `audit_backup_retention` (never deletes), hash-chained restore-drill log (flock, symlink-safe, fail-closed), 8 tests, ops doc with explicit non-claims.
+- Ports cleanly onto main (imports compatible with main's hardened `evidence_backup.py`); 8/8 tests pass locally; exact-head CI all green including Docker drill (run 46486888050).
+- **Recommendation:** land #527 after review; #83 then closable as superseded (owner decision). Real backups still need off-host mount, quiescence, encryption — ops dependencies.
+
+### #79/#81/#82 reconciliation (comments posted; no closures)
+
+| PR | Head | Unique vs main | Verdict |
+|---|---|---|---|
+| #78 (p4-26 audit, stack base) | `85fa042b`-lineage | evidence_recovery audit — superseded by main's hardened version | redundant |
+| #79 | `d2ff40f6` | none — lacks `_validate_backup_source_destination`, `_resolve_within_root` guards | redundant, would regress |
+| #81 | `ff0e0c19` | none — same staleness + missing `NEPSE_PORTFOLIO_DB` | redundant, would regress |
+| #82 | `880a7352` | recreate drill + verify workflow — superseded by #526 | redundant after #526 |
+| #83 | `45d5abc1` | retention/drill ops — ported to #527 | superseded by #527 |
+| #84 | `0b0f45f8` | none — content identical on main via #392 | already integrated |
+
+All deployment content on main arrived via merged #392 (`76f91c4b`) plus later hardening. Owner decisions required for closing the stale stack; Devin closed nothing.
+
+### Run evidence re-verified
+
+- #82 `880a7352` → run 46480486061 success (unchanged head).
+- #526 `78ff5f11` → run 46481018181 success (unchanged head).
+- #527 `10806c11` → run 46486888050 success (new).
+
 ## November 30, 2026 Docker persistence verification checkpoint (Devin assignment)
 
 P0 deployment-verification blocker cleared using Docker-capable GitHub Actions runners; no local Docker required.

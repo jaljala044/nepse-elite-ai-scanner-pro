@@ -52,8 +52,8 @@ class HistoricalFloorsheetBatchTest(unittest.TestCase):
 
     def test_legacy_short_transaction_ids_are_validated_as_opaque_daily_ids(self):
         result = self.run_csv([
-            "2018-12-17,96,ABC,12,13,2,10,20",
-            "2018-12-17,95,XYZ,14,15,3,11,33",
+            "2024-01-01,96,ABC,12,13,2,10,20",
+            "2024-01-01,95,XYZ,14,15,3,11,33",
         ])
         self.assertEqual(result["valid_contracts"], 2)
         self.assertEqual(result["quantity"], 5)

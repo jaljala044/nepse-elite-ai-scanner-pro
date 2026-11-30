@@ -42,7 +42,15 @@
     "nearest_whole_npr_rounding_matches": 59,
     "other_mismatches": 0,
     "status": "empirically_supported_candidate_not_officially_verified",
-    "limitation": "Selected 2015 files only; no official NEPSE rounding specification located; do not generalize to other periods or sources"
+    "limitation": "Selected samples only: 14 nonempty 2015 files and four 2016-2017 files. The 2015 sample shows 59 nearest-whole-NPR cases; the 2016-2017 sample shows exact arithmetic. No official NEPSE rounding specification located; do not generalize to other periods or sources.",
+    "cross_year_comparison": {
+      "sample_artifact": "docs/floorsheet-amount-rounding-sample-20261130.json",
+      "sampled_2016_2017_contract_rows": 24047,
+      "exact_amount_matches": 24047,
+      "nearest_whole_npr_rounding_matches": 0,
+      "other_mismatches": 0,
+      "interpretation": "Selected 2016-2017 files show exact arithmetic; the 2015 rounding pattern may be period-specific or source-specific and must not be generalized."
+    }
   },
   "amount_rule_verified": false
 }

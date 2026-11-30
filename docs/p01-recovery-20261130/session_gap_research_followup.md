@@ -41,3 +41,6 @@ SEBON, Quarterly Securities Market Indicators, Q1 FY 2017/18 (Issue 7): https://
 
 
 Structured provenance ledger: `docs/p01-recovery-20261130/secondary_session_evidence_2017-03-06_2017-10-17.json` records source claims, dates, turnover conflicts, retrieval limitations and non-admission status for the two secondary-corroborated sessions.
+
+
+A separate official listing-date ledger for five securities (DHEL, MABEL, NESDO, PCIL, SIPD) is stored at `data/reference/nepse_official_listing_date_evidence_2026-11-30.csv`. It preserves NEPSE listing dates separately from secondary first-trade candidates; no primary executed-contract rows were captured, so no `valid_from` admission is made.

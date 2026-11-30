@@ -32,6 +32,22 @@ def _load_list(path: str | None) -> list[dict] | None:
     raise ValueError(f"{path}: expected JSON object or list")
 
 
+def _reviewer_keys_from_env() -> dict[str, str] | None:
+    raw = os.environ.get("NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON")
+    if not raw:
+        return None
+    try:
+        value = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(value, dict) or not all(
+        isinstance(key, str) and key.strip() and isinstance(secret, str) and len(secret.encode()) >= 32
+        for key, secret in value.items()
+    ):
+        return None
+    return value
+
+
 def evaluate_from_paths(args: argparse.Namespace) -> dict:
     result = assemble_training_evidence(
         universe_report=_load_json(args.universe_report),
@@ -41,7 +57,7 @@ def evaluate_from_paths(args: argparse.Namespace) -> dict:
         broker_report=_load_json(args.broker_report),
         point_in_time_report=_load_json(args.point_in_time_report),
         scope_manifest=_load_json(args.scope_manifest),
-        scope_review_hmac_key=os.environ.get("NEPSE_TRAINING_SCOPE_REVIEW_HMAC_KEY"),
+        scope_review_keys=_reviewer_keys_from_env(),
         corporate_action_reviewed=args.corporate_action_reviewed,
         holdout_protocol_id=args.holdout_protocol_id,
         historical_coverage=_load_json(args.historical_coverage),

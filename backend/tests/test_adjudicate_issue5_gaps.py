@@ -216,6 +216,20 @@ class Issue5EvidenceAdjudicationTests(unittest.TestCase):
             self.assertEqual(target.read_text(encoding="utf-8"), "preserve-me")
             self.assertFalse((output / "issue5_gap_adjudication.csv").exists())
 
+    def test_symlink_output_directory_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target"
+            target.mkdir()
+            link = root / "output-link"
+            try:
+                link.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("directory symlinks are unavailable on this platform")
+            with self.assertRaisesRegex(FileExistsError, "output directory must not be a symlink"):
+                write_outputs_exclusive(link, self.run_case([self.evidence()]))
+            self.assertEqual(list(target.iterdir()), [])
+
     def test_effective_range_must_cover_trade_date(self):
         with self.assertRaisesRegex(ValueError, "does not cover"):
             self.run_case([self.evidence(effective_from="2026-01-03", effective_to="2026-01-04")])

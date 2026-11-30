@@ -81,6 +81,16 @@ class TrainingScopeManifestTests(unittest.TestCase):
         forged = {**proposal, "reviewed": True, "review_status": "approved"}
         self.assertFalse(verify_training_scope_approval(forged, {"reviewer-1": self.key}))
 
+    def test_review_cannot_precede_scope_as_of_cutoff(self):
+        sessions, sources = self.inputs()
+        proposal = build_training_scope_proposal(
+            scope_id="scope-a", as_of=self.cutoff,
+            session_reports=sessions, provenance_reports=sources)
+        with self.assertRaisesRegex(ValueError, "cannot precede"):
+            approve_training_scope(
+                proposal, reviewer_id="reviewer-1",
+                reviewed_at="2026-11-30T11:59:59+05:45", hmac_key=self.key)
+
     def test_future_available_evidence_is_rejected(self):
         sessions, sources = self.inputs()
         sessions[0]["available_at"] = "2026-12-01T00:00:00+05:45"

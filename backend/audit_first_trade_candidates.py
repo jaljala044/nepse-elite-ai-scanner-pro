@@ -47,6 +47,7 @@ def _read_source(path: str | Path, source_id_override: str | None) -> tuple[list
         raise ValueError("source_id override must be non-empty")
     digest, byte_count = _input_hash(source_path)
     rows = []
+    observed_source_ids = set()
     with source_path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         headers = set(reader.fieldnames or [])
@@ -60,7 +61,10 @@ def _read_source(path: str | Path, source_id_override: str | None) -> tuple[list
                 if None in raw:
                     raise ValueError("extra_unmapped_columns")
                 symbol = (raw.get("symbol") or "").strip().upper()
-                source_id = source_id_override or (raw.get("source_id") or "").strip()
+                embedded_source_id = (raw.get("source_id") or "").strip()
+                if source_id_override and embedded_source_id and embedded_source_id != source_id_override:
+                    raise ValueError("source_id_column_conflicts_with_override")
+                source_id = source_id_override or embedded_source_id
                 if not symbol or not source_id:
                     raise ValueError("source_id_and_symbol_required")
                 day = (raw.get("date") or "").strip()
@@ -83,6 +87,9 @@ def _read_source(path: str | Path, source_id_override: str | None) -> tuple[list
                         ohlc_valid, ohlc_reason = True, "valid_ohlc_geometry"
                 elif has_any_ohlc:
                     ohlc_reason = "partial_ohlc_fields"
+                observed_source_ids.add(source_id)
+                if len(observed_source_ids) > 1:
+                    raise ValueError("multiple_source_ids_in_one_input_file")
                 rows.append({
                     "source_id": source_id, "symbol": symbol, "date": day,
                     "volume": volume, "ohlc_valid": ohlc_valid,
@@ -117,7 +124,7 @@ def _candidate(rows: list[dict]) -> dict[str, Any]:
     else:
         first_date = positive[0]["date"]
         first_rows = [row for row in positive if row["date"] == first_date]
-        if len(first_rows) > 1:
+        if len(first_rows) > 1 or first_date in duplicates:
             bar_valid = None
             classification = "duplicate_first_positive_date_rows_review_required"
         elif first_rows[0]["ohlc_valid"] is False:

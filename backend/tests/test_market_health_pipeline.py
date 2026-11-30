@@ -52,6 +52,15 @@ def calendar_evidence(calendar):
     } for day in calendar]
 
 
+def calendar_evidence(calendar):
+    return [{
+        "date": day, "status": "verified", "session_status": "confirmed_open",
+        "evidence_id": "session-" + day, "source_id": "verified-nepse-calendar-v1",
+        "source_payload_sha256": DIGEST, "evidence_tier": "primary_exchange",
+        "reviewed": True, "available_at": "2026-12-31T15:00:00+05:45",
+    } for day in calendar]
+
+
 def manifest(source_id, as_of_session, **extra):
     return {
         "status": "verified", "source_id": source_id,
@@ -113,6 +122,10 @@ class MarketHealthPipelineTests(unittest.TestCase):
         self.assertIsNone(result["market_health"]["market_health_score"])
         self.assertEqual(result["market_health"]["coverage_pct"], 0.0)
         self.assertEqual(result["data_quality"]["verified_component_count"], 0)
+
+    def test_unverified_session_calendar_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "session_calendar_evidence_invalid"):
+            self.make_snapshot(calendar_evidence_records=[])
 
     def test_unverified_session_calendar_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "session_calendar_evidence_invalid"):

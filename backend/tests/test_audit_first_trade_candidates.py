@@ -60,7 +60,7 @@ class FirstTradeCandidateAuditTests(unittest.TestCase):
         self.assertEqual(item["candidate_classification"], "positive_volume_after_earlier_archive_rows")
 
     def test_invalid_ohlc_positive_volume_is_not_a_valid_price_bar(self):
-        self.write(self.a, [self.row("2016-01-03", open="12")])
+        self.write(self.a, [self.row("2016-01-03", open="0")])
         result = audit_first_trade_candidates([self.a])
         item = self.candidate(result)
         self.assertEqual(item["candidate_classification"], "positive_volume_on_invalid_ohlc_bar")

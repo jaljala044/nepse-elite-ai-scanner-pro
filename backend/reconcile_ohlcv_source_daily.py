@@ -56,6 +56,7 @@ def _read_rows(paths: list[str | Path], source_ids: list[str | None] | None = No
     if len(source_ids) != len(paths):
         raise ValueError("source_ids must align one-to-one with input paths")
     for source_path, source_id_override in zip(paths, source_ids):
+        source_row_start = len(rows)
         if source_id_override is not None and not source_id_override.strip():
             raise ValueError("source_id override must be non-empty")
         with Path(source_path).open(encoding="utf-8-sig", newline="") as stream:
@@ -109,6 +110,8 @@ def _read_rows(paths: list[str | Path], source_ids: list[str | None] | None = No
                 except (InvalidOperation, ValueError) as exc:
                     raise ValueError(f"{source_path}:{line}: {exc}") from exc
                 rows.append(item)
+        if len(rows) == source_row_start:
+            raise ValueError(f"{source_path}: input CSV contains no data rows")
     return rows
 
 

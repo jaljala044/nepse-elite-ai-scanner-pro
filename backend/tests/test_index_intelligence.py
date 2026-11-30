@@ -21,7 +21,10 @@ class IndexIntelligenceTests(unittest.TestCase):
     def fixture(self):
         days=[str(date(2025,1,1)+timedelta(days=i)) for i in range(65)]
         rows=[dict(index=k,date=d,close=100+i*m,reviewed=True,evidence_id="fixture") for k,m in [("NEPSE",1),("BANK",2)] for i,d in enumerate(days)]
-        return rows,dict(sessions=days,benchmark="NEPSE",expected_indices=["NEPSE","BANK"],calendar_verified=True)
+        return rows,dict(sessions=days,benchmark="NEPSE",expected_indices=["NEPSE","BANK"],calendar_verified=True,
+                         session_calendar_evidence=self.verified_calendar_evidence(days),
+                         session_calendar_manifest=self.verified_calendar_manifest(days),
+                         decision_time="2026-11-26T15:30:00+05:45")
     def test_trend_rotation(self):
         rows,kw=self.fixture()
         r=index_intelligence(rows,**kw)
@@ -35,6 +38,12 @@ class IndexIntelligenceTests(unittest.TestCase):
     def test_duplicate(self):
         rows,kw=self.fixture()
         self.assertEqual(index_intelligence(rows+[rows[0]],**kw)["reason"],"duplicate_or_out_of_scope")
+    def test_calendar_evidence_gate(self):
+        rows, kw = self.fixture()
+        kw.pop("session_calendar_evidence")
+        kw.pop("session_calendar_manifest")
+        self.assertEqual(index_intelligence(rows, **kw)["reason"], "verified_calendar_evidence_missing")
+
     def test_calendar_gate(self):
         rows,kw=self.fixture()
         kw["calendar_verified"]=False

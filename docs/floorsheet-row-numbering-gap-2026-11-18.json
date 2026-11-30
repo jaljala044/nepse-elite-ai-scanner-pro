@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "kind": "floorsheet_row_numbering_gap_reconciliation",
+  "trade_date": "2026-11-18",
+  "source_repository": "rajeevpaudel/nepse-history",
+  "source_revision": "927a15986012b31dba6c29c2266fb17f966a087b",
+  "source_files": {
+    "manifest": {
+      "path": "manifest.json",
+      "blob_oid": "c64025c40d32c77c2604b9aca9b3bf0fa58b72d9"
+    },
+    "discrepancy_log": {
+      "path": "data/discrepancies.csv",
+      "blob_oid": "310cc661252fe6f90c863e485081fbc59d0ebdd9",
+      "line_number": 4323
+    },
+    "floorsheet": {
+      "path": "data/floorsheet/2026/2026-11-18.csv",
+      "blob_oid": "1b6562f00bca756e60ce87cd8e342b7283c71fe5",
+      "sha256_claimed_by_maintainer": "10607e91fbb319897b9da6ee7bbef40d30ea2fe3bcaa06515e875b0102b021ac",
+      "sha256_verification_status": "not_independently_recomputed_large_blob_content_not_returned_by_GitHub_contents_API"
+    }
+  },
+  "publisher_manifest_entry": {
+    "source": "merolagani",
+    "status": "ok",
+    "row_count": 41594,
+    "fetched_at": "2026-11-18T18:51:45+00:00",
+    "notes": "nepse did not return this date; row-count shortfall=33"
+  },
+  "discrepancy_log_entry": {
+    "date": "2026-11-18",
+    "total_records_reported": 41627,
+    "rows_written": 41594,
+    "shortfall": 33,
+    "status": "ok",
+    "note": "grid rendered 41594 rows vs 41627 reported — known upstream row-numbering gaps, not a scraping error",
+    "checked_at": "2026-11-18T18:51:45+00:00"
+  },
+  "interpretation": "The upstream publisher explicitly attributes the 33-row difference to known upstream grid row-numbering gaps, not a scraping error. The discrepancy does not identify 33 missing contract IDs and does not prove that 33 executed contracts are recoverable or absent from the raw file.",
+  "verification": {
+    "manifest_entry_retrieved_at": "2026-11-30",
+    "discrepancy_line_retrieved_at": "2026-11-30",
+    "blob_oids_match_pinned_revision": true,
+    "raw_floorsheet_bytes_retained": false
+  },
+  "rights_status": "unverified",
+  "canonical_admission_allowed": false
+}

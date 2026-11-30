@@ -8,11 +8,13 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
 import re
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 GAP_REQUIRED = {"repository", "symbol", "trade_date", "gap_status"}
 EVIDENCE_REQUIRED = {
@@ -51,28 +53,39 @@ def _timestamp(value: str, field: str) -> datetime:
     return parsed
 
 
-def _read_csv(path: Path, required: set[str]) -> list[dict[str, str]]:
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
-        headers = reader.fieldnames or []
-        if not headers or any(not isinstance(name, str) or not name.strip() for name in headers):
-            raise ValueError("CSV headers must be nonblank")
-        if len(headers) != len(set(headers)):
-            raise ValueError("duplicate CSV headers")
-        missing = required - set(headers)
-        if missing:
-            raise ValueError("missing columns: " + ", ".join(sorted(missing)))
-        rows = []
+def _read_csv(path: Path, required: set[str]) -> tuple[list[dict[str, str]], str]:
+    raw_bytes = path.read_bytes()
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+    try:
+        text = raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{path}: CSV must be valid UTF-8: {exc}") from None
+    reader = csv.DictReader(io.StringIO(text, newline=""), strict=True)
+    headers = reader.fieldnames or []
+    if not headers or any(not isinstance(name, str) or not name.strip() for name in headers):
+        raise ValueError("CSV headers must be nonblank")
+    if len(headers) != len(set(headers)):
+        raise ValueError("duplicate CSV headers")
+    missing = required - set(headers)
+    if missing:
+        raise ValueError("missing columns: " + ", ".join(sorted(missing)))
+    rows = []
+    try:
         for line, row in enumerate(reader, start=2):
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f"malformed CSV row at line {line}")
-            rows.append({key: (value or "").strip() for key, value in row.items()})
-        return rows
+            for field, value in row.items():
+                if value != value.strip():
+                    raise ValueError(f"whitespace-padded CSV field at line {line}: {field}")
+            rows.append(row)
+    except csv.Error as exc:
+        raise ValueError(f"malformed CSV quoting: {exc}") from None
+    return rows, digest
 
 
 def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None = None) -> dict:
-    gaps = _read_csv(gap_csv, GAP_REQUIRED)
-    evidence = _read_csv(evidence_csv, EVIDENCE_REQUIRED)
+    gaps, gap_digest = _read_csv(gap_csv, GAP_REQUIRED)
+    evidence, evidence_digest = _read_csv(evidence_csv, EVIDENCE_REQUIRED)
     if not gaps:
         raise ValueError("gap inventory must not be empty")
     if not evidence:
@@ -135,8 +148,10 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
             raise ValueError(f"orphan evidence has no matching gap at line {line}: {key}")
         if kind == "official_security_no_trade" and row["authority"] != "NEPSE":
             raise ValueError(f"explicit no-trade evidence requires NEPSE authority at line {line}")
-        if not row["source_url"].startswith("https://"):
-            raise ValueError(f"evidence source_url must use HTTPS at line {line}")
+        parsed_url = urlsplit(row["source_url"])
+        if (parsed_url.scheme != "https" or not parsed_url.hostname
+                or parsed_url.username is not None or parsed_url.password is not None):
+            raise ValueError(f"evidence source_url must be an absolute HTTPS URL without userinfo at line {line}")
         identity = (key, kind, row["source_id"], row["evidence_sha256"])
         if identity in seen_evidence:
             raise ValueError(f"duplicate evidence identity at line {line}")
@@ -199,8 +214,8 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
         counts[row["disposition"]] = counts.get(row["disposition"], 0) + 1
     return {
         "report_type": "issue5_evidence_gated_gap_adjudication",
-        "gap_csv_sha256": hashlib.sha256(gap_csv.read_bytes()).hexdigest(),
-        "evidence_csv_sha256": hashlib.sha256(evidence_csv.read_bytes()).hexdigest(),
+        "gap_csv_sha256": gap_digest,
+        "evidence_csv_sha256": evidence_digest,
         "gap_source_rows": len(gaps),
         "unique_symbol_date_keys": len(results),
         "evidence_rows": len(evidence),
@@ -214,6 +229,39 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
     }
 
 
+
+def write_outputs_exclusive(output_dir: Path, report: dict) -> None:
+    """Create both adjudication reports without following or overwriting existing paths."""
+    if output_dir.is_symlink():
+        raise FileExistsError("adjudication output directory must not be a symlink")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    json_path = output_dir / "issue5_gap_adjudication.json"
+    csv_path = output_dir / "issue5_gap_adjudication.csv"
+    destinations = (json_path, csv_path)
+    if any(path.exists() or path.is_symlink() for path in destinations):
+        raise FileExistsError("adjudication output already exists; choose a fresh output directory")
+    created = []
+    try:
+        with json_path.open("x", encoding="utf-8") as stream:
+            created.append(json_path)
+            json.dump(report, stream, indent=2, sort_keys=True)
+            stream.write("\n")
+        rows = report["results"]
+        fields = list(rows[0])
+        with csv_path.open("x", encoding="utf-8", newline="") as stream:
+            created.append(csv_path)
+            writer = csv.DictWriter(stream, fieldnames=fields)
+            writer.writeheader()
+            writer.writerows(rows)
+    except Exception:
+        for path in created:
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        raise
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gaps", required=True, type=Path)
@@ -222,18 +270,10 @@ def main() -> int:
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
     report = adjudicate(args.gaps, args.evidence, decision_cutoff=args.decision_cutoff)
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    (args.output_dir / "issue5_gap_adjudication.json").write_text(
-        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    rows = report["results"]
-    fields = list(rows[0])
-    with (args.output_dir / "issue5_gap_adjudication.csv").open(
-        "w", encoding="utf-8", newline=""
-    ) as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(rows)
+    try:
+        write_outputs_exclusive(args.output_dir, report)
+    except FileExistsError as exc:
+        parser.error(str(exc))
     print(json.dumps({
         "unique_symbol_date_keys": report["unique_symbol_date_keys"],
         "disposition_counts": report["disposition_counts"],

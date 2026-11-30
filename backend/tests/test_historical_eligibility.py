@@ -51,6 +51,15 @@ class LifecycleEligibilityTests(unittest.TestCase):
         self.assertFalse(report["approved_backtest"])
         self.assertFalse(report["canonical_promotion_allowed"])
 
+    def test_zero_volume_candle_cannot_count_as_a_trade(self):
+        sessions, records = fixture()
+        records[10]["ohlcv"]["volume"] = "0"
+        report = build(sessions, records)
+        self.assertIn("ohlcv_domain_violation", report["rows"][10]["reasons"])
+        self.assertEqual(report["traded_session_count"], 119)
+        self.assertEqual(report["classified_active_session_count"], 119)
+        self.assertFalse(report["exploratory_replay_allowed"])
+
     def test_missing_session_blocks_segment(self):
         sessions, records = fixture()
         records.pop(40)

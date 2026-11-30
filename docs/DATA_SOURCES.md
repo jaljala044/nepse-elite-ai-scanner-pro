@@ -1,7 +1,19 @@
 # NEPSE data-source register and collection plan
 
-Updated: 2026-11-23. This register separates observed public interfaces from feeds that
+Updated: 2026-11-29. This register separates observed public interfaces from feeds that
 need a provider account, a licence, or an exact endpoint supplied by the provider.
+
+**Open source-discovery rule:** This register is a snapshot of sources investigated, not
+an exhaustive allowlist. Agents may use evidence from any credible, traceable source
+that is relevant to the claim, including additional exchanges, regulators, issuers,
+brokers, providers, public datasets, archives, research and user-supplied records.
+NEPSE, Chukul, ShareHub, ShareSansar, NEPSE Alpha and the other listed providers are
+examples, not exclusive approved sources. No source is automatically approved by name;
+assess provenance, timing, lineage, completeness, claim-specific authority, validation
+and rights under [EVIDENCE_ACCEPTANCE_POLICY.md](EVIDENCE_ACCEPTANCE_POLICY.md).
+A third-party record must retain its third-party classification and must not be described
+as an official NEPSE attestation. If a source is not listed here, evaluate it rather than
+dismissing it solely for being absent from this register.
 
 ## Collection tiers
 

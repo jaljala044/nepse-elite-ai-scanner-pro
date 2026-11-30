@@ -18,10 +18,17 @@ is the minimum fallback, not the preferred target. If fewer than three years are
 available, retain the partial coverage and missing-period report; do not mark it
 complete or silently substitute a shorter window.
 
-The four collection providers are ShareHub, NEPSE Alpha, Chukul and ShareSansar.
-NEPSE's available historical records are retained as the reference source.
-Mero Lagani is an additional diagnostic comparison source when discrepancies
-remain. Use every source that is actually accessible and rights-permitted.
+The initial configured collection providers are ShareHub, NEPSE Alpha, Chukul and
+ShareSansar. This is not a closed provider list or an exclusive evidence allowlist.
+Search for and evaluate any additional credible, traceable source that can improve
+coverage or resolve discrepancies, including other exchanges/regulators, issuers,
+brokers, data vendors, public datasets, archives and user-supplied exports. NEPSE's
+available historical records are retained as a reference source where available.
+Mero Lagani is an additional diagnostic comparison source when discrepancies remain.
+Use every source that is actually accessible and rights-permitted; preserve each source's
+actual lineage and evidence tier. A source not named in this policy is not rejected
+solely because it is not listed. Apply the claim-specific assessment in
+[EVIDENCE_ACCEPTANCE_POLICY.md](EVIDENCE_ACCEPTANCE_POLICY.md).
 
 ### Provider access evidence checked 2026-11-28
 

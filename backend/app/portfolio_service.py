@@ -212,9 +212,9 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
                 "SELECT * FROM portfolio_transactions WHERE owner=? AND idempotency_key=?",
                 (owner, idempotency_key)).fetchone()
             if prior:
-                if (prior["portfolio_id"], prior["symbol"], prior["side"], prior["quantity"],
-                    prior["price"], prior["fees"], prior["trade_date"]) != (
-                    portfolio_id, symbol, side, str(qty), str(unit_price), str(fee), normalized_date):
+                if (prior["portfolio_id"], prior["symbol"], prior["side"], Decimal(prior["quantity"]),
+                    Decimal(prior["price"]), Decimal(prior["fees"]), prior["trade_date"]) != (
+                    portfolio_id, symbol, side, qty, unit_price, fee, normalized_date):
                     raise ValueError("idempotency_key already used for a different transaction")
                 return _transaction(prior)
         if side == "SELL":

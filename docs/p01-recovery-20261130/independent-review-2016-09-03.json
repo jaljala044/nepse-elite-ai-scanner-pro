@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "review_id": "independent-calendar-review-2016-09-03",
+  "reviewer": "devin-agent (independent of evidence-package author jaljala044)",
+  "reviewed_at": "2026-11-30",
+  "subject": "docs/p01-recovery-20261130/calendar-review-2016-09-03.json + schedule-evidence-2016-09-03.json",
+  "subject_status_before": "PENDING_INDEPENDENT_REVIEW",
+  "canonical_admission_applied": false,
+  "recommendation": "CONFIRM_PROPOSED_CLOSED",
+  "confidence": "high",
+  "methodology": [
+    "Recomputed weekday: 2016-09-03 = Saturday; NEPSE regular week Sunday-Thursday (closed Friday+Saturday) per TU 2024 study on official NEPSE closing-index data, ShareSansar 2018 analysis (Aug2011-Jul2018), Kathmandu Post 2017.",
+    "Cross-source timestamp forensics on pinned local archives (zeuton nepse_prices.csv, chukul historydata JSON, srijan daily CSVs).",
+    "Chukul bar timestamps are naive-UTC; trading_date = UTC date + 1 day (18:15 UTC = next-day 00:00 NPT)."
+  ],
+  "findings": {
+    "saturday_uniqueness": "srijan_nepse_data/daily/2016 contains bars for exactly ONE Saturday in all of 2016: 2016-09-03 (146 symbol rows). The other 52 Saturdays of 2016 have no file. Saturdays are structurally non-sessions.",
+    "zeuton_duplicate_rows": "zeuton nepse_prices.csv rows for 2016-09-03 and 2016-09-04 are byte-identical for every sampled symbol (ADBL/AHPC/NABIL/NICA/SCB: same O/H/L/C and volume). 2016-09-05 opens exactly at the 09-03/09-04 close (ADBL 1020->1020 open). The 09-03 rows are carry-forward duplicates, not an independent session.",
+    "chukul_independent_confirmation": "chukul_historydata ADBL.json (naive-UTC bars): utc 2016-09-03 bar = trading date 2016-09-04 (o991 h1029 l989 c1020 v13611); utc 2016-09-04 = trading 2016-09-05 (o1020 c1043 v34803). No chukul bar maps to trading date 2016-09-03. Chukul has 0 bars on 2016-09-03, 63 bars on 2016-09-04 (coverage_by_date).",
+    "real_session_identified": "The genuine trading session is Sunday 2016-09-04 (NEPSE trades Sundays). zeuton/srijan stamped the Sunday session's data onto Saturday 2016-09-03 as well as Sunday 2016-09-04; the Saturday copy is a phantom duplicate.",
+    "minor_discrepancy": "zeuton 2016-09-04 ADBL open=998 vs chukul-derived open=991; H/L/C/volume identical -> same session, open-price basis difference only. Noted, not blocking."
+  },
+  "calendar_assessment": {
+    "current_entry": "2016-09-03,project_accepted_open,SS_ARCHIVE,...,project_baseline,not_exchange_certified",
+    "assessment": "project_accepted_open rests on ShareSansar-derived archive rows that are demonstrably duplicated Saturday phantoms of the Sunday 2016-09-04 session. No exchange-certified evidence of a Saturday session exists. Consistent with PROPOSED_DATE_CORRECTION: 2016-09-03 should be CLOSED/non-session.",
+    "recommended_status": "CLOSED (Saturday, regular weekend)",
+    "blocking_note": "Canonical calendar change still requires human approval; this review supplies the independent verification the evidence package requested."
+  },
+  "secondary_observations": [
+    "srijan archive lacks 2016-09-04 file entirely while zeuton/chukul have it -> srijan calendar gap on that Sunday (minor, unrelated).",
+    "The same phantom-duplicate pattern should be checked for other Saturdays in zeuton/srijan; only 2016-09-03 shows bars in 2016, but pre-2016 windows were not exhaustively scanned in this review."
+  ],
+  "admitted_records": 0
+}

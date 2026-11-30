@@ -1,5 +1,28 @@
+import hashlib
 import unittest
 from app.feature_pipeline import build_feature_snapshot
+
+
+DIGEST = "d" * 64
+
+def calendar_manifest(days, available_at=None):
+    return {
+        "manifest_id": "calendar-manifest-v1", "status": "verified_complete",
+        "source_id": "nepse-primary-calendar-manifest", "source_payload_sha256": DIGEST,
+        "evidence_tier": "primary_exchange", "reviewed": True,
+        "expected_session_count": len(days), "session_dates_sha256": hashlib.sha256("\n".join(days).encode("utf-8")).hexdigest(),
+        "first_session_date": days[0],
+        "last_session_date": days[-1], "available_at": available_at or days[-1] + "T16:00:00Z",
+    }
+
+
+def calendar_evidence(days, available_at=None):
+    return [{
+        "date": day, "status": "verified", "session_status": "confirmed_open",
+        "evidence_id": "session-" + day, "source_id": "nepse-primary-calendar",
+        "source_payload_sha256": DIGEST, "evidence_tier": "primary_exchange",
+        "reviewed": True, "available_at": available_at or day + "T16:00:00Z",
+    } for day in days]
 
 
 class FeaturePipelineTests(unittest.TestCase):
@@ -75,7 +98,9 @@ class FeaturePipelineTests(unittest.TestCase):
                      "source_payload_sha256": digest},
                 ])
         result = build_feature_snapshot(rows, "2026-11-21T12:00:00Z", ["AAA"],
-                                         session_dates=[(start + timedelta(days=i)).isoformat() for i in range(5)])
+                                         session_dates=[(start + timedelta(days=i)).isoformat() for i in range(5)],
+                                         session_calendar_evidence=calendar_evidence([(start + timedelta(days=i)).isoformat() for i in range(5)]),
+                                         session_calendar_manifest=calendar_manifest([(start + timedelta(days=i)).isoformat() for i in range(5)]))
         footprint = result["broker_footprint"]["security_features"]["AAA"]["1W"]
         self.assertEqual(footprint["status"], "observed")
         self.assertEqual(footprint["top_net_buyers"][0]["broker_entity_id"], "B1")
@@ -101,7 +126,9 @@ class FeaturePipelineTests(unittest.TestCase):
             })
         result = build_feature_snapshot(
             rows, (start + timedelta(days=260)).isoformat() + "T12:00:00Z", ["AAA"],
-            session_dates=[(start + timedelta(days=i)).isoformat() for i in range(260)]
+            session_dates=[(start + timedelta(days=i)).isoformat() for i in range(260)],
+            session_calendar_evidence=calendar_evidence([(start + timedelta(days=i)).isoformat() for i in range(260)]),
+            session_calendar_manifest=calendar_manifest([(start + timedelta(days=i)).isoformat() for i in range(260)])
         )
         trend = result["trend_features"]["AAA"]
         self.assertEqual(trend["status"], "observed")
@@ -171,8 +198,11 @@ class FeaturePipelineTests(unittest.TestCase):
                 "source_payload_sha256": digest,
             })
         decision_time = (start + timedelta(days=260)).isoformat() + "T12:00:00Z"
+        calendar = [(start + timedelta(days=i)).isoformat() for i in range(260)]
         result = build_feature_snapshot(rows, decision_time, ["AAA", "BBB"],
-                                         session_dates=[(start + timedelta(days=i)).isoformat() for i in range(260)])
+                                         session_dates=calendar,
+                                         session_calendar_evidence=calendar_evidence(calendar),
+                                         session_calendar_manifest=calendar_manifest(calendar))
         self.assertEqual(result["relative_strength"]["status"], "observed")
         self.assertEqual(result["relative_strength"]["eligible_symbols"], 2)
         self.assertGreater(
@@ -196,14 +226,135 @@ class FeaturePipelineTests(unittest.TestCase):
              "low": 9, "close": 10, "previous_close": 9, "volume": 100},
         ]
         result = build_feature_snapshot(rows, "2026-11-24T12:00:00Z", ["AAA", "BBB"],
-                                         session_dates=["2026-11-23"])
+                                         session_dates=["2026-11-23"],
+                                         session_calendar_evidence=calendar_evidence(["2026-11-23"]),
+                                         session_calendar_manifest=calendar_manifest(["2026-11-23"]))
         self.assertEqual(result["input_contracts"]["canonical_session_calendar"], "verified")
+        self.assertTrue(result["input_contracts"]["canonical_session_calendar_evidence"]["available_as_of_decision_time"])
         self.assertFalse(result["input_contracts"]["ohlcv"]["score_eligible"])
         self.assertNotEqual(result["component_feature_bundles"]["AAA"]["trend"]["status"], "input_contract_unverified")
         self.assertEqual(result["component_feature_bundles"]["BBB"]["trend"]["status"], "input_contract_unverified")
         self.assertIsNone(result["component_candidates"]["BBB"]["trend"])
         self.assertFalse(result["input_contracts"]["broker_floorsheet"]["score_eligible"])
         self.assertFalse(result["input_contracts"]["sector_membership"]["score_eligible"])
+
+
+    def test_unprovenanced_or_future_session_calendar_cannot_admit_scores(self):
+        rows = [{
+            "record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-23",
+            "available_at": "2026-11-23T16:00:00Z", "open": 10, "high": 11,
+            "low": 9, "close": 10, "previous_close": 9, "volume": 100,
+            "source_validation_status": "verified", "source_id": "ohlcv-test",
+            "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+            "corporate_action_status": "clear",
+        }]
+        dates = ["2026-11-23"]
+        missing = build_feature_snapshot(rows, "2026-11-24T12:00:00Z", ["AAA"], session_dates=dates)
+        self.assertEqual(missing["input_contracts"]["canonical_session_calendar"], "unavailable_or_invalid")
+        self.assertFalse(missing["input_contracts"]["ohlcv"]["score_eligible"])
+        self.assertEqual(missing["component_feature_bundles"]["AAA"]["trend"]["status"], "input_contract_unverified")
+
+        future_evidence = calendar_evidence(dates, available_at="2026-11-24T13:00:00Z")
+        future = build_feature_snapshot(rows, "2026-11-24T12:00:00Z", ["AAA"],
+                                        session_dates=dates, session_calendar_evidence=future_evidence,
+                                        session_calendar_manifest=calendar_manifest(dates))
+        self.assertEqual(future["input_contracts"]["canonical_session_calendar"], "unavailable_or_invalid")
+        self.assertEqual(future["input_contracts"]["canonical_session_calendar_evidence"]["reason"],
+                         "session_evidence_0_not_available_as_of_cutoff")
+        self.assertFalse(future["input_contracts"]["ohlcv"]["score_eligible"])
+
+    def test_date_evidence_without_complete_calendar_manifest_is_rejected(self):
+        rows = [{
+            "record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-23",
+            "available_at": "2026-11-23T16:00:00Z", "open": 10, "high": 11,
+            "low": 9, "close": 10, "previous_close": 9, "volume": 100,
+            "source_validation_status": "verified", "source_id": "ohlcv-test",
+            "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+            "corporate_action_status": "clear",
+        }]
+        dates = ["2026-11-23"]
+        result = build_feature_snapshot(
+            rows, "2026-11-24T12:00:00Z", ["AAA"], session_dates=dates,
+            session_calendar_evidence=calendar_evidence(dates)
+        )
+        self.assertEqual(result["input_contracts"]["canonical_session_calendar"], "unavailable_or_invalid")
+        self.assertEqual(result["input_contracts"]["canonical_session_calendar_evidence"]["reason"],
+                         "complete_session_calendar_manifest_missing")
+        self.assertFalse(result["input_contracts"]["ohlcv"]["score_eligible"])
+
+    def test_calendar_manifest_date_hash_mismatch_is_rejected(self):
+        dates = ["2026-11-23"]
+        manifest = calendar_manifest(dates)
+        manifest["session_dates_sha256"] = "0" * 64
+        result = build_feature_snapshot(
+            [], "2026-11-24T12:00:00Z", ["AAA"], session_dates=dates,
+            session_calendar_evidence=calendar_evidence(dates), session_calendar_manifest=manifest
+        )
+        self.assertEqual(result["input_contracts"]["canonical_session_calendar"], "unavailable_or_invalid")
+
+    def test_independently_corroborated_secondary_calendar_evidence_is_accepted(self):
+        rows = [{
+            "record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-23",
+            "available_at": "2026-11-23T16:00:00Z", "open": 10, "high": 11,
+            "low": 9, "close": 10, "previous_close": 9, "volume": 100,
+            "source_validation_status": "verified", "source_id": "ohlcv-test",
+            "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+            "corporate_action_status": "clear",
+        }]
+        dates = ["2026-11-23"]
+        evidence = calendar_evidence(dates)
+        evidence[0].update({
+            "evidence_tier": "independent_secondary",
+            "independent_lineage_ids": ["lineage-a", "lineage-b"],
+            "corroborating_source_ids": ["sharesansar", "arthabazar"],
+            "corroborating_payload_sha256s": ["a" * 64, "b" * 64],
+        })
+        manifest = calendar_manifest(dates)
+        manifest.update({
+            "evidence_tier": "independent_secondary",
+            "independent_lineage_ids": ["lineage-a", "lineage-b"],
+            "corroborating_source_ids": ["sharesansar", "arthabazar"],
+            "corroborating_payload_sha256s": ["a" * 64, "b" * 64],
+        })
+        result = build_feature_snapshot(
+            rows, "2026-11-24T12:00:00Z", ["AAA"], session_dates=dates,
+            session_calendar_evidence=evidence, session_calendar_manifest=manifest
+        )
+        self.assertEqual(result["input_contracts"]["canonical_session_calendar"], "verified")
+        self.assertEqual(result["input_contracts"]["canonical_session_calendar_evidence"]["evidence_tier"],
+                         "independent_secondary")
+
+        evidence[0]["independent_lineage_ids"] = ["lineage-a"]
+        rejected = build_feature_snapshot(
+            rows, "2026-11-24T12:00:00Z", ["AAA"], session_dates=dates,
+            session_calendar_evidence=evidence, session_calendar_manifest=manifest
+        )
+        self.assertEqual(rejected["input_contracts"]["canonical_session_calendar"], "unavailable_or_invalid")
+
+    def test_future_dated_price_is_excluded_even_if_available_timestamp_is_early(self):
+        rows = [
+            {"record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-23",
+             "available_at": "2026-11-23T16:00:00Z", "open": 10, "high": 11,
+             "low": 9, "close": 10, "previous_close": 9, "volume": 100,
+             "source_validation_status": "verified", "source_id": "ohlcv-test",
+             "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+             "corporate_action_status": "clear"},
+            {"record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-25",
+             "available_at": "2026-11-23T17:00:00Z", "open": 900, "high": 999,
+             "low": 800, "close": 950, "previous_close": 10, "volume": 99999,
+             "source_validation_status": "verified", "source_id": "ohlcv-test",
+             "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+             "corporate_action_status": "clear"},
+        ]
+        result = build_feature_snapshot(
+            rows, "2026-11-24T12:00:00Z", ["AAA"], session_dates=["2026-11-23"],
+            session_calendar_evidence=calendar_evidence(["2026-11-23"]),
+            session_calendar_manifest=calendar_manifest(["2026-11-23"])
+        )
+        self.assertEqual(result["security_features"]["AAA"]["close"], 10)
+        self.assertFalse(result["input_contracts"]["ohlcv"]["score_eligible"])
+        self.assertEqual(result["input_contracts"]["ohlcv"]["exclusions"][0]["reason"],
+                         "future_session_after_decision_cutoff")
 
     def test_quarantine_marker_withholds_broker_rows_and_ohlcv_for_symbol(self):
         from unittest.mock import patch

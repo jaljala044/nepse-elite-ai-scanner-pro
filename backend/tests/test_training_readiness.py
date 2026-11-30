@@ -26,6 +26,12 @@ class TrainingReadinessTests(unittest.TestCase):
         r = evaluate_training_readiness(e)
         self.assertIn("ohlcv_coverage_threshold", r["blockers"])
 
+    def test_boolean_coverage_is_not_a_measured_fraction(self):
+        e = self.evidence()
+        e.update(ohlcv_coverage=True, broker_identity_coverage=True)
+        r = evaluate_training_readiness(e)
+        self.assertEqual(r["blockers"], ["ohlcv_coverage_threshold", "broker_identity_coverage_threshold"])
+
     def test_non_finite_and_out_of_range_coverage_block_training(self):
         for value in (float("nan"), float("inf"), -0.01, 1.01):
             with self.subTest(value=value):

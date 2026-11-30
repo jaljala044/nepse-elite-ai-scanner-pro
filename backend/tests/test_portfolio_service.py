@@ -130,6 +130,14 @@ class PortfolioServiceTests(unittest.TestCase):
         self.assertEqual(len(transactions), 1)
         self.assertEqual(transactions[0]["id"], first["id"])
 
+    def test_idempotent_replay_accepts_equivalent_decimal_formatting(self):
+        first = self.tx("BUY", "2.00", "100.50", "0.0", "2026-01-01", "decimal-replay")
+        replay = self.tx("BUY", "2", "100.5", "0", "2026-01-01", "decimal-replay")
+        self.assertEqual(first, replay)
+        self.assertEqual(len(service.portfolio_transactions(self.owner, self.portfolio["id"])), 1)
+        with self.assertRaisesRegex(ValueError, "different transaction"):
+            self.tx("BUY", "2", "100.51", "0", "2026-01-01", "decimal-replay")
+
     def test_idempotent_replay_and_conflict(self):
         first = self.tx("BUY", "2", "100", "0", "2026-01-01", "capture-1")
         replay = self.tx("BUY", "2", "100", "0", "2026-01-01", "capture-1")

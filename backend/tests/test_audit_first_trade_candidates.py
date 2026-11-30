@@ -110,6 +110,13 @@ class FirstTradeCandidateAuditTests(unittest.TestCase):
         self.assertEqual(comparison["classification"], "source_first_positive_date_conflict")
         self.assertFalse(comparison["date_agreement"])
 
+    def test_single_source_is_not_reported_as_cross_source_agreement(self):
+        self.write(self.a, [self.row("2016-01-03", source="A")])
+        result = audit_first_trade_candidates([self.a])
+        comparison = result["cross_source_date_comparison"][0]
+        self.assertEqual(comparison["classification"], "single_source_only_no_crosscheck")
+        self.assertIsNone(comparison["date_agreement"])
+
     def test_matching_source_dates_are_not_called_verified(self):
         self.write(self.a, [self.row("2016-01-03", source="A")])
         self.write(self.b, [self.row("2016-01-03", source="B")])

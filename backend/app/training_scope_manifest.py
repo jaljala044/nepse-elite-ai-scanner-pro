@@ -137,8 +137,8 @@ def approve_training_scope(manifest: dict, *, reviewer_id: str,
     }
 
 
-def verify_training_scope_approval(manifest: dict | None, hmac_key: str | None) -> bool:
-    if not isinstance(manifest, dict) or not isinstance(hmac_key, str) or len(hmac_key.encode()) < 32:
+def verify_training_scope_approval(manifest: dict | None, reviewer_keys: dict[str, str] | None) -> bool:
+    if not isinstance(manifest, dict) or not isinstance(reviewer_keys, dict):
         return False
     attestation = manifest.get("review_attestation")
     if not isinstance(attestation, dict):
@@ -150,6 +150,9 @@ def verify_training_scope_approval(manifest: dict | None, hmac_key: str | None) 
         return False
     reviewer_id, reviewed_at = attestation.get("reviewer_id"), attestation.get("reviewed_at")
     if not isinstance(reviewer_id, str) or not reviewer_id.strip():
+        return False
+    hmac_key = reviewer_keys.get(reviewer_id)
+    if not isinstance(hmac_key, str) or len(hmac_key.encode()) < 32:
         return False
     try:
         _timestamp(reviewed_at)

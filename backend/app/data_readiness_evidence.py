@@ -7,6 +7,7 @@ import json
 import re
 
 from app.training_readiness import REQUIRED_GATES, coverage_passes, evaluate_training_readiness
+from app.training_scope_manifest import verify_training_scope_approval
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -46,8 +47,8 @@ def _scope_digest(scope_id: str, as_of: str, session_dates: list[str],
     return hashlib.sha256(canonical).hexdigest()
 
 
-def _validated_scope(manifest: dict | None) -> tuple[dict | None, str | None]:
-    if not isinstance(manifest, dict) or manifest.get("reviewed") is not True:
+def _validated_scope(manifest: dict | None, review_hmac_key: str | None) -> tuple[dict | None, str | None]:
+    if not verify_training_scope_approval(manifest, review_hmac_key):
         return None, None
     scope_id, as_of = manifest.get("scope_id"), manifest.get("as_of")
     sessions = manifest.get("expected_session_dates")
@@ -112,6 +113,7 @@ def assemble_training_evidence(*, universe_report: dict | None,
                                broker_report: dict | None,
                                point_in_time_report: dict | None,
                                scope_manifest: dict | None = None,
+                               scope_review_hmac_key: str | None = None,
                                corporate_action_reviewed: bool = False,
                                holdout_protocol_id: str | None = None,
                                historical_coverage: dict | None = None,
@@ -122,7 +124,7 @@ def assemble_training_evidence(*, universe_report: dict | None,
     The scope digest binds the exact expected sessions, source-record inventory
     and as-of cutoff. Every contributing report must echo that digest.
     """
-    manifest, digest = _validated_scope(scope_manifest)
+    manifest, digest = _validated_scope(scope_manifest, scope_review_hmac_key)
     cutoff = _aware_cutoff(manifest.get("as_of")) if manifest else None
     expected_sessions = manifest.get("expected_session_dates", []) if manifest else []
     expected_sources = manifest.get("expected_source_record_ids", []) if manifest else []

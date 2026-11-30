@@ -70,7 +70,7 @@
             "activity_date": "2023-03-23",
             "hash_algorithm": "SHA-256",
             "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
-            "hash_verified_at": "2026-11-30T09:50:25.840Z"
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         }
       ]
@@ -1192,11 +1192,14 @@
             "captured_at": "2026-11-30T09:42:24.007Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4185,
-            "content_sha256": "4157bcc028c587407bca5979094dd824c51bb01f9c7aa045396bf67760f55284",
+            "content_sha256": "c84bc84105a0eb5d66b64183213b2452d62a4e831bcd7134bb6992eadce53d59",
             "listing_date_extracted": "2023-04-12",
             "first_trade_date_extracted": "2023-04-13",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mhcl.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mhcl.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         },
         {
@@ -1223,11 +1226,14 @@
             "captured_at": "2026-11-30T09:43:50.210Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4339,
-            "content_sha256": "237915ac7444097d5345b6775a8a93310061c14a20b0924997020347cf9bc3d1",
+            "content_sha256": "7a495863523ac3d8b0f658324ecbf6a0e46f4d92f231d80db725ddb9938da49e",
             "listing_date_extracted": "2022-08-16",
             "first_trade_date_extracted": "2022-08-17",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mhl.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mhl.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         }
       ]
@@ -1249,11 +1255,14 @@
             "captured_at": "2026-11-30T09:43:08.716Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4249,
-            "content_sha256": "ae39539015a9b9f12422f9a866952d2d969fa2ce843f6dac318138c84384837d",
+            "content_sha256": "c375d97f1df27390124d13ba8b3cf3b55913455033118de231b2a16f1ea7a4e6",
             "listing_date_extracted": "2023-12-13",
             "first_trade_date_extracted": "2023-12-14",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkcl.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkcl.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         }
       ]
@@ -1275,11 +1284,14 @@
             "captured_at": "2026-11-30T09:41:29.241Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4358,
-            "content_sha256": "4bc2cc9821cb917d56020d90ce242d5c99c3188b4b29f2867cf3acd4fc0006ec",
+            "content_sha256": "d04270761b5b603a02f767d1bae3987bbf978b9514204b852a0391aa363cba99",
             "listing_date_extracted": "2023-03-20",
             "first_trade_date_extracted": "2023-03-22",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkhc.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkhc.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         },
         {
@@ -1290,7 +1302,7 @@
             "captured_at": "2026-11-30T09:47:53.151Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 1985,
-            "content_sha256": "b4706657c73d8f214d7ccd78dc4b759d60bc7c93c9e635b96d29abdd65e49616",
+            "content_sha256": "47d3325acafd4f373fe11b83f9d0a15724d8cc8fa364c075c7c7fe61cd7e3567",
             "title": "NEPSE Index Sheds 18.15 Points to Close at 1,915.14; IPO Rookie Stocks MKHC and AHL Hit Positive Circuit",
             "contains_symbols": [
               {
@@ -1304,7 +1316,10 @@
             ],
             "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_ahl_mkhc_2023-03-23.html",
             "role": "same_day_or_later_market_activity_report",
-            "activity_date": "2023-03-23"
+            "activity_date": "2023-03-23",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         }
       ]
@@ -1326,11 +1341,14 @@
             "captured_at": "2026-11-30T09:43:50.210Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4105,
-            "content_sha256": "d81228638321d5c29a8b6083d2a60898bdc8b43f82240845bf041a8a2076ec5f",
+            "content_sha256": "392f3ccfddcad67ad04435901b98b06a658f6ba53f1dcd575a278e3c5ac27089",
             "listing_date_extracted": "2023-05-15",
             "first_trade_date_extracted": "2023-05-16",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkhl.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkhl.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         }
       ]
@@ -1352,11 +1370,14 @@
             "captured_at": "2026-11-30T09:46:06.063Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4295,
-            "content_sha256": "a0b6d4d511d15fc5afcaab460cc164619b029e5234a52015ecd95bc38320f984",
+            "content_sha256": "b0280a08b565777dcedfe8fd28b11b2a42abe9231e426b69768f75facb505494",
             "listing_date_extracted": "2021-09-21",
             "first_trade_date_extracted": "2021-09-22",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkjc.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkjc.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         }
       ]
@@ -1378,11 +1399,14 @@
             "captured_at": "2026-11-30T09:46:06.063Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4059,
-            "content_sha256": "6d0c31b523563495e019e435c8c6204d29c91cae7ed54415de43af85b906ecad",
+            "content_sha256": "5e1e041dba0e4df34df0290b9279016ce611c888d38b1f508e8b94ad7c013fa0",
             "listing_date_extracted": "2021-09-26",
             "first_trade_date_extracted": "2021-09-27",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mlbs.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mlbs.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         }
       ]
@@ -1404,11 +1428,14 @@
             "captured_at": "2026-11-30T09:42:24.007Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4383,
-            "content_sha256": "3b7f6b3cf93c36c7951e0b598e4b0b79a13032a457045c1e6b51b631c6660f13",
+            "content_sha256": "6d2c348648dfcc444b250352662c6cf80762bcd85e117ff461008f540aaebfc8",
             "listing_date_extracted": "2023-11-09",
             "first_trade_date_extracted": "2023-11-20",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mmkjl.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mmkjl.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         }
       ]
@@ -1430,11 +1457,14 @@
             "captured_at": "2026-11-30T09:41:29.241Z",
             "format": "cleaned_semantic_html",
             "content_bytes": 4203,
-            "content_sha256": "f8c7fcf56ec8c1d3f964d632eae384f63fce6f706f1312407d81657a898f1f7e",
+            "content_sha256": "31380c2c93188fce3b555fd46cc48643929c96bb020622715f3df170e4b507bd",
             "listing_date_extracted": "2023-10-11",
             "first_trade_date_extracted": "2023-10-12",
             "first_trade_date_matches_candidate": true,
-            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mshl.html"
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mshl.html",
+            "hash_algorithm": "SHA-256",
+            "hash_subject": "stored cleaned semantic HTML snapshot UTF-8 bytes",
+            "hash_verified_at": "2026-11-30T09:53:02.089Z"
           }
         },
         {

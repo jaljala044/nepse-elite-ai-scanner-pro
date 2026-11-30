@@ -1,3 +1,37 @@
+## November 30, 2026 execution checkpoint (Devin assignment)
+
+Continuation under the evidence-acceptance policy: execute, test, fix and report; no broad new investigations; no merges without independent review.
+
+### PR readiness
+
+- **#522 owner-scoped portfolio web CRUD** (`feat/private-portfolio-web-crud`, head `e009ad24`): strengthened `frontend/portfolio.test.cjs` to cover duplicate-submit suppression, 401 session loss and PATCH HTTP-500 failure/recovery. Local run via Electron-bundled Node v24: PASS. Backend owner-isolation tests: 33 pass. Exact-head CI: `build` + `unit-tests` green on `e009ad24`. PR description updated with exact results. Open, not merged.
+- **#523 HRL ledger regression fixture** (`fix/hrl-ledger-regression-fixture`, head `a4bed743`): verified the fixture FAILS on `main` (missing HRL `project_owner_context` + wrong quarantine assertion) and all 5 ledger tests pass on the branch. Exact-head CI: `build-and-validate` + `unit-tests` green on `a4bed743`. PR description updated. Open, not merged.
+
+### P01 historical evidence
+
+- Located staged archives for all five unresolved dates (2016-04-05, 2016-09-03, 2016-09-04, 2017-03-06, 2017-10-17) under `data/staging/`; mostly header-only or single-line captures plus hf_indices, sharehub_ltp_cache and kaggle floorsheets.
+- Opened **PR #525** (`docs/p01-staged-archive-session-evidence`, head `f8913388`, CI `unit-tests` green) documenting per-date secondary evidence and the menace-archive 2016-09-04/09-03 phantom-lineage concern. Calendar rulings for 2016-09-03 remain blocked pending an authorized decision; no session was invented and no records filled.
+
+### OHLCV quarantine and Issue #5 (Nepse-master-data)
+
+- Reproduced the 196,784-candidate repeated-adjacent audit (input SHA-256 `9fd35b2a…f2d93`) and the 841 quarantined equity OHLCV rows (SKBBL 284, AHPC 195, API 122, MERO 102, SPDL 53, CHL 45, HIDCL 30 + 4 nonpositive-price rows). Confirmed 841 ⊆ ledger's 1,331 `invalid_ohlc` findings; ledger lines 1122 (AHPC) and 2735 (API 2016-09-03) are the two `INVALID_OHLC_BOUNDS` findings; validator exit 2 with `canonical_promotion_allowed=false`.
+- Evidence committed on `research/v301-master-admission` as `8bbd77f` (doc + JSON manifest `a9050d95…` + row CSV `60eb2036…`); Issue #5 commented. No repair, deletion, forward-fill or canonical promotion.
+- Additional master-data commits this session: P131–P138 exception-ledger sweeps (`202831b`…`bd880ef`) and `515345d` downgrading the 2016-09-04 110-contract shortfall to a scope-difference hypothesis (status remains missing pending authoritative evidence).
+
+### Security lifecycle
+
+- PR #469 head advanced to `39780efc`; unverified starts reduced from 237 (main) to 62 via verified-primary-notice, archive-match and secondary-notice cohorts. All 62 remaining symbols have 5-archive agreement=false.
+- PR #471 (`3cc95909`, NMLBBL/SMPDA first-trade events) overlaps lifecycle CSVs and `test_security_lifecycle_event_ledger.py` with #469 — coordination required before either merges; listing date, trading-start reference, first positive-volume bar and first executed contract remain distinct events.
+- Fixed `test_validate_equity_lifecycle_input.py` assumption that `rows[0]` was unverified (now selects dynamically); pushed `0e8aaee0` to `p4114/2024-post-boundary-lifecycle-cohort`; 31 focused tests pass; exact-head CI `backend-unit-tests` + `tests-and-inventory` green.
+
+### Deployment readiness (PRs #79/#81/#82/#83)
+
+- Dependency chain confirmed: #79 (P4.27 backup/restore, open, base main) → #81 (P4.28 deployment baseline, base `feat/p4-27-evidence-backup-restore`) → #82 and #83 (both base `feat/p4-28-deployment-durability-baseline`). #82/#83 are siblings, not stacked on each other.
+- Exact-head CI: #81 `ff0e0c19` unit-tests green; #82 `ae4c3eef` unit-tests green; #83 `45d5abc1` unit-tests + backend-unit-tests green.
+- Local evidence-module tests: #82 head 21/21 `test_evidence*` pass; #83 head 29/29 pass.
+- **Gap found:** closed PR #84 (P4.30 backup operator runner) is NOT an ancestor of #82 or #83; `scripts/create_evidence_backup.py`, `test_evidence_backup_operator.py` and `docs/P4_30_EVIDENCE_BACKUP_OPERATIONS.md` are absent from both heads. Any doc claiming #84 content is in #82 is inaccurate.
+- **Blocker:** Docker is not installed on this machine; `scripts/verify_docker_persistence.py` and the synthetic Docker volume smoke test cannot execute locally. Reproducible acceptance procedure remains the PR-documented drill; requires a Docker-capable runner.
+
 ## November 30, 2026 integration checkpoint (second pass)
 
 Continuation of the morning checkpoint after dependency integration. All merges are squash merges on exact reviewed head SHAs with green required checks; no self-approval of own changes.

@@ -66,7 +66,12 @@ def _available_by_cutoff(item: dict, cutoff: datetime) -> bool:
 
 
 def _exact_ids(items: list[dict], field: str, expected: list[str]) -> bool:
-    values = []\n    for item in items:\n        value = item if isinstance(item, dict) else {}\n        for part in field.split("."):\n            value = value.get(part) if isinstance(value, dict) else None\n        values.append(value)
+    values = []
+    for item in items:
+        value = item if isinstance(item, dict) else {}
+        for part in field.split("."):
+            value = value.get(part) if isinstance(value, dict) else None
+        values.append(value)
     return len(values) == len(items) and len(values) == len(set(values)) and sorted(values) == expected
 
 

@@ -63,7 +63,8 @@ def _validated_scope(manifest: dict | None, reviewer_keys: dict[str, str] | None
         return None, None
     if sessions != sorted(set(sessions)) or sources != sorted(set(sources)):
         return None, None
-    digest = scope_sha256(scope_id, as_of, sessions, sources,\n                          manifest["session_reports_sha256"], manifest["provenance_reports_sha256"])
+    digest = scope_sha256(scope_id, as_of, sessions, sources,
+                          manifest["session_reports_sha256"], manifest["provenance_reports_sha256"])
     if manifest.get("scope_sha256") != digest:
         return None, None
     return manifest, digest

@@ -246,6 +246,30 @@ class FeaturePipelineTests(unittest.TestCase):
                          "session_evidence_0_not_available_as_of_cutoff")
         self.assertFalse(future["input_contracts"]["ohlcv"]["score_eligible"])
 
+    def test_future_dated_price_is_excluded_even_if_available_timestamp_is_early(self):
+        rows = [
+            {"record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-23",
+             "available_at": "2026-11-23T16:00:00Z", "open": 10, "high": 11,
+             "low": 9, "close": 10, "previous_close": 9, "volume": 100,
+             "source_validation_status": "verified", "source_id": "ohlcv-test",
+             "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+             "corporate_action_status": "clear"},
+            {"record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-25",
+             "available_at": "2026-11-23T17:00:00Z", "open": 900, "high": 999,
+             "low": 800, "close": 950, "previous_close": 10, "volume": 99999,
+             "source_validation_status": "verified", "source_id": "ohlcv-test",
+             "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+             "corporate_action_status": "clear"},
+        ]
+        result = build_feature_snapshot(
+            rows, "2026-11-24T12:00:00Z", ["AAA"], session_dates=["2026-11-23"],
+            session_calendar_evidence=calendar_evidence(["2026-11-23"])
+        )
+        self.assertEqual(result["security_features"]["AAA"]["close"], 10)
+        self.assertFalse(result["input_contracts"]["ohlcv"]["score_eligible"])
+        self.assertEqual(result["input_contracts"]["ohlcv"]["exclusions"][0]["reason"],
+                         "future_session_after_decision_cutoff")
+
     def test_quarantine_marker_withholds_broker_rows_and_ohlcv_for_symbol(self):
         from unittest.mock import patch
         rows = [

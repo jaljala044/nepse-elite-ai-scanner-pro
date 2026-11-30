@@ -84,7 +84,10 @@
 - Listing date and first-trade date remain separate fields.
 - Same-day market reports establish that a security traded on that date, but do not alone prove it was the first executed trade.
 - SRAN and NepseLabs profiles are secondary sources; their upstream lineage is not independently established. Do not assume their dates are independent of ShareSansar or other data vendors.
-- No page payloads were captured or hashed in this research pass. Capture time, raw payload and SHA-256 are required before evidence-store ingestion.
+- 68 SRAN profile pages were captured as cleaned semantic-HTML extracts; each extracted IPO Date and First Trade date matches the candidate manifest. Their exact extracted-content byte counts and SHA-256 hashes are recorded, and the extracts are stored under first_trade_source_captures/.
+- Five NepseLabs profile pages were captured, but the extracted page content did not expose the Trading Started field; those five candidate dates remain based on the search-indexed profile claims and still need a capture that exposes the field.
+- Seven ShareSansar market-report extracts were captured and hashed, covering ten symbol mentions. Nine reports/symbols show activity on the candidate date; MKHC's report is for the following session and does not independently establish its candidate date.
+- These are cleaned rendered-page extracts, not raw HTTP response bodies or primary NEPSE records. The stored hashes bind the exact extracts in this repository, not the publisher's original server payload.
 - The authoritative lifecycle input and event ledger are unchanged. All 73 remain unverified; no lifecycle valid_from is assigned and no training/backtest/canonical admission occurs.
 
 Machine-readable source URLs and per-symbol claims are in first_trade_secondary_candidates_20261130.json.

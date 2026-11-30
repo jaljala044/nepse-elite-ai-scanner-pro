@@ -1,8 +1,9 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from validate_historical_floorsheet_batch import validate
+from validate_historical_floorsheet_batch import safe_validate, validate
 
 
 class HistoricalFloorsheetBatchTest(unittest.TestCase):
@@ -26,6 +27,16 @@ class HistoricalFloorsheetBatchTest(unittest.TestCase):
             "2024-01-01,202401010000002,ABC,12,13,0,10,0",
         ])
         self.assertEqual((result["valid_contracts"], result["wrong_session"], result["invalid_rows"]), (0, 1, 1))
+
+    def test_safe_validate_preserves_original_error_when_file_cannot_be_reopened(self):
+        path = Path("unreadable-source.csv")
+        with patch.object(Path, "read_bytes", side_effect=PermissionError("denied")), \\
+             patch.object(Path, "is_file", return_value=True):
+            result = safe_validate(("2024-01-01", path))
+        self.assertEqual(result["activity"], "ERROR_PermissionError")
+        self.assertEqual(result["sha256"], "")
+        self.assertEqual(result["byte_count"], 0)
+        self.assertEqual(result["complete_session"], "UNESTABLISHED")
 
     def test_alternate_integer_quantity_and_broker_coverage(self):
         result = self.run_csv(

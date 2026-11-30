@@ -1,3 +1,27 @@
+## November 30, 2026 Docker persistence verification checkpoint (Devin assignment)
+
+P0 deployment-verification blocker cleared using Docker-capable GitHub Actions runners; no local Docker required.
+
+### Docker persistence drill — PASSED on runner
+
+- **PR #82 branch** `feat/p4-29-docker-persistence-smoke-test` head `880a7352`: new workflow `docker-persistence-verify` ran the extended drill — run [46480486061](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46480486061), job success. Drill JSON: `status: restart_and_recreate_persistence_passed`, batch `f4101968-0891-4023-8e17-072746bb6625`, synthetic row identical before restart, after restart and after `docker compose up -d --force-recreate`. Artifact `docker-persistence-drill-880a7352…` uploaded; stack torn down with `down -v`.
+- **Main-line PR #526** `test/docker-persistence-recreate-ci` head `78ff5f11` (base main `e2e28960`): ports the same recreate extension plus `push: main`/`workflow_dispatch` triggers and artifact capture to the existing `docker-persistence.yml`. Exact-head checks: `restart-persistence` success (run [46481018181](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46481018181), batch `0a02d0a4-48bd-485c-b706-d3d35f77326e`) and `unit-tests` success. Local regression: 54/54 `test_evidence*` pass at the PR head.
+- The drill proves only single-container restart/recreate survival on the named volume `nepse-api-data`; it does not prove host loss, volume deletion, backup/restore or multi-replica durability. `production_eligible: false`.
+
+### Deployment stack reconciliation (new finding)
+
+- Main already contains the P4.26–P4.30 deployment content via merged PR #392 (`76f91c4b`): `compose.yaml`, `Dockerfile`, `scripts/verify_docker_persistence.py` (byte-identical to pre-change #82 head), `scripts/create_evidence_backup.py`, `backend/app/evidence_backup*.py`, `docs/P4_26`–`P4_30`, and `.github/workflows/docker-persistence.yml`.
+- **PR #84 integration resolved:** its head `0b0f45f8` diff vs main is empty for all operator-runner files — content fully integrated via #392; no separate integration PR required. #84 was closed unmerged by the owner on 2026-11-28.
+- **Still unique to open PRs:** #83's backup retention/restore-drill operations (`backend/app/evidence_backup_operations.py`, `test_evidence_backup_operations.py`, `docs/P4_29_BACKUP_RETENTION_OPERATIONS.md`) are NOT on main. #79/#81/#82 heads are largely redundant vs main; #82 now additionally carries the recreate extension + dedicated workflow (superseded by #526 for main).
+- Recommended owner action: rebase or close the stale #79/#81/#82 stack against main; land #526 for the recreate+CI upgrade; decide #83's retention-operations landing path.
+
+### Remaining blockers / ownership
+
+- Docker persistence: **resolved** pending #526 merge (independent review required; not merged by Devin).
+- P4.30 operator runner: integrated on main; real backup runs still require approved bronze/raw paths, mounted off-host destination, writer quiescence and encryption — owner/ops dependency.
+- 62 unverified lifecycle starts: unchanged, fail-closed pending independent evidence/review.
+- P01 calendar rulings: unchanged, pending authorized decision.
+
 ## November 30, 2026 execution checkpoint (Devin assignment)
 
 Continuation under the evidence-acceptance policy: execute, test, fix and report; no broad new investigations; no merges without independent review.

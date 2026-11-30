@@ -249,7 +249,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/city",
-          "claim": "Company profile states IPO Date Jun 8, 2023 and First Trade Jun 11, 2023."
+          "claim": "Company profile states IPO Date Jun 8, 2023 and First Trade Jun 11, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4176,
+            "content_sha256": "de3e7a0da9efce062057fe77212230279bff152c9958bfd5e98673cbd84fe4ee",
+            "listing_date_extracted": "2023-06-08",
+            "first_trade_date_extracted": "2023-06-11",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_city.html"
+          }
         },
         {
           "publisher": "ShareSansar",
@@ -445,7 +455,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/hathy",
-          "claim": "Company profile states IPO Date 2023-10-10 and First Trade 2023-10-11."
+          "claim": "Company profile states IPO Date 2023-10-10 and First Trade 2023-10-11.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 3985,
+            "content_sha256": "75c122e62ec1f798161d6ef4eb2daeb00a18af523a6374f1c842dbe47f099ea1",
+            "listing_date_extracted": "2023-10-10",
+            "first_trade_date_extracted": "2023-10-11",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_hathy.html"
+          }
         }
       ]
     },
@@ -461,7 +481,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/hhl",
-          "claim": "Company profile states IPO Date Aug 5, 2022 and First Trade Aug 7, 2022."
+          "claim": "Company profile states IPO Date Aug 5, 2022 and First Trade Aug 7, 2022.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4294,
+            "content_sha256": "1cbc7518ec5a6cca3536b72bcf6e8074a537c05096c705e6405d3a5ceb78028b",
+            "listing_date_extracted": "2022-08-05",
+            "first_trade_date_extracted": "2022-08-07",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_hhl.html"
+          }
         }
       ]
     },
@@ -477,7 +507,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/hrl",
-          "claim": "Company profile states IPO Date 2024-01-07 and First Trade 2024-01-08."
+          "claim": "Company profile states IPO Date 2024-01-07 and First Trade 2024-01-08.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4210,
+            "content_sha256": "11e7cb207bbd71f4c9f290398fa8ce78d43c4b3b0387944b29a58105866193d4",
+            "listing_date_extracted": "2024-01-07",
+            "first_trade_date_extracted": "2024-01-08",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_hrl.html"
+          }
         }
       ]
     },
@@ -493,7 +533,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/ihl",
-          "claim": "Company profile states IPO Date Jun 19, 2023 and First Trade Jun 20, 2023."
+          "claim": "Company profile states IPO Date Jun 19, 2023 and First Trade Jun 20, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4091,
+            "content_sha256": "42bca422a5eae7259a3e2c58376f235fe6c86f748d2882f086d165a350074930",
+            "listing_date_extracted": "2023-06-19",
+            "first_trade_date_extracted": "2023-06-20",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_ihl.html"
+          }
         },
         {
           "publisher": "ShareSansar",
@@ -625,7 +675,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mchl",
-          "claim": "Company profile states IPO Date Jun 15, 2023 and First Trade Jun 18, 2023."
+          "claim": "Company profile states IPO Date Jun 15, 2023 and First Trade Jun 18, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4195,
+            "content_sha256": "cf69b5711a29c7a368ca8617d2ce32c55401b222ac8483130720f5b840dc5367",
+            "listing_date_extracted": "2023-06-15",
+            "first_trade_date_extracted": "2023-06-18",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mchl.html"
+          }
         },
         {
           "publisher": "ShareSansar",
@@ -683,7 +743,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mhcl",
-          "claim": "Company profile states IPO Date Apr 12, 2023 and First Trade Apr 13, 2023."
+          "claim": "Company profile states IPO Date Apr 12, 2023 and First Trade Apr 13, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4185,
+            "content_sha256": "4157bcc028c587407bca5979094dd824c51bb01f9c7aa045396bf67760f55284",
+            "listing_date_extracted": "2023-04-12",
+            "first_trade_date_extracted": "2023-04-13",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mhcl.html"
+          }
         },
         {
           "publisher": "NepseLabs",
@@ -815,7 +885,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mmkjl",
-          "claim": "Company profile states IPO Date 2023-11-09 and First Trade 2023-11-20."
+          "claim": "Company profile states IPO Date 2023-11-09 and First Trade 2023-11-20.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4383,
+            "content_sha256": "3b7f6b3cf93c36c7951e0b598e4b0b79a13032a457045c1e6b51b631c6660f13",
+            "listing_date_extracted": "2023-11-09",
+            "first_trade_date_extracted": "2023-11-20",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mmkjl.html"
+          }
         }
       ]
     },
@@ -878,7 +958,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/nwcl",
-          "claim": "Company profile states IPO Date 2023-12-20 and First Trade 2023-12-21."
+          "claim": "Company profile states IPO Date 2023-12-20 and First Trade 2023-12-21.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4241,
+            "content_sha256": "e53b84e8c3bfe85bd2b316f79eef05cd45970ef0cdb9223bcd1cdf00f3d0708a",
+            "listing_date_extracted": "2023-12-20",
+            "first_trade_date_extracted": "2023-12-21",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_nwcl.html"
+          }
         }
       ]
     },
@@ -1070,7 +1160,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/smh",
-          "claim": "Company profile states IPO Date Mar 20, 2023 and First Trade Mar 22, 2023."
+          "claim": "Company profile states IPO Date Mar 20, 2023 and First Trade Mar 22, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:42:24.007Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4372,
+            "content_sha256": "bf015fe9c11bc1653144b573cbd5a760d04aa09c8e3201bb18a901b4a95f7dd3",
+            "listing_date_extracted": "2023-03-20",
+            "first_trade_date_extracted": "2023-03-22",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_smh.html"
+          }
         }
       ]
     },

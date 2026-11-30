@@ -1,3 +1,4 @@
+import hashlib
 import unittest
 from datetime import date,timedelta
 from app.index_intelligence import index_intelligence
@@ -7,7 +8,8 @@ class IndexIntelligenceTests(unittest.TestCase):
             "manifest_id": "calendar-manifest-v1", "status": "verified_complete",
             "source_id": "nepse-primary-calendar-manifest", "source_payload_sha256": "a" * 64,
             "evidence_tier": "primary_exchange", "reviewed": True,
-            "expected_session_count": len(days), "first_session_date": days[0],
+            "expected_session_count": len(days), "session_dates_sha256": hashlib.sha256("\n".join(days).encode("utf-8")).hexdigest(),
+            "first_session_date": days[0],
             "last_session_date": days[-1], "available_at": "2026-11-26T15:00:00+05:45",
         }
 

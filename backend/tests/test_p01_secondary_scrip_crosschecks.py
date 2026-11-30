@@ -33,7 +33,7 @@ class P01SecondaryScripCrosscheckTests(unittest.TestCase):
                                "close_npr": 316, "volume_shares": 10, "turnover_npr": 3160,
                                "transactions": 1})
         self.assertEqual(day["sharesansar_derived_archive"]["repository_license"], "NOASSERTION")
-        self.assertIn("not a NEPSE contract/floorsheet", day["conclusion"])
+        self.assertIn("no primary executed contract/floorsheet", day["conclusion"])
         self.assertEqual(
             self.ledger["2016-04-05"]["status"],
             "SECONDARY_SDKBL_AGGREGATE_TRADE_ROW_FOUND_PRIMARY_EXECUTION_PENDING",

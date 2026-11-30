@@ -232,6 +232,8 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
 
 def write_outputs_exclusive(output_dir: Path, report: dict) -> None:
     """Create both adjudication reports without following or overwriting existing paths."""
+    if output_dir.is_symlink():
+        raise FileExistsError("adjudication output directory must not be a symlink")
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path = output_dir / "issue5_gap_adjudication.json"
     csv_path = output_dir / "issue5_gap_adjudication.csv"

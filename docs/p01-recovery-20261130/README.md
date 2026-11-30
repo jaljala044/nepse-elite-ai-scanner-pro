@@ -37,3 +37,9 @@ The ShareSansar-derived GitHub rearchive explicitly says its data is scraped fro
 The source-daily reconciler enhancement in PR #503 now distinguishes exact HLCV matches from full OHLCV matches, reports turnover separately from share volume, hashes input files, rejects unlabelled empty CSVs, and supports explicitly identified missing-row control diagnostics. PR #505 adds a research-only earliest-positive-volume candidate audit for the 237 unverified lifecycle starts; archive-boundary candidates, invalid OHLC, duplicate rows and source disagreements remain explicit. It never writes lifecycle valid_from or verifies a first trade. Both tools remain descriptive only and cannot select a canonical source or promote records.
 
 **Current decision:** all four dates remain unresolved for canonical session admission. The secondary evidence is more specific and reproducible, but independent review, source-rights decisions, primary exchange records where required, and the separate floorsheet/lifecycle gates remain outstanding.
+
+### Lifecycle-start secondary research (PR #506)
+
+A separate research pass identified **16 securities still marked unverified** in the 2026-11-26 lifecycle input with SRAN profile First Trade dates. Nine have same-day ShareSansar market reports showing trading activity; the other seven have profile, listing-notice or historical-chart support only. Candidates: AHL, ANLB, AVYAN, BEDC, BGWT, KDL, MKHC, DOLTI, MSHL, SMHL, CITY, IHL, MCHL, MHCL, SMH and HHL.
+
+These dates remain candidates. SRAN lineage is not independently established, page payloads have not yet been captured and hashed, and no lifecycle event/input was modified. All 16 remain unverified pending immutable capture and independent review. See first_trade_secondary_candidates_20261130.md and its JSON manifest.

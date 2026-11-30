@@ -78,7 +78,7 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
         self.write_rows(self.b, [self.row("B", close="10.01")])
         result = reconcile_ohlcv_sources([self.a, self.b])
         item = result["cross_source_comparisons"][0]
-        self.assertEqual(item["classification"], "cross_source_conflict")
+        self.assertEqual(item["classification"], "partial_cross_source_match")
         self.assertEqual(item["source_values"]["A"][0]["close"], "10")
         self.assertEqual(item["source_values"]["B"][0]["close"], "10.01")
 

@@ -39,9 +39,10 @@ def evaluate_from_paths(args: argparse.Namespace) -> dict:
         ohlcv_report=_load_json(args.ohlcv_report),
         broker_report=_load_json(args.broker_report),
         point_in_time_report=_load_json(args.point_in_time_report),
+        scope_manifest=_load_json(args.scope_manifest),
         corporate_action_reviewed=args.corporate_action_reviewed,
         holdout_protocol_id=args.holdout_protocol_id,
-        historical_coverage=args.historical_coverage,
+        historical_coverage=_load_json(args.historical_coverage),
         evidence_snapshot_id=args.evidence_snapshot_id,
     )
     result["readiness_report_policy"] = "read_only_no_canonical_promotion_no_training_execution"
@@ -56,9 +57,10 @@ def main() -> int:
     parser.add_argument("--ohlcv-report")
     parser.add_argument("--broker-report")
     parser.add_argument("--point-in-time-report")
+    parser.add_argument("--scope-manifest", help="Reviewed scope manifest binding dates, source IDs and cutoff")
     parser.add_argument("--corporate-action-reviewed", action="store_true")
     parser.add_argument("--holdout-protocol-id")
-    parser.add_argument("--historical-coverage", type=float)
+    parser.add_argument("--historical-coverage", help="Scope-bound coverage report JSON")
     parser.add_argument("--evidence-snapshot-id")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()

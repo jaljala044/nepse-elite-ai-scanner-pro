@@ -61,7 +61,10 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             return False
 
     as_of_prices = [row for row in raw_prices if date_not_after_cutoff(row, "session_date")]
-    as_of_broker_rows = [row for row in raw_broker_rows if date_not_after_cutoff(row, "trade_date")]
+    # Undated broker rows remain visible only in the descriptive summary so
+    # they can be counted as unmapped/unverified; they never enter score rows.
+    as_of_broker_rows = [row for row in raw_broker_rows
+                         if not row.get("trade_date") or date_not_after_cutoff(row, "trade_date")]
 
     def valid_digest(value):
         digest = str(value or "").lower()

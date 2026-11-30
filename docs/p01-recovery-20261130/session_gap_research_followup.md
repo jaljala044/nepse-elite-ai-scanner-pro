@@ -38,3 +38,6 @@ SEBON, Quarterly Securities Market Indicators, Q1 FY 2017/18 (Issue 7): https://
 - 2016-04-05 has a same-day trading-commencement notice, but executed-trade evidence is still missing.
 - 2017-03-06 and 2017-10-17 now have contemporaneous secondary market reports describing executed activity; both still need primary/independent corroboration, and March 6's turnover conflict remains unresolved.
 - Preserve all raw source captures, retrieval timestamps, hashes, rights status, and reviewer decisions before any canonical change.
+
+
+Structured provenance ledger: `docs/p01-recovery-20261130/secondary_session_evidence_2017-03-06_2017-10-17.json` records source claims, dates, turnover conflicts, retrieval limitations and non-admission status for the two secondary-corroborated sessions.

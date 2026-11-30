@@ -433,7 +433,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/gcil",
-          "claim": "Company profile states IPO Date 2023-08-10 and First Trade 2023-08-13."
+          "claim": "Company profile states IPO Date 2023-08-10 and First Trade 2023-08-13.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4449,
+            "content_sha256": "6bc608482dade5e03141d274fabec5f22e1282efbc0bbf1f3ff554d4fd217f89",
+            "listing_date_extracted": "2023-08-10",
+            "first_trade_date_extracted": "2023-08-13",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_gcil.html"
+          }
         }
       ]
     },
@@ -647,7 +657,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/makar",
-          "claim": "Company profile states IPO Date 2023-05-04 and First Trade 2023-05-07."
+          "claim": "Company profile states IPO Date 2023-05-04 and First Trade 2023-05-07.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4355,
+            "content_sha256": "fb8ccac2902e3583e5123e674b9bf6e1d2f1ef53d3dd84d7ee23a607705362d6",
+            "listing_date_extracted": "2023-05-04",
+            "first_trade_date_extracted": "2023-05-07",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_makar.html"
+          }
         }
       ]
     },
@@ -767,7 +787,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mel",
-          "claim": "Company profile states IPO Date 2023-07-04 and First Trade 2023-07-05."
+          "claim": "Company profile states IPO Date 2023-07-04 and First Trade 2023-07-05.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4356,
+            "content_sha256": "80723deed0716eac45d1dcecda54f146b653668669a60c467d46dc98bbc8a8e4",
+            "listing_date_extracted": "2023-07-04",
+            "first_trade_date_extracted": "2023-07-05",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mel.html"
+          }
         }
       ]
     },
@@ -814,7 +844,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mhl",
-          "claim": "Company profile states IPO Date 2022-08-16 and First Trade 2022-08-17."
+          "claim": "Company profile states IPO Date 2022-08-16 and First Trade 2022-08-17.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4339,
+            "content_sha256": "237915ac7444097d5345b6775a8a93310061c14a20b0924997020347cf9bc3d1",
+            "listing_date_extracted": "2022-08-16",
+            "first_trade_date_extracted": "2022-08-17",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mhl.html"
+          }
         }
       ]
     },
@@ -887,7 +927,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mkhl",
-          "claim": "Company profile states IPO Date 2023-05-15 and First Trade 2023-05-16."
+          "claim": "Company profile states IPO Date 2023-05-15 and First Trade 2023-05-16.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4105,
+            "content_sha256": "d81228638321d5c29a8b6083d2a60898bdc8b43f82240845bf041a8a2076ec5f",
+            "listing_date_extracted": "2023-05-15",
+            "first_trade_date_extracted": "2023-05-16",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkhl.html"
+          }
         }
       ]
     },
@@ -1092,7 +1142,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/rawa",
-          "claim": "Company profile states IPO Date 2023-07-04 and First Trade 2023-07-05."
+          "claim": "Company profile states IPO Date 2023-07-04 and First Trade 2023-07-05.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4271,
+            "content_sha256": "044e9d2b094c9b3507ecfc26f8d4bcdac7180b1d10dab25dc5ee48799298b575",
+            "listing_date_extracted": "2023-07-04",
+            "first_trade_date_extracted": "2023-07-05",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_rawa.html"
+          }
         }
       ]
     },
@@ -1287,7 +1347,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/smjc",
-          "claim": "Company profile states IPO Date 2023-04-12 and First Trade 2023-04-13."
+          "claim": "Company profile states IPO Date 2023-04-12 and First Trade 2023-04-13.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4190,
+            "content_sha256": "606923f36ff4f19e76bcd5516e7dbb5aab0343abb1173a0e684d51240aa9ebd7",
+            "listing_date_extracted": "2023-04-12",
+            "first_trade_date_extracted": "2023-04-13",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_smjc.html"
+          }
         }
       ]
     },
@@ -1377,7 +1447,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/spl",
-          "claim": "Company profile states IPO Date 2023-03-03 and First Trade 2023-03-05."
+          "claim": "Company profile states IPO Date 2023-03-03 and First Trade 2023-03-05.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4309,
+            "content_sha256": "b8c535c97ebf7053d6ef8c95b6429a5b5a0dfebbd59dc21ece589e6323d5f8db",
+            "listing_date_extracted": "2023-03-03",
+            "first_trade_date_extracted": "2023-03-05",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_spl.html"
+          }
         }
       ]
     },
@@ -1393,7 +1473,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/tamor",
-          "claim": "Company profile states IPO Date 2023-04-09 and First Trade 2023-04-10."
+          "claim": "Company profile states IPO Date 2023-04-09 and First Trade 2023-04-10.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4453,
+            "content_sha256": "4b7b8844a8bfb493b5f6ee1399e2469039511d234973d45faaf272400102b062",
+            "listing_date_extracted": "2023-04-09",
+            "first_trade_date_extracted": "2023-04-10",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_tamor.html"
+          }
         }
       ]
     },
@@ -1483,7 +1573,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/ulhc",
-          "claim": "Company profile states IPO Date 2023-09-24 and First Trade 2023-09-25."
+          "claim": "Company profile states IPO Date 2023-09-24 and First Trade 2023-09-25.",
+          "capture": {
+            "captured_at": "2026-11-30T09:43:50.210Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4344,
+            "content_sha256": "7cde5ce3ecbe9ddd2b14138b01414f558563d20160d7623d59a24318735737f4",
+            "listing_date_extracted": "2023-09-24",
+            "first_trade_date_extracted": "2023-09-25",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_ulhc.html"
+          }
         }
       ]
     },

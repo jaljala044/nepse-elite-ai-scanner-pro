@@ -14,8 +14,6 @@ jobs:
   docker-persistence:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      ACCEPTANCE_OUTPUT: ${{ runner.temp }}/nepse-docker-evidence
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,10 +28,11 @@ jobs:
         working-directory: pr82
         run: |
           test "$(git rev-parse HEAD)" = ae4c3eef92e1a3cd9f7664d602f79955b087bc78
+          export ACCEPTANCE_OUTPUT="$RUNNER_TEMP/nepse-docker-evidence"
           bash ../harness/scripts/run_isolated_pr82_docker_acceptance.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: nepse-pr82-docker-acceptance
-          path: ${{ env.ACCEPTANCE_OUTPUT }}
+          path: ${{ runner.temp }}/nepse-docker-evidence
           if-no-files-found: error

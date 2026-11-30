@@ -20,6 +20,8 @@ test("private web controls use the existing owner-scoped CRUD routes", async () 
   let portfolio;
   let authorized = true;
   let confirmRemoval = false;
+  let failPatch = false;
+  let gatePost = true;
   let pending;
   const fetch = async (path, options) => {
     const payload = options.body ? JSON.parse(options.body) : undefined;
@@ -27,8 +29,14 @@ test("private web controls use the existing owner-scoped CRUD routes", async () 
     let status = 200;
     let result;
     if (!authorized) status = 401;
-    else if (options.method === "POST") {
-      await new Promise(resolve => { pending = resolve; });
+    else if (failPatch && options.method === "PATCH") {
+      status = 500;
+      result = { detail: "simulated failure" };
+    } else if (options.method === "POST") {
+      if (gatePost) {
+        gatePost = false;
+        await new Promise(resolve => { pending = resolve; });
+      }
       portfolio = { id: "portfolio-1", name: payload.name };
       result = portfolio;
       status = 201;
@@ -86,4 +94,22 @@ test("private web controls use the existing owner-scoped CRUD routes", async () 
   await byId("portfolio-refresh").handlers.click();
   assert.equal(byId("portfolio-create").hidden, true);
   assert.match(byId("portfolio-status").textContent, /Private session unavailable/);
+
+  authorized = true;
+  await byId("portfolio-refresh").handlers.click();
+  assert.equal(byId("portfolio-create").hidden, false);
+  byId("portfolio-create-name").value = "Second";
+  await byId("portfolio-create").handlers.submit(event);
+  assert.equal(byId("portfolio-edit").hidden, false);
+
+  failPatch = true;
+  byId("portfolio-edit-name").value = "Broken";
+  await byId("portfolio-edit").handlers.submit(event);
+  assert.match(byId("portfolio-status").textContent, /HTTP 500/);
+  assert.equal(byId("portfolio-refresh").disabled, false);
+  failPatch = false;
+  byId("portfolio-edit-name").value = "Fixed";
+  await byId("portfolio-edit").handlers.submit(event);
+  assert.equal(byId("portfolio-name").textContent, "Fixed");
+  assert.equal(calls.filter(call => call.method === "PATCH").length, 3);
 });

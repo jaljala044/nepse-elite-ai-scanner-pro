@@ -3,12 +3,14 @@ import json
 import unittest
 
 from app.data_readiness_evidence import assemble_training_evidence
+from app.training_scope_manifest import approve_training_scope
 
 
 class DataReadinessEvidenceTests(unittest.TestCase):
     cutoff = "2026-11-30T12:00:00+05:45"
     dates = ["2026-11-27", "2026-11-30"]
     sources = ["floorsheet-1", "floorsheet-2"]
+    review_key = "test-only-review-secret-key-at-least-32-bytes"
 
     def manifest(self):
         scope_id = "training-window-2026-11"
@@ -19,7 +21,9 @@ class DataReadinessEvidenceTests(unittest.TestCase):
             "scope_id": scope_id,
         }
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-        return {**payload, "reviewed": True, "scope_sha256": digest}
+        proposal = {**payload, "review_status": "review_required", "reviewed": False, "scope_sha256": digest}
+        return approve_training_scope(proposal, reviewer_id="test-reviewer",
+                                      reviewed_at=self.cutoff, hmac_key=self.review_key)
 
     def inputs(self, **overrides):
         manifest = self.manifest()
@@ -53,7 +57,7 @@ class DataReadinessEvidenceTests(unittest.TestCase):
         } | overrides
 
     def test_complete_scope_bound_evidence_can_pass(self):
-        result = assemble_training_evidence(**self.inputs())
+        result = assemble_training_evidence(**self.inputs(), scope_review_hmac_key=self.review_key)
         self.assertTrue(result["scope_valid"])
         self.assertTrue(result["training_readiness"]["training_ready"])
 
@@ -68,7 +72,7 @@ class DataReadinessEvidenceTests(unittest.TestCase):
     def test_one_session_subset_cannot_clear_two_session_scope(self):
         inputs = self.inputs()
         inputs["session_reports"] = inputs["session_reports"][:1]
-        result = assemble_training_evidence(**inputs)
+        result = assemble_training_evidence(**inputs, scope_review_hmac_key=self.review_key)
         self.assertFalse(result["session_calendar_verified"])
         self.assertFalse(result["training_readiness"]["training_ready"])
 

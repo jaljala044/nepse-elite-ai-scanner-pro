@@ -63,13 +63,15 @@ class EquityLifecycleInputTests(unittest.TestCase):
             path = Path(directory) / "lifecycle.csv"
             with self.lifecycle.open(encoding="utf-8", newline="") as source:
                 rows = list(csv.DictReader(source))
-            rows[0]["valid_from"] = "2010-01-01"
+            target_row = next(row for row in rows
+                              if row["valid_from_evidence_status"] == "unverified")
+            target_row["valid_from"] = "2010-01-01"
             with path.open("w", encoding="utf-8", newline="") as target:
                 writer = csv.DictWriter(target, fieldnames=rows[0].keys())
                 writer.writeheader()
                 writer.writerows(rows)
             report = validate_equity_lifecycle_input(path, self.crosswalk)
-            self.assertIn(rows[0]["symbol"] + ":unverified_start_must_not_claim_date_or_evidence_uri",
+            self.assertIn(target_row["symbol"] + ":unverified_start_must_not_claim_date_or_evidence_uri",
                           report["errors"])
 
 

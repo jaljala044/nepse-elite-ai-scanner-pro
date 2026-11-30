@@ -41,7 +41,15 @@
       "contracts": 2343,
       "observed_codes": 49,
       "common_snapshot_codes": 49,
-      "outside_old_snapshot_codes": []
+      "outside_old_snapshot_codes": [],
+      "pinned_revision": "927a15986012b31dba6c29c2266fb17f966a087b",
+      "pinned_source_url": "https://raw.githubusercontent.com/rajeevpaudel/nepse-history/927a15986012b31dba6c29c2266fb17f966a087b/data/floorsheet/2015/2015-01-04.csv",
+      "git_blob_sha1": "5cfa8b59c09cc13f4e0e96b55fc4dba06eee920a",
+      "raw_sha256": "b5ec754b84c08dd64a44a1b83bbe557d70b9fb24eb604a77a6e8f531de110401",
+      "raw_bytes": 129999,
+      "retrieved_at_utc": "2026-11-30T04:37:41.536069+00:00",
+      "distinct_contract_ids": 2343,
+      "amount_arithmetic_exceptions": 1
     },
     {
       "date": "2026-11-18",
@@ -91,7 +99,15 @@
         99,
         100,
         101
-      ]
+      ],
+      "pinned_revision": "927a15986012b31dba6c29c2266fb17f966a087b",
+      "pinned_source_url": "https://raw.githubusercontent.com/rajeevpaudel/nepse-history/927a15986012b31dba6c29c2266fb17f966a087b/data/floorsheet/2026/2026-11-18.csv",
+      "git_blob_sha1": "1b6562f00bca756e60ce87cd8e342b7283c71fe5",
+      "raw_sha256": "b216c08966bba55d25ff53bacb38fa73cc158dd8b66e62ed7791bebd725c82a7",
+      "raw_bytes": 2344131,
+      "retrieved_at_utc": "2026-11-30T04:38:45.405195+00:00",
+      "distinct_contract_ids": 41594,
+      "amount_arithmetic_exceptions": 0
     },
     {
       "date": "2026-11-19",
@@ -141,7 +157,15 @@
         99,
         100,
         101
-      ]
+      ],
+      "pinned_revision": "927a15986012b31dba6c29c2266fb17f966a087b",
+      "pinned_source_url": "https://raw.githubusercontent.com/rajeevpaudel/nepse-history/927a15986012b31dba6c29c2266fb17f966a087b/data/floorsheet/2026/2026-11-19.csv",
+      "git_blob_sha1": "4bbe20319f12b993218b27047f8e46567cfb8cbf",
+      "raw_sha256": "771d856187844f5608cb31225c03d065a4ce13fe655601d465c4e167a7b62e15",
+      "raw_bytes": 2300941,
+      "retrieved_at_utc": "2026-11-30T04:38:45.429195+00:00",
+      "distinct_contract_ids": 40818,
+      "amount_arithmetic_exceptions": 0
     }
   ],
   "effective_dated_links_accepted": 0,

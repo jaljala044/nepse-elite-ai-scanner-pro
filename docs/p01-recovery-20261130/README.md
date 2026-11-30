@@ -12,11 +12,11 @@ Baseline main commit: `ddefe73b0805494ae9e2721cf129b9b66dbb1244`. Existing evide
 
 | Stream | Measured result | Remaining acceptance condition |
 | --- | --- | --- |
-| A | 11 of the original 16 have dated open-session evidence, including 9 new candidates. Retained coverage is 2,716 of 2,720. | Four dates remain pending, including the proposed Saturday correction. All new candidates need independent admission. |
+| A | 12 of the original 16 have dated open-session evidence, including 9 new candidates. Retained coverage is 2,716 of 2,720. | Four dates remain pending, including the proposed Saturday correction. All new candidates need independent admission. |
 | B | Prior floorsheet positivity 2,437 of 2,471 audited files. Current equity snapshot crosswalk 281 of 281; historical primary lifecycle starts 0 of 281; primary corporate-action records supplied 0. | Complete exchange control totals, source lineage, rights and dated corporate-action evidence. No single combined completion percentage. |
 | C | 50 of 50 roster codes agree across the three snapshots. Verified daily historical joins in this batch: 0. | Official membership-effective dates, suspensions and successor mappings. |
 | D | Review evaluator checks 5 of 5 test scenarios. Current independent approval count: 0. | Authenticated reviewer export, approved reviewer policy and the exact immutable request. |
 | E | 15 of 15 replay regression tests passed in the focused run. Production research windows admitted by this work: 0. | Admitted point-in-time inputs, verified fees and market constraints, reviewed chronological holdout. |
 | F | 0 of 12 production training evidence gates pass. | Real reviewed upstream reports and coverage measurements. |
 
-The provenance regression checks three retrieved original floorsheets against their pinned Git blobs and recomputed SHA-256 values. Two source-manifest digests were corrected. The January 4, 2015 arithmetic exception and November 18, 2026 contract shortfall remain quarantined.
+Three original floorsheets were compared with their pinned Git blobs and recomputed SHA-256 values. The regression checks that manifests retain those verified values. Two source-manifest digests were corrected. The January 4, 2015 arithmetic exception and November 18, 2026 contract shortfall remain quarantined.

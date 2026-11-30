@@ -2,6 +2,15 @@ import unittest
 from datetime import date,timedelta
 from app.index_intelligence import index_intelligence
 class IndexIntelligenceTests(unittest.TestCase):
+    def verified_calendar_manifest(self, days):
+        return {
+            "manifest_id": "calendar-manifest-v1", "status": "verified_complete",
+            "source_id": "nepse-primary-calendar-manifest", "source_payload_sha256": "a" * 64,
+            "evidence_tier": "primary_exchange", "reviewed": True,
+            "expected_session_count": len(days), "first_session_date": days[0],
+            "last_session_date": days[-1], "available_at": "2026-11-26T15:00:00+05:45",
+        }
+
     def verified_calendar_evidence(self, days):
         return [{
             "date": day, "status": "verified", "session_status": "confirmed_open",
@@ -55,6 +64,7 @@ class IndexIntelligenceTests(unittest.TestCase):
         result = build_verified_index_intelligence(
             self.verified_rows(), verified_session_dates=days,
             session_calendar_evidence=self.verified_calendar_evidence(days),
+            session_calendar_manifest=self.verified_calendar_manifest(days),
             decision_time="2026-11-26T15:30:00+05:45"
         )
         self.assertEqual(result["status"], "observed")
@@ -102,6 +112,7 @@ class IndexIntelligenceTests(unittest.TestCase):
             build_verified_index_intelligence(
                 rows, verified_session_dates=days,
                 session_calendar_evidence=self.verified_calendar_evidence(days),
+                session_calendar_manifest=self.verified_calendar_manifest(days),
                 decision_time="2026-11-26T15:30:00+05:45"
             )
 
@@ -111,7 +122,20 @@ class IndexIntelligenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "verified_session_calendar_evidence_invalid"):
             build_verified_index_intelligence(
                 rows, verified_session_dates=[r["session_date"] for r in rows],
-                session_calendar_evidence=[], decision_time="2026-11-26T15:30:00+05:45"
+                session_calendar_evidence=[], session_calendar_manifest={}, decision_time="2026-11-26T15:30:00+05:45"
+            )
+
+    def test_incomplete_calendar_manifest_is_rejected(self):
+        from app.index_intelligence import build_verified_index_intelligence
+        rows = self.verified_rows()
+        days = [r["session_date"] for r in rows]
+        manifest = self.verified_calendar_manifest(days)
+        manifest["expected_session_count"] -= 1
+        with self.assertRaisesRegex(ValueError, "verified_session_calendar_evidence_invalid"):
+            build_verified_index_intelligence(
+                rows, verified_session_dates=days,
+                session_calendar_evidence=self.verified_calendar_evidence(days),
+                session_calendar_manifest=manifest, decision_time="2026-11-26T15:30:00+05:45"
             )
 
     def test_invalid_ohlc_not_applicable_close_only_but_bad_close_rejected(self):

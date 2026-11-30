@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.0",
+  "disposition": "secondary_session_activity_and_turnover_conflict_candidate",
+  "target_date": "2017-03-06",
+  "canonical_admission": false,
+  "training_admission": false,
+  "backtest_admission": false,
+  "source_files": [
+    {
+      "repository": "srijankarki07/nepse-data",
+      "commit": "6e0228f300db21f6e0287f6774f8e9078252352b",
+      "commit_created_at": "2026-10-01T02:47:09Z",
+      "path": "data/daily/2017/2017-03-06.csv",
+      "url": "https://github.com/srijankarki07/nepse-data/blob/6e0228f300db21f6e0287f6774f8e9078252352b/data/daily/2017/2017-03-06.csv",
+      "git_blob_sha1": "9c0e589a41146126a49c569cd4af2e2a99e79457",
+      "sha256": "66980b15b2c3fe2ebf0489be80fb1abb764c143e06ce997affae3a4922a898ca",
+      "bytes": 6578,
+      "upstream_publisher": "ShareSansar",
+      "lineage": "same publisher as ShareSansar; rearchive, not independent source",
+      "redistribution_rights": "not established; raw bytes not copied"
+    },
+    {
+      "repository": "socrateai-official/nepse-open-data",
+      "commit": "70324524df83eaa7c2964441ad4026d6ab00cc7e",
+      "path": "ohlc_unadjusted_stock/unadj_2017-03-06.csv",
+      "url": "https://github.com/socrateai-official/nepse-open-data/blob/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2017-03-06.csv",
+      "git_blob_sha1": "b97aff5732590ec4f9f5406ed6ff7b8e715d2e26",
+      "sha256": "08c05728da30ebf85030731623fa2cbeb2816ece93dda14684c226e2a7604946",
+      "bytes": 4337,
+      "archived_path": "docs/p01-recovery-20261130/socrateai-2017-03-06/ohlc_unadjusted_stock_unadj_2017-03-06.csv",
+      "license": "MIT per pinned SocrateAI evidence manifest",
+      "lineage": "upstream lineage not independently established"
+    }
+  ],
+  "observations": {
+    "sharesansar_rearchive": {
+      "rows": 140,
+      "unique_symbols": 140,
+      "volume_sum": 1252821,
+      "turnover_sum_npr": 655004593,
+      "invalid_ohlc_geometry_rows": 15
+    },
+    "socrateai_stock_file": {
+      "rows": 93,
+      "unique_symbols": 93,
+      "volume_sum": 745703
+    },
+    "cross_source_comparison": {
+      "overlap_symbols": 78,
+      "exact_high_low_close_volume_matches": 78,
+      "exact_open_high_low_close_volume_matches": 13,
+      "open_price_mismatches_among_hclv_matches": 65,
+      "exact_ohlcv_symbols": [
+        "BARUN",
+        "GBBL",
+        "JBBL",
+        "KBL",
+        "KKHC",
+        "KMCDB",
+        "MDB",
+        "MLBL",
+        "NGPL",
+        "NTC",
+        "RLFL",
+        "SBI",
+        "SHL"
+      ]
+    },
+    "artha_bazar_market_report": {
+      "companies": 141,
+      "shares_reported": "about 1.5 million",
+      "turnover_npr": 747300000,
+      "index_close": 1358.41
+    },
+    "retained_archive_turnover_npr": 655004593,
+    "turnover_difference_npr": -92295407,
+    "socrateai_index": {
+      "open": 1354.44,
+      "high": 1371.53,
+      "low": 1353.47,
+      "close": 1358.41,
+      "volume_field": 732656000
+    }
+  },
+  "interpretation": {
+    "positive": "The ShareSansar-derived rearchive supplies 140 positive-volume stock rows and a reproducible turnover sum equal to the retained archive's NPR 655,004,593. SocrateAI index close 1,358.41 agrees with Artha Bazar and the TUCL appendix.",
+    "conflict": "Artha Bazar reports NPR 747.3 million turnover, leaving NPR 92,295,407 unreconciled against the ShareSansar-derived archive. SocrateAI index volume field 732,656,000 is a third distinct field value and must not be relabeled as turnover.",
+    "independence": "The ShareSansar rearchive is not independent of ShareSansar; SocrateAI lineage is unverified and may be shared.",
+    "confidence": "medium_for_session_activity_low_for_turnover_reconciliation"
+  },
+  "limitations": [
+    "The ShareSansar rearchive is a later capture of the same upstream publisher, not independent publisher corroboration.",
+    "The ShareSansar rearchive has 140 rows versus Artha Bazar's 141 companies and 15 invalid OHLC geometries.",
+    "Artha Bazar's shares figure is approximate, so its volume difference is indicative rather than an exact control-total mismatch.",
+    "SocrateAI stock file has 93 rows, not a complete universe; only 78 symbols overlap.",
+    "Only 13 of 78 overlapping symbols match full OHLCV; 65 open prices differ.",
+    "SocrateAI index field is named volume; do not reinterpret it as turnover.",
+    "The 2026 backfill commit time is not the 2017 capture timestamp.",
+    "No NEPSE primary daily response or complete date-specific floorsheet is present."
+  ],
+  "next_required": "Obtain NEPSE primary daily market summary and complete positive-contract floorsheet; reconcile NPR 747.3m vs NPR 655,004,593 vs SocrateAI index volume 732,656,000, and verify company/share totals."
+}

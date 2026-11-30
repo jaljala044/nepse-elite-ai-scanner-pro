@@ -246,7 +246,7 @@ def evaluate_historical_segment(*, segment, expected_sessions, session_statuses,
                 and factor is not None
                 and factor > 0
                 and factor_effective_date is not None
-                and factor_effective_date <= cutoff.date()
+                and factor_effective_date <= market_cutoff_date
                 and isinstance(claims, dict)
                 and all(claims.get(key) == value
                         for key, value in expected_adjustment_claims.items())
@@ -455,9 +455,9 @@ def evaluate_historical_segment(*, segment, expected_sessions, session_statuses,
         elif digest != source_digest or digest != payload_digest:
             reasons.append(f"evidence_hash_binding_mismatch:{day_text}")
 
-        if len(reasons) == candle_reason_start and day <= cutoff.date():
+        if len(reasons) == candle_reason_start and day <= market_cutoff_date:
             eligible_candles += 1
-        elif day > cutoff.date():
+        elif day > market_cutoff_date:
             reasons.append(f"future_session:{day.isoformat()}")
 
     if eligible_candles < required_sessions:

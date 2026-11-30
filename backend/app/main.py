@@ -198,6 +198,7 @@ class IndexIntelligenceRequest(BaseModel):
     rows: list[dict]
     verified_session_dates: list[str]
     session_calendar_evidence: list[dict]
+    session_calendar_manifest: dict
     decision_time: str
     index_code: str = "NEPSE"
 
@@ -309,6 +310,7 @@ def index_intelligence_research(request: IndexIntelligenceRequest):
         return build_verified_index_intelligence(
             request.rows, verified_session_dates=request.verified_session_dates,
             session_calendar_evidence=request.session_calendar_evidence,
+            session_calendar_manifest=request.session_calendar_manifest,
             index_code=request.index_code, decision_time=request.decision_time,
         )
     except (ValueError, TypeError) as exc:

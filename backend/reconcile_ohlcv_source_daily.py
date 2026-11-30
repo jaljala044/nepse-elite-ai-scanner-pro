@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 from collections import Counter, defaultdict
 from datetime import date
@@ -21,6 +22,31 @@ REQUIRED_BASE = REQUIRED - {"source_id"}
 OPTIONAL = {"turnover"}
 PRICE_VOLUME_FIELDS = ("open", "high", "low", "close", "volume")
 HCLV_FIELDS = ("high", "low", "close", "volume")
+
+
+def _input_file_manifest(paths: list[str | Path], source_ids: list[str | None]) -> list[dict]:
+    manifest = []
+    for source_path, source_id_override in zip(paths, source_ids):
+        path = Path(source_path)
+        digest = hashlib.sha256()
+        byte_count = 0
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+                byte_count += len(chunk)
+        source_id = source_id_override
+        if source_id is None:
+            with path.open(encoding="utf-8-sig", newline="") as stream:
+                reader = csv.DictReader(stream)
+                first = next(reader, None)
+                source_id = (first or {}).get("source_id")
+        manifest.append({
+            "source_id": source_id,
+            "path": str(path),
+            "byte_count": byte_count,
+            "sha256": digest.hexdigest(),
+        })
+    return manifest
 
 
 def _read_rows(paths: list[str | Path], source_ids: list[str | None] | None = None) -> list[dict]:
@@ -106,6 +132,7 @@ def _compare_values(by_source: dict[str, list[dict]], fields: tuple[str, ...]) -
 
 def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | None = None,
                             source_ids: list[str | None] | None = None) -> dict[str, Any]:
+    input_file_manifest = _input_file_manifest(paths, source_ids or [None] * len(paths))
     rows = _read_rows(paths, source_ids)
     by_source_day = defaultdict(list)
     by_day_symbol = defaultdict(list)
@@ -251,6 +278,7 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
             control_results.append({"source_id": key[0], "date": key[1],
                                     "differences": ["missing_source_rows"], "status": "failed"})
     return {
+        "input_files": input_file_manifest,
         "source_date_count": len(daily),
         "daily_source_totals": daily,
         "duplicate_source_symbol_dates": duplicates,

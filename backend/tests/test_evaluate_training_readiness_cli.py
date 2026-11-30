@@ -77,7 +77,7 @@ class ReadinessCliTests(unittest.TestCase):
                 evidence_snapshot_id="snapshot-1")
             with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEW_HMAC_KEY": "cli-test-review-secret-key-minimum-32-bytes"}):
                 result = evaluate_from_paths(args)
-            self.assertTrue(result["training_readiness"]["training_ready"])
+            self.assertTrue(result["training_readiness"]["training_ready"], result)
             self.assertFalse(result["training_readiness"]["model_performance_claimed"])
 
     def test_legacy_scalar_coverage_fails_closed(self):

@@ -20,24 +20,47 @@ def _timestamp(value: str) -> datetime:
     return parsed
 
 
-def _canonical(value: dict) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+def _canonical(value) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                      allow_nan=False).encode()
+
+
+def report_inventory_sha256(rows: list[dict], identity_field: str) -> str:
+    """Hash complete report rows in deterministic identity order."""
+    if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("non-empty report mapping list is required")
+    if identity_field == "source_record_id":
+        identities = [row.get("capture", {}).get("source_record_id")
+                      if isinstance(row.get("capture"), dict) else None for row in rows]
+    else:
+        identities = [row.get(identity_field) for row in rows]
+    if not all(isinstance(value, str) and value.strip() for value in identities):
+        raise ValueError("report identity fields must be non-empty strings")
+    if len(identities) != len(set(identities)):
+        raise ValueError("duplicate report identities are not allowed")
+    ordered = [row for _, row in sorted(zip(identities, rows), key=lambda pair: pair[0])]
+    return hashlib.sha256(_canonical(ordered)).hexdigest()
 
 
 def scope_payload(scope_id: str, as_of: str, session_dates: list[str],
-                 source_ids: list[str]) -> dict:
+                 source_ids: list[str], session_reports_sha256: str,
+                 provenance_reports_sha256: str) -> dict:
     return {
         "as_of": as_of,
         "expected_session_dates": session_dates,
         "expected_source_record_ids": source_ids,
         "scope_id": scope_id,
+        "session_reports_sha256": session_reports_sha256,
+        "provenance_reports_sha256": provenance_reports_sha256,
     }
 
 
 def scope_sha256(scope_id: str, as_of: str, session_dates: list[str],
-                 source_ids: list[str]) -> str:
+                 source_ids: list[str], session_reports_sha256: str,
+                 provenance_reports_sha256: str) -> str:
     return hashlib.sha256(_canonical(scope_payload(
-        scope_id, as_of, session_dates, source_ids))).hexdigest()
+        scope_id, as_of, session_dates, source_ids,
+        session_reports_sha256, provenance_reports_sha256))).hexdigest()
 
 
 def build_training_scope_proposal(*, scope_id: str, as_of: str,
@@ -88,9 +111,13 @@ def build_training_scope_proposal(*, scope_id: str, as_of: str,
     if len(sources) != len(set(sources)):
         raise ValueError("duplicate source record IDs are not allowed")
 
-    payload = scope_payload(scope_id, as_of, sessions, sources)
+    session_hash = report_inventory_sha256(session_reports, "session_date")
+    provenance_hash = report_inventory_sha256(provenance_reports, "source_record_id")
+    payload = scope_payload(scope_id, as_of, sessions, sources, session_hash, provenance_hash)
     return {
         **payload,
+        "session_reports_sha256": session_hash,
+        "provenance_reports_sha256": provenance_hash,
         "scope_sha256": hashlib.sha256(_canonical(payload)).hexdigest(),
         "review_status": "review_required",
         "reviewed": False,
@@ -120,7 +147,12 @@ def approve_training_scope(manifest: dict, *, reviewer_id: str,
         raise ValueError("review HMAC key must contain at least 32 bytes")
     expected = scope_sha256(
         manifest["scope_id"], manifest["as_of"],
-        manifest["expected_session_dates"], manifest["expected_source_record_ids"])
+        manifest["expected_session_dates"], manifest["expected_source_record_ids"],
+        manifest["session_reports_sha256"], manifest["provenance_reports_sha256"])
+    if (not hmac.compare_digest(str(manifest.get("scope_sha256", "")), expected)
+            or not isinstance(manifest.get("session_reports_sha256"), str)
+            or not isinstance(manifest.get("provenance_reports_sha256"), str)):
+        raise ValueError("scope digest mismatch")
     if not hmac.compare_digest(str(manifest.get("scope_sha256", "")), expected):
         raise ValueError("scope digest mismatch")
     attested = _attestation_payload(manifest, reviewer_id, reviewed_at, "approve")
@@ -158,7 +190,8 @@ def verify_training_scope_approval(manifest: dict | None, reviewer_keys: dict[st
         _timestamp(reviewed_at)
         expected_scope = scope_sha256(
             manifest.get("scope_id"), manifest.get("as_of"),
-            manifest.get("expected_session_dates"), manifest.get("expected_source_record_ids"))
+            manifest.get("expected_session_dates"), manifest.get("expected_source_record_ids"),
+            manifest.get("session_reports_sha256"), manifest.get("provenance_reports_sha256"))
     except (TypeError, ValueError):
         return False
     if not hmac.compare_digest(str(manifest.get("scope_sha256", "")), expected_scope):

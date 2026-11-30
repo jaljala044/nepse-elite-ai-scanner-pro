@@ -162,7 +162,7 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
             writer = csv.DictWriter(stream, fieldnames=["source_id","date","row_count","total_volume"])
             writer.writeheader()
             writer.writerow({"source_id":"A","date":"2026-11-24","row_count":1,"total_volume":"100"})
-        result = reconcile_ohlcv_sources([self.a], self.controls)
+        result = reconcile_ohlcv_sources([self.a], self.controls, source_ids=["A"])
         self.assertEqual(result["control_total_results"][0]["differences"], ["missing_source_rows"])
 
     def test_invalid_ohlc_bounds_rejected(self):

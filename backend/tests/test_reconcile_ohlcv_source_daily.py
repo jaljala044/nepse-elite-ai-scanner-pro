@@ -43,7 +43,7 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
     def test_empty_source_csv_is_rejected(self):
         self.a.write_text(
             "source_id,symbol,date,open,high,low,close,volume\n", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "contains no data rows"):
+        with self.assertRaisesRegex(ValueError, "empty input requires an explicit source_id"):
             reconcile_ohlcv_sources([self.a])
 
     def test_input_file_manifest_pins_exact_bytes_and_source_id(self):

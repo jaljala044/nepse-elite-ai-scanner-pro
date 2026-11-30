@@ -53,8 +53,8 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
 
     def test_missing_turnover_remains_null_and_is_not_volume(self):
         self.a.write_text(
-            "source_id,symbol,date,open,high,low,close,volume\\n"
-            "A,AAA,2026-11-24,9,11,8,10,100\\n", encoding="utf-8")
+            "source_id,symbol,date,open,high,low,close,volume\n"
+            "A,AAA,2026-11-24,9,11,8,10,100\n", encoding="utf-8")
         result = reconcile_ohlcv_sources([self.a])
         daily = result["daily_source_totals"][0]
         self.assertEqual(daily["total_volume"], "100")

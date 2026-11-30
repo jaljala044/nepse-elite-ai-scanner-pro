@@ -24,7 +24,10 @@ From the backend directory, run:
     python reconcile_ohlcv_source_daily.py --input ShareSansar=data/source-a-daily.csv --input SocrateAI=data/source-b-daily.csv --control-totals data/source-daily-controls.csv --output data/reports/source-daily-reconciliation.json
 
 The optional control CSV requires source_id,date,row_count,total_volume and
-may additionally contain total_turnover_npr. Turnover control checks run
+may additionally contain total_turnover_npr. An empty input file is rejected
+unless its source ID is explicitly supplied (for example, source_id=path); an
+explicitly identified empty archive can then be reported as missing source rows
+when a control total exists. Turnover control checks run
 only when the control provides a total; a supplied turnover control fails if
 the source rows do not all carry turnover.
 

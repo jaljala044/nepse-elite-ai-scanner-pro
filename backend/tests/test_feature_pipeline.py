@@ -4,6 +4,16 @@ from app.feature_pipeline import build_feature_snapshot
 
 DIGEST = "d" * 64
 
+def calendar_manifest(days, available_at=None):
+    return {
+        "manifest_id": "calendar-manifest-v1", "status": "verified_complete",
+        "source_id": "nepse-primary-calendar-manifest", "source_payload_sha256": DIGEST,
+        "evidence_tier": "primary_exchange", "reviewed": True,
+        "expected_session_count": len(days), "first_session_date": days[0],
+        "last_session_date": days[-1], "available_at": available_at or days[-1] + "T16:00:00Z",
+    }
+
+
 def calendar_evidence(days, available_at=None):
     return [{
         "date": day, "status": "verified", "session_status": "confirmed_open",
@@ -87,7 +97,8 @@ class FeaturePipelineTests(unittest.TestCase):
                 ])
         result = build_feature_snapshot(rows, "2026-11-21T12:00:00Z", ["AAA"],
                                          session_dates=[(start + timedelta(days=i)).isoformat() for i in range(5)],
-                                         session_calendar_evidence=calendar_evidence([(start + timedelta(days=i)).isoformat() for i in range(5)]))
+                                         session_calendar_evidence=calendar_evidence([(start + timedelta(days=i)).isoformat() for i in range(5)]),
+                                         session_calendar_manifest=calendar_manifest([(start + timedelta(days=i)).isoformat() for i in range(5)]))
         footprint = result["broker_footprint"]["security_features"]["AAA"]["1W"]
         self.assertEqual(footprint["status"], "observed")
         self.assertEqual(footprint["top_net_buyers"][0]["broker_entity_id"], "B1")
@@ -114,7 +125,8 @@ class FeaturePipelineTests(unittest.TestCase):
         result = build_feature_snapshot(
             rows, (start + timedelta(days=260)).isoformat() + "T12:00:00Z", ["AAA"],
             session_dates=[(start + timedelta(days=i)).isoformat() for i in range(260)],
-            session_calendar_evidence=calendar_evidence([(start + timedelta(days=i)).isoformat() for i in range(260)])
+            session_calendar_evidence=calendar_evidence([(start + timedelta(days=i)).isoformat() for i in range(260)]),
+            session_calendar_manifest=calendar_manifest([(start + timedelta(days=i)).isoformat() for i in range(260)])
         )
         trend = result["trend_features"]["AAA"]
         self.assertEqual(trend["status"], "observed")
@@ -187,7 +199,8 @@ class FeaturePipelineTests(unittest.TestCase):
         calendar = [(start + timedelta(days=i)).isoformat() for i in range(260)]
         result = build_feature_snapshot(rows, decision_time, ["AAA", "BBB"],
                                          session_dates=calendar,
-                                         session_calendar_evidence=calendar_evidence(calendar))
+                                         session_calendar_evidence=calendar_evidence(calendar),
+                                         session_calendar_manifest=calendar_manifest(calendar))
         self.assertEqual(result["relative_strength"]["status"], "observed")
         self.assertEqual(result["relative_strength"]["eligible_symbols"], 2)
         self.assertGreater(
@@ -212,7 +225,8 @@ class FeaturePipelineTests(unittest.TestCase):
         ]
         result = build_feature_snapshot(rows, "2026-11-24T12:00:00Z", ["AAA", "BBB"],
                                          session_dates=["2026-11-23"],
-                                         session_calendar_evidence=calendar_evidence(["2026-11-23"]))
+                                         session_calendar_evidence=calendar_evidence(["2026-11-23"]),
+                                         session_calendar_manifest=calendar_manifest(["2026-11-23"]))
         self.assertEqual(result["input_contracts"]["canonical_session_calendar"], "verified")
         self.assertTrue(result["input_contracts"]["canonical_session_calendar_evidence"]["available_as_of_decision_time"])
         self.assertFalse(result["input_contracts"]["ohlcv"]["score_eligible"])
@@ -240,7 +254,8 @@ class FeaturePipelineTests(unittest.TestCase):
 
         future_evidence = calendar_evidence(dates, available_at="2026-11-24T13:00:00Z")
         future = build_feature_snapshot(rows, "2026-11-24T12:00:00Z", ["AAA"],
-                                        session_dates=dates, session_calendar_evidence=future_evidence)
+                                        session_dates=dates, session_calendar_evidence=future_evidence,
+                                        session_calendar_manifest=calendar_manifest(dates))
         self.assertEqual(future["input_contracts"]["canonical_session_calendar"], "unavailable_or_invalid")
         self.assertEqual(future["input_contracts"]["canonical_session_calendar_evidence"]["reason"],
                          "session_evidence_0_not_available_as_of_cutoff")
@@ -263,7 +278,8 @@ class FeaturePipelineTests(unittest.TestCase):
         ]
         result = build_feature_snapshot(
             rows, "2026-11-24T12:00:00Z", ["AAA"], session_dates=["2026-11-23"],
-            session_calendar_evidence=calendar_evidence(["2026-11-23"])
+            session_calendar_evidence=calendar_evidence(["2026-11-23"]),
+            session_calendar_manifest=calendar_manifest(["2026-11-23"])
         )
         self.assertEqual(result["security_features"]["AAA"]["close"], 10)
         self.assertFalse(result["input_contracts"]["ohlcv"]["score_eligible"])

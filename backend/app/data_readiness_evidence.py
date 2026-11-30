@@ -47,8 +47,8 @@ def _scope_digest(scope_id: str, as_of: str, session_dates: list[str],
     return hashlib.sha256(canonical).hexdigest()
 
 
-def _validated_scope(manifest: dict | None, review_hmac_key: str | None) -> tuple[dict | None, str | None]:
-    if not verify_training_scope_approval(manifest, review_hmac_key):
+def _validated_scope(manifest: dict | None, reviewer_keys: dict[str, str] | None) -> tuple[dict | None, str | None]:
+    if not verify_training_scope_approval(manifest, reviewer_keys):
         return None, None
     scope_id, as_of = manifest.get("scope_id"), manifest.get("as_of")
     sessions = manifest.get("expected_session_dates")
@@ -113,7 +113,7 @@ def assemble_training_evidence(*, universe_report: dict | None,
                                broker_report: dict | None,
                                point_in_time_report: dict | None,
                                scope_manifest: dict | None = None,
-                               scope_review_hmac_key: str | None = None,
+                               scope_review_keys: dict[str, str] | None = None,
                                corporate_action_reviewed: bool = False,
                                holdout_protocol_id: str | None = None,
                                historical_coverage: dict | None = None,
@@ -124,7 +124,7 @@ def assemble_training_evidence(*, universe_report: dict | None,
     The scope digest binds the exact expected sessions, source-record inventory
     and as-of cutoff. Every contributing report must echo that digest.
     """
-    manifest, digest = _validated_scope(scope_manifest, scope_review_hmac_key)
+    manifest, digest = _validated_scope(scope_manifest, scope_review_keys)
     cutoff = _aware_cutoff(manifest.get("as_of")) if manifest else None
     expected_sessions = manifest.get("expected_session_dates", []) if manifest else []
     expected_sources = manifest.get("expected_source_record_ids", []) if manifest else []

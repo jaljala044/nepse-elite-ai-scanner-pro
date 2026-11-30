@@ -74,6 +74,13 @@ class FirstTradeCandidateAuditTests(unittest.TestCase):
         self.assertIsNone(item["first_positive_volume_bar_valid"])
         self.assertEqual(item["candidate_classification"], "positive_volume_ohlc_unverified")
 
+    def test_blank_ohlc_values_remain_unverified(self):
+        self.write(self.a, [self.row("2016-01-03", open="", high="", low="", close="")])
+        result = audit_first_trade_candidates([self.a])
+        item = self.candidate(result)
+        self.assertIsNone(item["first_positive_volume_bar_valid"])
+        self.assertEqual(item["first_positive_volume_bar_reason"], "ohlc_values_missing")
+
     def test_duplicate_first_positive_rows_are_flagged_not_selected(self):
         self.write(self.a, [
             self.row("2016-01-03", volume="10"),

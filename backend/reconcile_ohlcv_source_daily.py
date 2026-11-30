@@ -73,7 +73,10 @@ def _read_rows(paths: list[str | Path]) -> list[dict]:
 
 
 def _decimal_text(value: Decimal | None) -> str | None:
-    return str(value) if value is not None else None
+    if value is None:
+        return None
+    normalized = value.normalize()
+    return format(normalized, "f") if normalized else "0"
 
 
 def _compare_values(by_source: dict[str, list[dict]], fields: tuple[str, ...]) -> tuple[list[str], dict]:

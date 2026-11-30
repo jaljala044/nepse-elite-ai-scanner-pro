@@ -58,14 +58,35 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         self.assertEqual(dash["sector_exposure"]["status"], "available")
         self.assertEqual(set(dash["sector_exposure"]["weights"]), {"Banking"})
 
+    @staticmethod
+    def _provider(mapping):
+        def provide(eid):
+            return mapping.get(eid)
+        return provide
+
+    @staticmethod
+    def _ohlcv(symbol, close, session="2026-11-28", status="verified",
+               finality="final", record_id="rec-1"):
+        return {"record_id": record_id, "record_type": "ohlcv", "symbol": symbol,
+                "session_date": session, "close": close,
+                "available_at": "2026-11-28T10:00:00+00:00",
+                "source_validation_status": status, "finality_status": finality,
+                "source_id": "src-1", "fetch_id": "f-1",
+                "source_payload_sha256": "a" * 64}
+
     def test_valuation_only_from_verified_marks(self):
-        marks = {"NABIL": {"price": "250", "as_of": "2026-11-30",
-                           "evidence_id": "ev-1", "verified": True},
-                 "HAL": {"price": "60", "as_of": "2026-11-30",
-                         "evidence_id": "ev-2", "verified": False}}
-        dash = analytics.portfolio_dashboard(self.owner, self.pid, marks=marks)
+        marks = {"NABIL": "ev-nabil", "HAL": "ev-hal"}
+        provider = self._provider({
+            "ev-nabil": self._ohlcv("NABIL", "250", record_id="rec-nabil"),
+            "ev-hal": self._ohlcv("HAL", "60", status="review_required",
+                                  finality="provisional", record_id="rec-hal"),
+        })
+        dash = analytics.portfolio_dashboard(self.owner, self.pid, marks=marks,
+                                             record_provider=provider)
         positions = {p["symbol"]: p for p in dash["positions"]}
         self.assertEqual(positions["NABIL"]["valuation_status"], "verified_mark_supplied")
+        self.assertEqual(positions["NABIL"]["valuation_evidence_id"], "rec-nabil")
+        self.assertEqual(positions["NABIL"]["valuation_source_id"], "src-1")
         self.assertEqual(positions["NABIL"]["market_value"], "3750")
         self.assertEqual(positions["HAL"]["valuation_status"], "price_not_supplied")
         self.assertIsNone(positions["HAL"]["market_value"])
@@ -89,16 +110,24 @@ class PortfolioAnalyticsTests(unittest.TestCase):
                                            target_weight="0.5")
         self.assertEqual(sizing["status"], "unavailable_no_verified_price")
         self.assertIsNone(sizing["suggested_quantity"])
-        # unverified price rejected
+        provider = self._provider({"ev-9": self._ohlcv("NABIL", "250", record_id="rec-9")})
+        # unknown evidence id -> unresolved
         bad = analytics.position_sizing(self.owner, self.pid, "NABIL",
-                                        target_weight="0.5", price="250")
-        self.assertEqual(bad["status"], "rejected_unverified_price")
-        # verified price -> review-only suggestion
+                                        target_weight="0.5", evidence_id="bogus",
+                                        record_provider=provider)
+        self.assertEqual(bad["status"], "unavailable_evidence_unresolved")
+        self.assertEqual(bad["reason"], "unknown_evidence_id")
+        # caller-supplied scenario price stays hypothetical
+        hypo = analytics.position_sizing(self.owner, self.pid, "NABIL",
+                                         target_weight="0.5", scenario_price="250")
+        self.assertEqual(hypo["status"], "hypothetical_simulation_not_verified")
+        # resolved verified price -> review-only suggestion
         good = analytics.position_sizing(self.owner, self.pid, "NABIL",
-                                         target_weight="0.9", price="250",
-                                         evidence_id="ev-9")
-        self.assertEqual(good["status"], "verified_price_supplied_review_only")
+                                         target_weight="0.9", evidence_id="ev-9",
+                                         record_provider=provider)
+        self.assertEqual(good["status"], "verified_price_resolved_review_only")
         self.assertIsNotNone(good["suggested_quantity"])
+        self.assertEqual(good["price_evidence_id"], "rec-9")
 
     def test_owner_isolation(self):
         self.assertIsNone(analytics.portfolio_dashboard(self.other, self.pid))
@@ -157,26 +186,34 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         tgt = next(r for r in result["results"] if r["alert_type"] == "target")
         self.assertEqual(tgt["status"], "unavailable")
         self.assertIsNone(tgt["event_id"])
-        # unverified mark -> still unavailable
+        # forged verified flag with no resolvable evidence -> still unavailable
         result = analytics.evaluate_alerts(
             self.owner, self.pid,
             marks={"NABIL": {"price": "500", "as_of": "2026-11-30",
-                             "evidence_id": "x", "verified": False}})
+                             "evidence_id": "invented", "verified": True}})
         tgt = next(r for r in result["results"] if r["alert_type"] == "target")
         self.assertEqual(tgt["status"], "unavailable")
-        # verified mark above level -> triggered
+        # wrong-security evidence -> unresolved -> unavailable
+        provider_wrong = self._provider({
+            "ev-wrong": self._ohlcv("OTHER", "500", record_id="rec-wrong")})
         result = analytics.evaluate_alerts(
-            self.owner, self.pid,
-            marks={"NABIL": {"price": "500", "as_of": "2026-11-30",
-                             "evidence_id": "ev-1", "verified": True}})
+            self.owner, self.pid, marks={"NABIL": "ev-wrong"},
+            record_provider=provider_wrong)
+        tgt = next(r for r in result["results"] if r["alert_type"] == "target")
+        self.assertEqual(tgt["status"], "unavailable")
+        # resolved verified mark above level -> triggered
+        provider = self._provider({
+            "ev-high": self._ohlcv("NABIL", "500", record_id="rec-high"),
+            "ev-low": self._ohlcv("NABIL", "100", record_id="rec-low")})
+        result = analytics.evaluate_alerts(
+            self.owner, self.pid, marks={"NABIL": "ev-high"},
+            record_provider=provider)
         tgt = next(r for r in result["results"] if r["alert_type"] == "target")
         self.assertEqual(tgt["status"], "triggered")
-        # verified mark below level -> clear
-        analytics.set_alert_state(self.owner, alert["id"], "active")
+        # resolved verified mark below level -> clear
         result = analytics.evaluate_alerts(
-            self.owner, self.pid,
-            marks={"NABIL": {"price": "100", "as_of": "2026-11-30",
-                             "evidence_id": "ev-2", "verified": True}})
+            self.owner, self.pid, marks={"NABIL": "ev-low"},
+            record_provider=provider)
         tgt = next(r for r in result["results"] if r["alert_type"] == "target")
         self.assertEqual(tgt["status"], "clear")
 

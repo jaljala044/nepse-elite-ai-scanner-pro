@@ -6,6 +6,9 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from app.main import app
+from app.evidence_store import persist_evidence_batch
+from app.raw_capture import build_capture_manifest
+import duckdb
 
 
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
@@ -96,6 +99,30 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
             self.client.patch(f"/v1/portfolios/alerts/{alert['id']}",
                               headers=self.other, json={"state": "active"}).status_code, 404)
 
+    def _seed_admitted_mark(self, symbol, close, session="2026-11-28"):
+        """Persist a capture then simulate post-admission verified/final status."""
+        db = Path(self.tmp.name) / "evidence.duckdb"
+        os.environ["NEPSE_EVIDENCE_DATABASE"] = str(db)
+        payload = f"symbol,session_date,close\n{symbol},{session},{close}\n".encode()
+        manifest = build_capture_manifest(
+            payload, source_id="fixture-src",
+            source_url="https://example.invalid/ohlcv.csv",
+            request_method="GET", request_metadata={"fixture": True},
+            requested_at="2026-11-28T09:00:00Z", received_at="2026-11-28T09:00:02Z",
+            claimed_session_date=session, fetch_id=f"fx-{symbol}-{close}",
+            parser_version="ohlcv-csv-v1", rights_status="licensed")
+        persist_evidence_batch(payload, manifest, [{
+            "source_row_number": 2, "record_type": "ohlcv", "symbol": symbol,
+            "session_date": session, "close": close,
+        }], storage_root=Path(self.tmp.name) / "raw", database_path=db)
+        con = duckdb.connect(str(db))
+        con.execute("UPDATE normalized_evidence_records SET "
+                    "source_validation_status='verified', finality_status='final'")
+        con.close()
+        rows = __import__("app.evidence_store", fromlist=["load_evidence_records"]) \
+            .load_evidence_records(database_path=db)
+        return rows[0]["record_id"]
+
     def test_price_alert_unavailable_without_marks(self):
         self.client.post(f"/v1/portfolios/{self.pid}/alerts", headers=self.headers,
                          json={"alert_type": "target", "symbol": "NABIL",
@@ -103,12 +130,19 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
                                      headers=self.headers, json={})
         self.assertEqual(evaluated.json()["results"][0]["status"], "unavailable")
+        # forged verified flag + invented evidence id -> still unavailable
         evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
                                      headers=self.headers,
                                      json={"marks": {"NABIL": {"price": "200",
                                                               "as_of": "2026-11-30",
                                                               "evidence_id": "ev-1",
                                                               "verified": True}}})
+        self.assertEqual(evaluated.json()["results"][0]["status"], "unavailable")
+        # admitted server-side evidence resolves and can trigger
+        rid = self._seed_admitted_mark("NABIL", "200")
+        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
+                                     headers=self.headers,
+                                     json={"marks": {"NABIL": rid}})
         self.assertEqual(evaluated.json()["results"][0]["status"], "triggered")
 
     def test_holding_plan_and_sizing_routes(self):

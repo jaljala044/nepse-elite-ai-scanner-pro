@@ -48,7 +48,7 @@
     byId("portfolio-name").textContent = "No portfolio selected";
     byId("portfolio-valuation-note").textContent =
       "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
-    for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences", "portfolio-dashboard", "portfolio-alerts"]) {
+    for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences", "portfolio-dashboard", "portfolio-alerts", "portfolio-notify-list"]) {
       byId(id).replaceChildren();
     }
   }
@@ -64,13 +64,14 @@
     byId("portfolio-name").textContent = state.portfolios.find(p => p.id === state.activeId)?.name || "No portfolio selected";
   }
   async function loadPortfolio(id, generation) {
-    const [detail, positions, transactions, preferences, dashboard, alerts] = await Promise.all([
+    const [detail, positions, transactions, preferences, dashboard, alerts, notifyPrefs] = await Promise.all([
       request("/v1/portfolios/" + encodeURIComponent(id)),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/positions"),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/transactions"),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/preferences"),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/dashboard"),
-      request("/v1/portfolios/" + encodeURIComponent(id) + "/alerts")
+      request("/v1/portfolios/" + encodeURIComponent(id) + "/alerts"),
+      request("/v1/portfolios/" + encodeURIComponent(id) + "/notification-preferences")
     ]);
     if (generation !== state.generation) return;
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
@@ -124,6 +125,13 @@
     table(byId("portfolio-alerts"),
       ["Type", "Scope", "State", "Last fired"],
       alertRows, "No alerts defined.");
+    const notifyRows = (notifyPrefs.preferences || []).map(p => [
+      p.channel, p.destination, p.enabled ? "enabled" : "disabled",
+      p.updated_at || p.created_at || "—"
+    ]);
+    table(byId("portfolio-notify-list"),
+      ["Channel", "Destination", "State", "Updated"],
+      notifyRows, "No notification preferences.");
     byId("portfolio-valuation-note").textContent =
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
     setStatus("Private portfolio loaded. Data is held in page memory only; no browser storage or market-price inference is used.");
@@ -161,7 +169,7 @@
   async function save(operation) {
     if (state.saving) return;
     state.saving = true;
-    const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit", "portfolio-transaction", "portfolio-preference", "portfolio-alert-add", "portfolio-alert-eval"];
+    const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit", "portfolio-transaction", "portfolio-preference", "portfolio-alert-add", "portfolio-alert-eval", "portfolio-notify"];
     const disabled = controls.flatMap(id => {
       const control = byId(id);
       return control.tagName === "FORM" ? [...control.elements] : [control];
@@ -248,6 +256,21 @@
       state.activeId = "";
     });
   });
+  async function saveNotification(event) {
+    event.preventDefault();
+    if (!state.activeId) { setStatus("Select a portfolio first."); return; }
+    const channel = byId("portfolio-notify-channel").value;
+    const destination = byId("portfolio-notify-destination").value.trim();
+    const enabled = byId("portfolio-notify-enabled").checked;
+    if (!destination) { setStatus("Enter a notification destination."); return; }
+    await save(async () => {
+      await request("/v1/portfolios/" + encodeURIComponent(state.activeId) +
+        "/notification-preferences", "PUT",
+        { channel, destination, enabled });
+      byId("portfolio-notify-destination").value = "";
+    });
+  }
+  byId("portfolio-notify").addEventListener("submit", saveNotification);
   byId("portfolio-refresh").addEventListener("click", refresh);
   byId("portfolio-alert-add").addEventListener("click", async () => {
     if (!state.activeId || state.saving) return;

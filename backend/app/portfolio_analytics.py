@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
 from . import portfolio_service as service
+from . import portfolio_evidence as evidence
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 
@@ -120,23 +121,29 @@ def _positions_with_dates(con, owner: str, portfolio_id: str) -> dict[str, dict]
     return positions
 
 
-def _verified_marks(marks) -> dict[str, dict]:
-    """Keep only caller-supplied marks that carry verified evidence."""
+def _verified_marks(marks, *, as_of: str | None = None,
+                    database_path=None, record_provider=None) -> dict[str, dict]:
+    """Resolve caller-supplied evidence identifiers through the trusted
+    server-side evidence store. ``verified`` flags and raw prices supplied by
+    the caller are never trusted; only resolved records produce marks."""
     result = {}
     if not isinstance(marks, dict):
         return result
-    for symbol, mark in marks.items():
-        if not isinstance(mark, dict):
+    for symbol, value in marks.items():
+        ticker = str(symbol).strip().upper()
+        if not ticker:
             continue
-        if mark.get("verified") is not True or not mark.get("evidence_id"):
-            continue
-        try:
-            price = _decimal(mark.get("price"), "mark price")
-            as_of = _iso_date(mark.get("as_of"), "mark as_of")
-        except ValueError:
-            continue
-        result[str(symbol).strip().upper()] = {
-            "price": str(price), "as_of": as_of, "evidence_id": mark["evidence_id"]}
+        evidence_id = value.get("evidence_id") if isinstance(value, dict) else value
+        resolved = evidence.resolve_price_mark(
+            evidence_id, ticker, as_of=as_of, database_path=database_path,
+            record_provider=record_provider)
+        if resolved["status"] == "resolved":
+            result[ticker] = {
+                "price": resolved["price"],
+                "as_of": resolved["as_of"],
+                "evidence_id": resolved["record_id"] or resolved["evidence_id"],
+                "source_id": resolved["source_id"],
+            }
     return result
 
 
@@ -145,7 +152,8 @@ def _valuation(position: dict, marks: dict[str, dict]) -> dict:
     if mark is None:
         return {"market_value": None, "unrealized_pnl": None,
                 "valuation_status": "price_not_supplied",
-                "valuation_evidence_id": None, "valuation_as_of": None}
+                "valuation_evidence_id": None, "valuation_source_id": None,
+                "valuation_as_of": None}
     price = Decimal(mark["price"])
     quantity = Decimal(position["quantity"])
     cost = Decimal(position["cost_basis"])
@@ -154,6 +162,7 @@ def _valuation(position: dict, marks: dict[str, dict]) -> dict:
             "unrealized_pnl": str(market_value - cost),
             "valuation_status": "verified_mark_supplied",
             "valuation_evidence_id": mark["evidence_id"],
+            "valuation_source_id": mark.get("source_id"),
             "valuation_as_of": mark["as_of"]}
 
 
@@ -188,14 +197,15 @@ def _concentration(weights: list[Decimal]) -> dict:
 
 
 def portfolio_dashboard(owner: str, portfolio_id: str, *,
-                        marks=None, sector_map=None, as_of: str | None = None) -> dict | None:
+                        marks=None, sector_map=None, as_of: str | None = None,
+                        record_provider=None) -> dict | None:
     """Aggregate dashboard derived from the ledger plus optional verified marks.
 
     sector_map, when supplied, must map symbol -> sector name. Without it the
     sector exposure section reports unavailable rather than guessing.
     """
     today = date.fromisoformat(_iso_date(as_of)) if as_of else date.today()
-    verified = _verified_marks(marks)
+    verified = _verified_marks(marks, as_of=today.isoformat(), record_provider=record_provider)
     sector = {}
     if isinstance(sector_map, dict):
         sector = {str(k).strip().upper(): str(v) for k, v in sector_map.items()}
@@ -272,13 +282,14 @@ def portfolio_dashboard(owner: str, portfolio_id: str, *,
 
 
 def holding_analysis(owner: str, portfolio_id: str, symbol: str, *,
-                     marks=None, sector_map=None, as_of: str | None = None) -> dict | None:
+                     marks=None, sector_map=None, as_of: str | None = None,
+                     record_provider=None) -> dict | None:
     """Single-holding profile. Market-dependent fields stay unavailable without
     verified marks; nothing is inferred."""
     ticker = str(symbol).strip().upper()
     if not _SYMBOL.fullmatch(ticker):
         raise ValueError("symbol must be 1 to 20 uppercase letters or digits")
-    dash = portfolio_dashboard(owner, portfolio_id, marks=marks, sector_map=sector_map, as_of=as_of)
+    dash = portfolio_dashboard(owner, portfolio_id, marks=marks, sector_map=sector_map, as_of=as_of, record_provider=record_provider)
     if dash is None:
         return None
     position = next((p for p in dash["positions"] if p["symbol"] == ticker), None)
@@ -298,9 +309,15 @@ def holding_analysis(owner: str, portfolio_id: str, symbol: str, *,
 
 
 def position_sizing(owner: str, portfolio_id: str, symbol: str, *,
-                    target_weight, price=None, evidence_id: str | None = None) -> dict | None:
-    """Deterministic sizing math only. A suggested quantity is returned solely
-    when a verified mark price is supplied; otherwise the result is unavailable."""
+                    target_weight, evidence_id=None,
+                    scenario_price=None, record_provider=None) -> dict | None:
+    """Deterministic sizing math only.
+
+    A verified quantity suggestion requires an ``evidence_id`` that resolves
+    through the trusted evidence store to a price mark bound to this symbol.
+    ``scenario_price`` is accepted only as an explicitly labeled hypothetical
+    simulation and never produces a verified suggestion.
+    """
     ticker = str(symbol).strip().upper()
     target = _decimal(target_weight, "target_weight")
     if target > 1:
@@ -324,20 +341,40 @@ def position_sizing(owner: str, portfolio_id: str, symbol: str, *,
         "note": "Sizing uses recorded cost basis only; a verified mark price is "
                 "required before any quantity suggestion is produced.",
     }
-    if price is not None:
-        unit = _decimal(price, "price")
-        if not evidence_id:
-            result["status"] = "rejected_unverified_price"
+    resolved = None
+    if evidence_id is not None:
+        resolved = evidence.resolve_price_mark(evidence_id, ticker, record_provider=record_provider)
+        if resolved["status"] != "resolved":
+            result["status"] = "unavailable_evidence_unresolved"
+            result["reason"] = resolved["reason"]
             return result
+    elif scenario_price is not None:
+        unit = _decimal(scenario_price, "scenario_price")
         qty = (delta_basis / unit).to_integral_value(rounding="ROUND_FLOOR")
         if qty < 0:
             qty = Decimal(0)
         result.update({
-            "status": "verified_price_supplied_review_only",
+            "status": "hypothetical_simulation_not_verified",
             "suggested_quantity": str(int(qty)),
-            "price": str(unit),
-            "price_evidence_id": evidence_id,
+            "scenario_price": str(unit),
+            "note": "Hypothetical scenario price supplied by the caller; not a "
+                    "verified market valuation and not a recommendation.",
         })
+        return result
+    else:
+        return result
+    unit = Decimal(resolved["price"])
+    qty = (delta_basis / unit).to_integral_value(rounding="ROUND_FLOOR")
+    if qty < 0:
+        qty = Decimal(0)
+    result.update({
+        "status": "verified_price_resolved_review_only",
+        "suggested_quantity": str(int(qty)),
+        "price": str(unit),
+        "price_evidence_id": resolved["record_id"] or resolved["evidence_id"],
+        "price_source_id": resolved["source_id"],
+        "price_as_of": resolved["as_of"],
+    })
     return result
 
 
@@ -594,12 +631,13 @@ def _evaluate_ledger_alert(alert: dict, positions: dict[str, dict],
 
 
 def evaluate_alerts(owner: str, portfolio_id: str, *, marks=None,
-                    as_of: str | None = None) -> dict | None:
+                    as_of: str | None = None,
+                    record_provider=None) -> dict | None:
     """Evaluate active alerts once. Evidence-requiring alerts without verified
     marks report unavailable and never fire. Ledger-derived alerts always
     evaluate. Cooldowns suppress repeat events; every evaluation is logged."""
     today = date.fromisoformat(_iso_date(as_of)) if as_of else date.today()
-    verified = _verified_marks(marks)
+    verified = _verified_marks(marks, as_of=today.isoformat(), record_provider=record_provider)
     now = datetime.now(timezone.utc).isoformat()
     with service._connect() as con:
         _ensure_schema(con)
@@ -644,6 +682,12 @@ def evaluate_alerts(owner: str, portfolio_id: str, *, marks=None,
                 VALUES (?,?,?,?,?,?,NULL,?)""",
                 (evaluation_id, alert["id"], owner, portfolio_id, now,
                  json.dumps(payload, sort_keys=True), status))
+            if fired:
+                from . import portfolio_notifications as notifications
+                notifications.enqueue_alert_notification(
+                    con, owner=owner, portfolio_id=portfolio_id,
+                    alert_event_id=evaluation_id, alert_id=alert["id"],
+                    alert_type=kind, symbol=alert["symbol"], payload=payload)
             results.append({"alert_id": alert["id"], "alert_type": kind,
                             "symbol": alert["symbol"], "status": status,
                             "event_id": event_id, "payload": payload})

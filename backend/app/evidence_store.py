@@ -259,10 +259,19 @@ def load_evidence_records(
             clauses.append("source_validation_status = 'verified' AND finality_status = 'final'")
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         rows = con.execute(
-            "SELECT record_json FROM normalized_evidence_records" + where +
+            "SELECT record_id, record_json, source_validation_status, finality_status "
+            "FROM normalized_evidence_records" + where +
             " ORDER BY session_date, source_id, source_row_number",
             params,
         ).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        records = []
+        for record_id, payload, validation_status, finality_status in rows:
+            record = json.loads(payload)
+            record.setdefault("record_id", record_id)
+            # Column values are authoritative; embedded JSON claims are not.
+            record["source_validation_status"] = validation_status
+            record["finality_status"] = finality_status
+            records.append(record)
+        return records
     finally:
         con.close()

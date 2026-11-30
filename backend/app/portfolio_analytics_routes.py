@@ -1,16 +1,12 @@
 """Authenticated HTTP routes for portfolio analytics, plans, alerts and export."""
-import csv
-import io
-import json
-import os
-from pathlib import Path
-
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .private_accounts import principal
 from . import portfolio_analytics as analytics
+from . import portfolio_evidence as portfolio_evidence
+from . import portfolio_service as service
 
 router = APIRouter(prefix="/v1/portfolios", tags=["private-portfolio-analytics"])
 
@@ -19,19 +15,16 @@ def _owner(request: Request) -> str:
     return principal(request)
 
 
-def _sector_map() -> dict | None:
-    """Optional verified sector membership manifest. Absent or invalid input
-    leaves sector exposure explicitly unavailable; it is never guessed."""
-    path = os.getenv("NEPSE_PORTFOLIO_SECTOR_MAP")
-    if not path:
-        return None
-    try:
-        raw = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(raw, dict):
-        return None
-    return raw
+def _sector_map(owner: str, portfolio_id: str) -> dict | None:
+    """Resolve sector membership only from verified effective-dated evidence
+    records in the trusted store. Unresolvable memberships stay absent, so
+    sector exposure remains explicitly unavailable."""
+    positions = service.portfolio_positions(owner, portfolio_id)
+    if not positions:
+        return {}
+    symbols = [p["symbol"] for p in positions]
+    from datetime import date
+    return portfolio_evidence.resolve_sector_map(symbols, as_of=date.today().isoformat())
 
 
 def _marks(payload) -> dict | None:
@@ -62,14 +55,14 @@ class PlanUpdate(BaseModel):
 
 class PositionSizingRequest(BaseModel):
     target_weight: str
-    price: str | None = None
     evidence_id: str | None = Field(default=None, max_length=200)
+    scenario_price: str | None = None
 
 
 @router.get("/{portfolio_id}/dashboard")
 def dashboard(portfolio_id: str, request: Request):
     result = analytics.portfolio_dashboard(
-        _owner(request), portfolio_id, sector_map=_sector_map())
+        _owner(request), portfolio_id, sector_map=_sector_map(_owner(request), portfolio_id))
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return result
@@ -79,7 +72,7 @@ def dashboard(portfolio_id: str, request: Request):
 def holding(portfolio_id: str, symbol: str, request: Request):
     try:
         result = analytics.holding_analysis(
-            _owner(request), portfolio_id, symbol, sector_map=_sector_map())
+            _owner(request), portfolio_id, symbol, sector_map=_sector_map(_owner(request), portfolio_id))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if result is None:
@@ -92,8 +85,9 @@ def sizing(portfolio_id: str, symbol: str, payload: PositionSizingRequest, reque
     try:
         result = analytics.position_sizing(
             _owner(request), portfolio_id, symbol,
-            target_weight=payload.target_weight, price=payload.price,
-            evidence_id=payload.evidence_id)
+            target_weight=payload.target_weight,
+            evidence_id=payload.evidence_id,
+            scenario_price=payload.scenario_price)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if result is None:
@@ -190,7 +184,7 @@ def export_transactions(portfolio_id: str, request: Request):
 @router.get("/{portfolio_id}/export/positions")
 def export_positions(portfolio_id: str, request: Request):
     result = analytics.export_positions_csv(_owner(request), portfolio_id,
-                                            sector_map=_sector_map())
+                                            sector_map=_sector_map(_owner(request), portfolio_id))
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return PlainTextResponse(result, media_type="text/csv",
@@ -201,7 +195,54 @@ def export_positions(portfolio_id: str, request: Request):
 @router.get("/{portfolio_id}/report")
 def report(portfolio_id: str, request: Request):
     result = analytics.portfolio_report(
-        _owner(request), portfolio_id, sector_map=_sector_map())
+        _owner(request), portfolio_id, sector_map=_sector_map(_owner(request), portfolio_id))
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return result
+
+
+# ---------- notification preferences and outbox ----------
+
+from . import portfolio_notifications as notifications
+
+
+class NotificationPreference(BaseModel):
+    channel: str
+    destination: str
+    enabled: bool = True
+
+
+@router.get("/{portfolio_id}/notification-preferences")
+def notification_preferences(portfolio_id: str, request: Request):
+    result = notifications.list_notification_preferences(_owner(request), portfolio_id)
+    if result is None:
+        raise HTTPException(404, "Portfolio not found")
+    return {"portfolio_id": portfolio_id, "preferences": result}
+
+
+@router.put("/{portfolio_id}/notification-preferences")
+def set_notification_preference(portfolio_id: str, payload: NotificationPreference,
+                                request: Request):
+    try:
+        return notifications.set_notification_preference(
+            _owner(request), portfolio_id, channel=payload.channel,
+            destination=payload.destination, enabled=payload.enabled)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/{portfolio_id}/notifications/outbox")
+def outbox(portfolio_id: str, request: Request):
+    result = notifications.outbox_status(_owner(request), portfolio_id)
+    if result is None:
+        raise HTTPException(404, "Portfolio not found")
+    return {"portfolio_id": portfolio_id, **result}
+
+
+@router.post("/{portfolio_id}/notifications/dispatch")
+def dispatch(portfolio_id: str, request: Request):
+    owner = _owner(request)
+    # Dispatch is restricted to the owner's own pending rows for this portfolio.
+    return notifications.dispatch_pending(owner=owner, portfolio_id=portfolio_id)

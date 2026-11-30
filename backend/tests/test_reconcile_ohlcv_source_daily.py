@@ -39,6 +39,14 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
         self.assertEqual(result["cross_source_comparisons"][0]["classification"], "exact_cross_source_match")
         self.assertFalse(result["promotion_allowed"])
 
+    def test_numeric_formatting_does_not_create_false_mismatch(self):
+        self.write_rows(self.a, [self.row("A", open="9.0", volume="100.0", turnover="900.00")])
+        self.write_rows(self.b, [self.row("B", open="9", volume="100", turnover="900")])
+        result = reconcile_ohlcv_sources([self.a, self.b])
+        item = result["cross_source_comparisons"][0]
+        self.assertEqual(item["classification"], "exact_cross_source_match")
+        self.assertTrue(item["turnover_equal"])
+
     def test_hclv_match_with_open_difference_is_distinguished(self):
         self.write_rows(self.a, [self.row("A", open="9", turnover="900")])
         self.write_rows(self.b, [self.row("B", open="9.5", turnover="901")])

@@ -127,6 +127,14 @@ class FirstTradeCandidateAuditTests(unittest.TestCase):
         self.assertEqual(record["source_id"], "ShareSansar")
         self.assertEqual(record["sha256"], hashlib.sha256(self.a.read_bytes()).hexdigest())
 
+    def test_one_input_file_cannot_mix_source_identities(self):
+        self.write(self.a, [
+            self.row("2016-01-03", source="A"),
+            self.row("2016-01-04", source="B"),
+        ])
+        with self.assertRaisesRegex(ValueError, "multiple_source_ids_in_one_input_file"):
+            audit_first_trade_candidates([self.a])
+
     def test_source_id_override_conflict_is_rejected(self):
         self.write(self.a, [self.row("2016-01-03", source="A")])
         with self.assertRaisesRegex(ValueError, "conflicts_with_override"):

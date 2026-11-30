@@ -50,6 +50,25 @@ class HistoricalFloorsheetBatchTest(unittest.TestCase):
         self.assertEqual(result["byte_count"], 0)
         self.assertEqual(result["complete_session"], "UNESTABLISHED")
 
+    def test_legacy_short_transaction_ids_are_validated_as_opaque_daily_ids(self):
+        result = self.run_csv([
+            "2018-12-17,96,ABC,12,13,2,10,20",
+            "2018-12-17,95,XYZ,14,15,3,11,33",
+        ])
+        self.assertEqual(result["valid_contracts"], 2)
+        self.assertEqual(result["quantity"], 5)
+        self.assertEqual(result["turnover_npr"], "53")
+        self.assertEqual(result["wrong_session"], 0)
+        self.assertEqual(result["invalid_rows"], 0)
+        self.assertEqual(result["amount_mismatches"], 0)
+
+    def test_unsupported_intermediate_transaction_id_length_is_rejected(self):
+        result = self.run_csv([
+            "2024-01-01,12345,ABC,12,13,2,10,20",
+        ])
+        self.assertEqual(result["valid_contracts"], 0)
+        self.assertEqual(result["invalid_rows"], 1)
+
     def test_alternate_integer_quantity_and_broker_coverage(self):
         result = self.run_csv(
             ["202401010000001,ABC,0,13,2.0,10,20.1,2024-01-01"],

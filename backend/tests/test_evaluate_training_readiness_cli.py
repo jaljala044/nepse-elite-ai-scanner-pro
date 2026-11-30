@@ -73,7 +73,9 @@ class ReadinessCliTests(unittest.TestCase):
             self.assertFalse(result["training_readiness"]["model_performance_claimed"])
 
     def test_legacy_scalar_coverage_fails_closed(self):
-        result = evaluate_from_paths(self.args(historical_coverage=0.99))
+        with tempfile.TemporaryDirectory() as tmp:
+            scalar_path = self.write_json(Path(tmp), "legacy-coverage.json", 0.99)
+            result = evaluate_from_paths(self.args(historical_coverage=scalar_path))
         self.assertFalse(result["training_readiness"]["training_ready"])
 
     def test_malformed_json_is_not_silently_ignored(self):

@@ -4,10 +4,18 @@ from math import isfinite
 from app.session_calendar_evidence import validate_verified_session_calendar
 WINDOWS=(5,21,63,126,252)
 
-def index_intelligence(rows, *, sessions, benchmark, expected_indices, calendar_verified=False):
+def index_intelligence(rows, *, sessions, benchmark, expected_indices, calendar_verified=False,
+                       session_calendar_evidence=None, session_calendar_manifest=None, decision_time=None):
     base={"status":"unavailable","production_score":None,"indices":{}}
+    if not calendar_verified:
+        return dict(base,reason="verified_calendar_or_history_missing")
+    valid_calendar, _, calendar_audit = validate_verified_session_calendar(
+        sessions, session_calendar_evidence, decision_time, session_calendar_manifest
+    )
+    if not valid_calendar:
+        return dict(base,reason="verified_calendar_evidence_missing",session_calendar_evidence=calendar_audit)
     days=[date.fromisoformat(str(x)).isoformat() for x in sessions]
-    if not calendar_verified or len(days)<51 or days!=sorted(set(days)):
+    if len(days)<51 or days!=sorted(set(days)):
         return dict(base,reason="verified_calendar_or_history_missing")
     expected=set(expected_indices)
     if benchmark not in expected:return dict(base,reason="benchmark_missing")
@@ -53,7 +61,7 @@ def index_intelligence(rows, *, sessions, benchmark, expected_indices, calendar_
     return dict(base,status="research_only" if out.get(benchmark,{}).get("status")=="research_only" else "unavailable",
                 as_of=days[-1],benchmark=benchmark,indices=out,
                 methodology="21-session relative return and five-session change; not proprietary RRG",
-                independent_validation=False)
+                independent_validation=False,session_calendar_evidence=calendar_audit)
 
 
 # Evidence-gated point-in-time index trend metrics. The legacy function above is

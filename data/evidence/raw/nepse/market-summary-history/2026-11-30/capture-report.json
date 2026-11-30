@@ -1,7 +1,7 @@
 {
   "source_id": "NEPSE_OFFICIAL_MARKET_SUMMARY_HISTORY",
   "source_url": "https://nepalstock.com.np/api/nots/market-summary-history",
-  "retrieved_at_utc": "2026-11-30T10:59:30.338992Z",
+  "retrieved_at_utc": "2026-11-30T13:05:18.629898Z",
   "attempts": [
     {
       "attempt_number": 1,
@@ -9,7 +9,7 @@
       "source_url": "https://nepalstock.com.np/api/nots/market-summary-history",
       "http_status": 200,
       "response_headers": {
-        "date": "Mon, 30 Nov 2026 10:59:30 GMT",
+        "date": "Mon, 30 Nov 2026 13:05:18 GMT",
         "content-type": "application/json",
         "server": "nepse-website"
       },
@@ -24,7 +24,7 @@
   "selected_attempt_number": 1,
   "http_status": 200,
   "response_headers": {
-    "date": "Mon, 30 Nov 2026 10:59:30 GMT",
+    "date": "Mon, 30 Nov 2026 13:05:18 GMT",
     "content-type": "application/json",
     "server": "nepse-website"
   },

@@ -82,7 +82,7 @@ def _decimal_text(value: Decimal | None) -> str | None:
 def _compare_values(by_source: dict[str, list[dict]], fields: tuple[str, ...]) -> tuple[list[str], dict]:
     matched, differences = [], {}
     for field in fields:
-        values = {source: str(rows[0][field]) for source, rows in by_source.items()}
+        values = {source: _decimal_text(rows[0][field]) for source, rows in by_source.items()}
         if len(set(values.values())) == 1:
             matched.append(field)
         else:

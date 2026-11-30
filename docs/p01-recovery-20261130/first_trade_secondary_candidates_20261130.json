@@ -1063,7 +1063,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mkjc",
-          "claim": "Company profile states listed/IPO date 2021-09-21 and first trading date 2021-09-22."
+          "claim": "Company profile states listed/IPO date 2021-09-21 and first trading date 2021-09-22.",
+          "capture": {
+            "captured_at": "2026-11-30T09:46:06.063Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4295,
+            "content_sha256": "a0b6d4d511d15fc5afcaab460cc164619b029e5234a52015ecd95bc38320f984",
+            "listing_date_extracted": "2021-09-21",
+            "first_trade_date_extracted": "2021-09-22",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mkjc.html"
+          }
         }
       ]
     },
@@ -1079,7 +1089,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mlbs",
-          "claim": "Company profile states listed/IPO date 2021-09-26 and first trading date 2021-09-27."
+          "claim": "Company profile states listed/IPO date 2021-09-26 and first trading date 2021-09-27.",
+          "capture": {
+            "captured_at": "2026-11-30T09:46:06.063Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4059,
+            "content_sha256": "6d0c31b523563495e019e435c8c6204d29c91cae7ed54415de43af85b906ecad",
+            "listing_date_extracted": "2021-09-26",
+            "first_trade_date_extracted": "2021-09-27",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_mlbs.html"
+          }
         }
       ]
     },
@@ -1204,7 +1224,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/nyadi",
-          "claim": "Company profile states listed/IPO date 2021-11-24 and first trading date 2021-11-25."
+          "claim": "Company profile states listed/IPO date 2021-11-24 and first trading date 2021-11-25.",
+          "capture": {
+            "captured_at": "2026-11-30T09:46:06.063Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4267,
+            "content_sha256": "9a84c02aa1574193af4c1f4e89f3d1cff21e5e39e6bad36c9adbfad16570cd15",
+            "listing_date_extracted": "2021-11-24",
+            "first_trade_date_extracted": "2021-11-25",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_nyadi.html"
+          }
         }
       ]
     },
@@ -1366,7 +1396,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/sahas",
-          "claim": "Company profile states listed/IPO date 2021-10-29 and first trading date 2021-10-31."
+          "claim": "Company profile states listed/IPO date 2021-10-29 and first trading date 2021-10-31.",
+          "capture": {
+            "captured_at": "2026-11-30T09:46:06.063Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4401,
+            "content_sha256": "be85ecc29a164dbb0985f7051cfa7aad3330b28421dc7526964a7be9e7d880b9",
+            "listing_date_extracted": "2021-10-29",
+            "first_trade_date_extracted": "2021-10-31",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_sahas.html"
+          }
         }
       ]
     },
@@ -1585,7 +1625,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/spc",
-          "claim": "Company profile states listed/IPO date 2021-11-24 and first trading date 2021-11-25."
+          "claim": "Company profile states listed/IPO date 2021-11-24 and first trading date 2021-11-25.",
+          "capture": {
+            "captured_at": "2026-11-30T09:46:06.063Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4239,
+            "content_sha256": "506186888036811b6872357cdc700b73d62fe861c88d9f36ee28840684f62fe0",
+            "listing_date_extracted": "2021-11-24",
+            "first_trade_date_extracted": "2021-11-25",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_spc.html"
+          }
         }
       ]
     },
@@ -1679,7 +1729,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/tpc",
-          "claim": "Company profile states listed/IPO date 2021-10-29 and first trading date 2021-10-31."
+          "claim": "Company profile states listed/IPO date 2021-10-29 and first trading date 2021-10-31.",
+          "capture": {
+            "captured_at": "2026-11-30T09:46:06.063Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4429,
+            "content_sha256": "89219939f64b7878e2333bace896b4051aa0a2b30b3bb4bf5cacc9e2678907d8",
+            "listing_date_extracted": "2021-10-29",
+            "first_trade_date_extracted": "2021-10-31",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_tpc.html"
+          }
         }
       ]
     },

@@ -2,13 +2,13 @@
 
 Snapshot of `main` at `dbcd7d45619691383951ab2db2e00031d88be41b`. Reviewed the open inventory of 191 PRs and 10 standalone issues for overlap and dependencies.
 
-- P01 integration order: #485 → #486 → #487 → #488. No submitted GitHub reviews were recorded on these four PRs. At `92e01a5f0ae6b5d4de4de70c1dd7d3dce28e9bd5`, #488 passed Docker persistence acceptance, backend-tests and Backend contract tests. Recheck exact heads and the merge base before integration.
+- P01 integration order: #485 → #486 → #487 → #488. No submitted GitHub reviews were recorded on these four PRs. At `92e01a5f0ae6b5d4de4de70c1dd7d3dce28e9bd5`, #488 passed Docker persistence acceptance, backend-tests and Backend contract tests. Each successive head diverges from its stated predecessor in Git ancestry. Compare patch equivalence after each dependency merge, then run CI on the resulting head before integration.
 - Four date dispositions remain pending. #495/#499/#507 provide secondary evidence for April 5, 2016 and SKDBL. #497/#500 document the September 3 date mismatch. #496/#501/#502 provide secondary comparisons for March 6 and October 17, 2017. The September 4 floorsheet completeness shortfall of 110 contracts is a separate reconciliation issue.
 - #505/#506 provide first-trade research leads. Require primary evidence for effective-dated lifecycle facts. Listing notices, trading commencement notices and proof of the first executed trade establish different facts.
 - #487 implements the rolling calendar audit. Runtime eligibility integration remains pending. #494/#498/#508/#510 cover readiness validation and approval binding.
-- #511/#503 track OHLCV and floorsheet control review. Issue #5 and PR #198 remain the repeated-row workstream. Keep unadjudicated rows in review.
-- Issue #90 tracks broker ingestion and reconciliation. Primary roster evidence, source authorization and full-session controls remain evidence gates.
-- Issue #85 portfolio dashboard stack: #462 → #464 → #465 → #466 → #472. #320 also remains open on its portfolio foundation base.
+- #511 reports an exact aggregate match after recovering the 33 November 18 contracts and narrows the separate 110-contract shortfall to five securities. These are pending review. #503 separates OHLCV matching from turnover reconciliation. #515 excludes zero-volume rows marked traded from lifecycle eligibility. Issue #5 and PR #198 remain the repeated-row workstream. Keep unadjudicated rows in review.
+- Issue #90 tracks broker ingestion and reconciliation. #511 adds 50 SEBON roster observations without inferring effective dates. #513 validates broker review inputs. Effective dates, source authorization and full-session controls remain evidence gates.
+- Issue #85 portfolio dashboard stack: #462 → #464 → #465 → #466 → #472. #320 also remains open on its portfolio foundation base. #512 fixes idempotent retries with equivalent decimal formatting.
 
 ### Next ten priority tasks
 

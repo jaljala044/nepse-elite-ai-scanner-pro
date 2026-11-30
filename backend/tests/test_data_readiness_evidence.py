@@ -54,7 +54,7 @@ class DataReadinessEvidenceTests(unittest.TestCase):
     def test_complete_scope_bound_evidence_can_pass(self):
         result = assemble_training_evidence(**self.inputs())
         self.assertTrue(result["scope_valid"])
-        self.assertTrue(result["training_readiness"]["training_ready"])
+        self.assertTrue(result["training_readiness"]["training_ready"], result)
 
     def test_missing_inputs_blocks_every_gate(self):
         result = assemble_training_evidence(

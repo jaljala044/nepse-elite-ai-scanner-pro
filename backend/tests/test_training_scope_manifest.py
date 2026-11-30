@@ -36,6 +36,22 @@ class TrainingScopeManifestTests(unittest.TestCase):
         self.assertEqual(first["review_status"], "review_required")
         self.assertFalse(verify_training_scope_approval(first, {"reviewer-1": self.key}))
 
+    def test_scope_fingerprint_binds_complete_report_content(self):
+        sessions, sources = self.inputs()
+        first = build_training_scope_proposal(
+            scope_id="scope-a", as_of=self.cutoff,
+            session_reports=sessions, provenance_reports=sources)
+        changed_sources = [dict(row) for row in sources]
+        changed_sources[0] = {
+            **changed_sources[0],
+            "capture": {**changed_sources[0]["capture"], "payload_sha256": "c" * 64},
+        }
+        second = build_training_scope_proposal(
+            scope_id="scope-a", as_of=self.cutoff,
+            session_reports=sessions, provenance_reports=changed_sources)
+        self.assertNotEqual(first["provenance_reports_sha256"], second["provenance_reports_sha256"])
+        self.assertNotEqual(first["scope_sha256"], second["scope_sha256"])
+
     def test_approval_is_bound_to_scope_reviewer_and_timestamp(self):
         sessions, sources = self.inputs()
         proposal = build_training_scope_proposal(

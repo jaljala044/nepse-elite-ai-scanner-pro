@@ -99,7 +99,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     sector_membership_contract_ok = False
     sector_membership_contract_reason = "verified_effective_dated_sector_membership_missing"
     if valid_calendar and isinstance(sector_membership, dict) and isinstance(expected_sector_members, dict) and expected_sector_members:
-        as_of_session = normalized_calendar[-1]
+        as_of_session = session_dates[-1]
         required_members = [str(symbol).strip().upper()
                             for members in expected_sector_members.values() for symbol in members]
         sector_membership_contract_ok = bool(required_members)

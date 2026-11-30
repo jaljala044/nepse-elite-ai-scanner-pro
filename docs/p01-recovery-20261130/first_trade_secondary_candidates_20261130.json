@@ -1781,7 +1781,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/tvcl",
-          "claim": "Company profile states IPO Date 2023-11-28 and First Trade 2023-11-29."
+          "claim": "Company profile states IPO Date 2023-11-28 and First Trade 2023-11-29.",
+          "capture": {
+            "captured_at": "2026-11-30T09:46:48.808Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4446,
+            "content_sha256": "cb573691cffc6fc2290b54796cbe5980b72d168e906e2ab824872c92d102bddf",
+            "listing_date_extracted": "2023-11-28",
+            "first_trade_date_extracted": "2023-11-29",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_tvcl.html"
+          }
         }
       ]
     },
@@ -1917,7 +1927,17 @@
         {
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/vlucl",
-          "claim": "Company profile states IPO Date 2023-12-20 and First Trade 2023-12-21."
+          "claim": "Company profile states IPO Date 2023-12-20 and First Trade 2023-12-21.",
+          "capture": {
+            "captured_at": "2026-11-30T09:46:48.808Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 4427,
+            "content_sha256": "1c5bf63857890fb444d805759e170fe6f7339aa9c88e9befe45be4462391f5ab",
+            "listing_date_extracted": "2023-12-20",
+            "first_trade_date_extracted": "2023-12-21",
+            "first_trade_date_matches_candidate": true,
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sran_vlucl.html"
+          }
         }
       ]
     }

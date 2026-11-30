@@ -37,7 +37,34 @@ plain JSON field such as `reviewed: true` is not an approval.
 - This is a read-only readiness control. It does not start training, backtests,
   scanner recommendations, canonical promotion, or release.
 
-## CLI\n\nGenerate a proposal (this never approves it):\n\n```bash\ncd backend\npython build_training_scope_proposal.py \\\n  --scope-id nepse-history-2015-onward \\\n  --as-of 2026-11-30T15:00:00+05:45 \\\n  --session-reports path/to/verified-sessions.json \\\n  --provenance-reports path/to/reviewed-provenance.json \\\n  --output artifacts/training-scope-proposal.json\n```\n\nAfter independent human review, approve explicitly in a protected environment:\n\n```bash\nexport NEPSE_TRAINING_SCOPE_REVIEW_HMAC_KEY=\"<secret from secret manager>\"\npython approve_training_scope.py \\\n  --proposal artifacts/training-scope-proposal.json \\\n  --reviewer-id authorized-reviewer-id \\\n  --reviewed-at 2026-11-30T16:00:00+05:45 \\\n  --output artifacts/training-scope-approved.json\n```\n\nThe approval CLI never accepts a key on the command line. It uses the reviewer-specific secret from the protected environment. The readiness CLI receives a reviewer allowlist mapping through `NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON`; a valid signature from an unlisted reviewer is rejected.\n\n## Python API
+## CLI
+
+Generate a proposal (this never approves it):
+
+```bash
+cd backend
+python build_training_scope_proposal.py \\
+  --scope-id nepse-history-2015-onward \\
+  --as-of 2026-11-30T15:00:00+05:45 \\
+  --session-reports path/to/verified-sessions.json \\
+  --provenance-reports path/to/reviewed-provenance.json \\
+  --output artifacts/training-scope-proposal.json
+```
+
+After independent human review, approve explicitly in a protected environment:
+
+```bash
+export NEPSE_TRAINING_SCOPE_REVIEW_HMAC_KEY=\"<secret from secret manager>\"
+python approve_training_scope.py \\
+  --proposal artifacts/training-scope-proposal.json \\
+  --reviewer-id authorized-reviewer-id \\
+  --reviewed-at 2026-11-30T16:00:00+05:45 \\
+  --output artifacts/training-scope-approved.json
+```
+
+The approval CLI never accepts a key on the command line. It uses the reviewer-specific secret from the protected environment. The readiness CLI receives a reviewer allowlist mapping through `NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON`; a valid signature from an unlisted reviewer is rejected.
+
+## Python API
 
 ```python
 from app.training_scope_manifest import (

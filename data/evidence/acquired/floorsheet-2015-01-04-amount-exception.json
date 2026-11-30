@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source_id": "rajeevpaudel/nepse-history",
   "source_revision": "927a15986012b31dba6c29c2266fb17f966a087b",
   "source_path": "data/floorsheet/2015/2015-01-04.csv",
@@ -15,8 +15,42 @@
   "reported_amount": "28371.0",
   "calculated_quantity_times_rate": "28370.70",
   "difference": "0.30",
-  "classification": "unresolved_amount_arithmetic_exception",
-  "decision": "quarantine row from monetary control totals pending original trade record or source correction evidence; do not modify raw source row",
+  "classification": "candidate_nearest_whole_npr_rounding_pending_official_rule",
+  "decision": "Keep this row excluded from strict monetary control totals until the rounding rule is confirmed by a primary NEPSE specification or independently verified official transaction record. Preserve the raw reported amount; do not silently normalize or change the source row.",
   "source_bytes_sha256": "b5ec754b84c08dd64a44a1b83bbe557d70b9fb24eb604a77a6e8f531de110401",
-  "canonical_promotion_allowed": false
+  "canonical_promotion_allowed": false,
+  "previous_recorded_source_bytes_sha256": "57d9a65a6fab4f1a1dcc62b3c2e4baa8cc123f9763954bb76271601a1c9b15ff",
+  "source_hash_verification": {
+    "status": "verified_against_pinned_git_blob",
+    "method": "SHA-256 over the exact UTF-8 file content returned for the pinned Git blob; independently recomputed Git blob SHA-1 matched source_blob_oid",
+    "verified_at": "2026-11-30",
+    "recomputed_git_blob_oid": "5cfa8b59c09cc13f4e0e96b55fc4dba06eee920a",
+    "expected_git_blob_oid": "5cfa8b59c09cc13f4e0e96b55fc4dba06eee920a",
+    "previous_recorded_hash_matches": false
+  },
+  "source_row_verification": {
+    "status": "exact_row_match",
+    "row_number": 855,
+    "raw_row_text": "2015-01-04,201501042415022,NMBSF1,32,10,2610,10.87,28371.0"
+  },
+  "rounding_rule_hypothesis": {
+    "candidate_rule": "reported_amount equals quantity multiplied by rate rounded half-up to the nearest whole NPR",
+    "sample_artifact": "docs/floorsheet-amount-rounding-sample-20261130.json",
+    "sampled_trade_dates": 14,
+    "sampled_contract_rows": 33901,
+    "exact_amount_matches": 33842,
+    "nearest_whole_npr_rounding_matches": 59,
+    "other_mismatches": 0,
+    "status": "empirically_supported_candidate_not_officially_verified",
+    "limitation": "Selected samples only: 14 nonempty 2015 files and four 2016-2017 files. The 2015 sample shows 59 nearest-whole-NPR cases; the 2016-2017 sample shows exact arithmetic. No official NEPSE rounding specification located; do not generalize to other periods or sources.",
+    "cross_year_comparison": {
+      "sample_artifact": "docs/floorsheet-amount-rounding-sample-20261130.json",
+      "sampled_2016_2017_contract_rows": 24047,
+      "exact_amount_matches": 24047,
+      "nearest_whole_npr_rounding_matches": 0,
+      "other_mismatches": 0,
+      "interpretation": "Selected 2016-2017 files show exact arithmetic; the 2015 rounding pattern may be period-specific or source-specific and must not be generalized."
+    }
+  },
+  "amount_rule_verified": false
 }

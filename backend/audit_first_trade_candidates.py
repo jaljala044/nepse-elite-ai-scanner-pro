@@ -200,7 +200,10 @@ def audit_first_trade_candidates(paths: list[str | Path],
     for symbol, source_dates in sorted(by_symbol.items()):
         values = list(source_dates.values())
         observed = [value for value in values if value is not None]
-        if len(observed) != len(values):
+        if len(source_dates) < 2:
+            classification = "single_source_only_no_crosscheck"
+            agreement = None
+        elif len(observed) != len(values):
             classification = "insufficient_positive_volume_observations"
             agreement = None
         elif len(set(observed)) == 1:

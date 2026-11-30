@@ -1,0 +1,5 @@
+date,status,blocker
+2016-04-05,OHLCV_LEAD_ONLY,No same-session trade report or authenticated contract found; April 26 article and bonus listing disclosures are different evidence classes.
+2016-09-03,PROPOSED_DATE_CORRECTION_PENDING,Keep in denominator until independent approval. Archive labels Saturday; all 65 shared securities match Sunday on HLCV. Header-only floorsheet is neither positive evidence nor official closure certification.
+2017-03-06,CONFLICTING_REPORT_LEAD,"Artha Bazar item published March 6 at 12:30 PM reports NPR 747.3 million; existing archive sum NPR 655,004,593. Trading period in article could not be independently validated. https://arthabazar.com/9203"
+2017-10-17,RETROSPECTIVE_INDEX_LEAD,"NRB reports a month-end index figure, while contemporaneous Tihar reports do not identify executed trades. A session-specific traded-volume, turnover or contract record is still needed."

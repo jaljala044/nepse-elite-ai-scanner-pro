@@ -17,6 +17,6 @@
   "difference": "0.30",
   "classification": "unresolved_amount_arithmetic_exception",
   "decision": "quarantine row from monetary control totals pending original trade record or source correction evidence; do not modify raw source row",
-  "source_bytes_sha256": "57d9a65a6fab4f1a1dcc62b3c2e4baa8cc123f9763954bb76271601a1c9b15ff",
+  "source_bytes_sha256": "b5ec754b84c08dd64a44a1b83bbe557d70b9fb24eb604a77a6e8f531de110401",
   "canonical_promotion_allowed": false
 }

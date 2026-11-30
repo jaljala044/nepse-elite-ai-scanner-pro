@@ -1,20 +1,15 @@
 """Assemble explicit project evidence for the fail-closed training gate."""
 from __future__ import annotations
 
-import math
 import re
-from app.training_readiness import REQUIRED_GATES, evaluate_training_readiness
+from app.training_readiness import REQUIRED_GATES, coverage_passes, evaluate_training_readiness
 
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
-def _coverage_passes(value, threshold: float = 0.98) -> bool:
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
-        return False
-    return math.isfinite(number) and threshold <= number <= 1.0
+def _explicit_zero(value) -> bool:
+    return type(value) is int and value == 0
 
 
 def assemble_training_evidence(*, universe_report: dict | None,
@@ -50,18 +45,18 @@ def assemble_training_evidence(*, universe_report: dict | None,
     )
     ohlcv_ok = bool(ohlcv_report) and (
         ohlcv_report.get("integrity_status") == "passed"
-        and ohlcv_report.get("unresolved_exception_count") == 0
+        and _explicit_zero(ohlcv_report.get("unresolved_exception_count"))
     )
     broker_ok = bool(broker_report) and (
         broker_report.get("identity_policy_status") == "passed"
-        and broker_report.get("unresolved_identity_policy_violations") == 0
+        and _explicit_zero(broker_report.get("unresolved_identity_policy_violations"))
     )
     pit_ok = bool(point_in_time_report) and (
         point_in_time_report.get("leakage_status") == "passed"
-        and point_in_time_report.get("future_input_count") == 0
-        and point_in_time_report.get("premature_label_count") == 0
+        and _explicit_zero(point_in_time_report.get("future_input_count"))
+        and _explicit_zero(point_in_time_report.get("premature_label_count"))
     )
-    coverage_ok = _coverage_passes(historical_coverage)
+    coverage_ok = coverage_passes(historical_coverage, 0.98)
     values = {
         "universe_verified": universe_ok,
         "session_calendar_verified": sessions_ok,

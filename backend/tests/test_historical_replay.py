@@ -32,6 +32,18 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(full,short)
         self.assertEqual(full["observations"][0]["input_count"],22)
         self.assertEqual(full["observations"][0]["action"],"NO TRADE")
+    def test_future_bar_quality_does_not_change_historical_results(self):
+        rows, reviewed = fixture()
+        decision_day = rows[21]["date"]
+        expected = replay("TEST", rows[:22], reviewed=reviewed, decision_dates=[decision_day])
+        rows[-1]["high"] = 1
+        rows.append(rows[23].copy())
+        actual = replay("TEST", rows, reviewed=reviewed, decision_dates=[decision_day])
+        self.assertEqual(actual, expected)
+        invalid_day = rows[-1]["date"]
+        mixed = replay("TEST", rows, reviewed=reviewed, decision_dates=[decision_day, invalid_day])
+        self.assertEqual(mixed["observations"], expected["observations"])
+        self.assertIn(f"duplicate_date:{invalid_day}", mixed["excluded"][0]["reasons"])
     def test_late_evidence_excluded(self):
         rows,reviewed=fixture()
         day=rows[3]["date"]

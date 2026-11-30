@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-11-27",
+  "retained_baseline": 2720,
+  "prior_supported": 2707,
+  "new_dated_report_candidates": 9,
+  "revised_supported": 2716,
+  "remaining_review_gaps": 4,
+  "coverage_percent": 99.8529,
+  "canonically_admitted_by_this_workstream": 0,
+  "rolling_3_year": [
+    686,
+    686
+  ],
+  "rolling_5_year": [
+    1156,
+    1156
+  ],
+  "prior_artifact_commit": "ebf47d796b40ab613c77f4e3d3ec14f3f5a4f40f",
+  "publisher_lineage": "Contemporaneous published date evidence. Archive upstream independence, source-use rights and contract/session completeness remain unverified.",
+  "conditional_saturday_exclusion_only": {
+    "supported": 2716,
+    "baseline": 2719,
+    "coverage_percent": 99.8897
+  }
+}

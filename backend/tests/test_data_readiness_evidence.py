@@ -30,6 +30,19 @@ class DataReadinessEvidenceTests(unittest.TestCase):
             historical_coverage=0.99, evidence_snapshot_id="evidence-1")
         self.assertTrue(result["training_readiness"]["training_ready"])
 
+    def test_false_counters_and_true_coverage_do_not_clear_report_gates(self):
+        result = assemble_training_evidence(
+            universe_report=None, session_reports=None, provenance_reports=None,
+            ohlcv_report={"integrity_status": "passed", "unresolved_exception_count": False},
+            broker_report={"identity_policy_status": "passed",
+                           "unresolved_identity_policy_violations": False},
+            point_in_time_report={"leakage_status": "passed", "future_input_count": False,
+                                  "premature_label_count": 0},
+            historical_coverage=True)
+        for gate in ("ohlcv_integrity_passed", "broker_identity_policy_passed",
+                     "point_in_time_leakage_checks_passed", "historical_coverage_threshold_met"):
+            self.assertFalse(result[gate], gate)
+
     def test_unknown_rights_do_not_clear(self):
         result = assemble_training_evidence(
             universe_report={"manifest_verified": True},

@@ -87,13 +87,13 @@ NepseIQ reported CFCL as the highest-turnover ordinary share: close NPR 550.00, 
 
 ## 6. Corporate actions
 
-**PARTIAL — third-party notice aggregation; original company/NEPSE circulars still need to be bound before price-history changes.**
+**PARTIAL — one key event has primary exchange-hosted notice evidence; other recent events remain secondary until their original circulars are pinned.**
 
-- NepseIQ lists LSL book closure on 2026-11-30 for 0.26% cash plus 5% bonus; Hamroshare reports its reference price was adjusted from NPR 287.00 to NPR 273.33 on 2026-11-27 after the 5% bonus. Treat this as an event requiring adjustment-state awareness, not permission to rewrite archived candles.
+- **LSL — VERIFIED notice fields:** the NEPSE-hosted company PDF dated 2026-11-18 records the 26th AGM, 5% bonus, 0.26% cash dividend and book-close date 2026-11-30. The original PDF is linked from the [ShareSansar event record](https://www.sharesansar.com/index.php/eventdetail/agm-and-book-closure-lsl-2026-11-19) to the [NEPSE-hosted notice](https://www.nepalstock.com/api/nots/security/fetchFiles?fileLocation=lbl_user/2026-11-18/26th%20AGM%20Information_1794999764209.pdf). Hamroshare separately reports the reference-price adjustment from NPR 287.00 to NPR 273.33 on 2026-11-27 after the 5% bonus; that adjustment-price observation remains third-party until independently matched to an official price-adjustment record. Treat the event as adjustment-state awareness, not permission to rewrite archived candles.
 - Recent notice aggregations also report DDBL's 5% cash + 10% bonus and MLBBL's 0.5% cash + 9.5% bonus declarations on 2026-11-27, plus upcoming book closures in early December. Confirm each original notice and effective date before applying it to scanner data.
 - NICA's 50% rights and GILB's 6% bonus adjustments are reported for 2026-11-26. Keep adjusted and unadjusted price bases distinct.
 
-Sources: [NepseIQ book-closure list](https://nepseiq.com/book-closure), [Hamroshare disclosures](https://hamroshare.com.np/disclosure), [ShareSansar book-closure news](https://www.sharesansar.com/category/book-closure).
+Sources: [NEPSE-hosted LSL notice](https://www.nepalstock.com/api/nots/security/fetchFiles?fileLocation=lbl_user/2026-11-18/26th%20AGM%20Information_1794999764209.pdf), [NepseIQ book-closure list](https://nepseiq.com/book-closure), [Hamroshare disclosures](https://hamroshare.com.np/disclosure), [ShareSansar book-closure news](https://www.sharesansar.com/category/book-closure).
 
 ## 7. Release, integration and weekly checks
 

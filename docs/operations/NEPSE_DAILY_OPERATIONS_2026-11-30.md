@@ -79,8 +79,9 @@ NepseIQ reported CFCL as the highest-turnover ordinary share: close NPR 550.00, 
 
 ## 4. Universe and scanner disposition
 
-- Issue #6's 2026-11-26 manifest contains **281 candidate equity rows with 281 unique symbols and IDs**. The structural uniqueness check is strong, but the reconciliation document explicitly says authoritative membership is **false** and the 284-entry provider comparison is not reproducible because the raw 284-row export is unavailable. The three-count difference is unresolved; do not call 281 an exchange-certified active universe.
-- The project retains **47 mutual-fund candidates**, but an exact current fund universe was not independently verified in this run.
+- `nepse_target_universe_candidates_2026-11-26.csv` contains **325 rows: 278 Equity + 47 Mutual Fund**. `nepse_active_equity_manifest_2026-11-26.csv` contains **281 unique symbol/ID rows** marked Active: the 278 base equities plus three candidate additions. The additions file records corroborating evidence for those three, but explicitly says the complete 281-member universe is not yet verified. A separate 284-entry provider count remains unverified because its raw export is unavailable. Do not call 281 an exchange-certified active universe.
+- The 281-row lifecycle input has **237 `unverified`** first-trade dates, **30 `verified_secondary_first_trade_archive_match`** and **14 `verified_secondary_notice`**. Only 44/281 have some reviewed secondary start-date evidence; this does not establish full 120-session historical eligibility.
+- The 281-row current security-ID crosswalk has 281 unique IDs and matches the captured current NEPSE security-list IDs, but the 2026-11-19–24 per-security capture still marks historical security identity unverified for all 281.
 - Suspended/delisted lifecycle boundaries and security-level historical eligibility remain separate controls.
 - A market-wide technical scan was **NOT RUN**: the official market-summary endpoint supplies aggregates, not the complete 281-security EOD OHLCV set; current point-in-time per-symbol bars, verified corporate-action states, sector evidence and current broker/floorsheet inputs were not available together. No BUY, SELL, entry, stop, target or liquidity zone is issued. No forced Top 20 list.
 

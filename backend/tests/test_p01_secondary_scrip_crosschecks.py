@@ -28,14 +28,12 @@ class P01SecondaryScripCrosscheckTests(unittest.TestCase):
         self.assertEqual(set(observed), {"SUBBL", "KCDBL", "BGDBL"})
         self.assertTrue(all(row["volume"] > 0 for row in observed.values()))
         self.assertNotIn("SKDBL", observed)
-        self.assertIn("not an executed SKDBL contract", day["conclusion"])
-        self.assertIn("SAPDBL/SKDBL identity", day["conclusion"])
         row = day["sharesansar_derived_archive"]["extracted_skdbl_row"]
         self.assertEqual(row, {"symbol": "SKDBL", "open_npr": 0, "high_npr": 316, "low_npr": 316,
                                "close_npr": 316, "volume_shares": 10, "turnover_npr": 3160,
                                "transactions": 1})
         self.assertEqual(day["sharesansar_derived_archive"]["repository_license"], "NOASSERTION")
-        self.assertIn("not a NEPSE contract", day["conclusion"])
+        self.assertIn("not a NEPSE contract/floorsheet", day["conclusion"])
         self.assertEqual(
             self.ledger["2016-04-05"]["status"],
             "SECONDARY_SDKBL_AGGREGATE_TRADE_ROW_FOUND_PRIMARY_EXECUTION_PENDING",

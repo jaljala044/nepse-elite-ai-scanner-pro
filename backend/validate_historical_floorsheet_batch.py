@@ -60,10 +60,11 @@ def validate(job):
             amounts += 1
         signature = (symbol, buyer, seller, quantity, price, Decimal(amount) if RATE.fullmatch(amount) else amount)
         previous = seen.setdefault(contract, signature)
-        if previous == signature:
-            dup += 1
-        else:
-            conflicts.add(contract)
+        if previous is not signature:
+            if previous == signature:
+                dup += 1
+            else:
+                conflicts.add(contract)
     quantity = broker = valid = 0
     turnover = Decimal(0)
     for contract, (_, buyer, seller, qty, rate, _) in seen.items():

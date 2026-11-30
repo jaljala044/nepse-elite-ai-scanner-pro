@@ -174,11 +174,21 @@ class DataReadinessEvidenceTests(unittest.TestCase):
     def test_report_mutation_after_review_invalidates_session_and_rights_gates(self):
         inputs = self.inputs()
         inputs["session_reports"][0]["session_state"] = "confirmed_exchange_closure"
-        inputs["provenance_reports"][0]["training_eligibility"]["rights_clearance"] = True
+        inputs["provenance_reports"][0]["capture"]["payload_sha256"] = "c" * 64
         result = self.evaluate(inputs)
         self.assertFalse(result["session_calendar_verified"])
         self.assertFalse(result["source_rights_cleared"])
+        self.assertFalse(result["source_lineage_complete"])
         self.assertFalse(result["training_readiness"]["training_ready"])
+
+    def test_report_order_does_not_change_signed_inventory(self):
+        inputs = self.inputs()
+        inputs["session_reports"].reverse()
+        inputs["provenance_reports"].reverse()
+        result = self.evaluate(inputs)
+        self.assertTrue(result["session_calendar_verified"])
+        self.assertTrue(result["source_rights_cleared"])
+        self.assertTrue(result["training_readiness"]["training_ready"])
 
 
 if __name__ == "__main__":

@@ -59,6 +59,7 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
     symbol = Path(path).name.removesuffix("_OHLCV.csv").upper()
     observations: dict[str, list[dict[str, str]]] = defaultdict(list)
     invalid_rows: list[dict[str, Any]] = []
+    unscoped_invalid_date_row_count = 0
     ordered_dates: list[date] = []
     row_count = 0
     previous: tuple[date, tuple[str, ...]] | None = None
@@ -68,8 +69,15 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
         try:
             trade_date = date.fromisoformat(raw[header_map["date"]].strip())
         except (AttributeError, ValueError, TypeError) as exc:
-            row_count += 1
-            invalid_rows.append({"line": line_no, "error": str(exc), "row": raw})
+            # An unparseable date cannot be assigned to a requested start-date scope.
+            # Preserve it as a gate-failing exception, but do not inflate scoped row totals.
+            unscoped_invalid_date_row_count += 1
+            invalid_rows.append({
+                "line": line_no, "error": str(exc), "row": raw,
+                "scope_status": "UNSCOPED_INVALID_DATE",
+            })
+            if start_date is None:
+                row_count += 1
             continue
         if start_date is not None and trade_date < start_date:
             continue
@@ -118,6 +126,7 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
         "duplicate_dates": duplicates,
         "out_of_order_transitions": out_of_order,
         "invalid_rows": invalid_rows,
+        "unscoped_invalid_date_row_count": unscoped_invalid_date_row_count,
         "repeated_adjacent_calendar_rows": repeated_adjacent_calendar_rows,
         "observations": dict(observations),
     }
@@ -228,6 +237,7 @@ def audit_repositories(
                 "duplicate_date_count": sum(len(item["duplicate_dates"]) for item in audited),
                 "out_of_order_transitions": sum(item["out_of_order_transitions"] for item in audited),
                 "invalid_row_count": sum(len(item["invalid_rows"]) for item in audited),
+                "unscoped_invalid_date_row_count": sum(item["unscoped_invalid_date_row_count"] for item in audited),
                 "repeated_adjacent_calendar_rows": sum(item["repeated_adjacent_calendar_rows"] for item in audited),
                 "files": [
                     {key: value for key, value in item.items() if key != "observations"}
@@ -292,6 +302,7 @@ def audit_repositories(
         },
         "quality_totals": {
             "invalid_rows": invalid_total,
+            "unscoped_invalid_date_rows": sum(item["unscoped_invalid_date_row_count"] for item in repo_results.values()),
             "duplicate_dates": duplicate_total,
             "out_of_order_transitions": order_total,
             "repeated_adjacent_calendar_rows": repeated_total,

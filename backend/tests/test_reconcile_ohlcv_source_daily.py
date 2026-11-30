@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -38,6 +39,15 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
         self.assertEqual(result["daily_source_totals"][0]["total_turnover_npr"], "900")
         self.assertEqual(result["cross_source_comparisons"][0]["classification"], "exact_cross_source_match")
         self.assertFalse(result["promotion_allowed"])
+
+    def test_input_file_manifest_pins_exact_bytes_and_source_id(self):
+        self.write_rows(self.a, [self.row("A")])
+        result = reconcile_ohlcv_sources([self.a])
+        record = result["input_files"][0]
+        raw = self.a.read_bytes()
+        self.assertEqual(record["source_id"], "A")
+        self.assertEqual(record["byte_count"], len(raw))
+        self.assertEqual(record["sha256"], hashlib.sha256(raw).hexdigest())
 
     def test_explicit_source_id_supports_downloaded_csv_without_source_column(self):
         self.a.write_text(

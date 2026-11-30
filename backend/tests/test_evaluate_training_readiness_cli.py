@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from app.training_scope_manifest import approve_training_scope
 
-from evaluate_training_readiness import evaluate_from_paths
+from evaluate_training_readiness import _reviewer_keys_from_env, evaluate_from_paths
 
 
 class ReadinessCliTests(unittest.TestCase):
@@ -79,6 +79,17 @@ class ReadinessCliTests(unittest.TestCase):
                 result = evaluate_from_paths(args)
             self.assertTrue(result["training_readiness"]["training_ready"], result)
             self.assertFalse(result["training_readiness"]["model_performance_claimed"])
+
+    def test_reviewer_registry_rejects_malformed_or_short_secrets(self):
+        with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON": "{broken"}):
+            self.assertIsNone(_reviewer_keys_from_env())
+        with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON": json.dumps({"reviewer": "short"})}):
+            self.assertIsNone(_reviewer_keys_from_env())
+
+    def test_reviewer_registry_loads_only_well_formed_key_mapping(self):
+        mapping = {"reviewer-1": "a" * 40, "reviewer-2": "b" * 40}
+        with patch.dict(os.environ, {"NEPSE_TRAINING_SCOPE_REVIEWER_KEYS_JSON": json.dumps(mapping)}):
+            self.assertEqual(_reviewer_keys_from_env(), mapping)
 
     def test_legacy_scalar_coverage_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

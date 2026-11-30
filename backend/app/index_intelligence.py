@@ -85,7 +85,7 @@ def _sha256(value):
     return len(text) == 64 and all(ch in "0123456789abcdef" for ch in text)
 
 
-def build_verified_index_intelligence(rows, *, verified_session_dates, session_calendar_evidence, index_code="NEPSE", decision_time):
+def build_verified_index_intelligence(rows, *, verified_session_dates, session_calendar_evidence, session_calendar_manifest, index_code="NEPSE", decision_time):
     """Calculate exact-session point-in-time index returns and trend metrics.
 
     The caller must supply date-matched, reviewed primary-exchange calendar
@@ -96,7 +96,7 @@ def build_verified_index_intelligence(rows, *, verified_session_dates, session_c
         raise ValueError("index_code_required")
     cutoff = _aware_utc(decision_time, "decision_time")
     calendar_valid, verified_calendar, calendar_audit = validate_verified_session_calendar(
-        verified_session_dates, session_calendar_evidence, decision_time
+        verified_session_dates, session_calendar_evidence, decision_time, session_calendar_manifest
     )
     if not calendar_valid:
         raise ValueError(f"verified_session_calendar_evidence_invalid:{calendar_audit['reason']}")

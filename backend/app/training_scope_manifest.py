@@ -142,7 +142,13 @@ def approve_training_scope(manifest: dict, *, reviewer_id: str,
         raise ValueError("only a generated review-required scope can be approved")
     if not isinstance(reviewer_id, str) or not reviewer_id.strip():
         raise ValueError("reviewer_id is required")
-    _timestamp(reviewed_at)
+    review_time = _timestamp(reviewed_at)
+    try:
+        scope_cutoff = _timestamp(manifest.get("as_of"))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise ValueError("scope as_of cutoff must be timezone-aware") from exc
+    if review_time < scope_cutoff:
+        raise ValueError("reviewed_at cannot precede the scope as_of cutoff")
     if not isinstance(hmac_key, str) or len(hmac_key.encode()) < 32:
         raise ValueError("review HMAC key must contain at least 32 bytes")
     try:
@@ -191,7 +197,10 @@ def verify_training_scope_approval(manifest: dict | None, reviewer_keys: dict[st
     if not isinstance(hmac_key, str) or len(hmac_key.encode()) < 32:
         return False
     try:
-        _timestamp(reviewed_at)
+        review_time = _timestamp(reviewed_at)
+        scope_cutoff = _timestamp(manifest.get("as_of"))
+        if review_time < scope_cutoff:
+            return False
         expected_scope = scope_sha256(
             manifest.get("scope_id"), manifest.get("as_of"),
             manifest.get("expected_session_dates"), manifest.get("expected_source_record_ids"),

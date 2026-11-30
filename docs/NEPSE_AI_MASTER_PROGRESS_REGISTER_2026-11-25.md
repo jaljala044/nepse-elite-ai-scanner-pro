@@ -1,3 +1,32 @@
+## November 30, 2026 development checkpoint
+
+Snapshot of `main` at `dbcd7d45619691383951ab2db2e00031d88be41b`. Reviewed the open inventory of 191 PRs and 10 standalone issues for overlap and dependencies.
+
+- P01 integration order: #485 → #486 → #487 → #488. No submitted GitHub reviews were recorded on these four PRs. At `92e01a5f0ae6b5d4de4de70c1dd7d3dce28e9bd5`, #488 passed Docker persistence acceptance, backend-tests and Backend contract tests. Recheck exact heads and the merge base before integration.
+- Four date dispositions remain pending. #495/#499/#507 provide secondary evidence for April 5, 2016 and SKDBL. #497/#500 document the September 3 date mismatch. #496/#501/#502 provide secondary comparisons for March 6 and October 17, 2017. The September 4 floorsheet completeness shortfall of 110 contracts is a separate reconciliation issue.
+- #505/#506 provide first-trade research leads. Require primary evidence for effective-dated lifecycle facts. Listing notices, trading commencement notices and proof of the first executed trade establish different facts.
+- #487 implements the rolling calendar audit. Runtime eligibility integration remains pending. #494/#498/#508/#510 cover readiness validation and approval binding.
+- #511/#503 track OHLCV and floorsheet control review. Issue #5 and PR #198 remain the repeated-row workstream. Keep unadjudicated rows in review.
+- Issue #90 tracks broker ingestion and reconciliation. Primary roster evidence, source authorization and full-session controls remain evidence gates.
+- Issue #85 portfolio dashboard stack: #462 → #464 → #465 → #466 → #472. #320 also remains open on its portfolio foundation base.
+
+### Next ten priority tasks
+
+| Order | Work | Completion evidence |
+| --- | --- | --- |
+| 1 | Obtain independent review for #485, then integrate #485–#488 in order | Review records and CI at each final head |
+| 2 | Recover April 5 primary trading activity and SKDBL first trade | Date-matched exchange summary or executed contract plus stable security identity |
+| 3 | Adjudicate September 3 and September 4 separately | Independent signed decisions with immutable evidence references |
+| 4 | Recover March 6 and October 17 primary session controls | Authenticated daily activity and turnover reconciliation |
+| 5 | Resolve pending security lifecycle identities | Dated primary records for listing, first trade and later boundaries |
+| 6 | Wire approved rolling coverage into historical eligibility | Three- and five-year boundary tests and fail-closed integration |
+| 7 | Reconcile invalid OHLCV and turnover exceptions | Field-level decisions with original rows and source hashes |
+| 8 | Resolve Issue #5 repeated rows | Endpoints joined to accepted session evidence, with unresolved rows retained |
+| 9 | Verify broker evidence and controls | Effective-dated identity links, source rights and contract/share/NPR totals |
+| 10 | Integrate the private portfolio foundation under #85 | Dependency-ordered review, owner-isolation and ledger regression tests |
+
+Production recommendations and production backtesting remain gated.
+
 ## Latest whole-project live verification — 2026-11-28 (newest exact heads)
 
 This section supersedes earlier PR-head and workflow statements below where they differ. All ten active issue records and the listed active/secondary PRs were re-fetched. No submitted GitHub review/approval was present on the PRs listed here.

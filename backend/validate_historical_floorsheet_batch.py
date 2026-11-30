@@ -40,7 +40,7 @@ def validate(job):
                 qty = qty.split('.')[0]
         else:
             trade_date, contract, symbol, buyer, seller, qty, rate, amount = row
-        if trade_date != date or not contract.startswith(prefix):
+        contract_date_mismatch = len(contract) >= 12 and not contract.startswith(prefix)\n        if trade_date != date or contract_date_mismatch:
             wrong += 1
             if ID.fullmatch(contract) and contract.startswith(prefix):
                 conflicts.add(contract)

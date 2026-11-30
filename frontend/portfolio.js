@@ -48,7 +48,7 @@
     byId("portfolio-name").textContent = "No portfolio selected";
     byId("portfolio-valuation-note").textContent =
       "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
-    for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences"]) {
+    for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences", "portfolio-dashboard", "portfolio-alerts"]) {
       byId(id).replaceChildren();
     }
   }
@@ -64,11 +64,13 @@
     byId("portfolio-name").textContent = state.portfolios.find(p => p.id === state.activeId)?.name || "No portfolio selected";
   }
   async function loadPortfolio(id, generation) {
-    const [detail, positions, transactions, preferences] = await Promise.all([
+    const [detail, positions, transactions, preferences, dashboard, alerts] = await Promise.all([
       request("/v1/portfolios/" + encodeURIComponent(id)),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/positions"),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/transactions"),
-      request("/v1/portfolios/" + encodeURIComponent(id) + "/preferences")
+      request("/v1/portfolios/" + encodeURIComponent(id) + "/preferences"),
+      request("/v1/portfolios/" + encodeURIComponent(id) + "/dashboard"),
+      request("/v1/portfolios/" + encodeURIComponent(id) + "/alerts")
     ]);
     if (generation !== state.generation) return;
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
@@ -100,6 +102,28 @@
     table(byId("portfolio-preferences"),
       ["Symbol", "Investment horizon", "Risk preference", "Last updated"],
       preferenceRows, "No holding preferences recorded.");
+    const totals = dashboard.totals || {};
+    const concentration = dashboard.concentration || {};
+    table(byId("portfolio-dashboard"),
+      ["Metric", "Value"],
+      [
+        ["Positions", String(totals.position_count ?? "—")],
+        ["Transactions", String(totals.transaction_count ?? "—")],
+        ["Recorded cost basis", money(totals.cost_basis)],
+        ["Realized P&L (ledger)", money(totals.realized_pnl)],
+        ["Market value", totals.market_value == null ? "UNKNOWN" : money(totals.market_value)],
+        ["Valuation coverage", String(totals.valuation_coverage ?? "0/0")],
+        ["Top-1 cost-basis weight", concentration.top1_weight == null ? "—" : window.NepsePortfolioAllocation.percent(Number(concentration.top1_weight) * 10000)],
+        ["HHI (cost basis)", concentration.hhi == null ? "—" : String(concentration.hhi)],
+        ["Concentration", String(concentration.concentration_label || "—").replaceAll("_", " ")]
+      ], [], "Dashboard unavailable.");
+    const alertRows = (alerts.alerts || []).map(a => [
+      a.alert_type, a.symbol || "portfolio", a.state,
+      a.last_fired_at || "never"
+    ]);
+    table(byId("portfolio-alerts"),
+      ["Type", "Scope", "State", "Last fired"],
+      alertRows, "No alerts defined.");
     byId("portfolio-valuation-note").textContent =
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
     setStatus("Private portfolio loaded. Data is held in page memory only; no browser storage or market-price inference is used.");
@@ -137,7 +161,7 @@
   async function save(operation) {
     if (state.saving) return;
     state.saving = true;
-    const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit", "portfolio-transaction", "portfolio-preference"];
+    const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit", "portfolio-transaction", "portfolio-preference", "portfolio-alert-add", "portfolio-alert-eval"];
     const disabled = controls.flatMap(id => {
       const control = byId(id);
       return control.tagName === "FORM" ? [...control.elements] : [control];
@@ -225,6 +249,31 @@
     });
   });
   byId("portfolio-refresh").addEventListener("click", refresh);
+  byId("portfolio-alert-add").addEventListener("click", async () => {
+    if (!state.activeId || state.saving) return;
+    const alert_type = byId("portfolio-alert-type").value;
+    const symbol = byId("portfolio-alert-symbol").value.trim().toUpperCase();
+    const needsSymbol = ["concentration", "target", "stop_loss", "entry_zone", "breakout", "price"].includes(alert_type);
+    if (needsSymbol && !/^[A-Z0-9]{1,20}$/.test(symbol)) {
+      setStatus("Enter a valid symbol for this alert type.");
+      return;
+    }
+    await save(async () => {
+      await request("/v1/portfolios/" + encodeURIComponent(state.activeId) + "/alerts",
+        "POST", { alert_type, symbol: needsSymbol ? symbol : null, params: {} });
+    });
+  });
+  byId("portfolio-alert-eval").addEventListener("click", async () => {
+    if (!state.activeId || state.saving) return;
+    await save(async () => {
+      const result = await request("/v1/portfolios/" + encodeURIComponent(state.activeId) +
+        "/alerts/evaluate", "POST", {});
+      const triggered = (result.results || []).filter(r => r.status === "triggered");
+      const unavailable = (result.results || []).filter(r => r.status === "unavailable").length;
+      setStatus("Alert evaluation complete: " + triggered.length + " triggered, " +
+        unavailable + " unavailable (insufficient verified evidence).");
+    });
+  });
   byId("portfolio-select").addEventListener("change", async event => {
     state.activeId = event.target.value;
     const generation = ++state.generation;

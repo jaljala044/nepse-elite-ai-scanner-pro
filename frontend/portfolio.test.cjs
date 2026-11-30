@@ -9,6 +9,9 @@ test("private web controls use the existing owner-scoped CRUD routes", async () 
     return {
       tagName: tag.toUpperCase(), elements: [], value: "", handlers: {},
       append() {}, replaceChildren() {},
+      insertRow() { return element(); },
+      createTHead() { return element(); },
+      createTBody() { return element(); },
       addEventListener(name, handler) { this.handlers[name] = handler; }
     };
   }
@@ -121,6 +124,9 @@ test("transaction and preference forms use owner-scoped mutation routes", async 
       tagName: tag.toUpperCase(), elements: [], value: "", handlers: {},
       hidden: false, disabled: false,
       append() {}, replaceChildren() {},
+      insertRow() { return element(); },
+      createTHead() { return element(); },
+      createTBody() { return element(); },
       addEventListener(name, handler) { this.handlers[name] = handler; }
     };
   }

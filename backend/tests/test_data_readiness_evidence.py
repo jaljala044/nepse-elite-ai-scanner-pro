@@ -92,7 +92,7 @@ class DataReadinessEvidenceTests(unittest.TestCase):
     def test_report_with_wrong_scope_digest_is_rejected(self):
         inputs = self.inputs()
         inputs["ohlcv_report"]["scope_sha256"] = "0" * 64
-        result = assemble_training_evidence(**inputs)
+        result = assemble_training_evidence(**inputs, scope_review_hmac_key=self.review_key)
         self.assertFalse(result["ohlcv_integrity_passed"])
         self.assertIsNone(result["ohlcv_coverage"])
 
@@ -151,7 +151,7 @@ class DataReadinessEvidenceTests(unittest.TestCase):
         inputs["ohlcv_report"]["covered_session_dates"] = []
         result = assemble_training_evidence(**inputs)
         self.assertFalse(result["ohlcv_integrity_passed"])
-        self.assertEqual(result["ohlcv_coverage"], 0.0)
+        self.assertIsNone(result["ohlcv_coverage"])
         self.assertFalse(result["training_readiness"]["training_ready"])
 
     def test_empty_broker_inventory_does_not_pass_identity_gate(self):

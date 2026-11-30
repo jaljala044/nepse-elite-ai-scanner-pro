@@ -39,6 +39,19 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
         self.assertEqual(result["cross_source_comparisons"][0]["classification"], "exact_cross_source_match")
         self.assertFalse(result["promotion_allowed"])
 
+    def test_explicit_source_id_supports_downloaded_csv_without_source_column(self):
+        self.a.write_text(
+            "symbol,date,open,high,low,close,volume,turnover\n"
+            "AAA,2026-11-24,9,11,8,10,100,900\n", encoding="utf-8")
+        result = reconcile_ohlcv_sources([self.a], source_ids=["ShareSansar"])
+        self.assertEqual(result["daily_source_totals"][0]["source_id"], "ShareSansar")
+        self.assertEqual(result["daily_source_totals"][0]["total_turnover_npr"], "900")
+
+    def test_explicit_source_id_must_match_embedded_source_id(self):
+        self.write_rows(self.a, [self.row("embedded")])
+        with self.assertRaisesRegex(ValueError, "conflicts with explicit input source ID"):
+            reconcile_ohlcv_sources([self.a], source_ids=["different"])
+
     def test_numeric_formatting_does_not_create_false_mismatch(self):
         self.write_rows(self.a, [self.row("A", open="9.0", volume="100.0", turnover="900.00")])
         self.write_rows(self.b, [self.row("B", open="9", volume="100", turnover="900")])

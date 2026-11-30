@@ -284,8 +284,7 @@ def main() -> int:
             source_ids.append(None)
     report = reconcile_ohlcv_sources(paths, args.control_totals, source_ids)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "
-", encoding="utf-8")
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
     print(json.dumps({
         "source_date_count": report["source_date_count"],
         "duplicate_source_symbol_date_count": len(report["duplicate_source_symbol_dates"]),

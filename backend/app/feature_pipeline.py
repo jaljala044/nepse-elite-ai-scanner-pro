@@ -51,7 +51,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                                    "reason": "no_verified_sessions_at_or_before_decision_date"}
     calendar_evidence_audit = {**calendar_evidence_audit,
                                "usable_as_of_session_count": len(canonical_session_list),
-                               "future_calendar_dates_excluded": max(0, len(session_dates or []) - len(canonical_session_list))}
+                               "unusable_or_future_calendar_date_count": max(0, len(session_dates or []) - len(canonical_session_list))}
 
     def date_not_after_cutoff(row, field):
         try:

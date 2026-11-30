@@ -138,10 +138,6 @@ class MarketHealthPipelineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "session_calendar_evidence_invalid"):
             self.make_snapshot(calendar_evidence_records=[])
 
-    def test_unverified_session_calendar_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "session_calendar_evidence_invalid"):
-            self.make_snapshot(calendar_evidence_records=[])
-
     def test_market_health_never_treats_synthetic_snapshot_as_production_claim(self):
         result = self.make_snapshot()
         self.assertFalse(result["data_quality"]["production_data_claim"])

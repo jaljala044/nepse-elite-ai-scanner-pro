@@ -65,6 +65,8 @@ def _verified_session_calendar(session_dates, evidence_records, decision_time):
             "status": "verified", "date_count": len(normalized),
             "evidence_count": len(evidence_by_date),
             "source_ids": sorted({item["source_id"] for item in evidence_by_date.values()}),
+            "evidence_ids": sorted({item["evidence_id"] for item in evidence_by_date.values()}),
+            "source_payload_sha256": sorted({str(item["source_payload_sha256"]).lower() for item in evidence_by_date.values()}),
             "evidence_tier": "primary_exchange", "reviewed": True,
             "available_as_of_decision_time": True,
         }

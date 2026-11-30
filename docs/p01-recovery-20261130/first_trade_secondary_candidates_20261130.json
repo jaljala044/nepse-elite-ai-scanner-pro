@@ -45,7 +45,27 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-index-sheds-1815-points-to-close-at-191514-ipo-rookie-stocks-mkhc-and-ahl-hit-positive-circuit-2023-03-23",
-          "claim": "Same-day market report states AHL gained 9.97% and hit positive circuit on Mar 23, 2023."
+          "claim": "Same-day market report states AHL gained 9.97% and hit positive circuit on Mar 23, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1985,
+            "content_sha256": "b4706657c73d8f214d7ccd78dc4b759d60bc7c93c9e635b96d29abdd65e49616",
+            "title": "NEPSE Index Sheds 18.15 Points to Close at 1,915.14; IPO Rookie Stocks MKHC and AHL Hit Positive Circuit",
+            "contains_symbols": [
+              {
+                "symbol": "AHL",
+                "found": true
+              },
+              {
+                "symbol": "MKHC",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_ahl_mkhc_2023-03-23.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-03-23"
+          }
         }
       ]
     },
@@ -76,7 +96,23 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-fall-mere-023-to-settle-at-186640-levels-hdl-sees-highest-turnover-among-all-scrips-2023-05-02",
-          "claim": "Same-day market report states ANLB gained 8.20% on May 2, 2023."
+          "claim": "Same-day market report states ANLB gained 8.20% on May 2, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1955,
+            "content_sha256": "efc953bcf89a313ec0e2e3d652bca41a79e2017ab95d2d51df8255440870f0fd",
+            "title": "NEPSE Fall Mere 0.23% to Settle at 1,866.40 Levels; HDL Sees Highest Turnover Among All Scrips",
+            "contains_symbols": [
+              {
+                "symbol": "ANLB",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_anlb_2023-05-02.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-05-02"
+          }
         }
       ]
     },
@@ -107,7 +143,23 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-free-fall-plunged-2383-points-today-to-settle-at-181513-levels-intraday-turnover-stood-at-rs-1072-arba-2022-09-25",
-          "claim": "Same-day market report states AVYAN gained 10% and hit positive circuit on Sep 25, 2022."
+          "claim": "Same-day market report states AVYAN gained 10% and hit positive circuit on Sep 25, 2022.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1970,
+            "content_sha256": "89c86e6ad38e4923ca1dd55a1b7be30d2b3d504db6344ec3a90e73665bb48808",
+            "title": "NEPSE Free Fall: Plunged 23.83 Points Today To Settle At 1,815.13 Levels, Intraday Turnover Stood at Rs. 1.072 Arba",
+            "contains_symbols": [
+              {
+                "symbol": "AVYAN",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_avyan_2022-09-25.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2022-09-25"
+          }
         }
       ]
     },
@@ -138,7 +190,27 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-gains-1195-points-in-two-days-settles-today-at-193961-level-ipo-rookie-dolti-hits-circuit-breaker-2023-06-08",
-          "claim": "Same-day market report states BEDC gained 9.96% on Jun 8, 2023."
+          "claim": "Same-day market report states BEDC gained 9.96% on Jun 8, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1994,
+            "content_sha256": "bb57df5047ce06785a0225ad2a4ff2b34ceb8e0ab8bb7e044207c7d939f1307f",
+            "title": "NEPSE Gains 11.95 Points in Two Days, Settles Today at 1,939.61 Level; IPO Rookie DOLTI Hits Circuit Breaker",
+            "contains_symbols": [
+              {
+                "symbol": "BEDC",
+                "found": true
+              },
+              {
+                "symbol": "DOLTI",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_bedc_dolti_2023-06-08.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-06-08"
+          }
         }
       ]
     },
@@ -169,7 +241,27 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/bgwt-and-mshl-make-a-splash-on-debut-trigger-positive-circuits-within-minutes-2023-10-12",
-          "claim": "Same-day debut report says BGWT and MSHL both traded and hit positive circuit within two minutes of market opening."
+          "claim": "Same-day debut report says BGWT and MSHL both traded and hit positive circuit within two minutes of market opening.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1992,
+            "content_sha256": "7df53116067dc70bbbb1009ab4c70d3d7a033c34a15d02a303b87f8d878758c9",
+            "title": "BGWT and MSHL Make a Splash on Debut, Trigger Positive Circuits Within Minutes",
+            "contains_symbols": [
+              {
+                "symbol": "BGWT",
+                "found": true
+              },
+              {
+                "symbol": "MSHL",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_bgwt_mshl_2023-10-12.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-10-12"
+          }
         }
       ]
     },
@@ -304,7 +396,23 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-index-rises-by-significant-4048-points-to-198009-levels-volume-highest-in-4-months-2023-06-11",
-          "claim": "Same-day market report states CITY gained 9.99% on Jun 11, 2023."
+          "claim": "Same-day market report states CITY gained 9.99% on Jun 11, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 2087,
+            "content_sha256": "db0ba076badf7a345ebcf1949155be3f79a30494559d907463b4f266f3ebc732",
+            "title": "NEPSE Index Rises By Significant 40.48 Points To 1,980.09 Levels; Volume Highest In 4 Months",
+            "contains_symbols": [
+              {
+                "symbol": "CITY",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_city_2023-06-11.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-06-11"
+          }
         }
       ]
     },
@@ -437,7 +545,27 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-gains-1195-points-in-two-days-settles-today-at-193961-level-ipo-rookie-dolti-hits-circuit-breaker-2023-06-08",
-          "claim": "Same-day market report states DOLTI gained 10% on Jun 8, 2023."
+          "claim": "Same-day market report states DOLTI gained 10% on Jun 8, 2023.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1994,
+            "content_sha256": "bb57df5047ce06785a0225ad2a4ff2b34ceb8e0ab8bb7e044207c7d939f1307f",
+            "title": "NEPSE Gains 11.95 Points in Two Days, Settles Today at 1,939.61 Level; IPO Rookie DOLTI Hits Circuit Breaker",
+            "contains_symbols": [
+              {
+                "symbol": "BEDC",
+                "found": true
+              },
+              {
+                "symbol": "DOLTI",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_bedc_dolti_2023-06-08.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-06-08"
+          }
         }
       ]
     },
@@ -1037,7 +1165,27 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-index-sheds-1815-points-to-close-at-191514-ipo-rookie-stocks-mkhc-and-ahl-hit-positive-circuit-2023-03-23",
-          "claim": "Market report on Mar 23, 2023 confirms MKHC was actively traded the following session; it does not independently prove Mar 22 was the first trade."
+          "claim": "Market report on Mar 23, 2023 confirms MKHC was actively traded the following session; it does not independently prove Mar 22 was the first trade.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1985,
+            "content_sha256": "b4706657c73d8f214d7ccd78dc4b759d60bc7c93c9e635b96d29abdd65e49616",
+            "title": "NEPSE Index Sheds 18.15 Points to Close at 1,915.14; IPO Rookie Stocks MKHC and AHL Hit Positive Circuit",
+            "contains_symbols": [
+              {
+                "symbol": "AHL",
+                "found": true
+              },
+              {
+                "symbol": "MKHC",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_ahl_mkhc_2023-03-23.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-03-23"
+          }
         }
       ]
     },
@@ -1172,7 +1320,27 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/bgwt-and-mshl-make-a-splash-on-debut-trigger-positive-circuits-within-minutes-2023-10-12",
-          "claim": "Same-day debut report says BGWT and MSHL both traded and hit positive circuit within two minutes of market opening."
+          "claim": "Same-day debut report says BGWT and MSHL both traded and hit positive circuit within two minutes of market opening.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1992,
+            "content_sha256": "7df53116067dc70bbbb1009ab4c70d3d7a033c34a15d02a303b87f8d878758c9",
+            "title": "BGWT and MSHL Make a Splash on Debut, Trigger Positive Circuits Within Minutes",
+            "contains_symbols": [
+              {
+                "symbol": "BGWT",
+                "found": true
+              },
+              {
+                "symbol": "MSHL",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_bgwt_mshl_2023-10-12.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-10-12"
+          }
         }
       ]
     },
@@ -1565,7 +1733,23 @@
         {
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-down-3077-points-with-intraday-turnover-of-rs-1392-arba-rookie-stock-smhl-hits-positive-circuit-on-first-trading-day-2023-03-05",
-          "claim": "Same-day market report explicitly calls Mar 5, 2023 the first trading day for SMHL and reports a 10% positive circuit."
+          "claim": "Same-day market report explicitly calls Mar 5, 2023 the first trading day for SMHL and reports a 10% positive circuit.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:53.151Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1975,
+            "content_sha256": "66911173fcd5c04146c92b228b9807b4d3dfbedecae5f1f95fd86c07ea7142f8",
+            "title": "NEPSE Down 30.77 Points With Intraday Turnover of Rs 1.392 Arba; Rookie Stock SMHL Hits Positive Circuit on First Trading Day",
+            "contains_symbols": [
+              {
+                "symbol": "SMHL",
+                "found": true
+              }
+            ],
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/sharesansar_smhl_2023-03-05.html",
+            "role": "same_day_or_later_market_activity_report",
+            "activity_date": "2023-03-05"
+          }
         }
       ]
     },

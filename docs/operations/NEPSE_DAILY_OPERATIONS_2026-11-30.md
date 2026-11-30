@@ -11,7 +11,7 @@
 - Main is at `dbcd7d45619691383951ab2db2e00031d88be41b` (2026-11-30 10:59:30Z), which adds the preserved official NEPSE market-summary-history capture for 2026-11-30.
 - PR [#511](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/511) is open/draft and mergeable. Exact head `3813e02589900b27368539bc29d2d9f982bf267b` has four successful GitHub checks: backend-unit-tests, unit-tests, restart-persistence and build-and-validate. Its description reports 174 focused local tests; that local count was not independently reproduced in this run.
 - A concrete follow-up was implemented in [PR #516](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/516), stacked on #511. It fixes scoped-audit accounting so rows with an unparseable date remain gate-failing exceptions but do not inflate a requested `--start-date` denominator. The row is explicitly tagged `UNSCOPED_INVALID_DATE`; the new regression also preserves all-row counting when no cutoff is supplied.
-- The first #516 CI attempt exposed a malformed newline escape in the new test fixture. That fixture was corrected in commit `ff3fdffe397aa4978c4abdeea7e05963765fa7ee`. At report cutoff, the rerun checks were still in progress; no pass is claimed.
+- The first #516 CI attempt exposed a malformed newline escape in the new test fixture. That fixture was corrected in commit `ff3fdffe397aa4978c4abdeea7e05963765fa7ee`. All six checks then passed on that exact head; both full Python test jobs reported 1,846 tests and OK, and restart-persistence plus build-and-validate passed. No local test run is claimed.
 - PR #510 remains open and fail-closed: unbound historical evidence subsets cannot authorize training. No merge or protected-setting change was made.
 
 ## 2. Official NEPSE data integrity

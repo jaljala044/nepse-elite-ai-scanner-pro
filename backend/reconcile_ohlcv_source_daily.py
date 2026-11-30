@@ -17,20 +17,29 @@ from pathlib import Path
 from typing import Any
 
 REQUIRED = {"source_id", "symbol", "date", "open", "high", "low", "close", "volume"}
+REQUIRED_BASE = REQUIRED - {"source_id"}
 OPTIONAL = {"turnover"}
 PRICE_VOLUME_FIELDS = ("open", "high", "low", "close", "volume")
 HCLV_FIELDS = ("high", "low", "close", "volume")
 
 
-def _read_rows(paths: list[str | Path]) -> list[dict]:
+def _read_rows(paths: list[str | Path], source_ids: list[str | None] | None = None) -> list[dict]:
     rows = []
-    for source_path in paths:
+    if source_ids is None:
+        source_ids = [None] * len(paths)
+    if len(source_ids) != len(paths):
+        raise ValueError("source_ids must align one-to-one with input paths")
+    for source_path, source_id_override in zip(paths, source_ids):
+        if source_id_override is not None and not source_id_override.strip():
+            raise ValueError("source_id override must be non-empty")
         with Path(source_path).open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
             headers = reader.fieldnames or []
             if len(headers) != len(set(headers)):
                 raise ValueError(f"{source_path}: duplicate CSV headers are not allowed")
-            missing = REQUIRED - set(headers)
+            missing = REQUIRED_BASE - set(headers)
+            if "source_id" not in headers and not source_id_override:
+                missing.add("source_id")
             extra = set(headers) - REQUIRED - OPTIONAL
             if missing:
                 raise ValueError(f"{source_path}: missing columns: " + ", ".join(sorted(missing)))
@@ -40,7 +49,12 @@ def _read_rows(paths: list[str | Path]) -> list[dict]:
                 try:
                     if None in raw:
                         raise ValueError("extra_unmapped_columns")
-                    item = {key: (raw.get(key) or "").strip() for key in REQUIRED | (OPTIONAL & set(headers))}
+                    item = {key: (raw.get(key) or "").strip()
+                            for key in (REQUIRED & set(headers)) | (OPTIONAL & set(headers))}
+                    if source_id_override:
+                        if item.get("source_id") and item["source_id"] != source_id_override:
+                            raise ValueError("source_id column conflicts with explicit input source ID")
+                        item["source_id"] = source_id_override
                     item["source_row_number"] = line
                     if not item["source_id"] or not item["symbol"]:
                         raise ValueError("source_id and symbol are required")
@@ -90,8 +104,7 @@ def _compare_values(by_source: dict[str, list[dict]], fields: tuple[str, ...]) -
     return matched, differences
 
 
-def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | None = None) -> dict[str, Any]:
-    rows = _read_rows(paths)
+def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | None = None,\n                            source_ids: list[str | None] | None = None) -> dict[str, Any]:\n    rows = _read_rows(paths, source_ids)
     by_source_day = defaultdict(list)
     by_day_symbol = defaultdict(list)
     for row in rows:
@@ -253,11 +266,20 @@ def reconcile_ohlcv_sources(paths: list[str | Path], control_path: str | Path | 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", action="append", required=True, type=Path)
+    parser.add_argument("--input", action="append", required=True,\n                        help="CSV path, or source_id=CSV path when the file has no source_id column")
     parser.add_argument("--control-totals", type=Path)
     parser.add_argument("--output", type=Path, default=Path("data/reports/ohlcv-source-daily-reconciliation.json"))
     args = parser.parse_args()
-    report = reconcile_ohlcv_sources(args.input, args.control_totals)
+    paths, source_ids = [], []
+    for value in args.input:
+        if "=" in value:
+            source_id, path = value.split("=", 1)
+            paths.append(Path(path))
+            source_ids.append(source_id.strip())
+        else:
+            paths.append(Path(value))
+            source_ids.append(None)
+    report = reconcile_ohlcv_sources(paths, args.control_totals, source_ids)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({

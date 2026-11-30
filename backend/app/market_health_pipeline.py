@@ -11,6 +11,7 @@ from app.market_index_trend_features import nepse_index_trend_component
 from app.market_sector_participation_features import market_sector_participation_component
 from app.market_turnover_features import nepse_market_turnover_component
 from app.market_volatility_features import nepse_index_volatility_component
+from app.session_calendar_evidence import validate_verified_session_calendar
 
 
 def build_market_health_snapshot(
@@ -19,6 +20,7 @@ def build_market_health_snapshot(
     equity_ohlcv_rows: list[dict],
     market_summary_rows: list[dict],
     session_dates: list[str],
+    session_calendar_evidence: list[dict],
     expected_symbols: list[str],
     equity_universe_provenance: dict,
     sector_features: dict,
@@ -33,8 +35,11 @@ def build_market_health_snapshot(
     point-in-time provenance. The component adapters independently validate
     record-level provenance, exact session coverage and availability cutoffs.
     """
-    if not isinstance(session_dates, list) or not session_dates:
-        raise ValueError("session_dates must be a nonempty canonical session list")
+    calendar_valid, canonical_sessions, calendar_audit = validate_verified_session_calendar(
+        session_dates, session_calendar_evidence, decision_time
+    )
+    if not calendar_valid:
+        raise ValueError(f"session_calendar_evidence_invalid: {calendar_audit['reason']}")
     decision_session = session_dates[-1]
 
     trend = nepse_index_trend_component(
@@ -88,6 +93,7 @@ def build_market_health_snapshot(
             ),
             "required_component_count": len(components),
             "production_data_claim": False,
+            "session_calendar_evidence": calendar_audit,
             "note": "Component status reflects supplied evidence only; synthetic tests do not establish live source verification.",
         },
         "policy": "fail_closed_unknown_and_preserve_capital_when_market_regime_evidence_is_insufficient",

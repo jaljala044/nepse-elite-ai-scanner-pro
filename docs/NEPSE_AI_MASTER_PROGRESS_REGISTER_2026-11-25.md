@@ -1,3 +1,17 @@
+## December 1, 2026 lifecycle cohort reconciliation checkpoint (Devin assignment P145)
+
+Master-data `b689de1` on `research/v301-master-admission`:
+
+- **Denominator reconciled:** scanner-62 ⊂ master-data-77; 15 extra are stricter coverage holds (13 HISTORICAL_COVERAGE_INCOMPLETE + HEI/SWMF), not promotion blockers. Evidence: `evidence/p145_lifecycle_cohort_reconciliation_2026-12-01.json`.
+- **8 identity cases cross-checked vs NEPSE classification capture (2026-11-28):** all have listingDate==tradingStartDate (corporate event) with capitalGainBaseDate 2001/2006 predating it — primary-source corroboration of entity continuity; still unverified pending first-trade evidence.
+- **P141 classifier regression:** zero false boundary classifications on the 8 cases; NIMB control probes correct.
+- **Pre-archive cohort is 36** (not 27): exchange starts 2007–2014 predate Chukul coverage — continuity untestable, genuinely blocked on pre-2012 sources; NABIL/NICL sparse-coverage flags noted.
+- **17 lineage-collapse agreements** = genuine 4-source corroboration (chukul/menace/sharehub/srijan); 13 already scanner-verified.
+- **Admission-invariant CI:** `test_admission_invariant.py` (3 tests) scans all evidence for nonzero `admitted_records` + asserts gate fail-closed; runs in existing master-admission workflow.
+- **Synthetic backup drill:** create→verify→restore→audit all pass on main `e2e28960`; JSON at `evidence/p145_synthetic_backup_restore_2026-12-01.json`; synthetic only.
+- **#471/#469 plan:** land #469 first, rebase #471 (additive NMLBBL/SMPDA rows), re-run lifecycle tests.
+- Doc: `docs/P145_LIFECYCLE_COHORT_RECONCILIATION.md`.
+
 ## December 1, 2026 release-gate evidence reconciliation checkpoint (Devin assignment P144)
 
 - **PR #528** still open @ `fc8710fa` (not merged); all five P143 docs verified present on `docs/p143-release-gate-blockers`; CI green.

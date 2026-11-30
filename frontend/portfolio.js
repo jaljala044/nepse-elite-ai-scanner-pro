@@ -43,6 +43,7 @@
   function setStatus(value) { byId("portfolio-status").textContent = value; }
   function clearPortfolioView() {
     byId("portfolio-edit").hidden = true;
+    byId("portfolio-entry").hidden = true;
     byId("portfolio-edit-name").value = "";
     byId("portfolio-name").textContent = "No portfolio selected";
     byId("portfolio-valuation-note").textContent =
@@ -73,6 +74,7 @@
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
     byId("portfolio-edit-name").value = detail.name || "";
     byId("portfolio-edit").hidden = false;
+    byId("portfolio-entry").hidden = false;
     const positionRows = (positions.positions || []).map(p => [
       p.symbol, p.quantity, money(p.average_cost), money(p.cost_basis),
       money(p.realized_pnl), "UNKNOWN", "UNKNOWN", String(p.valuation_status || "UNKNOWN").replaceAll("_", " "),
@@ -135,7 +137,7 @@
   async function save(operation) {
     if (state.saving) return;
     state.saving = true;
-    const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit"];
+    const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit", "portfolio-transaction", "portfolio-preference"];
     const disabled = controls.flatMap(id => {
       const control = byId(id);
       return control.tagName === "FORM" ? [...control.elements] : [control];
@@ -167,7 +169,52 @@
       if (create) input.value = "";
     });
   }
+  async function saveTransaction(event) {
+    event.preventDefault();
+    if (!state.activeId) { setStatus("Select a portfolio first."); return; }
+    const symbol = byId("portfolio-tx-symbol").value.trim().toUpperCase();
+    const side = byId("portfolio-tx-side").value;
+    const quantity = byId("portfolio-tx-quantity").value;
+    const price = byId("portfolio-tx-price").value;
+    const trade_date = byId("portfolio-tx-date").value;
+    const fees = byId("portfolio-tx-fees").value || "0";
+    if (!/^[A-Z0-9]{1,20}$/.test(symbol) || !["BUY", "SELL"].includes(side) ||
+        !(Number(quantity) > 0) || !(Number(price) > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(trade_date) ||
+        !(Number(fees) >= 0)) {
+      setStatus("Enter a valid symbol, side, positive quantity, positive price, trade date and non-negative fees.");
+      return;
+    }
+    const idempotency_key = (globalThis.crypto && globalThis.crypto.randomUUID)
+      ? globalThis.crypto.randomUUID() : "web-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    await save(async () => {
+      await request("/v1/portfolios/" + encodeURIComponent(state.activeId) + "/transactions",
+        "POST", { symbol, side, quantity, price, fees, trade_date, idempotency_key });
+      byId("portfolio-tx-symbol").value = "";
+      byId("portfolio-tx-quantity").value = "";
+      byId("portfolio-tx-price").value = "";
+      byId("portfolio-tx-date").value = "";
+      byId("portfolio-tx-fees").value = "0";
+    });
+  }
+  async function savePreference(event) {
+    event.preventDefault();
+    if (!state.activeId) { setStatus("Select a portfolio first."); return; }
+    const symbol = byId("portfolio-pref-symbol").value.trim().toUpperCase();
+    const horizon = byId("portfolio-pref-horizon").value;
+    const risk_preference = byId("portfolio-pref-risk").value;
+    if (!/^[A-Z0-9]{1,20}$/.test(symbol)) {
+      setStatus("Enter a valid symbol.");
+      return;
+    }
+    await save(async () => {
+      await request("/v1/portfolios/" + encodeURIComponent(state.activeId) + "/preferences/" +
+        encodeURIComponent(symbol), "PUT", { horizon, risk_preference });
+      byId("portfolio-pref-symbol").value = "";
+    });
+  }
   byId("portfolio-create").addEventListener("submit", event => saveName(event, true));
+  byId("portfolio-transaction").addEventListener("submit", saveTransaction);
+  byId("portfolio-preference").addEventListener("submit", savePreference);
   byId("portfolio-edit").addEventListener("submit", event => saveName(event, false));
   byId("portfolio-delete").addEventListener("click", async () => {
     if (!state.activeId || state.saving || !window.confirm("Remove this portfolio from your list?")) return;

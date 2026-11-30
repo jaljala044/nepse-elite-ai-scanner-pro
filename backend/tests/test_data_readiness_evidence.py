@@ -65,7 +65,7 @@ class DataReadinessEvidenceTests(unittest.TestCase):
         result = assemble_training_evidence(
             universe_report=None, scope_manifest=None, session_reports=None,
             provenance_reports=None, ohlcv_report=None, broker_report=None,
-            point_in_time_report=None)
+            point_in_time_report=None, scope_review_hmac_key=self.review_key)
         self.assertFalse(result["scope_valid"])
         self.assertFalse(result["training_readiness"]["training_ready"])
 
@@ -79,7 +79,7 @@ class DataReadinessEvidenceTests(unittest.TestCase):
     def test_one_source_subset_cannot_clear_two_source_scope(self):
         inputs = self.inputs()
         inputs["provenance_reports"] = inputs["provenance_reports"][:1]
-        result = assemble_training_evidence(**inputs)
+        result = assemble_training_evidence(**inputs, scope_review_hmac_key=self.review_key)
         self.assertFalse(result["source_rights_cleared"])
         self.assertFalse(result["source_lineage_complete"])
         self.assertFalse(result["training_readiness"]["training_ready"])

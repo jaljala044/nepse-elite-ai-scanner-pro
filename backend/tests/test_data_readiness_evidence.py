@@ -42,7 +42,8 @@ class DataReadinessEvidenceTests(unittest.TestCase):
                              "integrity_status": "passed", "unresolved_exception_count": 0},
             "broker_report": {"scope_sha256": digest, "covered_source_record_ids": self.sources,
                               "identity_policy_status": "passed",
-                              "unresolved_identity_policy_violations": 0},
+                              "unresolved_identity_policy_violations": 0,
+                              "verified_amount_coverage": 0.97},
             "point_in_time_report": {"scope_sha256": digest, "leakage_status": "passed",
                                      "future_input_count": 0, "premature_label_count": 0},
             "corporate_action_reviewed": True,
@@ -106,8 +107,58 @@ class DataReadinessEvidenceTests(unittest.TestCase):
                 self.assertFalse(result["scope_valid"])
                 self.assertFalse(result["training_readiness"]["training_ready"])
 
+    def test_impossible_calendar_date_invalidates_manifest(self):
+        inputs = self.inputs()
+        manifest = inputs["scope_manifest"]
+        payload = {
+            "as_of": manifest["as_of"],
+            "expected_session_dates": ["2026-02-31", "2026-11-30"],
+            "expected_source_record_ids": manifest["expected_source_record_ids"],
+            "scope_id": manifest["scope_id"],
+        }
+        digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        inputs["scope_manifest"] = {**payload, "reviewed": True, "scope_sha256": digest}
+        result = assemble_training_evidence(**inputs)
+        self.assertFalse(result["scope_valid"])
+        self.assertFalse(result["training_readiness"]["training_ready"])
+
+    def test_malformed_nested_reports_fail_closed_without_raising(self):
+        inputs = self.inputs()
+        inputs["provenance_reports"][0]["training_eligibility"] = ["not", "a", "mapping"]
+        inputs["point_in_time_report"] = ["not", "a", "mapping"]
+        inputs["holdout_protocol_id"] = 123
+        result = assemble_training_evidence(**inputs)
+        self.assertFalse(result["source_rights_cleared"])
+        self.assertFalse(result["point_in_time_leakage_checks_passed"])
+        self.assertFalse(result["holdout_protocol_defined"])
+        self.assertFalse(result["training_readiness"]["training_ready"])
+
+    def test_malformed_identifiers_fail_closed_without_raising(self):
+        inputs = self.inputs()
+        inputs["session_reports"] = [{"session_date": ["not", "a", "date"]}]
+        inputs["provenance_reports"] = [{"capture": {"source_record_id": {"bad": "id"}}}]
+        result = assemble_training_evidence(**inputs)
+        self.assertFalse(result["session_calendar_verified"])
+        self.assertFalse(result["source_rights_cleared"])
+        self.assertFalse(result["training_readiness"]["training_ready"])
+
+    def test_incomplete_ohlcv_coverage_does_not_pass_integrity_gate(self):
+        inputs = self.inputs()
+        inputs["ohlcv_report"]["covered_session_dates"] = []
+        result = assemble_training_evidence(**inputs)
+        self.assertFalse(result["ohlcv_integrity_passed"])
+        self.assertEqual(result["ohlcv_coverage"], 0.0)
+        self.assertFalse(result["training_readiness"]["training_ready"])
+
+    def test_empty_broker_inventory_does_not_pass_identity_gate(self):
+        inputs = self.inputs()
+        inputs["broker_report"]["covered_source_record_ids"] = []
+        result = assemble_training_evidence(**inputs)
+        self.assertFalse(result["broker_identity_policy_passed"])
+        self.assertFalse(result["training_readiness"]["training_ready"])
+
     def test_duplicate_or_out_of_scope_coverage_dates_are_rejected(self):
-        for dates in ([self.dates[0], self.dates[0]], ["2015-01-01"]):
+        for dates in ([self.dates[0], self.dates[0]], ["2015-01-01"], [{"bad": "date"}]):
             with self.subTest(dates=dates):
                 inputs = self.inputs()
                 inputs["historical_coverage"] = {

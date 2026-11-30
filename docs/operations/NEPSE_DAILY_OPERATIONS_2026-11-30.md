@@ -28,6 +28,7 @@ Repository capture:
 - The capture report matches **223 of 616** historical candidate dates to this rolling primary summary. The other 393 are not covered by this response; they are **unknown**, not closed or non-trading. Six primary-summary dates fall outside the candidate-date set: 2026-11-23, 24, 25, 26, 27 and 30.
 - Earlier PR #233 documented 225/616 against a different rolling response (2025-11-26 through 2026-11-26). The new rolling window begins 2025-11-30, so its overlap is 223/616. Do not carry the older 225 count forward.
 - The capture report explicitly keeps `calendar_claims_promoted=false` and `canonical_calendar_promotion_allowed=false`. No calendar or OHLCV row is promoted.
+- Separate official per-security history capture `data/evidence/raw/nepse/security-history/2026-11-19_to_2026-11-24/capture-report.json` was retrieved 2026-11-26 16:06:45Z. It contains 281 crosswalk symbols and 1,124 observations (exactly four dates per symbol: 19, 20, 23 and 24 November). All 281 crosswalk IDs match the captured current security-list IDs, but every record is `ROWS_RETURNED_REVIEW_ONLY` and `historical_security_identity_verified=false`. The API rows contain high/low/close but no open, so they are not full OHLCV candles. The latest captured per-security date is 2026-11-24, not 2026-11-30.
 
 ### Official market-wide controls
 

@@ -1,7 +1,7 @@
 """Assemble scope-bound evidence for the fail-closed training gate."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 import hashlib
 import json
 import re
@@ -25,7 +25,7 @@ def _aware_cutoff(value) -> datetime | None:
     return parsed if parsed.tzinfo is not None and parsed.utcoffset() is not None else None
 
 
-def _scope_digest(scope_id: str, as_of: str, session_dates: list[str],
+def _valid_iso_date(value: str) -> bool:\n    try:\n        date.fromisoformat(value)\n        return bool(re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", value))\n    except ValueError:\n        return False\n\n\ndef _scope_digest(scope_id: str, as_of: str, session_dates: list[str],
                   source_ids: list[str]) -> str:
     payload = {
         "as_of": as_of,
@@ -130,7 +130,7 @@ def assemble_training_evidence(*, universe_report: dict | None,
     broker_scope_ok = bool(manifest and broker_report
         and broker_report.get("scope_sha256") == digest
         and isinstance(broker_ids, list) and len(broker_ids) == len(set(broker_ids))
-        and set(broker_ids).issubset(set(expected_sources)))
+        and set(broker_ids) == set(expected_sources))
     broker_ok = bool(broker_scope_ok and broker_report.get("identity_policy_status") == "passed"
         and _explicit_zero(broker_report.get("unresolved_identity_policy_violations")))
 

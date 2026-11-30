@@ -13,7 +13,7 @@ FIELDS = ('date sha256 byte_count rows valid_contracts quantity turnover_npr '
           'exact_duplicates conflicting_ids wrong_session invalid_rows amount_mismatches '
           'broker_pair_numeric activity complete_session').split()
 RATE = re.compile(r'\d+(?:\.\d+)?\Z')
-ID = re.compile(r'[0-9]{12,22}\Z')
+ID = re.compile(r'(?:[0-9]{1,4}|[0-9]{12,22})\Z')
 BROKER = re.compile(r'[1-9][0-9]*\Z')
 
 

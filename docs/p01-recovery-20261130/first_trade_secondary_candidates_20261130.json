@@ -320,7 +320,15 @@
         {
           "publisher": "NepseLabs",
           "url": "https://nepselabs.com/stocks/CKHL",
-          "claim": "Company profile states listed/IPO date 2023-12-20 and first trading date 2023-12-21."
+          "claim": "Company profile states listed/IPO date 2023-12-20 and first trading date 2023-12-21.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:16.619Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 349,
+            "content_sha256": "bca739e563e3400b986fe724f3614791c024421a3cb8ad82f3b64130ad24966d",
+            "capture_status": "profile_extract_does_not_expose_trading_started_field",
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/nepselabs_ckhl.html"
+          }
         }
       ]
     },
@@ -715,7 +723,15 @@
         {
           "publisher": "NepseLabs",
           "url": "https://nepselabs.com/stocks/KBSH",
-          "claim": "Company profile states listed/IPO date 2023-08-20 and first trading date 2023-08-21."
+          "claim": "Company profile states listed/IPO date 2023-08-20 and first trading date 2023-08-21.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:16.619Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 448,
+            "content_sha256": "83c75ac35edb79f66d49b7b989f71f051a5048f58c44389c2fd112a8eab36b50",
+            "capture_status": "profile_extract_does_not_expose_trading_started_field",
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/nepselabs_kbsh.html"
+          }
         }
       ]
     },
@@ -1276,7 +1292,15 @@
         {
           "publisher": "NepseLabs",
           "url": "https://nepselabs.com/stocks/PPL",
-          "claim": "Company profile states listed/IPO date 2022-10-13 and first trading date 2022-10-16."
+          "claim": "Company profile states listed/IPO date 2022-10-13 and first trading date 2022-10-16.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:16.619Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 1144,
+            "content_sha256": "f707a0d1a01944c38372d5496f0ebc0531e1ecc667678c1cd8d843683a062245",
+            "capture_status": "profile_extract_does_not_expose_trading_started_field",
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/nepselabs_ppl.html"
+          }
         }
       ]
     },
@@ -1609,7 +1633,15 @@
         {
           "publisher": "NepseLabs",
           "url": "https://nepselabs.com/stocks/SONA",
-          "claim": "Company profile states listed/IPO date 2023-10-19 and first trading date 2023-10-29."
+          "claim": "Company profile states listed/IPO date 2023-10-19 and first trading date 2023-10-29.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:16.619Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 354,
+            "content_sha256": "5e6d1e8834516d2ab7402fe96f964bbaea5b7f45eb607a1d37a1cefeda69f212",
+            "capture_status": "profile_extract_does_not_expose_trading_started_field",
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/nepselabs_sona.html"
+          }
         }
       ]
     },
@@ -1859,7 +1891,15 @@
         {
           "publisher": "NepseLabs",
           "url": "https://nepselabs.com/stocks/UNLB",
-          "claim": "Company profile states listed/IPO date 2023-02-18 and first trading date 2023-02-20."
+          "claim": "Company profile states listed/IPO date 2023-02-18 and first trading date 2023-02-20.",
+          "capture": {
+            "captured_at": "2026-11-30T09:47:16.619Z",
+            "format": "cleaned_semantic_html",
+            "content_bytes": 372,
+            "content_sha256": "b1d0ec7f303a77c2f4c1f2fab872417b1441f4122c9d11e89603256b8db785ae",
+            "capture_status": "profile_extract_does_not_expose_trading_started_field",
+            "snapshot_path": "docs/p01-recovery-20261130/first_trade_source_captures/nepselabs_unlb.html"
+          }
         }
       ]
     },

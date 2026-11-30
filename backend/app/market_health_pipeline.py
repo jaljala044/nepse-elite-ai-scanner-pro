@@ -22,6 +22,7 @@ def build_market_health_snapshot(
     market_summary_rows: list[dict],
     session_dates: list[str],
     session_calendar_evidence: list[dict],
+    session_calendar_manifest: dict,
     expected_symbols: list[str],
     equity_universe_provenance: dict,
     sector_features: dict,
@@ -37,7 +38,7 @@ def build_market_health_snapshot(
     record-level provenance, exact session coverage and availability cutoffs.
     """
     calendar_valid, canonical_sessions, calendar_audit = validate_verified_session_calendar(
-        session_dates, session_calendar_evidence, decision_time
+        session_dates, session_calendar_evidence, decision_time, session_calendar_manifest
     )
     if not calendar_valid:
         raise ValueError(f"session_calendar_evidence_invalid: {calendar_audit['reason']}")

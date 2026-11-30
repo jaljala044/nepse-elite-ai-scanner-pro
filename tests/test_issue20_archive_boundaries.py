@@ -11,7 +11,7 @@ class BoundaryTests(unittest.TestCase):
         data=b"date,open,high,low,close,volume\n2020-01-01,10,9,8,9,5\n2020-01-02,9,10,8,9,0\n2020-01-03,9,10,8,9,5\n"
         self.assertEqual(boundaries(data,hashlib.sha256(data).hexdigest()),{"first_raw_date":"2020-01-01","first_date":"2020-01-02","first_positive_volume_date":"2020-01-03"})
     def test_malformed_csv_is_rejected(self):
-        data=b'date,open,high,low,close,volume\\n2020-01-01,"10,10,8,9,5\\n'
+        data=b'date,open,high,low,close,volume\n2020-01-01,"10,10,8,9,5\n'
         with self.assertRaises(csv.Error):
             boundaries(data,hashlib.sha256(data).hexdigest())
 

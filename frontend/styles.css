@@ -11,3 +11,6 @@
 .portfolio-empty,.portfolio-disclaimer{font-size:13px;color:var(--muted)}
 #portfolio-status{padding:10px 0}
 @media(max-width:600px){.portfolio-controls{align-items:stretch;flex-direction:column}.portfolio-controls select,.portfolio-controls button{width:100%}.portfolio-panel{padding:12px}.portfolio-table-wrap table{min-width:620px}}
+
+.portfolio-controls[hidden]{display:none}
+.portfolio-controls input{max-width:100%;box-sizing:border-box}

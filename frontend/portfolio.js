@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const state = { portfolios: [], activeId: "", generation: 0 };
+  const state = { portfolios: [], activeId: "", generation: 0, saving: false };
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -10,15 +10,17 @@
     if (className) el.className = className;
     return el;
   };
-  async function get(path) {
+  async function request(path, method = "GET", payload) {
+    const headers = { "Accept": "application/json" };
+    if (payload !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetch(path, {
-      method: "GET", cache: "no-store", credentials: "same-origin",
-      headers: { "Accept": "application/json" },
+      method, cache: "no-store", credentials: "same-origin",
+      headers, body: payload === undefined ? undefined : JSON.stringify(payload),
       signal: AbortSignal.timeout(12000)
     });
     if (response.status === 401 || response.status === 403) throw new Error("Private session unavailable. Sign in through the configured account gateway.");
     if (!response.ok) throw new Error("Portfolio API unavailable (HTTP " + response.status + ").");
-    return response.json();
+    return response.status === 204 ? null : response.json();
   }
   function table(host, headings, rows, emptyText) {
     host.replaceChildren();
@@ -40,6 +42,8 @@
   }
   function setStatus(value) { byId("portfolio-status").textContent = value; }
   function clearPortfolioView() {
+    byId("portfolio-edit").hidden = true;
+    byId("portfolio-edit-name").value = "";
     byId("portfolio-name").textContent = "No portfolio selected";
     byId("portfolio-valuation-note").textContent =
       "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
@@ -60,13 +64,15 @@
   }
   async function loadPortfolio(id, generation) {
     const [detail, positions, transactions, preferences] = await Promise.all([
-      get("/v1/portfolios/" + encodeURIComponent(id)),
-      get("/v1/portfolios/" + encodeURIComponent(id) + "/positions"),
-      get("/v1/portfolios/" + encodeURIComponent(id) + "/transactions"),
-      get("/v1/portfolios/" + encodeURIComponent(id) + "/preferences")
+      request("/v1/portfolios/" + encodeURIComponent(id)),
+      request("/v1/portfolios/" + encodeURIComponent(id) + "/positions"),
+      request("/v1/portfolios/" + encodeURIComponent(id) + "/transactions"),
+      request("/v1/portfolios/" + encodeURIComponent(id) + "/preferences")
     ]);
     if (generation !== state.generation) return;
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
+    byId("portfolio-edit-name").value = detail.name || "";
+    byId("portfolio-edit").hidden = false;
     const positionRows = (positions.positions || []).map(p => [
       p.symbol, p.quantity, money(p.average_cost), money(p.cost_basis),
       money(p.realized_pnl), "UNKNOWN", "UNKNOWN", String(p.valuation_status || "UNKNOWN").replaceAll("_", " "),
@@ -99,10 +105,12 @@
   async function refresh() {
     const generation = ++state.generation;
     setStatus("Loading private portfolio data…");
+    byId("portfolio-create").hidden = true;
     clearPortfolioView();
     try {
-      const response = await get("/v1/portfolios");
+      const response = await request("/v1/portfolios");
       if (generation !== state.generation) return;
+      byId("portfolio-create").hidden = false;
       state.portfolios = Array.isArray(response.portfolios) ? response.portfolios : [];
       if (!state.portfolios.length) {
         state.activeId = "";
@@ -116,6 +124,7 @@
       await loadPortfolio(state.activeId, generation);
     } catch (error) {
       if (generation !== state.generation) return;
+      byId("portfolio-create").hidden = true;
       state.portfolios = [];
       state.activeId = "";
       renderPortfolioOptions();
@@ -123,6 +132,51 @@
       setStatus(error.message || "Private portfolio unavailable.");
     }
   }
+  async function save(operation) {
+    if (state.saving) return;
+    state.saving = true;
+    const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit"];
+    const disabled = controls.flatMap(id => {
+      const control = byId(id);
+      return control.tagName === "FORM" ? [...control.elements] : [control];
+    });
+    disabled.forEach(control => { control.disabled = true; });
+    try {
+      await operation();
+      await refresh();
+    } catch (error) {
+      await refresh();
+      setStatus(error.message || "Portfolio change could not be confirmed.");
+    } finally {
+      disabled.forEach(control => { control.disabled = false; });
+      state.saving = false;
+    }
+  }
+  async function saveName(event, create) {
+    event.preventDefault();
+    const input = byId(create ? "portfolio-create-name" : "portfolio-edit-name");
+    const name = input.value.trim();
+    if (!name || (!create && !state.activeId)) {
+      setStatus("Enter a portfolio name.");
+      return;
+    }
+    const path = create ? "/v1/portfolios" : "/v1/portfolios/" + encodeURIComponent(state.activeId);
+    await save(async () => {
+      const portfolio = await request(path, create ? "POST" : "PATCH", { name });
+      state.activeId = portfolio.id;
+      if (create) input.value = "";
+    });
+  }
+  byId("portfolio-create").addEventListener("submit", event => saveName(event, true));
+  byId("portfolio-edit").addEventListener("submit", event => saveName(event, false));
+  byId("portfolio-delete").addEventListener("click", async () => {
+    if (!state.activeId || state.saving || !window.confirm("Remove this portfolio from your list?")) return;
+    const path = "/v1/portfolios/" + encodeURIComponent(state.activeId);
+    await save(async () => {
+      await request(path, "DELETE");
+      state.activeId = "";
+    });
+  });
   byId("portfolio-refresh").addEventListener("click", refresh);
   byId("portfolio-select").addEventListener("change", async event => {
     state.activeId = event.target.value;

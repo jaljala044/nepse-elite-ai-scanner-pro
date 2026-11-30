@@ -15,3 +15,13 @@ class BoundaryTests(unittest.TestCase):
     def test_zero_volume(self):
         data=b"date,open,high,low,close,volume\n2020-01-02,9,10,8,9,0\n"
         self.assertIsNone(boundaries(data,hashlib.sha256(data).hexdigest())["first_positive_volume_date"])
+    def test_nonpositive_prices_are_not_valid_ohlcv(self):
+        data=(b"date,open,high,low,close,volume\\n"
+              b"2020-01-01,10,10,0,9,5\\n"
+              b"2020-01-02,-1,10,-1,9,5\\n"
+              b"2020-01-03,9,10,8,9,0\\n"
+              b"2020-01-04,9,10,8,9,5\\n")
+        result=boundaries(data,hashlib.sha256(data).hexdigest())
+        self.assertEqual(result,{"first_raw_date":"2020-01-01",
+                                 "first_date":"2020-01-03",
+                                 "first_positive_volume_date":"2020-01-04"})

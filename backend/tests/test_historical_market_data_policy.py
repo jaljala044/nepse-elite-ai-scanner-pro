@@ -117,6 +117,71 @@ class HistoricalMarketDataPolicyTests(unittest.TestCase):
         self.assertEqual(result["lineage_independent_source_count"], 2)
         self.assertEqual(result["status"], "COMPLETE_EVIDENCED")
 
+    def test_mirror_alias_variants_all_collapse(self):
+        # P144: case, whitespace, hyphen, underscore, prefix/suffix-part and
+        # repository-qualified spellings of verified mirror identities must
+        # all canonicalize to the shared OHLCV upstream.
+        variants = [
+            ("nepsealpha", "CHUKUL"), ("nepsealpha", " chukul "),
+            ("nepsealpha", "chukul-api"), ("nepsealpha", "chukul_api_v2"),
+            ("nepsealpha", "menace_x"), ("nepsealpha", "Aabishkar2"),
+            ("nepsealpha", "zeuton-feed"), ("nepsealpha", "sharehub ltp"),
+            ("nepsealpha", "ShareSansar-History"),
+            ("nepsealpha", "jaljala044/nepse-history-starter"),
+            ("nepsealpha", "nepse_smc_data"), ("nepsealpha", "kaggle_zeuton"),
+            ("nepsealpha", "rajeevpaudel archive"),
+        ]
+        for source, feed in variants:
+            with self.subTest(feed=feed):
+                result = resolve_record_by_two_source_match(
+                    record_type="chart", record_key="AAA|2026-01-02",
+                    observations=[observation(source, self.chart(), feed),
+                                  observation("nepse_official", self.chart())])
+                self.assertEqual(result["status"], "COMPLETE_EVIDENCED")
+                self.assertEqual(result["lineage_independent_source_count"], 2)
+
+    def test_unrelated_feeds_are_not_collapsed(self):
+        # P144: permissive matching must not hand unknown providers
+        # accidental mirror status, nor collapse genuinely distinct feeds.
+        pairs = [
+            ("feed_a", "feed_b"), ("chukulish_research", "official_broker_tape"),
+            ("historical_reference", "exchange_direct"),
+            ("broker_statement_export", "exchange_settlement_feed"),
+        ]
+        for feed_a, feed_b in pairs:
+            with self.subTest(feeds=(feed_a, feed_b)):
+                result = resolve_record_by_two_source_match(
+                    record_type="chart", record_key="AAA|2026-01-02",
+                    observations=[observation("nepsealpha", self.chart(), feed_a),
+                                  observation("nepse_official", self.chart(), feed_b)])
+                self.assertEqual(result["status"], "COMPLETE_EVIDENCED")
+                self.assertEqual(result["lineage_independent_source_count"], 2)
+
+    def test_embedded_mirror_name_parts_fail_closed(self):
+        # A feed label embedding a verified mirror identity as an
+        # underscore-delimited part is treated as the mirror lineage —
+        # collapsing is the fail-closed direction.
+        result = resolve_record_by_two_source_match(
+            record_type="chart", record_key="AAA|2026-01-02",
+            observations=[observation("nepsealpha", self.chart(), "backup_sharehub_export"),
+                          observation("nepse_official", self.chart())])
+        self.assertEqual(result["lineage_independent_source_count"], 2)
+        result2 = resolve_record_by_two_source_match(
+            record_type="chart", record_key="AAA|2026-01-02",
+            observations=[observation("nepsealpha", self.chart(), "backup_sharehub_export"),
+                          observation("nepse_official", self.chart(), "chukul_mirror")])
+        self.assertEqual(result2["lineage_independent_source_count"], 1)
+        self.assertEqual(result2["status"], "PARTIAL_EVIDENCED")
+
+    def test_mirror_collapse_is_scoped_to_chart_records(self):
+        # A mirror-named floorsheet feed must keep its declared lineage.
+        result = resolve_record_by_two_source_match(
+            record_type="floorsheet", record_key="2026-01-02|C1",
+            observations=[observation("nepsealpha", self.floor(), "chukul_tape"),
+                          observation("nepse_official", self.floor(), "official_tape")])
+        self.assertEqual(result["status"], "COMPLETE_EVIDENCED")
+        self.assertEqual(result["lineage_independent_source_count"], 2)
+
     def test_floorsheet_lineage_not_collapsed_by_ohlcv_mirror_rule(self):
         # P139: transaction floorsheets remain independent evidence even
         # when the same provider names serve OHLCV mirrors.

@@ -24,6 +24,16 @@ class TestRegistryLoad(unittest.TestCase):
         self.assertEqual(r["predecessor_last_bar"], "2023-01-10")
         self.assertTrue(r["evidence"])
 
+    def test_registry_path_resolves_from_module_location(self):
+        # P144: the default registry path is anchored to the module file,
+        # not the process cwd, so any supported entry point resolves it.
+        from app import symbol_identity_boundaries as mod
+        self.assertEqual(mod.DEFAULT_REGISTRY.name,
+                         "nepse_ticker_reuse_boundaries.json")
+        self.assertTrue(mod.DEFAULT_REGISTRY.is_file())
+        self.assertEqual(load_identity_boundaries(mod.DEFAULT_REGISTRY),
+                         load_identity_boundaries())
+
     def test_malformed_registry_rejected(self):
         with tempfile.TemporaryDirectory() as td:
             bad = Path(td) / "bad.json"
@@ -71,6 +81,25 @@ class TestNimbBoundary(unittest.TestCase):
     def test_boundary_is_inclusive_at_successor_start(self):
         self.assertEqual(self.classify("2023-02-23")["status"], CLEAN)
         self.assertEqual(self.classify("2023-02-22")["status"], TRANSITION_GAP)
+
+    def test_day_before_and_after_each_boundary(self):
+        # P144: explicit adjacent-day checks on both boundaries.
+        cases = {
+            "2023-01-09": CONTAMINATION,   # day before predecessor last bar
+            "2023-01-10": CONTAMINATION,   # predecessor last bar (inclusive)
+            "2023-01-11": TRANSITION_GAP,  # merger joint-ops start, first gap day
+            "2023-02-22": TRANSITION_GAP,  # last gap day (post-merger listing)
+            "2023-02-23": CLEAN,           # successor first trade
+            "2023-02-24": CLEAN,           # day after successor start
+        }
+        for day, expected in cases.items():
+            with self.subTest(day=day):
+                self.assertEqual(self.classify(day)["status"], expected)
+
+    def test_missing_registry_fails_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises((FileNotFoundError, ValueError)):
+                load_identity_boundaries(Path(td) / "absent.json")
 
     def test_unrelated_symbol_unaffected(self):
         self.assertIsNone(classify_bar("NABIL", "2012-01-01", self.bounds))

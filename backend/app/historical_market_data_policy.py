@@ -148,12 +148,22 @@ OHLCV_MIRRORED_IDENTITIES = frozenset({
     "aabishkar", "zeuton", "sharesansar", "sharesansar_history",
     "jaljala_history_starter", "jaljala_smc_data",
     "jaljala044/nepse-history-starter", "jaljala044/nepse-smc-data",
+    "nepse_history_starter", "nepse_smc_data",
     "kaggle", "kaggle_zeuton", "rajeevpaudel", "hist",
 })
 
 
 def _identity_token(value) -> str:
     return str(value).strip().casefold().replace("-", "_").replace(" ", "_")
+
+
+# Aliases are normalized the same way as observed tokens so hyphenated or
+# repository-qualified identities (e.g. ``nepse-history-starter``) still
+# match. Matching is whole-token or underscore-delimited-part equality —
+# never substring — so unrelated feeds cannot be collapsed accidentally.
+OHLCV_MIRRORED_TOKENS = frozenset(
+    _identity_token(alias) for alias in OHLCV_MIRRORED_IDENTITIES
+)
 
 
 def canonical_ohlcv_upstream(source_id, upstream_feed) -> str:
@@ -164,8 +174,9 @@ def canonical_ohlcv_upstream(source_id, upstream_feed) -> str:
     independent evidence layer (P139).
     """
     for token in (_identity_token(source_id), _identity_token(upstream_feed)):
-        if any(token == alias or token.startswith(alias + "_")
-               for alias in OHLCV_MIRRORED_IDENTITIES):
+        parts = token.split("_")
+        if token in OHLCV_MIRRORED_TOKENS or any(
+                part in OHLCV_MIRRORED_TOKENS for part in parts):
             return OHLCV_SHARED_UPSTREAM
     return str(upstream_feed).strip()
 

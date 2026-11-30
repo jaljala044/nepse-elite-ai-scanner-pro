@@ -2502,3 +2502,12 @@ Build and validate the effective-dated security identity and corporate-action re
 - Enforced **P139** in `historical_market_data_policy`: verified OHLCV mirror identities collapse to `nepse_ohlcv_history_api` for `chart` records, so mirrored archives cannot satisfy the two-independent-source gate; floorsheet observations keep declared-feed independence. HLBSL omission not generalized.
 - New/updated tests: `test_symbol_identity_boundaries.py` (8), `NimbIdentityBoundaryPipelineTests` (5), `test_sail_lifecycle_provenance.py` (7), `test_historical_market_data_policy.py` (mirror-collapse + floorsheet-independence cases). Full backend suite: **1895 tests passed**.
 - Report: [P141 integration doc](P141_NIMB_IDENTITY_SAIL_PROVENANCE_INTEGRATION_2026-12-01.md). `admitted=0` unchanged; release gate, authenticated NEPSE daywise summaries, 77 unverified equities and the 2.9 GB partition decision remain blocked as before.
+
+## P144 — P141 independent review, #469 semantics audit, stacked-PR plan (2026-12-01)
+
+- Reviewed PR #529 head `6ffe51dc` (+ merge `38879ed0` onto #469 head `e86b94de`). Found and fixed one real defect: OHLCV mirror aliases containing hyphens could never match normalized tokens; alias set now normalized and matched by whole-token/underscore-part equality (no substring). Added 19 regression tests (alias variants, non-collapse of unrelated feeds, embedded-name fail-closed, boundary adjacent days, missing-registry fail-closed, registry path resolution).
+- Audited PR #469 review findings at `e86b94de`: all four resolved or documented — event semantics corrected (`52 exchange_reported_trading_start_reference`, zero primary-tier `first_executed_trade`), cohort heuristic scoped as filter only, capture integrity gates fail closed, #471 overlap documented with #469 authoritative.
+- Landing plan: #469 → main first; #471 close-as-superseded (owner action); #529 retarget to main after #469 merges. No merges performed.
+- Reviewer status: sole repo collaborator is `jaljala044` (also the token owner); no independent human reviewer available — #529 still has zero submitted reviews. No self-review represented as approval.
+- P2 ledger counts re-verified in master-data on 2026-12-01 (byte-identical reproduction; see `P131_P2_CONTRACT_EXCEPTION_REVIEW` reproducibility section).
+- Docs: `P144_P141_INDEPENDENT_REVIEW.md`, `P144_LIFECYCLE_EVENT_SEMANTICS_AUDIT.md`, `P144_STACKED_PR_LANDING_PLAN.md`. `admitted=0` unchanged.

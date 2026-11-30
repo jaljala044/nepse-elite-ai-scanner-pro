@@ -80,7 +80,12 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                            expected_sector_members: dict | None = None,
                            session_dates: list[str] | None = None,
                            session_calendar_evidence: list[dict] | None = None) -> dict:
-    """Filter every input by availability before deriving any feature."""
+    """Filter inputs by availability and require reviewed primary session evidence.
+
+    session_dates is never trusted by itself: every date must have one
+    date-matched primary-exchange evidence record reviewed and available by
+    decision_time. Missing or late calendar evidence withholds score inputs.
+    """
     snapshot = build_as_of_snapshot(records, decision_time)
     keys = runtime_quarantine_keys()
     rows = filter_quarantined_feature_rows(snapshot["records"], keys)

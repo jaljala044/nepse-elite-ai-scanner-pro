@@ -1,0 +1,165 @@
+{
+  "schema_version": "1.0",
+  "evidence_kind": "secondary_cross_source_session_activity_crosscheck",
+  "retrieved_on": "2026-11-30",
+  "canonical_admission": false,
+  "training_admission": false,
+  "review_status": "research_only_pending_independent_review",
+  "methodology": "Record exact date-specific values surfaced in indexed public source pages. These are source extracts, not preserved raw HTTP response bodies; no content hash is claimed. Shared upstream lineage is unknown unless stated.",
+  "dates": {
+    "2016-04-05": {
+      "question": "Was the market active on 2016-04-05, and does this prove SKDBL's first execution?",
+      "market_activity": "corroborated_by_secondary_scrip_records",
+      "sources": [
+        {
+          "publisher": "Sajilo Trading",
+          "url": "https://sajilotrading.com/company/subbl",
+          "symbol": "SUBBL",
+          "company": "Sahayogi Bikas Bank Limited",
+          "date": "2016-04-05",
+          "close_npr": 322,
+          "volume": 143,
+          "excerpt": "5 Apr 2016 | 322.00 | +1.90% | 143",
+          "source_lineage": "unknown; not independently established",
+          "capture_status": "indexed page extract; raw response not archived"
+        },
+        {
+          "publisher": "Sajilo Trading",
+          "url": "https://sajilotrading.com/company/kcdbl",
+          "symbol": "KCDBL",
+          "company": "Kankai Development Bank Limited (company identity not adjudicated in this record)",
+          "date": "2016-04-05",
+          "close_npr": 215,
+          "volume": 2064,
+          "excerpt": "5 Apr 2016 | 215.00 | -2.27% | 2,064",
+          "source_lineage": "unknown; same publisher as other Sajilo extracts",
+          "capture_status": "indexed page extract; raw response not archived"
+        },
+        {
+          "publisher": "Sajilo Trading",
+          "url": "https://sajilotrading.com/company/bgdbl",
+          "symbol": "BGDBL",
+          "company": "Bagmati Development Bank Limited",
+          "date": "2016-04-05",
+          "close_npr": 287,
+          "volume": 60,
+          "excerpt": "5 Apr 2016 | 287.00 | +9.96% | 60",
+          "source_lineage": "unknown; same publisher as other Sajilo extracts",
+          "capture_status": "indexed page extract; raw response not archived"
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/saptakoshi-dev-bank-share-trading-commence-from-today-stock-symbol-as-skdbl",
+          "symbol": "SKDBL",
+          "date": "2016-04-05",
+          "published_at": "2016-04-05 11:46 AM",
+          "excerpt": "Reports that trading commenced that day and that the NEPSE notice set an opening range of NPR 105–316 for the first transaction.",
+          "source_lineage": "contemporaneous news report quoting a NEPSE notice; underlying notice not attached",
+          "capture_status": "public article text inspected"
+        }
+      ],
+      "prior_secondary_archive": {
+        "repository": "socrateai-official/nepse-open-data",
+        "commit": "70324524df83eaa7c2964441ad4026d6ab00cc7e",
+        "equity_rows": 66,
+        "positive_volume_rows": 66,
+        "saptakoshi_related_row": {
+          "symbol": "SAPDBL",
+          "close_npr": 316,
+          "volume": 10
+        },
+        "symbol_mismatch": "SAPDBL in archive vs SKDBL in contemporaneous ShareSansar report; no effective-dated alias is asserted",
+        "nepse_index_close_npr_points": 1375.26
+      },
+      "conclusion": "Market activity on 2016-04-05 is supported by multiple positive-volume secondary records. A ShareSansar-derived daily archive contains an exact SKDBL aggregate row (high/low/close NPR 316, volume 10, turnover NPR 3,160, one transaction), consistent across two community rearchives and with ShareSansar's contemporaneous commencement report. This is materially stronger security-specific evidence, but both archives trace to ShareSansar, rights are not established, the row has open=0, and no primary executed contract/floorsheet or independent exchange source is attached. Keep canonical/lifecycle admission pending independent review.",
+      "next_required": [
+        "Obtain the original NEPSE notice or executed SKDBL contract/floorsheet row if available",
+        "Have an independent reviewer assess the contemporaneous ShareSansar report plus the ShareSansar-derived aggregate row",
+        "Resolve the open=0 OHLC anomaly under the source's schema without rewriting the raw value",
+        "Do not redistribute the full archive CSV until its licence/rights are established"
+      ],
+      "sharesansar_derived_archive": {
+        "repository": "srijankarki07/nepse-data",
+        "repository_url": "https://github.com/srijankarki07/nepse-data",
+        "pinned_commit": "f25f12679fd969b2ab00776d61dcd59eca81552b",
+        "file_path": "data/daily/2016/2016-04-05.csv",
+        "pinned_file_url": "https://github.com/srijankarki07/nepse-data/blob/f25f12679fd969b2ab00776d61dcd59eca81552b/data/daily/2016/2016-04-05.csv",
+        "git_blob_sha1": "45e6312475d9358a7a97b48456edeeb4f09411ff",
+        "upstream_publisher": "ShareSansar",
+        "lineage": "community rearchive of ShareSansar daily-price pages; same publisher as contemporaneous article, not independent source",
+        "repository_license": "NOASSERTION",
+        "redistribution_rights": "not established; only a factual row extract is recorded, raw CSV not copied",
+        "archive_rows": 124,
+        "extracted_skdbl_row": {
+          "symbol": "SKDBL",
+          "open_npr": 0,
+          "high_npr": 316,
+          "low_npr": 316,
+          "close_npr": 316,
+          "volume_shares": 10,
+          "turnover_npr": 3160,
+          "transactions": 1
+        },
+        "caveat": "Open=0 is preserved exactly and makes the row unsuitable for an unqualified OHLC geometry pass. Daily aggregate row is not a contract-level execution record."
+      },
+      "cross_archive_consistency": {
+        "repository": "shawinCreates/Nepse-Market-Data",
+        "pinned_commit": "17a8ea39683b198272c8fb3e43003244c0a59524",
+        "file_path": "Data/csv/daily_price/2016_04_05.csv",
+        "git_blob_sha1": "14fb1bcdeaffbae7e14c2a124d029cc314c37e74",
+        "upstream_publisher": "ShareSansar",
+        "same_skdbl_row": {
+          "high_npr": 316,
+          "low_npr": 316,
+          "close_npr": 316,
+          "volume_shares": 10,
+          "turnover_npr": 3160,
+          "transactions": 1
+        },
+        "lineage": "second scraper/rearchive of the same ShareSansar publisher; consistency check, not independent publisher corroboration",
+        "repository_license": "NOASSERTION",
+        "redistribution_rights": "not established; raw CSV not copied"
+      }
+    },
+    "2016-09-03": {
+      "question": "Is 2016-09-03 a non-session date mislabeled in the historical archive?",
+      "weekday": "Saturday",
+      "status": "strong_secondary_schedule_and_adjacent_session_corroboration; official date-specific closure notice absent",
+      "sources": [
+        {
+          "publisher": "Sajilo Trading",
+          "url": "https://sajilotrading.com/company/kdbl",
+          "symbol": "KDBL",
+          "date": "2016-09-04",
+          "close_npr": 530,
+          "volume": 9746,
+          "excerpt": "4 Sep 2016 | 530.00 | +3.31% | 9,746",
+          "source_lineage": "unknown; not independently established",
+          "capture_status": "indexed page extract; raw response not archived"
+        },
+        {
+          "publisher": "ShareSansar",
+          "url": "https://www.sharesansar.com/newsdetail/nepse-index-rises-by-14-65-with-turnover-of-rs-1-64-arba-banking-surges-by-double-digit",
+          "date": "2016-09-04",
+          "published_at": "2016-09-04 4:03 PM",
+          "excerpt": "Describes 4 September as the first trading day of the week and reports 9,082 transactions, over 2.115 million shares and turnover above NPR 1.64 arba.",
+          "source_lineage": "contemporaneous market report; underlying exchange daily response not attached",
+          "capture_status": "public article text inspected"
+        }
+      ],
+      "schedule_basis": "Existing PR #497 evidence records a TU 2024 study based on NEPSE closing-index history and contemporaneous ShareSansar/Kathmandu Post schedule references indicating Sunday–Thursday regular trading and Friday/Saturday closure.",
+      "conclusion": "The adjacent Sunday 2016-09-04 is independently supported as an active market date by a contemporaneous market report and a positive-volume KDBL history row. Combined with the documented Saturday schedule, this strengthens the proposed correction of 2016-09-03, but it is not a date-specific official closure attestation.",
+      "next_required": [
+        "Retain 2016-09-03 in the unresolved denominator until independent calendar approval",
+        "Seek an archived NEPSE notice/calendar or official date-specific market-summary response",
+        "Do not treat adjacent-session scrip activity as proof of completeness"
+      ]
+    }
+  },
+  "controls": [
+    "No canonical calendar or OHLCV rows changed",
+    "No symbol aliases or entity continuity decisions inferred",
+    "No turnover derived from share volume",
+    "No training eligibility or production signal enabled"
+  ]
+}

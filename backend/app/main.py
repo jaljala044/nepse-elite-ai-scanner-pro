@@ -764,3 +764,8 @@ app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_route
 app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_routes.add_transaction, methods=["POST"], status_code=201, tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
+from . import portfolio_analytics_routes as _portfolio_analytics_routes
+for _route in _portfolio_analytics_routes.router.routes:
+    app.add_api_route(_route.path, _route.endpoint, methods=sorted(_route.methods),
+                      status_code=_route.status_code, tags=_route.tags,
+                      name=_route.name)

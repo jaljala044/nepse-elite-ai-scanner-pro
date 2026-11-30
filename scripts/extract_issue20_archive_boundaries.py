@@ -28,7 +28,7 @@ def boundaries(payload, expected_sha):
             o,h,l,c,v = [Decimal(r[k].strip()) for k in ("open","high","low","close","volume")]
             if not all(x.is_finite() for x in (o,h,l,c,v)):
                 continue
-            if v < 0 or v != v.to_integral_value() or h < max(o,l,c) or l > min(o,h,c):
+            if v < 0 or v != v.to_integral_value() or min(o,h,l,c) <= 0 or h < max(o,l,c) or l > min(o,h,c):
                 continue
         except (ArithmeticError, KeyError, AttributeError, ValueError):
             continue

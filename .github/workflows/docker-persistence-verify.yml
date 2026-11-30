@@ -1,0 +1,63 @@
+name: docker-persistence-verify
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - compose.yaml
+      - scripts/verify_docker_persistence.py
+      - docs/P4_29_DOCKER_PERSISTENCE_TEST.md
+      - .github/workflows/docker-persistence-verify.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-persistence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify Compose configuration
+        run: docker compose config --quiet
+
+      - name: Build and start disposable deployment
+        run: |
+          docker compose build
+          docker compose up -d
+
+      - name: Run persistence drill (restart + recreate)
+        id: drill
+        run: |
+          mkdir -p artifacts
+          python3 scripts/verify_docker_persistence.py | tee artifacts/persistence-drill.json
+
+      - name: Collect deployment evidence
+        if: always()
+        run: |
+          {
+            echo "## Docker persistence drill"
+            echo
+            echo '```json'
+            cat artifacts/persistence-drill.json 2>/dev/null || echo 'drill produced no output'
+            echo '```'
+            echo
+            docker compose ps || true
+            docker volume ls | grep nepse || true
+            docker inspect --format='image={{.Config.Image}} created={{.Created}}' nepse-elite-ai-scanner-pro-nepse-api-1 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload drill evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-persistence-drill-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: warn
+
+      - name: Tear down disposable deployment
+        if: always()
+        run: docker compose down -v

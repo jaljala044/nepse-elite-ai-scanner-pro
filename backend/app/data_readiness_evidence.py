@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-import hashlib
-import json
 import re
 
 from app.training_readiness import REQUIRED_GATES, coverage_passes, evaluate_training_readiness
@@ -35,18 +33,6 @@ def _valid_iso_date(value: str) -> bool:
         return False
 
 
-def _scope_digest(scope_id: str, as_of: str, session_dates: list[str],
-                  source_ids: list[str]) -> str:
-    payload = {
-        "as_of": as_of,
-        "expected_session_dates": session_dates,
-        "expected_source_record_ids": source_ids,
-        "scope_id": scope_id,
-    }
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(canonical).hexdigest()
-
-
 def _validated_scope(manifest: dict | None, reviewer_keys: dict[str, str] | None) -> tuple[dict | None, str | None]:
     if not verify_training_scope_approval(manifest, reviewer_keys):
         return None, None
@@ -62,6 +48,11 @@ def _validated_scope(manifest: dict | None, reviewer_keys: dict[str, str] | None
     ):
         return None, None
     if sessions != sorted(set(sessions)) or sources != sorted(set(sources)):
+        return None, None
+    if (not isinstance(manifest.get("session_reports_sha256"), str)
+            or not _SHA256.fullmatch(manifest["session_reports_sha256"])
+            or not isinstance(manifest.get("provenance_reports_sha256"), str)
+            or not _SHA256.fullmatch(manifest["provenance_reports_sha256"])):
         return None, None
     digest = scope_sha256(scope_id, as_of, sessions, sources,
                           manifest["session_reports_sha256"], manifest["provenance_reports_sha256"])

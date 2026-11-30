@@ -98,6 +98,7 @@ class IndexIntelligenceTests(unittest.TestCase):
         result = build_verified_index_intelligence(
             rows, verified_session_dates=days,
             session_calendar_evidence=self.verified_calendar_evidence(days),
+            session_calendar_manifest=self.verified_calendar_manifest(days),
             decision_time="2026-11-26T15:30:00+05:45"
         )
         self.assertEqual(result["excluded_rows"]["not_available_by_cutoff"], 1)

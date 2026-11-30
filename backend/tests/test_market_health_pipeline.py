@@ -1,3 +1,4 @@
+import hashlib
 import unittest
 from datetime import date, timedelta
 
@@ -48,7 +49,8 @@ def calendar_manifest(calendar):
         "manifest_id": "calendar-manifest-v1", "status": "verified_complete",
         "source_id": "verified-nepse-calendar-manifest-v1", "source_payload_sha256": DIGEST,
         "evidence_tier": "primary_exchange", "reviewed": True,
-        "expected_session_count": len(calendar), "first_session_date": calendar[0],
+        "expected_session_count": len(calendar), "session_dates_sha256": hashlib.sha256("\n".join(calendar).encode("utf-8")).hexdigest(),
+        "first_session_date": calendar[0],
         "last_session_date": calendar[-1], "available_at": "2026-12-31T15:00:00+05:45",
     }
 

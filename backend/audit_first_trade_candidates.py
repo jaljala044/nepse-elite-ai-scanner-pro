@@ -75,11 +75,13 @@ def _read_source(path: str | Path, source_id_override: str | None) -> tuple[list
                 ohlc_values = None
                 if has_ohlc:
                     ohlc_values = {
-                        field: _decimal((raw.get(field) or "").strip(), field, positive=True)
+                        field: _decimal((raw.get(field) or "").strip(), field)
                         for field in OHLC
                     }
                     high, low = ohlc_values["high"], ohlc_values["low"]
-                    if high < max(ohlc_values["open"], ohlc_values["close"], low) or low > min(
+                    if any(value <= 0 for value in ohlc_values.values()):
+                        ohlc_valid, ohlc_reason = False, "non_positive_ohlc_price"
+                    elif high < max(ohlc_values["open"], ohlc_values["close"], low) or low > min(
                         ohlc_values["open"], ohlc_values["close"], high
                     ):
                         ohlc_valid, ohlc_reason = False, "invalid_ohlc_geometry"

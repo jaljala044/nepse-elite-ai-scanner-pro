@@ -45,7 +45,7 @@ def _validated_scope(manifest: dict | None) -> tuple[dict | None, str | None]:
     if not isinstance(scope_id, str) or not scope_id.strip() or _aware_cutoff(as_of) is None:
         return None, None
     if not isinstance(sessions, list) or not sessions or not all(
-        isinstance(x, str) and re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", x) for x in sessions
+        isinstance(x, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", x) for x in sessions
     ):
         return None, None
     if not isinstance(sources, list) or not sources or not all(
@@ -66,7 +66,7 @@ def _available_by_cutoff(item: dict, cutoff: datetime) -> bool:
 
 
 def _exact_ids(items: list[dict], field: str, expected: list[str]) -> bool:
-    values = [item.get(field) for item in items if isinstance(item, dict)]
+    values = []\n    for item in items:\n        value = item if isinstance(item, dict) else {}\n        for part in field.split("."):\n            value = value.get(part) if isinstance(value, dict) else None\n        values.append(value)
     return len(values) == len(items) and len(values) == len(set(values)) and sorted(values) == expected
 
 
@@ -101,7 +101,7 @@ def assemble_training_evidence(*, universe_report: dict | None,
                     "confirmed_exchange_closure", "exceptional_session"}
                 and _available_by_cutoff(item, cutoff) for item in sessions))
     provenance = provenance_reports if isinstance(provenance_reports, list) else []
-    provenance_ok = bool(manifest and _exact_ids(provenance, "source_record_id", expected_sources)
+    provenance_ok = bool(manifest and _exact_ids(provenance, "capture.source_record_id", expected_sources)
         and all(_available_by_cutoff(item, cutoff) for item in provenance))
     rights_ok = provenance_ok and all(
         item.get("training_eligibility", {}).get("rights_clearance") is True for item in provenance

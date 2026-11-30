@@ -31,7 +31,7 @@ class HistoricalFloorsheetBatchTest(unittest.TestCase):
     def test_safe_validate_quarantines_malformed_csv(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "malformed.csv"
-            raw = b'date,transaction_no,symbol,buyer,seller,quantity,rate,amount\\n2024-01-01,"202401010000001,ABC,12,13,2,10,20\\n'
+            raw = b'date,transaction_no,symbol,buyer,seller,quantity,rate,amount\n2024-01-01,"202401010000001,ABC,12,13,2,10,20\n'
             path.write_bytes(raw)
             result = safe_validate(("2024-01-01", path))
         import hashlib

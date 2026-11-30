@@ -28,6 +28,18 @@ class HistoricalFloorsheetBatchTest(unittest.TestCase):
         ])
         self.assertEqual((result["valid_contracts"], result["wrong_session"], result["invalid_rows"]), (0, 1, 1))
 
+    def test_safe_validate_quarantines_malformed_csv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "malformed.csv"
+            raw = b'date,transaction_no,symbol,buyer,seller,quantity,rate,amount\\n2024-01-01,"202401010000001,ABC,12,13,2,10,20\\n'
+            path.write_bytes(raw)
+            result = safe_validate(("2024-01-01", path))
+        import hashlib
+        self.assertEqual(result["activity"], "ERROR_Error")
+        self.assertEqual(result["sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(result["byte_count"], len(raw))
+        self.assertEqual(result["complete_session"], "UNESTABLISHED")
+
     def test_safe_validate_preserves_original_error_when_file_cannot_be_reopened(self):
         path = Path("unreadable-source.csv")
         with (patch.object(Path, "read_bytes", side_effect=PermissionError("denied")),

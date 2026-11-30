@@ -6,5 +6,8 @@
   "bytes": 3873742,
   "sha256": "deb95971a15de34404208cb545cb0297a806d5bd97a4f0765947dd4c99b09b3b",
   "retrieved_utc": "2026-11-30T04:39:12.609505+00:00",
-  "verification": "Visual PDF check confirms printed 196 companies. Preserve publisher copy in local evidence cache and reference it by hash; republication rights unverified."
+  "artifact_status": "externally_retrievable_raw_pdf_not_in_repository_or_supplied_evidence_zip",
+  "hash_verification_status": "reported_by_contributor_not_independently_recomputed_in_this_review",
+  "source_use_rights": "unverified",
+  "verification": "Contributor reports a visual check of printed page 7 against OCR, including 196 companies and an index close of 1810.11. This review has not independently downloaded or recomputed the PDF hash. The source remains an open candidate and must not be treated as independently hash-verified or rights-cleared."
 }

@@ -124,6 +124,54 @@
       ]
     },
     {
+      "symbol": "BHL",
+      "company": "Balephi Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-05-24",
+      "first_trade_date_candidate": "2022-05-25",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/bhl",
+          "claim": "Company profile states IPO Date 2022-05-24 and First Trade 2022-05-25."
+        }
+      ]
+    },
+    {
+      "symbol": "BHPL",
+      "company": "Barahi Hydropower Public Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-01-02",
+      "first_trade_date_candidate": "2023-01-03",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/bhpl",
+          "claim": "Company profile states IPO Date 2023-01-02 and First Trade 2023-01-03."
+        }
+      ]
+    },
+    {
+      "symbol": "BNHC",
+      "company": "Buddha Bhumi Nepal Hydropower Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-01-16",
+      "first_trade_date_candidate": "2022-01-17",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/bnhc",
+          "claim": "Company profile states IPO Date 2022-01-16 and First Trade 2022-01-17."
+        }
+      ]
+    },
+    {
       "symbol": "CITY",
       "company": "City Hotel Limited",
       "sector": "Hotels and Tourism",
@@ -161,6 +209,38 @@
       ]
     },
     {
+      "symbol": "CYCL",
+      "company": "CYC Nepal Laghubitta Bittiya Sanstha Limited",
+      "sector": "Microfinance",
+      "listing_date": "2022-06-12",
+      "first_trade_date_candidate": "2022-06-13",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/cycl",
+          "claim": "Company profile states IPO Date 2022-06-12 and First Trade 2022-06-13."
+        }
+      ]
+    },
+    {
+      "symbol": "DLBS",
+      "company": "Dhaulagiri Laghubitta Bittiya Sanstha Limited",
+      "sector": "Microfinance",
+      "listing_date": "2022-10-21",
+      "first_trade_date_candidate": "2022-10-23",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/dlbs",
+          "claim": "Company profile states IPO Date 2022-10-21 and First Trade 2022-10-23."
+        }
+      ]
+    },
+    {
       "symbol": "DOLTI",
       "company": "Dolti Power Company Limited",
       "sector": "Hydropower",
@@ -182,6 +262,54 @@
       ]
     },
     {
+      "symbol": "DORDI",
+      "company": "Dordi Khola Jal Bidyut Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-07-13",
+      "first_trade_date_candidate": "2022-07-14",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/dordi",
+          "claim": "Company profile states IPO Date 2022-07-13 and First Trade 2022-07-14."
+        }
+      ]
+    },
+    {
+      "symbol": "EHPL",
+      "company": "Eastern Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-12-13",
+      "first_trade_date_candidate": "2022-12-14",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/ehpl",
+          "claim": "Company profile states IPO Date 2022-12-13 and First Trade 2022-12-14."
+        }
+      ]
+    },
+    {
+      "symbol": "ENL",
+      "company": "Emerging Nepal Limited",
+      "sector": "Investment",
+      "listing_date": "2022-03-05",
+      "first_trade_date_candidate": "2022-03-06",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/enl",
+          "claim": "Company profile states IPO Date 2022-03-05 and First Trade 2022-03-06."
+        }
+      ]
+    },
+    {
       "symbol": "GCIL",
       "company": "Ghorahi Cement Industry Limited",
       "sector": "Manufacturing and Processing",
@@ -194,6 +322,22 @@
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/gcil",
           "claim": "Company profile states IPO Date 2023-08-10 and First Trade 2023-08-13."
+        }
+      ]
+    },
+    {
+      "symbol": "GVL",
+      "company": "Green Ventures Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-04-17",
+      "first_trade_date_candidate": "2022-04-18",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/gvl",
+          "claim": "Company profile states IPO Date 2022-04-17 and First Trade 2022-04-18."
         }
       ]
     },
@@ -304,6 +448,22 @@
       ]
     },
     {
+      "symbol": "MAKAR",
+      "company": "Makar Jitumaya Suri Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-05-04",
+      "first_trade_date_candidate": "2023-05-07",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/makar",
+          "claim": "Company profile states IPO Date 2023-05-04 and First Trade 2023-05-07."
+        }
+      ]
+    },
+    {
       "symbol": "MANDU",
       "company": "Mandu Hydropower Limited",
       "sector": "Hydropower",
@@ -316,6 +476,22 @@
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/mandu",
           "claim": "Company profile states IPO Date 2023-10-10 and First Trade 2023-10-11."
+        }
+      ]
+    },
+    {
+      "symbol": "MBJC",
+      "company": "Madhya Bhotekoshi Jalavidyut Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2021-12-24",
+      "first_trade_date_candidate": "2021-12-26",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/mbjc",
+          "claim": "Company profile states IPO Date 2021-12-24 and First Trade 2021-12-26."
         }
       ]
     },
@@ -362,6 +538,22 @@
       ]
     },
     {
+      "symbol": "MEL",
+      "company": "Modi Energy Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-07-04",
+      "first_trade_date_candidate": "2023-07-05",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/mel",
+          "claim": "Company profile states IPO Date 2023-07-04 and First Trade 2023-07-05."
+        }
+      ]
+    },
+    {
       "symbol": "MHCL",
       "company": "Molung Hydropower Company Limited",
       "sector": "Hydropower",
@@ -379,6 +571,22 @@
           "publisher": "NepseLabs",
           "url": "https://nepselabs.com/stocks/MHCL",
           "claim": "Company info states Listed Date Apr 12, 2023 and Trading Started Apr 13, 2023."
+        }
+      ]
+    },
+    {
+      "symbol": "MHL",
+      "company": "Mandakini Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-08-16",
+      "first_trade_date_candidate": "2022-08-17",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/mhl",
+          "claim": "Company profile states IPO Date 2022-08-16 and First Trade 2022-08-17."
         }
       ]
     },
@@ -416,6 +624,22 @@
           "publisher": "ShareSansar",
           "url": "https://www.sharesansar.com/newsdetail/nepse-index-sheds-1815-points-to-close-at-191514-ipo-rookie-stocks-mkhc-and-ahl-hit-positive-circuit-2023-03-23",
           "claim": "Market report on Mar 23, 2023 confirms MKHC was actively traded the following session; it does not independently prove Mar 22 was the first trade."
+        }
+      ]
+    },
+    {
+      "symbol": "MKHL",
+      "company": "Mai Khola Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-05-15",
+      "first_trade_date_candidate": "2023-05-16",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/mkhl",
+          "claim": "Company profile states IPO Date 2023-05-15 and First Trade 2023-05-16."
         }
       ]
     },
@@ -489,6 +713,70 @@
       ]
     },
     {
+      "symbol": "PHCL",
+      "company": "Peoples Hydropower Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-12-13",
+      "first_trade_date_candidate": "2022-12-14",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/phcl",
+          "claim": "Company profile states IPO Date 2022-12-13 and First Trade 2022-12-14."
+        }
+      ]
+    },
+    {
+      "symbol": "RAWA",
+      "company": "Rawa Energy Development Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-07-04",
+      "first_trade_date_candidate": "2023-07-05",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/rawa",
+          "claim": "Company profile states IPO Date 2023-07-04 and First Trade 2023-07-05."
+        }
+      ]
+    },
+    {
+      "symbol": "RFPL",
+      "company": "River Falls Power Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-06-15",
+      "first_trade_date_candidate": "2022-06-16",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/rfpl",
+          "claim": "Company profile states IPO Date 2022-06-15 and First Trade 2022-06-16."
+        }
+      ]
+    },
+    {
+      "symbol": "RHGCL",
+      "company": "Rapti Hydro And General Construction Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-08-30",
+      "first_trade_date_candidate": "2022-08-31",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/rhgcl",
+          "claim": "Company profile states IPO Date 2022-08-30 and First Trade 2022-08-31."
+        }
+      ]
+    },
+    {
       "symbol": "RNLI",
       "company": "Reliable Nepal Life Insurance Limited",
       "sector": "Life Insurance",
@@ -501,6 +789,38 @@
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/rnli",
           "claim": "Company profile states IPO Date 2023-09-13 and First Trade 2023-09-17."
+        }
+      ]
+    },
+    {
+      "symbol": "SHLB",
+      "company": "Shrijanshil Laghubitta Bittiya Sanstha Limited",
+      "sector": "Microfinance",
+      "listing_date": "2022-12-13",
+      "first_trade_date_candidate": "2022-12-14",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/shlb",
+          "claim": "Company profile states IPO Date 2022-12-13 and First Trade 2022-12-14."
+        }
+      ]
+    },
+    {
+      "symbol": "SIKLES",
+      "company": "Sikles Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-11-14",
+      "first_trade_date_candidate": "2022-11-15",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/sikles",
+          "claim": "Company profile states IPO Date 2022-11-14 and First Trade 2022-11-15."
         }
       ]
     },
@@ -542,6 +862,22 @@
       ]
     },
     {
+      "symbol": "SMJC",
+      "company": "Sagarmatha Jalabidhyut Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-04-12",
+      "first_trade_date_candidate": "2023-04-13",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/smjc",
+          "claim": "Company profile states IPO Date 2023-04-12 and First Trade 2023-04-13."
+        }
+      ]
+    },
+    {
       "symbol": "SNLI",
       "company": "Sun Nepal Life Insurance Company Limited",
       "sector": "Life Insurance",
@@ -554,6 +890,54 @@
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/snli",
           "claim": "Company profile states IPO Date 2023-09-19 and First Trade 2023-09-21."
+        }
+      ]
+    },
+    {
+      "symbol": "SPHL",
+      "company": "Sayapatri Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-10-13",
+      "first_trade_date_candidate": "2022-10-16",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/sphl",
+          "claim": "Company profile states IPO Date 2022-10-13 and First Trade 2022-10-16."
+        }
+      ]
+    },
+    {
+      "symbol": "SPL",
+      "company": "Shuvam Power Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-03-03",
+      "first_trade_date_candidate": "2023-03-05",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/spl",
+          "claim": "Company profile states IPO Date 2023-03-03 and First Trade 2023-03-05."
+        }
+      ]
+    },
+    {
+      "symbol": "TAMOR",
+      "company": "Sanima Middle Tamor Hydropower Limited",
+      "sector": "Hydropower",
+      "listing_date": "2023-04-09",
+      "first_trade_date_candidate": "2023-04-10",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/tamor",
+          "claim": "Company profile states IPO Date 2023-04-09 and First Trade 2023-04-10."
         }
       ]
     },
@@ -590,6 +974,22 @@
       ]
     },
     {
+      "symbol": "UHEWA",
+      "company": "Upper Hewakhola Hydropower Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-08-10",
+      "first_trade_date_candidate": "2022-08-11",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/uhewa",
+          "claim": "Company profile states IPO Date 2022-08-10 and First Trade 2022-08-11."
+        }
+      ]
+    },
+    {
       "symbol": "ULHC",
       "company": "Upper Lohore Khola Hydropower Company Limited",
       "sector": "Hydropower",
@@ -602,6 +1002,22 @@
           "publisher": "SRAN",
           "url": "https://sran.com.np/companies/ulhc",
           "claim": "Company profile states IPO Date 2023-09-24 and First Trade 2023-09-25."
+        }
+      ]
+    },
+    {
+      "symbol": "USHEC",
+      "company": "Upper Solu Hydro Electric Company Limited",
+      "sector": "Hydropower",
+      "listing_date": "2022-08-16",
+      "first_trade_date_candidate": "2022-08-17",
+      "evidence_strength": "secondary_profile_only",
+      "same_day_activity_report": false,
+      "sources": [
+        {
+          "publisher": "SRAN",
+          "url": "https://sran.com.np/companies/ushec",
+          "claim": "Company profile states IPO Date 2022-08-16 and First Trade 2022-08-17."
         }
       ]
     },
@@ -646,9 +1062,9 @@
     "Independent reviewer must approve each symbol/date pair; do not bulk promote."
   ],
   "summary": {
-    "total_candidates": 34,
+    "total_candidates": 60,
     "same_day_market_report_candidates": 9,
-    "secondary_profile_only_or_later_activity_candidates": 25,
+    "secondary_profile_only_or_later_activity_candidates": 51,
     "authoritative_lifecycle_input_changed": false,
     "currently_unverified_in_snapshot": true
   }

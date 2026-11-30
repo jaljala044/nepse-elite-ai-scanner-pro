@@ -1,6 +1,7 @@
 """Reviewed index trends and transparent relative-rotation proxies."""
 from datetime import date
 from math import isfinite
+from app.session_calendar_evidence import validate_verified_session_calendar
 WINDOWS=(5,21,63,126,252)
 
 def index_intelligence(rows, *, sessions, benchmark, expected_indices, calendar_verified=False):
@@ -84,29 +85,22 @@ def _sha256(value):
     return len(text) == 64 and all(ch in "0123456789abcdef" for ch in text)
 
 
-def build_verified_index_intelligence(rows, *, verified_session_dates, index_code="NEPSE", decision_time):
+def build_verified_index_intelligence(rows, *, verified_session_dates, session_calendar_evidence, index_code="NEPSE", decision_time):
     """Calculate exact-session point-in-time index returns and trend metrics.
 
-    The caller must supply an independently verified, ascending NEPSE session
-    calendar. Every horizon is measured on that calendar, never by row count
-    alone. Missing observations remain missing; no forward-fill is performed.
+    The caller must supply date-matched, reviewed primary-exchange calendar
+    evidence available by the decision cutoff. Every horizon is measured on
+    that calendar, never by row count alone. Missing observations remain missing.
     """
     if not isinstance(index_code, str) or not index_code.strip():
         raise ValueError("index_code_required")
     cutoff = _aware_utc(decision_time, "decision_time")
-    if not isinstance(verified_session_dates, list):
-        raise ValueError("verified_session_dates_must_be_a_list")
-    calendar = []
-    for value in verified_session_dates:
-        try:
-            parsed = date.fromisoformat(str(value)).isoformat()
-        except (TypeError, ValueError):
-            raise ValueError("verified_session_dates_must_be_iso_dates") from None
-        if parsed != value:
-            raise ValueError("verified_session_dates_must_use_yyyy_mm_dd")
-        calendar.append(parsed)
-    if not calendar or calendar != sorted(set(calendar)):
-        raise ValueError("verified_session_dates_must_be_unique_ascending")
+    calendar_valid, verified_calendar, calendar_audit = validate_verified_session_calendar(
+        verified_session_dates, session_calendar_evidence, decision_time
+    )
+    if not calendar_valid:
+        raise ValueError(f"verified_session_calendar_evidence_invalid:{calendar_audit['reason']}")
+    calendar = sorted(verified_calendar)
     decision_day = cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date().isoformat()
     calendar = [day for day in calendar if day <= decision_day]
     if not calendar:
@@ -247,6 +241,7 @@ def build_verified_index_intelligence(rows, *, verified_session_dates, index_cod
         "index_code": index_code,
         "as_of_session": latest_day,
         "decision_time": cutoff.isoformat(),
+        "session_calendar_evidence": calendar_audit,
         "history_sessions": len(calendar),
         "observed_sessions": len(accepted),
         "missing_sessions": missing_sessions,

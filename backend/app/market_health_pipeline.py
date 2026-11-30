@@ -12,6 +12,7 @@ from app.market_sector_participation_features import market_sector_participation
 from app.market_turnover_features import nepse_market_turnover_component
 from app.market_volatility_features import nepse_index_volatility_component
 from app.session_calendar_evidence import validate_verified_session_calendar
+from datetime import datetime, timedelta, timezone
 
 
 def build_market_health_snapshot(
@@ -40,16 +41,25 @@ def build_market_health_snapshot(
     )
     if not calendar_valid:
         raise ValueError(f"session_calendar_evidence_invalid: {calendar_audit['reason']}")
-    decision_session = session_dates[-1]
+    local_cutoff_date = datetime.fromisoformat(decision_time.replace("Z", "+00:00")).astimezone(
+        timezone(timedelta(hours=5, minutes=45))
+    ).date().isoformat()
+    eligible_session_dates = [day for day in session_dates if day <= local_cutoff_date]
+    if not eligible_session_dates:
+        raise ValueError("no_verified_sessions_at_or_before_decision_date")
+    calendar_audit = {**calendar_audit,
+                      "usable_as_of_session_count": len(eligible_session_dates),
+                      "future_calendar_dates_excluded": len(session_dates) - len(eligible_session_dates)}
+    decision_session = eligible_session_dates[-1]
 
     trend = nepse_index_trend_component(
-        index_rows, session_dates=session_dates, decision_time=decision_time
+        index_rows, session_dates=eligible_session_dates, decision_time=decision_time
     )
     breadth = market_breadth_component(
         equity_ohlcv_rows,
         expected_symbols=expected_symbols,
         universe_provenance=equity_universe_provenance,
-        session_dates=session_dates,
+        session_dates=eligible_session_dates,
         decision_time=decision_time,
     )
     turnover = nepse_market_turnover_component(
@@ -85,6 +95,7 @@ def build_market_health_snapshot(
         "market_health": health,
         "components": components,
         "data_quality": {
+            "session_calendar_evidence": calendar_audit,
             "all_components_verified": all(
                 item.get("status") == "verified" for item in components.values()
             ),

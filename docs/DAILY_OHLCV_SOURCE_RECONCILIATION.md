@@ -5,7 +5,7 @@ and reports exact HLCV matches separately from full OHLCV matches.
 
 ## Input CSV
 
-Each input file has one or more rows with these required columns:
+Each input file has one or more rows with these required columns. Supply the publisher/source ID in a source_id column, or use the CLI form source_id=path (for example, ShareSansar=data.csv):
 
 - source_id
 - symbol
@@ -21,7 +21,7 @@ reported as null, not zero. Volume is never used as a proxy for turnover.
 
 From the backend directory, run:
 
-    python reconcile_ohlcv_source_daily.py --input data/source-a-daily.csv --input data/source-b-daily.csv --control-totals data/source-daily-controls.csv --output data/reports/source-daily-reconciliation.json
+    python reconcile_ohlcv_source_daily.py --input ShareSansar=data/source-a-daily.csv --input SocrateAI=data/source-b-daily.csv --control-totals data/source-daily-controls.csv --output data/reports/source-daily-reconciliation.json
 
 The optional control CSV requires source_id,date,row_count,total_volume and
 may additionally contain total_turnover_npr. Turnover control checks run

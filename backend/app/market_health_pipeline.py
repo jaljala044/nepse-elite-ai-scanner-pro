@@ -68,7 +68,7 @@ def build_market_health_snapshot(
         decision_time=decision_time,
     )
     volatility = nepse_index_volatility_component(
-        index_rows, session_dates=session_dates, decision_time=decision_time
+        index_rows, session_dates=eligible_session_dates, decision_time=decision_time
     )
     sector_participation = market_sector_participation_component(
         sector_features,

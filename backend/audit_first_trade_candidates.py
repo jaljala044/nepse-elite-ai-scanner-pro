@@ -74,19 +74,22 @@ def _read_source(path: str | Path, source_id_override: str | None) -> tuple[list
                 ohlc_reason = "ohlc_fields_not_supplied"
                 ohlc_values = None
                 if has_ohlc:
-                    ohlc_values = {
-                        field: _decimal((raw.get(field) or "").strip(), field)
-                        for field in OHLC
-                    }
-                    high, low = ohlc_values["high"], ohlc_values["low"]
-                    if any(value <= 0 for value in ohlc_values.values()):
-                        ohlc_valid, ohlc_reason = False, "non_positive_ohlc_price"
-                    elif high < max(ohlc_values["open"], ohlc_values["close"], low) or low > min(
-                        ohlc_values["open"], ohlc_values["close"], high
-                    ):
-                        ohlc_valid, ohlc_reason = False, "invalid_ohlc_geometry"
+                    raw_ohlc = {field: (raw.get(field) or "").strip() for field in OHLC}
+                    if any(value == "" for value in raw_ohlc.values()):
+                        ohlc_reason = "ohlc_values_missing"
                     else:
-                        ohlc_valid, ohlc_reason = True, "valid_ohlc_geometry"
+                        ohlc_values = {
+                            field: _decimal(raw_ohlc[field], field) for field in OHLC
+                        }
+                        high, low = ohlc_values["high"], ohlc_values["low"]
+                        if any(value <= 0 for value in ohlc_values.values()):
+                            ohlc_valid, ohlc_reason = False, "non_positive_ohlc_price"
+                        elif high < max(ohlc_values["open"], ohlc_values["close"], low) or low > min(
+                            ohlc_values["open"], ohlc_values["close"], high
+                        ):
+                            ohlc_valid, ohlc_reason = False, "invalid_ohlc_geometry"
+                        else:
+                            ohlc_valid, ohlc_reason = True, "valid_ohlc_geometry"
                 elif has_any_ohlc:
                     ohlc_reason = "partial_ohlc_fields"
                 observed_source_ids.add(source_id)

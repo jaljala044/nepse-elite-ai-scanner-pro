@@ -2,6 +2,13 @@ import unittest
 from datetime import date,timedelta
 from app.index_intelligence import index_intelligence
 class IndexIntelligenceTests(unittest.TestCase):
+    def verified_calendar_evidence(self, days):
+        return [{
+            "date": day, "status": "verified", "session_status": "confirmed_open",
+            "evidence_id": "session-" + day, "source_id": "nepse-primary-calendar",
+            "source_payload_sha256": "a" * 64, "evidence_tier": "primary_exchange",
+            "reviewed": True, "available_at": "2026-11-26T15:00:00+05:45",
+        } for day in days]
     def fixture(self):
         days=[str(date(2025,1,1)+timedelta(days=i)) for i in range(65)]
         rows=[dict(index=k,date=d,close=100+i*m,reviewed=True,evidence_id="fixture") for k,m in [("NEPSE",1),("BANK",2)] for i,d in enumerate(days)]
@@ -44,8 +51,11 @@ class IndexIntelligenceTests(unittest.TestCase):
 
     def test_verified_index_metrics_and_trend(self):
         from app.index_intelligence import build_verified_index_intelligence
+        days = [r["session_date"] for r in self.verified_rows()]
         result = build_verified_index_intelligence(
-            self.verified_rows(), verified_session_dates=[r["session_date"] for r in self.verified_rows()], decision_time="2026-11-26T15:30:00+05:45"
+            self.verified_rows(), verified_session_dates=days,
+            session_calendar_evidence=self.verified_calendar_evidence(days),
+            decision_time="2026-11-26T15:30:00+05:45"
         )
         self.assertEqual(result["status"], "observed")
         self.assertEqual(result["regime"], "strong_uptrend")
@@ -57,8 +67,11 @@ class IndexIntelligenceTests(unittest.TestCase):
 
     def test_short_history_exposes_partial_metrics_without_full_status(self):
         from app.index_intelligence import build_verified_index_intelligence
+        days = [r["session_date"] for r in self.verified_rows(225)]
         result = build_verified_index_intelligence(
-            self.verified_rows(225), verified_session_dates=[r["session_date"] for r in self.verified_rows(225)], decision_time="2026-11-26T15:30:00+05:45"
+            self.verified_rows(225), verified_session_dates=days,
+            session_calendar_evidence=self.verified_calendar_evidence(days),
+            decision_time="2026-11-26T15:30:00+05:45"
         )
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertIsNotNone(result["metrics"]["return_6m_pct"])
@@ -70,8 +83,11 @@ class IndexIntelligenceTests(unittest.TestCase):
         rows = self.verified_rows()
         rows[0]["available_at"] = "2026-11-26T15:31:00+05:45"
         rows[1]["source_validation_status"] = "provisional"
+        days = [r["session_date"] for r in self.verified_rows()]
         result = build_verified_index_intelligence(
-            rows, verified_session_dates=[r["session_date"] for r in self.verified_rows()], decision_time="2026-11-26T15:30:00+05:45"
+            rows, verified_session_dates=days,
+            session_calendar_evidence=self.verified_calendar_evidence(days),
+            decision_time="2026-11-26T15:30:00+05:45"
         )
         self.assertEqual(result["excluded_rows"]["not_available_by_cutoff"], 1)
         self.assertEqual(result["excluded_rows"]["unverified_or_nonfinal"], 1)
@@ -82,8 +98,11 @@ class IndexIntelligenceTests(unittest.TestCase):
         rows = self.verified_rows()
         rows.append(dict(rows[-1]))
         with self.assertRaisesRegex(ValueError, "duplicate_index_session"):
+            days = [r["session_date"] for r in self.verified_rows()]
             build_verified_index_intelligence(
-                rows, verified_session_dates=[r["session_date"] for r in self.verified_rows()], decision_time="2026-11-26T15:30:00+05:45"
+                rows, verified_session_dates=days,
+                session_calendar_evidence=self.verified_calendar_evidence(days),
+                decision_time="2026-11-26T15:30:00+05:45"
             )
 
     def test_invalid_ohlc_not_applicable_close_only_but_bad_close_rejected(self):

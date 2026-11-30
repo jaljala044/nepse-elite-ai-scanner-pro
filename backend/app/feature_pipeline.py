@@ -12,14 +12,22 @@ from app.sector_strength_features import sector_strength_features
 from app.liquidity_features import liquidity_tradability_features
 from app.scoring_engine import score_feature_bundle
 from app.relative_strength_features import relative_strength_universe
+from app.session_calendar_evidence import validate_verified_session_calendar
 
 
 def build_feature_snapshot(records: list[dict], decision_time: str,
                            expected_symbols: list[str] | None = None,
                            sector_membership: dict | None = None,
                            expected_sector_members: dict | None = None,
-                           session_dates: list[str] | None = None) -> dict:
-    """Filter every input by availability before deriving any feature."""
+                           session_dates: list[str] | None = None,
+                           session_calendar_evidence: list[dict] | None = None,
+                           session_calendar_manifest: dict | None = None) -> dict:
+    """Filter inputs by availability and require reviewed primary session evidence.
+
+    session_dates is never trusted by itself: every date must have one
+    date-matched primary-exchange evidence record reviewed and available by
+    decision_time. Missing or late calendar evidence withholds score inputs.
+    """
     snapshot = build_as_of_snapshot(records, decision_time)
     keys = runtime_quarantine_keys()
     rows = filter_quarantined_feature_rows(snapshot["records"], keys)
@@ -27,17 +35,36 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     raw_prices = [r for r in rows if r.get("record_type") == "ohlcv"]
     raw_broker_rows = [r for r in rows if r.get("record_type") == "broker"]
 
-    # Scoring requires canonical-session alignment and source/price-basis evidence.
-    from datetime import date
-    valid_calendar = False
-    canonical_sessions = set()
-    if isinstance(session_dates, list) and session_dates:
+    # A sorted list of dates is not proof of an exchange calendar. Require
+    # date-matched, reviewed primary-exchange evidence that existed by cutoff.
+    valid_calendar, canonical_sessions, calendar_evidence_audit = validate_verified_session_calendar(
+        session_dates, session_calendar_evidence, decision_time, session_calendar_manifest
+    )
+    from datetime import date, datetime, timedelta, timezone
+    local_cutoff_date = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00")).astimezone(
+        timezone(timedelta(hours=5, minutes=45))
+    ).date().isoformat()
+    canonical_session_list = sorted(day for day in canonical_sessions if day <= local_cutoff_date)
+    canonical_sessions = set(canonical_session_list)
+    if valid_calendar and not canonical_session_list:
+        valid_calendar = False
+        calendar_evidence_audit = {**calendar_evidence_audit, "status": "unavailable_or_invalid",
+                                   "reason": "no_verified_sessions_at_or_before_decision_date"}
+    calendar_evidence_audit = {**calendar_evidence_audit,
+                               "usable_as_of_session_count": len(canonical_session_list),
+                               "unusable_or_future_calendar_date_count": max(0, len(session_dates or []) - len(canonical_session_list))}
+
+    def date_not_after_cutoff(row, field):
         try:
-            normalized_calendar = [date.fromisoformat(str(item)).isoformat() for item in session_dates]
-            valid_calendar = normalized_calendar == sorted(normalized_calendar) and len(normalized_calendar) == len(set(normalized_calendar))
-            canonical_sessions = set(normalized_calendar) if valid_calendar else set()
+            return date.fromisoformat(str(row.get(field, ""))).isoformat() <= local_cutoff_date
         except (TypeError, ValueError):
-            valid_calendar = False
+            return False
+
+    as_of_prices = [row for row in raw_prices if date_not_after_cutoff(row, "session_date")]
+    # Undated broker rows remain visible only in the descriptive summary so
+    # they can be counted as unmapped/unverified; they never enter score rows.
+    as_of_broker_rows = [row for row in raw_broker_rows
+                         if not row.get("trade_date") or date_not_after_cutoff(row, "trade_date")]
 
     def valid_digest(value):
         digest = str(value or "").lower()
@@ -48,8 +75,13 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     prices = []
     for index, row in enumerate(raw_prices):
         day = str(row.get("session_date", ""))
+        date_valid = False
+        try:
+            date_valid = date.fromisoformat(day).isoformat() == day
+        except ValueError:
+            pass
         admitted = (
-            valid_calendar and day in canonical_sessions
+            date_valid and day <= local_cutoff_date and valid_calendar and day in canonical_sessions
             and row.get("source_validation_status") == "verified"
             and isinstance(row.get("source_id"), str) and bool(row["source_id"].strip())
             and valid_digest(row.get("source_payload_sha256"))
@@ -63,8 +95,11 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             prices.append(row)
             contract["admitted_rows"] += 1
         else:
+            reason = ("invalid_session_date" if not date_valid else
+                      "future_session_after_decision_cutoff" if day > local_cutoff_date else
+                      "session_provenance_or_price_basis_unverified")
             failure = {"row_index": index, "symbol": row.get("symbol"),
-                "session_date": row.get("session_date"), "reason": "session_provenance_or_price_basis_unverified"}
+                "session_date": row.get("session_date"), "reason": reason}
             price_contract_failures.append(failure)
             contract["exclusions"].append(failure)
 
@@ -73,8 +108,13 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     broker_rows = []
     for index, row in enumerate(raw_broker_rows):
         day = str(row.get("trade_date", ""))
+        date_valid = False
+        try:
+            date_valid = date.fromisoformat(day).isoformat() == day
+        except ValueError:
+            pass
         admitted = (
-            valid_calendar and day in canonical_sessions
+            date_valid and day <= local_cutoff_date and valid_calendar and day in canonical_sessions
             and row.get("session_calendar_status") == "confirmed_open"
             and row.get("floorsheet_coverage_status") == "verified_complete"
             and row.get("source_validation_status") == "verified"
@@ -88,8 +128,11 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             broker_rows.append(row)
             contract["admitted_rows"] += 1
         else:
+            reason = ("invalid_trade_date" if not date_valid else
+                      "future_trade_date_after_decision_cutoff" if day > local_cutoff_date else
+                      "session_or_complete_floorsheet_provenance_unverified")
             failure = {"row_index": index, "symbol": row.get("symbol"),
-                "trade_date": row.get("trade_date"), "reason": "session_or_complete_floorsheet_provenance_unverified"}
+                "trade_date": row.get("trade_date"), "reason": reason}
             broker_contract_failures.append(failure)
             contract["exclusions"].append(failure)
 
@@ -97,7 +140,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     sector_membership_contract_ok = False
     sector_membership_contract_reason = "verified_effective_dated_sector_membership_missing"
     if valid_calendar and isinstance(sector_membership, dict) and isinstance(expected_sector_members, dict) and expected_sector_members:
-        as_of_session = normalized_calendar[-1]
+        as_of_session = canonical_session_list[-1]
         required_members = [str(symbol).strip().upper()
                             for members in expected_sector_members.values() for symbol in members]
         sector_membership_contract_ok = bool(required_members)
@@ -131,12 +174,13 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     for contract in broker_contract_by_symbol.values():
         contract["score_eligible"] = contract["input_rows"] > 0 and contract["admitted_rows"] == contract["input_rows"]
 
-    # Keep raw point-in-time prices for descriptive diagnostics; the contract
-    # gate below independently controls whether each symbol's component score is admitted.
-    prices = raw_prices
+    # Descriptive diagnostics may use unverified historical rows, but never a
+    # future-dated row even if its supplied availability timestamp is erroneous.
+    prices = as_of_prices
 
     input_contracts = {
         "canonical_session_calendar": "verified" if valid_calendar else "unavailable_or_invalid",
+        "canonical_session_calendar_evidence": calendar_evidence_audit,
         "ohlcv": {"input_rows": len(raw_prices), "admitted_rows": len(raw_prices) - len(price_contract_failures),
                   "excluded_rows": len(price_contract_failures), "score_eligible": bool(raw_prices) and not price_contract_failures,
                   "exclusions": price_contract_failures, "symbols": price_contract_by_symbol},
@@ -205,6 +249,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             row for row in rows
             if row.get("record_type") == "index_ohlcv"
             and str(row.get("index_code", "")).upper() == "NEPSE"
+            and str(row.get("session_date", "")) in canonical_sessions
         ]
         relative_strength = relative_strength_universe(
             {symbol: by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
@@ -219,11 +264,11 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "expected_symbols": 0,
             "results": {},
         }
-    if sector_membership is not None and expected_sector_members is not None and session_dates is not None:
+    if sector_membership is not None and expected_sector_members is not None and valid_calendar:
         sector_features = sector_strength_features(
             prices, sector_membership=sector_membership,
             expected_sector_members=expected_sector_members,
-            session_dates=session_dates,
+            session_dates=canonical_session_list,
         )
     else:
         sector_features = {
@@ -231,9 +276,9 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "reason": "verified_sector_membership_and_calendar_not_supplied",
             "sectors": {},
         }
-    if expected_symbols is not None and session_dates is not None:
+    if expected_symbols is not None and valid_calendar:
         liquidity_snapshot = liquidity_tradability_features(
-            prices, expected_symbols=expected_symbols, session_dates=session_dates,
+            prices, expected_symbols=expected_symbols, session_dates=canonical_session_list,
         )
     else:
         liquidity_snapshot = {
@@ -345,7 +390,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "component_feature_bundles": component_feature_bundles,
         "aggregate_scores": aggregate_scores,
         "relative_strength": relative_strength,
-        "broker_participation": broker_participation_summary(raw_broker_rows),
+        "broker_participation": broker_participation_summary(as_of_broker_rows),
         "broker_footprint": broker_footprint,
         "sector_strength": sector_features,
         "liquidity_tradability": liquidity_snapshot,

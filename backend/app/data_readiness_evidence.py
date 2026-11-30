@@ -7,7 +7,7 @@ import json
 import re
 
 from app.training_readiness import REQUIRED_GATES, coverage_passes, evaluate_training_readiness
-from app.training_scope_manifest import report_inventory_sha256, verify_training_scope_approval
+from app.training_scope_manifest import report_inventory_sha256, scope_sha256, verify_training_scope_approval
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
@@ -63,7 +63,7 @@ def _validated_scope(manifest: dict | None, reviewer_keys: dict[str, str] | None
         return None, None
     if sessions != sorted(set(sessions)) or sources != sorted(set(sources)):
         return None, None
-    digest = _scope_digest(scope_id, as_of, sessions, sources)
+    digest = scope_sha256(scope_id, as_of, sessions, sources,\n                          manifest["session_reports_sha256"], manifest["provenance_reports_sha256"])
     if manifest.get("scope_sha256") != digest:
         return None, None
     return manifest, digest

@@ -6,7 +6,7 @@ import re
 
 
 def validate_verified_session_calendar(session_dates, evidence_records, decision_time, calendar_manifest):
-    """Require date-matched, reviewed primary-exchange evidence available by cutoff."""
+    """Require complete, reviewed primary or independently corroborated session evidence."""
     unavailable = {
         "status": "unavailable_or_invalid",
         "date_count": 0,
@@ -32,8 +32,19 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
             return False, set(), {**unavailable, "reason": "session_dates_must_be_sorted_and_unique"}
         manifest_digest = str(calendar_manifest.get("source_payload_sha256") or "").lower()
         expected_count = calendar_manifest.get("expected_session_count")
+        manifest_tier = calendar_manifest.get("evidence_tier")
+        manifest_secondary_ok = (
+            manifest_tier != "independent_secondary"
+            or (isinstance(calendar_manifest.get("independent_lineage_ids"), list)
+                and len({x for x in calendar_manifest["independent_lineage_ids"] if isinstance(x, str) and x.strip()}) >= 2
+                and isinstance(calendar_manifest.get("corroborating_source_ids"), list)
+                and len({x for x in calendar_manifest["corroborating_source_ids"] if isinstance(x, str) and x.strip()}) >= 2
+                and isinstance(calendar_manifest.get("corroborating_payload_sha256s"), list)
+                and len({str(x).lower() for x in calendar_manifest["corroborating_payload_sha256s"] if re.fullmatch(r"[0-9a-fA-F]{64}", str(x))}) >= 2)
+        )
         if (calendar_manifest.get("status") != "verified_complete"
-                or calendar_manifest.get("evidence_tier") != "primary_exchange"
+                or manifest_tier not in {"primary_exchange", "independent_secondary"}
+                or not manifest_secondary_ok
                 or calendar_manifest.get("reviewed") is not True
                 or not isinstance(calendar_manifest.get("manifest_id"), str) or not calendar_manifest["manifest_id"].strip()
                 or not isinstance(calendar_manifest.get("source_id"), str) or not calendar_manifest["source_id"].strip()
@@ -57,9 +68,20 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
             if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day or day in evidence_by_date:
                 return False, set(), {**unavailable, "reason": f"session_evidence_{index}_invalid_or_duplicate_date"}
             digest = str(item.get("source_payload_sha256") or "").lower()
+            item_tier = item.get("evidence_tier")
+            item_secondary_ok = (
+                item_tier != "independent_secondary"
+                or (isinstance(item.get("independent_lineage_ids"), list)
+                    and len({x for x in item["independent_lineage_ids"] if isinstance(x, str) and x.strip()}) >= 2
+                    and isinstance(item.get("corroborating_source_ids"), list)
+                    and len({x for x in item["corroborating_source_ids"] if isinstance(x, str) and x.strip()}) >= 2
+                    and isinstance(item.get("corroborating_payload_sha256s"), list)
+                    and len({str(x).lower() for x in item["corroborating_payload_sha256s"] if re.fullmatch(r"[0-9a-fA-F]{64}", str(x))}) >= 2)
+            )
             if (item.get("status") != "verified"
                     or item.get("session_status") not in {"confirmed_open", "exceptional_open"}
-                    or item.get("evidence_tier") != "primary_exchange"
+                    or item_tier not in {"primary_exchange", "independent_secondary"}
+                    or not item_secondary_ok
                     or item.get("reviewed") is not True
                     or not isinstance(item.get("evidence_id"), str) or not item["evidence_id"].strip()
                     or not isinstance(item.get("source_id"), str) or not item["source_id"].strip()
@@ -82,10 +104,11 @@ def validate_verified_session_calendar(session_dates, evidence_records, decision
             "expected_session_count": expected_count,
             "date_count": len(normalized),
             "evidence_count": len(evidence_by_date),
-            "source_ids": sorted({item["source_id"] for item in evidence_by_date.values()}),
+            "source_ids": sorted({source for item in evidence_by_date.values() for source in [item["source_id"], *item.get("corroborating_source_ids", [])] if isinstance(source, str)}),
             "evidence_ids": sorted({item["evidence_id"] for item in evidence_by_date.values()}),
             "source_payload_sha256": sorted({str(item["source_payload_sha256"]).lower() for item in evidence_by_date.values()}),
-            "evidence_tier": "primary_exchange",
+            "evidence_tier": manifest_tier,
+            "independent_lineage_ids": sorted({lineage for item in evidence_by_date.values() for lineage in item.get("independent_lineage_ids", []) if isinstance(lineage, str)}),
             "reviewed": True,
             "available_as_of_decision_time": True,
         }

@@ -103,8 +103,8 @@ Sources: [NEPSE-hosted LSL notice](https://www.nepalstock.com/api/nots/security/
 
 ## 8. Next highest-priority actions
 
-1. Complete the corrected #516 CI run; keep the scoped-audit fix separate from the parent #511 evidence package until its checks pass.
-2. Obtain independent review for #511 and the outstanding Issue #20 historical-session evidence; keep all unresolved dates and source conflicts quarantined.
+1. Implement a date-parameterized, branch-safe official per-security capture workflow (the current workflow hard-codes 19/20/24 November and pushes directly to main); then capture 2026-11-30 into an immutable review branch and validate its symbol/date coverage.
+2. Obtain independent review for #511 and #516 plus the outstanding Issue #20 historical-session evidence; keep unresolved dates and source conflicts quarantined. The #516 exact-head CI is already green.
 3. Complete the 2015-onward per-security lifecycle/120-session eligibility manifest and source-rights binding before any historical backtest or training-readiness promotion.
 4. Resolve Issue #4's remaining HRL 2026-11-19 field conflict and retain all 1,331 invalid OHLC rows in quarantine until independent evidence supports a disposition.
 

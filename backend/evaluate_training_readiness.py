@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,7 @@ def evaluate_from_paths(args: argparse.Namespace) -> dict:
         broker_report=_load_json(args.broker_report),
         point_in_time_report=_load_json(args.point_in_time_report),
         scope_manifest=_load_json(args.scope_manifest),
+        scope_review_hmac_key=os.environ.get("NEPSE_TRAINING_SCOPE_REVIEW_HMAC_KEY"),
         corporate_action_reviewed=args.corporate_action_reviewed,
         holdout_protocol_id=args.holdout_protocol_id,
         historical_coverage=_load_json(args.historical_coverage),

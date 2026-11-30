@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "kind": "secondary_session_evidence_reconciliation",
+  "retrieved_at": "2026-11-30",
+  "canonical_admission_allowed": false,
+  "dates": [
+    {
+      "date": "2017-03-06",
+      "status": "secondary_corroborated_turnover_conflict",
+      "market_index": {
+        "close": 1358.41,
+        "prior_session_close": 1354.34,
+        "change_points": 4.07
+      },
+      "sources": [
+        {
+          "source": "Artha Bazar",
+          "url": "https://arthabazar.com/9203",
+          "source_type": "contemporaneous_news_report",
+          "published_at_displayed": "12:30 PM",
+          "timezone": "unknown",
+          "claims": {
+            "index_close": 1358.41,
+            "change_points": 4,
+            "companies_traded": 141,
+            "shares_traded_approx": 1500000,
+            "turnover_npr": 747300000
+          },
+          "retrieval": "search-index article text retrieved 2026-11-30; direct page returned HTTP 503",
+          "raw_copy_retained": false,
+          "sha256": null,
+          "rights_status": "not_assessed"
+        },
+        {
+          "source": "Tribhuvan University Central Library eLibrary",
+          "url": "https://elibrary.tucl.edu.np/JQ99OgQIizUxyjI9nB0on9OyLkqsGIf4/api/core/bitstreams/d4f93331-98b7-4ba3-97f6-7d51fca4a171/content",
+          "source_type": "academic_thesis_appendix",
+          "page": 76,
+          "claims": {
+            "date": "2017-03-06",
+            "kbl_price_npr": 329,
+            "market_index": 1358.41,
+            "previous_date": "2017-03-05",
+            "previous_kbl_price_npr": 329,
+            "previous_market_index": 1354.34
+          },
+          "source_note": "Parenthetical figures are described as total price index of equity shares; thesis references Merolagani, NEPSE, SEBON and ShareSansar for historical data (pp. 75-76)",
+          "retrieval": "PDF text extracted 2026-11-30",
+          "raw_copy_retained": false,
+          "sha256": null,
+          "rights_status": "repository_accessible; reuse rights not assessed"
+        }
+      ],
+      "turnover_reconciliation": {
+        "article_reported_npr": 747300000,
+        "retained_archive_npr": 655004593,
+        "difference_npr": 92295407,
+        "status": "unresolved"
+      },
+      "interpretation": "Two separate secondary sources support the 2017-03-06 index value and trading activity. Turnover remains inconsistent. Artha Bazar's displayed 12:30 PM has no verified timezone; do not assume Nepal local time.",
+      "confidence": "MEDIUM_SECONDARY",
+      "primary_exchange_daily_record_found": false
+    },
+    {
+      "date": "2017-10-17",
+      "status": "secondary_index_corroborated_turnover_conflict",
+      "market_index": {
+        "open": 1564.9,
+        "high": 1573.91,
+        "low": 1552.12,
+        "close": 1559.18,
+        "change_points": -5.72
+      },
+      "sources": [
+        {
+          "source": "Artha Bazar",
+          "url": "https://arthabazar.com/16209",
+          "source_type": "contemporaneous_news_report",
+          "published_at_displayed": "3:17 PM",
+          "timezone": "unknown",
+          "claims": {
+            "change_points": -5.72,
+            "companies_traded": 162,
+            "shares_traded": 1413446,
+            "turnover_npr": 612092451
+          },
+          "retrieval": "search-index article text retrieved 2026-11-30; direct page returned HTTP 503",
+          "raw_copy_retained": false,
+          "sha256": null,
+          "rights_status": "not_assessed"
+        },
+        {
+          "source": "Scribd / Sonika Pradhan",
+          "url": "https://www.scribd.com/document/674765725/Dashain-Tihar-Gap-Market-Trend",
+          "source_type": "user_uploaded_daily_index_compilation",
+          "claims": {
+            "date": "2017-10-17",
+            "open": 1564.9,
+            "high": 1573.91,
+            "low": 1552.12,
+            "close": 1559.18,
+            "volume_or_turnover_npr": 554140032
+          },
+          "retrieval": "HTML text extraction retrieved 2026-11-30; relevant table lines 146-172",
+          "limitations": [
+            "Document title says 2013 despite containing 2017 data",
+            "Uploader and underlying data provenance not independently validated",
+            "Displayed volume/turnover conflicts with Artha Bazar"
+          ],
+          "raw_copy_retained": false,
+          "sha256": null,
+          "rights_status": "All Rights Reserved shown on page"
+        },
+        {
+          "source": "SEBON",
+          "url": "https://sebon.gov.np/uploads/uploads/YrUdGlq0yE2JXvjAb57OBwOmPigt1H3sDhXZtqIo.pdf",
+          "source_type": "official_quarterly_market_indicators",
+          "period": "Q1 FY 2017/18",
+          "claims": {
+            "mid_october_2017_nepse_index": 1559.18
+          },
+          "retrieval": "web search result retrieved 2026-11-30",
+          "limitations": [
+            "Period-level index value, not a date-specific daily record"
+          ]
+        }
+      ],
+      "turnover_reconciliation": {
+        "article_reported_npr": 612092451,
+        "compilation_reported_npr": 554140032,
+        "difference_npr": 57952419,
+        "status": "unresolved"
+      },
+      "interpretation": "The daily index compilation and Artha Bazar report agree on the 2017-10-17 index close and -5.72 point move; SEBON independently reports 1,559.18 at mid-October. Turnover differs materially and the daily compilation has weak provenance.",
+      "confidence": "MEDIUM_SECONDARY",
+      "primary_exchange_daily_record_found": false
+    }
+  ],
+  "policy": "Secondary corroboration is retained for review. Do not silently choose between conflicting turnover values, infer missing contract rows, or canonically admit either date without the required independent review and source governance."
+}

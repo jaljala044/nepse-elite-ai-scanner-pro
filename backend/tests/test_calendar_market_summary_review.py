@@ -27,6 +27,10 @@ class CalendarMarketSummaryReviewTests(unittest.TestCase):
         self.assertEqual(manifest["http_status"], archive["http_status"])
         self.assertEqual(manifest["http_status"], 200)
         self.assertEqual(manifest["content_type"], archive["response_headers"]["content-type"])
+        self.assertEqual(manifest["repeated_browser_capture_status"],
+                         "contributor_reported_not_archived_or_independently_reproducible")
+        self.assertIsNone(manifest["repeated_browser_capture_raw_sha256"])
+        self.assertIsNone(manifest["repeated_browser_capture_response_bytes"])
         self.assertEqual(manifest["response_bytes"], len(response))
         self.assertEqual(manifest["response_sha256"], hashlib.sha256(response).hexdigest())
         records = json.loads(response, parse_float=Decimal)

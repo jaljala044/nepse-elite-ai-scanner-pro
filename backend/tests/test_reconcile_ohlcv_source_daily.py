@@ -107,7 +107,7 @@ class OhlcvSourceDailyReconciliationTests(unittest.TestCase):
             writer.writeheader()
             writer.writerow({"source_id":"A","date":"2026-11-24","row_count":1,
                              "total_volume":"100","total_turnover_npr":"901"})
-        result = reconcile_ohlcv_sources([self.a], self.controls)
+        result = reconcile_ohlcv_sources([self.a], self.controls, source_ids=["A"])
         self.assertEqual(result["control_total_results"][0]["differences"], ["total_turnover_npr"])
 
     def test_cross_source_conflict_preserves_both_values(self):

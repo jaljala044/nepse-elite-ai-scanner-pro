@@ -52,10 +52,16 @@ class DataReadinessEvidenceTests(unittest.TestCase):
             "evidence_snapshot_id": "snapshot-1",
         } | overrides
 
-    def test_complete_scope_bound_evidence_can_pass(self):
+    def test_complete_scope_bound_evidence_still_blocked_pending_authenticated_inventory(self):
         result = assemble_training_evidence(**self.inputs())
         self.assertTrue(result["scope_valid"])
-        self.assertTrue(result["training_readiness"]["training_ready"])
+        self.assertFalse(result["training_readiness"]["training_ready"])
+        for gate in ("session_calendar_verified", "source_rights_cleared",
+                     "source_lineage_complete", "historical_coverage_threshold_met"):
+            self.assertFalse(result[gate], gate)
+            self.assertTrue(result["unbound_subset_checks"][gate], gate)
+        self.assertEqual(result["scope_binding_status"],
+                         "BLOCKED_AUTHENTICATED_SCOPE_INVENTORY_REQUIRED")
 
     def test_missing_inputs_blocks_every_gate(self):
         result = assemble_training_evidence(

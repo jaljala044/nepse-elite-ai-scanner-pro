@@ -172,14 +172,24 @@ def assemble_training_evidence(*, universe_report: dict | None,
         and point_in_time_report.get("scope_sha256") == digest
         and point_in_time_report.get("leakage_status") == "passed"
         and _explicit_zero(point_in_time_report.get("future_input_count"))
-        and _explicit_zero(point_in_time_report.get("premature_label_count")))
+        and _explicit_zero(point_in_time_report.get("premature_label_count"))
+    )
 
     covered_history = _covered_values(historical_coverage, "covered_session_dates", expected_sessions)
     history_scope_ok = bool(manifest and isinstance(historical_coverage, dict)
         and historical_coverage.get("scope_sha256") == digest and covered_history is not None)
     history_ratio = len(covered_history) / len(expected_sessions) if history_scope_ok else None
-    coverage_ok = coverage_passes(history_ratio, 0.98)
+    subset_coverage = history_ratio if history_ratio is not None else (
+        historical_coverage if isinstance(historical_coverage, (int, float)) else None)
 
+    # No authenticated scope inventory is wired into this assembler yet.
+    # A caller-supplied coverage scalar or individually verified subset cannot
+    # establish complete calendar or source coverage. Keep production closed.
+    subset_checks = {"session_calendar_verified": sessions_ok,
+                     "source_rights_cleared": rights_ok,
+                     "source_lineage_complete": lineage_ok,
+                     "historical_coverage_threshold_met": coverage_passes(subset_coverage, 0.98)}
+    sessions_ok = rights_ok = lineage_ok = coverage_ok = False
     values = {
         "universe_verified": universe_ok,
         "session_calendar_verified": sessions_ok,
@@ -201,5 +211,7 @@ def assemble_training_evidence(*, universe_report: dict | None,
         "scope_valid": manifest is not None,
         "derived_gate_checks": {key: values[key] for key in REQUIRED_GATES},
         "training_readiness": evaluate_training_readiness(values),
-        "policy": "scope_bound_reports_and_exact_point_in_time_inventory_required",
+        "unbound_subset_checks": subset_checks,
+        "scope_binding_status": "BLOCKED_AUTHENTICATED_SCOPE_INVENTORY_REQUIRED",
+        "policy": "unbound_evidence_is_diagnostic_only",
     }

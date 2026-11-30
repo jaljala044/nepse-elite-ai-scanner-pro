@@ -34,6 +34,6 @@ The following follow-up branches add pinned secondary-source diagnostics for the
 
 The ShareSansar-derived GitHub rearchive explicitly says its data is scraped from ShareSansar and that the data is not covered by its MIT code license. Raw rearchive CSVs are therefore referenced and hashed but **not copied** into this project. Their commit dates are backfill dates, not original market-capture timestamps. SocrateAI upstream lineage is not independently established. None of these files is a NEPSE-primary response or a complete transaction-level floorsheet.
 
-The source-daily reconciler enhancement in PR #503 now distinguishes exact HLCV matches from full OHLCV matches, reports turnover separately from share volume, hashes input files, and rejects empty CSVs. It remains descriptive only and cannot select a canonical source or promote records.
+The source-daily reconciler enhancement in PR #503 now distinguishes exact HLCV matches from full OHLCV matches, reports turnover separately from share volume, hashes input files, rejects unlabelled empty CSVs, and supports explicitly identified missing-row control diagnostics. It remains descriptive only and cannot select a canonical source or promote records.
 
 **Current decision:** all four dates remain unresolved for canonical session admission. The secondary evidence is more specific and reproducible, but independent review, source-rights decisions, primary exchange records where required, and the separate floorsheet/lifecycle gates remain outstanding.

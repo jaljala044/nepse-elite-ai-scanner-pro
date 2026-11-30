@@ -13,7 +13,7 @@
       "SRAN is a secondary profile source; its upstream data lineage and source-record provenance are not independently established.",
       "ShareSansar daily market reports are secondary market summaries, not NEPSE primary floorsheets or official first-trade notices.",
       "A listing notice and opening-price range do not prove a transaction executed; only a same-day market report or positive contract record supports activity on the date.",
-      "No captured page payloads or SHA-256 hashes are available in this research pass; URLs and statements are recorded for later capture/review.",
+      "68 SRAN rendered-profile extracts and 7 ShareSansar rendered market-report extracts are stored and SHA-256 hashed in this repository; five NepseLabs extracts were captured but did not expose the Trading Started field. These are cleaned rendered extracts, not raw HTTP response bodies or primary NEPSE records.",
       "No lifecycle valid_from field is populated and the authoritative coverage input remains unchanged."
     ]
   },
@@ -2180,5 +2180,17 @@
     "unverified_security_ids_8000_plus_covered": 73,
     "authoritative_lifecycle_input_changed": false,
     "currently_unverified_in_snapshot": true
+  },
+  "capture_summary": {
+    "sran_profile_extracts": 68,
+    "sran_first_trade_fields_matching_candidate": 68,
+    "nepseLabs_profile_extracts": 5,
+    "nepseLabs_trading_started_fields_exposed": 0,
+    "sharesansar_market_report_extracts": 7,
+    "sharesansar_symbol_mentions": 10,
+    "same_day_activity_confirmations": 9,
+    "extract_format": "cleaned_semantic_html",
+    "raw_http_payload_captured": false,
+    "primary_nepse_record_captured": false
   }
 }

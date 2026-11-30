@@ -26,5 +26,9 @@
     "Publisher completeness, source lineage, redistribution rights and official admission remain unverified"
   ],
   "canonical_admission_allowed": false,
-  "production_use_allowed": false
+  "production_use_allowed": false,
+  "also_present_at_historical_archive_revision": "adc277640ae5d6840eea59b3a134e4dd6b502d56",
+  "archive_revision_blob_oid": "4d73608cdee559893637e9b0e9fdd4f68e1f9866",
+  "archive_revision_blob_oid_matches_original_pin": true,
+  "impact_note": "The identical Git blob is present at the historical archive revision named by PR #486 source_manifest.json. Therefore the format defect is directly relevant to the pinned archive lineage, not only a later source revision. The exact inclusion of this path in the 2,401-file inventory and resulting annual metric impact must be confirmed by a full batch rerun."
 }

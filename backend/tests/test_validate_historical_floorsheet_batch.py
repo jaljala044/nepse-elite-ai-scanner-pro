@@ -30,8 +30,8 @@ class HistoricalFloorsheetBatchTest(unittest.TestCase):
 
     def test_safe_validate_preserves_original_error_when_file_cannot_be_reopened(self):
         path = Path("unreadable-source.csv")
-        with patch.object(Path, "read_bytes", side_effect=PermissionError("denied")), \\
-             patch.object(Path, "is_file", return_value=True):
+        with (patch.object(Path, "read_bytes", side_effect=PermissionError("denied")),
+              patch.object(Path, "is_file", return_value=True)):
             result = safe_validate(("2024-01-01", path))
         self.assertEqual(result["activity"], "ERROR_PermissionError")
         self.assertEqual(result["sha256"], "")

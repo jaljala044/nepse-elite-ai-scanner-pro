@@ -84,12 +84,47 @@ class HistoricalMarketDataPolicyTests(unittest.TestCase):
                           {"symbol": "AAA", "security_id": "1"}])
 
     def test_two_independent_sources_matching_chart_complete(self):
+        # Non-mirrored declared upstreams may still corroborate chart rows;
+        # independence itself remains an evidence question upstream.
+        result = resolve_record_by_two_source_match(
+            record_type="chart", record_key="AAA|2026-01-02",
+            observations=[observation("nepse_official", self.chart()),
+                          observation("nepsealpha", self.chart())])
+        self.assertEqual(result["status"], "COMPLETE_EVIDENCED")
+        self.assertTrue(result["canonical_candidate"])
+
+    def test_mirrored_ohlcv_archives_never_count_as_independent(self):
+        # P139: sharehub/chukul/sharesansar OHLCV are byte-identical single
+        # lineage — matching bars must not satisfy the two-source gate.
         result = resolve_record_by_two_source_match(
             record_type="chart", record_key="AAA|2026-01-02",
             observations=[observation("sharehub", self.chart()),
-                          observation("chukul", self.chart())])
+                          observation("chukul", self.chart()),
+                          observation("sharesansar", self.chart())])
+        self.assertEqual(result["status"], "PARTIAL_EVIDENCED")
+        self.assertFalse(result["canonical_candidate"])
+        self.assertEqual(result["lineage_independent_source_count"], 1)
+        self.assertIn("no_unique_two_lineage_independent_match",
+                      result["reason_codes"])
+
+    def test_mirror_alias_in_declared_feed_still_collapses(self):
+        result = resolve_record_by_two_source_match(
+            record_type="chart", record_key="AAA|2026-01-02",
+            observations=[observation("nepsealpha", self.chart(), "chukul_api"),
+                          observation("nepse_official", self.chart())])
+        # chukul_api feed collapses to the shared OHLCV upstream; the
+        # official feed stays distinct -> two lineages.
+        self.assertEqual(result["lineage_independent_source_count"], 2)
         self.assertEqual(result["status"], "COMPLETE_EVIDENCED")
-        self.assertTrue(result["canonical_candidate"])
+
+    def test_floorsheet_lineage_not_collapsed_by_ohlcv_mirror_rule(self):
+        # P139: transaction floorsheets remain independent evidence even
+        # when the same provider names serve OHLCV mirrors.
+        result = resolve_record_by_two_source_match(
+            record_type="floorsheet", record_key="2026-01-02|C1",
+            observations=[observation("sharehub", self.floor(), "sharehub_floor_feed"),
+                          observation("chukul", self.floor(), "chukul_floor_feed")])
+        self.assertEqual(result["status"], "COMPLETE_EVIDENCED")
 
     def test_two_same_lineage_sources_do_not_count_as_two(self):
         dates = ["2021-01-01", "2022-01-01", "2023-01-01"]
@@ -109,9 +144,12 @@ class HistoricalMarketDataPolicyTests(unittest.TestCase):
         self.assertEqual(result["selected_record"]["contract_id"], "C1")
 
     def test_third_source_mismatch_requires_reason_and_evidence_reference(self):
-        observations = [observation("sharehub", self.chart()),
-                        observation("chukul", self.chart()),
-                        observation("sharesansar", self.chart(close="10.5"))]
+        # Two non-mirrored lineages agree; a third independent lineage
+        # conflicts. (Mirrored OHLCV providers cannot form the agreeing
+        # pair — see test_mirrored_ohlcv_archives_never_count_as_independent.)
+        observations = [observation("nepse_official", self.chart()),
+                        observation("nepsealpha", self.chart()),
+                        observation("merolagani", self.chart(close="10.5"))]
         unresolved = resolve_record_by_two_source_match(
             record_type="chart", record_key="AAA|2026-01-02",
             observations=observations)

@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-30",
+  "kind": "ticker_reuse_boundaries",
+  "policy": "Bars dated before successor_valid_from under a reused ticker belong to the predecessor security. They must not be attributed to the successor security_id, must not feed successor indicators/returns/backtests, and must be preserved (not deleted) under predecessor attribution where supported. Fail closed: any OHLCV row in a contamination window is quarantined with reason predecessor_security_contamination.",
+  "records": [
+    {
+      "symbol": "NIMB",
+      "security_id": "132",
+      "isin": "NPE028A00008",
+      "successor_name": "Nepal Investment Mega Bank Limited",
+      "predecessor_name": "unresolved predecessor security (identity not yet established; exchange listingDate/tradingStartDate fields 1987-08-24/2017-07-23 still reflect it)",
+      "successor_valid_from": "2023-02-23",
+      "predecessor_last_bar": "2023-01-10",
+      "transition_window": {
+        "start_exclusive": "2023-01-10",
+        "end_exclusive": "2023-02-23",
+        "gap_days": 44,
+        "note": "NIB+MEGA joint banking operations began 2023-01-11; post-merger listing 2023-02-22; zero Chukul bars in window."
+      },
+      "contamination_window": {
+        "from": null,
+        "to_exclusive": "2023-02-23",
+        "classification": "PREDECESSOR_SECURITY_CONTAMINATION"
+      },
+      "evidence": {
+        "master_data_p137": {
+          "doc": "Nepse-master-data docs/P137_NIMB_TICKER_REUSE_BOUNDARY_2026-11-30.md",
+          "doc_sha256": "f330b4bdfe724915e4e7c64d9c8dfe6460ff4cc91130ff49d74b5b92c0c78928",
+          "evidence_json": "Nepse-master-data evidence/nimb_ticker_reuse_boundary_2026-11-30.json",
+          "evidence_json_sha256": "eb37bb648b69c54ddd0b47593b8471d83da6f5eade3e2b333e690a4e7bb7087b"
+        },
+        "upstream_register_fix": "commit 69e28092 on p4114/2024-post-boundary-lifecycle-cohort (PR #469): lifecycle coverage input valid_from=2023-02-23 verified_secondary_first_trade_archive_match",
+        "floorsheet_silence": "zero NIMB transactions before 2023-02-23 across kaggle + rajeevpaudel floorsheet archives",
+        "chukul_boundary": "predecessor bars end 2023-01-10; successor bars begin 2023-02-23; 0 bars in transition window; no duplicate NPT dates"
+      },
+      "notes": "Official NEPSE classification API (security-classification/2026-11-28 capture) still reports listingDate=1987-08-24 and tradingStartDate=2017-07-23 for id 132 — exchange fields were never updated for the successor entity and must NOT be used as successor lifecycle evidence."
+    }
+  ]
+}

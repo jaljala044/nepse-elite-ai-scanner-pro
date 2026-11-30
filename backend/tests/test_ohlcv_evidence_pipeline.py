@@ -208,5 +208,79 @@ class Issue5ArchiveEvidencePipelineTests(unittest.TestCase):
         self.assertFalse(result["promotion_allowed"])
 
 
+NIMB_MANIFEST = [{
+    "security_id": "132", "symbol": "NIMB", "status": "active",
+    "valid_from": "2023-02-23", "valid_to": None,
+}]
+NIMB_PAYLOAD = (b"Ticker,Date,Open,High,Low,Close,Volume\n"
+                b"NIMB,2023-01-05,10,11,9,10,100\n"
+                b"NIMB,2023-02-01,10,11,9,10,100\n"
+                b"NIMB,2023-02-23,20,22,19,21,200\n"
+                b"NIMB,2026-11-24,30,33,28,31,300\n")
+NIMB_DATES = ["2023-01-05", "2023-02-01", "2023-02-23", "2026-11-24"]
+
+
+class NimbIdentityBoundaryPipelineTests(unittest.TestCase):
+    """P137/P141: predecessor-security NIMB bars must never reach the
+    successor security_id 132 evidence path."""
+
+    def run_nimb(self, **kwargs):
+        sessions = [SessionEvidence(date.fromisoformat(d), "confirmed_trading_session",
+                                    "NEPSE", "exchange", f"S-{d}", f"{d}T10:00:00Z")
+                    for d in NIMB_DATES]
+        availability = {f"NIMB|{d}": f"{d}T15:00:00Z" for d in NIMB_DATES}
+        defaults = dict(instrument_lifecycle=NIMB_MANIFEST, session_evidence=sessions,
+                        decision_time="2026-11-25T00:00:00Z",
+                        availability_by_key=availability)
+        defaults.update(kwargs)
+        return run_ohlcv_evidence_pipeline(NIMB_PAYLOAD, source_id="fixture",
+                                           mapping=MAPPING, **defaults)
+
+    def test_predecessor_bars_quarantined_as_contamination(self):
+        result = self.run_nimb()
+        rows = {r["session_date"]: r for r in result["rows"]}
+        pre = rows["2023-01-05"]
+        self.assertEqual(pre["row_status"], "quarantined")
+        self.assertIn("predecessor_security_contamination", pre["quarantine_reasons"])
+        self.assertEqual(pre["identity_boundary"]["status"],
+                         "PREDECESSOR_SECURITY_CONTAMINATION")
+        self.assertEqual(pre["identity_boundary"]["successor_valid_from"], "2023-02-23")
+
+    def test_transition_window_quarantined(self):
+        result = self.run_nimb()
+        gap = [r for r in result["rows"] if r["session_date"] == "2023-02-01"][0]
+        self.assertEqual(gap["row_status"], "quarantined")
+        self.assertIn("identity_transition_gap", gap["quarantine_reasons"])
+
+    def test_successor_bars_clean_and_attributed(self):
+        result = self.run_nimb()
+        rows = {r["session_date"]: r for r in result["rows"]}
+        for day in ("2023-02-23", "2026-11-24"):
+            row = rows[day]
+            self.assertEqual(row["row_status"], "eligible_for_review")
+            self.assertEqual(row["security_id"], "132")
+            self.assertEqual(row["identity_boundary"]["status"], "SUCCESSOR_SECURITY")
+            self.assertNotIn("predecessor_security_contamination",
+                             row["quarantine_reasons"])
+
+    def test_explicit_empty_boundaries_disable_guard(self):
+        result = self.run_nimb(identity_boundaries=[])
+        pre = [r for r in result["rows"] if r["session_date"] == "2023-01-05"][0]
+        self.assertNotIn("predecessor_security_contamination",
+                         pre["quarantine_reasons"])
+        self.assertIsNone(pre["identity_boundary"])
+
+    def test_unrelated_symbol_unaffected_by_default_registry(self):
+        result = run_ohlcv_evidence_pipeline(
+            b"Ticker,Date,Open,High,Low,Close,Volume\n"
+            b"NABIL,2026-11-24,100,110,95,105,100\n",
+            source_id="fixture", mapping=MAPPING,
+            instrument_lifecycle=MANIFEST, session_evidence=SESSION,
+            decision_time="2026-11-25T00:00:00Z",
+            availability_by_key={"NABIL|2026-11-24": "2026-11-24T15:00:00Z"})
+        self.assertEqual(result["counts"]["eligible_for_review"], 1)
+        self.assertIsNone(result["rows"][0]["identity_boundary"])
+
+
 if __name__ == "__main__":
     unittest.main()

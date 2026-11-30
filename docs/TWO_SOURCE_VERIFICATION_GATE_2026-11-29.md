@@ -19,7 +19,11 @@ A record may be marked `resolved` / `verified` only when at least **two independ
 
 ## Blocked until gate passes
 
-- SAIL 2025-11-23: needs the complete NEPSE floorsheet (exchange-origin) in addition to the secondary start notice.
+- SAIL 2025-11-23: **resolved 2026-12-01 (P141)** — official NEPSE
+  security-classification capture supplies exchange-origin
+  `tradingStartDate=2025-11-23`/`permittedToTrade=Y`; three floorsheet
+  lineages confirm a verified zero-trade debut (first executions
+  2025-11-24). Register upgraded to `verified_primary_notice`.
 - 81 unverified lifecycle equities: need primary debut/commencement notices or exchange-origin first-trade evidence.
 - Pre-2012 session calendar: needs exchange-origin or certified index evidence (HF `urekmazino69` indices are candidate corroboration, not exchange truth).
 - Master-data admission: `admitted=0` until human-signed `release_gate_approval.json`.
@@ -27,3 +31,16 @@ A record may be marked `resolved` / `verified` only when at least **two independ
 ## Non-goals
 
 This gate does not modify raw sources, repair OHLC geometry, infer omitted fields, or promote any record. It only classifies whether existing evidence is sufficient for the next review step.
+
+## Lineage caveat (P139, enforced 2026-12-01)
+
+All OHLCV/chart archives verified to date return byte-identical bars
+tracing to a single upstream (the NEPSE history API): chukul, menace,
+aabishkar2/zeuton, sharehub(_ltp), sharesansar(_history) and the
+jaljala/kaggle/rajeevpaudel/hist CSV lineages. Mirrored OHLCV archives
+are **one** lineage, not independent corroboration —
+`historical_market_data_policy.canonical_ohlcv_upstream` collapses them
+for `chart` records so they cannot satisfy the two-source gate.
+Transaction floorsheet tapes are the only independent evidence layer.
+The HLBSL 2023-01→07 era omission is a documented floorsheet-lineage
+defect for that symbol only; it is not generalized to other equities.

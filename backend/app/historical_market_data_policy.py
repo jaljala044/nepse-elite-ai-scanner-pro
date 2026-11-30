@@ -135,6 +135,41 @@ def build_five_year_collection_plan(*, as_of_date: str, equities: list[dict],
     }
 
 
+# P139 (master-data): every OHLCV/chart archive verified so far returns
+# byte-identical bars tracing to one upstream (the NEPSE history API), so
+# mirrored chart providers must never satisfy the two-independent-source
+# gate. Transaction floorsheet tapes remain independent evidence where
+# source independence is established. Only evidence-verified mirror
+# identities are collapsed; a genuinely independent chart lineage must be
+# registered here with its evidence before it can corroborate.
+OHLCV_SHARED_UPSTREAM = "nepse_ohlcv_history_api"
+OHLCV_MIRRORED_IDENTITIES = frozenset({
+    "sharehub", "sharehub_ltp", "chukul", "menace", "aabishkar2",
+    "aabishkar", "zeuton", "sharesansar", "sharesansar_history",
+    "jaljala_history_starter", "jaljala_smc_data",
+    "jaljala044/nepse-history-starter", "jaljala044/nepse-smc-data",
+    "kaggle", "kaggle_zeuton", "rajeevpaudel", "hist",
+})
+
+
+def _identity_token(value) -> str:
+    return str(value).strip().casefold().replace("-", "_").replace(" ", "_")
+
+
+def canonical_ohlcv_upstream(source_id, upstream_feed) -> str:
+    """Collapse verified OHLCV mirrors to their shared upstream.
+
+    Applied to chart (OHLCV) records only. Floorsheet observations keep
+    their declared upstream feed because transaction tapes are the
+    independent evidence layer (P139).
+    """
+    for token in (_identity_token(source_id), _identity_token(upstream_feed)):
+        if any(token == alias or token.startswith(alias + "_")
+               for alias in OHLCV_MIRRORED_IDENTITIES):
+            return OHLCV_SHARED_UPSTREAM
+    return str(upstream_feed).strip()
+
+
 def _canonical(value):
     if isinstance(value, (int, float, Decimal)):
         try:
@@ -257,8 +292,10 @@ def resolve_record_by_two_source_match(
             if expected_key != record_key:
                 raise ValueError("record_key_mismatch")
             sig = _signature(record_type, record)
+            upstream_feed = (canonical_ohlcv_upstream(item["source_id"], item["upstream_feed"])
+                             if record_type == "chart" else item["upstream_feed"])
             valid.append({
-                "source_id": item["source_id"], "upstream_feed": item["upstream_feed"],
+                "source_id": item["source_id"], "upstream_feed": upstream_feed,
                 "session_dates": date_set, "signature": sig,
                 "record": item["record"], "source_url": item["source_url"],
                 "payload_sha256": digest,

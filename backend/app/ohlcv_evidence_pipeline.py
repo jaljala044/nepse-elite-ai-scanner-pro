@@ -7,6 +7,19 @@ from pathlib import PurePosixPath
 from app.ohlcv_csv_adapter import OhlcvCsvMapping, parse_ohlcv_csv
 from app.session_evidence import resolve_session_state
 from .issue5_quarantine import EXPECTED_SHA256, Quarantine
+from .symbol_identity_boundaries import (
+    CONTAMINATION, TRANSITION_GAP, classify_bar, load_identity_boundaries,
+)
+
+_DEFAULT_IDENTITY_BOUNDARIES = None
+
+
+def _default_identity_boundaries() -> list[dict]:
+    """Checked-in ticker-reuse registry; fail closed if it cannot load."""
+    global _DEFAULT_IDENTITY_BOUNDARIES
+    if _DEFAULT_IDENTITY_BOUNDARIES is None:
+        _DEFAULT_IDENTITY_BOUNDARIES = load_identity_boundaries()
+    return _DEFAULT_IDENTITY_BOUNDARIES
 
 
 def _utc(value: str) -> datetime:
@@ -23,7 +36,8 @@ def _run_ohlcv_evidence_pipeline(payload: bytes, *, source_id: str,
                                 instrument_lifecycle: list[dict],
                                 session_evidence: list,
                                 decision_time: str,
-                                availability_by_key: dict | None = None) -> dict:
+                                availability_by_key: dict | None = None,
+                                identity_boundaries: list[dict] | None = None) -> dict:
     """Annotate each row; unknown membership/calendar/PIT state remains quarantined."""
     cutoff = _utc(decision_time)
     parsed = parse_ohlcv_csv(payload, source_id=source_id, mapping=mapping)
@@ -33,6 +47,8 @@ def _run_ohlcv_evidence_pipeline(payload: bytes, *, source_id: str,
         if symbol:
             by_symbol.setdefault(symbol, []).append(instrument)
 
+    boundaries = (identity_boundaries if identity_boundaries is not None
+                  else _default_identity_boundaries())
     output = []
     counts = {"eligible_for_review": 0, "quarantined": 0}
     for row in parsed["rows"]:
@@ -68,6 +84,11 @@ def _run_ohlcv_evidence_pipeline(payload: bytes, *, source_id: str,
                 reasons.append("invalid_source_available_at")
         if row["exception_flags"]:
             reasons.extend(row["exception_flags"])
+        boundary = classify_bar(symbol, session, boundaries)
+        if boundary and boundary["status"] == CONTAMINATION:
+            reasons.append("predecessor_security_contamination")
+        elif boundary and boundary["status"] == TRANSITION_GAP:
+            reasons.append("identity_transition_gap")
         enriched = {
             **row,
             "security_id": candidates[0].get("security_id") if len(candidates) == 1 else None,
@@ -77,6 +98,11 @@ def _run_ohlcv_evidence_pipeline(payload: bytes, *, source_id: str,
                 "evidence_ids": session_state["evidence_ids"],
             },
             "source_available_at": available_at,
+            "identity_boundary": (
+                {"status": boundary["status"],
+                 "successor_valid_from": boundary["record"]["successor_valid_from"],
+                 "predecessor_name": boundary.get("predecessor_name")}
+                if boundary else None),
             "point_in_time_status": "verified_as_of_decision" if available_at is not None
                 and not any(x in reasons for x in ("source_available_at_unknown",
                     "row_not_available_at_decision_time", "invalid_source_available_at")) else "unknown_or_late",
@@ -104,12 +130,14 @@ def run_ohlcv_evidence_pipeline(payload: bytes, *, source_id: str,
                                 instrument_lifecycle: list[dict],
                                 session_evidence: list,
                                 decision_time: str,
-                                availability_by_key: dict | None = None) -> dict:
+                                availability_by_key: dict | None = None,
+                                identity_boundaries: list[dict] | None = None) -> dict:
     """Prevent known archive sources from using the unguarded ingestion route."""
     result = _run_ohlcv_evidence_pipeline(
         payload, source_id=source_id, mapping=mapping,
         instrument_lifecycle=instrument_lifecycle, session_evidence=session_evidence,
         decision_time=decision_time, availability_by_key=availability_by_key,
+        identity_boundaries=identity_boundaries,
     )
     if source_id.strip().casefold() in {
         "jaljala_history_starter", "jaljala_smc_data",
@@ -134,7 +162,8 @@ def run_archive_ohlcv_evidence_pipeline(payload: bytes, *, source_id: str,
                                         source_file: str,
                                         source_file_sha256: str,
                                         archive_guard: Quarantine | None,
-                                        availability_by_key: dict | None = None) -> dict:
+                                        availability_by_key: dict | None = None,
+                                        identity_boundaries: list[dict] | None = None) -> dict:
     """Run the OHLCV evidence pipeline with the pinned Issue #5 archive overlay.
 
     This explicit entry point is for immutable GitHub archive CSVs. Missing guard,
@@ -146,6 +175,7 @@ def run_archive_ohlcv_evidence_pipeline(payload: bytes, *, source_id: str,
         payload, source_id=source_id, mapping=mapping,
         instrument_lifecycle=instrument_lifecycle, session_evidence=session_evidence,
         decision_time=decision_time, availability_by_key=availability_by_key,
+        identity_boundaries=identity_boundaries,
     )
 
     path = PurePosixPath(source_file) if isinstance(source_file, str) else None

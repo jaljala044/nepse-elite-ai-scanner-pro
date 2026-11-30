@@ -39,7 +39,19 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     valid_calendar, canonical_sessions, calendar_evidence_audit = validate_verified_session_calendar(
         session_dates, session_calendar_evidence, decision_time
     )
-    from datetime import date
+    from datetime import date, datetime, timedelta, timezone
+    local_cutoff_date = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00")).astimezone(
+        timezone(timedelta(hours=5, minutes=45))
+    ).date().isoformat()
+    canonical_session_list = sorted(day for day in canonical_sessions if day <= local_cutoff_date)
+    canonical_sessions = set(canonical_session_list)
+    if valid_calendar and not canonical_session_list:
+        valid_calendar = False
+        calendar_evidence_audit = {**calendar_evidence_audit, "status": "unavailable_or_invalid",
+                                   "reason": "no_verified_sessions_at_or_before_decision_date"}
+    calendar_evidence_audit = {**calendar_evidence_audit,
+                               "usable_as_of_session_count": len(canonical_session_list),
+                               "future_calendar_dates_excluded": max(0, len(session_dates or []) - len(canonical_session_list))}
 
     def valid_digest(value):
         digest = str(value or "").lower()
@@ -99,7 +111,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     sector_membership_contract_ok = False
     sector_membership_contract_reason = "verified_effective_dated_sector_membership_missing"
     if valid_calendar and isinstance(sector_membership, dict) and isinstance(expected_sector_members, dict) and expected_sector_members:
-        as_of_session = session_dates[-1]
+        as_of_session = canonical_session_list[-1]
         required_members = [str(symbol).strip().upper()
                             for members in expected_sector_members.values() for symbol in members]
         sector_membership_contract_ok = bool(required_members)
@@ -222,11 +234,11 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "expected_symbols": 0,
             "results": {},
         }
-    if sector_membership is not None and expected_sector_members is not None and session_dates is not None:
+    if sector_membership is not None and expected_sector_members is not None and valid_calendar:
         sector_features = sector_strength_features(
             prices, sector_membership=sector_membership,
             expected_sector_members=expected_sector_members,
-            session_dates=session_dates,
+            session_dates=canonical_session_list,
         )
     else:
         sector_features = {
@@ -234,9 +246,9 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "reason": "verified_sector_membership_and_calendar_not_supplied",
             "sectors": {},
         }
-    if expected_symbols is not None and session_dates is not None:
+    if expected_symbols is not None and valid_calendar:
         liquidity_snapshot = liquidity_tradability_features(
-            prices, expected_symbols=expected_symbols, session_dates=session_dates,
+            prices, expected_symbols=expected_symbols, session_dates=canonical_session_list,
         )
     else:
         liquidity_snapshot = {

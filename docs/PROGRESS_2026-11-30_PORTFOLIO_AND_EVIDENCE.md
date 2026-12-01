@@ -311,3 +311,30 @@ Producer head consumed: master-data PR #8 `3cff71d5474edbe2de67515fc31daf905f434
   SKIPPED`. Agent 1's in-flight P158 work is uncommitted; will re-run
   `authorization_acceptance.py` when a new PR #8 head lands.
 - **T10 backlog**: no unowned executable application tasks remain.
+
+## Final HMAC authorization integration + producer handoff
+
+- **HMAC trust anchor (`bb2f8efc`)**: `backend/p150_approval.py`
+  verifies `p150.approval.v1` attestations (HMAC-SHA256 over canonical
+  JSON of `{approval_schema, decision_kind, authority_id, key_id,
+  decision}`) against a digest-pinned `p150.approval_authorities.v1`
+  registry + external key (`--approval-key-file`/`NEPSE_APPROVAL_KEY`).
+  Wired into `load_admission_manifest`, `load_resolutions`,
+  `_check_pinned_manifest` (bundle consumer) and
+  `authorization_acceptance.py`. Asserted APPROVED/reviewer fields
+  never authorize; empty registry or missing key fails closed.
+- **Adversarial coverage**: `test_p150_approval.py` (19 tests) —
+  forged signatures, wrong keys, missing/untrusted/revoked/expired/
+  not-yet-valid/wrong-scope authorities, modified decisions, superseded
+  ids, key-inside-repo rejection. Cross-implementation check: producer
+  `sign_approval` ↔ consumer `verify_approval` verify both directions.
+- **Producer handoff `e1502788`** (PR #8 final head; HMAC impl
+  `4fcaddca`): all 10 handoff artifact digests verified byte-identical.
+  Agent 1's `tools/p150_synthetic_approval_fixtures.py` output fed
+  through the consumer loaders: signed admission + quarantine
+  resolutions **accepted**; wrong key / empty registry / missing key
+  all rejected. Acceptance re-run vs `e1502788`: 28/28 digests, 281
+  records, 6,501 CA rejected, `review_only`, `integration_result:
+  passed` (consumer `1aee6488`). Committed registry remains
+  `authorities: []` — production authorization still impossible by
+  design. Status: `INDEPENDENT_REVIEW_PENDING`.

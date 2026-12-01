@@ -171,7 +171,7 @@ correctly report `unavailable`; the system never fabricates prices.
 | #527 | scanner | `10806c11` | open | yes | backup retention/restore-drill port; independent |
 | #529 | scanner | `1095f96d` | open | yes | P141 NIMB/SAIL/OLI provenance; independent |
 | #3 | master-data | `70707c9d` | open | yes | P131 lifecycle sweep; future artifact source for #522 deps |
-| #8 | master-data | `6a174e85` | open | yes | P150 HMAC authorization (`p150.approval.v1` signed decisions + `p150.approval_authorities.v1` registry, currently empty) + corrected reference bundle (SHA-256 `240d6e47…`) — consumed by #522; real manifests authorize 0 records |
+| #8 | master-data | `e1502788` | open | yes | P150 final HMAC handoff (`p150.approval.v1` signed decisions + `p150.approval_authorities.v1` registry, currently empty; impl `4fcaddca`) + corrected reference bundle (SHA-256 `240d6e47…`, all 10 handoff digests verified) + synthetic fixture generator — consumed by #522; producer-signed fixtures verified end-to-end; real manifests authorize 0 records |
 | #533 | scanner | — | **404, does not exist** | — | removed from backlog |
 
 Recommended order: merge by dependency, not PR number. #522 has no hard
@@ -182,7 +182,13 @@ artifacts consumed by #522's fail-closed boundary. Master-data PR #8
 corrected reference bundle already consumed by #522 — its committed
 authority registry is empty (`authorities: []`), so #522 remains
 review-only regardless of merge order. Producer-consumer acceptance
-re-run against `6a174e85`: 28/28 artifact digests verified, 281
+re-run against final head `e1502788` (handoff docs + fixture
+generator only; artifact bytes identical to `6a174e85`, all 10
+handoff digests verified): 28/28 artifact digests verified, 281
 security-master records, 6,501 CA candidates rejected, authorization
-`review_only`, `integration_result: passed`. Heads re-verified
-2026-12-01 via GitHub API; all listed PRs remain open and mergeable.
+`review_only`, `integration_result: passed`. Agent 1's synthetic
+fixture generator (`tools/p150_synthetic_approval_fixtures.py`)
+produces producer-signed admission + quarantine decisions that the
+consumer loaders accept; wrong key, empty registry and missing key
+all fail closed. Heads re-verified 2026-12-01 via GitHub API; all
+listed PRs remain open and mergeable.

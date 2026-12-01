@@ -2,7 +2,7 @@
 
 Branch: `feat/private-portfolio-web-crud`
 Repository: `jaljala044/nepse-elite-ai-scanner-pro`
-Verified head: `6e5a700744a8b97247fd1caab3c643bb5aebf15d`
+Verified head: `33e03105` (docs pin follows on top)
 Status: `INDEPENDENT_REVIEW_PENDING` — implementation-complete; no merge,
 self-approval, canonical admission or production activation has been
 performed or is implied by this manifest.
@@ -46,6 +46,12 @@ Implementation commits (code + tests):
   (`--admission-sha256` required with `--admission`); immutable-input
   parsing — verified bytes are the bytes parsed in all three
   provisioning tools; bundle artifact count fix |
+| `5f5c3f67` | Authenticated runtime integration: v1 admission +
+  quarantine-resolution manifest consumers, AC-01 provenance
+  enforcement, AC-03 diagnostic reasons, revocation/expiry handling,
+  runtime generation manifest + atomic activation |
+| `33e03105` | Admission-manifest v1 acceptance tests, deploy/env
+  docs, optional compose env_file |
 
 Documentation-only commits: `bbe8a58c` (API contract),
 `766a3387` (manifest head pin + progress register). `25f747fd` is mixed:
@@ -55,7 +61,7 @@ startup diagnostic logging (code) plus register update (docs).
 
 | Check | Result |
 |---|---|
-| Backend suite | 2,068 tests OK locally on `6e5a7007` content
+| Backend suite | 2,097 tests OK locally on `33e03105` content
   (`PYTHONPATH=<nepse-smc-data> python3 -m unittest discover -s tests`) |
 | Frontend | `portfolio.test.cjs` 2/2; `portfolio-format` 11 cases;
   `portfolio-allocation` 14 assertions |
@@ -104,6 +110,8 @@ startup diagnostic logging (code) plus register update (docs).
 | `NEPSE_EVIDENCE_DATABASE` | Approved evidence store (OHLCV + `sector_membership` records) | yes |
 | `NEPSE_QUARANTINE_LEDGER` + `_SHA256` | Pinned quarantine overlay | yes |
 | `NEPSE_SECURITY_MASTER_JSON` | Post-admission security master | yes |
+| `NEPSE_SECURITY_MASTER_PROVENANCE_JSON` + `_SHA256` | `artifact_provenance.v1` sidecar; required before flagged records resolve | yes when flags present |
+| `NEPSE_RUNTIME_GENERATION_JSON` + `_SHA256` | `runtime_generation_manifest.v1` mixed-generation boundary | optional |
 | `NEPSE_CORPORATE_ACTIONS_JSON` | Post-admission corporate actions | no (review-only) |
 | `NEPSE_SMTP/SMS/PUSH_CONFIG` | Provider credentials | no |
 
@@ -157,6 +165,7 @@ correctly report `unavailable`; the system never fabricates prices.
 | #527 | scanner | `10806c11` | open | yes | backup retention/restore-drill port; independent |
 | #529 | scanner | `1095f96d` | open | yes | P141 NIMB/SAIL/OLI provenance; independent |
 | #3 | master-data | `70707c9d` | open | yes | P131 lifecycle sweep; future artifact source for #522 deps |
+| #8 | master-data | `3cff71d` | open | yes | P150 authorization producers (`authenticated_admission_manifest.v1`, `quarantine_resolution_manifest.v1`, `p150.authorization.v1`) + corrected reference bundle — consumed by #522 at `5f5c3f67`; real manifests currently authorize 0 records |
 | #533 | scanner | — | **404, does not exist** | — | removed from backlog |
 
 Recommended order: merge by dependency, not PR number. #522 has no hard

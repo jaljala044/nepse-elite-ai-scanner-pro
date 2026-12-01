@@ -20,16 +20,16 @@ Master-data `901c430afb1ab800f5817ea6dfae3d7562a0a2c2` on `research/v301-master-
 - **Operator path documented:** run fetch+assemble+import from GitHub Actions runner or unrestricted host; no credentials needed for public API.
 - `admitted_records=0`; no promotions.
 
-## December 1, 2026 source-integrity checkpoint (Devin assignment P150)
+## December 1, 2026 source-integrity checkpoint (Devin assignment P152; renumbered from P150 after parallel-session label collision)
 
-Master-data `71f459d` on `p150/evidence-integrity-hardening` (draft PR jaljala044/Nepse-master-data#5; follows P149 head):
+Master-data `p152/evidence-integrity-hardening` head (draft PR jaljala044/Nepse-master-data#7; base `901c430` = parallel P150 public-capture adapter; supersedes closed draft #5):
 
-- **Source references:** empty/malformed/untrusted `source_url_or_document_id` rejected; `official` claims require trusted origins (nepalstock.com[.np], *.gov.np incl. sebon.gov.np, NEPSE/SEBON doc issuers); secondary sources exempt.
-- **Declared vs authenticated provenance:** new `authority_basis` manifest field; `authenticated_*` requires official authority + trusted origin; index emits `provenance_status` (AUTHENTICATED_ENDPOINT/DOCUMENT, DECLARED_OFFICIAL_UNVERIFIED, SECONDARY_DECLARED, SYNTHETIC) — declared labels never upgraded.
-- **Full manifest preservation:** import index `manifest_record` stores the complete per-capture manifest verbatim; P149-compatible keys retained.
-- **Dates/identity:** real Gregorian `effective_date` + PIT (not after `retrieved_at`); `security_id` rejects bool/zero/negative/malformed/>9,999,999,999; strict top-level schema (unknown fields rejected); `parsed_path` traversal blocked.
+- **Source references:** empty/malformed/untrusted `source_url_or_document_id` rejected; `official` claims require trusted origins — exact match against the P150 adapter `OFFICIAL_HOSTS` (nepalstock.com.np, newweb.nepalstock.com, nepse.com.np, cdsc.com.np + www) or NEPSE/SEBON/CDSC document-issuer prefixes; allowlist fail-closed if adapter module unloadable; secondary sources exempt.
+- **Declared vs authenticated provenance:** new `authority_basis` manifest field; `authenticated_*` requires official authority + trusted origin; index emits derived `provenance_status` (AUTHENTICATED_ENDPOINT/DOCUMENT, DECLARED_OFFICIAL_UNVERIFIED, SECONDARY_DECLARED, SYNTHETIC) — declared labels never upgraded.
+- **Full manifest preservation:** P149 `**cap` index embedding retained; P152 adds explicit `authority_basis`/`provenance_status`/`security_id` fields.
+- **Dates/identity:** real Gregorian `effective_date` (P149 `_valid_date`) + new PIT rule (not after `retrieved_at`); canonical `security_id` schema (bool/zero/negative/malformed/>9,999,999,999/non-canonical rejected); strict top-level schema (unknown fields rejected).
 - **Streaming integrity:** whole-file hashing replaced by 1 MiB-chunk SHA-256 + byte-count verification in validate and post-copy verify.
-- **Tests:** 24 adversarial regressions (malformed inputs, 64 MiB artifact, fabricated authority, provenance tampering); full discovery 354 tests OK.
+- **Tests:** 24 adversarial regressions (malformed inputs, 64 MiB artifact, fabricated authority, provenance tampering); intake suites 103 OK; full discovery 394 tests OK.
 - `admitted_records=0` throughout; no raw evidence modified; P147–P149 guarantees preserved.
 
 ## December 1, 2026 archive-integrity checkpoint (Devin assignment P149)

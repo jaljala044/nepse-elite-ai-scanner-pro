@@ -2,7 +2,7 @@
 
 Branch: `feat/private-portfolio-web-crud`
 Repository: `jaljala044/nepse-elite-ai-scanner-pro`
-Verified head: `c451ac29` (docs pin follows on top)
+Verified head: `bb2f8efc` (docs pin follows on top)
 Status: `INDEPENDENT_REVIEW_PENDING` — implementation-complete; no merge,
 self-approval, canonical admission or production activation has been
 performed or is implied by this manifest.
@@ -52,6 +52,11 @@ Implementation commits (code + tests):
   runtime generation manifest + atomic activation |
 | `33e03105` | Admission-manifest v1 acceptance tests, deploy/env
   docs, optional compose env_file |
+| `bb2f8efc` | `p150.approval.v1` consumer trust anchor: HMAC-SHA256
+  attestation verification against digest-pinned
+  `p150.approval_authorities.v1` registry + external key
+  (`backend/p150_approval.py`), wired into both manifest consumers
+  and the bundle consumer; empty registry authorizes nothing |
 
 Documentation-only commits: `bbe8a58c` (API contract),
 `766a3387` (manifest head pin + progress register). `25f747fd` is mixed:
@@ -61,7 +66,7 @@ startup diagnostic logging (code) plus register update (docs).
 
 | Check | Result |
 |---|---|
-| Backend suite | 2,097 tests OK locally on `33e03105` content
+| Backend suite | 2,119 tests OK locally on the HMAC-integration head
   (`PYTHONPATH=<nepse-smc-data> python3 -m unittest discover -s tests`) |
 | Frontend | `portfolio.test.cjs` 2/2; `portfolio-format` 11 cases;
   `portfolio-allocation` 14 assertions |
@@ -114,6 +119,7 @@ startup diagnostic logging (code) plus register update (docs).
 | `NEPSE_RUNTIME_GENERATION_JSON` + `_SHA256` | `runtime_generation_manifest.v1` mixed-generation boundary | optional |
 | `NEPSE_CORPORATE_ACTIONS_JSON` | Post-admission corporate actions | no (review-only) |
 | `NEPSE_SMTP/SMS/PUSH_CONFIG` | Provider credentials | no |
+| `NEPSE_APPROVAL_KEY` (+ `--approval-authorities` registry pin) | `p150.approval.v1` HMAC trust anchor for signed admission/resolution decisions — provisioning-time only, key file must live outside the repo | required only when manifests carry decision entries |
 
 Until all three core dependencies are pinned, verified valuations
 correctly report `unavailable`; the system never fabricates prices.
@@ -165,15 +171,18 @@ correctly report `unavailable`; the system never fabricates prices.
 | #527 | scanner | `10806c11` | open | yes | backup retention/restore-drill port; independent |
 | #529 | scanner | `1095f96d` | open | yes | P141 NIMB/SAIL/OLI provenance; independent |
 | #3 | master-data | `70707c9d` | open | yes | P131 lifecycle sweep; future artifact source for #522 deps |
-| #8 | master-data | `3cff71d` | open | yes | P150 authorization producers (`authenticated_admission_manifest.v1`, `quarantine_resolution_manifest.v1`, `p150.authorization.v1`) + corrected reference bundle — consumed by #522 at `5f5c3f67`; real manifests currently authorize 0 records |
+| #8 | master-data | `6a174e85` | open | yes | P150 HMAC authorization (`p150.approval.v1` signed decisions + `p150.approval_authorities.v1` registry, currently empty) + corrected reference bundle (SHA-256 `240d6e47…`) — consumed by #522; real manifests authorize 0 records |
 | #533 | scanner | — | **404, does not exist** | — | removed from backlog |
 
 Recommended order: merge by dependency, not PR number. #522 has no hard
 dependency on any listed PR; #469/#471/#523 are draft and should complete
 their own review cycles. Master-data PR #3 feeds future security-master
 artifacts consumed by #522's fail-closed boundary. Master-data PR #8
-(`3cff71d`) supplies the P150 authorization manifests + corrected
-reference bundle already consumed by #522 — its manifests currently
-authorize zero records, so #522 remains review-only regardless of merge
-order. Heads re-verified 2026-12-01 via GitHub API; all listed PRs
-remain open and mergeable.
+(`6a174e85`) supplies the P150 HMAC-signed authorization manifests +
+corrected reference bundle already consumed by #522 — its committed
+authority registry is empty (`authorities: []`), so #522 remains
+review-only regardless of merge order. Producer-consumer acceptance
+re-run against `6a174e85`: 28/28 artifact digests verified, 281
+security-master records, 6,501 CA candidates rejected, authorization
+`review_only`, `integration_result: passed`. Heads re-verified
+2026-12-01 via GitHub API; all listed PRs remain open and mergeable.

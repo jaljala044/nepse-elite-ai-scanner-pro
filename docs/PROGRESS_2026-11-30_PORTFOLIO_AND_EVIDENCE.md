@@ -141,3 +141,32 @@ loaders; each has dedicated regression coverage.
   two authorized statuses implemented in
   `build_runtime_quarantine_ledger.py`.
 - Tests: `test_consume_scanner_reference_bundle.py` 13/13 OK.
+
+## P150 authorization-consumer hardening + real integration record
+
+- Immutable-input fix (all three provisioning tools): verified inputs are
+  now parsed from the exact bytes that were hashed — the security-master
+  CSV adapter parses via `io.StringIO(raw)`, the quarantine adapter and
+  bundle consumer parse stored verified bytes; the previous
+  hash-then-reopen substitution window is eliminated. Regression tests
+  assert each input file is read exactly once.
+- Admission-manifest authentication: `--admission` now requires
+  `--admission-sha256` (64-hex) in both the CSV adapter and the bundle
+  consumer; `load_admission` verifies manifest bytes before parsing.
+- Artifact verification count corrected: all 26 bundle artifact entries
+  (including every quarantine partition) are counted.
+- Real producer-consumer integration record (unmodified producer
+  artifacts):
+  - Producer commit: `c331be741a741b9029c154a3218a86ac62c0c22e`
+    (master-data PR #8 head, unchanged at consumption time)
+  - Consumer commit: this branch head (see git log)
+  - Bundle SHA-256: `d40588d25aa0e8f301eba85fb2eb5f515c886ef447b783ae9dbf801f0c594f8a`
+  - Artifacts verified: 26/26 pinned digests
+  - Security-master records: 281 emitted, all verification flags false
+  - Corporate-action candidates: 6,501 validated fully ineligible;
+    none emitted for runtime
+  - Authorization status: review-only; no admission manifest applied
+  - Integration result: PASS (consumer exit 0; emitted artifact loads
+    through `_load_security_master`)
+- Agents 3/4 (yagya18124): no overlapping branches or PRs found in this
+  repository; no work duplicated.

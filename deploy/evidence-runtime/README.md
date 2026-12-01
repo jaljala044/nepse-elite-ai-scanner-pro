@@ -23,7 +23,7 @@ point-in-time under the same rights/quarantine/identity boundary.
 
 | Artifact | Producer (fail-closed converters included) |
 |---|---|
-| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --expected-sha256 <sha256-of-input> [--admission <admission-manifest.json>] --output <path>` — maps lifecycle evidence status to tiers; `verified_primary_notice` rows set identity/date flags **only** for `security_id`s listed in an independent admission manifest (PA-01); malformed lifecycle dates, duplicate/conflicting identities and overlapping lifecycle intervals are rejected (PA-02/03); empty exports and non-canonical security IDs are rejected (PA-07/08); output is published atomically and a previous valid artifact is preserved on any failure (PA-06) |
+| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --expected-sha256 <sha256-of-input> [--admission <admission-manifest.json> --admission-sha256 <sha256-of-manifest>] --output <path>` — maps lifecycle evidence status to tiers; `verified_primary_notice` rows set identity/date flags **only** for `security_id`s listed in an independent, digest-pinned admission manifest (PA-01); malformed lifecycle dates, duplicate/conflicting identities and overlapping lifecycle intervals are rejected (PA-02/03); empty exports and non-canonical security IDs are rejected (PA-07/08); inputs are hashed and parsed from the same verified bytes (no substitution window); output is published atomically and a previous valid artifact is preserved on any failure (PA-06) |
 | `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --expected-sha256 <sha256-of-input> --output <path>` — carries only `quarantined_unresolved` dispositions plus explicitly authorized `resolved_with_nepse_field_evidence` / `resolved_with_user_authoritative_evidence` exclusions (PA-04); input SHA-256 must match the trusted pin (PA-05); atomic publication preserves the previous ledger on failure (PA-06); prints the output SHA-256 to pin as `NEPSE_QUARANTINE_LEDGER_SHA256` |
 | `NEPSE_CORPORATE_ACTIONS_JSON` | No approved producer yet — zeuton-derived actions carry unresolved BS-year dates (`UNVERIFIED_SOURCE_ONLY`); absent config correctly reports `unavailable`. The master-data PR #8 reference bundle's 6,501 candidates are all `scanner_record_eligible=false`/`adjustment_eligible=false` and are **rejected for runtime use** by the consumer |
 | Sector membership records | No approved per-symbol membership source exists yet; the PR #8 bundle adapter reports `unavailable` (`no_canonical_sector_membership_source_in_master_data`) — enforced, never emitted |
@@ -53,7 +53,8 @@ Consumer-side enforcement (fail-closed):
 - Any security-master record arriving with `stable_id_verified` or
   `effective_date_verified` set **fails the entire export** — bundle
   flags are never production authorization. An `--admission` manifest is
-  validated and reported (`admitted_matches_in_bundle`) but cannot
+  digest-pinned via `--admission-sha256`, validated and reported
+  (`admitted_matches_in_bundle`) but cannot
   upgrade review-only records: the bundle carries no primary-tier
   lifecycle evidence, so verified identities still require the
   CSV-pipeline adapter (`build_security_master_runtime_config.py`) with
@@ -81,8 +82,11 @@ zero verified identities.
    compute it from the approved artifact (`shasum -a 256 <file>`) and pin
    it in the provisioning record. Security-master verification flags
    additionally require an independent admission manifest
-   (`{"admitted_security_ids": [...]}`) produced by the admission pipeline;
-   without it the export contains zero verified identities by design.
+   (`{"admitted_security_ids": [...]}`) produced by the admission pipeline,
+   pinned by `--admission-sha256`; without it the export contains zero
+   verified identities by design. All verified inputs are parsed from the
+   same bytes that were hashed — there is no hash/parse substitution
+   window.
 2. Copy `env.example` values into the deployment secret store.
 3. Compute `sha256sum` of the quarantine ledger and pin both env vars.
 4. Start the service; check the startup log line

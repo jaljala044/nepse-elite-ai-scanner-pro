@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
 import os
 import sys
@@ -94,15 +95,28 @@ def _parse_day(value: str, field: str, errors: list[str], tag: str):
         return None
 
 
-def load_admission(path: Path) -> tuple[set[str] | None, list[str]]:
+def load_admission(path: Path,
+                   expected_sha256: str | None = None
+                   ) -> tuple[set[str] | None, list[str]]:
     """Load the independent admission manifest.
 
-    Expected shape: ``{"admitted_security_ids": ["131", ...]}``. Returns
-    (admitted_id_set_or_None, errors); None means unconfigured, in which
-    case no identity may be verified.
+    Expected shape: ``{"admitted_security_ids": ["131", ...]}``. When
+    ``expected_sha256`` is given the manifest bytes must match it —
+    the same authenticated-artifact pinning applied to every other
+    provisioning input. Returns (admitted_id_set_or_None, errors);
+    None means unconfigured, in which case no identity may be verified.
     """
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw_bytes = path.read_bytes()
+    except Exception as exc:
+        return None, [f"admission manifest unreadable: {type(exc).__name__}"]
+    if expected_sha256 is not None:
+        actual = hashlib.sha256(raw_bytes).hexdigest()
+        if actual != expected_sha256.lower():
+            return None, ["admission manifest sha256 does not match "
+                          "--admission-sha256"]
+    try:
+        raw = json.loads(raw_bytes.decode("utf-8"))
     except Exception as exc:
         return None, [f"admission manifest unreadable: {type(exc).__name__}"]
     if not isinstance(raw, dict):
@@ -253,7 +267,9 @@ def build(input_path: Path, *, expected_sha256: str,
     errors: list[str] = []
     seen_sids: set[str] = set()
     structural_error = False
-    with input_path.open(newline="", encoding="utf-8-sig") as handle:
+    # Parse the exact bytes that were digest-verified — never reopen the
+    # file, so there is no hash/parse substitution window.
+    with io.StringIO(raw.decode("utf-8-sig"), newline="") as handle:
         reader = csv.DictReader(handle)
         for index, row in enumerate(reader, start=2):
             record, row_errors = convert_row(row, line=index,
@@ -320,6 +336,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--admission", type=Path,
                         help="independent admission manifest JSON; without "
                              "it no identity verification flags are emitted")
+    parser.add_argument("--admission-sha256",
+                        help="trusted SHA-256 of the admission manifest; "
+                             "required whenever --admission is given")
     parser.add_argument("--output", required=True, type=Path,
                         help="destination NEPSE_SECURITY_MASTER_JSON file")
     parser.add_argument("--report", type=Path,
@@ -339,7 +358,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: admission manifest not found: {args.admission}",
                   file=sys.stderr)
             return 2
-        admitted, admission_errors = load_admission(args.admission)
+        if not _valid_sha256(args.admission_sha256 or ""):
+            print("error: --admission-sha256 must be 64 lowercase hex "
+                  "when --admission is given", file=sys.stderr)
+            return 2
+        admitted, admission_errors = load_admission(
+            args.admission, expected_sha256=args.admission_sha256)
         if admission_errors:
             print(json.dumps({"admission_errors": admission_errors},
                              indent=2))

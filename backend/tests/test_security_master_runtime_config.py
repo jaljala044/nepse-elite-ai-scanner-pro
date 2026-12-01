@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from build_security_master_runtime_config import (
     build, convert_row, load_admission, main)
@@ -247,6 +248,28 @@ class BuildTests(unittest.TestCase):
             self.assertTrue(any("invalid" in e or "overlap" in e
                                 for e in report["errors"]))
 
+    def test_input_parsed_from_verified_bytes_single_read(self):
+        """TOCTOU regression: the CSV is read once; the digest-verified
+        bytes are the bytes parsed."""
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "master.csv"
+            self._write_csv(src, [_row()])
+            sha = _sha(src)
+            reads = []
+            real_read = Path.read_bytes
+
+            def counting_read(self, *a, **kw):
+                if self == src:
+                    reads.append(1)
+                return real_read(self, *a, **kw)
+
+            with mock.patch.object(Path, "read_bytes", counting_read):
+                records, report, _ = build(src, expected_sha256=sha,
+                                           admitted=ADMITTED_ALL)
+            self.assertEqual(len(reads), 1)
+            self.assertEqual(report["error_count"], 0)
+            self.assertIsNotNone(records)
+
     def test_build_fails_closed_on_any_bad_row(self):
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "master.csv"
@@ -302,6 +325,36 @@ class MainTests(unittest.TestCase):
                                    "--expected-sha256", sha,
                                    "--output", str(out)]), 1)
             self.assertFalse(out.exists())
+
+    def test_main_requires_admission_sha256_when_admission_given(self):
+        with tempfile.TemporaryDirectory() as td:
+            src, sha = self._setup(td, [_row(
+                lifecycle_evidence_status="verified_primary_notice",
+                lifecycle_valid_from="2020-01-01",
+                lifecycle_evidence_uri="https://nepalstock.example/x")])
+            adm = Path(td) / "adm.json"
+            adm.write_text(json.dumps({"admitted_security_ids": ["131"]}))
+            out = Path(td) / "out.json"
+            # Missing digest pin -> usage error.
+            self.assertEqual(main(["--input", str(src),
+                                   "--expected-sha256", sha,
+                                   "--admission", str(adm),
+                                   "--output", str(out)]), 2)
+            # Wrong digest -> admission rejected.
+            self.assertEqual(main(["--input", str(src),
+                                   "--expected-sha256", sha,
+                                   "--admission", str(adm),
+                                   "--admission-sha256", "0" * 64,
+                                   "--output", str(out)]), 1)
+            self.assertFalse(out.exists())
+            # Correct digest -> admitted identity verifies.
+            self.assertEqual(main(["--input", str(src),
+                                   "--expected-sha256", sha,
+                                   "--admission", str(adm),
+                                   "--admission-sha256", _sha(adm),
+                                   "--output", str(out)]), 0)
+            payload = json.loads(out.read_text())
+            self.assertTrue(payload[0]["stable_id_verified"])
 
     def test_main_requires_expected_sha256_format(self):
         with tempfile.TemporaryDirectory() as td:

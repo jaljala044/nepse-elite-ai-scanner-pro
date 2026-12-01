@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from build_runtime_quarantine_ledger import convert, main
 from app import quarantine_guard
@@ -151,6 +152,26 @@ class MainTests(unittest.TestCase):
                                    "--expected-sha256", sha,
                                    "--output", str(out)]), 1)
             self.assertFalse(out.exists())
+
+    def test_input_parsed_from_verified_bytes_single_read(self):
+        """TOCTOU regression: the ledger JSON is read once; the
+        digest-verified bytes are the bytes parsed."""
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            src, sha = self._write_input(tmp, _ledger([_exc()]))
+            reads = []
+            real_read = Path.read_bytes
+
+            def counting_read(self, *a, **kw):
+                if self == src:
+                    reads.append(1)
+                return real_read(self, *a, **kw)
+
+            with mock.patch.object(Path, "read_bytes", counting_read):
+                self.assertEqual(main(["--input", str(src),
+                                       "--expected-sha256", sha,
+                                       "--output", str(tmp / "out.json")]), 0)
+            self.assertEqual(len(reads), 1)
 
     def test_main_requires_expected_sha256_format(self):
         with tempfile.TemporaryDirectory() as td:

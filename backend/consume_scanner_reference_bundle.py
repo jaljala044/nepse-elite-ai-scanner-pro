@@ -104,13 +104,21 @@ def _check_envelope(bundle: dict, errors: list[str]) -> None:
         errors.append("bundle production_activation must be false")
 
 
-def _check_artifacts(bundle: dict, root: Path, errors: list[str]) -> dict:
-    """Verify every pinned artifact digest; return kind -> path map."""
+def _check_artifacts(bundle: dict, root: Path,
+                     errors: list[str]
+                     ) -> tuple[dict[str, tuple[Path, bytes]], int]:
+    """Verify every pinned artifact digest and return
+    (kind -> (path, raw), verified_entry_count).
+
+    The returned bytes are the exact bytes that were hashed, so any
+    later parsing consumes the verified content with no
+    file-substitution window."""
     artifacts = bundle.get("artifacts")
     if not isinstance(artifacts, list) or not artifacts:
         errors.append("bundle artifacts must be a non-empty list")
-        return {}
-    resolved: dict[str, Path] = {}
+        return {}, 0
+    resolved: dict[str, tuple[Path, bytes]] = {}
+    verified = 0
     seen_kinds = set()
     for index, entry in enumerate(artifacts):
         tag = f"artifacts[{index}]"
@@ -138,14 +146,15 @@ def _check_artifacts(bundle: dict, root: Path, errors: list[str]) -> dict:
         if not path.is_file():
             errors.append(f"{tag}: artifact missing: {rel}")
             continue
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
-        if actual != digest.lower():
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest.lower():
             errors.append(f"{tag}: sha256 mismatch for {kind!r} ({rel})")
             continue
-        resolved.setdefault(kind, path)
+        resolved.setdefault(kind, (path, raw))
         if kind == "quarantine_partition":
-            resolved[f"{kind}:{rel}"] = path
-    return resolved
+            resolved[f"{kind}:{rel}"] = (path, raw)
+        verified += 1
+    return resolved, verified
 
 
 def _adapter(bundle: dict, name: str) -> dict:
@@ -165,12 +174,14 @@ def _check_security_master(bundle: dict, artifacts: dict,
             adapter.get("production_activation") is not False:
         errors.append("security_master adapter must have "
                       "admitted_records=0 and production_activation=false")
-    path = artifacts.get("security_master_export")
-    if path is None:
+    pinned = artifacts.get("security_master_export")
+    if pinned is None:
         errors.append("security_master_export artifact missing or unpinned")
         return None, report
+    # Parse the exact bytes that were digest-verified — never reopen the
+    # file, so there is no hash/parse substitution window.
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(pinned[1].decode("utf-8"))
     except Exception as exc:
         errors.append(f"security_master_export unreadable: "
                       f"{type(exc).__name__}")
@@ -379,9 +390,9 @@ def consume(bundle_path: Path, *, expected_sha256: str, bundle_root: Path,
         return None, report, ["bundle must be a JSON object"]
 
     _check_envelope(bundle, errors)
-    artifacts = _check_artifacts(bundle, bundle_root, errors)
-    report["artifacts_verified"] = sum(
-        1 for k in artifacts if not k.startswith("quarantine_partition:"))
+    artifacts, verified_count = _check_artifacts(bundle, bundle_root,
+                                                 errors)
+    report["artifacts_verified"] = verified_count
 
     records, sm_report = _check_security_master(bundle, artifacts, errors)
     report["adapters"]["security_master"] = sm_report
@@ -419,6 +430,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="independent admission manifest JSON "
                              "(validated and reported only; cannot "
                              "upgrade review-only bundle records)")
+    parser.add_argument("--admission-sha256",
+                        help="trusted SHA-256 of the admission manifest; "
+                             "required whenever --admission is given")
     parser.add_argument("--output-dir", required=True, type=Path,
                         help="destination directory for consumer outputs")
     parser.add_argument("--report", type=Path,
@@ -442,7 +456,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: admission manifest not found: {args.admission}",
                   file=sys.stderr)
             return 2
-        admitted, admission_errors = load_admission(args.admission)
+        if not _valid_sha256(args.admission_sha256 or ""):
+            print("error: --admission-sha256 must be 64 lowercase hex "
+                  "when --admission is given", file=sys.stderr)
+            return 2
+        admitted, admission_errors = load_admission(
+            args.admission, expected_sha256=args.admission_sha256)
         if admission_errors:
             print(json.dumps({"admission_errors": admission_errors},
                              indent=2))

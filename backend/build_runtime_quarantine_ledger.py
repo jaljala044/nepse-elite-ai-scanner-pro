@@ -195,13 +195,15 @@ def main(argv: list[str] | None = None) -> int:
     if not args.input.is_file():
         print(f"error: input not found: {args.input}", file=sys.stderr)
         return 2
-    source_sha = hashlib.sha256(args.input.read_bytes()).hexdigest()
+    # Hash and parse the same bytes — no file-substitution window.
+    raw = args.input.read_bytes()
+    source_sha = hashlib.sha256(raw).hexdigest()
     if source_sha != args.expected_sha256.lower():
         print("error: input sha256 does not match --expected-sha256",
               file=sys.stderr)
         return 2
     try:
-        ledger = json.loads(args.input.read_text(encoding="utf-8"))
+        ledger = json.loads(raw.decode("utf-8"))
     except Exception as exc:
         print(f"error: input is not valid JSON: {exc}", file=sys.stderr)
         return 2

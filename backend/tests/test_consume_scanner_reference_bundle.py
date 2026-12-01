@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from consume_scanner_reference_bundle import consume, main
 
@@ -290,6 +291,27 @@ class ConsumeTests(unittest.TestCase):
             self.assertIsNone(records)
             self.assertTrue(any("canonical_security_master_admission" in e
                                 for e in errors))
+
+    def test_artifacts_parsed_from_verified_bytes_single_read(self):
+        """TOCTOU regression: each artifact file is read exactly once —
+        the bytes that were digest-verified are the bytes parsed, with
+        no reopen/substitution window."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            reads = {}
+            real_read = Path.read_bytes
+
+            def counting_read(self, *a, **kw):
+                if self.name == "scanner_security_master.json":
+                    reads[self] = reads.get(self, 0) + 1
+                return real_read(self, *a, **kw)
+
+            with mock.patch.object(Path, "read_bytes", counting_read):
+                records, report, errors = self._consume(root, path)
+            self.assertEqual(errors, [])
+            self.assertEqual(len(records), 2)
+            self.assertEqual(list(reads.values()), [1])
 
     def test_admission_manifest_cannot_upgrade_bundle_records(self):
         with tempfile.TemporaryDirectory() as td:

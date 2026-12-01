@@ -17,8 +17,12 @@ def review_scoped_history(records, *, calendar, symbol, lifecycle,
     end = date.fromisoformat(scope["scope_end"])
     boundary = scope["scope_start"]
     selected, archived, future = [], [], []
+    if years not in (3, 5):
+        raise ValueError("unsupported_operational_or_research_window")
     for row in records:
-        day = _day(row["session_date"], "session_date")
+        if not isinstance(row, dict):
+            raise ValueError("invalid_observation_record")
+        day = _day(row.get("session_date"), "session_date")
         if day < start:
             archived.append(day.isoformat())
         elif day > end:
@@ -34,6 +38,8 @@ def review_scoped_history(records, *, calendar, symbol, lifecycle,
     segment = None
     warmup_count = 0
     active_count = 0
+    active_expected = 0
+    active_classified = 0
     if sessions:
         segment = build_lifecycle_eligibility_manifest(
             selected, symbol=symbol, verified_sessions=sessions,
@@ -43,6 +49,10 @@ def review_scoped_history(records, *, calendar, symbol, lifecycle,
         if segment["blockers"]:
             blockers.append("lifecycle_segment_blocked")
         for row in segment["rows"]:
+            if row["session_date"] >= boundary and row["lifecycle_state"] == "active":
+                active_expected += 1
+                if row["classification"] in {"traded", "no_trade"} and not row["reasons"]:
+                    active_classified += 1
             if row["classification"] == "traded" and not row["reasons"]:
                 if row["session_date"] < boundary:
                     warmup_count += 1
@@ -59,6 +69,9 @@ def review_scoped_history(records, *, calendar, symbol, lifecycle,
             "future_observation_dates": sorted(future),
             "pre_window_traded_warmup_count": warmup_count,
             "in_window_traded_count": active_count,
+            "in_window_expected_active_sessions": active_expected,
+            "in_window_classified_active_sessions": active_classified,
+            "in_window_classified_coverage": active_classified / active_expected if active_expected else None,
             "blockers": blockers,
             "review_candidate": not blockers,
             "exploratory_replay_allowed": False,

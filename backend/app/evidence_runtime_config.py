@@ -79,7 +79,25 @@ def check_security_master() -> dict:
                        "no master file; verified valuations unavailable")
     if not records:
         return _status(False, True, "configured but invalid or empty")
-    return _status(True, True, f"{len(records)} effective-dated identities")
+    raw = portfolio_evidence._load_json_records(
+        "NEPSE_SECURITY_MASTER_JSON",
+        portfolio_evidence._security_master_factory)
+    flagged = sum(1 for r in (raw or [])
+                  if getattr(r, "stable_id_verified", False)
+                  or getattr(r, "effective_date_verified", False))
+    prov_env = os.getenv(
+        "NEPSE_SECURITY_MASTER_PROVENANCE_JSON", "").strip()
+    if flagged == 0:
+        authorization = "review_only"
+    elif prov_env:
+        authorization = "independently_authorized"
+    else:
+        authorization = "flags_without_provenance_pin"
+    result = _status(True, True,
+                     f"{len(records)} effective-dated identities")
+    result["verified_flag_count"] = flagged
+    result["authorization"] = authorization
+    return result
 
 
 def check_corporate_actions() -> dict:

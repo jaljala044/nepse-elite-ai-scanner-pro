@@ -487,11 +487,30 @@ def main(argv: list[str] | None = None) -> int:
 
     payload = json.dumps(records, indent=2) + "\n"
     report["emitted_files"] = ["security_master.review-only.json",
+                               "security_master.review-only.json"
+                               ".provenance.json",
                                "consumer_report.json"]
     report["security_master_sha256"] = hashlib.sha256(
         payload.encode()).hexdigest()
+    provenance = {
+        "schema_version": "artifact_provenance.v1",
+        "producer": "consume_scanner_reference_bundle.py",
+        "artifact": "security_master.review-only.json",
+        "artifact_sha256": report["security_master_sha256"],
+        "bundle_sha256": report["bundle_sha256"],
+        "admission_sha256": None,
+        "admission_configured": admitted is not None,
+        "authorization": "review_only",
+        "note": "Bundle records carry no primary-tier evidence; "
+                "verification flags are never emitted from bundle data.",
+    }
+    prov_path = args.output_dir / (
+        "security_master.review-only.json.provenance.json")
     try:
         _atomic_write(sm_path, payload)
+        _atomic_write(prov_path,
+                      json.dumps(provenance, indent=2, sort_keys=True)
+                      + "\n")
         _atomic_write(args.output_dir / "consumer_report.json",
                       json.dumps(report, indent=2, sort_keys=True) + "\n")
     except OSError as exc:

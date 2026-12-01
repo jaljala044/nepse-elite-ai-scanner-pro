@@ -387,6 +387,33 @@ def main(argv: list[str] | None = None) -> int:
     report["pin_as"] = {
         "NEPSE_SECURITY_MASTER_JSON": str(args.output.resolve()),
     }
+    # Provenance sidecar: binds the artifact to its authenticated inputs
+    # (source CSV digest + admission manifest digest). The runtime loader
+    # can require this sidecar before honoring verification flags.
+    provenance = {
+        "schema_version": "artifact_provenance.v1",
+        "producer": "build_security_master_runtime_config.py",
+        "artifact": args.output.name,
+        "artifact_sha256": report["output_sha256"],
+        "source_sha256": report["source_sha256"],
+        "admission_sha256": (args.admission_sha256.lower()
+                             if args.admission is not None else None),
+        "admission_configured": admitted is not None,
+        "stable_id_verified_count":
+            report["stable_id_verified_count"],
+        "effective_date_verified_count":
+            report["effective_date_verified_count"],
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    prov_path = args.output.with_name(args.output.name
+                                      + ".provenance.json")
+    try:
+        _atomic_write(prov_path,
+                      json.dumps(provenance, indent=2, sort_keys=True) + "\n")
+    except OSError as exc:
+        print(f"error: provenance sidecar publish failed: {exc}",
+              file=sys.stderr)
+        return 1
     if args.report:
         try:
             _atomic_write(args.report,

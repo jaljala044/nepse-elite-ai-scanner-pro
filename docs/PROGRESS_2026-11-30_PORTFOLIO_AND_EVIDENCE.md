@@ -170,3 +170,32 @@ loaders; each has dedicated regression coverage.
     through `_load_security_master`)
 - Agents 3/4 (yagya18124): no overlapping branches or PRs found in this
   repository; no work duplicated.
+
+## Authorization acceptance infrastructure
+
+- Runtime authorization boundary: `NEPSE_SECURITY_MASTER_PROVENANCE_JSON`
+  + `_SHA256` optional pin — when configured, the
+  `artifact_provenance.v1` sidecar (emitted by
+  `build_security_master_runtime_config.py` next to every artifact) must
+  digest-match, its `artifact_sha256` must equal the master file's
+  SHA-256, and any record carrying verification flags requires a bound
+  `admission_sha256`. Unset envs preserve the legacy pinned-file trust
+  model; incomplete pins or mismatches fail closed to an unusable
+  master. Diagnostics now report `authorization` ∈
+  {review_only, independently_authorized, flags_without_provenance_pin}
+  plus `verified_flag_count`.
+- `tests/test_authorization_acceptance.py` (9 tests): proves hash
+  integrity ≠ admission, unauthenticated assertions cannot verify,
+  scope mismatch rejected, research-only dispositions rejected,
+  missing authorization disables verification, and diagnostics tier
+  classification — all with synthetic fixtures.
+- `backend/authorization_acceptance.py`: reusable cross-repo acceptance
+  runner recording producer/consumer commits, bundle + artifact digests,
+  schema compatibility, evidence classification, authorization status,
+  accepted/rejected counts and integration result. Real run against
+  producer `c331be7` artifacts: 26/26 digests, 281 review-only records,
+  6,501 CA candidates rejected for runtime — PASS (record written to
+  acceptance JSON; synthetic-fixture tests in
+  `test_authorization_acceptance_runner.py`).
+- Agents 3/4 (yagya18124): no overlapping branches found; nothing
+  duplicated.

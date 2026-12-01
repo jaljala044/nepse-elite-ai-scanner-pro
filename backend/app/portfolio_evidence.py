@@ -23,6 +23,7 @@ Fail-closed dependencies:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from datetime import date, datetime, time, timedelta, timezone
@@ -223,12 +224,65 @@ def _security_master_factory(item) -> temporal_registry.SecurityMasterRecord:
         effective_date_verified=bool(item.get("effective_date_verified", False)))
 
 
+_SECURITY_MASTER_PROVENANCE_ENV = "NEPSE_SECURITY_MASTER_PROVENANCE_JSON"
+_SECURITY_MASTER_PROVENANCE_SHA_ENV = "NEPSE_SECURITY_MASTER_PROVENANCE_SHA256"
+
+
+def _security_master_provenance_ok(
+        records: list[temporal_registry.SecurityMasterRecord]) -> bool:
+    """Optional authenticated-provenance boundary for the security master.
+
+    When ``NEPSE_SECURITY_MASTER_PROVENANCE_JSON`` (+ ``_SHA256``) is
+    configured, the pinned ``artifact_provenance.v1`` sidecar must match
+    its digest, its ``artifact_sha256`` must equal the SHA-256 of the
+    configured master file bytes, and — whenever any record carries
+    verification flags — ``admission_sha256`` must be a 64-hex digest
+    binding the artifact to an independently admitted manifest.
+
+    When the provenance envs are absent the legacy pinned-file trust
+    model applies unchanged. An incomplete pin or any mismatch fails
+    closed (returns False).
+    """
+    prov_path = os.getenv(_SECURITY_MASTER_PROVENANCE_ENV, "").strip()
+    prov_sha = os.getenv(_SECURITY_MASTER_PROVENANCE_SHA_ENV, "").strip()
+    if not prov_path and not prov_sha:
+        return True
+    if not prov_path or not prov_sha:
+        return False
+    master_path = os.getenv("NEPSE_SECURITY_MASTER_JSON", "").strip()
+    if not master_path:
+        return False
+    try:
+        prov_raw = Path(prov_path).expanduser().read_bytes()
+        if hashlib.sha256(prov_raw).hexdigest() != prov_sha.lower():
+            return False
+        prov = json.loads(prov_raw.decode("utf-8"))
+        if not isinstance(prov, dict) or \
+                prov.get("schema_version") != "artifact_provenance.v1":
+            return False
+        artifact_sha = prov.get("artifact_sha256")
+        master_raw = Path(master_path).expanduser().read_bytes()
+        if artifact_sha != hashlib.sha256(master_raw).hexdigest():
+            return False
+        flagged = any(r.stable_id_verified or r.effective_date_verified
+                      for r in records)
+        if flagged:
+            adm = prov.get("admission_sha256")
+            if not (isinstance(adm, str) and len(adm) == 64 and
+                    all(ch in "0123456789abcdef" for ch in adm.lower())):
+                return False
+        return True
+    except Exception:
+        return False
+
+
 def _load_security_master() -> list[temporal_registry.SecurityMasterRecord] | None:
     """Load the configured security master; None when not configured.
 
     The loaded snapshot must additionally pass lifecycle validation
     (duplicate/conflicting identities and overlapping intervals fail
-    closed to an empty, unusable master)."""
+    closed to an empty, unusable master) and — when the provenance envs
+    are configured — the authenticated artifact-provenance boundary."""
     records = _load_json_records("NEPSE_SECURITY_MASTER_JSON",
                                  _security_master_factory)
     if records is None or not records:
@@ -236,6 +290,8 @@ def _load_security_master() -> list[temporal_registry.SecurityMasterRecord] | No
     try:
         temporal_registry.validate_security_master_snapshot(records)
     except Exception:
+        return []
+    if not _security_master_provenance_ok(records):
         return []
     return records
 

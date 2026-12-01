@@ -1,3 +1,14 @@
+## December 1, 2026 official-provenance closure (master-admission assignment P152 — distinct from parallel `p152/evidence-integrity-hardening` PR #7 source-integrity work)
+
+Master-data `2e3c0d8c58f3656cee7efbe37cc85877a7d2d8d8` on `research/v301-master-admission`:
+
+- **Defect closed:** P147 intake accepted any well-formed `source_url_or_document_id` for `source_authority=official` — hand-edited fragments/manifests could claim official authority with third-party, malformed, http-downgraded, userinfo-bearing, invalid-port, suffix-spoofed or document-id provenance.
+- **Intake layer:** `tools/p147_capture_intake.py` `_official_source_url()` requires official captures to carry an approved official https URL — exact hostname match against `OFFICIAL_HOSTS` (nepalstock.com.np, www.nepalstock.com.np, newweb.nepalstock.com, nepse.com.np, www.nepse.com.np, cdsc.com.np, www.cdsc.com.np), no userinfo, valid port, trailing-dot rejected; doc-id strings cannot be official.
+- **Assemble layer:** `tools/p150_public_source_capture.py` `assemble()` re-validates every fragment provenance URL (`request_url`, `final_url`, `hops[].url`, `redirects[]`) against the same allowlist — redirect metadata treated as untrusted input; raw bytes hash/size re-verified, path-confined, dup IDs rejected.
+- **Residual (documented):** URL provenance is validated, not byte authenticity — a fully self-consistent hand-forged fragment declaring official URLs could still pass; fetch-time signing flagged as future work.
+- **Tests:** `test_p152_provenance_bypass.py` 18/18; intake suites 64/64; P150+P151 33/33; full discovery **426 tests OK**; `py_compile` clean.
+- Doc: `docs/P152_OFFICIAL_PROVENANCE_BYPASS_CLOSURE.md`. `admitted_records=0`; no promotions, no lifecycle changes.
+
 ## December 1, 2026 redirect-security checkpoint (Devin assignment P151)
 
 Master-data `de8710d389615aab29c615121e836ddc9a4d2f7b` on `research/v301-master-admission`:

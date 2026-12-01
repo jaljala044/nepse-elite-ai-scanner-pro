@@ -1,3 +1,16 @@
+## December 1, 2026 primary-evidence capture & intake checkpoint (Devin assignment P147)
+
+Master-data `72a1633892ade06eac84c92fbfe4adc7e37be7f8` on `research/v301-master-admission`:
+
+- **P146 audit re-verified:** matrix regenerated from hash-pinned inputs; 77 rows, 62/15 disjoint cohorts, request queue aligned, all input SHA-256s match manifest.
+- **Capture intake CLI** `tools/p147_capture_intake.py`: `validate` / `import` (dry-run default, `--apply` copies raw bytes to `evidence/captures/<date>/` with overwrite refusal) / `readiness`. Enforces schema `evidence/p147_capture_manifest_schema.json` (p147.v1): provenance fields, tz-aware timestamps, SHA-256+size verification, duplicate capture_id rejection, synthetic≠official-kind.
+- **Readiness report** `evidence/p147_capture_readiness_2026-12-01.json`: all 77 symbols with per-symbol `missing_primary_artifacts`; 8 identity cases + 37 sparse/re-listed get extra required artifacts.
+- **Synthetic fixture** imported end-to-end once (`evidence/captures/2026-12-01/`, `source_authority: synthetic`) — pipeline proof only, not evidence.
+- **Blocker report** `evidence/p147_source_blocker_report.md`: NEPSE API still unreachable; owner-actionable paths documented (credentialed host capture, NEPSE publications archive, corporate-action records).
+- **Runbook** `docs/P147_PRIMARY_EVIDENCE_CAPTURE_RUNBOOK.md`.
+- **Tests:** `test_p147_capture_intake.py` 18/18 pass; full discovery 309 tests OK; CI run 46572696722 green on exact head `72a16338`.
+- `admitted_records=0` invariant re-verified across all evidence JSONs.
+
 ## December 1, 2026 primary-evidence recovery checkpoint (Devin assignment P146)
 
 Master-data `19486899aceffb8a6bd298a2e94da06a2ef04380` on `research/v301-master-admission`:

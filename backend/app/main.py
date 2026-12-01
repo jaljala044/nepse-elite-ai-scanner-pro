@@ -610,7 +610,13 @@ def history(symbol: str):
     rows = DATA.get(symbol.upper())
     if rows is None:
         raise HTTPException(404, "Symbol not found")
-    return {"symbol": symbol.upper(), "rows": rows}
+    return {"symbol": symbol.upper(), "rows": rows,
+            "historical_scope": {
+                "excluded_market_period": "2011-01-01..2014-12-31",
+                "excluded_rows_filtered": True,
+                "note": "Excluded-period observations are never served; "
+                        "absence of rows inside the window is not a "
+                        "confirmed no-trade session."}}
 
 @app.get("/v1/volume-profile/{symbol}")
 def volume_profile(symbol: str, start: date, end: date):

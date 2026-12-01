@@ -13,6 +13,7 @@ from app.liquidity_features import liquidity_tradability_features
 from app.scoring_engine import score_feature_bundle
 from app.relative_strength_features import relative_strength_universe
 from app.session_calendar_evidence import validate_verified_session_calendar
+from app.historical_scope import is_excluded_market_date
 
 
 def build_feature_snapshot(records: list[dict], decision_time: str,
@@ -60,11 +61,34 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         except (TypeError, ValueError):
             return False
 
-    as_of_prices = [row for row in raw_prices if date_not_after_cutoff(row, "session_date")]
+    # Owner-directed scope: 2011-2014 market observations are excluded from
+    # every analytical consumer — they never enter score inputs or the
+    # descriptive series, even when calendar/provenance evidence exists.
+    def in_scope(row, field):
+        try:
+            return not is_excluded_market_date(
+                date.fromisoformat(str(row.get(field, ""))))
+        except (TypeError, ValueError):
+            return True  # invalid dates keep their own rejection path
+
+    as_of_prices = [row for row in raw_prices
+                    if date_not_after_cutoff(row, "session_date")
+                    and in_scope(row, "session_date")]
+    scope_excluded_price_rows = sum(
+        1 for row in raw_prices
+        if date_not_after_cutoff(row, "session_date")
+        and not in_scope(row, "session_date"))
     # Undated broker rows remain visible only in the descriptive summary so
     # they can be counted as unmapped/unverified; they never enter score rows.
     as_of_broker_rows = [row for row in raw_broker_rows
-                         if not row.get("trade_date") or date_not_after_cutoff(row, "trade_date")]
+                         if (not row.get("trade_date")
+                             or (date_not_after_cutoff(row, "trade_date")
+                                 and in_scope(row, "trade_date")))]
+    scope_excluded_broker_rows = sum(
+        1 for row in raw_broker_rows
+        if row.get("trade_date")
+        and date_not_after_cutoff(row, "trade_date")
+        and not in_scope(row, "trade_date"))
 
     def valid_digest(value):
         digest = str(value or "").lower()
@@ -82,6 +106,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             pass
         admitted = (
             date_valid and day <= local_cutoff_date and valid_calendar and day in canonical_sessions
+            and in_scope(row, "session_date")
             and row.get("source_validation_status") == "verified"
             and isinstance(row.get("source_id"), str) and bool(row["source_id"].strip())
             and valid_digest(row.get("source_payload_sha256"))
@@ -96,6 +121,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             contract["admitted_rows"] += 1
         else:
             reason = ("invalid_session_date" if not date_valid else
+                      "excluded_historical_period_2011_2014"
+                      if not in_scope(row, "session_date") else
                       "future_session_after_decision_cutoff" if day > local_cutoff_date else
                       "session_provenance_or_price_basis_unverified")
             failure = {"row_index": index, "symbol": row.get("symbol"),
@@ -115,6 +142,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             pass
         admitted = (
             date_valid and day <= local_cutoff_date and valid_calendar and day in canonical_sessions
+            and in_scope(row, "trade_date")
             and row.get("session_calendar_status") == "confirmed_open"
             and row.get("floorsheet_coverage_status") == "verified_complete"
             and row.get("source_validation_status") == "verified"
@@ -129,6 +157,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             contract["admitted_rows"] += 1
         else:
             reason = ("invalid_trade_date" if not date_valid else
+                      "excluded_historical_period_2011_2014"
+                      if not in_scope(row, "trade_date") else
                       "future_trade_date_after_decision_cutoff" if day > local_cutoff_date else
                       "session_or_complete_floorsheet_provenance_unverified")
             failure = {"row_index": index, "symbol": row.get("symbol"),
@@ -183,9 +213,11 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "canonical_session_calendar_evidence": calendar_evidence_audit,
         "ohlcv": {"input_rows": len(raw_prices), "admitted_rows": len(raw_prices) - len(price_contract_failures),
                   "excluded_rows": len(price_contract_failures), "score_eligible": bool(raw_prices) and not price_contract_failures,
+                  "scope_excluded_rows": scope_excluded_price_rows,
                   "exclusions": price_contract_failures, "symbols": price_contract_by_symbol},
         "broker_floorsheet": {"input_rows": len(raw_broker_rows), "admitted_rows": len(broker_rows),
                   "excluded_rows": len(broker_contract_failures), "score_eligible": bool(raw_broker_rows) and len(broker_rows) == len(raw_broker_rows),
+                  "scope_excluded_rows": scope_excluded_broker_rows,
                   "exclusions": broker_contract_failures, "symbols": broker_contract_by_symbol},
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},

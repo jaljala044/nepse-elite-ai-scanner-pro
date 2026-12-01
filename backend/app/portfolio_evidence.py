@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 
 from . import evidence_store
 from . import quarantine_guard
+from .historical_scope import is_excluded_market_date
 from . import runtime_generation
 from . import temporal_registry
 
@@ -461,6 +462,9 @@ def resolve_price_mark(evidence_id: Any, symbol: str, *,
                       session_date=session_day)
     if session_day > cutoff_day:
         return reject("future_session", session_date=session_day)
+    if is_excluded_market_date(session_day):
+        return reject("excluded_historical_period_2011_2014",
+                      session_date=session_day)
     try:
         age = (date.fromisoformat(cutoff_day) - date.fromisoformat(session_day)).days
     except ValueError:

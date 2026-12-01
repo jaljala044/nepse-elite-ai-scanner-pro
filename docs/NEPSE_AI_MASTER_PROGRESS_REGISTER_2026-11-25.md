@@ -1,3 +1,15 @@
+## December 1, 2026 independent record-admission audit & replay checkpoint (master-admission assignment P160)
+
+Master-data `95bf7c3f5836f8b00690d4dfd6ba00610bd741b5` on `research/v301-master-admission`:
+
+- **`tools/p160_record_admission_audit.py`** — read-only auditor + deterministic replay for P159 `release_record_admission_*.json` reports. Never trusts reported states: recomputes `record_sha256`, re-derives the tier-A record set from request-bound tier report + hash-verified assignment CSVs, reproduces `evidence_sha256` from the exact source evidence object, re-validates per-record approval artifacts via `release_gate.verify_record_approval`, and verifies decision-log JSONL `record_hash`/`prev_record_hash` chains, coverage of RELEASED records, duplicates, orphaned approvals and unexpected artifact kinds.
+- **Verdicts:** `VERIFIED` / `INCONSISTENT` / `INCOMPLETE` / `UNVERIFIABLE` per record; global problems (request missing, tier-hash mismatch, broken chain) reported separately and fail closed. `admitted_records` in output = VERIFIED RELEASED count only.
+- **Replay:** reconstructs each record's decision from preserved artifacts and diffs against the committed report (`RECONCILED`/`DIVERGENT`); identical inputs → identical output; no write path to gate artifacts.
+- **Fixture results:** `fixtures/p159_mixed_batch/` → 1 VERIFIED / 1 INCOMPLETE (correctly BLOCKED_APPROVAL); replay RECONCILED, 0 diffs. Committed outputs under `fixtures/p160_audit/` — outside `evidence/` so the repo-level `admitted_records=0` invariant scan is unaffected (synthetic fixture releases legitimately report nonzero admissions).
+- **Tests:** `test_p160_record_admission_audit.py` 16/16 — post-release evidence alteration, approval substitution, reviewer/timestamp edits, deleted/duplicated/chain-broken log entries, forged report states, missing/duplicate report entries, stale rule-version, orphaned approvals, valid-record-survives-blocked-record, corrupted shared trust config.
+- Doc: `docs/P160_RECORD_ADMISSION_AUDIT_AND_REPLAY.md` (commands + verdict semantics). P154–P159 behavior preserved; Agent-4 P158/P221 files untouched. No actual release discrepancy found — the only committed record-level report is the synthetic P159 fixture.
+- Full discovery: 559 tests, 2 invariant failures caused by audit outputs initially placed under `evidence/` claiming fixture `admitted_records=1` — relocated to `fixtures/p160_audit/`, invariant suites re-verified green.
+
 ## December 1, 2026 record-level admission isolation checkpoint (master-admission assignment P159)
 
 Master-data `2ee8f29c2673088f19844aabe5cd267cc99be563` on `research/v301-master-admission`:

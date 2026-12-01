@@ -121,3 +121,23 @@ loaders; each has dedicated regression coverage.
   (`"131"` ok; `"007"`, `"+131"`, `"131.0"`, `"0"`, `"-5"` rejected;
   surrounding whitespace normalized).
 - Backend suite: 2,040 tests OK locally.
+
+## P150 reference-bundle consumer (Agent 2 scope)
+
+- `backend/consume_scanner_reference_bundle.py`: fail-closed consumer for
+  the master-data PR #8 `scanner_reference_bundle.v1` export (commit
+  `c331be7`). Validates envelope scope (`admitted_records=0`,
+  `production_activation=false`), verifies all 26 pinned artifact
+  SHA-256 digests, enforces adapter contracts, and emits only
+  `security_master.review-only.json` (281 records, all verification
+  flags false) plus `consumer_report.json` — atomically.
+- Verified end-to-end on the real bundle: digest verification, contract
+  enforcement, emitted artifact loads through `_load_security_master`,
+  and a flag-injection tamper test is rejected.
+- Contract coordination with Agent 1: bundle v1 carries no admission
+  binding, so `--admission` manifests are validated/reported but cannot
+  upgrade review-only records; verified identities still require the
+  CSV-pipeline adapter. Quarantine resolution dispositions remain the
+  two authorized statuses implemented in
+  `build_runtime_quarantine_ledger.py`.
+- Tests: `test_consume_scanner_reference_bundle.py` 13/13 OK.

@@ -25,9 +25,52 @@ point-in-time under the same rights/quarantine/identity boundary.
 |---|---|
 | `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --expected-sha256 <sha256-of-input> [--admission <admission-manifest.json>] --output <path>` — maps lifecycle evidence status to tiers; `verified_primary_notice` rows set identity/date flags **only** for `security_id`s listed in an independent admission manifest (PA-01); malformed lifecycle dates, duplicate/conflicting identities and overlapping lifecycle intervals are rejected (PA-02/03); empty exports and non-canonical security IDs are rejected (PA-07/08); output is published atomically and a previous valid artifact is preserved on any failure (PA-06) |
 | `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --expected-sha256 <sha256-of-input> --output <path>` — carries only `quarantined_unresolved` dispositions plus explicitly authorized `resolved_with_nepse_field_evidence` / `resolved_with_user_authoritative_evidence` exclusions (PA-04); input SHA-256 must match the trusted pin (PA-05); atomic publication preserves the previous ledger on failure (PA-06); prints the output SHA-256 to pin as `NEPSE_QUARANTINE_LEDGER_SHA256` |
-| `NEPSE_CORPORATE_ACTIONS_JSON` | No approved producer yet — zeuton-derived actions carry unresolved BS-year dates (`UNVERIFIED_SOURCE_ONLY`); absent config correctly reports `unavailable` |
-| Sector membership records | No approved per-symbol membership source exists yet; ingest `sector_membership` records via the evidence pipeline only when admitted |
+| `NEPSE_CORPORATE_ACTIONS_JSON` | No approved producer yet — zeuton-derived actions carry unresolved BS-year dates (`UNVERIFIED_SOURCE_ONLY`); absent config correctly reports `unavailable`. The master-data PR #8 reference bundle's 6,501 candidates are all `scanner_record_eligible=false`/`adjustment_eligible=false` and are **rejected for runtime use** by the consumer |
+| Sector membership records | No approved per-symbol membership source exists yet; the PR #8 bundle adapter reports `unavailable` (`no_canonical_sector_membership_source_in_master_data`) — enforced, never emitted |
+| Broker identities | No verified registry exists; the PR #8 bundle adapter reports `unavailable` (`no_verified_broker_identity_registry`) — enforced, never emitted |
 | `NEPSE_EVIDENCE_DATABASE` | Approved OHLCV ingestion pipeline (`persist_evidence_batch`) |
+
+## PR #8 reference bundle consumer (review-only)
+
+`backend/consume_scanner_reference_bundle.py` validates the master-data
+`scanner_reference_bundle.v1` export (PR #8, commit `c331be7`) and emits
+exactly one artifact: `security_master.review-only.json` — the 281
+records with **all verification flags false**.
+
+```
+python consume_scanner_reference_bundle.py \
+    --bundle <master-data>/evidence/scanner_reference_bundle_2026-12-01.json \
+    --expected-sha256 <sha256-of-bundle> \
+    --bundle-root <master-data-repo-root> \
+    --output-dir <dest> [--admission <manifest.json>]
+```
+
+Consumer-side enforcement (fail-closed):
+
+- Bundle envelope must declare `admitted_records: 0` and
+  `production_activation: false`; every artifact's pinned SHA-256 is
+  verified against the file under `--bundle-root`.
+- Any security-master record arriving with `stable_id_verified` or
+  `effective_date_verified` set **fails the entire export** — bundle
+  flags are never production authorization. An `--admission` manifest is
+  validated and reported (`admitted_matches_in_bundle`) but cannot
+  upgrade review-only records: the bundle carries no primary-tier
+  lifecycle evidence, so verified identities still require the
+  CSV-pipeline adapter (`build_security_master_runtime_config.py`) with
+  an authenticated admission manifest.
+- Corporate-action candidates must all be fully ineligible; no
+  `NEPSE_CORPORATE_ACTIONS_JSON` is produced.
+- `sector_membership`/`broker_identities` adapters must report
+  `unavailable`; `quarantine` must report `quarantined`; all
+  `source_rights` entries must have `admission_allowed: false`; the
+  `release_gate` must have `canonical_security_master_admission: false`.
+- Outputs publish atomically; failures preserve previous artifacts and
+  still write `consumer_report.json` for ops forensics.
+
+Verified against the real PR #8 bundle: 26 pinned artifacts digest-
+verified, 281 review-only records emitted, all adapter contracts
+enforced; the emitted file loads through `_load_security_master` with
+zero verified identities.
 
 ## Provisioning steps
 

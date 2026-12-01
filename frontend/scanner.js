@@ -12,6 +12,7 @@
 
   let results = null;
   let generation = 0;
+  let activeScan;
 
   function node(tag, label) {
     const item = document.createElement(tag);
@@ -117,7 +118,15 @@
     host.append(table);
   }
 
+  function setBusy(busy) {
+    element("scan-results").setAttribute("aria-busy", String(busy));
+    element("scan-run").disabled = busy;
+  }
+
   function invalidate() {
+    activeScan?.abort();
+    activeScan = undefined;
+    setBusy(false);
     generation++;
     results = null;
     renderResults();
@@ -125,6 +134,7 @@
   }
 
   async function scan() {
+    if (element("scan-run").disabled) return;
     const current = ++generation;
     results = null;
     renderResults();
@@ -133,6 +143,9 @@
       setStatus("Enter up to 300 comma-separated symbols using letters and numbers.");
       return;
     }
+    const controller = new AbortController();
+    activeScan = controller;
+    setBusy(true);
     setStatus("Checking research evidence…");
     try {
       const response = await fetch("/v1/scan", {
@@ -140,10 +153,16 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbols: symbols.length ? symbols : null, as_of: element("scan-date").value || null }),
         cache: "no-store",
-        signal: AbortSignal.timeout(60000)
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)])
       });
       if (!response.ok) throw Error("HTTP " + response.status);
-      const data = await response.json();
+      let data;
+      try {
+        data = await response.json();
+      } catch (error) {
+        if (error instanceof SyntaxError) throw Error("Unexpected scanner response");
+        throw error;
+      }
       if (current !== generation) return;
       if (data?.mode !== "research_only" || !Array.isArray(data.results) ||
           data.results.some(row => typeof row?.symbol !== "string" || !/^[A-Z0-9]{1,20}$/.test(row.symbol))) {
@@ -157,7 +176,14 @@
       if (current !== generation) return;
       results = null;
       renderResults();
-      setStatus("Scan unavailable. " + error.message);
+      setStatus(error.name === "TimeoutError"
+        ? "Scan timed out. Run scan again."
+        : "Scan unavailable. " + error.message);
+    } finally {
+      if (current === generation) {
+        activeScan = undefined;
+        setBusy(false);
+      }
     }
   }
 

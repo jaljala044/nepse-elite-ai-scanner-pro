@@ -1,3 +1,17 @@
+## December 1, 2026 record-level admission isolation checkpoint (master-admission assignment P159)
+
+Master-data `2ee8f29c2673088f19844aabe5cd267cc99be563` on `research/v301-master-admission`:
+
+- **New path:** `release_gate.py apply-records` — every tier-A record gets an independent decision: `record_sha256` (canonical key) + `evidence_sha256` (rule version + request + tier-report + assignment hashes + full source evidence object) + per-record approval artifact `evidence/record_approvals/<record_sha>.json` binding all hashes + reviewer + timestamp + rationale.
+- **Batch approval no longer sufficient:** `apply` unchanged (strict all-or-nothing); `apply-records` releases only records with valid per-record approvals — mixed batches produce deterministic partial reports.
+- **Isolation vs global failure:** per-record approval defects → that record `BLOCKED_APPROVAL`; duplicate keys → `BLOCKED_PROVENANCE`; bad captures → per-capture blocked states in `capture_evidence` (cannot be cited, don't contaminate records); corrupt/missing keyring, tier-report tamper, bad batch approval → global `admitted=0`.
+- **Real gap closed:** tier-report file is now re-hashed against the request-bound sha256 at apply time in BOTH paths (`tier_report_hash_changed_since_request`) — previously re-read without re-verification.
+- **Stale-approval invalidation:** evidence/request/rule-version changes all break approval binding; approval replay across records fails `record_sha256_mismatch`.
+- **Audit:** `release_record_admission_<stamp>.json` (schema v3, per-record decisions + counts + capture summary) + hash-chained `release_record_decisions_<stamp>.jsonl`.
+- **Fixture:** `fixtures/p159_mixed_batch/` synthetic batch → committed report shows 1 RELEASED / 1 BLOCKED_APPROVAL / 1 non-candidate; `admitted_records=0` semantics preserved (fixture-only).
+- **Tests:** `test_p159_record_level_admission.py` 15/15; focused 62/62; full discovery **523 tests OK**; `py_compile` clean.
+- Doc: `docs/P159_RECORD_LEVEL_ADMISSION_ISOLATION.md`. Agent-4 P155/P158/P221 files untouched.
+
 ## December 1, 2026 release-gate enforcement checkpoint (master-admission assignment P157)
 
 Master-data `e091e4b662b29afae1f7ef1fb11cb8b7f84c9286` on `research/v301-master-admission`:

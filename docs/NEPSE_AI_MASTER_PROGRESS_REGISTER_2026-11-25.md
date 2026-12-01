@@ -1,3 +1,14 @@
+## December 1, 2026 primary-evidence recovery checkpoint (Devin assignment P146)
+
+Master-data `19486899aceffb8a6bd298a2e94da06a2ef04380` on `research/v301-master-admission`:
+
+- **Evidence-readiness matrix:** `evidence/p146_primary_evidence_matrix_2026-12-01.json` — all 77 unverified symbols classified VERIFIED_PRIMARY=0 / PARTIAL_PRIMARY=50 / COVERAGE_GAP=27 / SECONDARY_ONLY=0 / NO_EVIDENCE=0. Machine-readable request queue: `evidence/p146_primary_evidence_request_matrix_2026-12-01.csv`. Hash manifest: `evidence/p146_source_manifest_2026-12-01.json`.
+- **8 identity cases:** all PARTIAL_PRIMARY; ISIN/security-id continuity explicitly NOT proven (single 2026-11-28 snapshot, no ISIN change-history endpoint); listingDate==tradingStartDate + capitalGainBaseDate recorded as corroboration only. No dates changed.
+- **COVERAGE_GAP=27** within the 77-set (P145's 36 counted the wider unverified pool incl. 9 scanner-verified). NABIL/NICL flagged `sparse_or_relisted_review` (listingDate 1985/analogous vs 2007 trading start; no interpolation).
+- **Unavailable primary sources documented:** live NEPSE API unreachable from build env; no pre-2012 classification history, no first-executed-trade ledger, no ISIN change log. Acquisition requires owner/credentialed host or CI runner.
+- **Tests:** `test_p146_evidence_matrix.py` 17/17 pass; full discovery 291 tests OK locally; CI run 46557567689 green on exact head `19486899acef`.
+- Doc: `docs/P146_PRIMARY_LIFECYCLE_EVIDENCE_RECOVERY.md`. `admitted_records=0` invariant re-verified.
+
 ## December 1, 2026 lifecycle cohort reconciliation checkpoint (Devin assignment P145)
 
 Master-data `b689de1` on `research/v301-master-admission`:

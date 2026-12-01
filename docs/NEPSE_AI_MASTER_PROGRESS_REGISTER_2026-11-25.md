@@ -1,3 +1,14 @@
+## December 1, 2026 redirect-security checkpoint (Devin assignment P151)
+
+Master-data `de8710d389615aab29c615121e836ddc9a4d2f7b` on `research/v301-master-admission`:
+
+- **Defect fixed:** P150 fetch auto-followed redirects while official authority was checked only on the initial host — official→unapproved redirect could mint official-classified evidence.
+- **Fix:** manual redirect loop — every hop structurally validated (https-only, no userinfo, valid host/port), `allowed_hosts` allowlist enforced per-hop for official fetches, relative redirects resolved via urljoin, 5-hop cap; violations raise FetchError → no fragment written. Suffix spoofs, HTTPS downgrades, credential targets all rejected.
+- **assemble() hardened:** raw_path confined to fragment root (no traversal/symlink escape), byte_size+SHA-256 re-verified per artifact, duplicate capture_id rejected, malformed/problem fragments excluded, no manifest overwrite.
+- **Tests:** `test_p151_redirect_security.py` 18/18 (mocked opener); P150 suite 15/15 still green; full discovery 388 tests OK; py_compile clean; CI run 46585018586 success on exact head `de8710d3`.
+- Doc: `docs/P151_OFFICIAL_SOURCE_REDIRECT_SECURITY.md`. `admitted_records=0`.
+- Note: branch advanced via parallel P153–P181 commits (`6631c49`); p150 tool was unchanged — no dedup conflict.
+
 ## December 1, 2026 scanner-reference export checkpoint (Devin assignment P150)
 
 Master-data `p150/scanner-reference-export` head `c331be741a741b9029c154a3218a86ac62c0c22e` (draft PR jaljala044/Nepse-master-data#8; base `901c430`):

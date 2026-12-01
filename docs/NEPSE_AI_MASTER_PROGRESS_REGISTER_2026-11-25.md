@@ -1,3 +1,15 @@
+## December 1, 2026 public-source capture checkpoint (Devin assignment P150)
+
+Master-data `901c430afb1ab800f5817ea6dfae3d7562a0a2c2` on `research/v301-master-admission` (on top of parallel finalize `060e583`):
+
+- **Gate:** P146–P149 verified committed; no duplicate work. Parallel agent's P149 finalize commit `060e583` already on branch — built on it.
+- **Capture adapter** `tools/p150_public_source_capture.py`: fetch (byte-preserving HTTPS GET, redirects/final-URL/status/content-type/tz timestamp/SHA-256, official-host allowlist, problem-gated) + assemble → p147.v1 manifest for hardened P149 intake.
+- **Live probes — BLOCKED_NETWORK:** nepalstock.com.np TLS/HTTP stall (TCP connects, no response), nepse.com.np DNS NXDOMAIN, cdsc.com.np connect timeout. Per-source diagnostics + repro commands in `evidence/p150_public_source_capture_results_2026-12-01.json`. Network/build-env failure, not source absence (2026-11-28 classification capture proves endpoint works).
+- **Match report** `evidence/p150_symbol_evidence_match_report_2026-12-01.csv`: all 77 symbols NO_MATCHING_IMPORT; missing artifacts carried forward.
+- **Tests:** `test_p150_public_source_capture.py` 15/15; full discovery 370 tests OK; CI run 46577991027 success on exact head `901c430a`.
+- **Operator path documented:** run fetch+assemble+import from GitHub Actions runner or unrestricted host; no credentials needed for public API.
+- `admitted_records=0`; no promotions.
+
 ## December 1, 2026 source-integrity checkpoint (Devin assignment P150)
 
 Master-data `71f459d` on `p150/evidence-integrity-hardening` (draft PR jaljala044/Nepse-master-data#5; follows P149 head):

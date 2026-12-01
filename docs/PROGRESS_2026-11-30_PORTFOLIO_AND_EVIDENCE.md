@@ -429,3 +429,49 @@ https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/542
 - P306/P307 finalized consumer contracts (unchanged).
 - Approval-owner HMAC authority activation (unchanged).
 - Independent review/merge; no production BUY activation.
+
+## 2026-12-02 — V3.1 engine hardening + E2E orchestration (PR #542)
+
+Head `e39c88a8` on `feat/v31-core-engines`.
+
+- **T01 trust tiers**: `research_trust.py` — inline evidence is always
+  `caller_attested`; only `authenticated_store` (evidence_store record
+  IDs) or `producer_manifest` tiers support `trusted_eligible`.
+  `/v1/research/risk-gates` accepts `evidence_record_ids`,
+  `require_authenticated`, `requires_broker_evidence`, `as_of`.
+- **T02 PIT**: explicit `as_of` cutoff everywhere; future-dated evidence
+  rejected; horizon freshness windows 7/14/45/180 days replace
+  wall-clock `date.today()`.
+- **T03 typed gates**: strict bool/enum/decimal validation; malformed
+  values are `unavailable`, never pass; broker-dependent signals can
+  require verified broker identity.
+- **T04 plan math**: R:R at worst supported entry (add-on top when
+  present); buy/sell cost fractions with per-component bounds; invalid
+  supplied costs fail closed.
+- **T05 sizing**: risk budget + per-position/exposure concentration caps
+  + cumulative add-on stop risk + liquidity participation; nothing
+  actionable without valid inputs.
+- **T06 completeness**: exit zones, strictly increasing targets, level
+  provenance, malformed optional levels dropped with counts, investment
+  plans need verified fundamental+valuation+risk evidence.
+- **T07 fundamentals**: `fundamental_evidence.py` producer contract —
+  verified status, sources, coverage, reporting period, publication
+  <= cutoff, non-empty numeric metrics, payload hash, recognized
+  valuation multiple. Empty containers insufficient; missing producers
+  reported via `dependencies`, never fabricated.
+- **T08 orchestration**: `v31_orchestrator.py` +
+  `POST /v1/research/horizon-screen` — independent per-horizon
+  evaluation, ranked Top-20 / Top-10 watchlist / Top-5 profiles,
+  withheld symbols never imputed.
+- **T09 simulation**: `strategy_research.HORIZONS` gains investment
+  (126–504 sessions); settlement/price-band/cost constraints already
+  enforced by `historical_trade_simulation`.
+- **T10**: new endpoints follow PR #535 contract semantics
+  (caller-supplied research POSTs, explicit research_only); frontend
+  wiring owned by PRs #541/#532.
+- **T11**: consumers verified — bundle adapters (Agent 1/3), CA policy,
+  broker aggregates, sector rotation; chronology-eligibility and
+  OHLCV-correction contracts not yet delivered by producers
+  (externally blocked, consumer gate defined).
+- Tests: `test_trade_plan_risk_gates.py` 34 tests incl. adversarial
+  cases; endpoint + strategy-research tests updated. Suite: 2,172 tests.

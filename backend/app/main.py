@@ -202,6 +202,21 @@ class InvestmentReviewRequest(BaseModel):
     as_of_timestamp: str
     snapshot: dict
 
+class MarketHealthRequest(BaseModel):
+    index_rows: list[dict]
+    equity_ohlcv_rows: list[dict]
+    market_summary_rows: list[dict]
+    session_dates: list[str]
+    session_calendar_evidence: list[dict]
+    session_calendar_manifest: dict
+    expected_symbols: list[str]
+    equity_universe_provenance: dict
+    sector_features: dict
+    sector_universe_provenance: dict
+    sector_price_evidence: dict
+    decision_time: str
+    minimum_coverage_pct: float = 80.0
+
 class BrokerPatternRequest(BaseModel):
     symbol: str
     broker_rows: list[dict]
@@ -280,6 +295,40 @@ def market_health():
             "sector membership evidence."
         ),
     }
+
+@app.post("/v1/research/market-health")
+def market_health_research(request: MarketHealthRequest):
+    """Research market-health snapshot from caller-supplied PIT evidence.
+
+    Upstream record-level verification is not independently re-attested
+    here; the GET /v1/market-health stub remains the production view until
+    a trusted persistent evidence store is connected.
+    """
+    from .market_health_pipeline import build_market_health_snapshot
+    try:
+        result = build_market_health_snapshot(
+            index_rows=request.index_rows,
+            equity_ohlcv_rows=request.equity_ohlcv_rows,
+            market_summary_rows=request.market_summary_rows,
+            session_dates=request.session_dates,
+            session_calendar_evidence=request.session_calendar_evidence,
+            session_calendar_manifest=request.session_calendar_manifest,
+            expected_symbols=request.expected_symbols,
+            equity_universe_provenance=request.equity_universe_provenance,
+            sector_features=request.sector_features,
+            sector_universe_provenance=request.sector_universe_provenance,
+            sector_price_evidence=request.sector_price_evidence,
+            decision_time=request.decision_time,
+            minimum_coverage_pct=request.minimum_coverage_pct,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result["caller_attested"] = True
+    result["note"] = ("Caller-supplied evidence manifests are evaluated as "
+                      "provided; this endpoint does not re-attest source "
+                      "authenticity or promote anything to production.")
+    return result
+
 
 @app.post("/v1/research/broker-dashboard")
 def broker_dashboard(request: BrokerDashboardRequest):

@@ -13,7 +13,7 @@ from app.liquidity_features import liquidity_tradability_features
 from app.scoring_engine import score_feature_bundle
 from app.relative_strength_features import relative_strength_universe
 from app.session_calendar_evidence import validate_verified_session_calendar
-from app.historical_scope import is_excluded_market_date
+from app.historical_scope import is_excluded_market_date, ARCHIVE_START, market_scope_status
 
 
 def build_feature_snapshot(records: list[dict], decision_time: str,
@@ -45,7 +45,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     local_cutoff_date = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00")).astimezone(
         timezone(timedelta(hours=5, minutes=45))
     ).date().isoformat()
-    canonical_session_list = sorted(day for day in canonical_sessions if day <= local_cutoff_date)
+    canonical_session_list = sorted(day for day in canonical_sessions
+                                    if ARCHIVE_START.isoformat() <= day <= local_cutoff_date)
     canonical_sessions = set(canonical_session_list)
     if valid_calendar and not canonical_session_list:
         valid_calendar = False
@@ -66,10 +67,21 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     # descriptive series, even when calendar/provenance evidence exists.
     def in_scope(row, field):
         try:
-            return not is_excluded_market_date(
-                date.fromisoformat(str(row.get(field, ""))))
+            return date.fromisoformat(str(row.get(field, ""))) >= ARCHIVE_START
         except (TypeError, ValueError):
             return True  # invalid dates keep their own rejection path
+
+    # Archive observations are preserved in storage, not in primary rolling
+    # features. Never compress the four-year exclusion into adjacent bars.
+    def scope_reason(row, field):
+        status = market_scope_status(row.get(field))
+        return ("excluded_historical_period_2011_2014" if status == "excluded_2011_2014"
+                else "pre_2011_archive_not_primary_history")
+
+    def archive_count(items, field):
+        return sum(date_not_after_cutoff(row, field)
+                   and market_scope_status(row.get(field)) == "pre_2011_archive"
+                   for row in items)
 
     as_of_prices = [row for row in raw_prices
                     if date_not_after_cutoff(row, "session_date")
@@ -77,7 +89,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     scope_excluded_price_rows = sum(
         1 for row in raw_prices
         if date_not_after_cutoff(row, "session_date")
-        and not in_scope(row, "session_date"))
+        and is_excluded_market_date(row.get("session_date")))
     # Undated broker rows remain visible only in the descriptive summary so
     # they can be counted as unmapped/unverified; they never enter score rows.
     as_of_broker_rows = [row for row in raw_broker_rows
@@ -88,7 +100,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         1 for row in raw_broker_rows
         if row.get("trade_date")
         and date_not_after_cutoff(row, "trade_date")
-        and not in_scope(row, "trade_date"))
+        and is_excluded_market_date(row.get("trade_date")))
 
     def valid_digest(value):
         digest = str(value or "").lower()
@@ -121,7 +133,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             contract["admitted_rows"] += 1
         else:
             reason = ("invalid_session_date" if not date_valid else
-                      "excluded_historical_period_2011_2014"
+                      scope_reason(row, "session_date")
                       if not in_scope(row, "session_date") else
                       "future_session_after_decision_cutoff" if day > local_cutoff_date else
                       "session_provenance_or_price_basis_unverified")
@@ -157,7 +169,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             contract["admitted_rows"] += 1
         else:
             reason = ("invalid_trade_date" if not date_valid else
-                      "excluded_historical_period_2011_2014"
+                      scope_reason(row, "trade_date")
                       if not in_scope(row, "trade_date") else
                       "future_trade_date_after_decision_cutoff" if day > local_cutoff_date else
                       "session_or_complete_floorsheet_provenance_unverified")
@@ -210,14 +222,17 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
 
     input_contracts = {
         "canonical_session_calendar": "verified" if valid_calendar else "unavailable_or_invalid",
+        "primary_analytical_start": ARCHIVE_START.isoformat(),
         "canonical_session_calendar_evidence": calendar_evidence_audit,
         "ohlcv": {"input_rows": len(raw_prices), "admitted_rows": len(raw_prices) - len(price_contract_failures),
                   "excluded_rows": len(price_contract_failures), "score_eligible": bool(raw_prices) and not price_contract_failures,
                   "scope_excluded_rows": scope_excluded_price_rows,
+                  "archive_only_rows": archive_count(raw_prices, "session_date"),
                   "exclusions": price_contract_failures, "symbols": price_contract_by_symbol},
         "broker_floorsheet": {"input_rows": len(raw_broker_rows), "admitted_rows": len(broker_rows),
                   "excluded_rows": len(broker_contract_failures), "score_eligible": bool(raw_broker_rows) and len(broker_rows) == len(raw_broker_rows),
                   "scope_excluded_rows": scope_excluded_broker_rows,
+                  "archive_only_rows": archive_count(raw_broker_rows, "trade_date"),
                   "exclusions": broker_contract_failures, "symbols": broker_contract_by_symbol},
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},

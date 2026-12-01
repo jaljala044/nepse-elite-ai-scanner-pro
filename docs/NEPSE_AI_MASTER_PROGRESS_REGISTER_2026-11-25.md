@@ -1,3 +1,13 @@
+## December 1, 2026 dynamic-readiness checkpoint (Devin assignment P151)
+
+Master-data `p151/dynamic-evidence-readiness` head (draft PR jaljala044/Nepse-master-data#6; base `901c430`):
+
+- **Run-time readiness:** `tools/p151_dynamic_evidence_readiness.py` recomputes per-symbol readiness each run from the P146 matrix + live fail-closed archive scan + latest P150 probe evidence — never a frozen snapshot.
+- **Fail-closed states:** OFFICIAL_EVIDENCE_PRESENT_REVIEW / NON_OFFICIAL_EVIDENCE_ONLY / NO_EVIDENCE_CAPTURED (AWAITING_CAPTURE | ACQUISITION_BLOCKED_ALL_SOURCES_UNREACHABLE | ACQUISITION_STATUS_UNKNOWN_NO_PROBE) / READINESS_UNKNOWN_ARCHIVE_ERRORS. Missing probe evidence never assumed reachable; bool security-ids cannot match.
+- **Current result:** archive CLEAN (1 synthetic import); all 4 probed official sources unreachable; 77/77 NO_EVIDENCE_CAPTURED + ACQUISITION_BLOCKED_ALL_SOURCES_UNREACHABLE. Emits `evidence/p151_dynamic_readiness_2026-12-01.{json,csv}`.
+- **Tests:** 14 readiness regressions; full discovery 384 tests OK.
+- `admitted_records=0` throughout; review-only, no promotion.
+
 ## December 1, 2026 public-source capture checkpoint (Devin assignment P150)
 
 Master-data `901c430afb1ab800f5817ea6dfae3d7562a0a2c2` on `research/v301-master-admission` (on top of parallel finalize `060e583`):

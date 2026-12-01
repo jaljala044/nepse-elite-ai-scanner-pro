@@ -10,6 +10,15 @@ Master-data `40bfb7973f8a22de35eb05ad2b01abdfbb389877` on `research/v301-master-
 - **Tests:** 15 archive-integrity + 10 defect + 18 P147 + 21 P148 = 64 intake tests; full discovery green; CI run 46576947674 success on exact head `40bfb797`.
 - `admitted_records=0` throughout.
 
+## December 1, 2026 capture-intake finalization checkpoint (Devin assignment P149)
+
+Master-data `060e58327176d18e299670fb59dab7d094331d05` on `research/v301-master-admission` (PR #1 head; follows `40bfb797`):
+
+- Final evidence commit regenerates `p147_capture_readiness` (`import_scan`: 1 synthetic import, 0 official captures, 77 symbols still unmatched) and adds clean `p149_archive_audit_2026-12-01.json` (0 errors / 0 warnings); `test_p149_capture_intake_defects.py` pins manifest-source-path provenance.
+- Verification on this head: focused intake suites 64 OK; full discovery 355 OK; `lifecycle_baseline.py` valid=true with `admitted_records=0`; exact-head CI run 46577444532 was in_progress at checkpoint time.
+- Coordination unchanged: scanner #469 `e86b94de`, #471 `3cc95909`, #529 `1095f96d` open/mergeable; master-data PR #3 `70707c9d` open. No lifecycle duplication or promotion.
+- Blockers unchanged: official NEPSE primary captures absent; the 77-symbol primary-evidence queue, pre-2012 archives, the 2016-09-04 110-contract scope hypothesis, calendar rulings and PR merges remain external/owner/independent-review gated. `admitted_records=0`.
+
 ## December 1, 2026 capture-intake hardening checkpoint (Devin assignment P148)
 
 Master-data `e939eab80c1c7ef12c02b2f39353b079799db766` on `research/v301-master-admission`:

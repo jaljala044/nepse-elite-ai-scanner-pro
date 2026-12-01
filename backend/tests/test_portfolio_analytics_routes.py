@@ -4,6 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import hashlib
+import json
+
 from fastapi.testclient import TestClient
 from app.main import app
 from app.evidence_store import persist_evidence_batch
@@ -11,13 +14,50 @@ from app.raw_capture import build_capture_manifest
 import duckdb
 
 
+def _write_quarantine_ledger(directory: Path) -> tuple[str, str]:
+    """Minimal valid pinned quarantine ledger with zero exceptions."""
+    ledger = {
+        "schema_version": "1.0",
+        "exceptions": [],
+        "counts": {"total_exception_records": 0},
+        "source_audit": {
+            "repositories": {
+                "jaljala044/nepse-smc-data": {"commit_sha": "a" * 40},
+                "jaljala044/nepse-history-starter": {"commit_sha": "b" * 40},
+            },
+            "source_audit_report_sha256": "c" * 64,
+        },
+    }
+    path = directory / "quarantine.json"
+    raw = json.dumps(ledger, sort_keys=True).encode()
+    path.write_bytes(raw)
+    return str(path), hashlib.sha256(raw).hexdigest()
+
+
+def _write_security_master(directory: Path, symbols=("NABIL",)) -> str:
+    records = [{
+        "security_id": f"SEC-{s}", "symbol": s, "instrument_type": "equity",
+        "status": "active", "valid_from": "2020-01-01", "valid_to": None,
+        "evidence_id": "master-ev", "evidence_tier": "primary_nepse_notice",
+        "stable_id_verified": True, "effective_date_verified": True,
+    } for s in symbols]
+    path = directory / "security_master.json"
+    path.write_text(json.dumps(records))
+    return str(path)
+
+
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        tmp = Path(self.tmp.name)
+        qpath, qsha = _write_quarantine_ledger(tmp)
         self.env = patch.dict(os.environ, {
-            "NEPSE_PRIVATE_DB": str(Path(self.tmp.name) / "accounts.sqlite3"),
-            "NEPSE_PORTFOLIO_DB": str(Path(self.tmp.name) / "portfolio.sqlite3"),
+            "NEPSE_PRIVATE_DB": str(tmp / "accounts.sqlite3"),
+            "NEPSE_PORTFOLIO_DB": str(tmp / "portfolio.sqlite3"),
             "NEPSE_PROXY_SECRET": "x" * 40,
+            "NEPSE_QUARANTINE_LEDGER": qpath,
+            "NEPSE_QUARANTINE_LEDGER_SHA256": qsha,
+            "NEPSE_SECURITY_MASTER_JSON": _write_security_master(tmp),
         })
         self.env.start()
         self.client = TestClient(app)
@@ -110,7 +150,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
             request_method="GET", request_metadata={"fixture": True},
             requested_at="2026-11-28T09:00:00Z", received_at="2026-11-28T09:00:02Z",
             claimed_session_date=session, fetch_id=f"fx-{symbol}-{close}",
-            parser_version="ohlcv-csv-v1", rights_status="licensed")
+            parser_version="ohlcv-csv-v1", rights_status="approved")
         persist_evidence_batch(payload, manifest, [{
             "source_row_number": 2, "record_type": "ohlcv", "symbol": symbol,
             "session_date": session, "close": close,

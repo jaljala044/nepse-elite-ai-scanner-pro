@@ -15,16 +15,17 @@ def _owner(request: Request) -> str:
     return principal(request)
 
 
-def _sector_map(owner: str, portfolio_id: str) -> dict | None:
+def _sector_map(owner: str, portfolio_id: str, as_of: str | None = None) -> dict | None:
     """Resolve sector membership only from verified effective-dated evidence
-    records in the trusted store. Unresolvable memberships stay absent, so
-    sector exposure remains explicitly unavailable."""
+    records in the trusted store at the analysis cutoff. Unresolvable
+    memberships stay absent, so sector exposure remains unavailable."""
     positions = service.portfolio_positions(owner, portfolio_id)
     if not positions:
         return {}
     symbols = [p["symbol"] for p in positions]
     from datetime import date
-    return portfolio_evidence.resolve_sector_map(symbols, as_of=date.today().isoformat())
+    return portfolio_evidence.resolve_sector_map(
+        symbols, as_of=as_of or date.today().isoformat())
 
 
 def _marks(payload) -> dict | None:
@@ -60,19 +61,54 @@ class PositionSizingRequest(BaseModel):
 
 
 @router.get("/{portfolio_id}/dashboard")
-def dashboard(portfolio_id: str, request: Request):
+def dashboard(portfolio_id: str, request: Request, as_of: str | None = None):
+    owner = _owner(request)
     result = analytics.portfolio_dashboard(
-        _owner(request), portfolio_id, sector_map=_sector_map(_owner(request), portfolio_id))
+        owner, portfolio_id, sector_map=_sector_map(owner, portfolio_id, as_of),
+        as_of=as_of)
+    if result is None:
+        raise HTTPException(404, "Portfolio not found")
+    return result
+
+
+@router.post("/{portfolio_id}/dashboard")
+def dashboard_with_evidence(portfolio_id: str, request: Request,
+                            payload: EvidencePayload | None = None,
+                            as_of: str | None = None):
+    """Dashboard with caller-supplied evidence identifiers. Ids resolve only
+    through the trusted server-side store; verified flags are ignored."""
+    owner = _owner(request)
+    result = analytics.portfolio_dashboard(
+        owner, portfolio_id, marks=_marks(payload),
+        sector_map=_sector_map(owner, portfolio_id, as_of), as_of=as_of)
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return result
 
 
 @router.get("/{portfolio_id}/holdings/{symbol}")
-def holding(portfolio_id: str, symbol: str, request: Request):
+def holding(portfolio_id: str, symbol: str, request: Request, as_of: str | None = None):
+    owner = _owner(request)
     try:
         result = analytics.holding_analysis(
-            _owner(request), portfolio_id, symbol, sector_map=_sector_map(_owner(request), portfolio_id))
+            owner, portfolio_id, symbol, sector_map=_sector_map(owner, portfolio_id, as_of),
+            as_of=as_of)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Portfolio not found")
+    return result
+
+
+@router.post("/{portfolio_id}/holdings/{symbol}")
+def holding_with_evidence(portfolio_id: str, symbol: str, request: Request,
+                          payload: EvidencePayload | None = None,
+                          as_of: str | None = None):
+    owner = _owner(request)
+    try:
+        result = analytics.holding_analysis(
+            owner, portfolio_id, symbol, marks=_marks(payload),
+            sector_map=_sector_map(owner, portfolio_id, as_of), as_of=as_of)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if result is None:
@@ -81,13 +117,14 @@ def holding(portfolio_id: str, symbol: str, request: Request):
 
 
 @router.post("/{portfolio_id}/positions/{symbol}/sizing")
-def sizing(portfolio_id: str, symbol: str, payload: PositionSizingRequest, request: Request):
+def sizing(portfolio_id: str, symbol: str, payload: PositionSizingRequest, request: Request,
+           as_of: str | None = None):
     try:
         result = analytics.position_sizing(
             _owner(request), portfolio_id, symbol,
             target_weight=payload.target_weight,
             evidence_id=payload.evidence_id,
-            scenario_price=payload.scenario_price)
+            scenario_price=payload.scenario_price, as_of=as_of)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if result is None:
@@ -135,9 +172,10 @@ def list_alerts(portfolio_id: str, request: Request, state: str | None = None):
 
 
 @router.post("/{portfolio_id}/alerts/evaluate")
-def evaluate(portfolio_id: str, request: Request, payload: EvidencePayload | None = None):
+def evaluate(portfolio_id: str, request: Request, payload: EvidencePayload | None = None,
+             as_of: str | None = None):
     result = analytics.evaluate_alerts(
-        _owner(request), portfolio_id, marks=_marks(payload))
+        _owner(request), portfolio_id, marks=_marks(payload), as_of=as_of)
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return result
@@ -182,9 +220,26 @@ def export_transactions(portfolio_id: str, request: Request):
 
 
 @router.get("/{portfolio_id}/export/positions")
-def export_positions(portfolio_id: str, request: Request):
-    result = analytics.export_positions_csv(_owner(request), portfolio_id,
-                                            sector_map=_sector_map(_owner(request), portfolio_id))
+def export_positions(portfolio_id: str, request: Request, as_of: str | None = None):
+    owner = _owner(request)
+    result = analytics.export_positions_csv(
+        owner, portfolio_id, sector_map=_sector_map(owner, portfolio_id, as_of),
+        as_of=as_of)
+    if result is None:
+        raise HTTPException(404, "Portfolio not found")
+    return PlainTextResponse(result, media_type="text/csv",
+                             headers={"Content-Disposition":
+                                      f'attachment; filename="portfolio-{portfolio_id}-positions.csv"'})
+
+
+@router.post("/{portfolio_id}/export/positions")
+def export_positions_with_evidence(portfolio_id: str, request: Request,
+                                   payload: EvidencePayload | None = None,
+                                   as_of: str | None = None):
+    owner = _owner(request)
+    result = analytics.export_positions_csv(
+        owner, portfolio_id, marks=_marks(payload),
+        sector_map=_sector_map(owner, portfolio_id, as_of), as_of=as_of)
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return PlainTextResponse(result, media_type="text/csv",
@@ -193,9 +248,24 @@ def export_positions(portfolio_id: str, request: Request):
 
 
 @router.get("/{portfolio_id}/report")
-def report(portfolio_id: str, request: Request):
+def report(portfolio_id: str, request: Request, as_of: str | None = None):
+    owner = _owner(request)
     result = analytics.portfolio_report(
-        _owner(request), portfolio_id, sector_map=_sector_map(_owner(request), portfolio_id))
+        owner, portfolio_id, sector_map=_sector_map(owner, portfolio_id, as_of),
+        as_of=as_of)
+    if result is None:
+        raise HTTPException(404, "Portfolio not found")
+    return result
+
+
+@router.post("/{portfolio_id}/report")
+def report_with_evidence(portfolio_id: str, request: Request,
+                         payload: EvidencePayload | None = None,
+                         as_of: str | None = None):
+    owner = _owner(request)
+    result = analytics.portfolio_report(
+        owner, portfolio_id, marks=_marks(payload),
+        sector_map=_sector_map(owner, portfolio_id, as_of), as_of=as_of)
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return result

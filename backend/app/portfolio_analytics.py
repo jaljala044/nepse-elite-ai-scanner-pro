@@ -122,7 +122,9 @@ def _positions_with_dates(con, owner: str, portfolio_id: str) -> dict[str, dict]
 
 
 def _verified_marks(marks, *, as_of: str | None = None,
-                    database_path=None, record_provider=None) -> dict[str, dict]:
+                    database_path=None, record_provider=None,
+                    quarantine_keys=evidence._UNSET,
+                    security_master=evidence._UNSET) -> dict[str, dict]:
     """Resolve caller-supplied evidence identifiers through the trusted
     server-side evidence store. ``verified`` flags and raw prices supplied by
     the caller are never trusted; only resolved records produce marks."""
@@ -136,7 +138,8 @@ def _verified_marks(marks, *, as_of: str | None = None,
         evidence_id = value.get("evidence_id") if isinstance(value, dict) else value
         resolved = evidence.resolve_price_mark(
             evidence_id, ticker, as_of=as_of, database_path=database_path,
-            record_provider=record_provider)
+            record_provider=record_provider,
+            quarantine_keys=quarantine_keys, security_master=security_master)
         if resolved["status"] == "resolved":
             result[ticker] = {
                 "price": resolved["price"],
@@ -198,14 +201,21 @@ def _concentration(weights: list[Decimal]) -> dict:
 
 def portfolio_dashboard(owner: str, portfolio_id: str, *,
                         marks=None, sector_map=None, as_of: str | None = None,
-                        record_provider=None) -> dict | None:
+                        record_provider=None,
+                        quarantine_keys=evidence._UNSET,
+                        security_master=evidence._UNSET) -> dict | None:
     """Aggregate dashboard derived from the ledger plus optional verified marks.
 
-    sector_map, when supplied, must map symbol -> sector name. Without it the
-    sector exposure section reports unavailable rather than guessing.
+    sector_map, when supplied by internal callers, must map symbol -> sector
+    name; HTTP callers never supply it — sector exposure resolves only from
+    verified effective-dated evidence records. Without resolvable
+    memberships the sector exposure section reports unavailable.
     """
     today = date.fromisoformat(_iso_date(as_of)) if as_of else date.today()
-    verified = _verified_marks(marks, as_of=today.isoformat(), record_provider=record_provider)
+    verified = _verified_marks(marks, as_of=today.isoformat(),
+                               record_provider=record_provider,
+                               quarantine_keys=quarantine_keys,
+                               security_master=security_master)
     sector = {}
     if isinstance(sector_map, dict):
         sector = {str(k).strip().upper(): str(v) for k, v in sector_map.items()}
@@ -248,7 +258,9 @@ def portfolio_dashboard(owner: str, portfolio_id: str, *,
             "sector": sector_name,
             "horizon": prefs.get(symbol, {}).get("horizon"),
             "risk_preference": prefs.get(symbol, {}).get("risk_preference"),
-            "corporate_action_status": p.get("corporate_action_status"),
+            "corporate_action_status": evidence.corporate_action_status(
+                symbol, as_of=today.isoformat(),
+                security_master=security_master)["status"],
             **_valuation(p, verified),
         })
     market_total = sum(Decimal(e["market_value"]) for e in enriched
@@ -283,13 +295,16 @@ def portfolio_dashboard(owner: str, portfolio_id: str, *,
 
 def holding_analysis(owner: str, portfolio_id: str, symbol: str, *,
                      marks=None, sector_map=None, as_of: str | None = None,
-                     record_provider=None) -> dict | None:
+                     record_provider=None,
+                     quarantine_keys=evidence._UNSET,
+                     security_master=evidence._UNSET) -> dict | None:
     """Single-holding profile. Market-dependent fields stay unavailable without
     verified marks; nothing is inferred."""
     ticker = str(symbol).strip().upper()
     if not _SYMBOL.fullmatch(ticker):
         raise ValueError("symbol must be 1 to 20 uppercase letters or digits")
-    dash = portfolio_dashboard(owner, portfolio_id, marks=marks, sector_map=sector_map, as_of=as_of, record_provider=record_provider)
+    dash = portfolio_dashboard(owner, portfolio_id, marks=marks, sector_map=sector_map, as_of=as_of, record_provider=record_provider,
+                               quarantine_keys=quarantine_keys, security_master=security_master)
     if dash is None:
         return None
     position = next((p for p in dash["positions"] if p["symbol"] == ticker), None)
@@ -310,7 +325,10 @@ def holding_analysis(owner: str, portfolio_id: str, symbol: str, *,
 
 def position_sizing(owner: str, portfolio_id: str, symbol: str, *,
                     target_weight, evidence_id=None,
-                    scenario_price=None, record_provider=None) -> dict | None:
+                    scenario_price=None, record_provider=None,
+                    as_of: str | None = None,
+                    quarantine_keys=evidence._UNSET,
+                    security_master=evidence._UNSET) -> dict | None:
     """Deterministic sizing math only.
 
     A verified quantity suggestion requires an ``evidence_id`` that resolves
@@ -343,7 +361,9 @@ def position_sizing(owner: str, portfolio_id: str, symbol: str, *,
     }
     resolved = None
     if evidence_id is not None:
-        resolved = evidence.resolve_price_mark(evidence_id, ticker, record_provider=record_provider)
+        resolved = evidence.resolve_price_mark(
+            evidence_id, ticker, as_of=as_of, record_provider=record_provider,
+            quarantine_keys=quarantine_keys, security_master=security_master)
         if resolved["status"] != "resolved":
             result["status"] = "unavailable_evidence_unresolved"
             result["reason"] = resolved["reason"]
@@ -601,6 +621,43 @@ def _evaluate_price_alert(alert: dict, mark: dict | None) -> tuple[str, dict]:
         "mark_evidence_id": mark["evidence_id"]}
 
 
+def _evaluate_breakout(alert: dict, mark: dict | None, *, as_of: str,
+                       record_provider, quarantine_keys, security_master
+                       ) -> tuple[str, dict]:
+    """Breakout is a crossing event, not a threshold: it requires a prior
+    verified observation proving price was at/below the reference before the
+    current mark crossed above it. A single price never implies a breakout."""
+    if mark is None:
+        return "unavailable", {"reason": "no_verified_mark_for_symbol"}
+    params = alert["params"]
+    reference = params.get("reference_level")
+    prior_id = params.get("prior_evidence_id")
+    if reference is None or prior_id is None:
+        return "unavailable", {
+            "reason": "breakout_requires_reference_level_and_prior_evidence_id"}
+    prior = evidence.resolve_price_mark(
+        prior_id, alert["symbol"], as_of=as_of,
+        record_provider=record_provider,
+        quarantine_keys=quarantine_keys, security_master=security_master)
+    if prior["status"] != "resolved":
+        return "unavailable", {"reason": "prior_observation_unresolved",
+                               "prior_reason": prior["reason"]}
+    current = Decimal(mark["price"])
+    before = Decimal(prior["price"])
+    ref = Decimal(reference)
+    if before <= ref < current:
+        return "triggered", {
+            "mark_price": mark["price"], "mark_as_of": mark["as_of"],
+            "mark_evidence_id": mark["evidence_id"],
+            "prior_price": prior["price"], "prior_as_of": prior["as_of"],
+            "prior_evidence_id": prior["record_id"] or prior["evidence_id"],
+            "reference_level": str(ref)}
+    return "clear", {
+        "mark_price": mark["price"], "prior_price": prior["price"],
+        "reference_level": str(ref),
+        "crossing": "none" if before <= ref else "already_above_reference"}
+
+
 def _evaluate_ledger_alert(alert: dict, positions: dict[str, dict],
                            total_basis: Decimal, today: date) -> tuple[str, dict]:
     kind = alert["alert_type"]
@@ -632,12 +689,17 @@ def _evaluate_ledger_alert(alert: dict, positions: dict[str, dict],
 
 def evaluate_alerts(owner: str, portfolio_id: str, *, marks=None,
                     as_of: str | None = None,
-                    record_provider=None) -> dict | None:
+                    record_provider=None,
+                    quarantine_keys=evidence._UNSET,
+                    security_master=evidence._UNSET) -> dict | None:
     """Evaluate active alerts once. Evidence-requiring alerts without verified
     marks report unavailable and never fire. Ledger-derived alerts always
     evaluate. Cooldowns suppress repeat events; every evaluation is logged."""
     today = date.fromisoformat(_iso_date(as_of)) if as_of else date.today()
-    verified = _verified_marks(marks, as_of=today.isoformat(), record_provider=record_provider)
+    verified = _verified_marks(marks, as_of=today.isoformat(),
+                               record_provider=record_provider,
+                               quarantine_keys=quarantine_keys,
+                               security_master=security_master)
     now = datetime.now(timezone.utc).isoformat()
     with service._connect() as con:
         _ensure_schema(con)
@@ -654,9 +716,16 @@ def evaluate_alerts(owner: str, portfolio_id: str, *, marks=None,
             evaluation_id = str(uuid4())
             if kind in EVIDENCE_ALERT_TYPES:
                 mark = verified.get(alert["symbol"] or "")
-                status, payload = _evaluate_price_alert(alert, mark) \
-                    if kind != "corporate_action" and kind != "market_risk" else (
-                        "unavailable", {"reason": "requires_verified_external_evidence_feed"})
+                if kind == "breakout":
+                    status, payload = _evaluate_breakout(alert, mark,
+                        as_of=today.isoformat(), record_provider=record_provider,
+                        quarantine_keys=quarantine_keys,
+                        security_master=security_master)
+                elif kind in {"corporate_action", "market_risk"}:
+                    status, payload = ("unavailable",
+                        {"reason": "requires_verified_external_evidence_feed"})
+                else:
+                    status, payload = _evaluate_price_alert(alert, mark)
             else:
                 status, payload = _evaluate_ledger_alert(alert, positions, total_basis, today)
             event_id = None
@@ -717,6 +786,19 @@ def alert_history(owner: str, portfolio_id: str, *, alert_id: str | None = None)
 
 # ---------- export and reporting ----------
 
+_CSV_DANGEROUS = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_safe(value):
+    """Neutralize spreadsheet formula injection in exported cells."""
+    if value is None:
+        return ""
+    text = str(value)
+    if text.startswith(_CSV_DANGEROUS):
+        return "'" + text
+    return text
+
+
 def export_transactions_csv(owner: str, portfolio_id: str) -> str | None:
     rows = service.portfolio_transactions(owner, portfolio_id)
     if rows is None:
@@ -726,15 +808,24 @@ def export_transactions_csv(owner: str, portfolio_id: str) -> str | None:
     writer.writerow(["id", "portfolio_id", "symbol", "side", "quantity", "price",
                      "fees", "trade_date", "created_at"])
     for row in rows:
-        writer.writerow([row["id"], row["portfolio_id"], row["symbol"], row["side"],
-                         row["quantity"], row["price"], row["fees"], row["trade_date"],
-                         row["created_at"]])
+        writer.writerow([_csv_safe(row["id"]), _csv_safe(row["portfolio_id"]),
+                         _csv_safe(row["symbol"]), _csv_safe(row["side"]),
+                         _csv_safe(row["quantity"]), _csv_safe(row["price"]),
+                         _csv_safe(row["fees"]), _csv_safe(row["trade_date"]),
+                         _csv_safe(row["created_at"])])
     return buf.getvalue()
 
 
 def export_positions_csv(owner: str, portfolio_id: str, *,
-                         marks=None, sector_map=None) -> str | None:
-    dash = portfolio_dashboard(owner, portfolio_id, marks=marks, sector_map=sector_map)
+                         marks=None, sector_map=None,
+                         as_of: str | None = None,
+                         record_provider=None,
+                         quarantine_keys=evidence._UNSET,
+                         security_master=evidence._UNSET) -> str | None:
+    dash = portfolio_dashboard(owner, portfolio_id, marks=marks, sector_map=sector_map,
+                               as_of=as_of, record_provider=record_provider,
+                               quarantine_keys=quarantine_keys,
+                               security_master=security_master)
     if dash is None:
         return None
     buf = io.StringIO()
@@ -744,20 +835,30 @@ def export_positions_csv(owner: str, portfolio_id: str, *,
                      "first_trade_date", "last_trade_date", "holding_days",
                      "holding_period", "sector", "horizon", "risk_preference"])
     for p in dash["positions"]:
-        writer.writerow([p["symbol"], p["quantity"], p["cost_basis"], p["weight"],
-                         p["realized_pnl"], p["market_value"] or "", p["unrealized_pnl"] or "",
-                         p["valuation_status"], p["first_trade_date"] or "",
-                         p["last_trade_date"] or "", p["holding_days"] if p["holding_days"] is not None else "",
-                         p["holding_period"], p["sector"] or "", p["horizon"] or "",
-                         p["risk_preference"] or ""])
+        writer.writerow([_csv_safe(p["symbol"]), _csv_safe(p["quantity"]),
+                         _csv_safe(p["cost_basis"]), _csv_safe(p["weight"]),
+                         _csv_safe(p["realized_pnl"]), _csv_safe(p["market_value"] or ""),
+                         _csv_safe(p["unrealized_pnl"] or ""),
+                         _csv_safe(p["valuation_status"]), _csv_safe(p["first_trade_date"] or ""),
+                         _csv_safe(p["last_trade_date"] or ""),
+                         _csv_safe(p["holding_days"] if p["holding_days"] is not None else ""),
+                         _csv_safe(p["holding_period"]), _csv_safe(p["sector"] or ""),
+                         _csv_safe(p["horizon"] or ""),
+                         _csv_safe(p["risk_preference"] or "")])
     return buf.getvalue()
 
 
 def portfolio_report(owner: str, portfolio_id: str, *, marks=None,
-                     sector_map=None) -> dict | None:
+                     sector_map=None, as_of: str | None = None,
+                     record_provider=None,
+                     quarantine_keys=evidence._UNSET,
+                     security_master=evidence._UNSET) -> dict | None:
     """Review-only portfolio report combining ledger aggregates, alerts state
     and explicit evidence caveats. Never a recommendation."""
-    dash = portfolio_dashboard(owner, portfolio_id, marks=marks, sector_map=sector_map)
+    dash = portfolio_dashboard(owner, portfolio_id, marks=marks, sector_map=sector_map,
+                               as_of=as_of, record_provider=record_provider,
+                               quarantine_keys=quarantine_keys,
+                               security_master=security_master)
     if dash is None:
         return None
     with service._connect() as con:

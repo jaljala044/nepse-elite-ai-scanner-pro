@@ -1,27 +1,50 @@
 """Server-side resolution of portfolio evidence identifiers.
 
-Caller-supplied ``verified`` flags and arbitrary ``evidence_id`` strings are
-never trusted. Every identifier is resolved against the append-only evidence
-store (or an explicitly injected record provider in tests), then bound to the
-exact security identity, price, source, observation and availability
-timestamps. Unresolvable, provisional, quarantined, stale, future-dated or
-rights-denied records always resolve to ``unavailable`` — never to a price.
+Caller-supplied ``verified`` flags, raw prices and sector maps are never
+trusted. Every identifier is resolved against the append-only evidence
+store (or an explicitly injected record provider in tests), then bound to
+the exact security identity, price, source, observation and availability
+timestamps under a point-in-time analysis cutoff. Unresolvable,
+provisional, quarantined, stale, future-dated, rights-denied or
+identity-ambiguous records always resolve to ``unavailable`` — never to a
+price.
+
+Fail-closed dependencies:
+
+- ``NEPSE_SECURITY_MASTER_JSON`` — path to a JSON list of effective-dated
+  security-master records (see ``temporal_registry.SecurityMasterRecord``).
+  When configured, price marks additionally require an unambiguous,
+  primary-verified identity resolution at the record's session date.
+- ``NEPSE_QUARANTINE_LEDGER`` / ``NEPSE_QUARANTINE_LEDGER_SHA256`` — pinned
+  quarantine overlay (see ``quarantine_guard``). When unconfigured, verified
+  market valuations are unavailable rather than silently unguarded.
+- ``NEPSE_CORPORATE_ACTIONS_JSON`` — optional effective-dated corporate
+  action records used only for status reporting; never auto-applied.
 """
 from __future__ import annotations
 
 import json
 import os
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from . import evidence_store
 from . import quarantine_guard
+from . import temporal_registry
 
 MAX_MARK_AGE_DAYS = 10
 _MAX_EVIDENCE_ID = 200
-_DENIED_RIGHTS = {"denied", "prohibited", "revoked", "restricted"}
+NEPSE_TZ = ZoneInfo("Asia/Kathmandu")
+
+# Only an explicit approval authorizes portfolio valuation use. "unknown",
+# missing, denied, revoked, expired, review-required or unrecognized rights
+# never authorize verified market values.
+_AUTHORIZED_RIGHTS = {"approved"}
+
+_UNSET = object()
 
 
 def _now() -> datetime:
@@ -44,9 +67,10 @@ def _iso_day(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
     try:
-        return date.fromisoformat(value).isoformat() if date.fromisoformat(value).isoformat() == value else None
+        parsed = date.fromisoformat(value)
     except ValueError:
         return None
+    return value if parsed.isoformat() == value else None
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -57,14 +81,45 @@ def _decimal(value: Any) -> Decimal | None:
     return result if result.is_finite() else None
 
 
+def _analysis_cutoff(as_of: Any) -> tuple[datetime, str] | None:
+    """Resolve the analysis cutoff to (instant_utc, session_day_npt).
+
+    A bare date means end-of-day in the NEPSE timezone so intraday records
+    for that session remain eligible without admitting later sessions.
+    Instants are clamped to the actual current time so a future-dated
+    analysis request cannot admit not-yet-available evidence.
+    """
+    now = _now()
+    if as_of is None:
+        instant = now
+    elif isinstance(as_of, datetime):
+        if as_of.tzinfo is None or as_of.utcoffset() is None:
+            return None
+        instant = as_of.astimezone(timezone.utc)
+    elif isinstance(as_of, date):
+        instant = datetime.combine(as_of, time.max, tzinfo=NEPSE_TZ).astimezone(timezone.utc)
+    elif isinstance(as_of, str):
+        text = as_of.strip()
+        if _iso_day(text) is not None:
+            instant = datetime.combine(date.fromisoformat(text), time.max,
+                                       tzinfo=NEPSE_TZ).astimezone(timezone.utc)
+        else:
+            parsed = _parse_ts(text)
+            if parsed is None:
+                return None
+            instant = parsed
+    else:
+        return None
+    if instant > now:
+        instant = now
+    session_day = instant.astimezone(NEPSE_TZ).date().isoformat()
+    return instant, session_day
+
+
 def _load_record(evidence_id: str, database_path=None) -> dict | None:
-    """Fetch one normalized evidence record by id from the trusted store."""
-    records = evidence_store.load_evidence_records(
-        database_path=database_path, include_provisional=True)
-    for record in records:
-        if record.get("record_id") == evidence_id:
-            return record
-    return None
+    """Fetch one normalized evidence record by id without scanning the store."""
+    return evidence_store.load_evidence_record(
+        record_id=evidence_id, database_path=database_path)
 
 
 def _capture_rights(record: dict, database_path=None) -> str:
@@ -82,23 +137,152 @@ def _capture_rights(record: dict, database_path=None) -> str:
         return "unknown"
 
 
-def _quarantine_blocks(symbol: str, session_day: str | None) -> bool:
-    keys = quarantine_guard.runtime_quarantine_keys()
+def _quarantine_keys(quarantine_keys):
+    """Resolve the quarantine key set or an unavailable marker.
+
+    Returns (keys, error_reason). A configured-but-invalid registry fails
+    closed; an unconfigured registry also fails closed for verified market
+    valuations because quarantine state cannot be established.
+    """
+    if quarantine_keys is not _UNSET:
+        if quarantine_keys is None:
+            return frozenset(), None  # explicit opt-out for injected fixtures
+        try:
+            return frozenset(quarantine_keys), None
+        except TypeError:
+            return None, "quarantine_registry_invalid"
+    try:
+        keys = quarantine_guard.runtime_quarantine_keys()
+    except Exception:
+        return None, "quarantine_registry_invalid"
+    if keys is None:
+        return None, "quarantine_registry_unavailable"
+    return keys, None
+
+
+def _quarantine_blocks(record: dict, symbol: str, session_day: str | None,
+                       keys) -> bool:
+    """Row-level markers always apply; the pinned ledger adds (symbol, day)."""
+    if quarantine_guard.is_quarantined(record):
+        return True
     if keys is None or session_day is None:
         return False
-    return quarantine_guard.is_quarantined({"symbol": symbol, "session_date": session_day}) or \
-        (symbol.strip().upper(), session_day) in keys
+    return (symbol.strip().upper(), session_day) in keys
+
+
+_JSON_CACHE: dict[str, tuple] = {}
+
+
+def _load_json_records(env_name: str, factory):
+    """Load and validate a JSON record file, cached by path+mtime+size.
+
+    Returns None when unconfigured, [] when configured but invalid/empty.
+    """
+    path = os.getenv(env_name, "").strip()
+    if not path:
+        return None
+    try:
+        p = Path(path).expanduser()
+        stat = p.stat()
+        key = (str(p), stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return []
+    if key in _JSON_CACHE:
+        return _JSON_CACHE[key]
+    try:
+        raw = json.loads(p.read_text())
+        if not isinstance(raw, list):
+            result = []
+        else:
+            result = []
+            for item in raw:
+                if not isinstance(item, dict):
+                    result = []
+                    break
+                try:
+                    result.append(factory(item))
+                except Exception:
+                    result = []
+                    break
+    except Exception:
+        result = []
+    _JSON_CACHE[key] = result
+    return result
+
+
+def _security_master_factory(item) -> temporal_registry.SecurityMasterRecord:
+    return temporal_registry.SecurityMasterRecord(
+        security_id=item["security_id"], symbol=item["symbol"],
+        instrument_type=item["instrument_type"], status=item["status"],
+        valid_from=date.fromisoformat(item["valid_from"]),
+        valid_to=(date.fromisoformat(item["valid_to"])
+                  if item.get("valid_to") else None),
+        evidence_id=item["evidence_id"],
+        evidence_tier=item.get("evidence_tier", "current_snapshot_only"),
+        stable_id_verified=bool(item.get("stable_id_verified", False)),
+        effective_date_verified=bool(item.get("effective_date_verified", False)))
+
+
+def _load_security_master() -> list[temporal_registry.SecurityMasterRecord] | None:
+    """Load the configured security master; None when not configured."""
+    return _load_json_records("NEPSE_SECURITY_MASTER_JSON", _security_master_factory)
+
+
+def _resolve_identity(symbol: str, session_day: str, *,
+                      security_master=_UNSET, record: dict | None = None):
+    """Resolve permanent security identity at the session date.
+
+    Returns (status, detail). ``security_master`` accepts an explicit record
+    iterable for tests; ``None`` means "not configured" only when the env
+    file is absent — an explicitly empty list is a configured-but-empty
+    master and fails closed.
+    """
+    if security_master is _UNSET:
+        master = _load_security_master()
+        if master is None:
+            return "unverified", {"reason": "security_master_not_configured"}
+    else:
+        master = security_master
+        if master is None:
+            return "unverified", {"reason": "security_master_not_configured"}
+    if not master:
+        return "unverified", {"reason": "security_master_empty"}
+    scoped = [r for r in master if getattr(r, "symbol", None) == symbol]
+    if not scoped:
+        return "rejected", {"reason": "security_not_in_master"}
+    try:
+        day = date.fromisoformat(session_day)
+        resolution = temporal_registry.security_as_of(scoped, day)
+    except Exception as exc:
+        return "unverified", {"reason": f"security_master_invalid:{type(exc).__name__}"}
+    status = resolution.get("status")
+    if status == "resolved":
+        record_identity = record.get("security_id") if isinstance(record, dict) else None
+        if record_identity is not None and str(record_identity) != resolution["record"].security_id:
+            return "rejected", {"reason": "security_identity_mismatch",
+                                "security_id": resolution["record"].security_id}
+        return "resolved", {"security_id": resolution["record"].security_id,
+                            "evidence_ids": resolution.get("evidence_ids", [])}
+    if status == "ambiguous":
+        return "rejected", {"reason": "ambiguous_security_identity"}
+    if status == "not_found":
+        return "rejected", {"reason": "security_not_in_master"}
+    return "rejected", {"reason": "security_identity_unverified"}
 
 
 def resolve_price_mark(evidence_id: Any, symbol: str, *,
-                       as_of: str | None = None,
+                       as_of: Any = None,
                        max_age_days: int = MAX_MARK_AGE_DAYS,
                        database_path=None,
-                       record_provider=None) -> dict:
+                       record_provider=None,
+                       quarantine_keys=_UNSET,
+                       security_master=_UNSET) -> dict:
     """Resolve an evidence id to a verified price mark or an unavailable status.
 
-    ``record_provider`` is an injection seam for tests; production callers must
-    leave it None so resolution always hits the trusted evidence store.
+    ``record_provider`` is an injection seam for tests; production callers
+    must leave it None so resolution always hits the trusted evidence store.
+    ``quarantine_keys=None`` explicitly declares an empty quarantine set for
+    synthetic fixtures; the default requires the pinned runtime ledger.
     """
     base = {"status": "unavailable", "evidence_id": None, "price": None,
             "as_of": None, "session_date": None, "source_id": None,
@@ -111,6 +295,11 @@ def resolve_price_mark(evidence_id: Any, symbol: str, *,
         return {**base, "reason": "missing_symbol"}
     eid = evidence_id.strip()
 
+    cutoff = _analysis_cutoff(as_of)
+    if cutoff is None:
+        return {**base, "evidence_id": eid, "reason": "invalid_analysis_cutoff"}
+    cutoff_instant, cutoff_day = cutoff
+
     try:
         if record_provider is not None:
             record = record_provider(eid)
@@ -121,78 +310,110 @@ def resolve_price_mark(evidence_id: Any, symbol: str, *,
     if record is None:
         return {**base, "evidence_id": eid, "reason": "unknown_evidence_id"}
 
-    if record.get("record_type") != "ohlcv":
+    def reject(reason, **extra):
         return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                "reason": "wrong_record_type"}
+                **extra, "reason": reason}
+
+    if record.get("record_type") != "ohlcv":
+        return reject("wrong_record_type")
     rec_symbol = str(record.get("symbol") or "").strip().upper()
     if rec_symbol != ticker:
-        return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                "reason": "symbol_mismatch"}
+        return reject("symbol_mismatch")
     if record.get("source_validation_status") != "verified" \
             or record.get("finality_status") != "final":
-        return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                "reason": "record_not_admitted"}
+        return reject("record_not_admitted")
 
     session_day = _iso_day(record.get("session_date"))
+    if session_day is None:
+        return reject("missing_session_date")
     available_at = _parse_ts(record.get("available_at"))
     if available_at is None:
-        return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                "reason": "missing_available_at"}
+        return reject("missing_available_at")
     now = _now()
     if available_at > now:
-        return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                "reason": "future_dated_record"}
-    cutoff_day = _iso_day(as_of) if as_of else now.date().isoformat()
-    if session_day is not None:
-        if session_day > cutoff_day:
-            return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                    "reason": "future_session"}
+        return reject("future_dated_record")
+    if available_at > cutoff_instant:
+        return reject("available_after_analysis_cutoff",
+                      session_date=session_day)
+    if session_day > cutoff_day:
+        return reject("future_session", session_date=session_day)
+    try:
         age = (date.fromisoformat(cutoff_day) - date.fromisoformat(session_day)).days
-        if age > max_age_days:
-            return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                    "session_date": session_day, "reason": "stale_record"}
-    if _quarantine_blocks(ticker, session_day):
-        return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                "session_date": session_day, "reason": "quarantined_record"}
+    except ValueError:
+        return reject("invalid_session_date", session_date=session_day)
+    if age > max_age_days:
+        return reject("stale_record", session_date=session_day)
+    observed_at = _parse_ts(record.get("observed_at"))
+    if observed_at is not None and observed_at > cutoff_instant:
+        return reject("observed_after_analysis_cutoff", session_date=session_day)
+
+    keys, quarantine_error = _quarantine_keys(quarantine_keys)
+    if quarantine_error is not None:
+        return reject(quarantine_error, session_date=session_day)
+    if _quarantine_blocks(record, ticker, session_day, keys):
+        return reject("quarantined_record", session_date=session_day)
+
+    identity_status, identity = _resolve_identity(
+        ticker, session_day, security_master=security_master, record=record)
+    if identity_status == "rejected":
+        return reject(identity["reason"], session_date=session_day,
+                      security_id=identity.get("security_id"))
+    if identity_status == "unverified":
+        return reject(identity["reason"], session_date=session_day)
 
     price = _decimal(record.get("close"))
     if price is None or price <= 0:
-        return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                "session_date": session_day, "reason": "invalid_price"}
+        return reject("invalid_price", session_date=session_day)
 
-    rights = _capture_rights(record, database_path) if record_provider is None else "unknown"
-    if rights.lower() in _DENIED_RIGHTS:
-        return {**base, "evidence_id": eid, "record_id": record.get("record_id"),
-                "session_date": session_day, "reason": "source_rights_denied"}
+    if record_provider is None:
+        rights = _capture_rights(record, database_path)
+    else:
+        rights = str(record.get("rights_status") or "unknown")
+    if rights.strip().lower() not in _AUTHORIZED_RIGHTS:
+        return reject("source_rights_not_authorized", session_date=session_day,
+                      rights_status=rights)
 
     return {
         "status": "resolved",
         "evidence_id": eid,
         "record_id": record.get("record_id"),
         "price": str(price),
-        "as_of": session_day or available_at.date().isoformat(),
+        "as_of": session_day,
         "session_date": session_day,
         "available_at": available_at.isoformat(),
         "source_id": record.get("source_id"),
         "fetch_id": record.get("fetch_id"),
         "source_payload_sha256": record.get("source_payload_sha256"),
         "rights_status": rights,
+        "security_id": identity.get("security_id"),
         "reason": None,
     }
 
 
+def _membership_cutoff(as_of: str):
+    return _analysis_cutoff(as_of)
+
+
 def resolve_sector_membership(symbol: str, *, as_of: str,
                               database_path=None,
-                              record_provider=None) -> dict | None:
+                              record_provider=None,
+                              quarantine_keys=_UNSET,
+                              security_master=_UNSET) -> dict | None:
     """Resolve effective-dated sector membership for a symbol at a date.
 
-    Returns the membership record only when a verified/final
-    ``sector_membership`` record covers ``as_of`` with valid provenance.
-    Otherwise None — callers must keep sector exposure unavailable.
+    Returns the membership record only when verified/final records cover
+    ``as_of``, were available by the cutoff, carry provenance and resolve
+    to a single unambiguous sector. Conflicting overlapping memberships
+    with different sectors fail closed unless a strictly later
+    ``effective_from`` provides an authoritative resolution.
     """
     ticker = str(symbol or "").strip().upper()
-    day = _iso_day(as_of)
-    if not ticker or day is None:
+    cutoff = _membership_cutoff(as_of)
+    if not ticker or cutoff is None:
+        return None
+    cutoff_instant, cutoff_day = cutoff
+    keys, quarantine_error = _quarantine_keys(quarantine_keys)
+    if quarantine_error is not None or keys is None:
         return None
     try:
         if record_provider is not None:
@@ -203,7 +424,7 @@ def resolve_sector_membership(symbol: str, *, as_of: str,
                 include_provisional=True) if str(r.get("symbol", "")).strip().upper() == ticker]
     except Exception:
         return None
-    best = None
+    covering = []
     for record in records:
         if record.get("record_type") != "sector_membership":
             continue
@@ -212,33 +433,132 @@ def resolve_sector_membership(symbol: str, *, as_of: str,
             continue
         start = _iso_day(record.get("effective_from") or record.get("start_date"))
         end = _iso_day(record.get("effective_to") or record.get("end_date"))
-        if start is None or start > day:
+        if start is None or start > cutoff_day:
             continue
-        if end is not None and end < day:
+        if end is not None and end < cutoff_day:
             continue
         available = _parse_ts(record.get("available_at"))
-        if available is None or available > _now():
+        if available is None or available > cutoff_instant:
             continue
         if not record.get("source_id") or not record.get("record_id"):
             continue
-        if _quarantine_blocks(ticker, day):
+        sector = record.get("sector")
+        if not isinstance(sector, str) or not sector.strip():
             continue
-        candidate = {"symbol": ticker, "sector": record.get("sector"),
-                     "effective_from": start, "effective_to": end,
-                     "record_id": record.get("record_id"),
-                     "source_id": record.get("source_id"),
-                     "available_at": record.get("available_at")}
-        if best is None or (start or "") > (best["effective_from"] or ""):
-            best = candidate
-    return best
+        rights = str(record.get("rights_status") or "unknown") \
+            if record_provider is not None else _capture_rights(record, database_path)
+        if rights.strip().lower() not in _AUTHORIZED_RIGHTS:
+            continue
+        if quarantine_guard.is_quarantined(record) or \
+                (ticker, cutoff_day) in keys:
+            continue
+        identity_status, _ = _resolve_identity(
+            ticker, cutoff_day, security_master=security_master, record=record)
+        if identity_status != "resolved":
+            continue
+        covering.append({"symbol": ticker, "sector": sector.strip(),
+                         "effective_from": start, "effective_to": end,
+                         "record_id": record.get("record_id"),
+                         "source_id": record.get("source_id"),
+                         "security_id": _.get("security_id"),
+                         "available_at": record.get("available_at")})
+    if not covering:
+        return None
+    latest_start = max(c["effective_from"] or "" for c in covering)
+    contenders = [c for c in covering if (c["effective_from"] or "") == latest_start]
+    sectors = {c["sector"] for c in contenders}
+    if len(sectors) != 1:
+        return None  # ambiguous conflicting membership at the same boundary
+    winner = contenders[0]
+    # Any strictly-earlier conflicting membership is superseded by the
+    # latest effective_from boundary; same-boundary conflicts already failed.
+    return winner
 
 
-def resolve_sector_map(symbols, *, as_of: str, database_path=None) -> dict:
+def resolve_sector_map(symbols, *, as_of: str, database_path=None,
+                       quarantine_keys=_UNSET, security_master=_UNSET) -> dict:
     """Build a symbol->sector map only from resolvable verified memberships."""
     result = {}
     for symbol in symbols:
-        membership = resolve_sector_membership(symbol, as_of=as_of,
-                                               database_path=database_path)
+        membership = resolve_sector_membership(
+            symbol, as_of=as_of, database_path=database_path,
+            quarantine_keys=quarantine_keys, security_master=security_master)
         if membership and membership.get("sector"):
             result[str(symbol).strip().upper()] = str(membership["sector"])
     return result
+
+
+def _corporate_action_factory(item) -> temporal_registry.CorporateActionRecord:
+    return temporal_registry.CorporateActionRecord(
+        action_id=item["action_id"], security_id=item["security_id"],
+        action_type=item["action_type"],
+        ex_date=date.fromisoformat(item["ex_date"]),
+        announced_at=item["announced_at"], available_at=item["available_at"],
+        factor=item.get("factor"), evidence_id=item["evidence_id"],
+        evidence_tier=item.get("evidence_tier", "unverified"),
+        verification_status=item.get("verification_status", "unverified"),
+        adjustment_factor_verified=bool(item.get("adjustment_factor_verified", False)))
+
+
+def _load_corporate_actions() -> list[temporal_registry.CorporateActionRecord] | None:
+    return _load_json_records("NEPSE_CORPORATE_ACTIONS_JSON", _corporate_action_factory)
+
+
+def corporate_action_status(symbol: str, *, as_of: str | None = None,
+                            security_master=_UNSET,
+                            corporate_actions=_UNSET) -> dict:
+    """Report corporate-action state for a holding. Never mutates quantity
+    or cost basis; adjustments require verified primary evidence and are
+    surfaced as review-only status, not applied automatically."""
+    ticker = str(symbol or "").strip().upper()
+    day = date.today()
+    if as_of:
+        parsed = _iso_day(as_of)
+        if parsed is None:
+            return {"status": "unavailable", "reason": "invalid_as_of"}
+        day = date.fromisoformat(parsed)
+    if security_master is _UNSET:
+        master = _load_security_master()
+    else:
+        master = security_master
+    if corporate_actions is _UNSET:
+        actions = _load_corporate_actions()
+    else:
+        actions = corporate_actions
+    base = {"symbol": ticker, "as_of": day.isoformat(),
+            "quantity_adjusted": False, "cost_basis_adjusted": False,
+            "recommendation": None}
+    if master is None or actions is None:
+        return {**base, "status": "unavailable",
+                "reason": "security_master_or_actions_not_configured"}
+    if not master or not actions:
+        return {**base, "status": "no_known_actions" if master else "unavailable",
+                "reason": "security_master_empty" if not master else "no_corporate_action_records"}
+    try:
+        identity_status, identity = _resolve_identity(
+            ticker, day.isoformat(), security_master=master)
+        if identity_status != "resolved":
+            return {**base, "status": "unavailable",
+                    "reason": identity.get("reason", "identity_unresolved")}
+        decision_time = datetime.now(timezone.utc).isoformat()
+        result = temporal_registry.corporate_actions_as_of(
+            actions, identity["security_id"], decision_time)
+    except Exception as exc:
+        return {**base, "status": "unavailable",
+                "reason": f"corporate_action_resolution_failed:{type(exc).__name__}"}
+    if result["adjustment_eligible_count"]:
+        status = "verified_adjustments_available_review_only"
+    elif result["included_count"]:
+        status = "verified_non_adjusting_actions"
+    elif result["excluded_unverified_count"]:
+        status = "unverified_actions_present"
+    else:
+        status = "no_known_actions"
+    return {**base, "status": status,
+            "security_id": identity.get("security_id"),
+            "included_count": result["included_count"],
+            "adjustment_eligible_count": result["adjustment_eligible_count"],
+            "unverified_count": result["excluded_unverified_count"],
+            "late_action_count": result["late_action_count"],
+            "note": "Corporate actions are reported for review only; quantities "
+                    "and cost basis are never auto-adjusted."}

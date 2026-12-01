@@ -7,6 +7,8 @@ os.environ.setdefault("NEPSE_PORTFOLIO_DB", "")
 
 from app import portfolio_service as service
 from app import portfolio_analytics as analytics
+from app import temporal_registry
+from datetime import date
 
 
 class PortfolioAnalyticsTests(unittest.TestCase):
@@ -65,6 +67,20 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         return provide
 
     @staticmethod
+    def _master(*symbols):
+        return [temporal_registry.SecurityMasterRecord(
+            security_id=f"SEC-{sym}", symbol=sym, instrument_type="equity",
+            status="active", valid_from=date(2020, 1, 1), valid_to=None,
+            evidence_id="master-ev", evidence_tier="primary_nepse_notice",
+            stable_id_verified=True, effective_date_verified=True)
+            for sym in symbols]
+
+    @classmethod
+    def _ekwargs(cls, *symbols):
+        return {"quarantine_keys": None,
+                "security_master": cls._master(*(symbols or ("NABIL", "HAL", "OTHER")))}
+
+    @staticmethod
     def _ohlcv(symbol, close, session="2026-11-28", status="verified",
                finality="final", record_id="rec-1"):
         return {"record_id": record_id, "record_type": "ohlcv", "symbol": symbol,
@@ -72,7 +88,8 @@ class PortfolioAnalyticsTests(unittest.TestCase):
                 "available_at": "2026-11-28T10:00:00+00:00",
                 "source_validation_status": status, "finality_status": finality,
                 "source_id": "src-1", "fetch_id": "f-1",
-                "source_payload_sha256": "a" * 64}
+                "source_payload_sha256": "a" * 64,
+                "rights_status": "approved"}
 
     def test_valuation_only_from_verified_marks(self):
         marks = {"NABIL": "ev-nabil", "HAL": "ev-hal"}
@@ -82,7 +99,9 @@ class PortfolioAnalyticsTests(unittest.TestCase):
                                   finality="provisional", record_id="rec-hal"),
         })
         dash = analytics.portfolio_dashboard(self.owner, self.pid, marks=marks,
-                                             record_provider=provider)
+                                             record_provider=provider,
+                                             as_of="2026-11-30",
+                                             **self._ekwargs())
         positions = {p["symbol"]: p for p in dash["positions"]}
         self.assertEqual(positions["NABIL"]["valuation_status"], "verified_mark_supplied")
         self.assertEqual(positions["NABIL"]["valuation_evidence_id"], "rec-nabil")
@@ -114,7 +133,8 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         # unknown evidence id -> unresolved
         bad = analytics.position_sizing(self.owner, self.pid, "NABIL",
                                         target_weight="0.5", evidence_id="bogus",
-                                        record_provider=provider)
+                                        record_provider=provider,
+                                        **self._ekwargs())
         self.assertEqual(bad["status"], "unavailable_evidence_unresolved")
         self.assertEqual(bad["reason"], "unknown_evidence_id")
         # caller-supplied scenario price stays hypothetical
@@ -124,7 +144,8 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         # resolved verified price -> review-only suggestion
         good = analytics.position_sizing(self.owner, self.pid, "NABIL",
                                          target_weight="0.9", evidence_id="ev-9",
-                                         record_provider=provider)
+                                         record_provider=provider,
+                                         **self._ekwargs())
         self.assertEqual(good["status"], "verified_price_resolved_review_only")
         self.assertIsNotNone(good["suggested_quantity"])
         self.assertEqual(good["price_evidence_id"], "rec-9")
@@ -198,7 +219,8 @@ class PortfolioAnalyticsTests(unittest.TestCase):
             "ev-wrong": self._ohlcv("OTHER", "500", record_id="rec-wrong")})
         result = analytics.evaluate_alerts(
             self.owner, self.pid, marks={"NABIL": "ev-wrong"},
-            record_provider=provider_wrong)
+            record_provider=provider_wrong, as_of="2026-11-30",
+            **self._ekwargs())
         tgt = next(r for r in result["results"] if r["alert_type"] == "target")
         self.assertEqual(tgt["status"], "unavailable")
         # resolved verified mark above level -> triggered
@@ -207,15 +229,48 @@ class PortfolioAnalyticsTests(unittest.TestCase):
             "ev-low": self._ohlcv("NABIL", "100", record_id="rec-low")})
         result = analytics.evaluate_alerts(
             self.owner, self.pid, marks={"NABIL": "ev-high"},
-            record_provider=provider)
+            record_provider=provider, as_of="2026-11-30",
+            **self._ekwargs())
         tgt = next(r for r in result["results"] if r["alert_type"] == "target")
         self.assertEqual(tgt["status"], "triggered")
         # resolved verified mark below level -> clear
         result = analytics.evaluate_alerts(
             self.owner, self.pid, marks={"NABIL": "ev-low"},
-            record_provider=provider)
+            record_provider=provider, as_of="2026-11-30",
+            **self._ekwargs())
         tgt = next(r for r in result["results"] if r["alert_type"] == "target")
         self.assertEqual(tgt["status"], "clear")
+
+    def test_breakout_requires_prior_verified_observation(self):
+        alert = analytics.create_alert(
+            self.owner, self.pid, alert_type="breakout", symbol="NABIL",
+            params={"reference_level": "200", "prior_evidence_id": "ev-prior"})
+        provider = self._provider({
+            "ev-prior": self._ohlcv("NABIL", "150", session="2026-11-27",
+                                    record_id="rec-prior"),
+            "ev-cur": self._ohlcv("NABIL", "250", record_id="rec-cur"),
+            "ev-high-prior": self._ohlcv("NABIL", "250", session="2026-11-27",
+                                         record_id="rec-hp"),
+        })
+        # unresolved prior observation -> unavailable, never fires
+        result = analytics.evaluate_alerts(
+            self.owner, self.pid, marks={"NABIL": "ev-cur"},
+            as_of="2026-11-30", record_provider=provider, **self._ekwargs())
+        bo = next(r for r in result["results"] if r["alert_type"] == "breakout")
+        self.assertEqual(bo["status"], "triggered")
+        self.assertEqual(bo["payload"]["prior_price"], "150")
+        # prior already above reference -> clear, not a new crossing
+        analytics.set_alert_state(self.owner, alert["id"], "paused")
+        alert2 = analytics.create_alert(
+            self.owner, self.pid, alert_type="breakout", symbol="NABIL",
+            params={"reference_level": "200", "prior_evidence_id": "ev-high-prior"})
+        result = analytics.evaluate_alerts(
+            self.owner, self.pid, marks={"NABIL": "ev-cur"},
+            as_of="2026-11-30", record_provider=provider, **self._ekwargs())
+        bo2 = next(r for r in result["results"]
+                   if r["alert_id"] == alert2["id"])
+        self.assertEqual(bo2["status"], "clear")
+        self.assertEqual(bo2["payload"]["crossing"], "already_above_reference")
 
     def test_alert_validation(self):
         with self.assertRaises(ValueError):

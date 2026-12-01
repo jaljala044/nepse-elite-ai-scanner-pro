@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -124,6 +125,109 @@ class PortfolioNotificationTests(unittest.TestCase):
         analytics.evaluate_alerts(self.owner, self.pid, as_of="2026-11-30")
         status = notifications.outbox_status(self.owner, self.pid)
         self.assertEqual(status["pending"], 2)  # two distinct events
+
+    def _enqueue_one(self):
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com")
+        with service._connect() as con:
+            notifications.enqueue_alert_notification(
+                con, owner=self.owner, portfolio_id=self.pid,
+                alert_event_id="evt-1", alert_id="al-1",
+                alert_type="data_staleness", symbol=None, payload={})
+
+    def test_concurrent_workers_claim_each_row_once(self):
+        self._enqueue_one()
+        adapter = _OkAdapter()
+        notifications.register_adapter("email", adapter)
+        first = notifications.dispatch_pending(owner=self.owner,
+                                                worker_id="w1")
+        second = notifications.dispatch_pending(owner=self.owner,
+                                                 worker_id="w2")
+        self.assertEqual(first["sent"], 1)
+        self.assertEqual(second["processed"], 0)
+        self.assertEqual(len(adapter.sent), 1)  # exactly-once claim
+
+    def test_expired_lease_is_reclaimed_after_worker_crash(self):
+        self._enqueue_one()
+        adapter = _OkAdapter()
+        notifications.register_adapter("email", adapter)
+        # Simulate a crashed worker: row stuck in processing with an
+        # already-expired lease.
+        with service._connect() as con:
+            con.execute("""UPDATE notification_outbox
+                SET status='processing', claim_token='dead-worker',
+                    claimed_by='w-crashed', claimed_until='2000-01-01T00:00:00+00:00',
+                    delivery_state='processing' WHERE id=(
+                    SELECT id FROM notification_outbox LIMIT 1)""")
+        dispatch = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(dispatch["sent"], 1)
+        self.assertEqual(len(adapter.sent), 1)
+
+    def test_active_lease_is_not_stolen(self):
+        self._enqueue_one()
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        with service._connect() as con:
+            con.execute("""UPDATE notification_outbox
+                SET status='processing', claim_token='live-worker',
+                    claimed_by='w-live', claimed_until=?,
+                    delivery_state='processing' WHERE id=(
+                    SELECT id FROM notification_outbox LIMIT 1)""", (future,))
+        dispatch = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(dispatch["processed"], 0)
+
+    def test_simulated_transport_never_reported_as_sent(self):
+        os.environ["NEPSE_SMTP_CONFIG"] = json.dumps(
+            {"host": "smtp.example", "from_address": "a@example.com",
+             "transport": "log"})
+        try:
+            notifications._ADAPTERS["email"] = notifications.EmailAdapter()
+            self._enqueue_one()
+            dispatch = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(dispatch["simulated"], 1)
+            self.assertEqual(dispatch["sent"], 0)
+            status = notifications.outbox_status(self.owner, self.pid)
+            self.assertEqual(status["by_status"].get("simulated"), 1)
+            self.assertIsNone(status["by_status"].get("sent"))
+        finally:
+            os.environ.pop("NEPSE_SMTP_CONFIG", None)
+
+    def test_disable_preference_cancels_pending_notifications(self):
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com")
+        self._enqueue_one()
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com",
+            enabled=False)
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["by_status"].get("cancelled"), 1)
+        dispatch = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(dispatch["processed"], 0)
+
+    def test_deleted_portfolio_cancels_pending_on_dispatch(self):
+        notifications.register_adapter("email", _OkAdapter())
+        self._enqueue_one()
+        service.delete_portfolio(self.owner, self.pid)
+        dispatch = notifications.dispatch_pending()
+        self.assertEqual(dispatch["processed"], 0)
+        # Row is cancelled, not delivered.
+        with service._connect() as con:
+            row = con.execute("SELECT status FROM notification_outbox").fetchone()
+        self.assertEqual(row["status"], "cancelled")
+
+    def test_provider_error_never_leaks_destination(self):
+        class _LeakyAdapter:
+            channel = "email"
+            def send(self, notification):
+                return {"ok": False,
+                        "error": f"smtp rejected {notification['destination']}"}
+        notifications.register_adapter("email", _LeakyAdapter())
+        self._enqueue_one()
+        notifications.dispatch_pending(owner=self.owner)
+        with service._connect() as con:
+            row = con.execute(
+                "SELECT last_error FROM notification_outbox").fetchone()
+        self.assertIsNotNone(row["last_error"])
+        self.assertNotIn("a@example.com", row["last_error"])
 
 
 if __name__ == "__main__":

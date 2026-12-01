@@ -1,3 +1,14 @@
+## December 1, 2026 gap-inventory checkpoint (owner directive P256; repo P266)
+
+Master-data `p256/gap-inventory-2015-2016` head `dd0dadf` (draft PR jaljala044/Nepse-master-data#9; base `4f95e4c`):
+
+- **Exact record-level 2015-2016 inventory:** `tools/p266_gap_inventory_2015_2016.py` aggregates committed exception evidence into 2,187 unique gap rows — no recollection, no estimates, `admitted_records=0`.
+- **Categories:** OHLCV_RECONCILIATION_CONFLICT 1,352; FLOORSHEET_PRESENCE_GAP 411; CONTRACT_ROW_EXCEPTION 378 (30 dates); LIFECYCLE_REVIEW 25; FS_DATE_MISSING 7; SESSION_NO_BARS 6; SESSION_CALENDAR_CONFLICT 2; CALENDAR_PHANTOM_DATE 3; SPECIAL_CASE_REFERENCE 3 (SKDBL 2016-04-05, Sept-3 label conflict, Sept-4 110-contract shortfall).
+- **Dedup:** p198 session exceptions merged with p157 missing-bars coverage — no double counting.
+- **Fields:** full directive schema per row (gap_id, date, symbol, identity, dataset, expected/actual, source file, validation status, reason, required evidence, recovery method, owner, status, evidence refs).
+- **Tests:** 11 inventory regressions incl. independent recounts; full discovery 589 tests OK.
+- Repo numbering: directive "P256" delivered as P266 (P256-P265 already committed by parallel sessions).
+
 ## December 1, 2026 P158 acquisition evidence completion checkpoint
 
 Master-data `1d902d531085c4a69f40f20b86ec527a5f07fdb9` on `research/v301-master-admission`:

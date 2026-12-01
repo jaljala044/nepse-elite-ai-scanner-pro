@@ -54,6 +54,8 @@ from pathlib import Path
 from app import temporal_registry
 from build_security_master_runtime_config import _canonical_sid, load_admission
 
+import p150_approval
+
 BUNDLE_SCHEMA = "scanner_reference_bundle.v1"
 _HEX64 = frozenset("0123456789abcdef")
 _REQUIRED_RECORD_FIELDS = {
@@ -284,7 +286,9 @@ RESOLUTION_STATUSES = {"AUTHORIZED_RESOLUTIONS_PRESENT",
 
 def _check_pinned_manifest(bundle: dict, artifacts: dict,
                            kind: str, schema: str, statuses: set,
-                           list_key: str, errors: list[str]) -> dict:
+                           list_key: str, errors: list[str],
+                           approval_registry=None,
+                           approval_key=None) -> dict:
     """Validate a digest-verified authorization manifest artifact."""
     report = {"status": None, "entries": 0, "accepted_shape": 0,
               "emitted": False}
@@ -333,6 +337,41 @@ def _check_pinned_manifest(bundle: dict, artifacts: dict,
         errors.append(f"{kind}.status must be {expected_status!r}")
     report["accepted_shape"] = len(entries)
     report["status"] = doc.get("status")
+    # HMAC trust anchor: entries must carry verifiable p150.approval.v1
+    # attestations — asserted APPROVED fields alone never authorize.
+    if entries:
+        normalize = (p150_approval.normalize_admission_bound
+                     if list_key == "admissions"
+                     else p150_approval.normalize_quarantine_bound)
+        decision_kind = (p150_approval.ADMISSION_KIND
+                         if list_key == "admissions"
+                         else p150_approval.QUARANTINE_KIND)
+        superseded = p150_approval.superseded_ids(doc)
+        verified = 0
+        for index, entry in enumerate(entries):
+            if not isinstance(entry, dict):
+                errors.append(f"{kind}.{list_key}[{index}] not an object")
+                continue
+            did = entry.get("decision_id")
+            if isinstance(did, str) and did.strip() in superseded:
+                errors.append(f"{kind}.{list_key}[{index}] decision "
+                              "superseded by newer decision")
+                continue
+            bound, berrs = normalize(entry)
+            if bound is None:
+                errors.append(f"{kind}.{list_key}[{index}] invalid "
+                              f"decision binding: {berrs[:3]}")
+                continue
+            aerrs = p150_approval.verify_approval(
+                decision_kind, bound, entry.get("approval"),
+                approval_registry, approval_key)
+            if aerrs:
+                errors.append(f"{kind}.{list_key}[{index}] approval "
+                              f"rejected: {aerrs}")
+            else:
+                verified += 1
+        report["approvals_verified"] = verified
+        report["approvals_rejected"] = len(entries) - verified
     return report
 
 
@@ -434,7 +473,9 @@ def _check_release_gate(bundle: dict, errors: list[str]) -> dict:
 
 
 def consume(bundle_path: Path, *, expected_sha256: str, bundle_root: Path,
-            admitted: set[str] | None) -> tuple[dict | None, dict, list[str]]:
+            admitted: set[str] | None,
+            approval_registry=None, approval_key=None
+            ) -> tuple[dict | None, dict, list[str]]:
     """Validate the bundle and produce the consumer report.
 
     Returns (security_master_records_or_None, report, errors)."""
@@ -474,11 +515,13 @@ def consume(bundle_path: Path, *, expected_sha256: str, bundle_root: Path,
     report["adapters"]["authenticated_admission"] = _check_pinned_manifest(
         bundle, artifacts, "authenticated_admission_manifest",
         ADMISSION_MANIFEST_SCHEMA, ADMISSION_STATUSES, "admissions",
-        errors)
+        errors, approval_registry=approval_registry,
+        approval_key=approval_key)
     report["adapters"]["quarantine_resolution"] = _check_pinned_manifest(
         bundle, artifacts, "quarantine_resolution_manifest",
         RESOLUTION_MANIFEST_SCHEMA, RESOLUTION_STATUSES, "resolutions",
-        errors)
+        errors, approval_registry=approval_registry,
+        approval_key=approval_key)
     report["adapters"]["corporate_actions"] = _check_corporate_actions(
         bundle, errors)
     for name in ("sector_membership", "broker_identities"):
@@ -516,6 +559,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--admission-sha256",
                         help="trusted SHA-256 of the admission manifest; "
                              "required whenever --admission is given")
+    parser.add_argument("--approval-authorities", type=Path,
+                        help="p150.approval_authorities.v1 registry JSON; "
+                             "required to verify manifest HMAC "
+                             "attestations when entries are present")
+    parser.add_argument("--approval-authorities-sha256",
+                        help="trusted SHA-256 of the authority registry; "
+                             "required with --approval-authorities")
+    parser.add_argument("--approval-key-file", type=Path,
+                        help="HMAC approval key file outside the "
+                             "repository (or NEPSE_APPROVAL_KEY env)")
     parser.add_argument("--output-dir", required=True, type=Path,
                         help="destination directory for consumer outputs")
     parser.add_argument("--report", type=Path,
@@ -551,9 +604,23 @@ def main(argv: list[str] | None = None) -> int:
             print("error: invalid admission manifest", file=sys.stderr)
             return 1
 
+    registry = key = None
+    if args.approval_authorities or args.approval_key_file:
+        registry, key, approval_errors = p150_approval.approval_context(
+            args.approval_authorities,
+            args.approval_authorities_sha256,
+            key_file=(str(args.approval_key_file)
+                      if args.approval_key_file else None))
+        if approval_errors:
+            print(json.dumps({"approval_errors": approval_errors},
+                             indent=2))
+            print("error: approval trust anchor unavailable",
+                  file=sys.stderr)
+            return 1
     records, report, errors = consume(
         args.bundle, expected_sha256=args.expected_sha256,
-        bundle_root=args.bundle_root, admitted=admitted)
+        bundle_root=args.bundle_root, admitted=admitted,
+        approval_registry=registry, approval_key=key)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     sm_path = args.output_dir / "security_master.review-only.json"
     if errors or records is None:

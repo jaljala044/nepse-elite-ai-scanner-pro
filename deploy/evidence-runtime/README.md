@@ -25,8 +25,8 @@ point-in-time under the same rights/quarantine/identity boundary.
 
 | Artifact | Producer (fail-closed converters included) |
 |---|---|
-| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --expected-sha256 <sha256-of-input> [--admission <manifest> --admission-sha256 <sha256>] --output <path>` — accepts both the legacy `{"admitted_security_ids": [...]}` manifest and Agent 1's `authenticated_admission_manifest.v1` (schema auto-detected from digest-verified bytes). v1 grants must bind security identity, approved lifecycle interval, evidence ids, source-artifact digest, independent decision id, authorized reviewer, approval timestamp, `p150.authorization.v1` policy, an identity-authorizing `permitted_use`, `APPROVED` + `independent_review`, and carry no revocation/supersession; the grant interval must cover the row's lifecycle interval or no flag is set. Malformed lifecycle dates, duplicate/conflicting identities and overlapping intervals are rejected (PA-02/03); empty exports and non-canonical security IDs are rejected (PA-07/08); inputs are hashed and parsed from the same verified bytes; output + `.provenance.json` sidecar publish atomically (PA-06) |
-| `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --expected-sha256 <sha256-of-input> [--resolutions <quarantine_resolution_manifest.v1> --resolutions-sha256 <sha256>] --output <path>` — carries `quarantined_unresolved` dispositions; records claiming `resolved_with_nepse_field_evidence` / `resolved_with_user_authoritative_evidence` are **held quarantined** unless a digest-pinned resolution manifest binds their exact `exception_id` + quarantine key to an authorized independent `RELEASE_FROM_QUARANTINE` decision (T05). Disposition names alone never release. Input SHA-256 must match the trusted pin (PA-05); atomic publication preserves the previous ledger on failure (PA-06); prints the output SHA-256 to pin as `NEPSE_QUARANTINE_LEDGER_SHA256` |
+| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --expected-sha256 <sha256-of-input> [--admission <manifest> --admission-sha256 <sha256>] [--approval-authorities <registry> --approval-authorities-sha256 <sha256> --approval-key-file <key>] --output <path>` — accepts both the legacy `{"admitted_security_ids": [...]}` manifest and Agent 1's `authenticated_admission_manifest.v1` (schema auto-detected from digest-verified bytes). v1 entries carry normalized decision fields plus a `p150.approval.v1` HMAC attestation (`hmac-sha256:<hex>` over canonical JSON of `{approval_schema, decision_kind, authority_id, key_id, decision}`) that must verify against a digest-pinned `p150.approval_authorities.v1` registry and an externally held key — asserted `APPROVED`/reviewer fields alone never authorize, and an empty registry authorizes nothing. Grants must additionally bind security identity, approved lifecycle interval, evidence ids, source-artifact digest, independent decision id, authorized reviewer, approval timestamp, `p150.authorization.v1` policy, an identity-authorizing `permitted_use`, `APPROVED` + `independent_review`, and carry no revocation/supersession; the grant interval must cover the row's lifecycle interval or no flag is set. Malformed lifecycle dates, duplicate/conflicting identities and overlapping intervals are rejected (PA-02/03); empty exports and non-canonical security IDs are rejected (PA-07/08); inputs are hashed and parsed from the same verified bytes; output + `.provenance.json` sidecar publish atomically (PA-06) |
+| `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --expected-sha256 <sha256-of-input> [--resolutions <quarantine_resolution_manifest.v1> --resolutions-sha256 <sha256>] [--approval-authorities <registry> --approval-authorities-sha256 <sha256> --approval-key-file <key>] --output <path>` — carries `quarantined_unresolved` dispositions; records claiming `resolved_with_nepse_field_evidence` / `resolved_with_user_authoritative_evidence` are **held quarantined** unless a digest-pinned resolution manifest binds their exact `exception_id` + quarantine key (`security_id`, `symbol`, `trade_date`, `price_basis`) to an authorized independent `RELEASE_FROM_QUARANTINE` decision whose `p150.approval.v1` HMAC attestation verifies against the pinned authority registry and external key (T05). Disposition names alone never release. Input SHA-256 must match the trusted pin (PA-05); atomic publication preserves the previous ledger on failure (PA-06); prints the output SHA-256 to pin as `NEPSE_QUARANTINE_LEDGER_SHA256` |
 | `NEPSE_CORPORATE_ACTIONS_JSON` | No approved producer yet — zeuton-derived actions carry unresolved BS-year dates (`UNVERIFIED_SOURCE_ONLY`); absent config correctly reports `unavailable`. The master-data PR #8 reference bundle's 6,501 candidates are all `scanner_record_eligible=false`/`adjustment_eligible=false` and are **rejected for runtime use** by the consumer |
 | Sector membership records | No approved per-symbol membership source exists yet; the PR #8 bundle adapter reports `unavailable` (`no_canonical_sector_membership_source_in_master_data`) — enforced, never emitted |
 | Broker identities | No verified registry exists; the PR #8 bundle adapter reports `unavailable` (`no_verified_broker_identity_registry`) — enforced, never emitted |
@@ -44,7 +44,10 @@ python consume_scanner_reference_bundle.py \
     --bundle <master-data>/evidence/scanner_reference_bundle_2026-12-01.json \
     --expected-sha256 <sha256-of-bundle> \
     --bundle-root <master-data-repo-root> \
-    --output-dir <dest> [--admission <manifest.json>]
+    --output-dir <dest> [--admission <manifest.json>] \
+    [--approval-authorities <registry.json> \
+     --approval-authorities-sha256 <sha256> \
+     --approval-key-file <key-file>]
 ```
 
 Consumer-side enforcement (fail-closed):
@@ -69,22 +72,34 @@ Consumer-side enforcement (fail-closed):
   `release_gate` must have `canonical_security_master_admission: false`.
 - Outputs publish atomically; failures preserve previous artifacts and
   still write `consumer_report.json` for ops forensics.
+- Embedded authorization manifests carrying decision entries must have
+  each entry's `p150.approval.v1` HMAC attestation verify against the
+  `--approval-authorities`/`--approval-authorities-sha256` registry pin
+  and `--approval-key-file`/`NEPSE_APPROVAL_KEY` key. Without a
+  configured trust anchor any non-empty manifest fails the export;
+  empty manifests (`NO_AUTHORIZED_*`) authorize nothing and need no
+  key.
 
 Verified against the real PR #8 bundle: 26 pinned artifacts digest-
 verified, 281 review-only records emitted, all adapter contracts
 enforced; the emitted file loads through `_load_security_master` with
 zero verified identities.
 
-Updated for the corrected producer bundle (master-data PR #8 head
-`3cff71d`, which includes the `535221c3` authorization producers):
+Updated for the HMAC producer head (master-data PR #8 head
+`6a174e85`, which adds `p150.approval.v1` signed decisions and the
+`p150.approval_authorities.v1` trusted-authority registry):
 28/28 artifacts digest-verified including the pinned
-`authenticated_admission_manifest` (`94bce600…`, status
+`authenticated_admission_manifest` (`0c163eef…`, status
 `NO_AUTHORIZED_ADMISSIONS`) and `quarantine_resolution_manifest`
-(`e656c603…`, status `NO_AUTHORIZED_RESOLUTIONS`); 281 review-only
-records emitted; 6,501 corporate-action candidates rejected for
-runtime; acceptance record `integration_result: passed`
-(`authorization_acceptance.v1`). Against the real 1.1 exception ledger
-(1,339 records) the quarantine adapter now **holds** the 7
+(`7e8d369a…`, status `NO_AUTHORIZED_RESOLUTIONS`); bundle SHA-256
+`240d6e47…`; 281 review-only records emitted; 6,501 corporate-action
+candidates rejected for runtime; acceptance record
+`integration_result: passed` (`authorization_acceptance.v1`). The
+committed `evidence/approval_authorities.json` registry is empty
+(`authorities: []`) — it authorizes nothing, and production stays
+fail-closed until the approval owner activates real authority entries
+and supplies the external HMAC key. Against the real 1.1 exception
+ledger (1,339 records) the quarantine adapter still **holds** the 7
 claimed-resolved dispositions quarantined — no resolution manifest
 authorizes them yet.
 

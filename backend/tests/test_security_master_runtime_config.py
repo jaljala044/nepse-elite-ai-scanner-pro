@@ -8,6 +8,7 @@ from unittest import mock
 
 from build_security_master_runtime_config import (
     build, convert_row, load_admission, load_admission_manifest, main)
+import p150_approval
 
 COLUMNS = ["security_id", "symbol", "isin", "instrument_type",
            "permitted_to_trade", "active_status",
@@ -367,7 +368,7 @@ class MainTests(unittest.TestCase):
 
 def _admission_entry(**overrides):
     entry = {
-        "security_id": "131",
+        "security_id": "131", "symbol": "NABIL",
         "approved_lifecycle_interval": {
             "valid_from": "2019-01-01", "valid_to": "2030-12-31"},
         "evidence_ids": ["ev-master-1"],
@@ -400,6 +401,37 @@ def _admission_manifest(entries, **overrides):
     return doc
 
 
+_TEST_KEY = b"synthetic-admission-key-0123456789"
+_TEST_AID, _TEST_KID = "auth-test", "key-test"
+
+
+def _sign_admission(entry):
+    bound, errs = p150_approval.normalize_admission_bound(entry)
+    assert errs == [], errs
+    entry["approval"] = {
+        "authority_id": _TEST_AID, "key_id": _TEST_KID,
+        "signature": p150_approval.compute_signature(
+            p150_approval.ADMISSION_KIND, bound, _TEST_KEY,
+            _TEST_AID, _TEST_KID)}
+    return entry
+
+
+def _approval_registry(tmp: Path) -> dict:
+    doc = {"approval_authority_registry":
+           "p150.approval_authorities.v1",
+           "authorities": [{
+               "authority_id": _TEST_AID, "key_id": _TEST_KID,
+               "status": "active",
+               "policy_versions": ["p150.authorization.v1"],
+               "permitted_uses": ["*"]}]}
+    path = tmp / "registry.json"
+    path.write_text(json.dumps(doc))
+    registry, errors = p150_approval.load_authority_registry(
+        path, _sha(path))
+    assert errors == []
+    return registry
+
+
 class AdmissionManifestV1Tests(unittest.TestCase):
     """T01/T03/T19: authenticated_admission_manifest.v1 consumer."""
 
@@ -407,14 +439,17 @@ class AdmissionManifestV1Tests(unittest.TestCase):
         path = tmp / "adm.json"
         raw = json.dumps(doc).encode()
         path.write_bytes(raw)
-        from build_security_master_runtime_config import load_admission_manifest
-        return load_admission_manifest(path, hashlib.sha256(raw).hexdigest())
+        return load_admission_manifest(
+            path, hashlib.sha256(raw).hexdigest(),
+            approval_registry=_approval_registry(tmp),
+            approval_key=_TEST_KEY)
 
     def test_valid_grant_authorizes_covered_interval(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             grants, report, errors = self._load(
-                tmp, _admission_manifest([_admission_entry()]))
+                tmp, _admission_manifest([_sign_admission(
+                    _admission_entry())]))
             self.assertEqual(errors, [])
             self.assertEqual(report["accepted"], 1)
             self.assertIn("131", grants)
@@ -434,8 +469,9 @@ class AdmissionManifestV1Tests(unittest.TestCase):
     def test_grant_not_covering_row_interval_yields_no_flags(self):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
-            entry = _admission_entry(approved_lifecycle_interval={
-                "valid_from": "2019-01-01", "valid_to": "2021-01-01"})
+            entry = _sign_admission(_admission_entry(
+                approved_lifecycle_interval={
+                    "valid_from": "2019-01-01", "valid_to": "2021-01-01"}))
             grants, _, errors = self._load(
                 tmp, _admission_manifest([entry]))
             self.assertEqual(errors, [])
@@ -457,7 +493,8 @@ class AdmissionManifestV1Tests(unittest.TestCase):
                 with self.subTest(permitted_use=use):
                     grants, report, errors = self._load(
                         tmp, _admission_manifest(
-                            [_admission_entry(permitted_use=use)]))
+                            [_sign_admission(_admission_entry(
+                                permitted_use=use))]))
                     self.assertIsNone(grants)
                     self.assertEqual(report["accepted"], 0)
                     self.assertTrue(any("research" in e or "permitted_use" in e
@@ -486,6 +523,10 @@ class AdmissionManifestV1Tests(unittest.TestCase):
             with self.subTest(entry=entry):
                 with tempfile.TemporaryDirectory() as td:
                     tmp = Path(td)
+                    try:
+                        _sign_admission(entry)
+                    except AssertionError:
+                        pass  # unnormalizable entries stay unsigned
                     grants, report, errors = self._load(
                         tmp, _admission_manifest([entry]))
                     self.assertIsNone(grants)
@@ -527,11 +568,25 @@ class AdmissionManifestV1Tests(unittest.TestCase):
                     lifecycle_evidence_uri="https://e/x"))
             adm = tmp / "adm.json"
             adm.write_text(json.dumps(_admission_manifest(
-                [_admission_entry()])))
+                [_sign_admission(_admission_entry())])))
+            reg = tmp / "registry.json"
+            reg.write_text(json.dumps({
+                "approval_authority_registry":
+                "p150.approval_authorities.v1",
+                "authorities": [{
+                    "authority_id": _TEST_AID, "key_id": _TEST_KID,
+                    "status": "active",
+                    "policy_versions": ["p150.authorization.v1"],
+                    "permitted_uses": ["*"]}]}))
+            keyfile = tmp / "approval.key"
+            keyfile.write_bytes(_TEST_KEY)
             out = tmp / "out.json"
             self.assertEqual(main([
                 "--input", str(src), "--expected-sha256", _sha(src),
                 "--admission", str(adm), "--admission-sha256", _sha(adm),
+                "--approval-authorities", str(reg),
+                "--approval-authorities-sha256", _sha(reg),
+                "--approval-key-file", str(keyfile),
                 "--output", str(out)]), 0)
             record = json.loads(out.read_text())[0]
             self.assertTrue(record["stable_id_verified"])

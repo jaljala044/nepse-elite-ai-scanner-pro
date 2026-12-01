@@ -7,6 +7,7 @@ from unittest import mock
 
 from build_runtime_quarantine_ledger import convert, main
 from app import quarantine_guard
+import p150_approval
 
 REPOS = {
     "jaljala044/nepse-smc-data": {"commit_sha": "a" * 40},
@@ -47,7 +48,8 @@ def _resolution(exc_id, symbol="NABIL", day="2026-11-19", **overrides):
     entry = {
         "original_exception": {"exception_id": exc_id},
         "quarantine_key": {"symbol": symbol, "trade_date": day,
-                           "security_id": "2790"},
+                           "security_id": "2790",
+                           "price_basis": "raw_close"},
         "supporting_evidence_ids": ["ev-1"],
         "source_artifact": {"path": "evidence/source.json",
                             "sha256": "d" * 64},
@@ -75,6 +77,37 @@ def _resolution_manifest(entries):
                   else "NO_AUTHORIZED_RESOLUTIONS",
         "resolutions": entries,
     }
+
+
+_TEST_KEY = b"synthetic-resolution-key-0123456789"
+_TEST_AID, _TEST_KID = "auth-test", "key-test"
+
+
+def _sign_resolution(entry):
+    bound, errs = p150_approval.normalize_quarantine_bound(entry)
+    assert errs == [], errs
+    entry["approval"] = {
+        "authority_id": _TEST_AID, "key_id": _TEST_KID,
+        "signature": p150_approval.compute_signature(
+            p150_approval.QUARANTINE_KIND, bound, _TEST_KEY,
+            _TEST_AID, _TEST_KID)}
+    return entry
+
+
+def _approval_registry(tmp: Path) -> dict:
+    doc = {"approval_authority_registry":
+           "p150.approval_authorities.v1",
+           "authorities": [{
+               "authority_id": _TEST_AID, "key_id": _TEST_KID,
+               "status": "active",
+               "policy_versions": ["p150.authorization.v1"],
+               "permitted_uses": ["*"]}]}
+    path = tmp / "registry.json"
+    path.write_text(json.dumps(doc))
+    registry, errors = p150_approval.load_authority_registry(
+        path, _sha(path))
+    assert errors == []
+    return registry
 
 
 class ConvertTests(unittest.TestCase):
@@ -198,8 +231,11 @@ class ResolutionManifestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             path, sha = self._write_manifest(
-                tmp, _resolution_manifest([_resolution("e3")]))
-            authorized, report, errors = load_resolutions(path, sha)
+                tmp, _resolution_manifest([_sign_resolution(
+                    _resolution("e3"))]))
+            authorized, report, errors = load_resolutions(
+                path, sha, approval_registry=_approval_registry(tmp),
+                approval_key=_TEST_KEY)
             self.assertEqual(errors, [])
             self.assertEqual(report["accepted"], 1)
             self.assertIn("e3", authorized)
@@ -229,12 +265,18 @@ class ResolutionManifestTests(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
+            registry = _approval_registry(tmp)
             for entry in cases:
                 with self.subTest(entry=entry):
+                    try:
+                        _sign_resolution(entry)
+                    except AssertionError:
+                        pass
                     path, sha = self._write_manifest(
                         tmp, _resolution_manifest([entry]))
                     authorized, report, errors = load_resolutions(
-                        path, sha)
+                        path, sha, approval_registry=registry,
+                        approval_key=_TEST_KEY)
                     self.assertIsNone(authorized)
                     self.assertEqual(report["accepted"], 0)
                     self.assertTrue(errors)

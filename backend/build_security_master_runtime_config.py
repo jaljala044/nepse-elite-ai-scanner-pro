@@ -47,6 +47,8 @@ from pathlib import Path
 
 from app import temporal_registry
 
+import p150_approval
+
 _STATUS_MAP = {"A": "active", "S": "suspended", "D": "delisted",
                "I": "inactive", "P": "pending"}
 _INSTRUMENT_MAP = {"equity": "equity", "mutual_fund": "mutual_fund",
@@ -125,19 +127,23 @@ def _aware_not_future(value) -> bool:
 
 
 def load_admission_manifest(
-        path: Path, expected_sha256: str
+        path: Path, expected_sha256: str, *,
+        approval_registry: dict | None = None,
+        approval_key: bytes | None = None
         ) -> tuple[dict[str, list[dict]] | None, dict, list[str]]:
     """Load an ``authenticated_admission_manifest.v1`` document.
 
     Returns (grants, report, errors) where grants maps canonical
     security_id -> list of authorization grants
     ``{"valid_from": date, "valid_to": date|None, "permitted_use": str,
-    "decision_id": str}``. Every accepted admission must bind security
-    identity, approved lifecycle interval, evidence ids, source artifact
-    digest, independent decision id, authorized reviewer, approval
-    timestamp, policy version, permitted use, and carry no revocation or
-    supersession. A correct digest or APPROVED label alone never
-    authorizes — all binding fields are validated.
+    "decision_id": str, "symbol": str}``. Every accepted admission must
+    bind security identity, symbol, approved lifecycle interval,
+    evidence ids, source artifact digest, independent decision id,
+    authorized reviewer, approval timestamp, policy version, permitted
+    use, carry no revocation or supersession — and, when entries are
+    present, verify its ``p150.approval.v1`` HMAC attestation against
+    the pinned authority registry and external approval key. A correct
+    digest, APPROVED label or reviewer name alone never authorizes.
     """
     report = {"schema_version": None, "policy_version": None,
               "admission_entries": 0, "accepted": 0, "rejected": 0,
@@ -179,6 +185,7 @@ def load_admission_manifest(
         errors.append(f"status must be {expected_status!r} for "
                       f"{len(admissions)} admission entries")
     grants: dict[str, list[dict]] = {}
+    superseded = p150_approval.superseded_ids(doc)
     for index, entry in enumerate(admissions):
         tag = f"admissions[{index}]"
         if not isinstance(entry, dict):
@@ -189,6 +196,9 @@ def load_admission_manifest(
         sid = _canonical_sid(entry.get("security_id"))
         if sid is None:
             entry_errors.append("invalid security_id")
+        if not isinstance(entry.get("symbol"), str) \
+                or not entry["symbol"].strip():
+            entry_errors.append("missing symbol")
         interval = entry.get("approved_lifecycle_interval")
         vf = vt = None
         if not isinstance(interval, dict):
@@ -253,6 +263,21 @@ def load_admission_manifest(
         if entry.get("revoked_at") or entry.get("superseded_by"):
             report["revoked_or_superseded"] += 1
             entry_errors.append("decision revoked or superseded")
+        entry_errors.extend(p150_approval.decision_lifecycle_errors(entry))
+        did = entry.get("decision_id")
+        if isinstance(did, str) and did.strip() in superseded:
+            entry_errors.append("decision superseded by newer decision")
+        # HMAC trust anchor: asserted APPROVED/reviewer fields never
+        # authorize — the approval attestation must verify against the
+        # pinned authority registry and external key.
+        bound, bound_errors = p150_approval.normalize_admission_bound(
+            entry)
+        if bound is None:
+            entry_errors.extend(bound_errors)
+        else:
+            entry_errors.extend(p150_approval.verify_approval(
+                p150_approval.ADMISSION_KIND, bound,
+                entry.get("approval"), approval_registry, approval_key))
         if entry_errors:
             report["rejected"] += 1
             errors.extend(f"{tag}: {e}" for e in entry_errors)
@@ -260,7 +285,8 @@ def load_admission_manifest(
         grants.setdefault(sid, []).append({
             "valid_from": vf, "valid_to": vt,
             "permitted_use": use,
-            "decision_id": entry["decision_id"].strip()})
+            "decision_id": entry["decision_id"].strip(),
+            "symbol": entry["symbol"].strip().upper()})
         report["accepted"] += 1
     if report["accepted"] == 0 and not admissions:
         pass  # legitimately empty manifest
@@ -388,6 +414,10 @@ def convert_row(row: dict, *, line: int,
         # lifecycle interval and whose permitted_use authorizes
         # security-master identity.
         for grant in admitted.get(sid, []):
+            # v1 grants bind (security_id, symbol): a grant issued for a
+            # different symbol never covers this row.
+            if grant.get("symbol") not in (None, symbol):
+                continue
             if _grant_covers(grant, lifecycle_from, valid_to):
                 is_admitted = True
                 decision_ids.append(grant["decision_id"])
@@ -543,6 +573,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--admission-sha256",
                         help="trusted SHA-256 of the admission manifest; "
                              "required whenever --admission is given")
+    parser.add_argument("--approval-authorities", type=Path,
+                        help="p150.approval_authorities.v1 registry JSON; "
+                             "required to verify v1 manifest HMAC "
+                             "attestations")
+    parser.add_argument("--approval-authorities-sha256",
+                        help="trusted SHA-256 of the authority registry; "
+                             "required with --approval-authorities")
+    parser.add_argument("--approval-key-file", type=Path,
+                        help="HMAC approval key file outside the "
+                             "repository (or NEPSE_APPROVAL_KEY env)")
     parser.add_argument("--output", required=True, type=Path,
                         help="destination NEPSE_SECURITY_MASTER_JSON file")
     parser.add_argument("--report", type=Path,
@@ -574,10 +614,29 @@ def main(argv: list[str] | None = None) -> int:
             manifest_doc = None
         if isinstance(manifest_doc, dict) and \
                 manifest_doc.get("schema_version") == ADMISSION_MANIFEST_SCHEMA:
+            # Approval trust anchor is only consulted when the operator
+            # supplies it; manifests with entries but no anchor fail
+            # closed inside load_admission_manifest.
+            registry = key = None
+            approval_errors = []
+            if args.approval_authorities or args.approval_key_file:
+                registry, key, approval_errors = \
+                    p150_approval.approval_context(
+                        args.approval_authorities,
+                        args.approval_authorities_sha256,
+                        key_file=(str(args.approval_key_file)
+                                  if args.approval_key_file else None))
+                if approval_errors:
+                    print(json.dumps({"approval_errors": approval_errors},
+                                     indent=2))
+                    print("error: approval trust anchor unavailable",
+                          file=sys.stderr)
+                    return 1
             admitted, admission_report, admission_errors = \
                 load_admission_manifest(
                     args.admission,
-                    expected_sha256=args.admission_sha256)
+                    expected_sha256=args.admission_sha256,
+                    approval_registry=registry, approval_key=key)
             if admission_errors:
                 print(json.dumps({"admission_report": admission_report,
                                   "admission_errors": admission_errors},

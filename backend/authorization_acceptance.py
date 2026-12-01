@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from consume_scanner_reference_bundle import consume
+import p150_approval
 
 _HEX64 = frozenset("0123456789abcdef")
 
@@ -54,7 +55,9 @@ def run_acceptance(*, producer_repo: Path, producer_ref: str,
                    consumer_repo: Path, bundle_path: Path,
                    expected_bundle_sha256: str,
                    bundle_root: Path,
-                   admission: set[str] | None = None) -> tuple[dict, int]:
+                   admission: set[str] | None = None,
+                   approval_registry=None, approval_key=None
+                   ) -> tuple[dict, int]:
     """Run the consumer against committed producer artifacts and return
     (acceptance_record, exit_code)."""
     record = {
@@ -77,6 +80,10 @@ def run_acceptance(*, producer_repo: Path, producer_ref: str,
         "schema_compatibility": "unknown",
         "evidence_classification": "unknown",
         "authorization_status": "review_only",
+        "approval_trust_anchor": {
+            "registry_configured": approval_registry is not None,
+            "key_configured": approval_key is not None,
+        },
         "counts": {},
         "integration_result": "failed",
         "errors": [],
@@ -121,7 +128,8 @@ def run_acceptance(*, producer_repo: Path, producer_ref: str,
 
     records, report, errors = consume(
         bundle_path, expected_sha256=expected_bundle_sha256,
-        bundle_root=bundle_root, admitted=admission)
+        bundle_root=bundle_root, admitted=admission,
+        approval_registry=approval_registry, approval_key=approval_key)
     record["counts"] = {
         "artifacts_verified": report.get("artifacts_verified", 0),
         "security_master_accepted":
@@ -162,19 +170,40 @@ def main(argv: list[str] | None = None) -> int:
                         help="root containing bundle artifact paths")
     parser.add_argument("--output", required=True, type=Path,
                         help="acceptance record JSON destination")
+    parser.add_argument("--approval-authorities", type=Path,
+                        help="p150.approval_authorities.v1 registry JSON")
+    parser.add_argument("--approval-authorities-sha256",
+                        help="trusted SHA-256 of the registry")
+    parser.add_argument("--approval-key-file", type=Path,
+                        help="HMAC approval key file outside the repo "
+                             "(or NEPSE_APPROVAL_KEY env)")
     args = parser.parse_args(argv)
 
     if not _valid_sha256(args.expected_bundle_sha256):
         print("error: --expected-bundle-sha256 must be 64 lowercase hex",
               file=sys.stderr)
         return 2
+    registry = key = None
+    if args.approval_authorities or args.approval_key_file:
+        registry, key, approval_errors = p150_approval.approval_context(
+            args.approval_authorities,
+            args.approval_authorities_sha256,
+            key_file=(str(args.approval_key_file)
+                      if args.approval_key_file else None))
+        if approval_errors:
+            print(json.dumps({"approval_errors": approval_errors},
+                             indent=2))
+            print("error: approval trust anchor unavailable",
+                  file=sys.stderr)
+            return 1
     record, rc = run_acceptance(
         producer_repo=args.producer_repo,
         producer_ref=args.producer_ref,
         consumer_repo=args.consumer_repo,
         bundle_path=args.bundle,
         expected_bundle_sha256=args.expected_bundle_sha256,
-        bundle_root=args.bundle_root)
+        bundle_root=args.bundle_root,
+        approval_registry=registry, approval_key=key)
     try:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         tmp = args.output.with_name(args.output.name

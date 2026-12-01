@@ -46,6 +46,8 @@ from pathlib import Path
 
 from app.quarantine_guard import EXPECTED_QUARANTINE_REPOSITORIES
 
+import p150_approval
+
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 QUARANTINED_DISPOSITIONS = frozenset({"quarantined_unresolved"})
@@ -96,17 +98,21 @@ def _aware_not_future(value) -> bool:
         and dt <= datetime.now(timezone.utc)
 
 
-def load_resolutions(path: Path, expected_sha256: str
+def load_resolutions(path: Path, expected_sha256: str, *,
+                     approval_registry: dict | None = None,
+                     approval_key: bytes | None = None
                      ) -> tuple[dict[str, dict] | None, dict, list[str]]:
     """Load a ``quarantine_resolution_manifest.v1`` document.
 
     Returns (authorized, report, errors) where authorized maps
     ``exception_id`` -> resolution grant. Every accepted resolution must
-    bind the exception identity, quarantine key, supporting evidence,
-    source artifact digest, independent decision id, authorized
-    reviewer, approval timestamp, policy version, permitted use and
-    ``RELEASE_FROM_QUARANTINE`` semantics with no revocation.
-    Disposition names alone never authorize.
+    bind the exception identity, quarantine key (security_id, symbol,
+    trade_date, price_basis), supporting evidence, source artifact
+    digest, independent decision id, authorized reviewer, approval
+    timestamp, policy version, permitted use, ``RELEASE_FROM_QUARANTINE``
+    semantics with no revocation — and verify its ``p150.approval.v1``
+    HMAC attestation against the pinned authority registry and external
+    approval key. Disposition names alone never authorize.
     """
     report = {"schema_version": None, "policy_version": None,
               "resolution_entries": 0, "accepted": 0, "rejected": 0,
@@ -148,6 +154,7 @@ def load_resolutions(path: Path, expected_sha256: str
         errors.append(f"status must be {expected_status!r} for "
                       f"{len(resolutions)} resolution entries")
     authorized: dict[str, dict] = {}
+    superseded = p150_approval.superseded_ids(doc)
     for index, entry in enumerate(resolutions):
         tag = f"resolutions[{index}]"
         if not isinstance(entry, dict):
@@ -168,9 +175,11 @@ def load_resolutions(path: Path, expected_sha256: str
             ks = key.get("symbol")
             kd = _canonical_day(key.get("trade_date"))
             ksid = key.get("security_id")
+            kpb = key.get("price_basis")
             key_ok = (isinstance(ks, str) and ks.strip()
                       and kd is not None
-                      and (ksid is None or _canonical_sid_local(ksid)))
+                      and _canonical_sid_local(ksid)
+                      and isinstance(kpb, str) and kpb.strip())
             if not key_ok:
                 e.append("invalid quarantine_key")
         evidence_ids = entry.get("supporting_evidence_ids")
@@ -209,6 +218,20 @@ def load_resolutions(path: Path, expected_sha256: str
         if entry.get("revoked_at") or entry.get("superseded_by"):
             report["revoked_or_superseded"] += 1
             e.append("decision revoked or superseded")
+        e.extend(p150_approval.decision_lifecycle_errors(entry))
+        rid = entry.get("decision_id")
+        if isinstance(rid, str) and rid.strip() in superseded:
+            e.append("decision superseded by newer decision")
+        # HMAC trust anchor: asserted APPROVED/reviewer fields never
+        # authorize — the approval attestation must verify.
+        bound, bound_errors = p150_approval.normalize_quarantine_bound(
+            entry)
+        if bound is None:
+            e.extend(bound_errors)
+        else:
+            e.extend(p150_approval.verify_approval(
+                p150_approval.QUARANTINE_KIND, bound,
+                entry.get("approval"), approval_registry, approval_key))
         if e:
             report["rejected"] += 1
             errors.extend(f"{tag}: {x}" for x in e)
@@ -371,6 +394,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--resolutions-sha256",
                         help="trusted SHA-256 of the resolution manifest; "
                              "required whenever --resolutions is given")
+    parser.add_argument("--approval-authorities", type=Path,
+                        help="p150.approval_authorities.v1 registry JSON; "
+                             "required to verify resolution-manifest HMAC "
+                             "attestations")
+    parser.add_argument("--approval-authorities-sha256",
+                        help="trusted SHA-256 of the authority registry; "
+                             "required with --approval-authorities")
+    parser.add_argument("--approval-key-file", type=Path,
+                        help="HMAC approval key file outside the "
+                             "repository (or NEPSE_APPROVAL_KEY env)")
     parser.add_argument("--report", type=Path,
                         help="optional conversion report JSON path")
     args = parser.parse_args(argv)
@@ -406,9 +439,28 @@ def main(argv: list[str] | None = None) -> int:
             print("error: --resolutions-sha256 must be 64 lowercase hex "
                   "when --resolutions is given", file=sys.stderr)
             return 2
+        # Approval trust anchor is only consulted when the operator
+        # supplies it; manifests with entries but no anchor fail closed
+        # inside load_resolutions (untrusted/missing approval).
+        registry = key = None
+        approval_errors = []
+        if args.approval_authorities or args.approval_key_file:
+            registry, key, approval_errors = \
+                p150_approval.approval_context(
+                    args.approval_authorities,
+                    args.approval_authorities_sha256,
+                    key_file=(str(args.approval_key_file)
+                              if args.approval_key_file else None))
+            if approval_errors:
+                print(json.dumps({"approval_errors": approval_errors},
+                                 indent=2))
+                print("error: approval trust anchor unavailable",
+                      file=sys.stderr)
+                return 1
         resolutions, res_report, res_errors = load_resolutions(
             args.resolutions,
-            expected_sha256=args.resolutions_sha256)
+            expected_sha256=args.resolutions_sha256,
+            approval_registry=registry, approval_key=key)
         if res_errors:
             print(json.dumps({"resolution_report": res_report,
                               "resolution_errors": res_errors}, indent=2))

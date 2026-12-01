@@ -45,6 +45,35 @@ def check_evidence_database(database_path=None) -> dict:
         return {"status": "error", "detail": f"{type(exc).__name__}"}
 
 
+def check_evidence_coverage(database_path=None) -> dict:
+    """Count admitted evidence records by type so ops can see which
+    optional dependencies (sector membership, broker identities,
+    corporate actions) actually have data — zero counts are reported
+    as unavailable, never as healthy (T04/AC-03)."""
+    wanted = ("sector_membership", "broker_observation", "broker",
+              "corporate_action")
+    try:
+        con = evidence_store._connect(database_path)
+        try:
+            rows = con.execute(
+                "SELECT record_type, COUNT(*) FROM normalized_evidence_records "
+                "WHERE record_type IN ('sector_membership',"
+                " 'broker_observation','broker','corporate_action') "
+                "GROUP BY record_type").fetchall()
+        finally:
+            con.close()
+    except Exception as exc:
+        return {"status": "error", "detail": f"{type(exc).__name__}"}
+    counts = {str(rt): int(n) for rt, n in rows}
+    return {
+        "status": "configured",
+        "detail": "admitted record counts by type",
+        "counts": {rt: counts.get(rt, 0) for rt in wanted},
+        "unavailable_types": [rt for rt in wanted
+                              if counts.get(rt, 0) == 0],
+    }
+
+
 def check_quarantine_ledger() -> dict:
     """Validate the pinned quarantine overlay without loading record data."""
     path = os.getenv("NEPSE_QUARANTINE_LEDGER", "").strip()
@@ -117,6 +146,10 @@ def check_security_master() -> dict:
                      f"{len(records)} effective-dated identities")
     result["verified_flag_count"] = flagged
     result["authorization"] = authorization
+    result["admission_binding"] = (
+        "not_required" if flagged == 0 else
+        "bound" if authorization == "independently_authorized"
+        else "absent")
     return result
 
 
@@ -160,6 +193,7 @@ def diagnose(database_path=None) -> dict:
         "quarantine_ledger": quarantine,
         "security_master": master,
         "corporate_actions": check_corporate_actions(),
+        "evidence_coverage": check_evidence_coverage(database_path),
         "notification_transports": check_notification_transports(),
         "runtime_generation": runtime_generation.generation_status(),
         "valuation_ready": all(

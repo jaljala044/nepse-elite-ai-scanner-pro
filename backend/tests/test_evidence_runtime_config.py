@@ -105,6 +105,32 @@ def _seed_evidence_db(path: Path) -> str:
 
 
 class EvidenceRuntimeConfigTests(unittest.TestCase):
+    def test_evidence_coverage_reports_unavailable_types(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            db = _seed_evidence_db(tmp)
+            result = erc.check_evidence_coverage(db)
+            self.assertEqual(result["status"], "configured")
+            # Seeded DB has only an ohlcv record — every optional type
+            # reports zero rather than healthy.
+            self.assertEqual(result["counts"]["sector_membership"], 0)
+            self.assertEqual(result["counts"]["broker"], 0)
+            self.assertIn("sector_membership", result["unavailable_types"])
+            result = erc.check_evidence_coverage(str(tmp))
+            self.assertEqual(result["status"], "error")
+
+    def test_security_master_reports_admission_binding(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            master = _security_master(tmp)
+            with patch.dict(os.environ, _clean_env(
+                    NEPSE_SECURITY_MASTER_JSON=master,
+                    **_provenance_env(tmp)), clear=True):
+                result = erc.check_security_master()
+                self.assertEqual(result["authorization"],
+                                 "independently_authorized")
+                self.assertEqual(result["admission_binding"], "bound")
+
     def test_unconfigured_dependencies_fail_closed(self):
         with patch.dict(os.environ, _clean_env(), clear=True):
             self.assertEqual(erc.check_quarantine_ledger()["status"], "unconfigured")

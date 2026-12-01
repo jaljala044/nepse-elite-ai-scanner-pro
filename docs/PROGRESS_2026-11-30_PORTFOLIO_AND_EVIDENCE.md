@@ -273,3 +273,41 @@ Producer head consumed: master-data PR #8 `3cff71d5474edbe2de67515fc31daf905f434
   research scope, interval coverage, sha mismatch, v1 detection),
   4 quarantine-manifest cases, 12 generation cases, 4 revocation/
   expiry/diagnostics cases. Suite: 2,090+ tests green.
+
+## Final application acceptance (10-priority assignment)
+
+- **T01 release dependencies**: re-verified all open scanner/master-data
+  PR heads via GitHub API; #522 has no hard dependency; manifest table
+  refreshed (#530–#532 added, #533 confirmed absent).
+- **T02 trusted authorization**: consumer-side enforcement complete
+  (digest pinning + full binding validation + provenance boundary).
+  The trusted approval *authority* remains external — real manifests
+  carry `NO_AUTHORIZED_ADMISSIONS`/`NO_AUTHORIZED_RESOLUTIONS`; exact
+  dependency: independent human approval producing signed admission /
+  resolution decisions (master-data release gate). Production denial
+  retained.
+- **T03 generation security**: verified — manifest substitution blocked
+  by `_SHA256` pin, stale approvals blocked by `valid_until`/revocation
+  checks evaluated per call (no stale cache), mixed generations rejected
+  per-artifact, activation pointer atomic with prior pointer preserved.
+  No defects found.
+- **T04 config completeness**: `diagnose()` now includes
+  `evidence_coverage` (admitted record counts for sector_membership /
+  broker / broker_observation / corporate_action with explicit
+  `unavailable_types`) and `admission_binding` on the security-master
+  check; `runtime_generation` status already present.
+- **T05 e2e acceptance**: added diagnose-level generation-integration
+  test; reused existing staging/portfolio/e2e suites.
+- **T06 security readiness**: no new gaps — owner isolation, secret
+  hygiene (transports never expose secrets), artifact pinning and
+  fail-closed boundaries already covered by existing suites.
+- **T07 deployment/recovery**: covered last session — authorization
+  artifacts backed up by digest, recovery cannot reactivate revoked
+  approvals, generation rollback via atomic pointer.
+- **T08 release manifest**: dependency table refreshed to current PR
+  heads; #522 remains `INDEPENDENT_REVIEW_PENDING`.
+- **T09 Agent 1 artifacts**: producer head unchanged at `3cff71d` —
+  acceptance already run against exact head; `COMPLETED_PREVIOUSLY —
+  SKIPPED`. Agent 1's in-flight P158 work is uncommitted; will re-run
+  `authorization_acceptance.py` when a new PR #8 head lands.
+- **T10 backlog**: no unowned executable application tasks remain.

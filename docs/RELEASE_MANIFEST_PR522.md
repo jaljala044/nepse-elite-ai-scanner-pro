@@ -156,7 +156,7 @@ correctly report `unavailable`; the system never fabricates prices.
 
 | PR | Repo | Head (verified 2026-12-01) | State | Mergeable | Relationship to #522 |
 |---|---|---|---|---|---|
-| #522 | scanner | `766a3387` | open, draft | yes | this PR — no dependencies on others |
+| #522 | scanner | `4d8c612e`→head | open | yes | this PR — no dependencies on others |
 | #469 | scanner | `e86b94de` | open, draft | yes | lifecycle/calendar evidence; independent |
 | #471 | scanner | `3cc95909` | open, draft | yes | lifecycle corroboration; independent |
 | #523 | scanner | `a4bed743` | open, draft | yes | HRL quarantine fixtures; independent |
@@ -171,4 +171,9 @@ correctly report `unavailable`; the system never fabricates prices.
 Recommended order: merge by dependency, not PR number. #522 has no hard
 dependency on any listed PR; #469/#471/#523 are draft and should complete
 their own review cycles. Master-data PR #3 feeds future security-master
-artifacts consumed by #522's fail-closed boundary.
+artifacts consumed by #522's fail-closed boundary. Master-data PR #8
+(`3cff71d`) supplies the P150 authorization manifests + corrected
+reference bundle already consumed by #522 — its manifests currently
+authorize zero records, so #522 remains review-only regardless of merge
+order. Heads re-verified 2026-12-01 via GitHub API; all listed PRs
+remain open and mergeable.

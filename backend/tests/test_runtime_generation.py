@@ -209,6 +209,32 @@ class QuarantineGenerationTests(unittest.TestCase):
                     quarantine_guard.runtime_quarantine_keys()
 
 
+class DiagnoseIntegrationTests(unittest.TestCase):
+    def test_diagnose_reports_generation_status(self):
+        from app import evidence_runtime_config as erc
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            master = tmp / "master.json"
+            master.write_text(json.dumps([_master_record()]))
+            mpath, msha = _manifest(
+                tmp, {"NEPSE_SECURITY_MASTER_JSON":
+                      {"path": str(master), "sha256": _sha(master)}},
+                generation_id="gen-diag")
+            env = {k: v for k, v in os.environ.items()
+                   if not k.startswith("NEPSE_")}
+            env.update({
+                "NEPSE_RUNTIME_GENERATION_JSON": str(mpath),
+                "NEPSE_RUNTIME_GENERATION_SHA256": msha})
+            with mock.patch.dict(os.environ, env, clear=True):
+                report = erc.diagnose(database_path=":memory:")
+            gen = report["runtime_generation"]
+            self.assertEqual(gen["status"], "configured")
+            self.assertEqual(gen["generation_id"], "gen-diag")
+            self.assertIn("NEPSE_SECURITY_MASTER_JSON",
+                          gen["tracked_artifacts"])
+            self.assertIn("evidence_coverage", report)
+
+
 class VerifyCliTests(unittest.TestCase):
     def test_check_and_activate_atomic_pointer(self):
         with tempfile.TemporaryDirectory() as td:

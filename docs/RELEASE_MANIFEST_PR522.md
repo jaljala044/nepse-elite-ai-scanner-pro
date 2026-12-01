@@ -2,7 +2,7 @@
 
 Branch: `feat/private-portfolio-web-crud`
 Repository: `jaljala044/nepse-elite-ai-scanner-pro`
-Verified head: `7c96349f111913055fe0ac17235b59054c20fbce`
+Verified head: `6e5a700744a8b97247fd1caab3c643bb5aebf15d`
 Status: `INDEPENDENT_REVIEW_PENDING` — implementation-complete; no merge,
 self-approval, canonical admission or production activation has been
 performed or is implied by this manifest.
@@ -38,6 +38,10 @@ Implementation commits (code + tests):
 | `6ae14480` | PR #8 reference-bundle consumer (review-only):
   schema/digest/adapter-contract validation, review-only security
   master emission, CA/sector/broker rejection |
+| `6e5a7007` | Authorization acceptance infrastructure:
+  artifact-provenance sidecars + optional runtime provenance pin,
+  authorization-tier diagnostics, acceptance test suite, cross-repo
+  acceptance runner |
 | `7c96349f` | Admission-manifest SHA-256 authentication
   (`--admission-sha256` required with `--admission`); immutable-input
   parsing — verified bytes are the bytes parsed in all three
@@ -51,14 +55,14 @@ startup diagnostic logging (code) plus register update (docs).
 
 | Check | Result |
 |---|---|
-| Backend suite | 2,057 tests OK locally on `7c96349f` content
+| Backend suite | 2,068 tests OK locally on `6e5a7007` content
   (`PYTHONPATH=<nepse-smc-data> python3 -m unittest discover -s tests`) |
 | Frontend | `portfolio.test.cjs` 2/2; `portfolio-format` 11 cases;
   `portfolio-allocation` 14 assertions |
 | Staging acceptance | `test_portfolio_staging_acceptance.py` 5/5 —
   **synthetic fixtures only**; this is an integration regression test,
   NOT evidence admission and NOT production certification |
-| Hosted CI @ `7c96349f` | 8/8 check-runs success |
+| Hosted CI @ `6e5a7007` | 8/8 check-runs success |
 | Hosted CI @ earlier heads | 8/8 @ `27632c16`/`79057f1f`; 6/6 docs-delta runs @ `766a3387`/`1cf29b1e` |
 | Mergeability | GitHub `mergeable: true`; `origin/main` is an
   ancestor of HEAD — fast-forwardable, zero conflicts |

@@ -1,0 +1,137 @@
+"""Configuration-independent diagnostics for portfolio evidence runtime.
+
+Reports the health of every fail-closed dependency the portfolio evidence
+boundary relies on — without exposing secrets, paths contents or record
+data. Used by startup diagnostics, the authenticated status endpoint and
+ops CLIs (``python -m app.evidence_runtime_config``).
+
+Statuses: ``configured`` (usable), ``unconfigured`` (feature unavailable,
+fail-closed), ``invalid`` (configured but failed validation — also
+fail-closed), ``error`` (unexpected failure while probing).
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from . import evidence_store
+from . import portfolio_evidence
+from . import quarantine_guard
+
+
+def _status(ok: bool, configured: bool, detail: str) -> dict:
+    if not configured:
+        state = "unconfigured"
+    elif ok:
+        state = "configured"
+    else:
+        state = "invalid"
+    return {"status": state, "detail": detail}
+
+
+def check_evidence_database(database_path=None) -> dict:
+    """Probe the DuckDB evidence store connectivity and schema."""
+    try:
+        con = evidence_store._connect(database_path)
+        try:
+            con.execute("SELECT 1 FROM normalized_evidence_records LIMIT 1").fetchone()
+            con.execute("SELECT 1 FROM source_captures LIMIT 1").fetchone()
+        finally:
+            con.close()
+        return _status(True, True, "schema reachable")
+    except Exception as exc:
+        return {"status": "error", "detail": f"{type(exc).__name__}"}
+
+
+def check_quarantine_ledger() -> dict:
+    """Validate the pinned quarantine overlay without loading record data."""
+    path = os.getenv("NEPSE_QUARANTINE_LEDGER", "").strip()
+    digest = os.getenv("NEPSE_QUARANTINE_LEDGER_SHA256", "").strip()
+    if not path and not digest:
+        return _status(False, False,
+                       "no pinned ledger; verified valuations unavailable")
+    if not path or not digest:
+        return _status(False, True, "incomplete pin (path and sha256 required)")
+    try:
+        keys = quarantine_guard.runtime_quarantine_keys()
+        if keys is None:
+            return _status(False, True, "ledger resolved to empty configuration")
+        return _status(True, True, f"{len(keys)} pinned exception keys")
+    except Exception as exc:
+        return _status(False, True, f"invalid: {type(exc).__name__}")
+
+
+def _count_json_records(env_name: str, factory) -> tuple[bool, int]:
+    records = portfolio_evidence._load_json_records(env_name, factory)
+    if records is None:
+        return False, -1
+    return True, len(records)
+
+
+def check_security_master() -> dict:
+    configured, count = _count_json_records(
+        "NEPSE_SECURITY_MASTER_JSON", portfolio_evidence._security_master_factory)
+    if not configured:
+        return _status(False, False,
+                       "no master file; verified valuations unavailable")
+    if count < 0 or count == 0:
+        return _status(False, True, "configured but invalid or empty")
+    return _status(True, True, f"{count} effective-dated identities")
+
+
+def check_corporate_actions() -> dict:
+    configured, count = _count_json_records(
+        "NEPSE_CORPORATE_ACTIONS_JSON", portfolio_evidence._corporate_action_factory)
+    if not configured:
+        return _status(True, False, "optional; corporate-action status unavailable")
+    if count < 0:
+        return _status(False, True, "configured but invalid")
+    return _status(True, True, f"{count} action records")
+
+
+def check_notification_transports() -> dict:
+    """Report adapter configuration presence only — never credential values."""
+    from . import portfolio_notifications as notifications
+    out = {}
+    for channel in sorted(notifications.CHANNELS):
+        adapter = notifications._ADAPTERS.get(channel)
+        try:
+            configured = bool(adapter and adapter.configured())
+        except Exception:
+            configured = False
+        env_name = {"email": "NEPSE_SMTP_CONFIG", "sms": "NEPSE_SMS_CONFIG",
+                    "push": "NEPSE_PUSH_CONFIG"}[channel]
+        transport = "unconfigured"
+        if configured:
+            cfg = notifications._env_json(env_name)
+            transport = str(cfg.get("transport", "webhook" if channel != "email" else "smtp"))
+        out[channel] = {"configured": configured, "transport": transport}
+    return out
+
+
+def diagnose(database_path=None) -> dict:
+    """Full runtime evidence diagnostic; safe to expose to authenticated ops."""
+    db = check_evidence_database(database_path)
+    quarantine = check_quarantine_ledger()
+    master = check_security_master()
+    return {
+        "evidence_database": db,
+        "quarantine_ledger": quarantine,
+        "security_master": master,
+        "corporate_actions": check_corporate_actions(),
+        "notification_transports": check_notification_transports(),
+        "valuation_ready": all(
+            check["status"] == "configured"
+            for check in (db, quarantine, master)),
+        "policy": "fail_closed_no_verified_valuation_without_all_dependencies",
+    }
+
+
+def main() -> int:
+    print(json.dumps(diagnose(), indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

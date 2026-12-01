@@ -266,6 +266,16 @@ def portfolio_dashboard(owner: str, portfolio_id: str, *,
     market_total = sum(Decimal(e["market_value"]) for e in enriched
                        if e["market_value"] is not None)
     valued_count = sum(1 for e in enriched if e["market_value"] is not None)
+    unrealized_total = sum(Decimal(e["unrealized_pnl"]) for e in enriched
+                           if e["unrealized_pnl"] is not None)
+    if enriched and valued_count == len(enriched):
+        valuation_state = "complete_verified_valuation"
+    elif valued_count:
+        valuation_state = "partial_verified_valuation"
+    elif enriched:
+        valuation_state = "cost_basis_only_valuation_unavailable"
+    else:
+        valuation_state = "empty_portfolio"
     return {
         "portfolio_id": portfolio_id,
         "as_of": today.isoformat(),
@@ -277,9 +287,15 @@ def portfolio_dashboard(owner: str, portfolio_id: str, *,
             "transaction_count": tx_count,
             "cost_basis": str(total_basis),
             "realized_pnl": str(total_realized),
-            "market_value": str(market_total) if valued_count == len(enriched) and enriched else (str(market_total) if valued_count else None),
-            "unrealized_pnl": (str(sum(Decimal(e["unrealized_pnl"]) for e in enriched if e["unrealized_pnl"] is not None)) if valued_count else None),
+            # A partial verified sum is never presented as the complete
+            # market value; it is reported separately with its coverage.
+            "market_value": str(market_total) if valuation_state == "complete_verified_valuation" else None,
+            "partial_market_value": str(market_total) if valuation_state == "partial_verified_valuation" else None,
+            "unrealized_pnl": str(unrealized_total) if valuation_state == "complete_verified_valuation" else None,
+            "partial_unrealized_pnl": str(unrealized_total) if valuation_state == "partial_verified_valuation" else None,
+            "valuation_status": valuation_state,
             "valuation_coverage": f"{valued_count}/{len(enriched)}",
+            "missing_price_count": len(enriched) - valued_count,
         },
         "concentration": _concentration(weights),
         "sector_exposure": {

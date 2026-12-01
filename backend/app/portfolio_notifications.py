@@ -10,7 +10,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import smtplib
+import socket
+import urllib.request
+import urllib.error
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from uuid import uuid4
 
 from . import portfolio_service as service
@@ -253,6 +258,71 @@ def _env_json(name: str) -> dict:
         return {}
 
 
+def _bounded_timeout(cfg: dict, default: int = 10) -> float:
+    try:
+        value = float(cfg.get("timeout_seconds", default))
+    except (TypeError, ValueError):
+        return float(default)
+    return min(max(value, 1.0), 60.0)
+
+
+def _post_json(url: str, payload: dict, *, headers: dict | None = None,
+               timeout: float = 10.0) -> dict:
+    """Bounded JSON POST. Returns {ok, status, receipt?, error?}. Never
+    raises; provider bodies are truncated and never echoed into errors."""
+    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+        return {"ok": False, "error": "invalid_api_base"}
+    body = json.dumps(payload, sort_keys=True).encode()
+    request = urllib.request.Request(url, data=body, method="POST",
+                                     headers={"Content-Type": "application/json",
+                                              **(headers or {})})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as resp:
+            status = resp.status
+            resp.read(4096)
+    except urllib.error.HTTPError as exc:
+        return {"ok": False, "error": f"provider_http_{exc.code}"}
+    except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", exc)
+        return {"ok": False,
+                "error": f"provider_unreachable:{type(reason).__name__}"}
+    if 200 <= status < 300:
+        return {"ok": True, "receipt": f"http:{status}", "delivered": False}
+    return {"ok": False, "error": f"provider_http_{status}"}
+
+
+def _smtp_send(cfg: dict, notification: dict) -> dict:
+    """Real SMTP submission with bounded timeout. Credentials come only from
+    environment configuration and are never logged or returned."""
+    host = cfg.get("host")
+    try:
+        port = int(cfg.get("port", 25))
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "invalid_smtp_port"}
+    if not (1 <= port <= 65535):
+        return {"ok": False, "error": "invalid_smtp_port"}
+    timeout = _bounded_timeout(cfg)
+    msg = EmailMessage()
+    msg["From"] = cfg["from_address"]
+    msg["To"] = notification["destination"]
+    msg["Subject"] = f"NEPSE portfolio alert: {notification['payload'].get('alert_type', 'alert')}"
+    msg.set_content(json.dumps(notification["payload"], indent=2, sort_keys=True))
+    try:
+        if cfg.get("use_ssl"):
+            server = smtplib.SMTP_SSL(host, port, timeout=timeout)
+        else:
+            server = smtplib.SMTP(host, port, timeout=timeout)
+        with server:
+            if cfg.get("use_starttls") and not cfg.get("use_ssl"):
+                server.starttls()
+            if cfg.get("username"):
+                server.login(str(cfg["username"]), str(cfg.get("password", "")))
+            server.send_message(msg)
+    except (smtplib.SMTPException, socket.timeout, TimeoutError, OSError) as exc:
+        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}"}
+    return {"ok": True, "receipt": f"smtp:{host}:{port}", "delivered": False}
+
+
 class _Adapter:
     channel = "abstract"
 
@@ -274,14 +344,15 @@ class EmailAdapter(_Adapter):
         if not self.configured():
             return {"ok": False, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_SMTP_CONFIG")
-        # Gateway-independent handoff: a configured deployment supplies an
-        # injectable transport; without one we record a structured refusal
-        # rather than pretending delivery.
-        transport = cfg.get("transport")
+        transport = cfg.get("transport", "smtp")
         if transport == "log":
             return {"ok": True, "simulated": True,
                     "receipt": f"simulated:{notification['id']}",
                     "adapter": "email/log"}
+        if transport == "smtp":
+            result = _smtp_send(cfg, notification)
+            result["adapter"] = "email/smtp"
+            return result
         return {"ok": False, "error": "email_transport_unavailable",
                 "adapter": "email"}
 
@@ -297,10 +368,22 @@ class SmsAdapter(_Adapter):
         if not self.configured():
             return {"ok": False, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_SMS_CONFIG")
-        if cfg.get("transport") == "log":
+        transport = cfg.get("transport", "webhook")
+        if transport == "log":
             return {"ok": True, "simulated": True,
                     "receipt": f"simulated:{notification['id']}",
                     "adapter": "sms/log"}
+        if transport == "webhook":
+            headers = {}
+            if cfg.get("api_token"):
+                headers["Authorization"] = f"Bearer {cfg['api_token']}"
+            result = _post_json(cfg["api_base"], {
+                "channel": "sms", "destination": notification["destination"],
+                "idempotency_key": notification["id"],
+                "payload": notification["payload"]},
+                headers=headers, timeout=_bounded_timeout(cfg))
+            result["adapter"] = "sms/webhook"
+            return result
         return {"ok": False, "error": "sms_transport_unavailable",
                 "adapter": "sms"}
 
@@ -316,10 +399,22 @@ class PushAdapter(_Adapter):
         if not self.configured():
             return {"ok": False, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_PUSH_CONFIG")
-        if cfg.get("transport") == "log":
+        transport = cfg.get("transport", "webhook")
+        if transport == "log":
             return {"ok": True, "simulated": True,
                     "receipt": f"simulated:{notification['id']}",
                     "adapter": "push/log"}
+        if transport == "webhook":
+            headers = {}
+            if cfg.get("api_token"):
+                headers["Authorization"] = f"Bearer {cfg['api_token']}"
+            result = _post_json(cfg["api_base"], {
+                "channel": "push", "destination": notification["destination"],
+                "idempotency_key": notification["id"],
+                "payload": notification["payload"]},
+                headers=headers, timeout=_bounded_timeout(cfg))
+            result["adapter"] = "push/webhook"
+            return result
         return {"ok": False, "error": "push_transport_unavailable",
                 "adapter": "push"}
 

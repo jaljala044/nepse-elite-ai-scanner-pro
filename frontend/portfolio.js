@@ -112,8 +112,12 @@
         ["Transactions", String(totals.transaction_count ?? "—")],
         ["Recorded cost basis", money(totals.cost_basis)],
         ["Realized P&L (ledger)", money(totals.realized_pnl)],
-        ["Market value", totals.market_value == null ? "UNKNOWN" : money(totals.market_value)],
-        ["Valuation coverage", String(totals.valuation_coverage ?? "0/0")],
+        ["Market value", totals.market_value == null
+          ? (totals.partial_market_value == null ? "UNKNOWN" : "PARTIAL " + money(totals.partial_market_value))
+          : money(totals.market_value)],
+        ["Valuation status", String(totals.valuation_status || "UNKNOWN").replaceAll("_", " ")],
+        ["Valuation coverage", String(totals.valuation_coverage ?? "0/0") +
+          (totals.missing_price_count ? " (" + totals.missing_price_count + " missing)" : "")],
         ["Top-1 cost-basis weight", concentration.top1_weight == null ? "—" : window.NepsePortfolioAllocation.percent(Number(concentration.top1_weight) * 10000)],
         ["HHI (cost basis)", concentration.hhi == null ? "—" : String(concentration.hhi)],
         ["Concentration", String(concentration.concentration_label || "—").replaceAll("_", " ")]

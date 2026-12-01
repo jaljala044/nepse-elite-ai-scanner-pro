@@ -57,7 +57,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
             "NEPSE_PROXY_SECRET": "x" * 40,
             "NEPSE_QUARANTINE_LEDGER": qpath,
             "NEPSE_QUARANTINE_LEDGER_SHA256": qsha,
-            "NEPSE_SECURITY_MASTER_JSON": _write_security_master(tmp),
+            "NEPSE_SECURITY_MASTER_JSON": _write_security_master(tmp, ("NABIL", "HAL")),
         })
         self.env.start()
         self.client = TestClient(app)
@@ -161,7 +161,10 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         con.close()
         rows = __import__("app.evidence_store", fromlist=["load_evidence_records"]) \
             .load_evidence_records(database_path=db)
-        return rows[0]["record_id"]
+        for row in rows:
+            if row.get("symbol") == symbol and row.get("close") == close:
+                return row["record_id"]
+        raise AssertionError("seeded record not found")
 
     def test_price_alert_unavailable_without_marks(self):
         self.client.post(f"/v1/portfolios/{self.pid}/alerts", headers=self.headers,
@@ -213,6 +216,58 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
                               headers=self.headers)
         self.assertEqual(pos.status_code, 200)
         self.assertIn("valuation_status", pos.text)
+
+    def test_partial_vs_complete_valuation_via_post_dashboard(self):
+        self.client.post(f"/v1/portfolios/{self.pid}/transactions", headers=self.headers,
+                         json={"symbol": "HAL", "side": "BUY", "quantity": "5",
+                               "price": "50", "fees": "0", "trade_date": "2026-06-01"})
+        rid_n = self._seed_admitted_mark("NABIL", "200")
+        rid_h = self._seed_admitted_mark("HAL", "60")
+        # partial coverage: only NABIL resolves
+        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard",
+                                headers=self.headers,
+                                json={"marks": {"NABIL": rid_n}})
+        self.assertEqual(dash.status_code, 200)
+        totals = dash.json()["totals"]
+        self.assertEqual(totals["valuation_status"], "partial_verified_valuation")
+        self.assertIsNone(totals["market_value"])
+        self.assertIsNotNone(totals["partial_market_value"])
+        self.assertEqual(totals["valuation_coverage"], "1/2")
+        self.assertEqual(totals["missing_price_count"], 1)
+        # complete coverage: both resolve
+        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard",
+                                headers=self.headers,
+                                json={"marks": {"NABIL": rid_n, "HAL": rid_h}})
+        totals = dash.json()["totals"]
+        self.assertEqual(totals["valuation_status"], "complete_verified_valuation")
+        self.assertIsNotNone(totals["market_value"])
+        self.assertIsNotNone(totals["unrealized_pnl"])
+
+    def test_evidence_runtime_diagnostics_endpoint(self):
+        self.assertEqual(self.client.get("/v1/portfolios/evidence-runtime").status_code, 401)
+        res = self.client.get("/v1/portfolios/evidence-runtime", headers=self.headers)
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertTrue(body["valuation_ready"])
+        self.assertEqual(body["quarantine_ledger"]["status"], "configured")
+        self.assertEqual(body["security_master"]["status"], "configured")
+        # another owner sees the same non-secret diagnostics
+        res2 = self.client.get("/v1/portfolios/evidence-runtime", headers=self.other)
+        self.assertEqual(res2.status_code, 200)
+
+    def test_alert_trigger_generates_notification_event(self):
+        self.client.put(f"/v1/portfolios/{self.pid}/notification-preferences",
+                        headers=self.headers,
+                        json={"channel": "email", "destination": "a@example.com"})
+        self.client.post(f"/v1/portfolios/{self.pid}/alerts", headers=self.headers,
+                         json={"alert_type": "concentration", "symbol": "NABIL",
+                               "params": {"threshold": "0.5"}})
+        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
+                                     headers=self.headers, json={})
+        self.assertEqual(evaluated.json()["results"][0]["status"], "triggered")
+        outbox = self.client.get(f"/v1/portfolios/{self.pid}/notifications/outbox",
+                                 headers=self.headers).json()
+        self.assertEqual(outbox["pending"], 1)
 
 
 if __name__ == "__main__":

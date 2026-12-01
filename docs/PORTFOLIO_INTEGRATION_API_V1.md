@@ -45,6 +45,7 @@ fields are `null`/UNKNOWN unless backed by admitted evidence.
 
 | Method | Path | Purpose |
 |---|---|---|
+| GET | `/v1/portfolios/evidence-runtime` | Authenticated ops diagnostics for fail-closed evidence dependencies (statuses only, never secrets or record data) |
 | GET | `/v1/portfolios` | List owner portfolios |
 | POST | `/v1/portfolios` | Create `{name}` |
 | GET/PATCH/DELETE | `/v1/portfolios/{id}` | Read/rename/remove (delete cancels pending notifications) |
@@ -69,6 +70,15 @@ fields are `null`/UNKNOWN unless backed by admitted evidence.
 
 `?as_of=YYYY-MM-DD` is accepted on dashboard, holdings, sizing, evaluate,
 export/positions and report for point-in-time analysis.
+
+Dashboard `totals` reports valuation explicitly: `valuation_status` is one of
+`complete_verified_valuation`, `partial_verified_valuation`,
+`cost_basis_only_valuation_unavailable`, `empty_portfolio`. `market_value` and
+`unrealized_pnl` are populated only for complete verified coverage; partial
+sums are exposed separately as `partial_market_value` /
+`partial_unrealized_pnl` with `valuation_coverage` (`valued/total`) and
+`missing_price_count`. A partial sum is never presented as the complete
+market value.
 
 ## Alert semantics
 

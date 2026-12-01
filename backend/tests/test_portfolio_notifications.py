@@ -1,8 +1,12 @@
 import json
 import os
+import socket
 import tempfile
+import threading
 import unittest
+import urllib.request
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from app import portfolio_service as service
@@ -228,6 +232,195 @@ class PortfolioNotificationTests(unittest.TestCase):
                 "SELECT last_error FROM notification_outbox").fetchone()
         self.assertIsNotNone(row["last_error"])
         self.assertNotIn("a@example.com", row["last_error"])
+
+
+class _SmtpStub:
+    """Minimal SMTP server for transport verification (no real delivery)."""
+
+    def __init__(self):
+        self.sock = socket.socket()
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(1)
+        self.port = self.sock.getsockname()[1]
+        self.received = b""
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def _serve(self):
+        try:
+            conn, _ = self.sock.accept()
+            conn.settimeout(10)
+            conn.sendall(b"220 stub ESMTP\r\n")
+            buf = b""
+            data_mode = False
+            while True:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+                while True:
+                    if data_mode:
+                        idx = buf.find(b"\r\n.\r\n")
+                        if idx < 0:
+                            break
+                        self.received += buf[:idx]
+                        buf = buf[idx + 5:]
+                        data_mode = False
+                        conn.sendall(b"250 OK\r\n")
+                        continue
+                    line, sep, rest = buf.partition(b"\r\n")
+                    if not sep:
+                        break
+                    buf = rest
+                    cmd = line.split(b" ", 1)[0].upper()
+                    if cmd in (b"EHLO", b"HELO"):
+                        conn.sendall(b"250-stub\r\n250 OK\r\n")
+                    elif cmd == b"DATA":
+                        conn.sendall(b"354 End data\r\n")
+                        data_mode = True
+                    elif cmd == b"QUIT":
+                        conn.sendall(b"221 Bye\r\n")
+                        conn.close()
+                        return
+                    else:
+                        conn.sendall(b"250 OK\r\n")
+            conn.close()
+        except OSError:
+            pass
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+class _WebhookHandler(BaseHTTPRequestHandler):
+    requests = []
+    status = 200
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length)
+        type(self).requests.append({
+            "path": self.path,
+            "authorization": self.headers.get("Authorization"),
+            "body": body.decode()})
+        self.send_response(type(self).status)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+class _WebhookServer:
+    def __init__(self, status=200):
+        _WebhookHandler.requests = []
+        _WebhookHandler.status = status
+        self.httpd = HTTPServer(("127.0.0.1", 0), _WebhookHandler)
+        self.port = self.httpd.server_address[1]
+        self._thread = threading.Thread(target=self.httpd.serve_forever,
+                                        daemon=True)
+        self._thread.start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+class RealTransportTests(unittest.TestCase):
+    """Part E: verify actual SMTP/webhook transports against controlled
+    local test servers — not merely log adapters."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["NEPSE_PORTFOLIO_DB"] = str(Path(self.tmp.name) / "p.sqlite3")
+        self.owner = "owner-t"
+        self.p = service.create_portfolio(self.owner, "T")
+        self.pid = self.p["id"]
+        notifications._ADAPTERS.clear()
+        notifications._ADAPTERS.update({"email": notifications.EmailAdapter(),
+                                       "sms": notifications.SmsAdapter(),
+                                       "push": notifications.PushAdapter()})
+
+    def tearDown(self):
+        for var in ("NEPSE_SMTP_CONFIG", "NEPSE_SMS_CONFIG", "NEPSE_PUSH_CONFIG"):
+            os.environ.pop(var, None)
+        os.environ["NEPSE_PORTFOLIO_DB"] = ""
+        self.tmp.cleanup()
+
+    def _enqueue(self, channel="email", destination="a@example.com"):
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel=channel, destination=destination)
+        with service._connect() as con:
+            notifications.enqueue_alert_notification(
+                con, owner=self.owner, portfolio_id=self.pid,
+                alert_event_id="evt-t", alert_id="al-t",
+                alert_type="data_staleness", symbol=None, payload={})
+
+    def test_smtp_transport_delivers_to_test_server(self):
+        stub = _SmtpStub()
+        try:
+            os.environ["NEPSE_SMTP_CONFIG"] = json.dumps({
+                "host": "127.0.0.1", "port": stub.port,
+                "from_address": "bot@example.com", "transport": "smtp"})
+            self._enqueue()
+            dispatch = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(dispatch["sent"], 1)
+            self.assertIn(b"To: a@example.com", stub.received)
+            self.assertIn(b"Subject:", stub.received)
+            status = notifications.outbox_status(self.owner, self.pid)
+            self.assertEqual(status["by_status"].get("sent"), 1)
+        finally:
+            stub.close()
+
+    def test_smtp_provider_failure_retries_then_dead_letters(self):
+        # Nothing listens on this port -> connection refused.
+        os.environ["NEPSE_SMTP_CONFIG"] = json.dumps({
+            "host": "127.0.0.1", "port": 1,
+            "from_address": "bot@example.com", "transport": "smtp",
+            "timeout_seconds": 2})
+        self._enqueue()
+        t0 = datetime.now(timezone.utc)
+        for _ in range(5):
+            notifications.dispatch_pending(owner=self.owner, now=t0)
+            t0 += timedelta(hours=1)
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["by_status"].get("dead"), 1)
+
+    def test_webhook_transport_posts_idempotency_key(self):
+        server = _WebhookServer(status=200)
+        try:
+            os.environ["NEPSE_SMS_CONFIG"] = json.dumps({
+                "provider": "test", "api_base": f"http://127.0.0.1:{server.port}/sms",
+                "transport": "webhook", "api_token": "secret-token"})
+            self._enqueue(channel="sms", destination="+9779812345678")
+            dispatch = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(dispatch["sent"], 1)
+            self.assertEqual(len(_WebhookHandler.requests), 1)
+            req = _WebhookHandler.requests[0]
+            self.assertEqual(req["path"], "/sms")
+            self.assertEqual(req["authorization"], "Bearer secret-token")
+            body = json.loads(req["body"])
+            self.assertEqual(body["channel"], "sms")
+            self.assertEqual(body["destination"], "+9779812345678")
+            self.assertTrue(body["idempotency_key"])
+        finally:
+            server.close()
+
+    def test_webhook_http_error_schedules_retry(self):
+        server = _WebhookServer(status=500)
+        try:
+            os.environ["NEPSE_PUSH_CONFIG"] = json.dumps({
+                "provider": "test", "api_base": f"http://127.0.0.1:{server.port}/push",
+                "transport": "webhook"})
+            self._enqueue(channel="push", destination="device-token-1")
+            dispatch = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(dispatch["retry_scheduled"], 1)
+            self.assertEqual(dispatch["sent"], 0)
+        finally:
+            server.close()
 
 
 if __name__ == "__main__":

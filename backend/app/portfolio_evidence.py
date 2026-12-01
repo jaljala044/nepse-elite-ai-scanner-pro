@@ -525,6 +525,21 @@ def corporate_action_status(symbol: str, *, as_of: str | None = None,
         actions = _load_corporate_actions()
     else:
         actions = corporate_actions
+    normalized_actions = []
+    if actions is not None:
+        for item in actions:
+            if isinstance(item, temporal_registry.CorporateActionRecord):
+                normalized_actions.append(item)
+            elif isinstance(item, dict):
+                try:
+                    normalized_actions.append(_corporate_action_factory(item))
+                except Exception:
+                    return {**base, "status": "unavailable",
+                            "reason": "invalid_corporate_action_record"}
+            else:
+                return {**base, "status": "unavailable",
+                        "reason": "invalid_corporate_action_record"}
+        actions = normalized_actions
     base = {"symbol": ticker, "as_of": day.isoformat(),
             "quantity_adjusted": False, "cost_basis_adjusted": False,
             "recommendation": None}

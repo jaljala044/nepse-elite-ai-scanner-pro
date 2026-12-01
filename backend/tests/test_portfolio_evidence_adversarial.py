@@ -220,6 +220,85 @@ class IdentityVerificationTests(unittest.TestCase):
         r = _resolve("e1", record=_record(security_id="SEC-DIFFERENT"))
         self.assertEqual(r["reason"], "security_identity_mismatch")
 
+    def test_symbol_reuse_resolves_effective_dated_identity(self):
+        # Ticker reuse: SEC-OLD held NABIL until 2025-12-31; SEC-NEW from
+        # 2026-01-01. Evidence must bind to the identity effective at the
+        # record's session date, not the ticker string.
+        master = [
+            temporal_registry.SecurityMasterRecord(
+                security_id="SEC-OLD", symbol="NABIL", instrument_type="equity",
+                status="delisted", valid_from=date(2010, 1, 1),
+                valid_to=date(2025, 12, 31), evidence_id="m-old",
+                evidence_tier="primary_nepse_notice",
+                stable_id_verified=True, effective_date_verified=True),
+            temporal_registry.SecurityMasterRecord(
+                security_id="SEC-NEW", symbol="NABIL", instrument_type="equity",
+                status="active", valid_from=date(2026, 1, 1), valid_to=None,
+                evidence_id="m-new", evidence_tier="primary_nepse_notice",
+                stable_id_verified=True, effective_date_verified=True)]
+        old_record = _record(session_date="2025-06-02",
+                             available_at="2025-06-02T10:00:00+00:00")
+        r = _resolve("e1", record=old_record, security_master=master,
+                     as_of="2025-06-10")
+        self.assertEqual(r["status"], "resolved")
+        self.assertEqual(r["security_id"], "SEC-OLD")
+        # A record claiming the successor identity on the old session is
+        # rejected as a mismatch.
+        r = _resolve("e1", record=dict(old_record, security_id="SEC-NEW"),
+                     security_master=master, as_of="2025-06-10")
+        self.assertEqual(r["reason"], "security_identity_mismatch")
+
+
+class CorporateActionBoundaryTests(unittest.TestCase):
+    """A10/C: corporate actions are reported, never auto-applied."""
+
+    def _action(self, **overrides):
+        record = {"action_id": "ca-1", "security_id": "SEC-NABIL",
+                  "action_type": "bonus", "ex_date": "2026-06-01",
+                  "announced_at": "2026-05-20T00:00:00+00:00",
+                  "available_at": "2026-05-21T00:00:00+00:00",
+                  "factor": 0.5, "evidence_id": "ca-ev",
+                  "evidence_tier": "primary_nepse_notice",
+                  "verification_status": "verified_primary",
+                  "adjustment_factor_verified": True}
+        record.update(overrides)
+        return record
+
+    def test_verified_primary_action_reported_review_only(self):
+        status = evidence.corporate_action_status(
+            "NABIL", as_of="2026-11-30",
+            security_master=_master(),
+            corporate_actions=[self._action()])
+        self.assertEqual(status["status"], "verified_adjustments_available_review_only")
+        self.assertFalse(status["quantity_adjusted"])
+        self.assertFalse(status["cost_basis_adjusted"])
+        self.assertEqual(status["adjustment_eligible_count"], 1)
+
+    def test_unverified_action_never_adjusts(self):
+        status = evidence.corporate_action_status(
+            "NABIL", as_of="2026-11-30",
+            security_master=_master(),
+            corporate_actions=[self._action(verification_status="unverified",
+                                            evidence_tier="unverified",
+                                            adjustment_factor_verified=False)])
+        self.assertEqual(status["status"], "unverified_actions_present")
+        self.assertEqual(status["adjustment_eligible_count"], 0)
+
+    def test_late_action_excluded_by_point_in_time(self):
+        # announced/available after the decision time -> not counted.
+        late = self._action(available_at="2999-01-01T00:00:00+00:00")
+        status = evidence.corporate_action_status(
+            "NABIL", as_of="2026-11-30",
+            security_master=_master(),
+            corporate_actions=[late])
+        self.assertEqual(status["status"], "no_known_actions")
+        self.assertEqual(status["late_action_count"], 1)
+
+    def test_unconfigured_sources_stay_unavailable(self):
+        status = evidence.corporate_action_status(
+            "NABIL", security_master=None, corporate_actions=[])
+        self.assertEqual(status["status"], "unavailable")
+
 
 class SectorMembershipAdversarialTests(unittest.TestCase):
     def _membership(self, **overrides):

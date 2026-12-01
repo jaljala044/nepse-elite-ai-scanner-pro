@@ -756,6 +756,18 @@ if (_public_frontend / "index.html").is_file():
 from . import portfolio_routes as _portfolio_routes
 app.add_api_route("/v1/portfolios", _portfolio_routes.portfolios, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios", _portfolio_routes.create_portfolio, methods=["POST"], status_code=201, tags=["private-portfolios"])
+# Literal diagnostics path must precede /{portfolio_id} to avoid being
+# captured as a portfolio identifier.
+from . import evidence_runtime_config as _evidence_runtime_config
+from .private_accounts import principal as _principal
+from fastapi import Request as _Request
+
+def _evidence_runtime_status(request: _Request):
+    _principal(request)
+    return _evidence_runtime_config.diagnose()
+
+app.add_api_route("/v1/portfolios/evidence-runtime", _evidence_runtime_status,
+                  methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.get_portfolio, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.update_portfolio, methods=["PATCH"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.delete_portfolio, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
@@ -766,6 +778,8 @@ app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
 from . import portfolio_analytics_routes as _portfolio_analytics_routes
 for _route in _portfolio_analytics_routes.router.routes:
+    if _route.path == "/v1/portfolios/evidence-runtime":
+        continue  # registered above, before /{portfolio_id}
     app.add_api_route(_route.path, _route.endpoint, methods=sorted(_route.methods),
                       status_code=_route.status_code, tags=_route.tags,
                       name=_route.name)

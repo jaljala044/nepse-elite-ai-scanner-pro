@@ -316,3 +316,12 @@ def dispatch(portfolio_id: str, request: Request):
     owner = _owner(request)
     # Dispatch is restricted to the owner's own pending rows for this portfolio.
     return notifications.dispatch_pending(owner=owner, portfolio_id=portfolio_id)
+
+
+@router.get("/evidence-runtime")
+def evidence_runtime(request: Request):
+    """Authenticated ops diagnostics for fail-closed evidence dependencies.
+    Reports configuration health only — never secrets or record data."""
+    _owner(request)
+    from . import evidence_runtime_config
+    return evidence_runtime_config.diagnose()

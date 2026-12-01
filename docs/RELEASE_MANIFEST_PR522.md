@@ -2,7 +2,7 @@
 
 Branch: `feat/private-portfolio-web-crud`
 Repository: `jaljala044/nepse-elite-ai-scanner-pro`
-Verified head: `766a33876449b4462bbd9a3be071991cd466cee5`
+Verified head: `27632c16fab38cead152ff6626721a0b539be2f3`
 Status: `INDEPENDENT_REVIEW_PENDING` — implementation-complete; no merge,
 self-approval, canonical admission or production activation has been
 performed or is implied by this manifest.
@@ -28,6 +28,8 @@ Implementation commits (code + tests):
   real SMTP/webhook transports, valuation-status tiers |
 | `79057f1f` | Staging acceptance test, deploy templates,
   this manifest |
+| `27632c16` | Security-master + quarantine-ledger provisioning
+  adapters (fail-closed converters, real-artifact verified) |
 
 Documentation-only commits: `bbe8a58c` (API contract),
 `766a3387` (manifest head pin + progress register). `25f747fd` is mixed:
@@ -37,15 +39,15 @@ startup diagnostic logging (code) plus register update (docs).
 
 | Check | Result |
 |---|---|
-| Backend suite | 2,009 tests OK locally on `79057f1f` content
+| Backend suite | 2,026 tests OK locally on `27632c16` content
   (`PYTHONPATH=<nepse-smc-data> python3 -m unittest discover -s tests`) |
 | Frontend | `portfolio.test.cjs` 2/2; `portfolio-format` 11 cases;
   `portfolio-allocation` 14 assertions |
 | Staging acceptance | `test_portfolio_staging_acceptance.py` 5/5 —
   **synthetic fixtures only**; this is an integration regression test,
   NOT evidence admission and NOT production certification |
-| Hosted CI @ `79057f1f` | 8/8 check-runs success |
-| Hosted CI @ `766a3387` (docs delta) | 6/6 triggered check-runs success |
+| Hosted CI @ `27632c16` | 8/8 check-runs success |
+| Hosted CI @ earlier heads | 8/8 @ `79057f1f`; 6/6 docs-delta runs @ `766a3387`/`1cf29b1e` |
 | Mergeability | GitHub `mergeable: true`; `origin/main` is an
   ancestor of HEAD — fast-forwardable, zero conflicts |
 | Performance | evidence PK lookup 46.5ms vs 149.0ms full scan

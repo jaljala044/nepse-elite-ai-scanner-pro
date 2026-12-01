@@ -1,3 +1,15 @@
+## December 1, 2026 local archive recovery scan checkpoint (P267)
+
+Master-data `p267/local-archive-recovery-scan` head `8c0f1a5` (draft PR jaljala044/Nepse-master-data#18; stacked on P266 `dd0dadf` / PR #9):
+
+- **Targeted scan, 13 gap dates only** (7 FS_DATE_MISSING + 6 SESSION_NO_BARS): `tools/p267_local_archive_recovery_scan.py` searched `data/staging/` + repo mirrors — 45,046 files, filename tokens (ISO/underscore/compact) + content scan across four date spellings, `.gz` decompressed on the fly.
+- **Per-candidate validation:** represented date, source lineage, symbol coverage, row counts, duplicate contract IDs, OHLC geometry, floorsheet quantity×rate≈amount arithmetic, streaming SHA-256; canonical `trading_calendar.csv` cross-check; floorsheet↔OHLCV symbol-overlap check (all staged OHLCV = one NEPSE-history-API lineage per AGENTS.md; floorsheet files are the independent check).
+- **Result — 6 SESSION_NO_BARS dates RECOVERED** at archive tier (2015-02-18/02-26/05-25/07-26/12-06/12-27): bars present across staging archives, 96–100% symbol overlap vs same-date floorsheet files, all `verified_open` sessions.
+- **Result — 7 FS_DATE_MISSING dates NOT_FOUND:** per-date floorsheet files exist only as header-only placeholders (0 transaction rows, sha `b2e6aa3a…` already VALIDATED in `floorsheet_file_validation.csv`); sessions `verified_open` via Chukul OHLCV corroboration. Floorsheet transaction rows for these dates exist in NO inspected local archive — needs external evidence.
+- **Artifacts:** `P267_LOCAL_ARCHIVE_RECOVERY_REPORT.md`, `evidence/p267_local_archive_candidates_2026-12-01.{csv,json}` (5,762 candidate rows, all hashed), `docs/P267_LOCAL_ARCHIVE_RECOVERY.md`; `decide` subcommand recomputes decisions without rescan.
+- **Tests:** 17 scan regressions; full discovery **606 tests OK**. `admitted_records=0`; no raw evidence modified; no promotion; draft for independent review.
+- **Next unclaimed:** admission review of the 6 recovered OHLCV dates; external floorsheet evidence for the 7 NOT_FOUND dates; remaining P266 categories (1,352 OHLCV conflicts, 411 floorsheet presence gaps, 378 contract exceptions, 25 lifecycle).
+
 ## December 1, 2026 gap-inventory checkpoint (owner directive P256; repo P266)
 
 Master-data `p256/gap-inventory-2015-2016` head `dd0dadf` (draft PR jaljala044/Nepse-master-data#9; base `4f95e4c`):

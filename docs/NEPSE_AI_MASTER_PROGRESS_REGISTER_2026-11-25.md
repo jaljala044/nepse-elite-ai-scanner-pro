@@ -1,3 +1,16 @@
+## December 1, 2026 P166 admission integration & release readiness checkpoint
+
+`agent3/p166-admission-integration` head `020bf3e23b445f1e0359cc49763d175140ea7a2a` (draft PR jaljala044/Nepse-master-data#44, stacked on P165 `25b0f6bc`; CI run 46743584362 **success** on exact head):
+
+- **T01/T02 reconcile:** existing P156-P159 authenticated gate reused (no rebuild). 33 staged rows -> 29 REQUESTED; **4 EXCLUDED_NO_REQUEST** (BPCL/CBBL/MNBBL/SADBL listing candidates — classification metadata only); **1 REQUEST_WITHOUT_STAGED_ROW** (HBL successor_share_listing -> Agent-4 CA domain).
+- **T03 eligibility:** REVIEW_READY 1 (ALICL listing_on_nepse, page+excerpt, verified conversion); EVIDENCE_INCOMPLETE 27 (ISINs — valid values, no effective dates); DEPENDENCY_BLOCKED 2 (ALICL share_trading_commencement conflict preserved; HBL successor); APPROVED 0; ADMITTED 0.
+- **T04 approvals:** `identity_record_approval` contract binds request/evidence/record_key/proposed/original/methodology hashes + effective_dates + restrictions + source_hashes; `verify_identity_approval` rejects missing/stale/altered/incomplete/self approvals; PENDING_REVIEW templates can never verify.
+- **T05 Agent-1:** all **1,352** p314 acceptance requests' `release_gate_binding.record_sha256` recompute correctly via `release_gate.record_sha256` — **0 mismatches**; `p150.approval.v1` + P159 `apply-records` path confirmed compatible; his values unmodified.
+- **T06-T08:** 27 ISINs restricted (`no_retrospective_identity_assignment`, reference-only); ALICL listing-vs-commencement conflict preserved; `p166.manifest.v1` binds 6 source artifact SHA-256s, released=0, no signatures.
+- **T09 handoffs:** `p166_agent_handoffs` — Agent-2 34 admission/feature states; Agent-6 27 ISIN refs (current-reference-only); scoping restricts only affected securities.
+- **T10 register fix:** `tools/progress_register_update.py` — flock + tmp/fsync/os.replace atomic prepend, `--expect-sha256` concurrency pin, refuses empty/non-additive writes and any `## ` header loss; idempotent; **this entry was written through the tool**.
+- **Tests:** 23 new (approvals, eligibility, reconcile, handoffs, manifest, register guard incl. 8-thread concurrency); full discovery **649 OK**; `py_compile` clean. `admitted_records=0`; unmerged.
+
 ## December 1, 2026 P165 identity recovery & admission readiness checkpoint
 
 `agent3/p165-identity-recovery` head `25b0f6bc28b34fb2665f7bcde2cd1887c8f82be4` (draft PR jaljala044/Nepse-master-data#43, stacked on P164 `dec0762b`; CI run 46740268905 **success** on exact head):

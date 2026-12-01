@@ -1,3 +1,15 @@
+## December 1, 2026 archive-integrity checkpoint (Devin assignment P149)
+
+Master-data `40bfb7973f8a22de35eb05ad2b01abdfbb389877` on `research/v301-master-admission`:
+
+- **Fail-closed index scan:** any unreadable/malformed/field-missing index, duplicate capture_id, escaping stored_path, or artifact SHA-256/size mismatch blocks ALL imports; nothing silently skipped.
+- **No-clobber publish:** `os.rename` fallback removed — `os.link` only; collision or unsupported primitive rejects import. Failed batches preserved as `failed-<id>` + `failure_diagnostic.json` (bytes never destroyed).
+- **Audit tool** `tools/p149_capture_archive_audit.py` + schema: read-only deterministic JSON; real archive audits CLEAN (0/0). Detects orphaned batches, unindexed artifacts, tmp residue, cross-index dup references.
+- **Provenance:** index embeds manifest_sha256/byte_size/stored_path (manifest bytes preserved in batch); full per-capture provenance fields; readiness now matches actual imports by symbol/ISIN/security-id → OFFICIAL_CAPTURE_PRESENT_REVIEW / SECONDARY_OR_SYNTHETIC / NO_MATCHING_IMPORT.
+- **Defect-review fixes** (parallel suite, 10 tests): regular-file raw_path, canonical security_id, real calendar dates, non-empty provenance strings, no future generated_at, parsed_path confinement.
+- **Tests:** 15 archive-integrity + 10 defect + 18 P147 + 21 P148 = 64 intake tests; full discovery green; CI run 46576947674 success on exact head `40bfb797`.
+- `admitted_records=0` throughout.
+
 ## December 1, 2026 capture-intake hardening checkpoint (Devin assignment P148)
 
 Master-data `e939eab80c1c7ef12c02b2f39353b079799db766` on `research/v301-master-admission`:

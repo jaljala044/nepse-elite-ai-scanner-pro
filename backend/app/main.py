@@ -186,6 +186,22 @@ class EarlySignalRequest(BaseModel):
     as_of_timestamp: str
     snapshot: dict
 
+class TradePlanRequest(BaseModel):
+    horizon: str
+    plan: dict
+    eligible: bool = False
+    cost_model: dict | None = None
+    sizing: dict | None = None
+
+class RiskGateRequest(BaseModel):
+    horizon: str
+    evidence: dict
+
+class InvestmentReviewRequest(BaseModel):
+    as_of_date: date
+    as_of_timestamp: str
+    snapshot: dict
+
 class BrokerPatternRequest(BaseModel):
     symbol: str
     broker_rows: list[dict]
@@ -290,6 +306,41 @@ def early_signals(request: EarlySignalRequest):
         )
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/trade-plan")
+def trade_plan(request: TradePlanRequest):
+    """Evidence-bound research trade-plan geometry; never an order."""
+    from .trade_plan import build_trade_plan
+    try:
+        return build_trade_plan(
+            request.plan, horizon=request.horizon,
+            eligible=request.eligible, cost_model=request.cost_model,
+            sizing=request.sizing)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/risk-gates")
+def risk_gates(request: RiskGateRequest):
+    """Horizon-level risk-gate evaluation; fail-closed on missing evidence."""
+    from .risk_gates import evaluate_risk_gates
+    try:
+        return evaluate_risk_gates(request.evidence, horizon=request.horizon)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/investment-review")
+def investment_review(request: InvestmentReviewRequest):
+    """Investment-horizon review; requires verified fundamentals+valuation."""
+    from .investment_horizon import generate_investment_review
+    try:
+        return generate_investment_review(
+            request.snapshot, as_of_date=request.as_of_date.isoformat(),
+            as_of_timestamp=request.as_of_timestamp)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
 
 @app.post("/v1/research/broker-patterns")
 def broker_patterns(request: BrokerPatternRequest):

@@ -2,7 +2,7 @@
 
 Branch: `feat/private-portfolio-web-crud`
 Repository: `jaljala044/nepse-elite-ai-scanner-pro`
-Verified head: `33e03105` (docs pin follows on top)
+Verified head: `c451ac29` (docs pin follows on top)
 Status: `INDEPENDENT_REVIEW_PENDING` — implementation-complete; no merge,
 self-approval, canonical admission or production activation has been
 performed or is implied by this manifest.
@@ -156,7 +156,7 @@ correctly report `unavailable`; the system never fabricates prices.
 
 | PR | Repo | Head (verified 2026-12-01) | State | Mergeable | Relationship to #522 |
 |---|---|---|---|---|---|
-| #522 | scanner | `4d8c612e`→head | open | yes | this PR — no dependencies on others |
+| #522 | scanner | `c451ac29` | open | yes | this PR — no dependencies on others |
 | #469 | scanner | `e86b94de` | open, draft | yes | lifecycle/calendar evidence; independent |
 | #471 | scanner | `3cc95909` | open, draft | yes | lifecycle corroboration; independent |
 | #523 | scanner | `a4bed743` | open, draft | yes | HRL quarantine fixtures; independent |

@@ -9,19 +9,25 @@ repositories with 40-hex commit SHAs.
 
 This converter fails closed:
 
+- ``--expected-sha256`` must match the input artifact's SHA-256 before
+  any conversion runs.
 - Only ``quarantined_unresolved`` dispositions are carried into the
-  runtime ledger; resolved dispositions are counted in the report and
-  never silently dropped without being reported.
+  runtime ledger. Exclusion is limited to the two explicitly authorized
+  resolution dispositions; every other disposition aborts the export —
+  no resolved-prefix or unknown status is silently dropped.
 - Any malformed exception row, count drift, missing/extra repository or
   non-hex digest aborts the export — a partial quarantine overlay is
   never emitted.
-- The emitted file's SHA-256 is printed for pinning as
+- Output is published atomically (same-directory temp + ``os.replace``);
+  a failed run never disturbs a previously valid artifact. The emitted
+  file's SHA-256 is printed for pinning as
   ``NEPSE_QUARANTINE_LEDGER_SHA256``.
 
 Usage (from ``backend/``)::
 
     python build_runtime_quarantine_ledger.py \
         --input ../data/evidence/ohlcv_exception_ledger.json \
+        --expected-sha256 <64-hex> \
         --output /etc/nepse/quarantine_ledger.json
 """
 from __future__ import annotations
@@ -29,6 +35,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import date
@@ -38,7 +45,13 @@ from app.quarantine_guard import EXPECTED_QUARANTINE_REPOSITORIES
 
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-QUARANTINED_DISPOSITIONS = {"quarantined_unresolved"}
+QUARANTINED_DISPOSITIONS = frozenset({"quarantined_unresolved"})
+# Only these explicitly authorized resolutions may be excluded; anything
+# else fails the export rather than being silently un-quarantined.
+AUTHORIZED_RESOLVED_DISPOSITIONS = frozenset({
+    "resolved_with_user_authoritative_evidence",
+    "resolved_with_nepse_field_evidence",
+})
 
 
 def _canonical_day(value) -> str | None:
@@ -51,6 +64,19 @@ def _canonical_day(value) -> str | None:
     return value if parsed.isoformat() == value else None
 
 
+def _atomic_write(path: Path, text: str) -> None:
+    """Publish via same-directory temp file + os.replace; never clobber on error."""
+    tmp = path.with_name(f"{path.name}.tmp-{os.getpid()}")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        finally:
+            raise
+
+
 def convert(ledger: dict) -> tuple[dict | None, dict, list[str]]:
     """Convert a schema-1.1 exception ledger to the strict runtime 1.0 form.
 
@@ -58,7 +84,7 @@ def convert(ledger: dict) -> tuple[dict | None, dict, list[str]]:
     errors: list[str] = []
     report = {"input_schema_version": ledger.get("schema_version"),
               "input_exception_count": 0, "carried_count": 0,
-              "excluded_resolved_count": 0, "excluded_other_disposition_count": 0,
+              "excluded_authorized_resolved_count": 0,
               "repositories": [], "admitted_records": 0}
     if ledger.get("schema_version") != "1.1":
         return None, report, ["input schema_version must be '1.1'"]
@@ -124,11 +150,10 @@ def convert(ledger: dict) -> tuple[dict | None, dict, list[str]]:
                             "trade_date": day,
                             "disposition": disposition.strip()})
             report["carried_count"] += 1
-        elif disposition.startswith("resolved"):
-            report["excluded_resolved_count"] += 1
+        elif disposition in AUTHORIZED_RESOLVED_DISPOSITIONS:
+            report["excluded_authorized_resolved_count"] += 1
         else:
-            report["excluded_other_disposition_count"] += 1
-            errors.append(f"{tag}: unrecognized disposition {disposition!r}")
+            errors.append(f"{tag}: unauthorized disposition {disposition!r}")
     report["repositories"] = sorted(commits)
     if errors:
         return None, report, errors
@@ -147,17 +172,33 @@ def convert(ledger: dict) -> tuple[dict | None, dict, list[str]]:
     return runtime, report, []
 
 
+def _valid_sha256(value: str) -> bool:
+    return isinstance(value, str) and len(value) == 64 and \
+        all(ch in "0123456789abcdef" for ch in value.lower())
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--input", required=True, type=Path,
                         help="schema-1.1 OHLCV exception ledger JSON")
+    parser.add_argument("--expected-sha256", required=True,
+                        help="trusted SHA-256 of the input artifact")
     parser.add_argument("--output", required=True, type=Path,
                         help="destination runtime quarantine ledger JSON")
     parser.add_argument("--report", type=Path,
                         help="optional conversion report JSON path")
     args = parser.parse_args(argv)
+    if not _valid_sha256(args.expected_sha256):
+        print("error: --expected-sha256 must be 64 lowercase hex",
+              file=sys.stderr)
+        return 2
     if not args.input.is_file():
         print(f"error: input not found: {args.input}", file=sys.stderr)
+        return 2
+    source_sha = hashlib.sha256(args.input.read_bytes()).hexdigest()
+    if source_sha != args.expected_sha256.lower():
+        print("error: input sha256 does not match --expected-sha256",
+              file=sys.stderr)
         return 2
     try:
         ledger = json.loads(args.input.read_text(encoding="utf-8"))
@@ -168,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
         print("error: input must be a JSON object", file=sys.stderr)
         return 2
     runtime, report, errors = convert(ledger)
+    report["input_sha256"] = source_sha
+    report["expected_sha256"] = args.expected_sha256.lower()
     if errors:
         report["errors"] = errors[:50]
         print(json.dumps(report, indent=2, sort_keys=True))
@@ -175,8 +218,11 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 1
     payload = json.dumps(runtime, indent=2, sort_keys=True) + "\n"
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(payload, encoding="utf-8")
+    try:
+        _atomic_write(args.output, payload)
+    except OSError as exc:
+        print(f"error: atomic publish failed: {exc}", file=sys.stderr)
+        return 1
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
     report["output_sha256"] = digest
     report["pin_as"] = {
@@ -184,12 +230,14 @@ def main(argv: list[str] | None = None) -> int:
         "NEPSE_QUARANTINE_LEDGER_SHA256": digest,
     }
     if args.report:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps(report, indent=2, sort_keys=True)
-                               + "\n", encoding="utf-8")
+        try:
+            _atomic_write(args.report,
+                          json.dumps(report, indent=2, sort_keys=True) + "\n")
+        except OSError as exc:
+            print(f"warning: report write failed: {exc}", file=sys.stderr)
     print(json.dumps({k: report[k] for k in
-                      ("carried_count", "excluded_resolved_count",
-                       "excluded_other_disposition_count", "output_sha256")},
+                      ("carried_count", "excluded_authorized_resolved_count",
+                       "output_sha256")},
                      indent=2, sort_keys=True))
     return 0
 

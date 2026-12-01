@@ -70,14 +70,16 @@ def _count_json_records(env_name: str, factory) -> tuple[bool, int]:
 
 
 def check_security_master() -> dict:
-    configured, count = _count_json_records(
-        "NEPSE_SECURITY_MASTER_JSON", portfolio_evidence._security_master_factory)
-    if not configured:
+    # Route through the runtime loader so lifecycle snapshot validation
+    # (duplicate/conflicting identities, overlapping intervals) applies
+    # to diagnostics exactly as it does to valuation resolution.
+    records = portfolio_evidence._load_security_master()
+    if records is None:
         return _status(False, False,
                        "no master file; verified valuations unavailable")
-    if count < 0 or count == 0:
+    if not records:
         return _status(False, True, "configured but invalid or empty")
-    return _status(True, True, f"{count} effective-dated identities")
+    return _status(True, True, f"{len(records)} effective-dated identities")
 
 
 def check_corporate_actions() -> dict:

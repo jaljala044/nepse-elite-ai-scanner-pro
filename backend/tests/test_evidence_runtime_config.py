@@ -128,6 +128,21 @@ class EvidenceRuntimeConfigTests(unittest.TestCase):
             with patch.dict(os.environ, _clean_env(
                     NEPSE_SECURITY_MASTER_JSON=missing_field), clear=True):
                 self.assertEqual(erc.check_security_master()["status"], "invalid")
+            # PA-03 loader hardening: overlapping lifecycle intervals across
+            # distinct security IDs must fail closed, not resolve.
+            overlap = _write_json(tmp / "overlap.json", [
+                {"security_id": "1", "symbol": "DUP", "instrument_type": "equity",
+                 "status": "active", "valid_from": "2020-01-01", "valid_to": None,
+                 "evidence_id": "ev1", "evidence_tier": "primary_nepse_notice",
+                 "stable_id_verified": True, "effective_date_verified": True},
+                {"security_id": "2", "symbol": "DUP", "instrument_type": "equity",
+                 "status": "active", "valid_from": "2021-01-01", "valid_to": None,
+                 "evidence_id": "ev2", "evidence_tier": "primary_nepse_notice",
+                 "stable_id_verified": True, "effective_date_verified": True},
+            ])
+            with patch.dict(os.environ, _clean_env(
+                    NEPSE_SECURITY_MASTER_JSON=overlap), clear=True):
+                self.assertEqual(erc.check_security_master()["status"], "invalid")
 
     def test_corporate_actions_optional_but_validated(self):
         with tempfile.TemporaryDirectory() as td:

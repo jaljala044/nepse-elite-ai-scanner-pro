@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -10,6 +11,8 @@ REPOS = {
     "jaljala044/nepse-smc-data": {"commit_sha": "a" * 40},
     "jaljala044/nepse-history-starter": {"commit_sha": "b" * 40},
 }
+RESOLVED_OK = "resolved_with_nepse_field_evidence"
+RESOLVED_OK2 = "resolved_with_user_authoritative_evidence"
 
 
 def _ledger(exceptions, **overrides):
@@ -35,16 +38,21 @@ def _exc(**overrides):
     return row
 
 
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 class ConvertTests(unittest.TestCase):
     def test_happy_path_produces_runtime_valid_ledger(self):
         runtime, report, errors = convert(_ledger([
             _exc(),
             _exc(exception_id="e2", symbol="hal", trade_date="2026-11-20"),
-            _exc(exception_id="e3", disposition="resolved_with_nepse_field_evidence"),
+            _exc(exception_id="e3", disposition=RESOLVED_OK),
+            _exc(exception_id="e4", disposition=RESOLVED_OK2),
         ]))
         self.assertEqual(errors, [])
         self.assertEqual(report["carried_count"], 2)
-        self.assertEqual(report["excluded_resolved_count"], 1)
+        self.assertEqual(report["excluded_authorized_resolved_count"], 2)
         self.assertEqual(runtime["schema_version"], "1.0")
         self.assertEqual(runtime["counts"]["total_exception_records"], 2)
         self.assertEqual({r["symbol"] for r in runtime["exceptions"]},
@@ -52,7 +60,6 @@ class ConvertTests(unittest.TestCase):
         # The emitted ledger must pass the real runtime validator.
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "q.json"
-            import hashlib
             payload = json.dumps(runtime, indent=2, sort_keys=True) + "\n"
             path.write_text(payload)
             keys = quarantine_guard.quarantine_keys(
@@ -60,6 +67,14 @@ class ConvertTests(unittest.TestCase):
         self.assertIn(("NABIL", "2026-11-19"), keys)
         self.assertIn(("HAL", "2026-11-20"), keys)
         self.assertEqual(len(keys), 2)
+
+    def test_PA04_resolved_prefix_no_longer_excludes_unknown_statuses(self):
+        for bad in ("resolved_bogus", "resolved", "RESOLVED_WITH_FOO",
+                    "quarantined", "release_approved", ""):
+            with self.subTest(disposition=bad):
+                runtime, _, errors = convert(_ledger([_exc(disposition=bad)]))
+                self.assertIsNone(runtime)
+                self.assertTrue(any("disposition" in e for e in errors))
 
     def test_wrong_input_schema_fails(self):
         runtime, _, errors = convert(_ledger([], schema_version="1.0"))
@@ -86,7 +101,6 @@ class ConvertTests(unittest.TestCase):
                 _exc(exception_id=""),
                 _exc(trade_date="2026/11/19"),
                 _exc(disposition=""),
-                _exc(disposition="unknown_state"),
         ):
             runtime, _, errors = convert(_ledger([bad]))
             self.assertIsNone(runtime, bad)
@@ -99,23 +113,53 @@ class ConvertTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def _write_input(self, td: Path, ledger) -> tuple[Path, str]:
+        src = td / "in.json"
+        src.write_text(json.dumps(ledger))
+        return src, _sha(src)
+
     def test_main_writes_output_and_pin_digest(self):
         with tempfile.TemporaryDirectory() as td:
-            src = Path(td) / "in.json"
-            out = Path(td) / "out.json"
-            src.write_text(json.dumps(_ledger([_exc()])))
-            self.assertEqual(main(["--input", str(src), "--output", str(out)]), 0)
+            tmp = Path(td)
+            src, sha = self._write_input(tmp, _ledger([_exc()]))
+            out = tmp / "out.json"
+            self.assertEqual(main(["--input", str(src),
+                                   "--expected-sha256", sha,
+                                   "--output", str(out)]), 0)
             payload = json.loads(out.read_text())
             self.assertEqual(payload["schema_version"], "1.0")
             self.assertEqual(len(payload["exceptions"]), 1)
 
+    def test_PA05_sha_mismatch_rejected_and_output_preserved(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            src, _ = self._write_input(tmp, _ledger([_exc()]))
+            out = tmp / "out.json"
+            out.write_text('{"previous": "valid"}')
+            self.assertEqual(main(["--input", str(src),
+                                   "--expected-sha256", "0" * 64,
+                                   "--output", str(out)]), 2)
+            # PA-06: previous artifact untouched on failure.
+            self.assertEqual(out.read_text(), '{"previous": "valid"}')
+
     def test_main_refuses_invalid_input(self):
         with tempfile.TemporaryDirectory() as td:
-            src = Path(td) / "in.json"
-            out = Path(td) / "out.json"
-            src.write_text(json.dumps(_ledger([], schema_version="9.9")))
-            self.assertEqual(main(["--input", str(src), "--output", str(out)]), 1)
+            tmp = Path(td)
+            src, sha = self._write_input(tmp, _ledger([], schema_version="9.9"))
+            out = tmp / "out.json"
+            self.assertEqual(main(["--input", str(src),
+                                   "--expected-sha256", sha,
+                                   "--output", str(out)]), 1)
             self.assertFalse(out.exists())
+
+    def test_main_requires_expected_sha256_format(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            src, _ = self._write_input(tmp, _ledger([_exc()]))
+            out = tmp / "out.json"
+            self.assertEqual(main(["--input", str(src),
+                                   "--expected-sha256", "xyz",
+                                   "--output", str(out)]), 2)
 
 
 if __name__ == "__main__":

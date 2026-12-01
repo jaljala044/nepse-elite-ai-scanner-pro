@@ -23,8 +23,8 @@ point-in-time under the same rights/quarantine/identity boundary.
 
 | Artifact | Producer (fail-closed converters included) |
 |---|---|
-| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --output <path>` — maps lifecycle evidence status to tiers; only `verified_primary_notice` rows can set identity/date verification flags; any unmapped row aborts the export |
-| `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --output <path>` — carries only `quarantined_unresolved` dispositions into the strict schema-1.0 pinned form and prints the SHA-256 to pin |
+| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --expected-sha256 <sha256-of-input> [--admission <admission-manifest.json>] --output <path>` — maps lifecycle evidence status to tiers; `verified_primary_notice` rows set identity/date flags **only** for `security_id`s listed in an independent admission manifest (PA-01); malformed lifecycle dates, duplicate/conflicting identities and overlapping lifecycle intervals are rejected (PA-02/03); empty exports and non-canonical security IDs are rejected (PA-07/08); output is published atomically and a previous valid artifact is preserved on any failure (PA-06) |
+| `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --expected-sha256 <sha256-of-input> --output <path>` — carries only `quarantined_unresolved` dispositions plus explicitly authorized `resolved_with_nepse_field_evidence` / `resolved_with_user_authoritative_evidence` exclusions (PA-04); input SHA-256 must match the trusted pin (PA-05); atomic publication preserves the previous ledger on failure (PA-06); prints the output SHA-256 to pin as `NEPSE_QUARANTINE_LEDGER_SHA256` |
 | `NEPSE_CORPORATE_ACTIONS_JSON` | No approved producer yet — zeuton-derived actions carry unresolved BS-year dates (`UNVERIFIED_SOURCE_ONLY`); absent config correctly reports `unavailable` |
 | Sector membership records | No approved per-symbol membership source exists yet; ingest `sector_membership` records via the evidence pipeline only when admitted |
 | `NEPSE_EVIDENCE_DATABASE` | Approved OHLCV ingestion pipeline (`persist_evidence_batch`) |
@@ -34,6 +34,12 @@ point-in-time under the same rights/quarantine/identity boundary.
 1. Produce artifacts via the approved pipelines (master-data repo for
    security master / corporate actions; evidence ingestion for the store
    and quarantine overlay). Do not hand-author production records.
+   Both converters require `--expected-sha256` of the exact input bytes —
+   compute it from the approved artifact (`shasum -a 256 <file>`) and pin
+   it in the provisioning record. Security-master verification flags
+   additionally require an independent admission manifest
+   (`{"admitted_security_ids": [...]}`) produced by the admission pipeline;
+   without it the export contains zero verified identities by design.
 2. Copy `env.example` values into the deployment secret store.
 3. Compute `sha256sum` of the quarantine ledger and pin both env vars.
 4. Start the service; check the startup log line

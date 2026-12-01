@@ -224,8 +224,20 @@ def _security_master_factory(item) -> temporal_registry.SecurityMasterRecord:
 
 
 def _load_security_master() -> list[temporal_registry.SecurityMasterRecord] | None:
-    """Load the configured security master; None when not configured."""
-    return _load_json_records("NEPSE_SECURITY_MASTER_JSON", _security_master_factory)
+    """Load the configured security master; None when not configured.
+
+    The loaded snapshot must additionally pass lifecycle validation
+    (duplicate/conflicting identities and overlapping intervals fail
+    closed to an empty, unusable master)."""
+    records = _load_json_records("NEPSE_SECURITY_MASTER_JSON",
+                                 _security_master_factory)
+    if records is None or not records:
+        return records
+    try:
+        temporal_registry.validate_security_master_snapshot(records)
+    except Exception:
+        return []
+    return records
 
 
 def _resolve_identity(symbol: str, session_day: str, *,

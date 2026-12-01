@@ -87,3 +87,37 @@ Base reviewed: `e2e28960cddcd58c2ab759737a5739c46f16ee3f`.
   (zeuton BS-year dates unresolved, UNVERIFIED_SOURCE_ONLY) and per-symbol
   sector membership (no approved source artifact exists).
 - Backend suite: 2,026 tests OK locally.
+
+## P150 adapter-hardening addendum (PA-01–PA-08)
+
+Corrections applied to both provisioning adapters and the runtime
+loaders; each has dedicated regression coverage.
+
+- PA-01: security-master verification flags now require an independent
+  admission manifest (`--admission {"admitted_security_ids": [...]}`);
+  CSV `verified_primary_notice` assertions alone set no flags. Verified
+  on the real 281-row artifact: 119 primary rows, only manifest-admitted
+  IDs receive `stable_id_verified`/`effective_date_verified`.
+- PA-02: malformed lifecycle dates (`lifecycle_valid_from/to`,
+  `classification_trading_start_date`, `first_executed_trade_date`)
+  are rejected per-row; nothing falls back to unrestricted validity.
+- PA-03: duplicate `security_id`s abort the export; emitted snapshots
+  are validated with `temporal_registry.validate_security_master_snapshot`
+  (conflicting overlapping identities rejected). `_load_security_master`
+  applies the same validation at runtime — invalid snapshots resolve to
+  an unusable empty master (fail-closed), and
+  `check_security_master` diagnostics route through it.
+- PA-04: quarantine exclusions limited to the two authorized resolved
+  dispositions (`resolved_with_nepse_field_evidence`,
+  `resolved_with_user_authoritative_evidence`); every other disposition
+  aborts the export. Verified on the real 1,339-row ledger: 1,332
+  carried, 7 authorized exclusions.
+- PA-05: both adapters require `--expected-sha256` matching the exact
+  input bytes before conversion; mismatch exits 2.
+- PA-06: both adapters publish via same-directory temp + `os.replace`;
+  failures leave any previous valid artifact untouched.
+- PA-07: empty security-master exports rejected.
+- PA-08: `security_id` must be a canonical positive integer
+  (`"131"` ok; `"007"`, `"+131"`, `"131.0"`, `"0"`, `"-5"` rejected;
+  surrounding whitespace normalized).
+- Backend suite: 2,040 tests OK locally.

@@ -12,6 +12,8 @@ for (const id of [
   "market-health",
   "market-health-note",
   "market-health-detail",
+  "market-data-freshness",
+  "market-data-freshness-note",
   "connection",
   "equities",
   "reviewed"

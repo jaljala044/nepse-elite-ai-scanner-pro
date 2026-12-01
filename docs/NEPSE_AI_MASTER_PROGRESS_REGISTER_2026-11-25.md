@@ -1,3 +1,15 @@
+## December 1, 2026 P158 acquisition evidence completion checkpoint
+
+Master-data `1d902d531085c4a69f40f20b86ec527a5f07fdb9` on `research/v301-master-admission`:
+
+- **Completed the unfinished P158 tail:** the bounded-parallel download had already resolved all 2,395 document references (940 downloaded / 27 duplicate_content / 45 skipped_existing / 31 quarantined / 1,352 unavailable; ~1.17 GB payloads) but fragments, ledger and intake manifest were uncommitted and `assemble` had never been run.
+- **Assembled** `evidence/p158_intake_manifest.json` — p147.v1 manifest, 1,012 captures, via `tools/p150_public_source_capture.py assemble` (quarantined items excluded by validation_problems gate).
+- **Integrity verified before commit:** all 1,012 fragments have `validation_problems=[]`, every `raw_path` payload present under `acquisition/payloads/`, 15-fragment random sample re-hashed byte-identical to fragment `sha256`.
+- **Committed** 1,014 files: 1,012 `fragments/*.fetch.json` (4 MB, full provenance), `evidence/p158_acquisition_ledger.json`, `evidence/p158_intake_manifest.json`. Payloads remain gitignored per repo convention (regenerable; hashes preserved in ledger).
+- **Tests:** `test_p158_official_document_acquisition.py` now 20/20 — `TestLedgerArtifact` (previously skipped locally) runs against the committed ledger; CI run 46640291788 **success** on exact head.
+- **Handoff status:** manifest is the P147 intake handoff. Bulk `p147 import --apply` deliberately NOT run — it would duplicate ~1.1 GB of payloads into git-tracked `evidence/captures/<date>/<batch>/`; that is an owner decision (payload git policy for bulk filings). Fragments remain `DECLARED_UNATTESTED` pending operator P154 signing.
+- `admitted_records=0`; no lifecycle inference, identity resolution or admissions. Agent-4 P221/P234 in-flight files untouched.
+
 ## December 1, 2026 audit/replay integrity hardening checkpoint (master-admission assignment P161)
 
 Master-data `f99ebbe39106c9be47a7ec23dc94878e94651b23` + CI fix `b7d557840afc75297f2b2baec212cb2c8e20fe3f` on `research/v301-master-admission`:

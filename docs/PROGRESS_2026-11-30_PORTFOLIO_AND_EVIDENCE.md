@@ -370,3 +370,62 @@ Producer head consumed: master-data PR #8 `3cff71d5474edbe2de67515fc31daf905f434
 - Tests: `test_historical_scope_enforcement.py` (10 tests) — boundary
   dates, mixed datasets, ingest rejection, read filtering, price-mark
   rejection, feature-pipeline exclusion. Suite: 2,129 tests OK.
+
+## 2026-12-02 — V3.1 core engines (Agent 2, draft PR #542)
+
+Branch `feat/v31-core-engines`, based on verified checkpoint `be72b708`
+(PRs #538/#539/#540 head). Draft PR:
+https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/542
+(base `fix/legacy-primary-scanner-20261202`).
+
+### Implemented this session
+
+- `app/trade_plan.py` + `POST /v1/research/trade-plan` (T09):
+  evidence-bound research plan — entry/add-on zones, structural stop,
+  invalidation, T1–T3 objectives, S/R, buy/sell-side liquidity,
+  demand/supply zones, gross + cost-adjusted reward/risk (>=2:1 gate),
+  optional liquidity-capped sizing. Unavailable inputs → unavailable
+  outputs; `research_only`, `production_eligible: false`.
+- `app/risk_gates.py` + `POST /v1/research/risk-gates` (T10): 15
+  horizon-level gates (illiquidity, regime, sector, distribution,
+  late-stage, false breakout, RS, reward/risk, concentration, CA
+  uncertainty, freshness, chronology, quarantine, broker identity,
+  execution). Unverified gate = unavailable = eligibility blocked.
+- `app/investment_horizon.py` + `POST /v1/research/investment-review`
+  (T08 investment horizon): requires verified fundamentals + valuation;
+  technical momentum alone insufficient; never BUY.
+- `POST /v1/research/market-health` (T03 API gap): wires existing
+  `build_market_health_snapshot` to caller-supplied PIT evidence;
+  GET stub stays `insufficient_evidence` until trusted store exists.
+
+### Reused / completed previously
+
+- T02 scoring: `scoring_engine.py` already implements the exact
+  8-component weights, V3.1 bands, complete-coverage BUY gating, SMC
+  exclusion; `feature_pipeline` produces component bundles.
+- T03 calculator: `market_health_pipeline.py` + 5 component adapters
+  already verified-component gated; regime withheld on insufficient
+  evidence. Only the API surface was missing (added above).
+- T04 sector rotation: `verified_sector_rotation.py`,
+  `broker_sector_rotation.py`, `/v1/research/sector-rotation` +
+  `sector-confluence` endpoints exist with effective-dated membership.
+- T05 broker footprint: broker intelligence/concentration/rotation
+  modules + `/v1/research/broker-*` endpoints exist.
+- T06 Wyckoff/Minervini, T07 RS/VSA/SMC: feature modules exist
+  (`wyckoff_features`, trend/RS/VSA/SMC modules) with tests; SMC stays
+  excluded until `status=="observed"` from a reviewed producer.
+
+### Verification
+
+- New tests: `test_trade_plan_risk_gates.py` (14),
+  `test_v31_research_endpoints.py` (7).
+- Local suite: 2,150 tests OK.
+- Hosted CI on head `b69c55c0`: 9/9 check-runs success.
+
+### Remaining external dependencies
+
+- Trusted persistent evidence store for production `/v1/market-health`.
+- Fundamental/valuation evidence producers for investment horizon.
+- P306/P307 finalized consumer contracts (unchanged).
+- Approval-owner HMAC authority activation (unchanged).
+- Independent review/merge; no production BUY activation.

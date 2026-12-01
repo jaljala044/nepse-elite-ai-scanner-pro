@@ -57,6 +57,10 @@ Implementation commits (code + tests):
   `p150.approval_authorities.v1` registry + external key
   (`backend/p150_approval.py`), wired into both manifest consumers
   and the bundle consumer; empty registry authorizes nothing |
+| `c6ad9042` | Historical-scope enforcement: 2011-2014 market
+  observations excluded from feature pipeline, portfolio price
+  marks, legacy OHLCV ingest/read and `/v1/data` reporting; shared
+  scope predicates; pre-2011 archive and 2015+ boundary preserved |
 
 Documentation-only commits: `bbe8a58c` (API contract),
 `766a3387` (manifest head pin + progress register). `25f747fd` is mixed:
@@ -66,7 +70,7 @@ startup diagnostic logging (code) plus register update (docs).
 
 | Check | Result |
 |---|---|
-| Backend suite | 2,119 tests OK locally on the HMAC-integration head
+| Backend suite | 2,129 tests OK locally on `c6ad9042`
   (`PYTHONPATH=<nepse-smc-data> python3 -m unittest discover -s tests`) |
 | Frontend | `portfolio.test.cjs` 2/2; `portfolio-format` 11 cases;
   `portfolio-allocation` 14 assertions |

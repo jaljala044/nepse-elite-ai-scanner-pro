@@ -338,3 +338,35 @@ Producer head consumed: master-data PR #8 `3cff71d5474edbe2de67515fc31daf905f434
   passed` (consumer `1aee6488`). Committed registry remains
   `authorities: []` — production authorization still impossible by
   design. Status: `INDEPENDENT_REVIEW_PENDING`.
+
+## Historical-scope migration (2011-2014 exclusion)
+
+- **Scope predicates** (`historical_scope.py`): `EXCLUDED_SCOPE_START/
+  END` (2011-01-01..2014-12-31), `is_excluded_market_date`,
+  `market_scope_status` (pre_2011_archive / excluded_2011_2014 /
+  analytical_2015_plus / unparseable). Pre-2011 preserved separately;
+  2015-01-01 boundary exact (T05).
+- **Consumer enforcement (T02)**: `feature_pipeline` rejects in-window
+  OHLCV + broker rows from score inputs and descriptive series with
+  `excluded_historical_period_2011_2014` + `scope_excluded_rows`
+  counts; `portfolio_evidence.resolve_price_mark` rejects in-window
+  session dates as unavailable (T08 — no fabricated acquisition
+  prices); legacy `daily_ohlcv` ingest (`persist_import`) rejects
+  in-window rows and `load_state` filters pre-existing rows without
+  deleting them (user/audit data preserved).
+- **API coverage (T06/T07)**: `/v1/data/{symbol}` now declares the
+  excluded window and that filtered rows are not confirmed no-trade
+  sessions; chart/feature series cannot bridge the excluded period.
+- **Completed previously**: rolling 3y/5y windows
+  (`historical_scope.rolling_start`, `audit_historical_windows`,
+  `historical_market_data_policy`), generation-manifest digest
+  pinning (T03), versioned feature store derives through the filtered
+  pipeline (T04), CA/broker/quarantine restrictions unchanged (T13).
+- **Externally blocked**: P306/P307 chronology + consolidated
+  eligibility contracts — producer decision `PARTIAL_RESEARCH_ONLY`
+  (`admitted_records: 0`, open/close HOLD for 431,665 rows,
+  `backtest_eligibility: false`); no finalized consumer-facing
+  contract in the scanner reference bundle yet (T11/T12).
+- Tests: `test_historical_scope_enforcement.py` (10 tests) — boundary
+  dates, mixed datasets, ingest rejection, read filtering, price-mark
+  rejection, feature-pipeline exclusion. Suite: 2,129 tests OK.

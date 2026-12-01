@@ -42,6 +42,19 @@ point-in-time under the same rights/quarantine/identity boundary.
 - A partial quarantine pin (path without SHA-256 or vice versa) is
   `invalid`.
 
+## Portfolio database migrations and backup
+
+- `NEPSE_PORTFOLIO_DB` (SQLite) migrates idempotently at connect:
+  `CREATE TABLE IF NOT EXISTS` plus `PRAGMA`-guarded additive columns
+  (`deleted_at`, `ledger_sequence`) and self-repairing sequence backfill.
+  The notification outbox migration preserves queued rows.
+- Backup: `sqlite3 <db> ".backup <dest>"` for a consistent copy (or stop
+  the service and copy the file). Evidence DB (DuckDB) is append-only —
+  use the evidence-store backup/restore procedure
+  (`docs/P4_27_EVIDENCE_BACKUP_RESTORE.md`).
+- Rollback of this feature set is code-revert to the merge-base; all
+  portfolio tables are additive and owner-scoped.
+
 ## Rollback
 
 - Removing or unpinning any core dependency returns the boundary to

@@ -2,10 +2,54 @@
 
 Branch: `feat/private-portfolio-web-crud`
 Repository: `jaljala044/nepse-elite-ai-scanner-pro`
-Verified head: `79057f1f9c0f52bfbcadd84d427b2a2c39345f8c`
-Status: implementation-complete, pending independent technical review.
-No merge, self-approval, canonical admission or production activation has
-been performed or is implied by this manifest.
+Verified head: `766a33876449b4462bbd9a3be071991cd466cee5`
+Status: `INDEPENDENT_REVIEW_PENDING` — implementation-complete; no merge,
+self-approval, canonical admission or production activation has been
+performed or is implied by this manifest.
+
+## Commit ledger (implementation vs documentation)
+
+Implementation commits (code + tests):
+
+| Commit | Content |
+|---|---|
+| `9790992c` | Owner-scoped portfolio CRUD in web dashboard |
+| `e009ad24` | Mutation failure/recovery web test |
+| `1a9627f8` | Transaction entry + holding-preference UI |
+| `a9a439a8` | Analytics, plans, alerts, export APIs |
+| `e0e6f03f` | Dashboard aggregates + alerts rendering |
+| `0c01b1dd` | Portfolio end-to-end integration test |
+| `5f6840d5` | Trusted evidence store binding, notifications, fixes |
+| `06681c23` | Evidence boundary hardening: PIT cutoffs, rights
+  allow-list, quarantine fail-closed, security-master identity,
+  sector membership, CA status, crossing alerts, atomic outbox,
+  CSV guard, PK evidence lookup |
+| `cc2a878c` | Evidence-runtime diagnostics module + route,
+  real SMTP/webhook transports, valuation-status tiers |
+| `79057f1f` | Staging acceptance test, deploy templates,
+  this manifest |
+
+Documentation-only commits: `bbe8a58c` (API contract),
+`766a3387` (manifest head pin + progress register). `25f747fd` is mixed:
+startup diagnostic logging (code) plus register update (docs).
+
+## Exact-head verification
+
+| Check | Result |
+|---|---|
+| Backend suite | 2,009 tests OK locally on `79057f1f` content
+  (`PYTHONPATH=<nepse-smc-data> python3 -m unittest discover -s tests`) |
+| Frontend | `portfolio.test.cjs` 2/2; `portfolio-format` 11 cases;
+  `portfolio-allocation` 14 assertions |
+| Staging acceptance | `test_portfolio_staging_acceptance.py` 5/5 —
+  **synthetic fixtures only**; this is an integration regression test,
+  NOT evidence admission and NOT production certification |
+| Hosted CI @ `79057f1f` | 8/8 check-runs success |
+| Hosted CI @ `766a3387` (docs delta) | 6/6 triggered check-runs success |
+| Mergeability | GitHub `mergeable: true`; `origin/main` is an
+  ancestor of HEAD — fast-forwardable, zero conflicts |
+| Performance | evidence PK lookup 46.5ms vs 149.0ms full scan
+  @ 20,001 records (measured locally) |
 
 ## Scope delivered
 
@@ -30,16 +74,6 @@ been performed or is implied by this manifest.
 - Deployment templates: `deploy/evidence-runtime/` (env example, JSON
   artifact templates, provisioning/rollback README).
 
-## Exact-head verification
-
-| Check | Result |
-|---|---|
-| Backend suite | 2,004+ tests OK locally (`PYTHONPATH=<nepse-smc-data> python3 -m unittest discover -s tests`) |
-| Frontend | `portfolio.test.cjs` 2/2; `portfolio-format` 11 cases; `portfolio-allocation` 14 assertions |
-| Staging acceptance | `test_portfolio_staging_acceptance.py` 5/5 (synthetic fixtures, full pipeline) |
-| Hosted CI @ `25f747fd` | 8/8 check-runs success (build ×2, backend-unit-tests ×2, unit-tests, portfolio-tests, evidence-audit, restart-persistence) |
-| Performance | evidence PK lookup 46.5ms vs 149.0ms full scan @ 20,001 records (measured locally) |
-
 ## Runtime evidence dependencies (fail-closed)
 
 | Variable | Artifact | Required |
@@ -53,16 +87,23 @@ been performed or is implied by this manifest.
 Until all three core dependencies are pinned, verified valuations
 correctly report `unavailable`; the system never fabricates prices.
 
-## Rollback
+## Database migrations, backup and rollback
 
-- Code: revert to the merge-base of this branch; all portfolio tables
-  are additive (`portfolio_*`, `notification_*`) and owner-scoped —
-  dropping them loses only user-entered accounting data.
-- Evidence: append-only store; restore via the evidence-store
-  backup/restore procedure (`docs/P4_27_EVIDENCE_BACKUP_RESTORE.md`).
-- Config: unsetting any core dependency returns the boundary to
+- Portfolio DB (`NEPSE_PORTFOLIO_DB`, SQLite): schema is created
+  idempotently at connect (`CREATE TABLE IF NOT EXISTS`); additive
+  columns are applied via `PRAGMA table_info` guards (`deleted_at`,
+  `ledger_sequence`); interrupted sequence backfill self-repairs on next
+  connect. Outbox migration (`_migrate_outbox`) preserves queued rows.
+  Rollback = restore the SQLite file; dropping `portfolio_*` /
+  `notification_*` tables loses only user-entered accounting data.
+- Backup: consistent copy via `sqlite3 <db> ".backup <dest>"` or service
+  stop + file copy; verify by opening the copy and running the portfolio
+  suite against it. Evidence DB (DuckDB) is append-only — restore via
+  `docs/P4_27_EVIDENCE_BACKUP_RESTORE.md`.
+- Config rollback: unsetting any core dependency returns the boundary to
   fail-closed `unavailable`; pending notifications for disabled
-  destinations are cancelled automatically.
+  destinations are cancelled automatically. Code rollback = revert to
+  merge-base; no data migration needed (additive schema only).
 
 ## Independent acceptance checklist (for reviewers)
 
@@ -80,11 +121,22 @@ correctly report `unavailable`; the system never fabricates prices.
 - [ ] Confirm production provisioning remains an ops task; no
       provisional evidence was admitted by this PR.
 
-## Cross-repository dependencies
+## Release-critical PR dependency manifest
 
-- `nepse-master-data` PR #3 (P131 lifecycle sweep): open, mergeable,
-  independent of this PR; supplies future security-master/CA artifacts.
-- Scanner PRs #469/#471/#523/#525/#526/#527/#529: all open and mergeable;
-  none conflict with portfolio files. Recommended merge order is by
-  dependency, not PR number — #522 has no hard dependency on them.
-- PR #533: unavailable (GitHub 404); removed from backlog.
+| PR | Repo | Head (verified 2026-12-01) | State | Mergeable | Relationship to #522 |
+|---|---|---|---|---|---|
+| #522 | scanner | `766a3387` | open, draft | yes | this PR — no dependencies on others |
+| #469 | scanner | `e86b94de` | open, draft | yes | lifecycle/calendar evidence; independent |
+| #471 | scanner | `3cc95909` | open, draft | yes | lifecycle corroboration; independent |
+| #523 | scanner | `a4bed743` | open, draft | yes | HRL quarantine fixtures; independent |
+| #525 | scanner | `f8913388` | open | yes | P01 staged-archive session evidence; independent |
+| #526 | scanner | `78ff5f11` | open | yes | Docker persistence drill; independent |
+| #527 | scanner | `10806c11` | open | yes | backup retention/restore-drill port; independent |
+| #529 | scanner | `1095f96d` | open | yes | P141 NIMB/SAIL/OLI provenance; independent |
+| #3 | master-data | `70707c9d` | open | yes | P131 lifecycle sweep; future artifact source for #522 deps |
+| #533 | scanner | — | **404, does not exist** | — | removed from backlog |
+
+Recommended order: merge by dependency, not PR number. #522 has no hard
+dependency on any listed PR; #469/#471/#523 are draft and should complete
+their own review cycles. Master-data PR #3 feeds future security-master
+artifacts consumed by #522's fail-closed boundary.

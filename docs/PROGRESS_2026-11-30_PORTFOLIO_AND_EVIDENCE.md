@@ -53,3 +53,18 @@ Base reviewed: `e2e28960cddcd58c2ab759737a5739c46f16ee3f`.
 - Outstanding: P144+ lifecycle evidence is master-data agent scope
   (primary NEPSE docs required); production artifact provisioning and
   independent review remain external.
+
+## Completion register — PR #522 release handoff (head pending this commit)
+
+| Item | Status |
+|---|---|
+| Portfolio CRUD, analytics, alerts, notifications, evidence boundary (A01–A20) | COMPLETED_PREVIOUSLY — SKIPPED (verified at `06681c23`/`cc2a878c`) |
+| Runtime provisioning diagnostics + deploy templates | COMPLETED_THIS_SESSION |
+| Integrated staging acceptance (synthetic fixtures) | COMPLETED_THIS_SESSION — explicitly NOT evidence admission or production certification |
+| Release manifest + PR dependency matrix | COMPLETED_THIS_SESSION (`docs/RELEASE_MANIFEST_PR522.md`) |
+| P144–P149 lifecycle/primary-evidence work | IN_PROGRESS_BY_CONCURRENT_AGENT (master-data repo; P148 committed, P149 in flight) |
+| Security-master / CA / sector runtime artifacts | EXTERNALLY_BLOCKED — require post-admission pipeline output; fail-closed until pinned |
+| Notification provider credentials | EXTERNALLY_BLOCKED — transports implemented and synthetically verified |
+| Independent technical review + merge authorization | INDEPENDENT_REVIEW_PENDING |
+| Production activation | EXTERNALLY_BLOCKED — requires the above plus ops authorization |
+| PR #533 | EXTERNALLY_BLOCKED — confirmed 404, removed from backlog unless it appears |

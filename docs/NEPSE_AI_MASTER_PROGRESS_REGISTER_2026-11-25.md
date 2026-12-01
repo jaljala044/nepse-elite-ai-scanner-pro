@@ -8,6 +8,17 @@ Master-data `p256/gap-inventory-2015-2016` head `dd0dadf` (draft PR jaljala044/N
 - **Fields:** full directive schema per row (gap_id, date, symbol, identity, dataset, expected/actual, source file, validation status, reason, required evidence, recovery method, owner, status, evidence refs).
 - **Tests:** 11 inventory regressions incl. independent recounts; full discovery 589 tests OK.
 - Repo numbering: directive "P256" delivered as P266 (P256-P265 already committed by parallel sessions).
+## December 1, 2026 P158 intake readiness & review queue checkpoint (master-admission assignment P162)
+
+Separate unmerged branch `agent3/p162-intake-readiness` @ `5e7315b97cffc8c6863574f52be7e07f7e3de8ed` (base: research HEAD at the time):
+
+- **`tools/p162_document_review_queue.py`** — three read-only passes: `reconcile` (2,842 inventory refs vs ledger vs fragments vs payloads), `access` (per-payload existence + full SHA-256 re-hash manifest), `queue` (deterministic review queue).
+- **Snapshot results** (Agent-4 retry pass LIVE during work — ledger `generated_at=2026-12-01T11:51:57Z`, must re-run after acquisition completes): 1,859/2,842 refs recorded (1,722 downloaded / 48 dup / 45 skipped / 44 quarantined), 983 pending; **0 missing fragments, 0 fragment↔ledger mismatches, 0 missing payloads**; 1,765 unique payloads **all present + hash-verified** → `blocked_raw_artifact_access=false`.
+- **Queue:** 1,815 accessible documents, deterministic priority order; `financial_report` 1,054 / `agm_dividend` 552 / `bonus_rights` 93 / `merger_acquisition` 50 / `isin_identity` 42 / `listing_commencement` 24; basis split `pdf_verified` 383 / `metadata_only` 1,432. PDF verification = pypdf first-3-pages keyword classification with page number + ≤200-char excerpt; metadata-only classification never labeled PDF-verified.
+- **Fixed during dev:** `skipped_existing` ledger entries carry null `raw_path`/`byte_size` — payload path now resolved deterministically (`payloads/content-<sha[:24]>.bin`) and null ledger fields treated as unasserted, eliminating 45 false mismatch/missing reports.
+- **Artifacts:** `evidence/p162_reconciliation_2026-12-01.json`, `p162_payload_accessibility_2026-12-01.json` + canonical `p162_payload_accessibility_manifest.json`, `p162_document_review_queue_2026-12-01.json` + canonical `p162_document_review_queue.json`; doc `docs/P162_P158_INTAKE_READINESS.md`.
+- **Tests:** `tests/test_p162_document_review_queue.py` 11/11 (tests/ added as package — verified discoverable by CI pattern); full discovery **606 tests OK**; `py_compile` clean.
+- **Boundaries:** no lifecycle inference, no admission decisions, `admitted_records=0`, P154–P161 untouched, Agent-4 pipeline unmodified, branch unmerged. Top-of-queue: 24 PDF-verified `listing_commencement` candidates awaiting human review — triage aid only, not evidence of listing dates.
 
 ## December 1, 2026 P158 acquisition evidence completion checkpoint
 

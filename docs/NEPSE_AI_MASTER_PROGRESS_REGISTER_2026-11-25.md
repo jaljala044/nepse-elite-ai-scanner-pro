@@ -1,3 +1,13 @@
+## December 1, 2026 scanner-reference export checkpoint (Devin assignment P150)
+
+Master-data `p150/scanner-reference-export` head `c331be741a741b9029c154a3218a86ac62c0c22e` (draft PR jaljala044/Nepse-master-data#8; base `901c430`):
+
+- **Export bundle:** `tools/export_scanner_reference_bundle.py` emits deterministic review-only artifacts — `evidence/scanner_security_master_2026-12-01.json` (281 temporal_registry-compatible records + attributes), `evidence/scanner_corporate_actions_2026-12-01.json` (6,501 normalized candidates), and `evidence/scanner_reference_bundle_2026-12-01.json` (SHA-256-pinned artifact/adapter manifest).
+- **Adapter states:** security_master/corporate_actions/source_rights/historical_eligibility/release_gate = review_only; quarantine = quarantined; sector_membership and broker_identities = unavailable (no canonical source; candidates listed only). Corporate-action candidates all have adjustment/scanner eligibility disabled; zeuton BS-year labels remain unresolved; no factors fabricated.
+- **Safety:** `admitted_records=0`, `production_activation=false`; release-gate scope is exception-ledger Tier-A research only (`canonical_security_master_admission=false`).
+- **Tests:** `test_p150_scanner_reference_export.py` 5/5; full discovery 375 tests OK; exact-head CI check `142417920994` success.
+- **Blockers unchanged:** official NEPSE primary captures still absent; 77-symbol evidence queue, pre-2012 archives, 2016-09-04 scope hypothesis, canonical sector/broker identity sources, and independent admissions remain external/review-gated. No merge or self-approval.
+
 ## December 1, 2026 dynamic-readiness checkpoint (Devin assignment P151)
 
 Master-data `p151/dynamic-evidence-readiness` head (draft PR jaljala044/Nepse-master-data#6; base `901c430`):

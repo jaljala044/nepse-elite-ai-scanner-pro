@@ -34,3 +34,22 @@ Base reviewed: `e2e28960cddcd58c2ab759737a5739c46f16ee3f`.
 - Remaining external dependencies: production provisioning of
   `NEPSE_SECURITY_MASTER_JSON`, quarantine ledger, corporate actions and
   sector membership; provider credentials; independent review/merge.
+
+## Release engineering addendum (PR #522, head 79057f1f)
+
+- Integrated staging acceptance: `test_portfolio_staging_acceptance.py`
+  exercises the full synthetic pipeline (seeded OHLCV + sector membership,
+  pinned quarantine, security master, corporate actions, simulated SMS
+  transport) — 5/5 tests.
+- Deployment provisioning: `deploy/evidence-runtime/` templates (env,
+  security master, corporate actions, quarantine ledger) + README with
+  provisioning order, validation and rollback.
+- Release manifest: `docs/RELEASE_MANIFEST_PR522.md` — scope, exact-head
+  verification, runtime dependencies, rollback, reviewer checklist.
+- Cross-repo status: master-data PR #3 open/mergeable (P131 sweep,
+  independent); scanner PRs #469/#471/#523/#525/#526/#527/#529 all open
+  and mergeable, no file conflicts with #522. PR #533 remains 404.
+- Local: 2,009 backend tests OK; hosted CI 8/8 success on `79057f1f`.
+- Outstanding: P144+ lifecycle evidence is master-data agent scope
+  (primary NEPSE docs required); production artifact provisioning and
+  independent review remain external.

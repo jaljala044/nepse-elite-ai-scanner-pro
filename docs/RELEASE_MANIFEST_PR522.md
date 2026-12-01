@@ -2,7 +2,7 @@
 
 Branch: `feat/private-portfolio-web-crud`
 Repository: `jaljala044/nepse-elite-ai-scanner-pro`
-Verified head: `25f747fd8d07949e94f7841167dfdb4c11c6c97e` (+ staging-test commit)
+Verified head: `79057f1f9c0f52bfbcadd84d427b2a2c39345f8c`
 Status: implementation-complete, pending independent technical review.
 No merge, self-approval, canonical admission or production activation has
 been performed or is implied by this manifest.

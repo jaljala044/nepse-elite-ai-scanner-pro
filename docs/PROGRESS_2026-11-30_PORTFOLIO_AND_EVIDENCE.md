@@ -68,3 +68,22 @@ Base reviewed: `e2e28960cddcd58c2ab759737a5739c46f16ee3f`.
 | Independent technical review + merge authorization | INDEPENDENT_REVIEW_PENDING |
 | Production activation | EXTERNALLY_BLOCKED — requires the above plus ops authorization |
 | PR #533 | EXTERNALLY_BLOCKED — confirmed 404, removed from backlog unless it appears |
+
+## Provisioning automation addendum (PR #522)
+
+- `backend/build_security_master_runtime_config.py`: converts the
+  master-data `security_master.csv` artifact into
+  `NEPSE_SECURITY_MASTER_JSON`. Verified against the real 281-row
+  artifact: 119 primary-verified identities, 44+41 secondary, 77
+  snapshot-only; NABIL correctly stays unverified (sparse/relisted).
+  Any unmapped row aborts export; secondary/unverified rows can never
+  set verification flags.
+- `backend/build_runtime_quarantine_ledger.py`: converts the schema-1.1
+  OHLCV exception ledger into the strict schema-1.0 pinned runtime
+  ledger (only `quarantined_unresolved` carried; resolved dispositions
+  counted and reported). Emits the SHA-256 to pin as
+  `NEPSE_QUARANTINE_LEDGER_SHA256`.
+- Blocked producers (documented in deploy README): corporate actions
+  (zeuton BS-year dates unresolved, UNVERIFIED_SOURCE_ONLY) and per-symbol
+  sector membership (no approved source artifact exists).
+- Backend suite: 2,026 tests OK locally.

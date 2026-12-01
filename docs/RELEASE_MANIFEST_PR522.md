@@ -72,7 +72,12 @@ startup diagnostic logging (code) plus register update (docs).
   authenticated `GET /v1/portfolios/evidence-runtime`, startup log,
   ops CLI `python -m app.evidence_runtime_config`.
 - Deployment templates: `deploy/evidence-runtime/` (env example, JSON
-  artifact templates, provisioning/rollback README).
+  artifact templates, provisioning/rollback README, producer map).
+- Provisioning adapters: `build_security_master_runtime_config.py`
+  (master-data CSV -> `NEPSE_SECURITY_MASTER_JSON`, fail-closed tier/flag
+  mapping verified against the real 281-row artifact) and
+  `build_runtime_quarantine_ledger.py` (schema-1.1 exception ledger ->
+  strict pinned schema-1.0 runtime ledger with printed SHA-256 pin).
 
 ## Runtime evidence dependencies (fail-closed)
 

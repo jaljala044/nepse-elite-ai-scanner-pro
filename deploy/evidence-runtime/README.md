@@ -19,6 +19,16 @@ Sector membership is **not** an env file: it is stored as admitted
 `sector_membership` records inside the evidence database and resolved
 point-in-time under the same rights/quarantine/identity boundary.
 
+## Producing artifacts
+
+| Artifact | Producer (fail-closed converters included) |
+|---|---|
+| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --output <path>` — maps lifecycle evidence status to tiers; only `verified_primary_notice` rows can set identity/date verification flags; any unmapped row aborts the export |
+| `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --output <path>` — carries only `quarantined_unresolved` dispositions into the strict schema-1.0 pinned form and prints the SHA-256 to pin |
+| `NEPSE_CORPORATE_ACTIONS_JSON` | No approved producer yet — zeuton-derived actions carry unresolved BS-year dates (`UNVERIFIED_SOURCE_ONLY`); absent config correctly reports `unavailable` |
+| Sector membership records | No approved per-symbol membership source exists yet; ingest `sector_membership` records via the evidence pipeline only when admitted |
+| `NEPSE_EVIDENCE_DATABASE` | Approved OHLCV ingestion pipeline (`persist_evidence_batch`) |
+
 ## Provisioning steps
 
 1. Produce artifacts via the approved pipelines (master-data repo for

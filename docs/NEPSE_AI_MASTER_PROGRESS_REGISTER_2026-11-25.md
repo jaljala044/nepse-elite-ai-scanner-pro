@@ -1,3 +1,15 @@
+## December 1, 2026 capture-intake hardening checkpoint (Devin assignment P148)
+
+Master-data `e939eab80c1c7ef12c02b2f39353b079799db766` on `research/v301-master-admission`:
+
+- **Hardened `tools/p147_capture_intake.py`:** raw_path confined to manifest dir (absolute/`..`/symlink-escape/file-type-allowlist rejected); capture_id charset+length limit; destinations proven inside `evidence/captures/<date>/batch-<uuid>/`; duplicate capture_ids rejected across ALL prior import indexes; flock-serialized transactional import — preflight, staged copy, post-copy SHA-256+size verify, atomic no-clobber `os.link` publish, unique per-batch index, full rollback on failure.
+- **Provenance:** URL/doc-id syntax, tz-aware timestamps, symbol/ISIN/security-id formats (ISIN corrected to NPE+9), synthetic/secondary cannot claim official document_kind, nonzero admitted_records rejected, identity conflicts preserved never auto-resolved.
+- **Adversarial suite:** `test_p148_capture_intake_security.py` 21 tests + `evidence/p148_adversarial_test_manifest.json`; all unsafe paths/collisions/partial imports/provenance tampering fail closed.
+- **Fixes found by tests:** rollback left `.tmp-*` residue (fixed); ISIN regex was 8 chars (real=9); concurrent-import test isolation.
+- **Evidence:** `docs/P148_CAPTURE_INTAKE_SECURITY_REVIEW.md`; blocker report updated; P146/P147 artifacts byte-identical (hashes unchanged).
+- **Tests:** 330 discovery tests OK locally; CI run 46575164588 green on exact head `e939eab8`.
+- P147 fixture capture_id bumped synth-001→synth-002 (global dup detection working as designed).
+
 ## December 1, 2026 primary-evidence capture & intake checkpoint (Devin assignment P147)
 
 Master-data `72a1633892ade06eac84c92fbfe4adc7e37be7f8` on `research/v301-master-admission`:

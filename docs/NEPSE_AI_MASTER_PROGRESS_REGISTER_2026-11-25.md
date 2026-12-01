@@ -1,3 +1,13 @@
+## December 1, 2026 P162 finalization vs closed P158 checkpoint
+
+`agent3/p162-intake-readiness` head `dd453164e68547cee33cd63130bdb1ba7ffd265d` (PR jaljala044/Nepse-master-data#10, open/unmerged; CI run 46721955061 **success** on exact head):
+
+- **Integrity fixes:** `access_manifest` now sets `blocked_raw_artifact_access=true` on missing payloads, SHA-256 mismatches **and** recorded byte-size mismatches; `build_queue` always requires presence + reproduced SHA-256 + matching byte size for `accessible=true` (corrupted payloads never PDF-verified, `pdf_basis="not_run"`); `all` verifies hashes by default and accepts `--no-pdf`/`--no-hash-verify`; access manifest reused to avoid double hashing.
+- **Final reconciliation vs P158 commit `04bed77`:** 2,842/2,842 refs — downloaded 2,668 / duplicate 67 / skipped 45 / quarantined 61 / unavailable 1 (EDBL AGM 2021-09-08); 0 pending, 0 missing fragments/mismatches/payloads; 2,780 valid captures, 2,711 unique payloads.
+- **Payload access:** all 2,711 payloads present on acquisition host, SHA-256 + byte-size verified, `blocked_raw_artifact_access=false`; no redownloads/overwrites.
+- **Final queue:** 2,780 docs — `financial_report` 1,555 / `agm_dividend` 872 / `bonus_rights` 133 / `merger_acquisition` 92 / `isin_identity` 103 / `listing_commencement` 25; basis `pdf_verified` 667 / `metadata_only` 2,113. 62 refs never queued (61 quarantined + 1 unavailable).
+- **Artifacts:** `-final` stamped JSONs added; canonical manifests + doc updated; earlier `2026-12-01` snapshots preserved. Tests 17/17 P162, full discovery 600 OK, `py_compile` clean. `admitted_records=0`; PR #10 unmerged.
+
 ## December 1, 2026 local archive recovery scan checkpoint (P267)
 
 Master-data `p267/local-archive-recovery-scan` head `8c0f1a5` (draft PR jaljala044/Nepse-master-data#18; stacked on P266 `dd0dadf` / PR #9):

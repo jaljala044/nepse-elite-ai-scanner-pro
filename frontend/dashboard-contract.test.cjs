@@ -43,12 +43,12 @@ assert.ok(
   "ranking state must follow backend authorization"
 );
 
-assert.equal((html.match(/href="phase1-shell\\.css"/g) || []).length, 1, "Phase 1 stylesheet must be loaded exactly once");
-assert.equal((html.match(/src="phase1-shell\\.js"/g) || []).length, 1, "Phase 1 shell script must be loaded exactly once");
+assert.equal(html.split('href="phase1-shell.css"').length - 1, 1, "Phase 1 stylesheet must be loaded exactly once");
+assert.equal(html.split('src="phase1-shell.js"').length - 1, 1, "Phase 1 shell script must be loaded exactly once");
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 assert.equal(
-  (packageJson.scripts.check.match(/node --check phase1-shell\\.js/g) || []).length,
+  packageJson.scripts.check.split("node --check phase1-shell.js").length - 1,
   1,
   "Phase 1 shell syntax check must be registered exactly once"
 );

@@ -7,3 +7,30 @@ Base reviewed: `e2e28960cddcd58c2ab759737a5739c46f16ee3f`.
 - Lifecycle: the 281-row input structurally matches its pinned security-ID crosswalk. 237 trading starts remain unverified in this input. No first trade or valid-from date was promoted.
 - P01: #518's independent Saturday recommendation is on main. Calendar application awaits authorization. April 5, March 6 and October 17 still require stronger exact-date evidence for unresolved claims. September 4's floorsheet shortfall remains separate.
 - Deployment: #81 precedes #82, and #83 branches from #81. #84 is merged into the #82 branch. Local backend acceptance passed. Container persistence needs an environment with Docker.
+
+## Portfolio evidence hardening and runtime acceptance (PR #522)
+
+- Evidence boundary hardened fail-closed: point-in-time `as_of` cutoffs
+  (Asia/Kathmandu), observation/available_at/session-date enforcement,
+  approved-rights allow-list, pinned quarantine overlay with SHA-256,
+  effective-dated security-master identity (reused symbols resolve per
+  session date), effective-dated sector membership, review-only
+  corporate-action status, crossing-event breakout alerts.
+- Notification outbox: atomic `BEGIN IMMEDIATE` claim leases, crash
+  recovery, retry/backoff, dead-letter, destination cancellation on
+  disable/delete, provider idempotency keys, sanitized errors. Real SMTP
+  and webhook transports implemented and tested against controlled
+  servers; log transports report `simulated`, never delivered.
+- Valuation honesty: dashboard reports explicit `valuation_status`
+  tiers; partial verified sums are `partial_market_value` /
+  `partial_unrealized_pnl`, never presented as complete market value.
+- Runtime provisioning diagnostics: `evidence_runtime_config` validates
+  evidence DB, quarantine pin, security master, corporate actions and
+  transports; exposed at authenticated `GET /v1/portfolios/
+  evidence-runtime` and logged at startup. Ops CLI:
+  `python -m app.evidence_runtime_config`.
+- Verified locally: 2,004 backend tests, frontend portfolio suites.
+  PR #533 confirmed unavailable (GitHub 404); removed from backlog.
+- Remaining external dependencies: production provisioning of
+  `NEPSE_SECURITY_MASTER_JSON`, quarantine ledger, corporate actions and
+  sector membership; provider credentials; independent review/merge.

@@ -768,6 +768,22 @@ def _evidence_runtime_status(request: _Request):
 
 app.add_api_route("/v1/portfolios/evidence-runtime", _evidence_runtime_status,
                   methods=["GET"], tags=["private-portfolios"])
+
+
+@app.on_event("startup")
+def _log_evidence_runtime_status():
+    """Log fail-closed evidence dependency statuses at startup.
+
+    Reports configuration health only — never secrets, paths contents or
+    record data. Unconfigured dependencies stay fail-closed at request
+    time; startup never aborts on missing evidence configuration.
+    """
+    import logging
+    report = _evidence_runtime_config.diagnose()
+    logging.getLogger("nepse.evidence").info(
+        "evidence-runtime diagnostics: %s",
+        {name: check["status"] for name, check in report.items()
+         if isinstance(check, dict) and "status" in check})
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.get_portfolio, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.update_portfolio, methods=["PATCH"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.delete_portfolio, methods=["DELETE"], status_code=204, tags=["private-portfolios"])

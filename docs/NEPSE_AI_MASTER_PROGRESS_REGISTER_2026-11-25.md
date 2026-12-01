@@ -1,3 +1,12 @@
+## December 1, 2026 P164 listing & ISIN document review checkpoint
+
+`p164/listing-isin-document-review` head `dec0762b8690bb4db75fa33a2e6e172fbd2b08b3` (draft PR jaljala044/Nepse-master-data#38, stacked on P162 `dd453164`; CI run 46733007124 **success**):
+
+- **`tools/p164_listing_isin_review.py`** — deterministic read-only review of all 128 P162 `listing_commencement` (25) + `isin_identity` (103) targets; SHA-256+byte-size integrity gate and garbled-text gate before trusting extraction; page-level verbatim evidence; BS/AD dates verbatim, publication vs effective dates separate.
+- **Results:** 7 DIRECT_PRIMARY_EVIDENCE (ALICL ×6: "listed on NEPSE 2067/01/03, trading started 2067/01/29" BS; HBL: Civil-Bank successor shares "listed on 2079/11/25" BS), 16 PARTIAL (MNBBL/CBBL listed-status boilerplate), 1 AMBIGUOUS (SADBL bonus listing "under process"), 101 NO_RELEVANT, 3 UNREADABLE (OHL×2, EDBL garbled font encoding). **Zero ISIN direct evidence** in the corpus — P162 isin labels were keyword noise.
+- **Conflicts:** 0 (six ALICL filings agree on both dates). **Unresolved:** 31 facts / 29 symbols — listing dates for BPCL/CBBL/MNBBL/SADBL; ISIN values for 27 symbols.
+- **Artifacts:** `evidence/p164_listing_isin_review{,_2026-12-01}.json`, `p164_listing_isin_evidence_index{,_2026-12-01}.csv`, `docs/P164_LISTING_ISIN_DOCUMENT_REVIEW.md`. Tests 12/12; discovery 613 OK. `admitted_records=0`; no lifecycle/identity changes; unmerged.
+
 ## December 1, 2026 P162 finalization vs closed P158 checkpoint
 
 `agent3/p162-intake-readiness` head `dd453164e68547cee33cd63130bdb1ba7ffd265d` (PR jaljala044/Nepse-master-data#10, open/unmerged; CI run 46721955061 **success** on exact head):

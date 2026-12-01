@@ -1,3 +1,16 @@
+## December 1, 2026 fetch-time attestation checkpoint (master-admission assignment P154)
+
+Master-data `cdacd40bba9864b4cc5b3e93a649a9a472638543` on `research/v301-master-admission`:
+
+- **Gap closed:** P152 guaranteed official-URL provenance but a self-consistent hand-forged fragment could still pass assemble+intake — nothing bound a fragment to an actual fetch event.
+- **Mechanism:** `tools/p154_capture_attestation.py` issues detached `.attest.json` per fragment — HMAC-SHA256 over canonical JSON of all capture fields + whole-fragment `fragment_sha256`; key from `--key-file` outside repo or env `NEPSE_CAPTURE_KEY` (in-repo key files refused, key never committed/logged).
+- **Assemble integration:** sibling attestation verified fail-closed — present-but-invalid/unverifiable rejects the whole assemble; absent → `attestation_status=DECLARED_UNATTESTED` (Agent-4 pre-P154 captures stay compatible, never upgraded); valid → `VERIFIED` + `attestation_sha256` recorded in manifest.
+- **Intake:** `attestation_status`/`attestation_sha256` accepted as informational provenance only (enum+hex validated) — VERIFIED never upgrades authority by itself.
+- **Tamper coverage:** 20 tests — fragment edits (URL/timestamp/redirect chain/capture_id/metadata) detected even after attacker recomputes self-hashes; attest payload/signature tamper; wrong key; missing/short/in-repo keys refused.
+- **Also fixed:** Agent-4 `test_official_nepse_source_probe` allowlist repaired for `COVERAGE_GAP_` class their P153 matrix emits (pre-existing HEAD failure, unrelated to P154).
+- **Docs:** `docs/P154_FETCH_TIME_EVIDENCE_AUTHENTICITY.md` — threat model, key custody, residual risks (key compromise = trusted signer; stripping attest downgrades safely; append-only register alternative evaluated).
+- Focused 135/135; full discovery **455 tests OK**; `admitted_records=0`; no promotions.
+
 ## December 1, 2026 official-provenance closure (master-admission assignment P152 — distinct from parallel `p152/evidence-integrity-hardening` PR #7 source-integrity work)
 
 Master-data `2e3c0d8c58f3656cee7efbe37cc85877a7d2d8d8` on `research/v301-master-admission`:

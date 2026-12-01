@@ -12,6 +12,7 @@ from .broker_research_security import BrokerResearchSecurity
 from .broker_context_metrics import concentration, sector_rotation
 from .market_structure import add_event_evidence, detect_structure
 from .scanner import analyze
+from .historical_scope import market_scope_status
 from .structure_timeframes import evaluate_timeframes
 from .smc_confluence import evaluate_confluence
 from .idpat_v3 import evaluate_idpat_v3, evaluate_provisional
@@ -485,10 +486,22 @@ def scan(request: ScanRequest):
                 ),
             })
             continue
-        rows = DATA.get(symbol.upper(), [])
+        # Keep the preserved archive out of every primary scanner consumer.
+        # Invalid dates remain visible to structural validation.
+        stored_rows = DATA.get(symbol.upper(), [])
+        rows = [r for r in stored_rows if market_scope_status(r.get("date"))
+                not in {"pre_2011_archive", "excluded_2011_2014"}]
         if request.as_of:
-            rows = [r for r in rows if r["date"] <= request.as_of]
+            rows = [r for r in rows if market_scope_status(r.get("date")) == "unparseable"
+                    or date.fromisoformat(str(r["date"])[:10]) <= request.as_of]
         result = analyze(symbol.upper(), rows)
+        result["historical_scope"] = {
+            "primary_start": "2015-01-01",
+            "archive_only_rows": sum(market_scope_status(r.get("date")) == "pre_2011_archive"
+                                     for r in stored_rows),
+            "excluded_period_rows": sum(market_scope_status(r.get("date")) == "excluded_2011_2014"
+                                         for r in stored_rows),
+        }
         cutoff = datetime.now(timezone.utc)
         if request.as_of:
             cutoff = min(cutoff, datetime.combine(request.as_of, time.max, ZoneInfo("Asia/Kathmandu")))

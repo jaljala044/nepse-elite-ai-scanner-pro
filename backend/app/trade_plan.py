@@ -1,28 +1,35 @@
-"""Evidence-bound research trade-plan builder (T09).
+"""Evidence-bound research trade-plan builder (T09, hardened T04–T06).
 
 Produces plan geometry only — entry/add-on/exit zones, structural stop,
 invalidation conditions, T1–T3 objectives, support/resistance, liquidity
 sides, demand/supply zones, gross and cost-adjusted reward/risk and
-optional position sizing. Every price input must be explicitly supplied
-and finite; unavailable inputs produce unavailable outputs, never
-fabricated levels. Output is research-only: no orders, fills, or
-production recommendations.
+optional capital-constrained sizing. Every price input must be explicitly
+supplied and finite; unavailable inputs produce unavailable outputs,
+never fabricated levels. Reward/risk is validated at the least favorable
+supported entry (top of the entry zone, or top of the add-on zone when
+present). Output is research-only: no orders, fills, or production
+recommendations.
 """
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 from typing import Any
 
-HORIZONS = ("t_plus_2", "swing", "positional")
+HORIZONS = ("t_plus_2", "swing", "positional", "investment")
 MIN_GROSS_RR = Decimal("2")
+_MAX_COST_PCT = Decimal("10")  # per-component cap, percent units
 
 
-def _decimal(value: Any, field: str, *, positive: bool = False) -> Decimal:
+def _decimal(value: Any, field: str, *, positive: bool = False,
+             signed: bool = False, allow_zero: bool = True) -> Decimal:
     try:
         number = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
         raise ValueError(f"invalid_{field}") from None
-    if not number.is_finite() or (positive and number <= 0):
+    if not number.is_finite() \
+            or (positive and number <= 0) \
+            or (not signed and not allow_zero and number < 0) \
+            or (not signed and number < 0):
         raise ValueError(f"invalid_{field}")
     return number
 
@@ -39,46 +46,111 @@ def _zone(value: Any, field: str) -> dict | None:
     return {"low": low, "high": high}
 
 
-def _level_list(value: Any, field: str) -> list[dict]:
+_PROVENANCE_KEYS = ("kind", "evidence_date", "source_id", "rationale",
+                    "label", "note")
+
+
+def _level_list(value: Any, field: str, *, strict: bool) -> tuple[list[dict], int]:
+    """Parse a level list. Strict lists raise on malformed input; optional
+    lists drop malformed entries and return a dropped-count instead."""
     if value is None:
-        return []
+        return [], 0
     if not isinstance(value, list):
-        raise ValueError(f"invalid_{field}")
-    out = []
+        if strict:
+            raise ValueError(f"invalid_{field}")
+        return [], 1
+    out: list[dict] = []
+    dropped = 0
     for item in value:
-        if isinstance(item, dict):
-            out.append({"price": _decimal(item.get("price"),
-                                          f"{field}_price", positive=True),
-                        "kind": item.get("kind")})
-        else:
-            out.append({"price": _decimal(item, f"{field}_price",
-                                           positive=True), "kind": None})
-    return sorted(out, key=lambda x: x["price"])
+        try:
+            if isinstance(item, dict):
+                entry = {"price": _decimal(item.get("price"),
+                                           f"{field}_price",
+                                           positive=True)}
+                for key in _PROVENANCE_KEYS:
+                    if item.get(key) is not None:
+                        entry[key] = item[key]
+            else:
+                entry = {"price": _decimal(item, f"{field}_price",
+                                           positive=True)}
+            out.append(entry)
+        except ValueError:
+            if strict:
+                raise
+            dropped += 1
+    out.sort(key=lambda x: x["price"])
+    return out, dropped
+
+
+def _cost_fractions(cost_model: dict | None) -> tuple[Decimal, Decimal] | str:
+    """Return (buy_cost_frac, sell_cost_frac) or an error string.
+
+    Supported parameters (percent units, each 0..10, finite):
+      commission_pct, slippage_pct — required when a model is supplied
+      stt_pct, other_cost_pct     — optional sell-side additions
+    """
+    if cost_model is None:
+        return "unavailable"
+    if not isinstance(cost_model, dict):
+        return "invalid_cost_model"
+    try:
+        commission = _decimal(cost_model.get("commission_pct"),
+                              "commission_pct") / 100
+        slippage = _decimal(cost_model.get("slippage_pct"),
+                            "slippage_pct") / 100
+        stt = (_decimal(cost_model.get("stt_pct", "0"), "stt_pct") / 100
+               if cost_model.get("stt_pct") is not None else Decimal(0))
+        other = (_decimal(cost_model.get("other_cost_pct", "0"),
+                          "other_cost_pct") / 100
+                 if cost_model.get("other_cost_pct") is not None
+                 else Decimal(0))
+    except ValueError:
+        return "invalid_cost_parameters"
+    for name, frac in (("commission", commission), ("slippage", slippage),
+                       ("stt", stt), ("other", other)):
+        if frac < 0 or frac * 100 > _MAX_COST_PCT:
+            return f"invalid_cost_parameters:{name}_out_of_range"
+    buy_frac = commission + slippage
+    sell_frac = commission + slippage + stt + other
+    if buy_frac <= 0 and sell_frac <= 0:
+        return "invalid_cost_parameters:all_zero"
+    return buy_frac, sell_frac
 
 
 def build_trade_plan(plan: dict, *, horizon: str,
                      eligible: bool = False,
+                     as_of: str | None = None,
                      cost_model: dict | None = None,
                      sizing: dict | None = None,
                      liquidity_participation_cap_pct: Decimal | None = None,
+                     max_position_pct_of_equity: Decimal = Decimal("25"),
+                     max_total_exposure_pct_of_equity: Decimal = Decimal("100"),
                      ) -> dict:
     """Build a research-only plan from explicit evidence-bound inputs.
 
     ``plan`` keys: ``entry_zone`` ({low,high}), ``structural_stop``,
-    ``targets`` (list of prices or {price,kind} up to T3), optional
-    ``add_on_zone``, ``support_levels``, ``resistance_levels``,
-    ``buy_side_liquidity``, ``sell_side_liquidity``, ``demand_zones``,
-    ``supply_zones``, ``invalidation_conditions`` (non-empty list),
-    ``evidence`` ({level_status, evidence_dates}).
+    ``targets`` (list of prices or {price,kind,rationale,...} up to T3),
+    optional ``add_on_zone``, ``exit_zone``, ``support_levels``,
+    ``resistance_levels``, ``buy_side_liquidity``, ``sell_side_liquidity``,
+    ``demand_zones``, ``supply_zones``, ``invalidation_conditions``
+    (non-empty list), ``evidence`` ({level_status, evidence_dates}),
+    optional ``rationale``/``thesis`` strings.
 
-    ``cost_model``: {commission_pct, slippage_pct} decimals in percent.
-    ``sizing``: {equity, risk_pct} — position size = equity*risk_pct /
-    (entry_mid - stop), capped by liquidity participation when supplied.
+    ``cost_model``: see ``_cost_fractions``. Invalid supplied parameters
+    make the whole plan unavailable — costs are never silently dropped.
+
+    ``sizing``: {equity, risk_pct, addon_risk_pct?} — position size is
+    constrained by risk budget, per-position and total-exposure
+    concentration caps, cumulative add-on stop risk and the liquidity
+    participation cap. Unsupported sizing inputs yield
+    ``position_sizing.status == "unavailable"`` and never an actionable
+    quantity.
     """
     base = {"horizon": horizon, "status": "unavailable",
             "classification": "research_trade_plan",
             "plan": None, "reasons": [], "research_only": True,
-            "production_eligible": False, "probability": None}
+            "production_eligible": False, "actionable": False,
+            "probability": None}
     if horizon not in HORIZONS:
         return {**base, "reasons": ["unsupported_horizon"]}
     if not isinstance(plan, dict):
@@ -87,12 +159,44 @@ def build_trade_plan(plan: dict, *, horizon: str,
         return {**base, "status": "eligibility_unverified",
                 "reasons": ["upstream_horizon_eligibility_not_verified"]}
 
+    # Investment-horizon plans additionally require verified fundamental
+    # and valuation evidence plus explicit risk evidence.
+    if horizon == "investment":
+        fund = plan.get("fundamental_valuation_evidence")
+        fund_ok = isinstance(fund, dict) and fund.get("status") == "verified" \
+            and isinstance(fund.get("metrics"), dict) and fund["metrics"]
+        risk_ok = isinstance(plan.get("risk_evidence"), dict) \
+            and plan["risk_evidence"].get("status") in {"verified",
+                                                        "observed"}
+        if not (fund_ok and risk_ok):
+            return {**base,
+                    "reasons": ["investment_requires_verified_"
+                                "fundamental_valuation_and_risk_evidence"]}
+
     reasons: list[str] = []
+    dropped: dict[str, int] = {}
     try:
         entry = _zone(plan.get("entry_zone"), "entry_zone")
         if entry is None:
             raise ValueError("missing_entry_zone")
-        add_on = _zone(plan.get("add_on_zone"), "add_on_zone")
+        add_on_raw = plan.get("add_on_zone")
+        try:
+            add_on = _zone(add_on_raw, "add_on_zone")
+        except ValueError:
+            add_on = None
+            dropped["add_on_zone"] = 1
+        if add_on is not None and add_on["low"] <= entry["high"]:
+            # Add-ons must be above the initial entry zone to add exposure.
+            dropped["add_on_zone"] = dropped.get("add_on_zone", 0) + 1
+            add_on = None
+        try:
+            exit_zone = _zone(plan.get("exit_zone"), "exit_zone")
+        except ValueError:
+            exit_zone = None
+            dropped["exit_zone"] = 1
+        if exit_zone is not None and exit_zone["low"] < entry["high"]:
+            dropped["exit_zone"] = dropped.get("exit_zone", 0) + 1
+            exit_zone = None
         stop = _decimal(plan.get("structural_stop"), "structural_stop",
                         positive=True)
         if stop >= entry["low"]:
@@ -100,9 +204,14 @@ def build_trade_plan(plan: dict, *, horizon: str,
         raw_targets = plan.get("targets")
         if not isinstance(raw_targets, list) or not raw_targets:
             raise ValueError("missing_targets")
-        targets = _level_list(raw_targets, "targets")[:3]
-        if len(targets) < 1 or targets[0]["price"] <= entry["high"]:
+        targets, dropped_t = _level_list(raw_targets, "targets", strict=True)
+        dropped["targets"] = dropped.get("targets", 0) + dropped_t
+        targets = targets[:3]
+        prices = [t["price"] for t in targets]
+        if any(p <= entry["high"] for p in prices):
             raise ValueError("targets_not_above_entry_zone")
+        if prices != sorted(set(prices)):
+            raise ValueError("targets_not_strictly_increasing")
         invalidation = plan.get("invalidation_conditions")
         if not isinstance(invalidation, list) or not invalidation or \
                 any(not isinstance(x, str) or not x.strip()
@@ -113,112 +222,212 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 evidence.get("level_status") != "inferred_chart_level" or \
                 not evidence.get("evidence_dates"):
             raise ValueError("level_provenance_missing")
+        if as_of is not None:
+            from datetime import datetime
+            try:
+                cutoff = datetime.fromisoformat(
+                    str(as_of).replace("Z", "+00:00"))
+                if cutoff.tzinfo is None:
+                    raise ValueError
+                ev_dates = [str(d) for d in evidence["evidence_dates"]]
+                if any(str(d) > cutoff.date().isoformat() for d in ev_dates):
+                    raise ValueError("evidence_dates_after_cutoff")
+            except (TypeError, ValueError) as exc:
+                if "after_cutoff" in str(exc):
+                    raise
+                raise ValueError("invalid_as_of") from None
     except ValueError as exc:
         return {**base, "reasons": [str(exc).removeprefix("invalid_")]}
 
-    mid = (entry["low"] + entry["high"]) / 2
-    risk = mid - stop
-    gross_rr = [(t["price"] - mid) / risk for t in targets]
+    # Optional level lists: malformed entries are dropped, never fatal.
+    optional = {}
+    for field in ("support_levels", "resistance_levels",
+                  "buy_side_liquidity", "sell_side_liquidity",
+                  "demand_zones", "supply_zones"):
+        levels, dropped_n = _level_list(plan.get(field), field,
+                                        strict=False)
+        optional[field] = levels
+        if dropped_n:
+            dropped[field] = dropped_n
+
+    # Least favorable supported entry: top of entry zone, or top of the
+    # add-on zone when present (full add-on fill assumption).
+    worst_entry = add_on["high"] if add_on is not None else entry["high"]
+    reference_entry = entry["high"]
+    risk = worst_entry - stop
+    if risk <= 0:
+        return {**base, "reasons": ["stop_not_below_worst_entry"]}
+    gross_rr = [float((t["price"] - worst_entry) / risk) for t in targets]
     first_rr = gross_rr[0]
-    if first_rr < MIN_GROSS_RR:
+    if first_rr < float(MIN_GROSS_RR):
         return {**base, "status": "insufficient_reward_risk",
-                "reasons": [f"first_target_gross_rr_{first_rr:.2f}_below_2"]}
+                "reasons": [f"first_target_gross_rr_{first_rr:.2f}"
+                            f"_at_worst_entry_below_2"]}
 
-    # Cost-adjusted reward/risk when a cost model is supplied.
-    net_rr = None
-    cost_status = "unavailable"
-    if cost_model is not None:
-        try:
-            commission = _decimal(cost_model.get("commission_pct"),
-                                  "commission_pct") / 100
-            slippage = _decimal(cost_model.get("slippage_pct"),
-                                "slippage_pct") / 100
-            cost_frac = commission + slippage
-            net_rr = float(first_rr - (2 * cost_frac * mid) / risk)
-            cost_status = "applied"
-        except (ValueError, KeyError, TypeError):
-            cost_status = "invalid_cost_model"
+    # Cost model — supplied-but-invalid parameters fail the plan closed.
+    costs = _cost_fractions(cost_model)
+    if isinstance(costs, str):
+        if costs == "unavailable":
+            net_rr = None
+            cost_status = "unavailable"
+        else:
+            return {**base, "reasons": [costs]}
+    else:
+        buy_frac, sell_frac = costs
+        entry_cost = worst_entry * (1 + buy_frac)
+        stop_net = stop * (1 - sell_frac)
+        net_risk = entry_cost - stop_net
+        if net_risk <= 0:
+            return {**base, "reasons": ["costs_exceed_risk_budget"]}
+        net_rr = float((targets[0]["price"] * (1 - sell_frac)
+                        - entry_cost) / net_risk)
+        cost_status = "applied"
 
-    # Position sizing — only when explicitly supplied.
-    sizing_out = {"status": "unavailable"}
+    # Position sizing — capital, risk budget, concentration, cumulative
+    # add-on exposure and liquidity caps. Unsupported inputs never yield
+    # an actionable quantity.
+    sizing_out = {"status": "unavailable", "actionable": False}
     if sizing is not None:
         try:
             equity = _decimal(sizing.get("equity"), "sizing_equity",
                               positive=True)
             risk_pct = _decimal(sizing.get("risk_pct"), "sizing_risk_pct") \
                 / 100
-            qty = (equity * risk_pct / risk).to_integral_value(
-                rounding=ROUND_FLOOR)
-            notional = qty * mid
-            cap_qty = None
+            pos_cap = (_decimal(sizing.get("max_position_pct"),
+                                "max_position_pct") / 100
+                       if sizing.get("max_position_pct") is not None
+                       else max_position_pct_of_equity / 100)
+            exp_cap = (_decimal(sizing.get("max_total_exposure_pct"),
+                                "max_total_exposure_pct") / 100
+                       if sizing.get("max_total_exposure_pct") is not None
+                       else max_total_exposure_pct_of_equity / 100)
+            risk_budget = equity * risk_pct
+            risk_per_unit = (worst_entry * (1 + (buy_frac if cost_status ==
+                                                 "applied" else 0))
+                             - stop * (1 - (sell_frac if cost_status ==
+                                            "applied" else 0)))
+            if risk_per_unit <= 0:
+                raise ValueError("nonpositive_risk_per_unit")
+            qty = int((risk_budget / risk_per_unit).to_integral_value(
+                rounding=ROUND_FLOOR))
+            # Per-position concentration cap on worst-case notional.
+            pos_notional_cap = equity * pos_cap / worst_entry
+            qty = min(qty, int(pos_notional_cap.to_integral_value(
+                rounding=ROUND_FLOOR)))
+            addon_qty = 0
+            addon_risk = Decimal(0)
+            if add_on is not None:
+                addon_entry = add_on["high"]
+                addon_risk_per_unit = addon_entry - stop
+                addon_budget = equity * _decimal(
+                    sizing.get("addon_risk_pct", "0"),
+                    "addon_risk_pct") / 100 if sizing.get(
+                        "addon_risk_pct") is not None else risk_budget - \
+                    qty * risk_per_unit
+                addon_qty = int(max(Decimal(0), min(
+                    qty,
+                    (addon_budget / addon_risk_per_unit).to_integral_value(
+                        rounding=ROUND_FLOOR))))
+                addon_risk = Decimal(addon_qty) * addon_risk_per_unit
+            total_qty = qty + addon_qty
+            # Total exposure cap across base + add-on notional.
+            exp_cap_qty = int((equity * exp_cap / worst_entry
+                               ).to_integral_value(rounding=ROUND_FLOOR))
+            total_qty = min(total_qty, exp_cap_qty)
+            total_notional = Decimal(total_qty) * worst_entry
+            # Liquidity participation cap on total quantity.
+            capped_by = []
             if liquidity_participation_cap_pct is not None and \
                     plan.get("median_turnover") is not None:
                 turnover = _decimal(plan.get("median_turnover"),
                                     "median_turnover", positive=True)
-                cap_qty = (turnover * liquidity_participation_cap_pct / 100
-                           / mid).to_integral_value(rounding=ROUND_FLOOR)
-                qty = min(qty, cap_qty)
-                notional = qty * mid
+                liq_qty = int((turnover * liquidity_participation_cap_pct
+                               / 100 / worst_entry).to_integral_value(
+                                   rounding=ROUND_FLOOR))
+                if total_qty > liq_qty:
+                    total_qty = liq_qty
+                    capped_by.append("liquidity_participation")
+            base_qty = max(0, total_qty - addon_qty)
+            total_risk = Decimal(base_qty) * risk_per_unit + addon_risk
             sizing_out = {
                 "status": "computed",
-                "quantity": str(int(qty)),
-                "risk_amount": str(equity * risk_pct),
-                "notional": str(notional),
-                "liquidity_capped": cap_qty is not None and qty == cap_qty,
+                "actionable": False,
+                "base_quantity": str(base_qty),
+                "addon_quantity": str(addon_qty) if add_on else "0",
+                "total_quantity": str(total_qty),
+                "equity": str(equity),
+                "risk_budget": str(risk_budget),
+                "risk_pct": str(risk_pct * 100),
+                "total_risk_amount": str(total_risk),
+                "total_notional_at_worst_entry": str(total_notional),
+                "concentration_cap_pct": str(pos_cap * 100),
+                "exposure_cap_pct": str(exp_cap * 100),
+                "capped_by": capped_by,
+                "note": "Descriptive sizing only; not an order, fill or "
+                        "production recommendation.",
             }
         except (ValueError, KeyError, TypeError, ArithmeticError):
-            sizing_out = {"status": "unavailable",
-                          "reason": "sizing_inputs_invalid"}
+            sizing_out = {"status": "unavailable", "actionable": False,
+                          "reason": "sizing_inputs_invalid_or_unsupported"}
 
-    support = _level_list(plan.get("support_levels"), "support_levels")
-    resistance = _level_list(plan.get("resistance_levels"),
-                             "resistance_levels")
-    buy_side = _level_list(plan.get("buy_side_liquidity"),
-                           "buy_side_liquidity")
-    sell_side = _level_list(plan.get("sell_side_liquidity"),
-                            "sell_side_liquidity")
-    demand = _level_list(plan.get("demand_zones"), "demand_zones") \
-        if plan.get("demand_zones") is not None else None
-    supply = _level_list(plan.get("supply_zones"), "supply_zones") \
-        if plan.get("supply_zones") is not None else None
-
+    mid = (entry["low"] + entry["high"]) / 2
     labels = ["T1", "T2", "T3"]
-    objectives = [{"label": labels[i], "price": str(t["price"]),
-                   "kind": t.get("kind"),
-                   "reward_risk": str(round(float(rr), 3))}
-                  for i, (t, rr) in enumerate(zip(targets, gross_rr))]
+    objectives = []
+    for i, (t, rr) in enumerate(zip(targets, gross_rr)):
+        obj = {"label": labels[i], "price": str(t["price"]),
+               "reward_risk_at_worst_entry": str(round(rr, 3))}
+        for key in ("kind", "rationale", "evidence_date", "source_id"):
+            if t.get(key) is not None:
+                obj[key] = t[key]
+        objectives.append(obj)
 
     plan_out = {
         "entry_zone": {"low": str(entry["low"]), "high": str(entry["high"])},
+        "entry_reference_price": str(reference_entry),
+        "worst_case_entry_price": str(worst_entry),
         "entry_mid": str(mid),
         "add_on_zone": ({"low": str(add_on["low"]),
                          "high": str(add_on["high"])} if add_on else None),
+        "exit_zone": ({"low": str(exit_zone["low"]),
+                       "high": str(exit_zone["high"])} if exit_zone else None),
         "structural_stop": str(stop),
         "invalidation_conditions": list(invalidation),
         "objectives": objectives,
-        "support_levels": [str(x["price"]) for x in support],
-        "resistance_levels": [str(x["price"]) for x in resistance],
-        "buy_side_liquidity": [str(x["price"]) for x in buy_side],
-        "sell_side_liquidity": [str(x["price"]) for x in sell_side],
-        "demand_zones": demand, "supply_zones": supply,
-        "gross_reward_risk_first_target": str(round(float(first_rr), 3)),
-        "cost_adjusted_reward_risk": (str(round(net_rr, 3))
-                                    if net_rr is not None else None),
+        "support_levels": [x["price"] for x in optional["support_levels"]],
+        "resistance_levels": [x["price"] for x in optional["resistance_levels"]],
+        "buy_side_liquidity": [x["price"] for x in
+                               optional["buy_side_liquidity"]],
+        "sell_side_liquidity": [x["price"] for x in
+                                optional["sell_side_liquidity"]],
+        "demand_zones": optional["demand_zones"] or None,
+        "supply_zones": optional["supply_zones"] or None,
+        "gross_reward_risk_first_target_at_worst_entry":
+            str(round(first_rr, 3)),
+        "cost_adjusted_reward_risk_first_target":
+            (str(round(net_rr, 3)) if net_rr is not None else None),
         "cost_model_status": cost_status,
         "position_sizing": sizing_out,
+        "risk_pct_of_equity": (sizing_out.get("risk_pct")
+                               if sizing_out.get("status") == "computed"
+                               else None),
+        "rationale": plan.get("rationale") or plan.get("thesis"),
         "level_status": evidence["level_status"],
         "evidence_dates": sorted(set(evidence["evidence_dates"])),
     }
+    if dropped:
+        plan_out["dropped_malformed_optional_levels"] = dropped
     return {
         **base,
         "status": "plan_ready",
         "reasons": ["geometry_valid", "evidence_levels_attributed",
-                    "minimum_gross_reward_risk_met"],
+                    "minimum_gross_reward_risk_met_at_worst_entry"],
         "plan": plan_out,
         "limitations": [
             "Research geometry only; not an order, fill or recommendation",
+            "Reward/risk is computed at the least favorable supported "
+            "entry (top of entry or add-on zone)",
             "Levels are inferred chart levels, not verified order-book data",
-            "Position sizing is descriptive; no execution or settlement "
-            "verification is implied",
+            "Position sizing is descriptive and capped; no execution or "
+            "settlement verification is implied",
         ],
     }

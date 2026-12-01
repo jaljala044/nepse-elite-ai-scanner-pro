@@ -19,7 +19,8 @@ class V31ResearchEndpointTests(unittest.TestCase):
         paths = {route.path for route in app.routes}
         for path in ("/v1/research/trade-plan", "/v1/research/risk-gates",
                      "/v1/research/investment-review",
-                     "/v1/research/market-health"):
+                     "/v1/research/market-health",
+                     "/v1/research/horizon-screen"):
             self.assertIn(path, paths)
 
     def _market_health_payload(self, full=True):
@@ -76,8 +77,8 @@ class V31ResearchEndpointTests(unittest.TestCase):
         plan = {
             "entry_zone": {"low": "100", "high": "102"},
             "structural_stop": "95",
-            "targets": [{"price": "115"}, {"price": "125"},
-                        {"price": "140"}],
+            "targets": [{"price": "130"}, {"price": "140"},
+                        {"price": "150"}],
             "invalidation_conditions": ["close_below_stop"],
             "evidence": {"level_status": "inferred_chart_level",
                          "evidence_dates": ["2026-01-01"]},

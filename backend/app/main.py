@@ -190,12 +190,23 @@ class TradePlanRequest(BaseModel):
     horizon: str
     plan: dict
     eligible: bool = False
+    as_of: str | None = None
     cost_model: dict | None = None
     sizing: dict | None = None
 
 class RiskGateRequest(BaseModel):
     horizon: str
-    evidence: dict
+    evidence: dict = {}
+    evidence_record_ids: list[str] | None = None
+    as_of: str | None = None
+    require_authenticated: bool = False
+    requires_broker_evidence: bool = False
+
+class HorizonScreenRequest(BaseModel):
+    decision_time: str
+    candidates: dict
+    market_health: dict | None = None
+    sector_rotation: dict | None = None
 
 class InvestmentReviewRequest(BaseModel):
     as_of_date: date
@@ -363,7 +374,8 @@ def trade_plan(request: TradePlanRequest):
     try:
         return build_trade_plan(
             request.plan, horizon=request.horizon,
-            eligible=request.eligible, cost_model=request.cost_model,
+            eligible=request.eligible, as_of=request.as_of,
+            cost_model=request.cost_model,
             sizing=request.sizing)
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -371,10 +383,37 @@ def trade_plan(request: TradePlanRequest):
 
 @app.post("/v1/research/risk-gates")
 def risk_gates(request: RiskGateRequest):
-    """Horizon-level risk-gate evaluation; fail-closed on missing evidence."""
+    """Horizon-level risk-gate evaluation; fail-closed on missing evidence.
+
+    ``evidence`` items are caller-attested unless ``evidence_record_ids``
+    resolves them from the authenticated evidence store.
+    ``require_authenticated=True`` rejects caller-attested items.
+    ``as_of`` is the explicit evaluation cutoff (timezone-aware).
+    """
     from .risk_gates import evaluate_risk_gates
+    from .research_trust import merge_evidence
     try:
-        return evaluate_risk_gates(request.evidence, horizon=request.horizon)
+        evidence, report = merge_evidence(
+            request.evidence, request.evidence_record_ids)
+        result = evaluate_risk_gates(
+            evidence, horizon=request.horizon, as_of=request.as_of,
+            require_authenticated=request.require_authenticated,
+            requires_broker_evidence=request.requires_broker_evidence)
+        result["evidence_resolution"] = report
+        return result
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/horizon-screen")
+def horizon_screen(request: HorizonScreenRequest):
+    """End-to-end V3.1 per-horizon research screen with Top-20/10/5 views."""
+    from .v31_orchestrator import build_horizon_screen
+    try:
+        return build_horizon_screen(
+            request.candidates, decision_time=request.decision_time,
+            market_health=request.market_health,
+            sector_rotation=request.sector_rotation)
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 

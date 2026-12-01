@@ -4,18 +4,43 @@ Every gate consumes caller-supplied, point-in-time evidence items. A gate
 that cannot be verified is ``unavailable`` and blocks eligibility —
 missing evidence is never treated as a pass. Gates produce hard blocks and
 warnings only; they never create signals, orders or probabilities.
+
+Trust model (T01): each evidence item carries ``trust_tier``. Inline
+caller-supplied items are ``caller_attested`` — their ``verified`` labels
+are claims, not proof. Only ``authenticated_store`` or
+``producer_manifest`` tiers may support ``trusted_eligible``. With
+``require_authenticated=True`` caller-attested items cannot satisfy any
+gate at all.
+
+Point-in-time model (T02): ``as_of`` is the explicit evaluation cutoff.
+Evidence whose ``available_at``/``as_of``/``session_date`` is after the
+cutoff is rejected as look-ahead. Freshness windows are horizon-specific.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .research_trust import TRUSTED_TIERS, TRUST_CALLER_ATTESTED
+
 HORIZONS = ("t_plus_2", "swing", "positional", "investment")
+
+# Maximum acceptable evidence age in calendar days per horizon.
+MAX_EVIDENCE_AGE_DAYS = {
+    "t_plus_2": 7,
+    "swing": 14,
+    "positional": 45,
+    "investment": 180,
+}
 
 _REGIME_OK = {"bull", "accumulation", "markup"}
 _REGIME_BLOCK = {"distribution", "markdown", "correction"}
 _CA_OK = {"clear", "adjusted_verified"}
+_CHRONOLOGY_OK = {"verified", "resolved", "chronology_verified"}
+_QUARANTINE_OK = {"clean", "none", "clear"}
+_BROKER_ID_OK = {"verified", "not_required", "none_present"}
+_EXECUTION_OK = {"clear", "verified", "permitted"}
 
 
 def _decimal(value, field, *, positive=False, signed=False):
@@ -29,15 +54,32 @@ def _decimal(value, field, *, positive=False, signed=False):
     return number
 
 
-def _verified(item: Any, name: str) -> tuple[bool, str | None]:
-    """Evidence item contract: dict with status='verified' (or 'observed'
-    for descriptive inputs), a nonblank reason-free payload marker and an
-    optional ``value``. Returns (ok, failure_reason)."""
-    if not isinstance(item, dict):
-        return False, f"{name}_evidence_missing"
-    if item.get("status") not in {"verified", "observed"}:
-        return False, f"{name}_not_verified"
-    return True, None
+def _parse_cutoff(as_of: str | None) -> datetime | None:
+    if as_of is None:
+        return None
+    try:
+        cutoff = datetime.fromisoformat(str(as_of).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        raise ValueError("as_of_must_be_timezone_aware_iso8601") from None
+    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+        raise ValueError("as_of_must_be_timezone_aware_iso8601")
+    return cutoff
+
+
+def _item_timestamp(item: dict) -> datetime | None:
+    """Latest declared availability timestamp on an evidence item."""
+    for key in ("available_at", "as_of", "decision_time"):
+        raw = item.get(key)
+        if raw is None:
+            continue
+        try:
+            parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed
+    return None
 
 
 def _gate(status: str, detail: str, **extra) -> dict:
@@ -45,6 +87,9 @@ def _gate(status: str, detail: str, **extra) -> dict:
 
 
 def evaluate_risk_gates(evidence: dict, *, horizon: str,
+                        as_of: str | None = None,
+                        require_authenticated: bool = False,
+                        requires_broker_evidence: bool = False,
                         minimum_reward_risk: Decimal = Decimal("2.0"),
                         max_position_concentration_pct: Decimal = Decimal("10"),
                         ) -> dict:
@@ -55,41 +100,89 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
       late_stage_advance, false_breakout, relative_strength,
       reward_risk, position_concentration_pct, corporate_action_status,
       data_freshness, chronology_status, quarantine_status,
-      broker_identity_status, execution_constraints, liquidity.
+      broker_identity_status, execution_constraints, liquidity,
+      fundamental_evidence (investment horizon only).
 
-    Returns ``{horizon, eligible, hard_blocks, warnings, gates}`` where
-    ``eligible`` is True only when no gate blocks or is unavailable.
+    ``as_of``: timezone-aware evaluation cutoff. When supplied, evidence
+    items timestamped after it are rejected and freshness is measured
+    against it. When omitted the freshness gate is unavailable.
+
+    Returns ``{horizon, eligible, trusted_eligible, hard_blocks,
+    warnings, gates, trust_summary}``. ``eligible`` is the research-level
+    verdict; ``trusted_eligible`` additionally requires every contributing
+    item to carry a trusted tier.
     """
     if horizon not in HORIZONS:
         raise ValueError("unsupported_horizon")
     if not isinstance(evidence, dict):
         raise ValueError("evidence_must_be_object")
+    cutoff = _parse_cutoff(as_of)
     rr_floor = _decimal(minimum_reward_risk, "minimum_reward_risk",
                         positive=True)
     if rr_floor < 2:
         raise ValueError("minimum_reward_risk_must_be_at_least_two")
     conc_cap = _decimal(max_position_concentration_pct,
                         "max_position_concentration_pct", positive=True)
+    max_age = MAX_EVIDENCE_AGE_DAYS[horizon]
 
     gates: dict[str, dict] = {}
+    trust_seen: list[str] = []
 
     def need(name):
-        ok, reason = _verified(evidence.get(name), name)
-        return (evidence.get(name) or {}) if ok else {"_error": reason}
+        item = evidence.get(name)
+        if not isinstance(item, dict):
+            return {"_error": f"{name}_evidence_missing"}
+        tier = item.get("trust_tier", TRUST_CALLER_ATTESTED)
+        trust_seen.append(tier)
+        if require_authenticated and tier not in TRUSTED_TIERS:
+            return {"_error": f"{name}_caller_attested_not_trusted"}
+        if item.get("status") not in {"verified", "observed"}:
+            return {"_error": f"{name}_not_verified"}
+        if cutoff is not None:
+            stamp = _item_timestamp(item)
+            if stamp is not None and stamp > cutoff:
+                return {"_error": f"{name}_evidence_after_cutoff"}
+        return item
+
+    def enum_gate(name, gate_name, allowed_ok, blocked_detail=None):
+        item = need(name)
+        if "_error" in item:
+            gates[gate_name] = _gate("unavailable", item["_error"])
+            return
+        # The gate value must be explicit: item["status"] is the
+        # verification status ("verified"/"observed"), never the domain
+        # value, so no fallback to it is permitted.
+        value = item.get("value")
+        if not isinstance(value, str):
+            gates[gate_name] = _gate("unavailable", f"{name}_value_not_string")
+            return
+        if value in allowed_ok:
+            gates[gate_name] = _gate("pass", f"{gate_name}_{value}")
+        elif blocked_detail is not None and value in blocked_detail:
+            gates[gate_name] = _gate("block", f"{gate_name}_{value}")
+        else:
+            gates[gate_name] = _gate("unavailable",
+                                     f"{gate_name}_value_unknown_{value}")
+
+    def bool_gate(name, gate_name, block_when_true=False):
+        item = need(name)
+        if "_error" in item:
+            gates[gate_name] = _gate("unavailable", item["_error"])
+            return
+        value = item.get("value")
+        if not isinstance(value, bool):
+            gates[gate_name] = _gate("unavailable",
+                                     f"{name}_value_not_boolean")
+            return
+        if value and block_when_true:
+            gates[gate_name] = _gate("block", f"{name}_present")
+        elif value:
+            gates[gate_name] = _gate("warn", f"{name}_present")
+        else:
+            gates[gate_name] = _gate("pass", f"{name}_absent")
 
     # --- market regime -------------------------------------------------
-    market = need("market_regime")
-    if "_error" in market:
-        gates["market_regime"] = _gate("unavailable", market["_error"])
-    else:
-        regime = market.get("value") or market.get("regime")
-        if regime in _REGIME_OK:
-            gates["market_regime"] = _gate("pass", f"regime_{regime}")
-        elif regime in _REGIME_BLOCK:
-            gates["market_regime"] = _gate("block", f"regime_{regime}")
-        else:
-            gates["market_regime"] = _gate("unavailable",
-                                            "regime_unknown_or_unverified")
+    enum_gate("market_regime", "market_regime", _REGIME_OK, _REGIME_BLOCK)
 
     # --- sector participation ------------------------------------------
     sector = need("sector_participation")
@@ -97,9 +190,12 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
         gates["sector_participation"] = _gate("unavailable", sector["_error"])
     else:
         alignment = sector.get("value") or sector.get("alignment")
-        excess = sector.get("excess_return")
-        if alignment in {"leading", "improving", "leading_or_improving"}:
+        if not isinstance(alignment, str):
+            gates["sector_participation"] = _gate(
+                "unavailable", "sector_alignment_value_not_string")
+        elif alignment in {"leading", "improving", "leading_or_improving"}:
             try:
+                excess = sector.get("excess_return")
                 ok_excess = excess is None or \
                     _decimal(excess, "sector_excess", signed=True) > 0
             except ValueError:
@@ -113,37 +209,14 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
                 "block", f"sector_alignment_{alignment or 'unknown'}")
 
     # --- distribution / candidate risk ---------------------------------
-    candidate = need("candidate_classification")
-    if "_error" in candidate:
-        gates["distribution_risk"] = _gate("unavailable",
-                                            candidate["_error"])
-    else:
-        cls = candidate.get("value") or candidate.get("classification")
-        gates["distribution_risk"] = _gate(
-            "block" if cls == "distribution_risk_candidate" else "pass",
-            f"candidate_{cls or 'unclassified'}")
+    enum_gate("candidate_classification", "distribution_risk",
+              {"early_accumulation_candidate", "momentum_candidate",
+               "watchlist_candidate", "neutral"},
+              {"distribution_risk_candidate"})
 
-    # --- late-stage advance ---------------------------------------------
-    late = need("late_stage_advance")
-    if "_error" in late:
-        gates["late_stage_advance"] = _gate("unavailable", late["_error"])
-    else:
-        value = late.get("value", late.get("late_stage"))
-        gates["late_stage_advance"] = _gate(
-            "warn" if value is True else "pass",
-            "late_stage_extension_evidence" if value is True
-            else "no_late_stage_evidence")
-
-    # --- false breakout --------------------------------------------------
-    fb = need("false_breakout")
-    if "_error" in fb:
-        gates["false_breakout"] = _gate("unavailable", fb["_error"])
-    else:
-        failed = fb.get("value", fb.get("failed_breakout"))
-        gates["false_breakout"] = _gate(
-            "block" if failed is True else "pass",
-            "failed_breakout_evidence" if failed is True
-            else "no_failed_breakout_evidence")
+    # --- late-stage / false-breakout flags (strict booleans) -------------
+    bool_gate("late_stage_advance", "late_stage_advance")
+    bool_gate("false_breakout", "false_breakout", block_when_true=True)
 
     # --- relative strength ------------------------------------------------
     rs = need("relative_strength")
@@ -191,75 +264,71 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
                 "unavailable", "concentration_value_invalid")
 
     # --- corporate-action uncertainty --------------------------------------
-    ca = need("corporate_action_status")
-    if "_error" in ca:
-        gates["corporate_action_uncertainty"] = _gate("unavailable",
-                                                      ca["_error"])
-    else:
-        status = ca.get("value") or ca.get("status")
-        gates["corporate_action_uncertainty"] = _gate(
-            "pass" if status in _CA_OK else "block",
-            f"ca_status_{status or 'unknown'}")
+    enum_gate("corporate_action_status", "corporate_action_uncertainty",
+              _CA_OK, {"unresolved", "pending", "unknown"})
 
-    # --- data freshness -----------------------------------------------------
+    # --- data freshness (explicit evaluation cutoff, horizon-specific) -----
     fresh = need("data_freshness")
     if "_error" in fresh:
         gates["stale_or_invalid_data"] = _gate("unavailable", fresh["_error"])
+    elif cutoff is None:
+        gates["stale_or_invalid_data"] = _gate(
+            "unavailable", "evaluation_cutoff_not_supplied")
     else:
-        as_of = fresh.get("value") or fresh.get("as_of")
+        as_of_value = fresh.get("value") or fresh.get("as_of")
         try:
-            day = date.fromisoformat(str(as_of))
-            age = (date.today() - day).days
-            gates["stale_or_invalid_data"] = _gate(
-                "pass" if age <= 10 else ("warn" if age <= 30 else "block"),
-                f"data_age_{age}_days")
+            day = date.fromisoformat(str(as_of_value)[:10])
+            age = (cutoff.date() - day).days
+            if age < 0:
+                gates["stale_or_invalid_data"] = _gate(
+                    "block", f"freshness_date_in_future_{-age}d")
+            elif age <= max_age // 2:
+                gates["stale_or_invalid_data"] = _gate(
+                    "pass", f"data_age_{age}_days_horizon_{horizon}")
+            elif age <= max_age:
+                gates["stale_or_invalid_data"] = _gate(
+                    "warn", f"data_age_{age}_days_vs_max_{max_age}")
+            else:
+                gates["stale_or_invalid_data"] = _gate(
+                    "block", f"data_age_{age}_days_exceeds_{max_age}")
         except (TypeError, ValueError):
             gates["stale_or_invalid_data"] = _gate("unavailable",
                                                     "freshness_date_invalid")
 
     # --- chronology -----------------------------------------------------------
-    chrono = need("chronology_status")
-    if "_error" in chrono:
-        gates["unresolved_chronology"] = _gate("unavailable", chrono["_error"])
-    else:
-        status = chrono.get("value") or chrono.get("status")
-        gates["unresolved_chronology"] = _gate(
-            "pass" if status in {"verified", "resolved", "chronology_verified"}
-            else "block",
-            f"chronology_{status or 'unknown'}")
+    enum_gate("chronology_status", "unresolved_chronology",
+              _CHRONOLOGY_OK, {"file_order_only", "unresolved", "unknown"})
 
     # --- quarantine -------------------------------------------------------------
-    quar = need("quarantine_status")
-    if "_error" in quar:
-        gates["quarantined_records"] = _gate("unavailable", quar["_error"])
-    else:
-        status = quar.get("value") or quar.get("status")
-        gates["quarantined_records"] = _gate(
-            "pass" if status in {"clean", "none", "clear"} else "block",
-            f"quarantine_{status or 'unknown'}")
+    enum_gate("quarantine_status", "quarantined_records",
+              _QUARANTINE_OK, {"quarantined", "held", "suspect"})
 
     # --- broker identity ---------------------------------------------------------
-    broker_id = need("broker_identity_status")
-    if "_error" in broker_id:
+    broker = need("broker_identity_status")
+    if "_error" in broker:
         gates["unsupported_broker_identity"] = _gate(
-            "unavailable", broker_id["_error"])
+            "unavailable", broker["_error"])
     else:
-        status = broker_id.get("value") or broker_id.get("status")
-        gates["unsupported_broker_identity"] = _gate(
-            "pass" if status in {"verified", "not_required", "none_present"}
-            else "warn",
-            f"broker_identity_{status or 'unknown'}")
+        status = broker.get("value")
+        if requires_broker_evidence:
+            ok = status == "verified"
+            gates["unsupported_broker_identity"] = _gate(
+                "pass" if ok else "block",
+                f"broker_identity_{status or 'unknown'}"
+                + ("_required" if requires_broker_evidence else ""))
+        elif not isinstance(status, str):
+            gates["unsupported_broker_identity"] = _gate(
+                "unavailable", "broker_identity_value_not_string")
+        elif status in _BROKER_ID_OK:
+            gates["unsupported_broker_identity"] = _gate(
+                "pass", f"broker_identity_{status}")
+        else:
+            gates["unsupported_broker_identity"] = _gate(
+                "warn", f"broker_identity_{status or 'unknown'}")
 
     # --- execution / settlement ----------------------------------------------------
-    exe = need("execution_constraints")
-    if "_error" in exe:
-        gates["execution_settlement"] = _gate("unavailable", exe["_error"])
-    else:
-        status = exe.get("value") or exe.get("status")
-        gates["execution_settlement"] = _gate(
-            "pass" if status in {"clear", "verified", "permitted"}
-            else "block",
-            f"execution_{status or 'unknown'}")
+    enum_gate("execution_constraints", "execution_settlement",
+              _EXECUTION_OK, {"restricted", "blocked", "settlement_pending"})
 
     # --- illiquidity -----------------------------------------------------------------
     liq = need("liquidity")
@@ -288,19 +357,36 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
             gates["fundamental_valuation_evidence"] = _gate(
                 "unavailable", fund["_error"])
         else:
+            metrics = fund.get("metrics")
+            has_metrics = isinstance(metrics, dict) and any(
+                isinstance(v, (int, float, str)) and str(v).strip()
+                for v in metrics.values())
             gates["fundamental_valuation_evidence"] = _gate(
-                "pass", "fundamental_evidence_present")
+                "pass" if has_metrics else "unavailable",
+                "fundamental_metrics_present" if has_metrics
+                else "fundamental_metrics_empty")
 
     hard_blocks = sorted(name for name, g in gates.items()
                          if g["status"] in {"block", "unavailable"})
     warnings = sorted(name for name, g in gates.items()
                       if g["status"] == "warn")
+    eligible = not hard_blocks
+    all_trusted = bool(trust_seen) and all(
+        tier in TRUSTED_TIERS for tier in trust_seen)
     return {
         "horizon": horizon,
-        "eligible": not hard_blocks,
+        "eligible": eligible,
+        "trusted_eligible": eligible and all_trusted,
         "hard_blocks": hard_blocks,
         "warnings": warnings,
         "gates": gates,
+        "trust_summary": {
+            "tiers_seen": sorted(set(trust_seen)),
+            "all_contributing_items_trusted": all_trusted,
+            "caller_attested_cannot_establish_trusted_eligibility": True,
+        },
+        "evaluation_cutoff": as_of,
+        "max_evidence_age_days": max_age,
         "policy": "fail_closed_unverified_gate_blocks_eligibility",
         "research_only": True,
         "probability": None,

@@ -1,0 +1,273 @@
+"""End-to-end V3.1 horizon scanner orchestration (T08).
+
+Single point-in-time evaluation contract connecting the eight-component
+scoring engine, horizon risk gates, trade-plan builder, investment
+review and market-health context into independent per-horizon outputs.
+
+Every symbol×horizon result is evaluated independently — a recommendation
+is never copied across horizons. All outputs are research-only; BUY-class
+actions are score-engine labels gated by complete coverage, HIGH stage-1
+quality, confirmed structure, liquidity, tradeable market, >=2R and zero
+hard blocks. Missing evidence withholds scores rather than imputing.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from .risk_gates import evaluate_risk_gates
+from .scoring_engine import score_feature_bundle
+from .trade_plan import build_trade_plan
+from .investment_horizon import generate_investment_review
+from .research_trust import stamp_mapping
+
+HORIZONS = ("t_plus_2", "swing", "positional", "investment")
+TECHNICAL_HORIZONS = ("t_plus_2", "swing", "positional")
+
+
+def _aware(value: Any) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed
+
+
+def evaluate_candidate(candidate: dict, *, horizon: str,
+                       decision_time: str) -> dict:
+    """Evaluate one candidate for one horizon under a single PIT cutoff.
+
+    ``candidate`` keys: ``feature_bundle``, ``stage1_quality``,
+    ``structure_confirmed``, ``liquidity_ok``, ``market_tradeable``,
+    ``risk_evidence`` (gate mapping), optional ``trade_plan`` +
+    ``cost_model`` + ``sizing`` (technical horizons), ``fundamentals`` +
+    ``valuation`` (investment), ``broker_dependent`` flag.
+    """
+    if horizon not in HORIZONS:
+        raise ValueError("unsupported_horizon")
+    if not isinstance(candidate, dict):
+        raise ValueError("candidate_must_be_object")
+    cutoff = _aware(decision_time)
+    if cutoff is None:
+        raise ValueError("decision_time_must_be_timezone_aware")
+
+    bundle = candidate.get("feature_bundle") or {}
+    risk_evidence = stamp_mapping(candidate.get("risk_evidence") or {})
+    gates = evaluate_risk_gates(
+        risk_evidence, horizon=horizon, as_of=decision_time,
+        require_authenticated=bool(candidate.get("require_authenticated")),
+        requires_broker_evidence=bool(candidate.get("broker_dependent")))
+
+    result = {
+        "horizon": horizon,
+        "symbol": candidate.get("symbol"),
+        "risk_gates": gates,
+        "score": None,
+        "trade_plan": None,
+        "investment_review": None,
+        "horizon_action": "UNKNOWN",
+        "status": "withheld",
+        "reasons": [],
+        "research_only": True,
+        "production_eligible": False,
+        "probability": None,
+    }
+
+    if not gates["eligible"]:
+        result["reasons"] = [f"risk_gate_blocked:{b}"
+                             for b in gates["hard_blocks"]]
+        result["status"] = "withheld"
+        return result
+
+    if horizon == "investment":
+        review = generate_investment_review(
+            {"symbol": candidate.get("symbol"),
+             "fundamentals": candidate.get("fundamentals"),
+             "valuation": candidate.get("valuation"),
+             "as_of_date": cutoff.date().isoformat()},
+            as_of_date=cutoff.date().isoformat(),
+            as_of_timestamp=decision_time)
+        result["investment_review"] = review
+        if review["status"] != "review_candidate":
+            result["reasons"] = review["reasons"]
+            return result
+        # Investment horizon never produces BUY from fundamentals alone;
+        # it produces a research review candidate at most.
+        result["horizon_action"] = "RESEARCH_REVIEW_ONLY"
+        result["status"] = "review_candidate"
+        result["reasons"] = review["reasons"]
+        return result
+
+    plan_input = candidate.get("trade_plan")
+    plan_result = None
+    reward_risk = None
+    if isinstance(plan_input, dict):
+        plan_result = build_trade_plan(
+            plan_input, horizon=horizon, eligible=True, as_of=decision_time,
+            cost_model=candidate.get("cost_model"),
+            sizing=candidate.get("sizing"))
+        result["trade_plan"] = plan_result
+        if plan_result["status"] == "plan_ready":
+            reward_risk = plan_result["plan"][
+                "gross_reward_risk_first_target_at_worst_entry"]
+    elif gates["gates"].get("reward_risk", {}).get("status") == "pass":
+        reward_risk = risk_evidence.get("reward_risk", {}).get("value")
+
+    try:
+        score = score_feature_bundle(
+            bundle,
+            stage1_quality=candidate.get("stage1_quality", "UNKNOWN"),
+            structure_confirmed=bool(candidate.get("structure_confirmed")),
+            liquidity_ok=bool(candidate.get("liquidity_ok")),
+            market_tradeable=bool(candidate.get("market_tradeable")),
+            reward_risk=reward_risk,
+            hard_blocks=gates["hard_blocks"],
+        )
+    except (ValueError, TypeError) as exc:
+        result["reasons"] = [f"scoring_input_invalid:{exc}"]
+        result["status"] = "withheld"
+        return result
+    result["score"] = score
+    result["horizon_action"] = score["action"]
+    result["status"] = "scored"
+    result["reasons"] = score["buy_blockers"]
+    return result
+
+
+def build_horizon_screen(candidates: dict[str, dict], *,
+                         decision_time: str,
+                         market_health: dict | None = None,
+                         sector_rotation: dict | None = None) -> dict:
+    """Evaluate every candidate across all four horizons.
+
+    ``candidates`` maps symbol -> candidate contract (see
+    ``evaluate_candidate``). Returns independent per-horizon outputs plus
+    ranked research views: ``ranked`` (all scored symbols by composite),
+    ``top_20``, ``top_10_watchlist`` and ``top_5_profiles``. Rankings are
+    research-only and withheld symbols are never imputed.
+    """
+    if not isinstance(candidates, dict):
+        raise ValueError("candidates_must_be_object")
+    cutoff = _aware(decision_time)
+    if cutoff is None:
+        raise ValueError("decision_time_must_be_timezone_aware")
+
+    per_symbol: dict[str, dict] = {}
+    for symbol, candidate in candidates.items():
+        cand = dict(candidate)
+        cand["symbol"] = symbol
+        horizons_out = {}
+        for horizon in HORIZONS:
+            try:
+                horizons_out[horizon] = evaluate_candidate(
+                    cand, horizon=horizon, decision_time=decision_time)
+            except (ValueError, TypeError) as exc:
+                horizons_out[horizon] = {
+                    "horizon": horizon, "symbol": symbol,
+                    "status": "withheld",
+                    "horizon_action": "UNKNOWN",
+                    "reasons": [f"evaluation_error:{exc}"],
+                    "research_only": True, "production_eligible": False,
+                    "probability": None,
+                }
+        per_symbol[symbol] = {
+            "symbol": symbol,
+            "horizons": horizons_out,
+            "independent_horizon_evaluation": True,
+            "recommendation_copied_across_horizons": False,
+        }
+
+    # Research ranking: best available composite across technical
+    # horizons; withheld/insufficient coverage sorts last and is labelled.
+    def best_composite(entry):
+        best = None
+        for horizon in TECHNICAL_HORIZONS:
+            score = entry["horizons"][horizon].get("score") or {}
+            comp = score.get("composite_score")
+            if comp is not None and (best is None or comp > best):
+                best = comp
+        return best if best is not None else -1.0
+
+    ranked_symbols = sorted(per_symbol.items(),
+                            key=lambda kv: best_composite(kv[1]),
+                            reverse=True)
+    ranked_symbols = [symbol for symbol, _ in ranked_symbols]
+
+    def horizon_score(entry, horizon):
+        return (entry["horizons"][horizon].get("score") or {})
+
+    ranked = []
+    for symbol in ranked_symbols:
+        entry = per_symbol[symbol]
+        technical_scores = [
+            horizon_score(entry, h).get("composite_score")
+            for h in TECHNICAL_HORIZONS]
+        technical_scores = [s for s in technical_scores if s is not None]
+        coverage = next(
+            (horizon_score(entry, h).get("coverage_status")
+             for h in TECHNICAL_HORIZONS
+             if horizon_score(entry, h).get("coverage_status")),
+            "unavailable")
+        ranked.append({
+            "symbol": symbol,
+            "best_composite_score": max(technical_scores)
+            if technical_scores else None,
+            "horizon_actions": {
+                h: entry["horizons"][h]["horizon_action"]
+                for h in HORIZONS},
+            "coverage_status": coverage,
+        })
+    scored = [r for r in ranked
+              if r["best_composite_score"] is not None]
+    top_20 = scored[:20]
+    top_10_watchlist = [
+        r for r in scored
+        if r["coverage_status"] in {"complete", "provisional"}][:10]
+    top_5_profiles = []
+    for symbol in [r["symbol"] for r in top_10_watchlist[:5]]:
+        entry = per_symbol[symbol]
+        top_5_profiles.append({
+            "symbol": symbol,
+            "horizons": {
+                h: {
+                    "action": entry["horizons"][h]["horizon_action"],
+                    "status": entry["horizons"][h]["status"],
+                    "score": (entry["horizons"][h].get("score") or {})
+                    .get("composite_score"),
+                    "coverage_status": (entry["horizons"][h].get("score")
+                                        or {}).get("coverage_status"),
+                    "rating": (entry["horizons"][h].get("score") or {})
+                    .get("rating"),
+                    "trade_plan_status": (
+                        (entry["horizons"][h].get("trade_plan") or {})
+                        .get("status")),
+                } for h in HORIZONS},
+            "risk_gate_hard_blocks": {
+                h: entry["horizons"][h]["risk_gates"]["hard_blocks"]
+                for h in HORIZONS},
+        })
+
+    return {
+        "mode": "research_only",
+        "decision_time": decision_time,
+        "symbols_evaluated": len(per_symbol),
+        "symbols_scored": len(scored),
+        "symbols_withheld": len(per_symbol) - len(scored),
+        "per_symbol": per_symbol,
+        "ranked": ranked,
+        "top_20": top_20,
+        "top_10_watchlist": top_10_watchlist,
+        "top_5_profiles": top_5_profiles,
+        "market_health_context": market_health,
+        "sector_rotation_context": sector_rotation,
+        "policy": "independent_horizon_evaluation_fail_closed_"
+                  "no_cross_horizon_recommendation_copying",
+        "production_eligible": False,
+        "probability": None,
+        "disclaimer": "Research-only composite view. Component scores are "
+                      "not calibrated probabilities; BUY-class actions "
+                      "require complete coverage and all gates. No "
+                      "production recommendation is authorized.",
+    }

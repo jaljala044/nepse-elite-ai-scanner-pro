@@ -65,8 +65,11 @@ def update_portfolio(portfolio_id: str, payload: PortfolioUpdate, request: Reque
 
 @router.delete("/{portfolio_id}", status_code=204)
 def delete_portfolio(portfolio_id: str, request: Request):
-    if not service.delete_portfolio(_owner(request), portfolio_id):
+    owner = _owner(request)
+    if not service.delete_portfolio(owner, portfolio_id):
         raise HTTPException(404, "Portfolio not found")
+    from . import portfolio_notifications as notifications
+    notifications.cancel_pending_notifications(owner, portfolio_id)
     return None
 
 

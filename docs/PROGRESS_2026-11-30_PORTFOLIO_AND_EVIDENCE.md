@@ -199,3 +199,77 @@ loaders; each has dedicated regression coverage.
   `test_authorization_acceptance_runner.py`).
 - Agents 3/4 (yagya18124): no overlapping branches found; nothing
   duplicated.
+
+## Authenticated runtime integration (20-priority assignment)
+
+Producer head consumed: master-data PR #8 `3cff71d5474edbe2de67515fc31daf905f43460e`
+(includes `535221c3` authorization producers; fetched
+`refs/pull/8/head`). Consumer commit: `5f5c3f67`.
+
+- **T01/T03 — admission manifest v1 consumer**:
+  `build_security_master_runtime_config.py` now auto-detects
+  `authenticated_admission_manifest.v1` from digest-verified bytes and
+  validates every binding field (canonical security_id, approved
+  lifecycle interval, evidence_ids, source-artifact digest, decision id,
+  reviewer, aware non-future `decided_at`, `p150.authorization.v1`,
+  identity-authorizing `permitted_use`, `APPROVED` + `independent_review`,
+  no revocation/supersession). `convert_row` emits verification flags
+  only when a grant interval covers the row lifecycle interval;
+  `admission_decision_ids` recorded per record.
+- **T05 — quarantine resolution manifest v1 consumer**:
+  `build_runtime_quarantine_ledger.py --resolutions/--resolutions-sha256`
+  validates `quarantine_resolution_manifest.v1` entries bound to
+  `exception_id` + quarantine key + supporting evidence + source digest
+  + decision/reviewer/timestamp/policy/permitted_use +
+  `RELEASE_FROM_QUARANTINE`. Claimed-resolved dispositions are **held
+  quarantined** without a matching grant — verified on the real ledger:
+  1,339 carried, 7 claimed-resolved held, 0 excluded.
+- **T08 — bundle consumer**: accepts the corrected bundle's
+  `authenticated_admission`/`quarantine_resolution` adapters and CA
+  identity fields; real run: 28/28 artifact digests, 281 review-only
+  records, manifests `NO_AUTHORIZED_ADMISSIONS`/`NO_AUTHORIZED_RESOLUTIONS`.
+- **T02 AC-01**: `_load_security_master` refuses any artifact carrying
+  verification flags unless the pinned `artifact_provenance.v1` sidecar
+  validates (digest, artifact binding, admission_sha256 when flagged).
+  Flagged-without-provenance now fails closed everywhere.
+- **T04 AC-03**: `_security_master_provenance_check` returns precise
+  rejection reasons; diagnostics report `authorization` ∈
+  {review_only, independently_authorized, authorization_unavailable,
+  authorization_rejected} + `authorization_reason`
+  (e.g. `revoked_or_superseded`, `authorization_expired`,
+  `missing_admission_binding`, `generation_mismatch`).
+- **T06**: sidecar `revoked_at`/`superseded_by`/`status` REVOKED|
+  SUPERSEDED and `valid_until` expiry invalidate authorization
+  immediately; manifest-side revocation rejected at load.
+- **T09**: `app/runtime_generation.py` +
+  `verify_runtime_generation.py` — `runtime_generation_manifest.v1`
+  pins all tracked runtime artifacts; enforcement via
+  `NEPSE_RUNTIME_GENERATION_JSON`/`_SHA256` fails closed on mixed
+  generations; atomic `active_generation.json` pointer with
+  check/activate/status; rollback = re-activate prior manifest.
+  `diagnose()` exposes `runtime_generation`.
+- **T07 acceptance (real artifacts, unmodified)**:
+  producer `3cff71d`, consumer `5f5c3f67`, bundle SHA-256
+  `67bdc48b97fb2bab5feb4a9459d87149f65565c2359a81f2ecbbdb394450cbf3`,
+  admission manifest `94bce6009cc821b6751a31f9eb81d9e4c1814e71cfd7e9e311dd27a3ce46eaad`,
+  resolution manifest `e656c603c83163a4b0fdefdbb0dcccd57038dc9935f13928a238c4656a23be24`,
+  28/28 artifacts verified, 281 SM records, 6,501 CA candidates rejected,
+  authorization `review_only`, integration `passed`.
+- **T10/T15–T18**: `deploy/evidence-runtime/README.md` + `env.example`
+  document v1 manifests, provenance revocation/expiry, generation
+  pinning, provisioning diagnostics and backup/rollback of
+  authorization artifacts; `compose.yaml` accepts optional
+  `deploy/evidence-runtime/env` (fail-closed when absent). No DB
+  migrations required — authorization is file/env-based; portfolio
+  schema unchanged (T16).
+- **T11–T14**: verified propagation — portfolio valuation/identity
+  resolution flows through `_load_security_master` (AC-01 gating
+  applies to holdings valuation, acquisition identity, P&L, exposure,
+  risk); `EVIDENCE_ALERT_TYPES` gate evidence-dependent notifications
+  on verified marks only; API `evidence-runtime` endpoint + startup
+  diagnostics expose authorization tiers; frontend already renders
+  unavailable/UNKNOWN states (scanner UI owned by main agent).
+- **T19**: new tests — 8 admission-manifest cases (forged entries,
+  research scope, interval coverage, sha mismatch, v1 detection),
+  4 quarantine-manifest cases, 12 generation cases, 4 revocation/
+  expiry/diagnostics cases. Suite: 2,090+ tests green.

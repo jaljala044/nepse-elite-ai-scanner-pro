@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from build_security_master_runtime_config import (
-    build, convert_row, load_admission, main)
+    build, convert_row, load_admission, load_admission_manifest, main)
 
 COLUMNS = ["security_id", "symbol", "isin", "instrument_type",
            "permitted_to_trade", "active_status",
@@ -363,6 +363,181 @@ class MainTests(unittest.TestCase):
             self.assertEqual(main(["--input", str(src),
                                    "--expected-sha256", "xyz",
                                    "--output", str(out)]), 2)
+
+
+def _admission_entry(**overrides):
+    entry = {
+        "security_id": "131",
+        "approved_lifecycle_interval": {
+            "valid_from": "2019-01-01", "valid_to": "2030-12-31"},
+        "evidence_ids": ["ev-master-1"],
+        "source_artifact": {"path": "evidence/source.csv",
+                            "sha256": "d" * 64},
+        "decision_id": "dec-001",
+        "independent_decision_id": "indec-001",
+        "reviewer": "independent-reviewer",
+        "decided_at": "2026-11-30T00:00:00+00:00",
+        "policy_version": "p150.authorization.v1",
+        "permitted_use": "security_master_identity",
+        "authorization": "APPROVED",
+        "independent_review": True,
+    }
+    entry.update(overrides)
+    return entry
+
+
+def _admission_manifest(entries, **overrides):
+    doc = {
+        "schema_version": "authenticated_admission_manifest.v1",
+        "policy_version": "p150.authorization.v1",
+        "admitted_records": 0,
+        "production_activation": False,
+        "status": "AUTHORIZED_ADMISSIONS_PRESENT" if entries
+                  else "NO_AUTHORIZED_ADMISSIONS",
+        "admissions": entries,
+    }
+    doc.update(overrides)
+    return doc
+
+
+class AdmissionManifestV1Tests(unittest.TestCase):
+    """T01/T03/T19: authenticated_admission_manifest.v1 consumer."""
+
+    def _load(self, tmp: Path, doc) -> tuple:
+        path = tmp / "adm.json"
+        raw = json.dumps(doc).encode()
+        path.write_bytes(raw)
+        from build_security_master_runtime_config import load_admission_manifest
+        return load_admission_manifest(path, hashlib.sha256(raw).hexdigest())
+
+    def test_valid_grant_authorizes_covered_interval(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            grants, report, errors = self._load(
+                tmp, _admission_manifest([_admission_entry()]))
+            self.assertEqual(errors, [])
+            self.assertEqual(report["accepted"], 1)
+            self.assertIn("131", grants)
+            # convert_row sets flags only when the grant interval covers
+            # the row lifecycle interval.
+            record, errs = convert_row(_row(
+                lifecycle_evidence_status="verified_primary_notice",
+                lifecycle_valid_from="2020-01-01",
+                lifecycle_valid_to="2025-01-01",
+                lifecycle_evidence_uri="https://e/x"),
+                line=2, admitted=grants)
+            self.assertEqual(errs, [])
+            self.assertTrue(record["stable_id_verified"])
+            self.assertTrue(record["effective_date_verified"])
+            self.assertEqual(record["admission_decision_ids"], ["dec-001"])
+
+    def test_grant_not_covering_row_interval_yields_no_flags(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            entry = _admission_entry(approved_lifecycle_interval={
+                "valid_from": "2019-01-01", "valid_to": "2021-01-01"})
+            grants, _, errors = self._load(
+                tmp, _admission_manifest([entry]))
+            self.assertEqual(errors, [])
+            record, errs = convert_row(_row(
+                lifecycle_evidence_status="verified_primary_notice",
+                lifecycle_valid_from="2020-01-01",
+                lifecycle_valid_to="2025-01-01",
+                lifecycle_evidence_uri="https://e/x"),
+                line=2, admitted=grants)
+            self.assertEqual(errs, [])
+            self.assertFalse(record["stable_id_verified"])
+            self.assertFalse(record["effective_date_verified"])
+
+    def test_research_scope_cannot_authorize_identity(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for use in ("research_only", "exception_ledger_tier_a_research",
+                        "release_gate_tier_a"):
+                with self.subTest(permitted_use=use):
+                    grants, report, errors = self._load(
+                        tmp, _admission_manifest(
+                            [_admission_entry(permitted_use=use)]))
+                    self.assertIsNone(grants)
+                    self.assertEqual(report["accepted"], 0)
+                    self.assertTrue(any("research" in e or "permitted_use" in e
+                                        for e in errors))
+
+    def test_forged_and_invalid_entries_rejected(self):
+        cases = [
+            _admission_entry(security_id="SEC-NABIL"),       # non-canonical
+            _admission_entry(authorization="PENDING"),
+            _admission_entry(independent_review=False),
+            _admission_entry(revoked_at="2026-12-01T00:00:00+00:00"),
+            _admission_entry(superseded_by="dec-999"),
+            _admission_entry(policy_version="p149.old"),
+            _admission_entry(permitted_use="unrelated_scope"),
+            _admission_entry(decided_at="2999-01-01T00:00:00+00:00"),
+            _admission_entry(decided_at="2026-11-30"),  # naive timestamp
+            _admission_entry(evidence_ids=[]),
+            _admission_entry(source_artifact={"path": "../escape",
+                                              "sha256": "d" * 64}),
+            _admission_entry(approved_lifecycle_interval={
+                "valid_from": "2030-01-01", "valid_to": "2020-01-01"}),
+            _admission_entry(decision_id=""),
+            _admission_entry(reviewer=""),
+        ]
+        for entry in cases:
+            with self.subTest(entry=entry):
+                with tempfile.TemporaryDirectory() as td:
+                    tmp = Path(td)
+                    grants, report, errors = self._load(
+                        tmp, _admission_manifest([entry]))
+                    self.assertIsNone(grants)
+                    self.assertEqual(report["accepted"], 0)
+                    self.assertTrue(errors)
+
+    def test_empty_manifest_is_valid_but_authorizes_nothing(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            grants, report, errors = self._load(
+                tmp, _admission_manifest([]))
+            self.assertEqual(errors, [])
+            self.assertEqual(grants, {})
+            self.assertEqual(report["accepted"], 0)
+
+    def test_sha_mismatch_rejects_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            path = tmp / "adm.json"
+            path.write_text(json.dumps(_admission_manifest(
+                [_admission_entry()])))
+            from build_security_master_runtime_config import (
+                load_admission_manifest)
+            grants, _, errors = load_admission_manifest(path, "0" * 64)
+            self.assertIsNone(grants)
+            self.assertTrue(errors)
+
+    def test_main_detects_v1_schema_and_binds_grants(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            src = tmp / "master.csv"
+            with src.open("w", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=COLUMNS)
+                writer.writeheader()
+                writer.writerow(_row(
+                    lifecycle_evidence_status="verified_primary_notice",
+                    lifecycle_valid_from="2020-01-01",
+                    lifecycle_valid_to="2025-01-01",
+                    lifecycle_evidence_uri="https://e/x"))
+            adm = tmp / "adm.json"
+            adm.write_text(json.dumps(_admission_manifest(
+                [_admission_entry()])))
+            out = tmp / "out.json"
+            self.assertEqual(main([
+                "--input", str(src), "--expected-sha256", _sha(src),
+                "--admission", str(adm), "--admission-sha256", _sha(adm),
+                "--output", str(out)]), 0)
+            record = json.loads(out.read_text())[0]
+            self.assertTrue(record["stable_id_verified"])
+            self.assertTrue(record["effective_date_verified"])
+            self.assertEqual(record["admission_decision_ids"],
+                             ["dec-001"])
 
 
 if __name__ == "__main__":

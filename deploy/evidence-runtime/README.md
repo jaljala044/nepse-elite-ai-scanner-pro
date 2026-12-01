@@ -12,6 +12,8 @@ runtime validators before verified valuations become available.
 | `NEPSE_EVIDENCE_DATABASE` | Approved OHLCV / `sector_membership` ingestion (evidence store) | yes (schema reachable) |
 | `NEPSE_QUARANTINE_LEDGER` + `NEPSE_QUARANTINE_LEDGER_SHA256` | Pinned quarantine overlay artifact | yes |
 | `NEPSE_SECURITY_MASTER_JSON` | Master-data pipeline, post-admission | yes |
+| `NEPSE_SECURITY_MASTER_PROVENANCE_JSON` + `_SHA256` | Sidecar emitted by the security-master adapter; required before any verification flag resolves | yes when flags present |
+| `NEPSE_RUNTIME_GENERATION_JSON` + `_SHA256` | `runtime_generation_manifest.v1` pinning all runtime artifacts | optional consistency boundary |
 | `NEPSE_CORPORATE_ACTIONS_JSON` | Master-data pipeline, post-admission | no (review-only status) |
 | `NEPSE_SMTP/SMS/PUSH_CONFIG` | Operator/provider credentials | no (notifications stay queued/simulated) |
 
@@ -23,8 +25,8 @@ point-in-time under the same rights/quarantine/identity boundary.
 
 | Artifact | Producer (fail-closed converters included) |
 |---|---|
-| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --expected-sha256 <sha256-of-input> [--admission <admission-manifest.json> --admission-sha256 <sha256-of-manifest>] --output <path>` — maps lifecycle evidence status to tiers; `verified_primary_notice` rows set identity/date flags **only** for `security_id`s listed in an independent, digest-pinned admission manifest (PA-01); malformed lifecycle dates, duplicate/conflicting identities and overlapping lifecycle intervals are rejected (PA-02/03); empty exports and non-canonical security IDs are rejected (PA-07/08); inputs are hashed and parsed from the same verified bytes (no substitution window); output is published atomically and a previous valid artifact is preserved on any failure (PA-06) |
-| `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --expected-sha256 <sha256-of-input> --output <path>` — carries only `quarantined_unresolved` dispositions plus explicitly authorized `resolved_with_nepse_field_evidence` / `resolved_with_user_authoritative_evidence` exclusions (PA-04); input SHA-256 must match the trusted pin (PA-05); atomic publication preserves the previous ledger on failure (PA-06); prints the output SHA-256 to pin as `NEPSE_QUARANTINE_LEDGER_SHA256` |
+| `NEPSE_SECURITY_MASTER_JSON` | `backend/build_security_master_runtime_config.py --input <master-data>/security_master/security_master.csv --expected-sha256 <sha256-of-input> [--admission <manifest> --admission-sha256 <sha256>] --output <path>` — accepts both the legacy `{"admitted_security_ids": [...]}` manifest and Agent 1's `authenticated_admission_manifest.v1` (schema auto-detected from digest-verified bytes). v1 grants must bind security identity, approved lifecycle interval, evidence ids, source-artifact digest, independent decision id, authorized reviewer, approval timestamp, `p150.authorization.v1` policy, an identity-authorizing `permitted_use`, `APPROVED` + `independent_review`, and carry no revocation/supersession; the grant interval must cover the row's lifecycle interval or no flag is set. Malformed lifecycle dates, duplicate/conflicting identities and overlapping intervals are rejected (PA-02/03); empty exports and non-canonical security IDs are rejected (PA-07/08); inputs are hashed and parsed from the same verified bytes; output + `.provenance.json` sidecar publish atomically (PA-06) |
+| `NEPSE_QUARANTINE_LEDGER` (+SHA256) | `backend/build_runtime_quarantine_ledger.py --input <ohlcv-exception-ledger-1.1.json> --expected-sha256 <sha256-of-input> [--resolutions <quarantine_resolution_manifest.v1> --resolutions-sha256 <sha256>] --output <path>` — carries `quarantined_unresolved` dispositions; records claiming `resolved_with_nepse_field_evidence` / `resolved_with_user_authoritative_evidence` are **held quarantined** unless a digest-pinned resolution manifest binds their exact `exception_id` + quarantine key to an authorized independent `RELEASE_FROM_QUARANTINE` decision (T05). Disposition names alone never release. Input SHA-256 must match the trusted pin (PA-05); atomic publication preserves the previous ledger on failure (PA-06); prints the output SHA-256 to pin as `NEPSE_QUARANTINE_LEDGER_SHA256` |
 | `NEPSE_CORPORATE_ACTIONS_JSON` | No approved producer yet — zeuton-derived actions carry unresolved BS-year dates (`UNVERIFIED_SOURCE_ONLY`); absent config correctly reports `unavailable`. The master-data PR #8 reference bundle's 6,501 candidates are all `scanner_record_eligible=false`/`adjustment_eligible=false` and are **rejected for runtime use** by the consumer |
 | Sector membership records | No approved per-symbol membership source exists yet; the PR #8 bundle adapter reports `unavailable` (`no_canonical_sector_membership_source_in_master_data`) — enforced, never emitted |
 | Broker identities | No verified registry exists; the PR #8 bundle adapter reports `unavailable` (`no_verified_broker_identity_registry`) — enforced, never emitted |
@@ -73,6 +75,50 @@ verified, 281 review-only records emitted, all adapter contracts
 enforced; the emitted file loads through `_load_security_master` with
 zero verified identities.
 
+Updated for the corrected producer bundle (master-data PR #8 head
+`3cff71d`, which includes the `535221c3` authorization producers):
+28/28 artifacts digest-verified including the pinned
+`authenticated_admission_manifest` (`94bce600…`, status
+`NO_AUTHORIZED_ADMISSIONS`) and `quarantine_resolution_manifest`
+(`e656c603…`, status `NO_AUTHORIZED_RESOLUTIONS`); 281 review-only
+records emitted; 6,501 corporate-action candidates rejected for
+runtime; acceptance record `integration_result: passed`
+(`authorization_acceptance.v1`). Against the real 1.1 exception ledger
+(1,339 records) the quarantine adapter now **holds** the 7
+claimed-resolved dispositions quarantined — no resolution manifest
+authorizes them yet.
+
+## Runtime generation manifest (atomic activation, T09)
+
+`runtime_generation_manifest.v1` pins the complete runtime artifact set
+(security master, provenance sidecar, quarantine ledger, corporate
+actions) by environment variable and SHA-256, preventing a mixed
+generation — e.g. a newly provisioned master paired with a stale
+quarantine ledger or a revoked approval sidecar.
+
+```
+python verify_runtime_generation.py check \
+    --manifest /etc/nepse/runtime_generation.json \
+    --expected-sha256 <sha256-of-manifest>
+python verify_runtime_generation.py activate \
+    --manifest /etc/nepse/runtime_generation.json \
+    --expected-sha256 <sha256-of-manifest> \
+    --pointer /etc/nepse/active_generation.json
+python verify_runtime_generation.py status --pointer /etc/nepse/active_generation.json
+```
+
+- `check` validates schema, per-artifact digests on disk, revocation
+  (`revoked_at`/`superseded_by`/`status`), and `valid_until` expiry.
+- `activate` publishes `active_generation.json` atomically **only**
+  after every artifact verifies; a failed run preserves the previous
+  pointer, so rollback = re-activating the prior manifest.
+- Runtime enforcement: set `NEPSE_RUNTIME_GENERATION_JSON` +
+  `NEPSE_RUNTIME_GENERATION_SHA256`. Every tracked artifact
+  (`NEPSE_SECURITY_MASTER_JSON`, `NEPSE_SECURITY_MASTER_PROVENANCE_JSON`,
+  `NEPSE_CORPORATE_ACTIONS_JSON`, `NEPSE_QUARANTINE_LEDGER`) must then
+  match its manifest digest or fail closed. Diagnostics expose the
+  generation under `runtime_generation` in `diagnose()`.
+
 ## Provisioning steps
 
 1. Produce artifacts via the approved pipelines (master-data repo for
@@ -82,17 +128,30 @@ zero verified identities.
    compute it from the approved artifact (`shasum -a 256 <file>`) and pin
    it in the provisioning record. Security-master verification flags
    additionally require an independent admission manifest
-   (`{"admitted_security_ids": [...]}`) produced by the admission pipeline,
-   pinned by `--admission-sha256`; without it the export contains zero
-   verified identities by design. All verified inputs are parsed from the
-   same bytes that were hashed — there is no hash/parse substitution
-   window.
-2. Copy `env.example` values into the deployment secret store.
+   (`{"admitted_security_ids": [...]}`) or Agent 1's
+   `authenticated_admission_manifest.v1` produced by the authorization
+   pipeline, pinned by `--admission-sha256`; without it the export
+   contains zero verified identities by design. Quarantine exclusions
+   additionally require `--resolutions` + `--resolutions-sha256`
+   (`quarantine_resolution_manifest.v1`); without it every
+   claimed-resolved record stays quarantined. All verified inputs are
+   parsed from the same bytes that were hashed — there is no
+   hash/parse substitution window.
+2. Copy `env.example` values into the deployment secret store. When a
+   generation manifest is used, run `verify_runtime_generation.py
+   check`/`activate` first and pin `NEPSE_RUNTIME_GENERATION_*`.
 3. Compute `sha256sum` of the quarantine ledger and pin both env vars.
 4. Start the service; check the startup log line
    `evidence-runtime diagnostics` and/or call authenticated
    `GET /v1/portfolios/evidence-runtime` (or run
    `python -m app.evidence_runtime_config` from `backend/`).
+   Diagnostics now distinguish `review_only`,
+   `independently_authorized`, `authorization_unavailable` and
+   `authorization_rejected` (with `authorization_reason`, e.g.
+   `revoked_or_superseded`, `authorization_expired`,
+   `missing_admission_binding`, `generation_mismatch`) plus the
+   `runtime_generation` block — an unavailable dependency is never
+   reported healthy (T18).
 5. `valuation_ready: true` requires evidence DB + quarantine + security
    master all `configured`. `unconfigured`/`invalid` stay fail-closed —
    verified valuations report `unavailable`, never fabricated values.
@@ -115,8 +174,19 @@ zero verified identities.
   the service and copy the file). Evidence DB (DuckDB) is append-only —
   use the evidence-store backup/restore procedure
   (`docs/P4_27_EVIDENCE_BACKUP_RESTORE.md`).
+- Authorization artifacts (admission manifests, resolution manifests,
+  provenance sidecars, generation manifests and the
+  `active_generation.json` pointer) are immutable, digest-pinned files —
+  back them up alongside the artifacts they describe. Recovery must
+  re-pin the **same digests**; a restored sidecar whose
+  `revoked_at`/`superseded_by`/`status` marks the approval invalid, or
+  whose `valid_until` has elapsed, continues to fail closed — recovery
+  never reactivates revoked or unauthorized evidence (T17).
 - Rollback of this feature set is code-revert to the merge-base; all
-  portfolio tables are additive and owner-scoped.
+  portfolio tables are additive and owner-scoped. For artifact
+  rollback, re-run `verify_runtime_generation.py activate` against the
+  previous generation manifest — the atomic pointer swap restores the
+  prior authorized set without touching user data.
 
 ## Rollback
 

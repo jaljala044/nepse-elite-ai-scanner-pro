@@ -1,3 +1,15 @@
+## December 1, 2026 release-gate enforcement checkpoint (master-admission assignment P157)
+
+Master-data `e091e4b662b29afae1f7ef1fb11cb8b7f84c9286` on `research/v301-master-admission`:
+
+- **P156 verifier now enforced at release time:** `release_gate.py apply_gate` runs `verify_capture_evidence` over `evidence/captures` after approval+tier-key checks, before emitting `release_admission_*.json`. New `verify_tree` helper shared with the batch CLI.
+- **Fail-closed mapping:** attested capture + missing/unreadable keyring → KEY_UNAVAILABLE → `BLOCKED_AUTHENTICITY`; tampered/forged attestations → `BLOCKED_AUTHENTICITY`; unknown signer after rotation → same; spoofed/unapproved URLs → `BLOCKED_SOURCE_AUTHORITY`; payload/content mismatch, quarantine → `BLOCKED_PROVENANCE`. Legacy `DECLARED_UNATTESTED` (all 4 existing fragments) never blocks, never upgrades.
+- **Report schema v2:** adds `release_state`, `state_transition` (ELIGIBLE_FOR_HUMAN_REVIEW→APPROVED_FOR_RELEASE→RELEASED), `evidence_verification` (rule_version, per-state counts, full per-capture decisions incl. signer_key_id — never key material). CLI: `apply --trusted-keys KEYRING.json [--captures-root DIR]`.
+- **Route inventory + diagram:** `docs/P157_RELEASE_PATH_ENFORCEMENT.md` — 7 enforcement points; intake cannot admit (`admitted_records=0` hard-coded); `apply_gate` is the sole admission artifact path and now self-enforces evidence verification even when invoked directly (no CLI bypass).
+- **Decision separation preserved:** authenticity ≠ source authority ≠ provenance ≠ identity/lifecycle/record correctness ≠ human approval ≠ admission.
+- **Tests:** `test_p157_release_gate_integration.py` 14/14 (forged VERIFIED claims, post-sign edits, no-keyring, rotation, spoofed URLs, byte swaps, missing keyring, approval-missing, direct-call parity); release-gate + P156 suites green; full discovery **508 tests OK**.
+- Real gate re-verified fail-closed (`request_sha256_mismatch` unchanged). `admitted_records=0`; Agent-4 P155/P206 files untouched.
+
 ## December 1, 2026 admission-verification checkpoint (master-admission assignment P156)
 
 Master-data `76fcdd2c1398c2669574cfbf3565b5f936403042` on `research/v301-master-admission`:

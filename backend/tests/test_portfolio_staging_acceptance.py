@@ -50,6 +50,18 @@ def _security_master(directory: Path, symbols=("NABIL", "HAL")) -> str:
     } for s in symbols]
     path = directory / "security_master.json"
     path.write_text(json.dumps(records))
+    prov = {
+        "schema_version": "artifact_provenance.v1",
+        "producer": "test-fixture",
+        "artifact": path.name,
+        "artifact_sha256": hashlib.sha256(
+            path.read_bytes()).hexdigest(),
+        "admission_sha256": "a" * 64,
+        "admission_configured": True,
+    }
+    prov_path = directory / "security_master.json.provenance.json"
+    raw = json.dumps(prov, sort_keys=True).encode()
+    prov_path.write_bytes(raw)
     return str(path)
 
 
@@ -134,6 +146,11 @@ class PortfolioStagingAcceptanceTests(unittest.TestCase):
             "NEPSE_QUARANTINE_LEDGER": qpath,
             "NEPSE_QUARANTINE_LEDGER_SHA256": qsha,
             "NEPSE_SECURITY_MASTER_JSON": _security_master(tmp),
+            "NEPSE_SECURITY_MASTER_PROVENANCE_JSON": str(
+                tmp / "security_master.json.provenance.json"),
+            "NEPSE_SECURITY_MASTER_PROVENANCE_SHA256": hashlib.sha256(
+                (tmp / "security_master.json.provenance.json")
+                .read_bytes()).hexdigest(),
             "NEPSE_CORPORATE_ACTIONS_JSON": _corporate_actions(tmp),
             "NEPSE_SMS_CONFIG": json.dumps({
                 "transport": "log", "provider": "staging",

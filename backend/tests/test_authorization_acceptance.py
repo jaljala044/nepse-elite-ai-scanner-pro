@@ -94,18 +94,17 @@ class HashIntegrityIsNotAuthorizationTests(unittest.TestCase):
                                 for r in records))
 
     def test_flagged_json_without_provenance_pin_fails_closed(self):
-        """A hand-authored master with flags=true loads only under the
-        legacy unpinned mode; once provenance is pinned it must carry a
-        valid admission binding or the loader rejects it."""
+        """AC-01: a hand-authored master with flags=true has no
+        authenticated authorization path — without a pinned provenance
+        sidecar the loader refuses it outright."""
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             master = _write_master_json(tmp / "m.json",
                                         [_master_record()])
             with mock.patch.dict(os.environ, _env(
                     NEPSE_SECURITY_MASTER_JSON=master), clear=True):
-                # Legacy mode: pinned file trusted (documented behavior).
-                self.assertEqual(len(portfolio_evidence
-                                     ._load_security_master()), 1)
+                self.assertEqual(portfolio_evidence
+                                 ._load_security_master(), [])
             # Pinned provenance pointing at a sidecar with no admission
             # digest -> flagged records cannot resolve.
             sidecar = tmp / "m.provenance.json"
@@ -199,7 +198,8 @@ class ScopeAndClassificationTests(unittest.TestCase):
             runtime, _, errors = q_convert(ledger)
             self.assertIsNone(runtime, bad)
             self.assertTrue(errors)
-        # Only the two authorized resolutions may be excluded.
+        # Claimed-resolved dispositions are HELD quarantined unless a
+        # resolution manifest binds the exception_id.
         for ok in ("resolved_with_nepse_field_evidence",
                    "resolved_with_user_authoritative_evidence"):
             ledger = json.loads(json.dumps(base))
@@ -207,8 +207,9 @@ class ScopeAndClassificationTests(unittest.TestCase):
             runtime, report, errors = q_convert(ledger)
             self.assertEqual(errors, [])
             self.assertEqual(runtime["counts"]
-                             ["total_exception_records"], 0)
-            self.assertEqual(report["excluded_authorized_resolved_count"], 1)
+                             ["total_exception_records"], 1)
+            self.assertEqual(report["claimed_resolved_held_count"], 1)
+            self.assertEqual(report["excluded_authorized_resolved_count"], 0)
 
     def test_diagnostics_classify_authorization_tiers(self):
         with tempfile.TemporaryDirectory() as td:
@@ -224,15 +225,34 @@ class ScopeAndClassificationTests(unittest.TestCase):
                 self.assertEqual(result["status"], "configured")
                 self.assertEqual(result["authorization"], "review_only")
                 self.assertEqual(result["verified_flag_count"], 0)
-            # Flagged artifact without provenance pin: reported distinctly.
+            # Flagged artifact without provenance pin: fails closed —
+            # embedded flags alone never authorize (AC-01).
             flagged = _write_master_json(tmp / "flagged.json",
                                          [_master_record()])
             with mock.patch.dict(os.environ, _env(
                     NEPSE_SECURITY_MASTER_JSON=flagged), clear=True):
                 result = erc.check_security_master()
+                self.assertEqual(result["status"], "invalid")
+            # Flagged artifact WITH a valid provenance pin resolves and
+            # reports independently_authorized.
+            prov = {
+                "schema_version": "artifact_provenance.v1",
+                "artifact_sha256": hashlib.sha256(
+                    Path(flagged).read_bytes()).hexdigest(),
+                "admission_sha256": "b" * 64,
+                "admission_configured": True}
+            prov_path = tmp / "flagged.provenance.json"
+            prov_path.write_text(json.dumps(prov))
+            with mock.patch.dict(os.environ, _env(
+                    NEPSE_SECURITY_MASTER_JSON=flagged,
+                    NEPSE_SECURITY_MASTER_PROVENANCE_JSON=str(prov_path),
+                    NEPSE_SECURITY_MASTER_PROVENANCE_SHA256=hashlib.sha256(
+                        prov_path.read_bytes()).hexdigest()),
+                    clear=True):
+                result = erc.check_security_master()
                 self.assertEqual(result["status"], "configured")
                 self.assertEqual(result["authorization"],
-                                 "flags_without_provenance_pin")
+                                 "independently_authorized")
                 self.assertEqual(result["verified_flag_count"], 1)
 
 
@@ -271,6 +291,94 @@ class MissingAuthorizationTests(unittest.TestCase):
                 loaded = portfolio_evidence._load_security_master()
                 self.assertEqual(len(loaded), 1)
                 self.assertFalse(loaded[0].stable_id_verified)
+
+
+class RevocationAndExpiryTests(unittest.TestCase):
+    """T06: revoked, superseded or expired authorizations cannot keep
+    authorizing runtime decisions through stale cached artifacts."""
+
+    def _flagged_master_with_sidecar(self, tmp: Path, **prov_overrides):
+        master = _write_master_json(tmp / "m.json", [_master_record()])
+        prov = {
+            "schema_version": "artifact_provenance.v1",
+            "artifact_sha256": _sha(Path(master)),
+            "admission_sha256": "b" * 64,
+            "admission_configured": True,
+        }
+        prov.update(prov_overrides)
+        sidecar = tmp / "m.provenance.json"
+        sidecar.write_text(json.dumps(prov))
+        return master, sidecar
+
+    def _env_for(self, master, sidecar):
+        return _env(
+            NEPSE_SECURITY_MASTER_JSON=master,
+            NEPSE_SECURITY_MASTER_PROVENANCE_JSON=str(sidecar),
+            NEPSE_SECURITY_MASTER_PROVENANCE_SHA256=_sha(sidecar))
+
+    def test_revoked_superseded_and_expired_sidecars_fail_closed(self):
+        cases = [
+            {"revoked_at": "2026-12-01T00:00:00+00:00"},
+            {"superseded_by": "dec-new"},
+            {"status": "REVOKED"},
+            {"status": "SUPERSEDED"},
+            {"valid_until": "2020-01-01T00:00:00+00:00"},
+            {"valid_until": "not-a-date"},
+        ]
+        for overrides in cases:
+            with self.subTest(overrides=overrides), \
+                    tempfile.TemporaryDirectory() as td:
+                tmp = Path(td)
+                master, sidecar = self._flagged_master_with_sidecar(
+                    tmp, **overrides)
+                with mock.patch.dict(
+                        os.environ, self._env_for(master, sidecar),
+                        clear=True):
+                    self.assertEqual(
+                        portfolio_evidence._load_security_master(), [])
+
+    def test_future_valid_until_still_authorizes(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            master, sidecar = self._flagged_master_with_sidecar(
+                tmp, valid_until="2999-01-01T00:00:00+00:00")
+            with mock.patch.dict(
+                    os.environ, self._env_for(master, sidecar),
+                    clear=True):
+                loaded = portfolio_evidence._load_security_master()
+                self.assertEqual(len(loaded), 1)
+                self.assertTrue(loaded[0].stable_id_verified)
+
+    def test_diagnostics_report_precise_rejection_reason(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            master, sidecar = self._flagged_master_with_sidecar(
+                tmp, revoked_at="2026-12-01T00:00:00+00:00")
+            with mock.patch.dict(
+                    os.environ, self._env_for(master, sidecar),
+                    clear=True):
+                result = erc.check_security_master()
+                self.assertEqual(result["status"], "invalid")
+                self.assertEqual(result["authorization"],
+                                 "authorization_rejected")
+                self.assertEqual(
+                    result["authorization_reason"],
+                    "authorization_rejected:revoked_or_superseded")
+
+    def test_diagnostics_report_unavailable_without_pin(self):
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            master = _write_master_json(tmp / "m.json",
+                                        [_master_record()])
+            with mock.patch.dict(os.environ, _env(
+                    NEPSE_SECURITY_MASTER_JSON=master), clear=True):
+                result = erc.check_security_master()
+                self.assertEqual(result["status"], "invalid")
+                self.assertEqual(result["authorization"],
+                                 "authorization_unavailable")
+                self.assertEqual(
+                    result["authorization_reason"],
+                    "authorization_unavailable:no_provenance_pin")
 
 
 if __name__ == "__main__":

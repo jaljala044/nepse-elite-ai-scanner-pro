@@ -43,8 +43,44 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _resolution(exc_id, symbol="NABIL", day="2026-11-19", **overrides):
+    entry = {
+        "original_exception": {"exception_id": exc_id},
+        "quarantine_key": {"symbol": symbol, "trade_date": day,
+                           "security_id": "2790"},
+        "supporting_evidence_ids": ["ev-1"],
+        "source_artifact": {"path": "evidence/source.json",
+                            "sha256": "d" * 64},
+        "decision_id": "dec-1",
+        "independent_decision_id": "indec-1",
+        "reviewer": "reviewer-a",
+        "decided_at": "2026-11-28T00:00:00+00:00",
+        "policy_version": "p150.authorization.v1",
+        "permitted_use": "ohlcv_quarantine_release",
+        "resolution": "RELEASE_FROM_QUARANTINE",
+        "authorization": "APPROVED",
+        "independent_review": True,
+    }
+    entry.update(overrides)
+    return entry
+
+
+def _resolution_manifest(entries):
+    return {
+        "schema_version": "quarantine_resolution_manifest.v1",
+        "policy_version": "p150.authorization.v1",
+        "admitted_records": 0,
+        "production_activation": False,
+        "status": "AUTHORIZED_RESOLUTIONS_PRESENT" if entries
+                  else "NO_AUTHORIZED_RESOLUTIONS",
+        "resolutions": entries,
+    }
+
+
 class ConvertTests(unittest.TestCase):
     def test_happy_path_produces_runtime_valid_ledger(self):
+        # Without a resolution manifest, claimed-resolved dispositions
+        # are held quarantined — names alone never release.
         runtime, report, errors = convert(_ledger([
             _exc(),
             _exc(exception_id="e2", symbol="hal", trade_date="2026-11-20"),
@@ -52,12 +88,13 @@ class ConvertTests(unittest.TestCase):
             _exc(exception_id="e4", disposition=RESOLVED_OK2),
         ]))
         self.assertEqual(errors, [])
-        self.assertEqual(report["carried_count"], 2)
-        self.assertEqual(report["excluded_authorized_resolved_count"], 2)
+        self.assertEqual(report["carried_count"], 4)
+        self.assertEqual(report["claimed_resolved_held_count"], 2)
+        self.assertEqual(report["excluded_authorized_resolved_count"], 0)
         self.assertEqual(runtime["schema_version"], "1.0")
-        self.assertEqual(runtime["counts"]["total_exception_records"], 2)
-        self.assertEqual({r["symbol"] for r in runtime["exceptions"]},
-                         {"NABIL", "HAL"})
+        self.assertEqual(runtime["counts"]["total_exception_records"], 4)
+        held = {r["exception_id"] for r in runtime["exceptions"]}
+        self.assertEqual(held, {"invalid_ohlc:r:s:1", "e2", "e3", "e4"})
         # The emitted ledger must pass the real runtime validator.
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / "q.json"
@@ -65,9 +102,45 @@ class ConvertTests(unittest.TestCase):
             path.write_text(payload)
             keys = quarantine_guard.quarantine_keys(
                 path, hashlib.sha256(payload.encode()).hexdigest())
+        self.assertEqual(len(keys), 2)
         self.assertIn(("NABIL", "2026-11-19"), keys)
         self.assertIn(("HAL", "2026-11-20"), keys)
-        self.assertEqual(len(keys), 2)
+
+    def test_manifest_bound_resolutions_exclude_exact_exceptions(self):
+        runtime, report, errors = convert(
+            _ledger([
+                _exc(),
+                _exc(exception_id="e2", symbol="hal",
+                     trade_date="2026-11-20"),
+                _exc(exception_id="e3", disposition=RESOLVED_OK),
+                _exc(exception_id="e4", disposition=RESOLVED_OK2),
+            ]),
+            resolutions={
+                "e3": {"symbol": "NABIL", "trade_date": "2026-11-19",
+                       "security_id": "2790", "decision_id": "dec-1"},
+                "e4": {"symbol": "NABIL", "trade_date": "2026-11-19",
+                       "security_id": "2790", "decision_id": "dec-1"},
+            })
+        self.assertEqual(errors, [])
+        self.assertEqual(report["carried_count"], 2)
+        self.assertEqual(report["excluded_authorized_resolved_count"], 2)
+        self.assertEqual(report["claimed_resolved_held_count"], 0)
+        self.assertEqual({r["symbol"] for r in runtime["exceptions"]},
+                         {"NABIL", "HAL"})
+
+    def test_mismatched_quarantine_key_does_not_release(self):
+        # Grant binds a different trade_date -> record stays quarantined.
+        runtime, report, errors = convert(
+            _ledger([_exc(disposition=RESOLVED_OK)]),
+            resolutions={"invalid_ohlc:r:s:1": {
+                "symbol": "NABIL", "trade_date": "2026-11-20",
+                "security_id": "2790", "decision_id": "dec-1"}})
+        self.assertEqual(errors, [])
+        self.assertEqual(report["carried_count"], 1)
+        self.assertEqual(report["excluded_authorized_resolved_count"], 0)
+        self.assertEqual(report["claimed_resolved_held_count"], 1)
+        self.assertEqual(runtime["exceptions"][0]["disposition"],
+                         "quarantined_unresolved")
 
     def test_PA04_resolved_prefix_no_longer_excludes_unknown_statuses(self):
         for bad in ("resolved_bogus", "resolved", "RESOLVED_WITH_FOO",
@@ -111,6 +184,71 @@ class ConvertTests(unittest.TestCase):
         runtime, _, errors = convert(_ledger([_exc(), _exc()]))
         self.assertIsNone(runtime)
         self.assertTrue(any("duplicate" in e for e in errors))
+
+
+class ResolutionManifestTests(unittest.TestCase):
+    def _write_manifest(self, tmp: Path, doc) -> tuple[Path, str]:
+        path = tmp / "resolutions.json"
+        raw = json.dumps(doc).encode()
+        path.write_bytes(raw)
+        return path, hashlib.sha256(raw).hexdigest()
+
+    def test_valid_manifest_accepts_bound_resolution(self):
+        from build_runtime_quarantine_ledger import load_resolutions
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            path, sha = self._write_manifest(
+                tmp, _resolution_manifest([_resolution("e3")]))
+            authorized, report, errors = load_resolutions(path, sha)
+            self.assertEqual(errors, [])
+            self.assertEqual(report["accepted"], 1)
+            self.assertIn("e3", authorized)
+            self.assertEqual(authorized["e3"]["symbol"], "NABIL")
+
+    def test_sha_mismatch_rejects_manifest(self):
+        from build_runtime_quarantine_ledger import load_resolutions
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            path, _ = self._write_manifest(
+                tmp, _resolution_manifest([_resolution("e3")]))
+            authorized, _, errors = load_resolutions(path, "0" * 64)
+            self.assertIsNone(authorized)
+            self.assertTrue(errors)
+
+    def test_unauthorized_resolution_fields_rejected(self):
+        from build_runtime_quarantine_ledger import load_resolutions
+        cases = [
+            _resolution("e3", authorization="REJECTED"),
+            _resolution("e3", independent_review=False),
+            _resolution("e3", resolution="HOLD"),
+            _resolution("e3", permitted_use="research_only"),
+            _resolution("e3", policy_version="p149.old"),
+            _resolution("e3", revoked_at="2026-11-29T00:00:00+00:00"),
+            _resolution("e3", superseded_by="dec-9"),
+            _resolution("e3", supporting_evidence_ids=[]),
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            for entry in cases:
+                with self.subTest(entry=entry):
+                    path, sha = self._write_manifest(
+                        tmp, _resolution_manifest([entry]))
+                    authorized, report, errors = load_resolutions(
+                        path, sha)
+                    self.assertIsNone(authorized)
+                    self.assertEqual(report["accepted"], 0)
+                    self.assertTrue(errors)
+
+    def test_empty_manifest_reports_no_authorized_resolutions(self):
+        from build_runtime_quarantine_ledger import load_resolutions
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            path, sha = self._write_manifest(
+                tmp, _resolution_manifest([]))
+            authorized, report, errors = load_resolutions(path, sha)
+            self.assertEqual(errors, [])
+            self.assertEqual(authorized, {})
+            self.assertEqual(report["resolution_entries"], 0)
 
 
 class MainTests(unittest.TestCase):

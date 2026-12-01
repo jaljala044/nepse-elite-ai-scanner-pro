@@ -11,10 +11,13 @@ This converter fails closed:
 
 - ``--expected-sha256`` must match the input artifact's SHA-256 before
   any conversion runs.
-- Only ``quarantined_unresolved`` dispositions are carried into the
-  runtime ledger. Exclusion is limited to the two explicitly authorized
-  resolution dispositions; every other disposition aborts the export —
-  no resolved-prefix or unknown status is silently dropped.
+- ``quarantined_unresolved`` dispositions are carried into the runtime
+  ledger. Records claiming resolution are released only when a valid
+  ``quarantine_resolution_manifest.v1`` decision binds their exact
+  ``exception_id`` and quarantine key (``--resolutions``); otherwise
+  they are held quarantined. Disposition names alone never authorize
+  exclusion; every other disposition aborts the export — no
+  resolved-prefix or unknown status is silently dropped.
 - Any malformed exception row, count drift, missing/extra repository or
   non-hex digest aborts the export — a partial quarantine overlay is
   never emitted.
@@ -38,7 +41,7 @@ import json
 import os
 import re
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from app.quarantine_guard import EXPECTED_QUARANTINE_REPOSITORIES
@@ -46,12 +49,17 @@ from app.quarantine_guard import EXPECTED_QUARANTINE_REPOSITORIES
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 QUARANTINED_DISPOSITIONS = frozenset({"quarantined_unresolved"})
-# Only these explicitly authorized resolutions may be excluded; anything
-# else fails the export rather than being silently un-quarantined.
-AUTHORIZED_RESOLVED_DISPOSITIONS = frozenset({
+# Dispositions that *claim* resolution. Since PA-04 these names alone
+# never authorize exclusion: a record is released only when a valid
+# quarantine_resolution_manifest.v1 decision binds its exception_id.
+CLAIMED_RESOLVED_DISPOSITIONS = frozenset({
     "resolved_with_user_authoritative_evidence",
     "resolved_with_nepse_field_evidence",
 })
+RESOLUTION_MANIFEST_SCHEMA = "quarantine_resolution_manifest.v1"
+POLICY_VERSION = "p150.authorization.v1"
+ALLOWED_RESOLUTION_USES = frozenset(
+    {"ohlcv_quarantine_release", "ohlcv_consumption"})
 
 
 def _canonical_day(value) -> str | None:
@@ -77,7 +85,160 @@ def _atomic_write(path: Path, text: str) -> None:
             raise
 
 
-def convert(ledger: dict) -> tuple[dict | None, dict, list[str]]:
+def _aware_not_future(value) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return dt.tzinfo is not None and dt.utcoffset() is not None \
+        and dt <= datetime.now(timezone.utc)
+
+
+def load_resolutions(path: Path, expected_sha256: str
+                     ) -> tuple[dict[str, dict] | None, dict, list[str]]:
+    """Load a ``quarantine_resolution_manifest.v1`` document.
+
+    Returns (authorized, report, errors) where authorized maps
+    ``exception_id`` -> resolution grant. Every accepted resolution must
+    bind the exception identity, quarantine key, supporting evidence,
+    source artifact digest, independent decision id, authorized
+    reviewer, approval timestamp, policy version, permitted use and
+    ``RELEASE_FROM_QUARANTINE`` semantics with no revocation.
+    Disposition names alone never authorize.
+    """
+    report = {"schema_version": None, "policy_version": None,
+              "resolution_entries": 0, "accepted": 0, "rejected": 0,
+              "revoked_or_superseded": 0}
+    try:
+        raw_bytes = path.read_bytes()
+    except Exception as exc:
+        return None, report, [f"resolution manifest unreadable: "
+                              f"{type(exc).__name__}"]
+    if hashlib.sha256(raw_bytes).hexdigest() != expected_sha256.lower():
+        return None, report, ["resolution manifest sha256 does not match "
+                              "--resolutions-sha256"]
+    try:
+        doc = json.loads(raw_bytes.decode("utf-8"))
+    except Exception as exc:
+        return None, report, [f"resolution manifest unreadable: {exc}"]
+    if not isinstance(doc, dict):
+        return None, report, ["resolution manifest must be a JSON object"]
+    report["schema_version"] = doc.get("schema_version")
+    report["policy_version"] = doc.get("policy_version")
+    errors: list[str] = []
+    if doc.get("schema_version") != RESOLUTION_MANIFEST_SCHEMA:
+        errors.append(f"schema_version must be {RESOLUTION_MANIFEST_SCHEMA!r}")
+    if doc.get("policy_version") != POLICY_VERSION:
+        errors.append(f"policy_version must be {POLICY_VERSION!r}")
+    if doc.get("admitted_records") != 0 or \
+            doc.get("production_activation") is not False:
+        errors.append("manifest must have admitted_records=0 and "
+                      "production_activation=false")
+    resolutions = doc.get("resolutions")
+    if not isinstance(resolutions, list):
+        errors.append("resolutions must be a list")
+        resolutions = []
+    report["resolution_entries"] = len(resolutions)
+    status = doc.get("status")
+    expected_status = ("AUTHORIZED_RESOLUTIONS_PRESENT" if resolutions
+                       else "NO_AUTHORIZED_RESOLUTIONS")
+    if status != expected_status:
+        errors.append(f"status must be {expected_status!r} for "
+                      f"{len(resolutions)} resolution entries")
+    authorized: dict[str, dict] = {}
+    for index, entry in enumerate(resolutions):
+        tag = f"resolutions[{index}]"
+        if not isinstance(entry, dict):
+            report["rejected"] += 1
+            errors.append(f"{tag}: not an object")
+            continue
+        e: list[str] = []
+        original = entry.get("original_exception")
+        exc_id = original.get("exception_id") \
+            if isinstance(original, dict) else None
+        if not isinstance(exc_id, str) or not exc_id.strip():
+            e.append("missing original exception_id binding")
+        key = entry.get("quarantine_key")
+        key_ok = False
+        if not isinstance(key, dict):
+            e.append("missing quarantine_key")
+        else:
+            ks = key.get("symbol")
+            kd = _canonical_day(key.get("trade_date"))
+            ksid = key.get("security_id")
+            key_ok = (isinstance(ks, str) and ks.strip()
+                      and kd is not None
+                      and (ksid is None or _canonical_sid_local(ksid)))
+            if not key_ok:
+                e.append("invalid quarantine_key")
+        evidence_ids = entry.get("supporting_evidence_ids")
+        if not isinstance(evidence_ids, list) or not evidence_ids or \
+                any(not isinstance(x, str) or not x.strip()
+                    for x in evidence_ids):
+            e.append("missing supporting_evidence_ids")
+        artifact = entry.get("source_artifact")
+        if not isinstance(artifact, dict):
+            e.append("missing source_artifact")
+        else:
+            apath, asha = artifact.get("path"), artifact.get("sha256")
+            if not (isinstance(apath, str) and apath.strip()
+                    and not Path(apath).is_absolute()
+                    and ".." not in Path(apath).parts
+                    and isinstance(asha, str)
+                    and HEX64.match(asha.lower())):
+                e.append("invalid source_artifact binding")
+        for field in ("decision_id", "independent_decision_id",
+                      "reviewer"):
+            if not isinstance(entry.get(field), str) \
+                    or not entry[field].strip():
+                e.append(f"missing {field}")
+        if not _aware_not_future(entry.get("decided_at")):
+            e.append("invalid approval timestamp")
+        if entry.get("policy_version") != POLICY_VERSION:
+            e.append("policy_version mismatch")
+        if entry.get("permitted_use") not in ALLOWED_RESOLUTION_USES:
+            e.append("permitted_use does not authorize quarantine release")
+        if entry.get("resolution") != "RELEASE_FROM_QUARANTINE":
+            e.append("resolution is not RELEASE_FROM_QUARANTINE")
+        if entry.get("authorization") != "APPROVED":
+            e.append("authorization is not APPROVED")
+        if entry.get("independent_review") is not True:
+            e.append("independent_review is not true")
+        if entry.get("revoked_at") or entry.get("superseded_by"):
+            report["revoked_or_superseded"] += 1
+            e.append("decision revoked or superseded")
+        if e:
+            report["rejected"] += 1
+            errors.extend(f"{tag}: {x}" for x in e)
+            continue
+        if exc_id.strip() in authorized:
+            report["rejected"] += 1
+            errors.append(f"{tag}: duplicate exception_id binding")
+            continue
+        authorized[exc_id.strip()] = {
+            "symbol": key["symbol"].strip().upper(),
+            "trade_date": key["trade_date"],
+            "security_id": key.get("security_id"),
+            "decision_id": entry["decision_id"].strip(),
+        }
+        report["accepted"] += 1
+    if resolutions and report["accepted"] == 0:
+        errors.append("no admissible resolution decisions")
+    if errors:
+        return None, report, errors
+    return authorized, report, []
+
+
+def _canonical_sid_local(value) -> bool:
+    sid = str(value or "").strip()
+    return sid.isdigit() and len(sid) <= 10 and int(sid) >= 1 \
+        and str(int(sid)) == sid
+
+
+def convert(ledger: dict, resolutions: dict[str, dict] | None = None
+            ) -> tuple[dict | None, dict, list[str]]:
     """Convert a schema-1.1 exception ledger to the strict runtime 1.0 form.
 
     Returns (runtime_ledger_or_None, report, errors)."""
@@ -85,6 +246,7 @@ def convert(ledger: dict) -> tuple[dict | None, dict, list[str]]:
     report = {"input_schema_version": ledger.get("schema_version"),
               "input_exception_count": 0, "carried_count": 0,
               "excluded_authorized_resolved_count": 0,
+              "claimed_resolved_held_count": 0,
               "repositories": [], "admitted_records": 0}
     if ledger.get("schema_version") != "1.1":
         return None, report, ["input schema_version must be '1.1'"]
@@ -150,8 +312,23 @@ def convert(ledger: dict) -> tuple[dict | None, dict, list[str]]:
                             "trade_date": day,
                             "disposition": disposition.strip()})
             report["carried_count"] += 1
-        elif disposition in AUTHORIZED_RESOLVED_DISPOSITIONS:
-            report["excluded_authorized_resolved_count"] += 1
+        elif disposition in CLAIMED_RESOLVED_DISPOSITIONS:
+            # Disposition names are not authorization: the record stays
+            # quarantined unless a resolution manifest binds this exact
+            # exception_id to an authorized independent decision whose
+            # quarantine key matches the ledger row.
+            grant = (resolutions or {}).get(identity.strip())
+            if grant is not None and \
+                    grant["symbol"] == symbol.strip().upper() and \
+                    grant["trade_date"] == day:
+                report["excluded_authorized_resolved_count"] += 1
+            else:
+                carried.append({"exception_id": identity.strip(),
+                                "symbol": symbol.strip().upper(),
+                                "trade_date": day,
+                                "disposition": "quarantined_unresolved"})
+                report["claimed_resolved_held_count"] += 1
+                report["carried_count"] += 1
         else:
             errors.append(f"{tag}: unauthorized disposition {disposition!r}")
     report["repositories"] = sorted(commits)
@@ -185,6 +362,15 @@ def main(argv: list[str] | None = None) -> int:
                         help="trusted SHA-256 of the input artifact")
     parser.add_argument("--output", required=True, type=Path,
                         help="destination runtime quarantine ledger JSON")
+    parser.add_argument("--resolutions", type=Path,
+                        help="quarantine_resolution_manifest.v1 JSON; "
+                             "claimed-resolved records are excluded only "
+                             "when a manifest decision binds their "
+                             "exception_id — disposition names alone "
+                             "never release quarantine")
+    parser.add_argument("--resolutions-sha256",
+                        help="trusted SHA-256 of the resolution manifest; "
+                             "required whenever --resolutions is given")
     parser.add_argument("--report", type=Path,
                         help="optional conversion report JSON path")
     args = parser.parse_args(argv)
@@ -210,9 +396,29 @@ def main(argv: list[str] | None = None) -> int:
     if not isinstance(ledger, dict):
         print("error: input must be a JSON object", file=sys.stderr)
         return 2
-    runtime, report, errors = convert(ledger)
+    resolutions = None
+    if args.resolutions is not None:
+        if not args.resolutions.is_file():
+            print(f"error: resolution manifest not found: "
+                  f"{args.resolutions}", file=sys.stderr)
+            return 2
+        if not _valid_sha256(args.resolutions_sha256 or ""):
+            print("error: --resolutions-sha256 must be 64 lowercase hex "
+                  "when --resolutions is given", file=sys.stderr)
+            return 2
+        resolutions, res_report, res_errors = load_resolutions(
+            args.resolutions,
+            expected_sha256=args.resolutions_sha256)
+        if res_errors:
+            print(json.dumps({"resolution_report": res_report,
+                              "resolution_errors": res_errors}, indent=2))
+            print("error: invalid resolution manifest", file=sys.stderr)
+            return 1
+    runtime, report, errors = convert(ledger, resolutions=resolutions)
     report["input_sha256"] = source_sha
     report["expected_sha256"] = args.expected_sha256.lower()
+    if resolutions is not None:
+        report["authorized_resolutions"] = len(resolutions)
     if errors:
         report["errors"] = errors[:50]
         print(json.dumps(report, indent=2, sort_keys=True))

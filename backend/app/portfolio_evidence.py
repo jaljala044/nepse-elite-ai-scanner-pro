@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 
 from . import evidence_store
 from . import quarantine_guard
+from . import runtime_generation
 from . import temporal_registry
 
 MAX_MARK_AGE_DAYS = 10
@@ -178,6 +179,9 @@ def _load_json_records(env_name: str, factory):
     """Load and validate a JSON record file, cached by path+mtime+size.
 
     Returns None when unconfigured, [] when configured but invalid/empty.
+    When a runtime generation manifest is pinned, the artifact digest
+    must also match the generation entry for ``env_name`` — a mixed
+    generation fails closed (T09).
     """
     path = os.getenv(env_name, "").strip()
     if not path:
@@ -185,11 +189,18 @@ def _load_json_records(env_name: str, factory):
     try:
         p = Path(path).expanduser()
         stat = p.stat()
-        key = (str(p), stat.st_mtime_ns, stat.st_size)
+        gen_token = (
+            os.getenv("NEPSE_RUNTIME_GENERATION_JSON", "").strip(),
+            os.getenv("NEPSE_RUNTIME_GENERATION_SHA256", "").strip())
+        key = (str(p), stat.st_mtime_ns, stat.st_size, env_name,
+               gen_token)
     except OSError:
         return []
     if key in _JSON_CACHE:
         return _JSON_CACHE[key]
+    if not runtime_generation.artifact_authorized(env_name, p):
+        _JSON_CACHE[key] = []
+        return []
     try:
         raw = json.loads(p.read_text())
         if not isinstance(raw, list):
@@ -228,11 +239,13 @@ _SECURITY_MASTER_PROVENANCE_ENV = "NEPSE_SECURITY_MASTER_PROVENANCE_JSON"
 _SECURITY_MASTER_PROVENANCE_SHA_ENV = "NEPSE_SECURITY_MASTER_PROVENANCE_SHA256"
 
 
-def _security_master_provenance_ok(
-        records: list[temporal_registry.SecurityMasterRecord]) -> bool:
-    """Optional authenticated-provenance boundary for the security master.
+def _security_master_provenance_check(
+        records: list[temporal_registry.SecurityMasterRecord]
+        ) -> tuple[bool, str | None]:
+    """Authenticated-provenance boundary for the security master.
 
-    When ``NEPSE_SECURITY_MASTER_PROVENANCE_JSON`` (+ ``_SHA256``) is
+    Returns ``(ok, rejection_reason)``. When
+    ``NEPSE_SECURITY_MASTER_PROVENANCE_JSON`` (+ ``_SHA256``) is
     configured, the pinned ``artifact_provenance.v1`` sidecar must match
     its digest, its ``artifact_sha256`` must equal the SHA-256 of the
     configured master file bytes, and — whenever any record carries
@@ -240,40 +253,83 @@ def _security_master_provenance_ok(
     binding the artifact to an independently admitted manifest.
 
     When the provenance envs are absent the legacy pinned-file trust
-    model applies unchanged. An incomplete pin or any mismatch fails
-    closed (returns False).
+    model applies only to artifacts with **no** verification flags —
+    any record carrying ``stable_id_verified`` or
+    ``effective_date_verified`` requires the authenticated provenance
+    boundary (AC-01: embedded flags alone never authorize). An
+    incomplete pin or any mismatch fails closed. The rejection reason
+    is a stable machine-readable token for diagnostics (AC-03).
     """
     prov_path = os.getenv(_SECURITY_MASTER_PROVENANCE_ENV, "").strip()
     prov_sha = os.getenv(_SECURITY_MASTER_PROVENANCE_SHA_ENV, "").strip()
+    flagged = any(r.stable_id_verified or r.effective_date_verified
+                  for r in records)
     if not prov_path and not prov_sha:
-        return True
+        # No provenance configured: only unflagged (review-only)
+        # artifacts may resolve. Flagged records have no authenticated
+        # authorization path and must not verify identities.
+        if flagged:
+            return False, "authorization_unavailable:no_provenance_pin"
+        return True, None
     if not prov_path or not prov_sha:
-        return False
+        return False, "authorization_rejected:incomplete_provenance_pin"
     master_path = os.getenv("NEPSE_SECURITY_MASTER_JSON", "").strip()
     if not master_path:
-        return False
+        return False, "authorization_rejected:master_path_missing"
     try:
         prov_raw = Path(prov_path).expanduser().read_bytes()
-        if hashlib.sha256(prov_raw).hexdigest() != prov_sha.lower():
-            return False
-        prov = json.loads(prov_raw.decode("utf-8"))
-        if not isinstance(prov, dict) or \
-                prov.get("schema_version") != "artifact_provenance.v1":
-            return False
-        artifact_sha = prov.get("artifact_sha256")
-        master_raw = Path(master_path).expanduser().read_bytes()
-        if artifact_sha != hashlib.sha256(master_raw).hexdigest():
-            return False
-        flagged = any(r.stable_id_verified or r.effective_date_verified
-                      for r in records)
-        if flagged:
-            adm = prov.get("admission_sha256")
-            if not (isinstance(adm, str) and len(adm) == 64 and
-                    all(ch in "0123456789abcdef" for ch in adm.lower())):
-                return False
-        return True
     except Exception:
-        return False
+        return False, "authorization_rejected:provenance_unreadable"
+    if not runtime_generation.artifact_authorized(
+            _SECURITY_MASTER_PROVENANCE_ENV, prov_path):
+        return False, "authorization_rejected:generation_mismatch"
+    if hashlib.sha256(prov_raw).hexdigest() != prov_sha.lower():
+        return False, "authorization_rejected:provenance_digest_mismatch"
+    try:
+        prov = json.loads(prov_raw.decode("utf-8"))
+    except Exception:
+        return False, "authorization_rejected:provenance_not_json"
+    if not isinstance(prov, dict) or \
+            prov.get("schema_version") != "artifact_provenance.v1":
+        return False, "authorization_rejected:provenance_schema"
+    artifact_sha = prov.get("artifact_sha256")
+    try:
+        master_raw = Path(master_path).expanduser().read_bytes()
+    except Exception:
+        return False, "authorization_rejected:master_unreadable"
+    if artifact_sha != hashlib.sha256(master_raw).hexdigest():
+        return False, "authorization_rejected:artifact_digest_mismatch"
+    # Revocation/supersession: a provenance sidecar that declares
+    # the bound approval revoked or superseded invalidates the
+    # authorization immediately — stale cached artifacts cannot
+    # keep authorizing runtime decisions (T06).
+    if prov.get("revoked_at") or prov.get("superseded_by") or \
+            prov.get("status") in ("REVOKED", "SUPERSEDED"):
+        return False, "authorization_rejected:revoked_or_superseded"
+    if flagged:
+        adm = prov.get("admission_sha256")
+        if not (isinstance(adm, str) and len(adm) == 64 and
+                all(ch in "0123456789abcdef" for ch in adm.lower())):
+            return False, "authorization_rejected:missing_admission_binding"
+    # Optional expiry: a provenance sidecar may declare valid_until;
+    # expired or malformed values invalidate the authorization.
+    valid_until = prov.get("valid_until")
+    if valid_until is not None:
+        try:
+            until = datetime.fromisoformat(
+                str(valid_until).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return False, "authorization_rejected:invalid_valid_until"
+        if until.tzinfo is None or until.utcoffset() is None \
+                or until <= datetime.now(timezone.utc):
+            return False, "authorization_rejected:authorization_expired"
+    return True, None
+
+
+def _security_master_provenance_ok(
+        records: list[temporal_registry.SecurityMasterRecord]) -> bool:
+    """Boolean wrapper over :func:`_security_master_provenance_check`."""
+    return _security_master_provenance_check(records)[0]
 
 
 def _load_security_master() -> list[temporal_registry.SecurityMasterRecord] | None:

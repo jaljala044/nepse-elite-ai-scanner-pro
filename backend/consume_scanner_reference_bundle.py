@@ -273,6 +273,69 @@ def _check_security_master(bundle: dict, artifacts: dict,
     return normalized, report
 
 
+ADMISSION_MANIFEST_SCHEMA = "authenticated_admission_manifest.v1"
+RESOLUTION_MANIFEST_SCHEMA = "quarantine_resolution_manifest.v1"
+POLICY_VERSION = "p150.authorization.v1"
+ADMISSION_STATUSES = {"AUTHORIZED_ADMISSIONS_PRESENT",
+                      "NO_AUTHORIZED_ADMISSIONS"}
+RESOLUTION_STATUSES = {"AUTHORIZED_RESOLUTIONS_PRESENT",
+                       "NO_AUTHORIZED_RESOLUTIONS"}
+
+
+def _check_pinned_manifest(bundle: dict, artifacts: dict,
+                           kind: str, schema: str, statuses: set,
+                           list_key: str, errors: list[str]) -> dict:
+    """Validate a digest-verified authorization manifest artifact."""
+    report = {"status": None, "entries": 0, "accepted_shape": 0,
+              "emitted": False}
+    pinned = artifacts.get(kind)
+    adapter_name = {"authenticated_admission_manifest":
+                    "authenticated_admission",
+                    "quarantine_resolution_manifest":
+                    "quarantine_resolution"}[kind]
+    adapter = _adapter(bundle, adapter_name)
+    report["adapter_status"] = adapter.get("status")
+    if adapter.get("status") not in statuses:
+        errors.append(f"{adapter_name} adapter status must be one of "
+                      f"{sorted(statuses)}")
+    if adapter.get("admitted_records") != 0 or \
+            adapter.get("production_activation") is not False:
+        errors.append(f"{adapter_name} adapter must have "
+                      "admitted_records=0 and production_activation=false")
+    if pinned is None:
+        errors.append(f"{kind} artifact missing or unpinned")
+        return report
+    try:
+        doc = json.loads(pinned[1].decode("utf-8"))
+    except Exception as exc:
+        errors.append(f"{kind} unreadable: {type(exc).__name__}")
+        return report
+    if not isinstance(doc, dict) or doc.get("schema_version") != schema \
+            or doc.get("policy_version") != POLICY_VERSION \
+            or doc.get("admitted_records") != 0 \
+            or doc.get("production_activation") is not False:
+        errors.append(f"{kind} must be {schema} under "
+                      f"{POLICY_VERSION} review-only")
+        return report
+    entries = doc.get(list_key)
+    if not isinstance(entries, list):
+        errors.append(f"{kind}.{list_key} must be a list")
+        return report
+    report["entries"] = len(entries)
+    expected_status = ("AUTHORIZED_ADMISSIONS_PRESENT"
+                       if list_key == "admissions" and entries
+                       else "NO_AUTHORIZED_ADMISSIONS"
+                       if list_key == "admissions"
+                       else "AUTHORIZED_RESOLUTIONS_PRESENT"
+                       if entries
+                       else "NO_AUTHORIZED_RESOLUTIONS")
+    if doc.get("status") != expected_status:
+        errors.append(f"{kind}.status must be {expected_status!r}")
+    report["accepted_shape"] = len(entries)
+    report["status"] = doc.get("status")
+    return report
+
+
 def _check_corporate_actions(bundle: dict, errors: list[str]) -> dict:
     """Corporate-action candidates must be entirely ineligible; nothing
     is ever emitted for NEPSE_CORPORATE_ACTIONS_JSON."""
@@ -296,13 +359,25 @@ def _check_corporate_actions(bundle: dict, errors: list[str]) -> dict:
     report["candidates"] = len(candidates)
     if adapter.get("candidate_count") != len(candidates):
         errors.append("corporate_actions.candidate_count mismatch")
+    allowed_resolution = {
+        "resolved_effective_dated_unverified",
+        "unresolved_missing_symbol_or_effective_date",
+        "unresolved_no_effective_interval",
+        "ambiguous_multiple_security_ids"}
     for index, row in enumerate(candidates):
         if not isinstance(row, dict) or \
                 row.get("scanner_record_eligible") is not False or \
                 row.get("adjustment_eligible") is not False or \
-                row.get("adjustment_factor_verified") is not False:
+                row.get("adjustment_factor_verified") is not False or \
+                row.get("identity_verified") is not False or \
+                row.get("production_authorized") is not False:
             errors.append(f"corporate_actions.candidates[{index}]: "
                           "candidate is not fully ineligible")
+            break
+        status = row.get("identity_resolution_status")
+        if status is not None and status not in allowed_resolution:
+            errors.append(f"corporate_actions.candidates[{index}]: "
+                          f"unknown identity_resolution_status {status!r}")
             break
     return report
 
@@ -396,6 +471,14 @@ def consume(bundle_path: Path, *, expected_sha256: str, bundle_root: Path,
 
     records, sm_report = _check_security_master(bundle, artifacts, errors)
     report["adapters"]["security_master"] = sm_report
+    report["adapters"]["authenticated_admission"] = _check_pinned_manifest(
+        bundle, artifacts, "authenticated_admission_manifest",
+        ADMISSION_MANIFEST_SCHEMA, ADMISSION_STATUSES, "admissions",
+        errors)
+    report["adapters"]["quarantine_resolution"] = _check_pinned_manifest(
+        bundle, artifacts, "quarantine_resolution_manifest",
+        RESOLUTION_MANIFEST_SCHEMA, RESOLUTION_STATUSES, "resolutions",
+        errors)
     report["adapters"]["corporate_actions"] = _check_corporate_actions(
         bundle, errors)
     for name in ("sector_membership", "broker_identities"):

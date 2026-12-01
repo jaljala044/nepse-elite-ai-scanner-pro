@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import evidence_store
 from . import portfolio_evidence
+from . import runtime_generation
 from . import quarantine_guard
 
 
@@ -77,19 +78,38 @@ def check_security_master() -> dict:
     if records is None:
         return _status(False, False,
                        "no master file; verified valuations unavailable")
-    if not records:
-        return _status(False, True, "configured but invalid or empty")
     raw = portfolio_evidence._load_json_records(
         "NEPSE_SECURITY_MASTER_JSON",
         portfolio_evidence._security_master_factory)
-    flagged = sum(1 for r in (raw or [])
-                  if getattr(r, "stable_id_verified", False)
-                  or getattr(r, "effective_date_verified", False))
+    raw_flagged = sum(1 for r in (raw or [])
+                      if getattr(r, "stable_id_verified", False)
+                      or getattr(r, "effective_date_verified", False))
     prov_env = os.getenv(
         "NEPSE_SECURITY_MASTER_PROVENANCE_JSON", "").strip()
+    if not records:
+        # The loader rejected the artifact. When flagged records were
+        # present, surface the precise authorization rejection reason
+        # instead of a generic "invalid" (AC-03).
+        result = _status(False, True, "configured but invalid or empty")
+        if raw_flagged:
+            prov_ok, reason = portfolio_evidence \
+                ._security_master_provenance_check(raw or [])
+            if not prov_ok:
+                tier = (reason or "").split(":", 1)[0]
+                result["authorization"] = (
+                    "authorization_unavailable" if tier ==
+                    "authorization_unavailable" else "authorization_rejected")
+                result["authorization_reason"] = reason or "unknown"
+                result["verified_flag_count"] = raw_flagged
+        return result
+    flagged = sum(1 for r in records
+                  if r.stable_id_verified or r.effective_date_verified)
     if flagged == 0:
         authorization = "review_only"
     elif prov_env:
+        # The loader only returns flagged records when the pinned
+        # provenance sidecar validated — independently_authorized is
+        # therefore an actual authorization result, not a flag echo.
         authorization = "independently_authorized"
     else:
         authorization = "flags_without_provenance_pin"
@@ -141,6 +161,7 @@ def diagnose(database_path=None) -> dict:
         "security_master": master,
         "corporate_actions": check_corporate_actions(),
         "notification_transports": check_notification_transports(),
+        "runtime_generation": runtime_generation.generation_status(),
         "valuation_ready": all(
             check["status"] == "configured"
             for check in (db, quarantine, master)),

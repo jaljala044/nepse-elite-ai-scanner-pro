@@ -58,7 +58,33 @@ def _security_master(directory: Path, symbols=("NABIL",)) -> str:
         "evidence_id": "master-ev", "evidence_tier": "primary_nepse_notice",
         "stable_id_verified": True, "effective_date_verified": True,
     } for s in symbols]
-    return _write_json(directory / "security_master.json", records)
+    path = directory / "security_master.json"
+    _write_json(path, records)
+    _write_provenance_sidecar(directory, path)
+    return str(path)
+
+
+def _write_provenance_sidecar(directory: Path, master_path: Path) -> None:
+    prov = {
+        "schema_version": "artifact_provenance.v1",
+        "producer": "test-fixture",
+        "artifact": master_path.name,
+        "artifact_sha256": hashlib.sha256(
+            master_path.read_bytes()).hexdigest(),
+        "admission_sha256": "a" * 64,
+        "admission_configured": True,
+    }
+    raw = json.dumps(prov, sort_keys=True).encode()
+    (directory / (master_path.name + ".provenance.json")).write_bytes(raw)
+
+
+def _provenance_env(directory: Path) -> dict:
+    prov_path = directory / "security_master.json.provenance.json"
+    return {
+        "NEPSE_SECURITY_MASTER_PROVENANCE_JSON": str(prov_path),
+        "NEPSE_SECURITY_MASTER_PROVENANCE_SHA256": hashlib.sha256(
+            prov_path.read_bytes()).hexdigest(),
+    }
 
 
 def _seed_evidence_db(path: Path) -> str:
@@ -111,7 +137,8 @@ class EvidenceRuntimeConfigTests(unittest.TestCase):
             tmp = Path(td)
             master = _security_master(tmp, ("NABIL", "HAL"))
             with patch.dict(os.environ, _clean_env(
-                    NEPSE_SECURITY_MASTER_JSON=master), clear=True):
+                    NEPSE_SECURITY_MASTER_JSON=master,
+                    **_provenance_env(tmp)), clear=True):
                 result = erc.check_security_master()
                 self.assertEqual(result["status"], "configured")
                 self.assertIn("2 effective-dated identities", result["detail"])
@@ -202,7 +229,8 @@ class EvidenceRuntimeConfigTests(unittest.TestCase):
                     NEPSE_EVIDENCE_DATABASE=db,
                     NEPSE_QUARANTINE_LEDGER=qpath,
                     NEPSE_QUARANTINE_LEDGER_SHA256=qsha,
-                    NEPSE_SECURITY_MASTER_JSON=master), clear=True):
+                    NEPSE_SECURITY_MASTER_JSON=master,
+                    **_provenance_env(tmp)), clear=True):
                 report = erc.diagnose(database_path=db)
                 self.assertTrue(report["valuation_ready"])
                 self.assertEqual(report["evidence_database"]["status"], "configured")
@@ -223,7 +251,8 @@ class EvidenceRuntimeRouteTests(unittest.TestCase):
             NEPSE_EVIDENCE_DATABASE=db,
             NEPSE_QUARANTINE_LEDGER=qpath,
             NEPSE_QUARANTINE_LEDGER_SHA256=qsha,
-            NEPSE_SECURITY_MASTER_JSON=_security_master(tmp)), clear=True)
+            NEPSE_SECURITY_MASTER_JSON=_security_master(tmp),
+            **_provenance_env(tmp)), clear=True)
         self.env.start()
         self.client = TestClient(app)
         self.headers = {"x-nepse-proxy-secret": "x" * 40,

@@ -102,6 +102,22 @@ def run_acceptance(*, producer_repo: Path, producer_ref: str,
             "review_only" if envelope.get("admitted_records") == 0
             and envelope.get("production_activation") is False
             else "not_review_only")
+        # Pin the authorization-manifest digests carried inside the
+        # bundle so the acceptance record binds the exact producer
+        # authorization artifacts, not just the envelope.
+        manifests = {}
+        for artifact in envelope.get("artifacts") or []:
+            kind = artifact.get("kind")
+            if kind in ("authenticated_admission_manifest",
+                        "quarantine_resolution_manifest"):
+                manifests[kind] = {
+                    "path": artifact.get("path"),
+                    "sha256": artifact.get("sha256"),
+                    "status": (envelope.get("adapters") or {})
+                    .get(kind.replace("_manifest", ""), {})
+                    .get("status"),
+                }
+        record["authorization_manifests"] = manifests
 
     records, report, errors = consume(
         bundle_path, expected_sha256=expected_bundle_sha256,
@@ -120,6 +136,10 @@ def run_acceptance(*, producer_repo: Path, producer_ref: str,
             report["adapters"].get("corporate_actions", {})
             .get("candidates", 0),
     }
+    record["adapter_status"] = {
+        name: (entry.get("status") if isinstance(entry, dict)
+               else entry)
+        for name, entry in report.get("adapters", {}).items()}
     if errors:
         record["errors"] = errors[:50]
         return record, 1

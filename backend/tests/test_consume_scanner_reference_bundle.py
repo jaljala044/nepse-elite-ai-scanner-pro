@@ -31,9 +31,36 @@ def _sm_record(sid="131", symbol="NABIL", **overrides):
 def _ca_candidate(**overrides):
     row = {"action_id": "a1", "scanner_record_eligible": False,
            "adjustment_eligible": False, "adjustment_factor_verified": False,
+           "identity_verified": False, "production_authorized": False,
+           "identity_resolution_status":
+               "unresolved_missing_symbol_or_effective_date",
            "symbol": "NABIL"}
     row.update(overrides)
     return row
+
+
+def _admission_manifest(entries=None, **overrides):
+    doc = {"schema_version": "authenticated_admission_manifest.v1",
+           "policy_version": "p150.authorization.v1",
+           "stamp": "2026-12-01",
+           "status": ("AUTHORIZED_ADMISSIONS_PRESENT" if entries
+                      else "NO_AUTHORIZED_ADMISSIONS"),
+           "admitted_records": 0, "production_activation": False,
+           "admissions": entries or [], "rejected_admissions": []}
+    doc.update(overrides)
+    return doc
+
+
+def _resolution_manifest(entries=None, **overrides):
+    doc = {"schema_version": "quarantine_resolution_manifest.v1",
+           "policy_version": "p150.authorization.v1",
+           "stamp": "2026-12-01",
+           "status": ("AUTHORIZED_RESOLUTIONS_PRESENT" if entries
+                      else "NO_AUTHORIZED_RESOLUTIONS"),
+           "admitted_records": 0, "production_activation": False,
+           "resolutions": entries or [], "rejected_resolutions": []}
+    doc.update(overrides)
+    return doc
 
 
 def _bundle_fixture(root: Path, **overrides):
@@ -53,6 +80,10 @@ def _bundle_fixture(root: Path, **overrides):
                   "candidates": [_ca_candidate()]}
     ca_path = _write(root / "evidence" / "scanner_corporate_actions.json",
                      ca_payload)
+    adm_path = _write(root / "evidence" / "admission_manifest.json",
+                      _admission_manifest())
+    res_path = _write(root / "evidence" / "resolution_manifest.json",
+                      _resolution_manifest())
     artifact = lambda kind, path, **kw: dict(
         {"kind": kind, "path": str(path.relative_to(root)),
          "sha256": _sha(path), "schema_version": "1.0",
@@ -62,6 +93,8 @@ def _bundle_fixture(root: Path, **overrides):
                  record_count=2),
         artifact("corporate_action_candidates", ca_path,
                  record_count=1),
+        artifact("authenticated_admission_manifest", adm_path),
+        artifact("quarantine_resolution_manifest", res_path),
         artifact("quarantine_partition",
                  _write(root / "quarantine" / "q.csv",
                         "symbol,trade_date\nNABIL,2020-01-01\n"),
@@ -83,6 +116,12 @@ def _bundle_fixture(root: Path, **overrides):
                 "production_activation": False, "candidate_count": 1,
                 "scanner_record_count": 0, "adjustment_eligible_count": 0,
                 "candidates": [_ca_candidate()]},
+            "authenticated_admission": {
+                "status": "NO_AUTHORIZED_ADMISSIONS",
+                "admitted_records": 0, "production_activation": False},
+            "quarantine_resolution": {
+                "status": "NO_AUTHORIZED_RESOLUTIONS",
+                "admitted_records": 0, "production_activation": False},
             "sector_membership": {"status": "unavailable",
                                   "reason": "no_canonical_source",
                                   "admitted_records": 0,
@@ -132,7 +171,7 @@ class ConsumeTests(unittest.TestCase):
                              ["status"], "unavailable")
             self.assertEqual(report["adapters"]["corporate_actions"]
                              ["emitted"], False)
-            self.assertEqual(report["artifacts_verified"], 3)
+            self.assertEqual(report["artifacts_verified"], 5)
 
     def test_bundle_sha256_mismatch_rejected(self):
         with tempfile.TemporaryDirectory() as td:
@@ -181,59 +220,21 @@ class ConsumeTests(unittest.TestCase):
     def test_security_master_flags_never_production_authorization(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
+            path, bundle = _bundle_fixture(root)
+            # Tamper: rewrite the SM artifact with a flagged record and
+            # re-pin its digest inside the bundle (bundle sha recomputed
+            # by _consume at call time).
             sm_path = root / "evidence" / "scanner_security_master.json"
-            sm_payload = {"schema_version": "scanner_security_master.v1",
-                          "admitted_records": 0,
-                          "production_activation": False,
-                          "record_count": 1,
-                          "records": [_sm_record(stable_id_verified=True)],
-                          "status": "review_only"}
+            sm_payload = json.loads(sm_path.read_text())
+            sm_payload["records"][0]["stable_id_verified"] = True
+            sm_payload["record_count"] = len(sm_payload["records"])
             _write(sm_path, sm_payload)
-            ca_path = _write(root / "evidence" / "ca.json",
-                             {"candidates": [_ca_candidate()]})
-            bundle = {
-                "schema_version": "scanner_reference_bundle.v1",
-                "bundle_version": "scanner_reference_bundle.v1",
-                "admitted_records": 0, "production_activation": False,
-                "stamp": "2026-12-01", "generated_by": "test",
-                "artifacts": [
-                    {"kind": "security_master_export",
-                     "path": "evidence/scanner_security_master.json",
-                     "sha256": _sha(sm_path), "record_count": 1},
-                    {"kind": "corporate_action_candidates",
-                     "path": "evidence/ca.json", "sha256": _sha(ca_path),
-                     "record_count": 1},
-                ],
-                "adapters": {
-                    "security_master": {"status": "review_only",
-                                        "admitted_records": 0,
-                                        "production_activation": False},
-                    "corporate_actions": {
-                        "status": "review_only", "admitted_records": 0,
-                        "production_activation": False, "candidate_count": 1,
-                        "scanner_record_count": 0,
-                        "adjustment_eligible_count": 0,
-                        "candidates": [_ca_candidate()]},
-                    "sector_membership": {"status": "unavailable",
-                                          "admitted_records": 0,
-                                          "production_activation": False},
-                    "broker_identities": {"status": "unavailable",
-                                          "admitted_records": 0,
-                                          "production_activation": False},
-                    "quarantine": {"status": "quarantined",
-                                   "admitted_records": 0},
-                    "source_rights": {"status": "review_only",
-                                      "admitted_records": 0,
-                                      "production_activation": False,
-                                      "entries": []},
-                    "release_gate": {"status": "review_only",
-                                     "admitted_records": 0,
-                                     "production_activation": False,
-                                     "canonical_security_master_admission":
-                                         False},
-                },
-            }
-            path = _write(root / "evidence" / "bundle.json", bundle)
+            new_sha = _sha(sm_path)
+            for a in bundle["artifacts"]:
+                if a["kind"] == "security_master_export":
+                    a["sha256"] = new_sha
+            _write(root / "evidence" / "scanner_reference_bundle.json",
+                   bundle)
             records, _, errors = self._consume(root, path)
             self.assertIsNone(records)
             self.assertTrue(any("verification flags" in e

@@ -95,6 +95,196 @@ def _parse_day(value: str, field: str, errors: list[str], tag: str):
         return None
 
 
+ADMISSION_MANIFEST_SCHEMA = "authenticated_admission_manifest.v1"
+POLICY_VERSION = "p150.authorization.v1"
+# permitted_use values that may authorize security-master identity/date
+# verification. Research scopes and unrelated uses never qualify.
+IDENTITY_AUTHORIZING_USES = frozenset({
+    "security_master_identity", "security_master_valuation", "valuation"})
+
+
+def _iso_day(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = date.fromisoformat(value.strip())
+    except ValueError:
+        return None
+    return parsed if parsed.isoformat() == value.strip() else None
+
+
+def _aware_not_future(value) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return dt.tzinfo is not None and dt.utcoffset() is not None \
+        and dt <= datetime.now(timezone.utc)
+
+
+def load_admission_manifest(
+        path: Path, expected_sha256: str
+        ) -> tuple[dict[str, list[dict]] | None, dict, list[str]]:
+    """Load an ``authenticated_admission_manifest.v1`` document.
+
+    Returns (grants, report, errors) where grants maps canonical
+    security_id -> list of authorization grants
+    ``{"valid_from": date, "valid_to": date|None, "permitted_use": str,
+    "decision_id": str}``. Every accepted admission must bind security
+    identity, approved lifecycle interval, evidence ids, source artifact
+    digest, independent decision id, authorized reviewer, approval
+    timestamp, policy version, permitted use, and carry no revocation or
+    supersession. A correct digest or APPROVED label alone never
+    authorizes — all binding fields are validated.
+    """
+    report = {"schema_version": None, "policy_version": None,
+              "admission_entries": 0, "accepted": 0, "rejected": 0,
+              "revoked_or_superseded": 0}
+    try:
+        raw_bytes = path.read_bytes()
+    except Exception as exc:
+        return None, report, [f"admission manifest unreadable: "
+                              f"{type(exc).__name__}"]
+    if hashlib.sha256(raw_bytes).hexdigest() != expected_sha256.lower():
+        return None, report, ["admission manifest sha256 does not match "
+                              "--admission-sha256"]
+    try:
+        doc = json.loads(raw_bytes.decode("utf-8"))
+    except Exception as exc:
+        return None, report, [f"admission manifest unreadable: {exc}"]
+    if not isinstance(doc, dict):
+        return None, report, ["admission manifest must be a JSON object"]
+    report["schema_version"] = doc.get("schema_version")
+    report["policy_version"] = doc.get("policy_version")
+    errors: list[str] = []
+    if doc.get("schema_version") != ADMISSION_MANIFEST_SCHEMA:
+        errors.append(f"schema_version must be {ADMISSION_MANIFEST_SCHEMA!r}")
+    if doc.get("policy_version") != POLICY_VERSION:
+        errors.append(f"policy_version must be {POLICY_VERSION!r}")
+    if doc.get("admitted_records") != 0 or \
+            doc.get("production_activation") is not False:
+        errors.append("manifest must have admitted_records=0 and "
+                      "production_activation=false")
+    admissions = doc.get("admissions")
+    if not isinstance(admissions, list):
+        errors.append("admissions must be a list")
+        admissions = []
+    report["admission_entries"] = len(admissions)
+    status = doc.get("status")
+    expected_status = ("AUTHORIZED_ADMISSIONS_PRESENT" if admissions
+                       else "NO_AUTHORIZED_ADMISSIONS")
+    if status != expected_status:
+        errors.append(f"status must be {expected_status!r} for "
+                      f"{len(admissions)} admission entries")
+    grants: dict[str, list[dict]] = {}
+    for index, entry in enumerate(admissions):
+        tag = f"admissions[{index}]"
+        if not isinstance(entry, dict):
+            report["rejected"] += 1
+            errors.append(f"{tag}: not an object")
+            continue
+        entry_errors: list[str] = []
+        sid = _canonical_sid(entry.get("security_id"))
+        if sid is None:
+            entry_errors.append("invalid security_id")
+        interval = entry.get("approved_lifecycle_interval")
+        vf = vt = None
+        if not isinstance(interval, dict):
+            entry_errors.append("missing approved_lifecycle_interval")
+        else:
+            vf = _iso_day(interval.get("valid_from"))
+            vt_raw = interval.get("valid_to")
+            vt = None if vt_raw in (None, "") else _iso_day(vt_raw)
+            if vf is None:
+                entry_errors.append("invalid lifecycle valid_from")
+            if vt_raw not in (None, "") and vt is None:
+                entry_errors.append("invalid lifecycle valid_to")
+            if vf and vt and vt < vf:
+                entry_errors.append("lifecycle interval inverted")
+        evidence_ids = entry.get("evidence_ids")
+        if not isinstance(evidence_ids, list) or not evidence_ids or \
+                any(not isinstance(x, str) or not x.strip()
+                    for x in evidence_ids):
+            entry_errors.append("missing evidence_ids")
+        artifact = entry.get("source_artifact")
+        artifact_ok = False
+        if not isinstance(artifact, dict):
+            entry_errors.append("missing source_artifact")
+        else:
+            apath = artifact.get("path")
+            asha = artifact.get("sha256")
+            artifact_ok = (
+                isinstance(apath, str) and apath.strip()
+                and not Path(apath).is_absolute()
+                and ".." not in Path(apath).parts
+                and isinstance(asha, str) and len(asha) == 64
+                and all(c in _HEX64 for c in asha.lower()))
+            if not artifact_ok:
+                entry_errors.append("invalid source_artifact binding")
+        if not isinstance(entry.get("decision_id"), str) \
+                or not entry["decision_id"].strip():
+            entry_errors.append("missing independent decision id")
+        if not isinstance(entry.get("reviewer"), str) \
+                or not entry["reviewer"].strip():
+            entry_errors.append("missing authorized reviewer")
+        if not _aware_not_future(entry.get("decided_at")):
+            entry_errors.append("invalid approval timestamp")
+        if entry.get("policy_version") != POLICY_VERSION:
+            entry_errors.append("policy_version mismatch")
+        use = entry.get("permitted_use")
+        if use in IDENTITY_AUTHORIZING_USES:
+            pass
+        elif isinstance(use, str) and (
+                "research" in use
+                or use in {"exception_ledger_tier_a_research",
+                           "tier_a_exception_ledger_research",
+                           "release_gate_tier_a", "research_only"}):
+            entry_errors.append("research approval cannot authorize "
+                                "production identity")
+        else:
+            entry_errors.append("permitted_use does not authorize "
+                                "security-master identity")
+        if entry.get("authorization") != "APPROVED":
+            entry_errors.append("authorization is not APPROVED")
+        if entry.get("independent_review") is not True:
+            entry_errors.append("independent_review is not true")
+        if entry.get("revoked_at") or entry.get("superseded_by"):
+            report["revoked_or_superseded"] += 1
+            entry_errors.append("decision revoked or superseded")
+        if entry_errors:
+            report["rejected"] += 1
+            errors.extend(f"{tag}: {e}" for e in entry_errors)
+            continue
+        grants.setdefault(sid, []).append({
+            "valid_from": vf, "valid_to": vt,
+            "permitted_use": use,
+            "decision_id": entry["decision_id"].strip()})
+        report["accepted"] += 1
+    if report["accepted"] == 0 and not admissions:
+        pass  # legitimately empty manifest
+    elif report["accepted"] == 0:
+        errors.append("no admissible authorization decisions")
+    if errors:
+        return None, report, errors
+    return grants, report, []
+
+
+def _grant_covers(grant: dict, lifecycle_from: date | None,
+                  lifecycle_to: date | None) -> bool:
+    """True when an authorization grant's approved interval covers the
+    row's lifecycle interval for an identity-authorizing use."""
+    if grant["permitted_use"] not in IDENTITY_AUTHORIZING_USES:
+        return False
+    if lifecycle_from is None or lifecycle_from < grant["valid_from"]:
+        return False
+    approved_to = grant["valid_to"]
+    if approved_to is None:
+        return True
+    return lifecycle_to is not None and lifecycle_to <= approved_to
+
+
 def load_admission(path: Path,
                    expected_sha256: str | None = None
                    ) -> tuple[set[str] | None, list[str]]:
@@ -190,7 +380,19 @@ def convert_row(row: dict, *, line: int,
     uri = str(row.get("lifecycle_evidence_uri") or "").strip()
     evidence_id = uri or f"master-data-security-master:{sid or '?'}"
 
-    is_admitted = admitted is not None and sid in admitted
+    is_admitted = False
+    decision_ids: list[str] = []
+    if isinstance(admitted, dict):
+        # authenticated_admission_manifest.v1: identity flags require a
+        # grant whose approved lifecycle interval covers this row's
+        # lifecycle interval and whose permitted_use authorizes
+        # security-master identity.
+        for grant in admitted.get(sid, []):
+            if _grant_covers(grant, lifecycle_from, valid_to):
+                is_admitted = True
+                decision_ids.append(grant["decision_id"])
+    elif admitted is not None:
+        is_admitted = sid in admitted
     primary = evidence_status == "verified_primary_notice"
     record = {
         "security_id": sid or "",
@@ -208,6 +410,8 @@ def convert_row(row: dict, *, line: int,
         "effective_date_verified": bool(is_admitted and primary
                                         and lifecycle_from is not None),
     }
+    if decision_ids:
+        record["admission_decision_ids"] = sorted(set(decision_ids))
     if errors:
         return None, errors
     try:
@@ -362,13 +566,32 @@ def main(argv: list[str] | None = None) -> int:
             print("error: --admission-sha256 must be 64 lowercase hex "
                   "when --admission is given", file=sys.stderr)
             return 2
-        admitted, admission_errors = load_admission(
-            args.admission, expected_sha256=args.admission_sha256)
-        if admission_errors:
-            print(json.dumps({"admission_errors": admission_errors},
-                             indent=2))
-            print("error: invalid admission manifest", file=sys.stderr)
-            return 1
+        # Detect the manifest schema from the digest-verified bytes.
+        try:
+            manifest_doc = json.loads(args.admission.read_bytes()
+                                      .decode("utf-8"))
+        except Exception:
+            manifest_doc = None
+        if isinstance(manifest_doc, dict) and \
+                manifest_doc.get("schema_version") == ADMISSION_MANIFEST_SCHEMA:
+            admitted, admission_report, admission_errors = \
+                load_admission_manifest(
+                    args.admission,
+                    expected_sha256=args.admission_sha256)
+            if admission_errors:
+                print(json.dumps({"admission_report": admission_report,
+                                  "admission_errors": admission_errors},
+                                 indent=2))
+                print("error: invalid admission manifest", file=sys.stderr)
+                return 1
+        else:
+            admitted, admission_errors = load_admission(
+                args.admission, expected_sha256=args.admission_sha256)
+            if admission_errors:
+                print(json.dumps({"admission_errors": admission_errors},
+                                 indent=2))
+                print("error: invalid admission manifest", file=sys.stderr)
+                return 1
     records, report, _ = build(args.input,
                                expected_sha256=args.expected_sha256,
                                admitted=admitted)

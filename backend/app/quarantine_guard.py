@@ -148,9 +148,17 @@ def runtime_quarantine_keys(*, required=False):
             raise ValueError("invalid quarantine source commit pin")
         expected_source_commits = {repo: commit.lower() for repo, commit in expected_source_commits.items()}
     try:
-        return quarantine_keys(path, digest, expected_source_commits=expected_source_commits)
+        keys = quarantine_keys(path, digest, expected_source_commits=expected_source_commits)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise ValueError("invalid runtime quarantine ledger") from exc
+    # Generation consistency (T09): when a runtime generation manifest
+    # is pinned, the ledger digest must match its manifest entry —
+    # a mixed generation fails closed.
+    from . import runtime_generation
+    if keys is not None and not runtime_generation.artifact_authorized(
+            "NEPSE_QUARANTINE_LEDGER", path):
+        raise ValueError("quarantine ledger not in pinned generation")
+    return keys
 
 
 def ledger_blocked(row, keys, symbol=None):

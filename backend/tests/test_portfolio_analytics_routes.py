@@ -43,7 +43,29 @@ def _write_security_master(directory: Path, symbols=("NABIL",)) -> str:
     } for s in symbols]
     path = directory / "security_master.json"
     path.write_text(json.dumps(records))
+    _write_provenance(directory, path)
     return str(path)
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _write_provenance(directory: Path, master_path: Path) -> tuple[str, str]:
+    """Synthetic provenance sidecar for flagged test fixtures (AC-01)."""
+    prov = {
+        "schema_version": "artifact_provenance.v1",
+        "producer": "test-fixture",
+        "artifact": master_path.name,
+        "artifact_sha256": hashlib.sha256(
+            master_path.read_bytes()).hexdigest(),
+        "admission_sha256": "a" * 64,
+        "admission_configured": True,
+    }
+    path = directory / (master_path.name + ".provenance.json")
+    raw = json.dumps(prov, sort_keys=True).encode()
+    path.write_bytes(raw)
+    return str(path), hashlib.sha256(raw).hexdigest()
 
 
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
@@ -58,6 +80,10 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
             "NEPSE_QUARANTINE_LEDGER": qpath,
             "NEPSE_QUARANTINE_LEDGER_SHA256": qsha,
             "NEPSE_SECURITY_MASTER_JSON": _write_security_master(tmp, ("NABIL", "HAL")),
+            "NEPSE_SECURITY_MASTER_PROVENANCE_JSON": str(
+                tmp / "security_master.json.provenance.json"),
+            "NEPSE_SECURITY_MASTER_PROVENANCE_SHA256": _sha256_file(
+                tmp / "security_master.json.provenance.json"),
         })
         self.env.start()
         self.client = TestClient(app)

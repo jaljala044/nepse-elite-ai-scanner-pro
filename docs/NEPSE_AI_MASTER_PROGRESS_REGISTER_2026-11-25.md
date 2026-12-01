@@ -1,3 +1,16 @@
+## December 1, 2026 admission-verification checkpoint (master-admission assignment P156)
+
+Master-data `76fcdd2c1398c2669574cfbf3565b5f936403042` on `research/v301-master-admission`:
+
+- **Independent verifier:** `tools/p156_admission_verification.py` (`decide`/`batch`) recomputes all trust from retained bytes + operator keyring — self-reported `attestation_status=VERIFIED` recorded as claim only, never trusted.
+- **Checks:** fragment parse → quarantine → attestation discovery (auto + explicit; duplicates rejected) → signer_key_id keyring resolution (UNKNOWN_SIGNER) → HMAC verify (INVALID_ATTESTATION) → payload-vs-fragment diff (PROVENANCE_MISMATCH) → official-allowlist URL/hop validation + response sanity (SOURCE_AUTHORITY_UNVERIFIED) → raw-byte hash/size (CONTENT_HASH_MISMATCH) → ELIGIBLE_FOR_REVIEW only for verified official captures. KEY_UNAVAILABLE/DECLARED_UNATTESTED/QUARANTINED/VERIFIED_AUTHENTIC complete the ten-state machine; no auto-transition to eligible.
+- **P154 addition:** attestations now carry `signer_key_id` (sha256(key)[:16], public ID only); legacy attestations verify by keyring trial.
+- **Key custody:** signing key (capture host) vs trusted keyring (admission host) documented; in-repo keyrings refused; symmetric-HMAC limits + Ed25519 future option documented; rotation = keyring removal → UNKNOWN_SIGNER (preserved).
+- **Admission-route trace:** intake (admitted_records=0 hard-coded), manifest claims, release_gate (sole admission path, human-signed sha256-bound approval — currently fails closed), exception runner, lifecycle tools — no bypass exists because captures never reach admission.
+- **Compatibility:** `evidence/p156_historical_compatibility_2026-12-01.json` — 4 legacy fragments (3 NEPSE + 1 CDSC) all DECLARED_UNATTESTED, retained, not upgraded. Hash-chained decision log `evidence/p156_decision_log_2026-12-01.jsonl` (tamper-evident, not claimed immutable).
+- **Tests:** `test_p156_admission_verification.py` 25/25 adversarial; focused capture suites 135/135; full discovery **480 tests OK**; `admitted_records=0`.
+- Doc: `docs/P156_ADMISSION_VERIFICATION_TRUST_BOUNDARIES.md`. Agent-4's untracked P155/P206 files untouched.
+
 ## December 1, 2026 fetch-time attestation checkpoint (master-admission assignment P154)
 
 Master-data `cdacd40bba9864b4cc5b3e93a649a9a472638543` on `research/v301-master-admission`:

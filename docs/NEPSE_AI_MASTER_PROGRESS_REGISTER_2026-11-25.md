@@ -1,3 +1,15 @@
+## December 1, 2026 audit/replay integrity hardening checkpoint (master-admission assignment P161)
+
+Master-data `f99ebbe39106c9be47a7ec23dc94878e94651b23` on `research/v301-master-admission`:
+
+- **P161.1 orphan fail-closed:** orphaned/malformed/unexpected-kind files in `evidence/record_approvals/` now force `global.status=INCONSISTENT`, nonzero CLI exit and `admitted_records=0` — in BOTH `audit` and `replay` (replay emits `orphaned_approval_artifact` diffs → DIVERGENT). Malformed non-dict report records are global INCONSISTENT, not merely record-level.
+- **P161.2 stamp selection:** `replay --stamp S` now selects exactly `release_record_admission_<S>.json`; missing target → `UNVERIFIABLE` + `release_report_missing:stamp=<S>`, never substitutes the latest report.
+- **P161.3 decision-log verification in replay:** replay runs `_check_decision_log` (JSONL parse, record-hash recompute, prev-hash chain, duplicates, RELEASED coverage) plus three-way state agreement log↔reconstructed↔report (`decision_log_state_mismatch`, `decision_log_report_state_mismatch`, `decision_log_unknown_record`). Missing log → INCOMPLETE; all other log defects → DIVERGENT; never RECONCILED.
+- **Hardening:** duplicate report keys detected before dict construction (no silent collapse); wrong `kind`, non-list `records`, non-dict report/records all fail closed; `admitted_records` nonzero only when global OK AND all RELEASED verify; deterministic + read-only preserved.
+- **Semantic finding (documented):** record approvals are evidence-scoped, not stamp-scoped — `evidence_sha256` binds rule version + request + tier-report + assignment hashes + evidence object. Replaying an older report after newer approvals exist legitimately yields DIVERGENT (older BLOCKED state no longer reproducible). Verified by test, not a bug.
+- **Tests:** `test_p160_record_admission_audit.py` 35/35 (19 new adversarial: orphans×4, stamp×3, log×7, robustness×5); focused P154–P160 suites 110/110; full discovery **578 tests OK**; `py_compile` clean. Fixture outputs regenerated under `fixtures/p160_audit/`.
+- Doc: `docs/P161_AUDIT_REPLAY_HARDENING.md`. P154–P159 behavior preserved; Agent-4 P158/P221 files untouched; no admissions, promotions or fabricated approvals.
+
 ## December 1, 2026 independent record-admission audit & replay checkpoint (master-admission assignment P160)
 
 Master-data `95bf7c3f5836f8b00690d4dfd6ba00610bd741b5` on `research/v301-master-admission`:

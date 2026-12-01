@@ -1,0 +1,21 @@
+# Caddy reverse proxy for NEPSE staging.
+# - Terminates TLS (Caddy auto-HTTPS via Let's Encrypt for a real domain,
+#   or `tls internal` for a private staging domain).
+# - Authenticates users with basic auth, then injects the identity headers
+#   the FastAPI private-mode middleware expects:
+#     x-nepse-proxy-secret  (must equal NEPSE_PROXY_SECRET in .env.staging)
+#     x-nepse-subject      (verified subject string)
+# NOTE: basic-auth + fixed subject is a STAGING simplification. Production
+# should terminate auth at a real IdP and map identities to subjects.
+
+{$NEPSE_STAGING_DOMAIN:staging.example.com} {
+	# Replace with a bcrypt hash: caddy hash-password
+	basic_auth {
+		{$NEPSE_STAGING_USER} {$NEPSE_STAGING_PASSWORD_HASH}
+	}
+
+	header_up X-Nepse-Proxy-Secret {$NEPSE_PROXY_SECRET}
+	header_up X-Nepse-Subject {$NEPSE_STAGING_SUBJECT:staging-reviewer}
+
+	reverse_proxy 127.0.0.1:8000
+}

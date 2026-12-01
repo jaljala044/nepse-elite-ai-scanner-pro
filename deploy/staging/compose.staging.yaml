@@ -1,0 +1,45 @@
+# NEPSE Elite AI Scanner Pro — staging compose override.
+# Full-stack image (Dockerfile.research): builds the public frontend and
+# serves it at /terminal alongside the FastAPI app on port 8000.
+#
+# Single replica ONLY — the DuckDB/SQLite stores are single-writer.
+# Do not scale beyond one container.
+#
+# Secrets: copy env.staging.example -> .env.staging and fill values.
+# Never commit real secrets.
+
+services:
+  nepse-staging:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.research
+    image: nepse-elite-ai-scanner-pro:staging
+    init: true
+    restart: unless-stopped
+    env_file:
+      - .env.staging
+    environment:
+      NEPSE_DEPLOYMENT_MODE: ${NEPSE_DEPLOYMENT_MODE:-private}
+      NEPSE_API_DATABASE: /srv/private/market.duckdb
+      NEPSE_PORTFOLIO_DB: /srv/private/portfolios.sqlite3
+      NEPSE_PRIVATE_DB: /srv/private/accounts.sqlite3
+      NEPSE_PUBLIC_FRONTEND: /srv/public-build
+      NEPSE_UNIFIED_RESEARCH_DIR: /srv/private/unified-research
+      NEPSE_PROXY_SECRET: ${NEPSE_PROXY_SECRET:?set NEPSE_PROXY_SECRET in .env.staging}
+      NEPSE_ADMIN_SUBJECTS: ${NEPSE_ADMIN_SUBJECTS:-}
+    ports:
+      # Bind to loopback; the reverse proxy (Caddy/nginx) terminates TLS
+      # and injects identity headers. Do NOT publish 8000 publicly.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - nepse-staging-data:/srv/private
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  nepse-staging-data:
+    name: nepse-staging-data

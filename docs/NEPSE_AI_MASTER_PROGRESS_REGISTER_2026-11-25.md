@@ -1,3 +1,15 @@
+## P3-BT Round 2 — Backtesting Engine Finalization (Agent 3, 2026-12-02)
+
+Same branch `agent3/quantitative-backtesting-engine` @ `7b91becbd7558ac95d543e7bd1b93d5f0399a3ba`, PR #545 updated, CI runs 46848939159/46848938753/46848928469/46848928392 all SUCCESS on exact head.
+
+- BT01-03: authenticate_timestamp (missing/malformed/naive/future rejected); check_lookahead requires all mandatory evidence ≤ decision; evaluate_instrument_eligibility delegates to real historical_segment_eligibility (identity-only rejected; approved_backtest_eligible always False).
+- BT04-07: simulate_order BUY/SELL/HOLD, risk-based sizing, participation-cap partial fills, circuit bands, settlement lock, stop-gap fills at min(stop,open), authenticated cost schedules (forged→rejected); evaluate_exit_path; portfolio_ledger MTM + settlement-restricted proceeds + reconciliation residual.
+- BT08-09: walk_forward_partitions with purge+embargo session gaps.
+- BT09-13 analytics v2: valid-sample denominators, Wilson CI, actual-elapsed CAGR, MTM drawdown, separate BUY/SELL accuracy, HOLD perf, benchmark alpha/beta, cost sensitivity, JSON-safe output.
+- BT14: integrated pipeline run on synthetic fixtures; result hash-bound methodology versioning.
+- Tests: 31 engine tests (was 20) + related suites — 52 pass locally. All synthetic-labelled.
+- Status: SYNTHETIC_TEST_PASS / READY_FOR_INDEPENDENT_REVIEW. Real NEPSE backtests remain BLOCKED_EXTERNAL (no certified canonical manifests; approved_backtest_eligible=False upstream).
+
 ## P3-BT — Quantitative Backtesting Engine (Agent 3, new workstream, 2026-12-02)
 
 Repo `nepse-elite-ai-scanner-pro`, branch `agent3/quantitative-backtesting-engine` @ `3cd7bcb927f07136ec887243db9efb7e4c666730`, draft PR #545 (base `six-strategy-backtest-comparison`), CI runs 46845647488/46845647439/46845574916 all SUCCESS on exact head.

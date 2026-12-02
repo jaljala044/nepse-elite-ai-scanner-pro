@@ -77,7 +77,7 @@ jobs:
           set +e
           python backend/capture_nepse_daily_security_prices.py \
             --dates "${dates[@]}" \
-            --output-dir "evidence/nepse-price-volume-daily/$RUN_DATE"
+            --output-dir "evidence/nepse-price-volume-daily/$RUN_DATE/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           status=$?
           set -e
           echo "capture_exit_code=$status" >> "$GITHUB_OUTPUT"
@@ -123,8 +123,8 @@ jobs:
           RUN_DATE: ${{ steps.window.outputs.run_date }}
         run: |
           set -euo pipefail
-          staging="evidence/nepse-price-volume-daily/$RUN_DATE"
-          target="data/evidence/raw/nepse/price-volume-history/daily-$RUN_DATE"
+          staging="evidence/nepse-price-volume-daily/$RUN_DATE/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          target="data/evidence/raw/nepse/price-volume-history/daily-$RUN_DATE/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           mapfile -t good < <(python3 - "$staging/capture-report.json" <<'PY'
           import json, sys
           report = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -145,6 +145,10 @@ jobs:
           if [ "${#good[@]}" -eq 0 ]; then
             echo "No HTTP 200 date returned rows; nothing to archive as price-volume data."
             exit 0
+          fi
+          if [ -e "$target" ]; then
+            echo "Refusing to overwrite existing evidence run: $target" >&2
+            exit 2
           fi
           mkdir -p "$target"
           : > "$target/SHA256SUMS"

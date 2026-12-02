@@ -517,3 +517,38 @@ Third assignment on PR #542 (baseline b8f5ae59). Backend suite: 2,187 tests OK.
   population, chronology/OHLCV-correction producer contracts, approval
   HMAC authority, independent review/merge. Production BUY remains
   disabled; all outputs research-only.
+
+## 2026-12-02 — Agent 2 actual acquisition & integration update
+
+- **T03/T04/T05 actual acquisition**: isolated branch
+  `agent2/historical-fundamental-acquisition` (draft PR #547). ShareSansar
+  disclosures acquired for 499 symbols (552 artifacts, exact bytes +
+  SHA-256 + timestamps); 260 symbols yielded quarterly reports across
+  FY2081/82–2083/84. Extractor produced 260 fundamental observations
+  (revenue proxies, EPS, BVPS, assets, liabilities, equity, ROE/ROA,
+  bank NPL/CAR/NII, microfinance metrics), 1,232 dividend rows and
+  8,117 announcement rows after a paginated backfill (length=200 is
+  silently emptied by the endpoint).
+- **T07 valuation producer**: 239 computed records (P/E, P/B, earnings
+  yield, D/E, ROE, ROA) against PIT OHLCV closes; unsupported inputs
+  reported unavailable.
+- **T08 store population**: 260 `fundamental_observation` + 239
+  `valuation` records persisted via `persist_evidence_batch`
+  (review_required/provisional, admitted_records=0).
+- **T09 investment reviews**: 201 review candidates, 59 withheld, 0
+  production-eligible via `run_investment_reviews.py` on the isolated
+  branch.
+- **T10 frontend**: `frontend/v31-research.js` + `#v31-research`
+  section wire horizon-screen, market-health, investment-review,
+  sector-rotation, risk-gates, trade-plan and signal history into the
+  existing shell; all DOM ids verified; unavailable data renders as
+  unavailable.
+- **T11 signals**: `GET /v1/research/signals` added; 38 NO TRADE
+  investment signals frozen on the acquisition branch; 0 outcomes
+  (no forward sessions). No backtest run — insufficient eligible data.
+- **T12 delivery**: PR #542 head `fffa7166` (CI green); acquisition
+  branch head `d1de1670` (PR #547, CI pending at time of writing).
+  Remaining gaps: 2015–2020 multi-period history (only latest reported
+  quarters acquired), P167 security-reference handoff not found,
+  chronology/OHLCV-correction producer contracts external, dividend
+  yield not computed (source unit ambiguity), independent review pending.

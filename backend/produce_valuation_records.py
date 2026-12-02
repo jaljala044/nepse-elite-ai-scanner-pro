@@ -26,15 +26,19 @@ from pathlib import Path
 from app.valuation_producer import compute_valuation_metrics, pit_price
 
 
-def load_prices(ohlcv_dir: Path, symbol: str) -> list[dict]:
+def load_prices(ohlcv_dir: Path, symbol: str
+                ) -> tuple[list[dict], str | None]:
+    """Return (rows, sha256-of-file-bytes) for PIT price evidence."""
+    import hashlib
     path = ohlcv_dir / f"{symbol}_OHLCV.csv"
     if not path.exists():
-        return []
+        return [], None
+    raw = path.read_bytes()
     rows = []
-    with path.open(newline="", encoding="utf-8-sig") as fh:
-        for row in csv.DictReader(fh):
-            rows.append({"date": row.get("Date"), "close": row.get("Close")})
-    return rows
+    import io
+    for row in csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))):
+        rows.append({"date": row.get("Date"), "close": row.get("Close")})
+    return rows, hashlib.sha256(raw).hexdigest()
 
 
 def main() -> int:
@@ -56,12 +60,17 @@ def main() -> int:
             continue
         obs = json.loads(line)
         symbol = obs.get("symbol")
-        rows = load_prices(Path(args.ohlcv_dir), symbol) if symbol else []
-        price, price_date = pit_price(rows, as_of=cutoff)
+        rows, price_sha = load_prices(Path(args.ohlcv_dir), symbol) \
+            if symbol else ([], None)
+        price, price_date, _ = pit_price(rows, as_of=cutoff,
+                                       price_source_sha256=price_sha)
         if price is not None:
             priced += 1
+        obs_with_price = dict(obs)
+        obs_with_price["price_source_sha256"] = price_sha
         result = compute_valuation_metrics(
-            obs, price=price, price_date=price_date, as_of=args.as_of)
+            obs_with_price, price=price, price_date=price_date,
+            as_of=args.as_of)
         result["symbol"] = symbol
         result["sector"] = obs.get("sector")
         result["reporting_period"] = obs.get("reporting_period")

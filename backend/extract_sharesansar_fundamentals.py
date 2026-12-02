@@ -110,6 +110,9 @@ def extract_symbol(sym_dir: Path, entry: dict[str, Any]) -> dict[str, Any] | Non
     # that never appears simply yields no canonical value — nothing is
     # imputed.
     canon: dict[str, Any] = {}
+    provenance: dict[str, Any] = {}
+    table_names = {"balance": "balance_sheet", "profitloss": "profit_loss",
+                   "keymetrics": "key_metrics", "keyratios": "key_ratios"}
     aliases = (
         ("total_assets",
          ("Total Assets",)),
@@ -156,13 +159,63 @@ def extract_symbol(sym_dir: Path, entry: dict[str, Any]) -> dict[str, Any] | Non
     for key, labels in aliases:
         for label in labels:
             found = None
-            for table in (bs, pl, km, kr):
+            found_table = None
+            for tname, table in (("balance", bs), ("profitloss", pl),
+                                 ("keymetrics", km), ("keyratios", kr)):
                 found = metric(table, label)
                 if found is not None:
+                    found_table = tname
                     break
             if found is not None:
                 canon[key] = found
+                provenance[key] = {
+                    "table": table_names[found_table],
+                    "row_label": label,
+                    "units": metrics["unit"],
+                }
                 break
+
+    # Interest-bearing debt = sum of explicitly identified debt
+    # liability rows in the balance sheet (borrowings, amounts due to
+    # banks/NRB, debt securities, leases, bonds payable). Total
+    # liabilities are never substituted; asset-side rows containing
+    # "investment" are excluded. Absence yields no value.
+    _DEBT_ROW = re.compile(
+        r"^(borrowing|due to |debt securities|lease|bonds? payable|"
+        r"term loans?|notes? payable|government bonds|"
+        r"bond and debenture)", re.I)
+    debt_rows = []
+    for label, raw in bs.items():
+        low_label = label.strip().lower()
+        if "investment" in low_label:
+            continue
+        is_debt = bool(_DEBT_ROW.search(low_label)) or (
+            low_label.startswith("financial liabilit")
+            and "borrow" in low_label)
+        if is_debt:
+            val = _num(raw)
+            if val is not None:
+                debt_rows.append((label.strip(), val))
+    if debt_rows:
+        canon["interest_bearing_debt"] = round(
+            sum(v for _, v in debt_rows), 4)
+        provenance["interest_bearing_debt"] = {
+            "table": "balance_sheet",
+            "row_label": "sum:" + "|".join(l for l, _ in debt_rows),
+            "aggregation": "sum_of_matched_liability_rows",
+            "units": metrics["unit"],
+        }
+
+    # Consolidated vs standalone basis: ShareSansar quarterly reports
+    # are issuer standalone filings; detect any consolidated marker so
+    # consumers can distinguish bases rather than assume.
+    low = html.lower()
+    if "consolidated" in low and "standalone" not in low:
+        statement_basis = "consolidated"
+    elif "standalone" in low:
+        statement_basis = "standalone"
+    else:
+        statement_basis = "unspecified"
 
     # Dividends
     dividends: list[dict[str, Any]] = []
@@ -221,7 +274,12 @@ def extract_symbol(sym_dir: Path, entry: dict[str, Any]) -> dict[str, Any] | Non
                                      for a in announcements
                                      if a.get("published_date")}),
         "unit": metrics["unit"],
+        "statement_basis": statement_basis,
+        "figures_basis": "quarterly_cumulative_as_reported",
         "canonical_metrics": canon,
+        "metric_provenance": provenance,
+        "reported_metrics": sorted(canon.keys()),
+        "calculated_metrics": [],
         "statement_labels": metrics,
         "dividends": dividends,
         "announcement_count": len(announcements),

@@ -41,10 +41,25 @@ def _aware(value: Any) -> datetime | None:
     return parsed
 
 
-def pit_price(rows: list[dict], *, as_of: datetime) -> tuple[float | None, str | None]:
-    """Latest close at or before ``as_of``; rows are {date, close}."""
+# NEPSE equity session closes 15:00 NPT (09:15 UTC). A same-day close is
+# only knowable after the close; we require a conservative 10:00 UTC
+# buffer so intraday decisions never see same-day prices.
+MARKET_CLOSE_UTC_HOUR = 10
+
+
+def pit_price(rows: list[dict], *, as_of: datetime,
+              price_source_sha256: str | None = None
+              ) -> tuple[float | None, str | None, str | None]:
+    """Latest close knowable at ``as_of``; rows are {date, close}.
+
+    A price dated on the decision date is rejected unless ``as_of`` is
+    at/after the post-close buffer — same-day closes are not available
+    to earlier intraday decisions. Returns (close, date, source_sha).
+    """
     best_date = None
     best_close = None
+    cutoff_date = as_of.date()
+    post_close = (as_of.hour, as_of.minute) >= (MARKET_CLOSE_UTC_HOUR, 0)
     for row in rows:
         try:
             d = datetime.fromisoformat(str(row["date"])).date()
@@ -53,11 +68,12 @@ def pit_price(rows: list[dict], *, as_of: datetime) -> tuple[float | None, str |
         close = _num(row.get("close"))
         if close is None or close <= 0:
             continue
-        stamp = datetime(d.year, d.month, d.day)
-        if stamp <= as_of.replace(tzinfo=None) and \
-                (best_date is None or d > best_date):
+        if d > cutoff_date or (d == cutoff_date and not post_close):
+            continue
+        if best_date is None or d > best_date:
             best_date, best_close = d, close
-    return best_close, best_date.isoformat() if best_date else None
+    return (best_close, best_date.isoformat() if best_date else None,
+            price_source_sha256)
 
 
 def compute_valuation_metrics(
@@ -88,14 +104,28 @@ def compute_valuation_metrics(
         else:
             metrics[name] = round(number, 6)
 
+    def ratio(name: str, num, den, reason: str) -> None:
+        """Decimal ratio; emitted only for positive finite operands."""
+        n, d = _num(num), _num(den)
+        if n is None or d is None or n <= 0 or d <= 0:
+            unavailable[name] = reason
+            return
+        try:
+            metrics[name] = float(
+                (Decimal(str(n)) / Decimal(str(d))).quantize(
+                    Decimal("0.000001")))
+        except (InvalidOperation, ZeroDivisionError):
+            unavailable[name] = reason
+
     cm = fundamentals.get("canonical_metrics") or {}
     if not isinstance(cm, dict):
         cm = {}
 
     eps = _num(cm.get("eps_annualized"))
     bvps = _num(cm.get("book_value_per_share"))
-    roe = _num(cm.get("roe_pct"))
-    roa = _num(cm.get("roa_pct"))
+    roe_pct = _num(cm.get("roe_pct"))
+    roa_pct = _num(cm.get("roa_pct"))
+    ibd = _num(cm.get("interest_bearing_debt"))
     total_equity = _num(cm.get("total_equity"))
     total_liabilities = _num(cm.get("total_liabilities"))
     net_profit = _num(cm.get("net_profit"))
@@ -108,10 +138,17 @@ def compute_valuation_metrics(
     else:
         price_num = _num(price)
 
-    # P/E and earnings yield from annualized EPS.
+    # P/E and earnings yield from annualized EPS (Decimal division).
     if eps is not None and eps > 0 and price_num:
-        metrics["pe_ratio"] = round(price_num / eps, 4)
-        metrics["earnings_yield"] = round(eps / price_num, 6)
+        try:
+            pe = Decimal(str(price_num)) / Decimal(str(eps))
+            metrics["pe_ratio"] = float(pe.quantize(Decimal("0.0001")))
+            ey = Decimal(str(eps)) / Decimal(str(price_num))
+            metrics["earnings_yield"] = float(
+                ey.quantize(Decimal("0.000001")))
+        except (InvalidOperation, ZeroDivisionError):
+            unavailable["pe_ratio"] = "division_failed"
+            unavailable["earnings_yield"] = "division_failed"
     else:
         unavailable["pe_ratio"] = (
             "eps_not_positive" if eps is not None and eps <= 0
@@ -120,60 +157,86 @@ def compute_valuation_metrics(
 
     # P/B from book value per share.
     if bvps is not None and bvps > 0 and price_num:
-        metrics["pb_ratio"] = round(price_num / bvps, 4)
+        try:
+            pb = Decimal(str(price_num)) / Decimal(str(bvps))
+            metrics["pb_ratio"] = float(pb.quantize(Decimal("0.0001")))
+        except (InvalidOperation, ZeroDivisionError):
+            unavailable["pb_ratio"] = "division_failed"
     else:
         unavailable["pb_ratio"] = "bvps_or_price_unavailable"
 
-    # Debt-to-equity from balance-sheet totals (same unit basis).
-    if total_equity is not None and total_equity > 0 \
-            and total_liabilities is not None:
-        metrics["debt_to_equity"] = round(total_liabilities / total_equity, 4)
-    else:
-        unavailable["debt_to_equity"] = "equity_or_liabilities_unavailable"
+    # Debt classification is strict: interest-bearing debt produces
+    # debt_to_equity; total liabilities produce the separate
+    # liabilities_to_equity. Neither substitutes for the other.
+    ratio("debt_to_equity", ibd, total_equity,
+          "interest_bearing_debt_or_equity_unavailable")
+    ratio("liabilities_to_equity", total_liabilities, total_equity,
+          "liabilities_or_equity_unavailable")
 
-    # Reported ratios pass through when present and finite.
-    if roe is not None:
-        metrics["roe"] = round(roe / 100.0, 6) if abs(roe) > 1 else roe
+    # Reported ratios pass through normalized to fractions. The source
+    # fields are percent units (*_pct), so value/100 is always applied —
+    # negative profitability is preserved, never clamped to zero.
+    if roe_pct is not None:
+        metrics["roe"] = round(roe_pct / 100.0, 6)
     else:
         unavailable["roe"] = "roe_unavailable"
-    if roa is not None:
-        metrics["roa"] = round(roa / 100.0, 6) if abs(roa) > 1 else roa
+    if roa_pct is not None:
+        metrics["roa"] = round(roa_pct / 100.0, 6)
     else:
         unavailable["roa"] = "roa_unavailable"
 
-    # Growth metrics strictly require a prior-period observation.
-    if isinstance(prior_fundamentals, dict):
-        prior_cm = prior_fundamentals.get("canonical_metrics") or {}
-        prior_np = _num(prior_cm.get("net_profit"))
-        prior_oi = _num(prior_cm.get("operating_income")
-                        or prior_cm.get("total_operating_income"))
-        if net_profit is not None and prior_np is not None \
-                and prior_np != 0:
-            metrics["earnings_growth"] = round(
-                (net_profit - prior_np) / abs(prior_np), 6)
-        else:
-            unavailable["earnings_growth"] = "prior_period_unavailable"
-        if operating_income is not None and prior_oi is not None \
-                and prior_oi != 0:
-            metrics["revenue_growth"] = round(
-                (operating_income - prior_oi) / abs(prior_oi), 6)
-        else:
-            unavailable["revenue_growth"] = "prior_period_unavailable"
-    else:
-        unavailable["earnings_growth"] = "prior_period_unavailable"
-        unavailable["revenue_growth"] = "prior_period_unavailable"
+    # Growth metrics require a prior-period observation on a compatible
+    # basis: same units and a strictly earlier reporting period.
+    growth = _comparable_growth(
+        fundamentals, prior_fundamentals,
+        current_profit=net_profit, current_income=operating_income)
+    metrics.update(growth["metrics"])
+    unavailable.update(growth["unavailable"])
 
     status = "computed" if metrics else "insufficient_inputs"
+    pubs = fundamentals.get("publication_dates") or []
+    expected = ["pe_ratio", "pb_ratio", "debt_to_equity", "roe", "roa",
+                "earnings_growth", "revenue_growth"]
+    present = [m for m in expected if m in metrics]
     return {
         "status": status,
         "metrics": metrics,
         "unavailable": unavailable,
+        "metric_kind": {
+            "pe_ratio": "calculated", "pb_ratio": "calculated",
+            "earnings_yield": "calculated",
+            "debt_to_equity": "calculated",
+            "liabilities_to_equity": "calculated",
+            "earnings_growth": "calculated",
+            "revenue_growth": "calculated",
+            "roe": "reported", "roa": "reported",
+        },
+        "completeness": {
+            "expected_metrics": expected,
+            "present_metrics": present,
+            "coverage": round(len(present) / len(expected), 4),
+            "partial": len(present) < len(expected),
+        },
         "inputs": {
             "price": price_num, "price_date": price_date,
+            "price_source_sha256":
+                (fundamentals.get("_price_source_sha256")
+                 or fundamentals.get("price_source_sha256")),
             "eps_annualized": eps, "book_value_per_share": bvps,
+            "interest_bearing_debt": ibd,
             "reporting_period": fundamentals.get("reporting_period"),
             "fundamentals_fetched_at":
                 fundamentals.get("fetched_at"),
+            "fundamentals_published_at":
+                max(pubs) if pubs else None,
+            "fundamentals_source_sha256":
+                (fundamentals.get("source_sha256") or {}).get(
+                    "quarterly_report_sha256"),
+        },
+        "timestamps": {
+            "published_at": max(pubs) if pubs else None,
+            "acquired_at": fundamentals.get("fetched_at"),
+            "decision_at": as_of,
         },
         "valuation_multiple_basis":
             "price_close_over_reported_annualized_eps; "
@@ -183,6 +246,75 @@ def compute_valuation_metrics(
         "production_eligible": False,
         "probability": None,
     }
+
+
+def _period_key(label: Any) -> tuple[int, int] | None:
+    """Parse 'Q1 2083/84' or '1st Quarter 2083/2084' -> (fy_start, q)."""
+    import re
+    text = str(label or "")
+    m = re.search(r"(\d+)(?:st|nd|rd|th)?\s*Quarter\s+(\d{4})/(\d{4})",
+                  text, re.I)
+    if not m:
+        m = re.search(r"Q([1-4])\s+(\d{4})/(\d{2})", text)
+        if not m:
+            return None
+        return int(m.group(2)), int(m.group(1))
+    qmap = {"1st": 1, "2nd": 2, "3rd": 3, "4th": 4,
+            "1": 1, "2": 2, "3": 3, "4": 4}
+    return int(m.group(2)), qmap.get(m.group(1).lower(), 0)
+
+
+def _comparable_growth(current: dict, prior: Any, *,
+                       current_profit: float | None,
+                       current_income: float | None
+                       ) -> dict[str, Any]:
+    """Growth only across comparable periods and identical units."""
+    out = {"metrics": {}, "unavailable": {
+        "earnings_growth": "prior_period_unavailable",
+        "revenue_growth": "prior_period_unavailable"}}
+    if not isinstance(prior, dict):
+        return out
+    cur_unit = current.get("unit")
+    pri_unit = prior.get("unit")
+    if cur_unit != pri_unit:
+        out["unavailable"]["earnings_growth"] = "unit_mismatch"
+        out["unavailable"]["revenue_growth"] = "unit_mismatch"
+        return out
+    cur_key = _period_key(current.get("reporting_period")
+                          or current.get("reporting_period_label"))
+    pri_key = _period_key(prior.get("reporting_period")
+                          or prior.get("reporting_period_label"))
+    if cur_key is None or pri_key is None or pri_key >= cur_key:
+        reason = ("period_incomparable" if cur_key and pri_key
+                  else "period_unparseable")
+        out["unavailable"]["earnings_growth"] = reason
+        out["unavailable"]["revenue_growth"] = reason
+        return out
+    prior_cm = prior.get("canonical_metrics") or {}
+    prior_np = _num(prior_cm.get("net_profit"))
+    prior_oi = _num(prior_cm.get("operating_income")
+                    or prior_cm.get("total_operating_income"))
+
+    def growth(cur, prev):
+        c, p = _num(cur), _num(prev)
+        if c is None or p is None or p == 0:
+            return None
+        try:
+            return float(((Decimal(str(c)) - Decimal(str(p)))
+                          / Decimal(str(abs(p))))
+                         .quantize(Decimal("0.000001")))
+        except (InvalidOperation, ZeroDivisionError):
+            return None
+
+    eg = growth(current_profit, prior_np)
+    if eg is not None:
+        out["metrics"]["earnings_growth"] = eg
+        out["unavailable"].pop("earnings_growth")
+    rg = growth(current_income, prior_oi)
+    if rg is not None:
+        out["metrics"]["revenue_growth"] = rg
+        out["unavailable"].pop("revenue_growth")
+    return out
 
 
 _QUARTER_WORDS = {"1st": "Q1", "2nd": "Q2", "3rd": "Q3", "4th": "Q4"}
@@ -206,23 +338,36 @@ def normalize_reporting_period(label: Any) -> str | None:
 def to_valuation_evidence_item(record: dict[str, Any], *,
                                source_payload_sha256: str,
                                available_at: str) -> dict[str, Any]:
-    """Shape a computed valuation record into the consumer contract."""
+    """Shape a computed valuation record into the consumer contract.
+
+    ``verified`` is granted only when at least one recognized valuation
+    multiple is present — a record carrying only reported ratios (ROE,
+    ROA) or partial coverage is ``insufficient``, never fully verified.
+    """
+    from .fundamental_evidence import VALUATION_METRICS
     period = normalize_reporting_period(record.get("reporting_period"))
+    metrics = dict(record.get("metrics") or {})
+    has_multiple = bool(set(metrics) & VALUATION_METRICS)
+    computed = record.get("status") == "computed" and has_multiple
+    completeness = record.get("completeness") or {}
     return {
-        "status": "verified" if record.get("status") == "computed"
-                  else "insufficient",
+        "status": "verified" if computed else "insufficient",
         "trust_tier": "producer_manifest",
         "symbol": record.get("symbol"),
         "source_ids": [f"valuation-producer:{record.get('symbol')}",
                        "sharesansar-fundamentals"],
-        "coverage": "1.0" if record.get("status") == "computed" else "0.0",
+        "coverage": (str(completeness.get("coverage", 0.0))
+                     if computed else "0.0"),
         "reporting_period": period,
         "available_at": available_at,
         "source_payload_sha256": source_payload_sha256,
-        "metrics": dict(record.get("metrics") or {}),
+        "metrics": metrics,
+        "metric_kind": record.get("metric_kind") or {},
         "valuation_detail": {
             "unavailable": record.get("unavailable"),
             "inputs": record.get("inputs"),
+            "timestamps": record.get("timestamps"),
+            "completeness": completeness,
             "basis": record.get("valuation_multiple_basis"),
         },
     }

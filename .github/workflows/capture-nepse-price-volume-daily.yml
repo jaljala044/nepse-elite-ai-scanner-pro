@@ -93,7 +93,7 @@ jobs:
           RUN_DATE: ${{ steps.window.outputs.run_date }}
         run: |
           set -euo pipefail
-          report="evidence/nepse-price-volume-daily/$RUN_DATE/capture-report.json"
+          report="evidence/nepse-price-volume-daily/$RUN_DATE/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/capture-report.json"
           if [ ! -f "$report" ]; then
             echo "Capture report missing: $report" >&2
             exit 2

@@ -1,3 +1,12 @@
+## P3-BT Round 3 — Accounting & Mathematical Acceptance (Agent 3, 2026-12-02)
+
+Branch `agent3/quantitative-backtesting-engine` @ `74cc692c9f7b8887ee6640a7479e5639d89d8595`, PR #545 updated. CI runs 46873484754/46873484746/46873474992/46873474763 all SUCCESS on exact head.
+
+- BT05/BT15-23: portfolio_ledger rewritten — chronological driver (settle -> apply orders -> daily MTM); order_id dedup; oversell & unsettled-share rejection; settled/unsettled/positions buckets; verified session-calendar settlement only (missing calendar, non-session trade date, or horizon past calendar end all fail closed); pending-buy delivery locks; sector/position caps; per-day reconciliation residual = 0. Mandatory reference reproduced exactly: 100k -> settled 56,500 -> MTM equity 106,000 @550.
+- BT11/BT24-26: Sharpe denominator is now rf-independent sample std (verified: changing rf shifts only excess numerator); cost_sensitivity unit bug fixed (percent->fraction, missing returns excluded not zeroed); HOLD signals separated from time-exit trades; classify_signal_outcome uses verified session calendar with explicit basis flag.
+- Tests: 44 engine tests (was 31) incl. mandatory numerical references — all pass locally; 68 with adjacent suites.
+- Status: SYNTHETIC_TEST_PASS / READY_FOR_INDEPENDENT_REVIEW. Real NEPSE backtests remain BLOCKED_EXTERNAL (no certified canonical manifests).
+
 ## P3-BT Round 2 — Backtesting Engine Finalization (Agent 3, 2026-12-02)
 
 Same branch `agent3/quantitative-backtesting-engine` @ `7b91becbd7558ac95d543e7bd1b93d5f0399a3ba`, PR #545 updated, CI runs 46848939159/46848938753/46848928469/46848928392 all SUCCESS on exact head.

@@ -7,11 +7,15 @@ import json
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import backtesting_engine, scanner_backtest
+from . import (backtest_qa_bias, backtest_robustness, backtesting_engine,
+               horizon_performance, portfolio_simulation, scanner_backtest,
+               signal_evaluation)
 from .signal_tracking import freeze_signal
 from .v31_orchestrator import HORIZONS, evaluate_candidate
 
 SCHEMA = "v31-backtest-acceptance/1"
+HORIZON_LABEL = {"t_plus_2": "T+2", "swing": "SWING",
+                 "positional": "POSITIONAL", "investment": "INVESTMENT"}
 START = date(2015, 1, 1)
 BLOCKERS = {
     "ohlcv": "Independently admitted Agent 8 generation with exact approved values, rights and availability.",
@@ -103,6 +107,111 @@ def _fixture(options):
     return sessions, cutoff, candidate, bars
 
 
+def _eval_bars(bars, symbol):
+    """QA-module view of fixture bars (symbol + trade_date keys)."""
+    return [{**b, "symbol": symbol, "trade_date": b["date"]} for b in bars]
+
+
+def _qa_bars(bars, symbol):
+    return [backtest_qa_bias.Bar(
+        symbol=symbol, trade_date=b["date"], open=float(b["open"]),
+        high=float(b["high"]), low=float(b["low"]), close=float(b["close"]),
+        volume=float(b["volume"]), source="synthetic") for b in bars]
+
+
+def _signal_inputs(outputs, symbol, cutoff):
+    """Map frozen horizon signals to signal_evaluation.Signal objects."""
+    signals = []
+    for horizon, out in outputs.items():
+        record = out.get("signal") or {}
+        det = (record.get("record") or record).get("details") or {}
+        action = det.get("research_action")
+        if action not in signal_evaluation.ACTIONS:
+            continue
+        plan = det.get("trade_plan") or {}
+        zone = plan.get("entry_zone") or {}
+        targets = plan.get("targets") or plan.get("objectives") or []
+        try:
+            signals.append(signal_evaluation.Signal(
+                symbol=symbol, action=action, signal_ts=cutoff,
+                methodology_version=SCHEMA,
+                evidence_ref=str(out["signal"].get("signal_id", "")),
+                entry_zone_low=(float(zone["low"]) if zone.get("low") is not None else None),
+                entry_zone_high=(float(zone["high"]) if zone.get("high") is not None else None),
+                stop_price=(float(plan["structural_stop"]) if plan.get("structural_stop") is not None else None),
+                target_price=(float(targets[0]["price"]) if targets and targets[0].get("price") is not None else None),
+                horizon=HORIZON_LABEL.get(horizon, horizon)))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return signals
+
+
+def _horizon_trades(replay, horizon):
+    """Map replay trades to horizon_performance.Trade (COMPLETED only;
+    pending exits carry no prices and are counted, not fabricated)."""
+    trades = []
+    for t in replay.get("trades") or []:
+        try:
+            ep, xp = float(t["entry_price"]), float(t["exit_price"])
+            shares = float(t.get("filled_quantity") or 1)
+        except (KeyError, TypeError, ValueError):
+            continue
+        gross = float(t.get("gross_return_pct") or 0) / 100 * ep * shares
+        net = float(t.get("net_return_pct") or 0) / 100 * ep * shares
+        trades.append(horizon_performance.Trade(
+            symbol=t["symbol"], entry_date=t["entry_date"],
+            exit_date=t.get("exit_date"), entry_price=ep, exit_price=xp,
+            shares=shares, horizon=HORIZON_LABEL[horizon],
+            status="COMPLETED", costs=max(0.0, gross - net)))
+    return trades
+
+
+def _portfolio_sim(replay, eval_bars, sessions, horizon):
+    """Drive PortfolioSim over the scenario calendar with replay fills.
+    Synthetic only; unresolved pending exits are never released."""
+    cfg = portfolio_simulation.PortfolioConfig(initial_cash=100000.0)
+    sim = portfolio_simulation.PortfolioSim(
+        config=cfg, cash=cfg.initial_cash)
+    fills = {}
+    skipped = 0
+    for t in replay.get("trades") or []:
+        try:
+            shares = float(t.get("filled_quantity") or 0)
+            ep, xp = float(t["entry_price"]), float(t["exit_price"])
+        except (KeyError, TypeError, ValueError):
+            skipped += 1
+            continue
+        if shares <= 0:
+            skipped += 1
+            continue
+        fills.setdefault(t["entry_date"], []).append(
+            ("open", t["symbol"], shares, ep))
+        if t.get("exit_date"):
+            fills.setdefault(t["exit_date"], []).append(
+                ("close", t["symbol"], shares, xp))
+    price_by_date = {}
+    for b in eval_bars:
+        price_by_date.setdefault(b["trade_date"], {})[b["symbol"]] = float(b["close"])
+    opened = set()
+    for day in sessions:
+        sim.step_day()
+        for kind, sym, qty, px in fills.get(day, []):
+            if kind == "open":
+                if sym not in opened:
+                    sim.open_position(sym, "synthetic", qty, px, day)
+                    opened.add(sym)
+            elif sym in opened:
+                sim.close_position(sym, px, day)
+                opened.discard(sym)
+        sim.mark_to_market(price_by_date.get(day, {}))
+    rep = sim.report()
+    rep["horizon"] = HORIZON_LABEL[horizon]
+    rep["skipped_trades_without_fill"] = skipped
+    rep["unresolved_positions_marked"] = sum(
+        1 for p in sim.positions.values() if p.status == "OPEN")
+    return rep
+
+
 def run_synthetic_suite():
     results = {}
     for name, options in VARIANTS.items():
@@ -152,7 +261,28 @@ def run_synthetic_suite():
                 round_trip_slippage_pct=configuration["round_trip_slippage_pct"],
                 sellable_after_sessions=configuration["sellable_after_sessions"])
             outputs[horizon] = {"signal": record, "replay": replay}
-        results[name] = {"assumptions": options, "manifest": manifest, "horizons": outputs}
+        eval_bars = _eval_bars(bars, candidate["symbol"])
+        qa_bars = _qa_bars(bars, candidate["symbol"])
+        hp_trades = []
+        for horizon, out in outputs.items():
+            hp_trades.extend(_horizon_trades(out["replay"], horizon))
+        qa = {
+            "dataset_audit": backtest_qa_bias.audit_bars(
+                qa_bars, label=name,
+                calendar_dates=set(sessions)).to_dict(),
+            "stress_suite": backtest_robustness.run_stress_suite(eval_bars),
+            "signal_evaluation": signal_evaluation.signal_report(
+                _signal_inputs(outputs, candidate["symbol"], cutoff),
+                eval_bars),
+            "horizon_performance": horizon_performance.full_report(
+                hp_trades, label=name),
+            "portfolio_simulation": {
+                horizon: _portfolio_sim(out["replay"], eval_bars,
+                                        sessions, horizon)
+                for horizon, out in outputs.items()},
+        }
+        results[name] = {"assumptions": options, "manifest": manifest,
+                         "horizons": outputs, "qa": qa}
     return {"schema": SCHEMA, "status": "BACKTEST_BLOCKED_DATA", "production_eligible": False,
             "certified_backtest": False, "historical_performance_claimed": False,
             "admitted_records": 0, "data_dependencies": BLOCKERS, "synthetic_scenarios": results}

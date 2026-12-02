@@ -79,6 +79,42 @@ class IndependentBacktestAcceptance(unittest.TestCase):
         self.assertEqual(evaluate_portfolio_sessions([{"date": "2026-01-01", "equity": 0}])["status"], "insufficient_equity")
         self.assertIsNone(evaluate_portfolio_sessions([{"date": "2026-01-01", "equity": 100}])["benchmark_relative_return_pp"])
 
+    def test_qa_layers_attach_machine_readable_reports_per_scenario(self):
+        report = run_synthetic_suite()
+        scenarios = report["synthetic_scenarios"]
+        for name, scenario in scenarios.items():
+            with self.subTest(scenario=name):
+                qa = scenario["qa"]
+                self.assertEqual(
+                    set(qa), {"dataset_audit", "stress_suite",
+                              "signal_evaluation", "horizon_performance",
+                              "portfolio_simulation"})
+                audit = qa["dataset_audit"]
+                self.assertEqual(audit["dataset_label"], name)
+                self.assertIn("look_ahead_bias", audit["checks"])
+                self.assertIn("train_test_contamination", audit["checks"])
+                self.assertEqual(
+                    set(qa["portfolio_simulation"]),
+                    {"t_plus_2", "swing", "positional", "investment"})
+                for horizon, sim in qa["portfolio_simulation"].items():
+                    self.assertIn("equity", sim)
+                    self.assertIn("horizon", sim)
+                self.assertEqual(
+                    set(qa["horizon_performance"]["horizons"]),
+                    {"T+2", "SWING", "POSITIONAL", "INVESTMENT"})
+        # The missing-bar scenario must surface the gap, never hide it.
+        missing = scenarios["missing_observation"]["qa"]["dataset_audit"]
+        self.assertEqual(
+            missing["checks"]["missing_trading_sessions"]["status"], "WARN")
+        # Bull scenario emits BUY signals that the evaluator resolves.
+        buys = scenarios["bull"]["qa"]["signal_evaluation"]["by_action"]["BUY"]
+        self.assertGreater(buys["signals"], 0)
+        self.assertGreater(buys["completed"], 0)
+        # QA layers carry no production or admission claims.
+        self.assertFalse(report["production_eligible"])
+        self.assertEqual(report["admitted_records"], 0)
+        self.assertEqual(report["status"], "BACKTEST_BLOCKED_DATA")
+
     def test_opening_fill_does_not_use_same_session_end_of_day_volume(self):
         from unittest.mock import patch
         from app import backtest_acceptance

@@ -50,7 +50,10 @@ def server_context(snapshot, prices, memberships, sector_prices, *, decision_tim
         (r["symbol"], iso_day(r["date"], "quarantine date").isoformat())
         for r in registry["records"]
     }
-    if registry.get("schema_version") != 1 or len(q) != 1329 or len(registry["records"]) != 1329:
+    declared = registry.get("record_count")
+    if (registry.get("schema_version") != 1 or not isinstance(declared, int)
+            or declared <= 0 or len(q) != declared
+            or len(registry["records"]) != declared):
         raise ValueError("invalid quarantine registry")
 
     calendar = load_calendar(ROOT / "data/reference/nepse_session_calendar.csv")

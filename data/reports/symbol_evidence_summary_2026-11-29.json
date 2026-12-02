@@ -1,0 +1,60 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "universe": "281 equity symbols (lifecycle coverage register)",
+ "per_symbol_matrix": "data/reports/symbol_evidence_matrix_2026-11-29.csv",
+ "coverage": {
+  "ohlcv_project_file": {
+   "present": 281,
+   "missing": 0,
+   "note": "03_stock_charts_ohlcv window starts 2024-03-04 for most symbols; not full history"
+  },
+  "chukul_full_history": {
+   "present": 281,
+   "missing": 0,
+   "earliest_bar": "2012-01-01",
+   "note": "unadjusted daily OHLCV, raw SHA256-preserved"
+  },
+  "broker_summary_archive": {
+   "present": 281,
+   "missing": 0,
+   "dates": 44
+  },
+  "floorsheet_transactions": {
+   "present": 280,
+   "missing": [
+    "NLO"
+   ],
+   "note": "NLO absent from 2026-11-18/19 floorsheets; both OHLCV sources end 2026-09-30 - consistent suspension/halt"
+  },
+  "sector_membership": {
+   "present": 281,
+   "missing": 0,
+   "status": "candidate_unverified point-in-time"
+  },
+  "security_id_crosswalk": {
+   "matched": 281,
+   "status": "snapshot_id_match_active_status_A"
+  }
+ },
+ "lifecycle_evidence_tiers": {
+  "unverified": 113,
+  "verified_primary_notice": 119,
+  "verified_secondary_first_trade_archive_match": 33,
+  "verified_secondary_notice": 16
+ },
+ "chukul_vs_verified_start": {
+  "exact_match": 154,
+  "chukul_first_after_start_documented_gap": 6,
+  "predecessor_lineage_documented": 8,
+  "unverified_no_comparison": 113
+ },
+ "anomalies": {
+  "NLO": "sole symbol stale in both OHLCV sources (ends 2026-09-30) and absent from floorsheets - consistent with trading suspension; still active_status A"
+ },
+ "evidence_for_passing": {
+  "fully_evidenced_symbols": "168 verified lifecycle + all 281 have OHLCV/broker/sector/chukul coverage",
+  "blocking_gaps": "113 lifecycle starts unverified (pre-2015 evidence ceiling); sector membership point-in-time only; NLO suspension undocumented officially"
+ },
+ "promotion_allowed": false
+}

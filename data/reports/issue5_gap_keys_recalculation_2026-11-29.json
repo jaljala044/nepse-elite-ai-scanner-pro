@@ -1,0 +1,61 @@
+{
+  "report_type": "issue5_historical_gap_keys_recalculation_local_archives",
+  "method": "Recomputed unclassified equity/session gaps from local 03_stock_charts_ohlcv CSVs using the same validity rules as backend/audit_ohlcv_archives.py (required OHLCV columns, non-negative integer volume, high/low consistency) and the current session calendar open statuses.",
+  "calendar_csv_sha256": "5e5a0f98dd03e990b0400727090ed69ba083e7625537e9db02058a005490d7ab",
+  "universe_csv": "data/reference/nepse_active_equity_manifest_2026-11-26.csv",
+  "universe_csv_sha256": "80d8594ebc31643cd62c57c05f37d1f462523f5df749aea903959eef05577ff0",
+  "active_equity_count": 281,
+  "open_session_count": 3629,
+  "open_session_statuses": [
+    "project_accepted_open",
+    "verified_exceptional_open",
+    "verified_open"
+  ],
+  "repository_summaries": {
+    "jaljala044/nepse-smc-data": {
+      "local_path": "/Users/mac/Desktop/Nepse Elite V3.01/nepse-smc-data",
+      "local_head": "0aa7b22087db717c1af863c5ec0b07b3fc902c95",
+      "pinned_audit_commit": "937cfcf93d78dfcf28a9f09bb13291447988157b",
+      "file_count": 525,
+      "active_equity_files_missing": [],
+      "total_rows": 246129,
+      "invalid_row_count": 1329,
+      "duplicate_date_count": 0,
+      "source_gap_rows": 3076
+    },
+    "jaljala044/nepse-history-starter": {
+      "local_path": "/Users/mac/Desktop/Nepse Elite V3.01/nepse-history-starter",
+      "local_head": "6b8042e6602efad678743fd585c9b1f960dd0d4a",
+      "pinned_audit_commit": "b60728d39f34e0f9e428675d817fd52ed2784da6",
+      "file_count": 525,
+      "active_equity_files_missing": [],
+      "total_rows": 233457,
+      "invalid_row_count": 0,
+      "duplicate_date_count": 0,
+      "source_gap_rows": 1685
+    }
+  },
+  "source_gap_rows_total": 4761,
+  "unique_symbol_date_gap_keys": 3121,
+  "overlap_classification_counts": {
+    "both_sources_gap": 1640,
+    "smc_only_gap": 1436,
+    "history_starter_only_gap": 45
+  },
+  "documented_reference": {
+    "source_gap_rows": 4762,
+    "unique_symbol_date_keys": 3122,
+    "both_sources_gap": 1640,
+    "smc_only_gap": 1437,
+    "history_starter_only_gap": 45
+  },
+  "delta_vs_documented": {
+    "unique_symbol_date_keys": -1,
+    "source_gap_rows": -1
+  },
+  "gap_pair_csv": "data/reports/issue5_gap_keys_recalculation_2026-11-29.csv",
+  "caveat": "Local archive working copies are not the pinned audit commits; this is a local reproduction for recalculation, not the immutable workflow artifact. Gap keys remain UNCLASSIFIED_NO_TRADE_OR_MISSING_OR_LIFECYCLE.",
+  "raw_source_modified": false,
+  "canonical_or_training_promotion": false,
+  "gap_adjudication_complete": false
+}

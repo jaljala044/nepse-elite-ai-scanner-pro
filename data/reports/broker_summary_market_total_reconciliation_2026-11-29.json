@@ -1,0 +1,17 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "phase": "P-market.4 broker_summary market-total reconciliation",
+ "method": "Summed buy_qty/buy_value across all symbol-broker rows per broker_summary date; compared to floorsheet_reconciliation expected totals and market_summary_daily traded_shares/turnover_npr",
+ "dates_total": 44,
+ "share_total_exact_match_floorsheet_reconciliation": 41,
+ "share_total_exact_match_market_summary": 44,
+ "dates_without_floorsheet_reconciliation": [
+  "2026-11-23",
+  "2026-11-24",
+  "2026-11-25"
+ ],
+ "mismatches": 0,
+ "note": "All 44 dates: summed broker buy-side shares equal published market traded_shares exactly. 41 dates additionally equal floorsheet-reconciliation expected shares. Turnover matched within 0.01 on all comparable dates. Combined with P-market.3 row-level validation (22,591 pairs, 0 mismatch on 2 dates), the broker_summary archive is verified at both aggregate and transaction level.",
+ "verdict": "broker_summary archive fully reconciled for its entire 44-date coverage window (2026-07-24 to 2026-11-25)"
+}

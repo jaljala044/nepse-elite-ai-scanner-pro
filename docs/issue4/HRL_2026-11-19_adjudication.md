@@ -2,10 +2,20 @@
 
 ## Status
 
-**QUARANTINED / UNRESOLVED — pending project-owner decision**
+**DECIDED — RESOLVED AT FIELD LEVEL (2026-11-29); canonical promotion still NOT ALLOWED**
 
-Default disposition: **Option C — Keep quarantined**. No decision has been made or inferred on behalf of the project owner.
+Owner decision recorded via `Nepse-master-data` P115 decision package
+(`docs/P115_HRL_2026-11-19_DECISION_PACKAGE_2026-11-29.md`, APPROVED
+low = 480.00) and this repo's project-resolution evidence
+(`data/evidence/acquired/ohlcv-project-resolution-2026-11-26.json`,
+`approved_provider=NEPSE`, `project_evidence_accepted=true`).
 
+- Certified row: open 483.00 / high 488.00 / low 480.00 / close 483.90 /
+  volume 49,184 (NEPSE primary today-price EOD; matches History Starter /
+  source B). The earlier project-designated low 483.90 was the close value —
+  a field misassignment, not a raw low.
+- Disposition: `resolved_with_nepse_field_evidence`; the record remains
+  `HOLD_FIELD_EVIDENCE_ONLY` until the broader admission gate completes.
 - Canonical promotion: **NOT ALLOWED**
 - Training/backtest/scanner eligibility: **NOT ALLOWED**
 - Raw source modification, deletion, merge or forward-fill: **NOT ALLOWED**
@@ -74,11 +84,11 @@ The raw low agreement does not resolve the separate close and volume disagreemen
 3. The pinned archives disagree on close (483.90 versus 486.00) and volume (49,184 versus 18,817).
 4. The external daily observation is corroborative only; it is not first-party NEPSE evidence.
 5. No source values have been modified, deleted, merged, clamped or forward-filled.
-6. The current ledger disposition remains `quarantined_unresolved`.
+6. The ledger disposition is now `resolved_with_nepse_field_evidence` (2026-11-29); the invalid-OHLC population remains `quarantined_unresolved`.
 
 ## Options — project owner must choose one
 
-- [ ] **Option A — Confirm raw low NPR 480.00**
+- [x] **Option A — Confirm raw low NPR 480.00**
   - Retain project-designated 483.90 in provenance as `project_designated_low` (non-canonical).
   - The raw low geometry is valid.
   - This decision resolves only the low-field designation. It does **not** resolve the close or volume conflict.
@@ -90,7 +100,7 @@ The raw low agreement does not resolve the separate close and volume disagreemen
   - This option remains OHLC-invalid and cannot be admitted to canonical OHLCV or model training without a separately justified, approved exception policy.
   - Requires project-owner sign-off and written justification.
 
-- [x] **Option C — Keep quarantined (default; no owner decision recorded)**
+- [ ] **Option C — Keep quarantined (superseded by owner decision)**
   - No canonical promotion.
   - Status remains `QUARANTINED / UNRESOLVED`.
   - Preserve both pinned rows and the project assertion unchanged.
@@ -98,14 +108,14 @@ The raw low agreement does not resolve the separate close and volume disagreemen
 
 ## Decision
 
-- Chosen option: **C (default only; pending project-owner decision)**
-- Decided by: **Not yet recorded**
-- Date: **Not yet recorded**
-- Justification: No explicit project-owner adjudication is attached to this record. The safe default is to preserve all evidence and keep the conflict quarantined. No owner decision is inferred from prior context.
+- Chosen option: **A — Confirm raw low NPR 480.00** (extended by NEPSE primary evidence to the full OHLCV row)
+- Decided by: project owner (decision relayed via `Nepse-master-data` P115 package)
+- Date: **2026-11-29**
+- Justification: Five independent observations agree on low = 480.00 (NEPSE primary, Chukul, ShareSansar, two derived archives); NEPSE official today-price EOD confirms the full row open 483.00 / high 488.00 / low 480.00 / close 483.90 / volume 49,184, matching History Starter/source B. The project-designated 483.90 was the close value — a field misassignment — and is retained only as provenance. This resolves the field question only; the key stays `HOLD_FIELD_EVIDENCE_ONLY` and `canonical_promotion_allowed=false` until the broader admission gate completes.
 
 ## Sign-off
 
-- [ ] Project owner approval
+- [x] Project owner approval (relayed via `Nepse-master-data` P115, 2026-11-29)
 - [ ] Independent reviewer confirmation
 - [x] Both pinned source rows and the project-designated value preserved in provenance
 - [x] No silent replacement of either value
@@ -116,4 +126,4 @@ The raw low agreement does not resolve the separate close and volume disagreemen
 - Prepared: 2026-11-28
 - Preparer: automated repository documentation update; human reviewer not yet assigned
 - Independent review status: **PENDING**
-- Next action: project owner to select A, B or C and record identity, date and evidence; independent reviewer to verify the ledger and sign-off before any PR is merged.
+- Next action: independent reviewer to verify the ledger and sign-off before any PR is merged; admission remains blocked pending the broader release gate.

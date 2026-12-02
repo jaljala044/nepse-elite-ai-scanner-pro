@@ -1,0 +1,60 @@
+{
+  "report_type": "calendar_certified_dates_validation",
+  "calendar_csv": "data/reference/nepse_session_calendar.csv",
+  "calendar_csv_sha256": "5e5a0f98dd03e990b0400727090ed69ba083e7625537e9db02058a005490d7ab",
+  "calendar_row_count": 4120,
+  "unique_dates": 4120,
+  "status_counts": {
+    "project_accepted_open": 237,
+    "verified_open": 3390,
+    "verified_closed": 490,
+    "verified_exceptional_open": 2,
+    "verified_exceptional_closed": 1
+  },
+  "open_session_count": 3629,
+  "certified_date_count": 719,
+  "certified_date_composition": {
+    "verified_closed_all_sources": 490,
+    "verified_open_nepse_official_price_volume_history": 229
+  },
+  "certified_source_counts": {
+    "NEPSE_OFFICIAL_HOLIDAY_API_2015": 52,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2016": 33,
+    "CHUKUL_ZERO_VOLUME_SATURDAY": 1,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2017": 37,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2018": 25,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2019": 22,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2020": 100,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2021": 24,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2022": 36,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2023": 37,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2024": 37,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2025": 46,
+    "NEPSE_OFFICIAL_PRICE_VOLUME_HISTORY": 229,
+    "NEPSE_OFFICIAL_HOLIDAY_API_2026": 40
+  },
+  "certified_date_range": [
+    "2015-01-15",
+    "2026-12-30"
+  ],
+  "certified_missing_evidence_fields": [],
+  "certified_evidence_complete": true,
+  "remaining_project_accepted_open": 237,
+  "project_accepted_open_source_counts": {
+    "SS_ARCHIVE": 237
+  },
+  "verified_status_counts": {
+    "verified_open": 3390,
+    "verified_closed": 490,
+    "verified_exceptional_open": 2,
+    "verified_exceptional_closed": 1
+  },
+  "checks": {
+    "unique_canonical_dates": true,
+    "certified_dates_have_source_evidence_uri_sha_verified_at": true,
+    "no_project_accepted_in_certified_set": true
+  },
+  "policy": "Exchange/official-certified dates are evidence-backed; Chukul-corroborated opens are secondary corroboration; project_accepted_open remains uncertified baseline. No canonical promotion.",
+  "raw_source_modified": false,
+  "canonical_or_training_promotion": false
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "nepse_daily_security_prices_extension",
+  "window": "2025-12-01..2026-11-27",
+  "sessions_captured": 227,
+  "first": "2025-12-01",
+  "last": "2026-11-27",
+  "total_rows": 77890,
+  "empty_dates": [],
+  "endpoint": "https://www.nepalstock.com/api/nots/nepse-data/today-price",
+  "client": "nepse-client==0.1.4",
+  "status": "ROWS_RETURNED_REVIEW_ONLY",
+  "coverage_admission_allowed": false,
+  "note": "Primary-tier OHLCV+volume per security per session; depth probe showed API serves ~12 months back (2025-12-01 works, 2025-11-03 does not)."
+}

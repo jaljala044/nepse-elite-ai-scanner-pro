@@ -1,0 +1,22 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "phase": "P4.11.18 OHLCV cross-source validation",
+ "method": "Compared Chukul unadjusted daily OHLCV vs Aabishkar2/nepse-data company-wise CSVs (pinned ref b5d75c08) on all common symbol-dates >=2016-01-01",
+ "symbols_compared": 102,
+ "common_date_pairs": 160715,
+ "close_price": {
+  "exact_lt_0.01": 154988,
+  "within_1pct": 4458,
+  "hard_mismatch": 1269,
+  "agreement_pct": 99.21
+ },
+ "volume": {
+  "match": 157995,
+  "mismatch": 2720,
+  "agreement_pct": 98.31
+ },
+ "mismatch_assessment": "hard mismatches are small (typically 1-5%) and consistent with corporate-action adjustment or minor source errors; no systematic divergence",
+ "verdict": "Chukul OHLCV archive independently corroborated at 99.2% price / 98.3% volume agreement across 160K symbol-date observations 2016-2024",
+ "raw_sources": "Chukul data/evidence/raw/chukul/historydata/2026-11-29/ (SHA256-preserved); Aabishkar2 raw fetched to /tmp (not committed - external pinned ref documented)"
+}

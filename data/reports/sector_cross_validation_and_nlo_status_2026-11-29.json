@@ -1,0 +1,28 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "sector_cross_validation": {
+  "method": "Compared official NEPSE company-list sectorName (652-record capture) vs nepse-history-starter sectors.csv (yonepse securities.json + nepal-market-data cross-check)",
+  "symbols": 281,
+  "exact_matches": 281,
+  "diffs": 0,
+  "verdict": "current sector membership dual-sourced and consistent; historical validity intervals still unestablished"
+ },
+ "nlo_status": {
+  "source": "NEPSE official getCompanyDetails",
+  "security_id": "198",
+  "isin": "NPE183A00001",
+  "listing_date": "1986-12-14",
+  "permitted_to_trade": "Y",
+  "last_traded_price": 279.4,
+  "business_date": "2026-11-27",
+  "total_trade_quantity": 0,
+  "total_trades": 0,
+  "last_updated": "2026-09-30T11:26:59",
+  "absent_from_price_volume": true,
+  "ohlcv_last_bar_both_sources": "2026-09-30",
+  "floorsheet_absent": true,
+  "interpretation": "officially tradeable but zero trades since 2026-09-30 across two independent OHLCV archives and floorsheets - consistent with suspension or extreme illiquidity; no formal suspension flag in API",
+  "evidence": "data/evidence/raw/nepse/company-details/2026-11-29/NLO.json sha256 5c79622a6fa236f341bac00c94b98a11041a6c34209a1d34745d9c8afeb98152"
+ }
+}

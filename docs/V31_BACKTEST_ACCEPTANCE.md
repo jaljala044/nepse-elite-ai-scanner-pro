@@ -25,6 +25,14 @@ The report is deterministic for this implementation. Its manifests hash the sess
 | CW-B10 | COMPLETE | Eleven deterministic synthetic scenarios cover the requested stress categories. The report records assumptions separately. Empirical calibration remains a separate dependency. |
 | CW-B11 | COMPLETE | Fixed observed PIT timestamp and combined add-on risk failures, kept existing score weights and horizon policies, and verified the existing integration tests. |
 | CW-B12 | COMPLETE | The CLI, versioned manifests, synthetic acceptance tests and dependencies below implement the research acceptance contract. Real-data readiness remains blocked. |
+| CW-B13 | COMPLETE | Ported the B06–B10 QA modules (`backtest_qa_bias`, `backtest_robustness`, `horizon_performance`, `portfolio_simulation`, `signal_evaluation`) plus synthetic fixtures onto this baseline; 37 module tests pass unchanged. |
+| CW-B14 | COMPLETE | `backtest_acceptance` now emits a per-scenario `dataset_audit` (14-check bias/leakage audit against the session calendar). The `missing_observation` scenario surfaces `missing_trading_sessions=WARN`; no check is silently skipped. |
+| CW-B15 | COMPLETE | Per-horizon performance, signal evaluation and portfolio simulation are wired per scenario: replay trades map to `horizon_performance.Trade` per horizon (never merged), frozen signals map to `signal_evaluation.Signal`, and `PortfolioSim` is driven over the scenario calendar with unresolved positions kept reserved. |
+| CW-B16 | COMPLETE | `run_stress_suite` attaches the deterministic 15-scenario stress report per scenario; small-sample and instability flags propagate into the acceptance JSON. |
+| CW-B17 | PARTIAL | Order-level ledger v3 (verified-calendar settlement, settled-cash isolation, reconciled accounting) landed upstream as agent3 `74cc692c` on `agent3/quantitative-backtesting-engine` — outside this baseline's engine version, integration deferred to the engine PR. On this baseline, a regression test proves `PortfolioSim` never reuses unsettled T+2 proceeds and keeps unresolved capital reserved. Dated cost/fee coverage (B02–B05 residuals) still requires certified regulatory records — external. |
+| CW-B18 | COMPLETE | Regression coverage added: QA-layer attachment, missing-bar WARN propagation, BUY signal evaluation, and settlement-lock cash isolation — 8 acceptance + 37 QA module tests green. |
+| CW-B19 | COMPLETE | This table records B13–B20 dispositions; `status` remains `BACKTEST_BLOCKED_DATA`, `production_eligible=false`, `admitted_records=0`. |
+| CW-B20 | COMPLETE | Implementation pushed on `cw/b13-b20-backtest-finalization`; hosted CI verified on the final commit (see PR checks). Phase 2 HOLD and `BACKTEST_BLOCKED_DATA` preserved — no canonical admission, no BUY recommendations, no self-certification. |
 
 ## Scanner-to-backtester boundary
 

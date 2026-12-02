@@ -1,3 +1,16 @@
+## P170 — Historical Identity Certification (Agent 3, 2026-12-02)
+
+Branch `agent3/p170-identity-certification` @ `ca3ea601cb18c28f8a53e3558ce43fce2ab5e45e`, draft PR #52 (base P169), CI pending at register time.
+
+- T01: 8-state certified resolver (IDENTITY_RESOLVED never authorizes price obs; VERIFIED requires verified effective dates — 0 in sample, honest).
+- T02: Vision OCR @300dpi on 22/24 unreadable notice PDFs (2 malformed, 4 JPG out of scope); 0 confirmed lifecycle events, 10 unverified keyword hits; WOM-merger hint routed to Agent-4.
+- T03: 21 predecessor dependencies spec'd for Agent-4 (security_id, ISIN, validity interval, linking corporate action).
+- T04: final classification — unclassified 25→0 via NEPSE securityName (2 misspellings flagged); promoter 290, equity 490, debenture 90, fund 74, pref 8.
+- T05: Agent-7 G5 reassessment — 736/801 reconstructed symbols now identity-covered (was 281-symbol master); 65 uncovered (predecessor/malformed, Agent-4).
+- T06: 148 unique review packages (30 P165 + 118 deduped), all PENDING_INDEPENDENT_REVIEW.
+- T07: Agent-8 canonical_release.verify_identity_approvals run on real engine — unsigned/forged/altered all BLOCKED_APPROVAL.
+- Tests: 695 discovery OK (11 new). admitted_records=0; no self-approval/merges.
+
 ## Agent 3 — P169 lifecycle recovery & admission integration (2026-12-02)
 
 - **Scope:** all 10 tasks on `agent3/p169-lifecycle-recovery` @ `5dd83d47f2a9e8eb03de9aedc8e17a8694950c9a`, draft PR [#51](https://github.com/jaljala044/Nepse-master-data/pull/51) (base `agent3/p168-identity-classification`, unmerged). CI run 46803351801 success on exact head.

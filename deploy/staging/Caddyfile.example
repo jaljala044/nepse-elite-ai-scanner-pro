@@ -14,15 +14,14 @@
 		{$NEPSE_STAGING_USER} {$NEPSE_STAGING_PASSWORD_HASH}
 	}
 
-	# Strip any client-supplied identity headers BEFORE injecting our own.
-	# Without this, a client could spoof x-nepse-proxy-secret /
-	# x-nepse-subject if header_up semantics ever change or the block is
-	# reused without the injections below.
+	# Strip any client-supplied identity headers BEFORE proxying so a client
+	# cannot spoof x-nepse-proxy-secret / x-nepse-subject. header_up below
+	# then injects the trusted values.
 	request_header -X-Nepse-Proxy-Secret
 	request_header -X-Nepse-Subject
 
-	header_up X-Nepse-Proxy-Secret {$NEPSE_PROXY_SECRET}
-	header_up X-Nepse-Subject {$NEPSE_STAGING_SUBJECT:staging-reviewer}
-
-	reverse_proxy 127.0.0.1:8000
+	reverse_proxy 127.0.0.1:8000 {
+		header_up X-Nepse-Proxy-Secret {$NEPSE_PROXY_SECRET}
+		header_up X-Nepse-Subject {$NEPSE_STAGING_SUBJECT:staging-reviewer}
+	}
 }

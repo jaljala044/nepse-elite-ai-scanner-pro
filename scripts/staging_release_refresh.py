@@ -61,7 +61,10 @@ def main():
     ap.add_argument("--rollback", action="store_true")
     ap.add_argument("--expected-digest",
                     help="independently supplied expected dataset_sha256; "
-                         "rejects manifest if it differs (authenticated digest binding)")
+                         "REQUIRED for --import-db (authenticated digest binding)")
+    ap.add_argument("--expected-aggregate",
+                    help="independently supplied expected payload aggregate "
+                         "sha256; rejects if recomputed actual aggregate differs")
     ap.add_argument("--verify-db", metavar="DB",
                     help="recompute per-table digests in DB and compare to "
                          "stored generation manifest (detects post-import tampering)")
@@ -154,21 +157,31 @@ def main():
         if psha.get(rel_p) != f.get("sha256"):
             fail(f"payload_sha256 binding mismatch: {rel_p}")
 
-    # pass 2: size + content hash verification
+    # pass 2: size + content hash verification (record ACTUAL hashes)
     verified = 0
+    actual_sha = {}
     for f in files:
         rel_p = f["path"]
         fp = pdir / rel_p
         if fp.stat().st_size != f.get("bytes"):
             fail(f"size mismatch: {rel_p}")
-        if sha256_file(fp) != f.get("sha256"):
+        actual = sha256_file(fp)
+        if actual != f.get("sha256"):
             fail(f"sha256 mismatch: {rel_p} — payload altered")
+        actual_sha[rel_p] = actual
         verified += 1
 
     total_rows = sum(f["rows"] for f in files)
-    aggregate = hashlib.sha256(
-        "".join(f["path"] + ":" + f["sha256"] + "\n" for f in files).encode()
-    ).hexdigest()
+    # complete payload digest over ACTUAL verified bytes, bound to the
+    # certification ledger and admission-state summary
+    agg_src = "".join(f"{p}:{actual_sha[p]}\n" for p in sorted(actual_sha))
+    agg_src += f"ledger:{ledger}:{ledger_sha}\n"
+    agg_src += "states:" + json.dumps(states, sort_keys=True) + "\n"
+    agg_src += f"admitted:{admitted}\n"
+    aggregate = hashlib.sha256(agg_src.encode()).hexdigest()
+    if args.expected_aggregate and args.expected_aggregate != aggregate:
+        fail("recomputed payload aggregate does not match authenticated "
+             "expected aggregate — actual content differs from declaration")
     if args.dry_run:
         print(f"DRY-RUN OK: {bid} files={verified} rows={total_rows} "
               f"blocked={blocked} aggregate={aggregate[:16]}")
@@ -205,7 +218,8 @@ def main():
     gen = re.sub(r"[^A-Za-z0-9_]", "_", bid.replace("staging_bundle_", "gen_"))
     if not SAFE_IDENT.match(gen): fail(f"unsafe generation id {gen}")
     tbl_map = {}
-    seen_views = set()
+    seen_views = set()   # case-insensitive: DuckDB idents are case-insensitive
+    seen_tbls = set()
     for f in files:
         if not f["path"].endswith(".csv"): continue
         stem = re.sub(r"[^A-Za-z0-9_]", "_", Path(f["path"]).stem)
@@ -213,9 +227,10 @@ def main():
         tbl = f"staging_{gen}_{stem}"
         if not SAFE_IDENT.match(tbl) or not SAFE_IDENT.match(view):
             fail(f"unsafe table/view name for {f['path']}")
-        if view in seen_views:
-            fail(f"sanitized table-name collision on '{view}' — refusing ambiguous import")
-        seen_views.add(view)
+        if view.lower() in seen_views or tbl.lower() in seen_tbls:
+            fail(f"case-insensitive identifier collision on '{f['path']}' "
+                 "— refusing ambiguous import")
+        seen_views.add(view.lower()); seen_tbls.add(tbl.lower())
         tbl_map[f["path"]] = (tbl, view)
 
     # transactional DB import with atomic generation switching
@@ -227,48 +242,81 @@ def main():
         dbp = Path(args.verify_db or args.import_db or "")
         if args.rollback and not args.import_db:
             fail("--rollback requires --import-db DB")
+        if args.import_db and not args.rollback and not args.expected_digest:
+            fail("certified import requires --expected-digest "
+                 "(authenticated release digest binding); fixture testing "
+                 "must pass the digest explicitly")
         if args.import_db and not dbp.is_file():
             dbp.parent.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect(str(dbp))
-        try:
-            if args.verify_db:
-                con.execute("BEGIN TRANSACTION")
-                state = con.execute(
-                    "SELECT active_bundle FROM staging_release_state WHERE id=1"
-                ).fetchone()
-                if not state: con.execute("ROLLBACK"); fail("no active generation recorded")
-                active = state[0]
-                digests = json.loads(con.execute(
-                    "SELECT digests_json FROM staging_release_digests WHERE bundle_id=?",
-                    [active]).fetchone()[0])
-                bad = []
-                for view, d in digests.items():
-                    tbl = con.execute(
-                        "SELECT table_name FROM information_schema.tables "
-                        "WHERE table_name=?", [view]).fetchone()
-                    if not tbl: bad.append((view, "missing")); continue
-                    cols = [r[0] for r in con.execute(
-                        "SELECT column_name FROM information_schema.columns "
-                        "WHERE table_name=? ORDER BY ordinal_position", [view]
-                    ).fetchall()]
-                    collist = ",".join(f'"{c}"' for c in cols)
-                    n, s1, s2 = con.execute(
-                        f'SELECT count(*), coalesce(sum(hash({collist}) % 1000000007),0),'
-                        f' coalesce(sum(hash({collist}) % 1000000009),0) FROM "{view}"'
-                    ).fetchone()
-                    cur = {"count": n, "digest": f"{s1}:{s2}"}
-                    if cur != d: bad.append((view, "digest mismatch"))
-                con.execute("ROLLBACK")
-                if bad: fail(f"post-import tampering detected: {bad[:5]}")
-                print(f"VERIFY-OK generation {active}: {len(digests)} tables match stored digests")
-                con.close(); return
 
+        def table_schema(tname):
+            """Return [(name, type)] ordered; reject unsafe column identifiers."""
+            rows = con.execute(
+                "SELECT column_name, data_type FROM information_schema.columns "
+                "WHERE table_name=? ORDER BY ordinal_position", [tname]
+            ).fetchall()
+            out = []
+            for name, typ in rows:
+                if (not name or len(name) > 128
+                        or any(ord(ch) < 32 or ch == '"' for ch in name)):
+                    fail(f"unsafe column identifier {name!r} in {tname}")
+                out.append((name, str(typ)))
+            return out
+
+        def digest_of(tname, schema):
+            collist = ",".join(f'"{c}"' for c, _ in schema)
+            n, s1, s2 = con.execute(
+                f'SELECT count(*), coalesce(sum(hash({collist}) % 1000000007),0),'
+                f' coalesce(sum(hash({collist}) % 1000000009),0) FROM "{tname}"'
+            ).fetchone()
+            return {"count": n, "digest": f"{s1}:{s2}"}
+
+        def load_gen_manifest(bundle_id):
+            row = con.execute(
+                "SELECT manifest_json FROM staging_release_generations "
+                "WHERE bundle_id=?", [bundle_id]).fetchone()
+            return json.loads(row[0]) if row else None
+
+        try:
             con.execute("BEGIN TRANSACTION")
             con.execute("CREATE TABLE IF NOT EXISTS staging_release_state "
                         "(id INTEGER PRIMARY KEY, active_bundle VARCHAR, "
                         "previous_bundle VARCHAR, updated_at VARCHAR)")
             con.execute("CREATE TABLE IF NOT EXISTS staging_release_digests "
                         "(bundle_id VARCHAR PRIMARY KEY, digests_json VARCHAR)")
+            con.execute("CREATE TABLE IF NOT EXISTS staging_release_generations "
+                        "(bundle_id VARCHAR PRIMARY KEY, gen_id VARCHAR, "
+                        "aggregate_sha256 VARCHAR, manifest_json VARCHAR, "
+                        "created_at VARCHAR)")
+
+            if args.verify_db:
+                state = con.execute(
+                    "SELECT active_bundle FROM staging_release_state WHERE id=1"
+                ).fetchone()
+                if not state: con.execute("ROLLBACK"); fail("no active generation recorded")
+                active = state[0]
+                gm = load_gen_manifest(active)
+                if not gm: con.execute("ROLLBACK"); fail("no stored manifest for active generation")
+                bad = []
+                for view, info in gm["views"].items():
+                    tbl = info["table"]
+                    exists = con.execute(
+                        "SELECT table_name FROM information_schema.tables "
+                        "WHERE table_name=?", [tbl]).fetchone()
+                    if not exists: bad.append((view, "table missing")); continue
+                    schema = table_schema(tbl)
+                    actual_cols = {c: t for c, t in schema}
+                    if actual_cols != info["columns"]:
+                        bad.append((view, "schema/type mismatch")); continue
+                    d = digest_of(tbl, schema)
+                    if d != info["digest"]:
+                        bad.append((view, "digest mismatch"))
+                con.execute("ROLLBACK")
+                if bad: fail(f"post-import tampering detected: {bad[:5]}")
+                print(f"VERIFY-OK generation {active}: {len(gm['views'])} tables "
+                      "match stored schema+digests")
+                con.close(); return
 
             if args.rollback:
                 row = con.execute("SELECT previous_bundle, active_bundle FROM "
@@ -276,26 +324,32 @@ def main():
                 if not row or not row[0]:
                     con.execute("ROLLBACK"); fail("no previous generation to roll back to")
                 prev, cur = row[0], row[1]
+                prev_gm = load_gen_manifest(prev)
+                cur_gm = load_gen_manifest(cur)
+                if not prev_gm:
+                    con.execute("ROLLBACK"); fail("previous generation has no stored manifest")
+                # drop ALL views exposed by either generation, then restore
+                # previous generation's views from ITS OWN stored manifest
+                drop = set()
+                if cur_gm: drop.update(cur_gm["views"])
+                drop.update(prev_gm["views"])
+                for v in drop:
+                    con.execute(f'DROP VIEW IF EXISTS "{v}"')
+                for view, info in prev_gm["views"].items():
+                    con.execute(f'CREATE VIEW "{view}" AS SELECT * FROM "{info["table"]}"')
                 con.execute("UPDATE staging_release_state SET active_bundle=?, "
                             "previous_bundle=?, updated_at=? WHERE id=1",
                             [prev, cur, __import__("datetime").datetime.now(
                                 __import__("datetime").timezone.utc).isoformat()])
-                # re-point stable views to previous generation's tables
-                for f in files:
-                    if f["path"] not in tbl_map: continue
-                    _, view = tbl_map[f["path"]]
-                    pgen = re.sub(r"[^A-Za-z0-9_]", "_",
-                                  prev.replace("staging_bundle_", "gen_"))
-                    pstem = re.sub(r"^\d", "_",
-                                   re.sub(r"[^A-Za-z0-9_]", "_", Path(f["path"]).stem))
-                    con.execute(f'CREATE OR REPLACE VIEW "{view}" AS SELECT * FROM '
-                                f'"staging_{pgen}_{pstem}"')
                 con.execute("COMMIT")
                 con.close()
-                print(f"ROLLED BACK active generation {cur} -> {prev} (views re-pointed)")
+                print(f"ROLLED BACK active generation {cur} -> {prev} "
+                      "(views restored from stored generation manifest)")
                 return
 
-            # fresh import: create gen tables, digests, views, pointer — one tx
+            # ---- certified import: immutable per-generation manifest ----
+            gen_manifest = {"bundle_id": bid, "gen_id": gen,
+                            "aggregate_sha256": aggregate, "views": {}}
             digests = {}
             for f in files:
                 if f["path"] not in tbl_map: continue
@@ -304,36 +358,72 @@ def main():
                 csv_path = (pdir / rel_p).as_posix().replace("'", "''")
                 con.execute(f'CREATE OR REPLACE TABLE "{tbl}" AS '
                             f"SELECT * FROM read_csv_auto('{csv_path}', header=true)")
+                schema = table_schema(tbl)
+                collist = ",".join(f'"{c}"' for c, _ in schema)
                 n = con.execute(f'SELECT count(*) FROM "{tbl}"').fetchone()[0]
                 if n != f["rows"]:
                     con.execute("ROLLBACK")
                     fail(f"row count mismatch importing {rel_p}: {n} != {f['rows']}")
-                cols = [r[0] for r in con.execute(
-                    "SELECT column_name FROM information_schema.columns "
-                    "WHERE table_name=? ORDER BY ordinal_position", [tbl]
-                ).fetchall()]
-                collist = ",".join(f'"{c}"' for c in cols)
-                _, s1, s2 = con.execute(
-                    f'SELECT count(*), coalesce(sum(hash({collist}) % 1000000007),0),'
-                    f' coalesce(sum(hash({collist}) % 1000000009),0) FROM "{tbl}"'
-                ).fetchone()
-                digests[view] = {"count": n, "digest": f"{s1}:{s2}"}
+                d = digest_of(tbl, schema)
+                digests[view] = d
+                gen_manifest["views"][view] = {
+                    "table": tbl,
+                    "columns": {c: t for c, t in schema},
+                    "digest": d}
                 con.execute(f'CREATE OR REPLACE VIEW "{view}" AS SELECT * FROM "{tbl}"')
+
+            # immutable generation record: identical resubmit = idempotent,
+            # conflicting content under same bundle id = rejected
+            existing = con.execute(
+                "SELECT manifest_json, aggregate_sha256 FROM "
+                "staging_release_generations WHERE bundle_id=?", [bid]).fetchone()
+            if existing:
+                if (existing[1] == aggregate
+                        and json.loads(existing[0])["views"] == gen_manifest["views"]):
+                    con.execute("ROLLBACK")
+                    con.close()
+                    print(f"IDEMPOTENT {bid}: identical generation already recorded; "
+                          "no changes made")
+                    return
+                con.execute("ROLLBACK")
+                fail(f"generation id {bid} already exists with DIFFERENT content "
+                     "— refusing to overwrite accepted generation")
+
+            # determine previous generation BEFORE pointer update
             cur = con.execute("SELECT active_bundle FROM staging_release_state "
                               "WHERE id=1").fetchone()
             prev = cur[0] if cur else None
-            con.execute("INSERT OR REPLACE INTO staging_release_state "
+
+            # remove obsolete views: views exposed by previous generation that
+            # are absent from the new generation must not remain current
+            prev_gm = load_gen_manifest(prev) if prev else None
+            obsolete = set(prev_gm["views"]) - set(gen_manifest["views"]) if prev_gm else set()
+            for v in obsolete:
+                con.execute(f'DROP VIEW IF EXISTS "{v}"')
+
+            con.execute("INSERT INTO staging_release_state "
                         "(id, active_bundle, previous_bundle, updated_at) "
-                        "VALUES (1,?,?,?)",
+                        "VALUES (1,?,?,?) "
+                        "ON CONFLICT(id) DO UPDATE SET active_bundle=excluded.active_bundle,"
+                        " previous_bundle=excluded.previous_bundle,"
+                        " updated_at=excluded.updated_at",
                         [bid, prev, __import__("datetime").datetime.now(
                             __import__("datetime").timezone.utc).isoformat()])
-            con.execute("INSERT OR REPLACE INTO staging_release_digests "
+            con.execute("INSERT INTO staging_release_generations "
+                        "(bundle_id, gen_id, aggregate_sha256, manifest_json, created_at) "
+                        "VALUES (?,?,?,?,?)",
+                        [bid, gen, aggregate,
+                         json.dumps({"views": gen_manifest["views"]}, sort_keys=True),
+                         __import__("datetime").datetime.now(
+                             __import__("datetime").timezone.utc).isoformat()])
+            con.execute("INSERT INTO staging_release_digests "
                         "(bundle_id, digests_json) VALUES (?,?)",
                         [bid, json.dumps(digests, sort_keys=True)])
             con.execute("COMMIT")
             con.close()
             print(f"IMPORTED+ACTIVATED {bid}: {len(digests)} tables, "
-                  f"previous={prev} (transactional, views live)")
+                  f"previous={prev} (transactional, views live, "
+                  f"obsolete_views_dropped={len(obsolete)})")
             return
         except SystemExit:
             raise

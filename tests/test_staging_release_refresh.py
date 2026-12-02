@@ -48,11 +48,16 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.mpath = self.root / "bundle.json"
         self.mpath.write_text(json.dumps(self.manifest))
 
-    def run_cli(self, *extra):
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), "--manifest", str(self.mpath),
-             "--payload-dir", str(self.pdir), *extra],
-            capture_output=True, text=True)
+    def run_cli(self, *extra, auth=True):
+        args = [sys.executable, str(SCRIPT), "--manifest", str(self.mpath),
+                "--payload-dir", str(self.pdir)]
+        # certified imports require an authenticated expected digest; tests
+        # supply the fixture's declared dataset_sha256 unless auth=False
+        if auth and "--import-db" in extra and "--expected-digest" not in extra \
+                and "--rollback" not in extra and "--verify-db" not in extra:
+            extra = (*extra, "--expected-digest", self.manifest["dataset_sha256"])
+        args += list(extra)
+        return subprocess.run(args, capture_output=True, text=True)
 
     def write(self): self.mpath.write_text(json.dumps(self.manifest))
 
@@ -283,6 +288,125 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.write()
         r = self.run_cli("--dry-run", "--release-gate-evidence", str(ev))
         self.assertEqual(r.returncode, 2)
+
+    # ---- TASK01 D38-D44 acceptance ----
+
+    def _add_csv(self, name, content, rows=1):
+        p = self.pdir / "canonical" / name
+        p.write_bytes(content)
+        h = sha(content)
+        self.manifest["files"].append(
+            {"path": f"canonical/{name}", "present": True, "hash_ok": True,
+             "bytes": len(content), "rows": rows, "sha256": h})
+        self.manifest["payload_sha256"][f"canonical/{name}"] = h
+
+    def test_TA_actual_aggregate_mismatch_rejected(self):
+        # declared dataset_sha256 == expected, but authenticated aggregate
+        # differs from recomputed actual content aggregate
+        r = self.run_cli("--dry-run", "--expected-aggregate", "1" * 64)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("aggregate", r.stderr)
+
+    def test_TB_generation_view_set_switch_and_rollback(self):
+        import duckdb
+        db = self.root / "tb.duckdb"
+        # gen A: ohlcv + y_dataset
+        self._add_csv("y_data.csv", b"k\n1\n")
+        self.write()
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        # gen B: ohlcv (changed) + z_dataset, no y
+        payload_b = b"date,symbol,close\n2024-03-01,CCC,300\n"
+        (self.pdir / "canonical" / "ohlcv_2024.csv").write_bytes(payload_b)
+        h = sha(payload_b)
+        self.manifest["files"][0]["sha256"] = h
+        self.manifest["files"][0]["bytes"] = len(payload_b)
+        self.manifest["payload_sha256"]["canonical/ohlcv_2024.csv"] = h
+        self.manifest["bundle_id"] = "staging_bundle_rel-2026-12-02p_2026-12-02p"
+        self.manifest["release_id"] = "rel-2026-12-02p"
+        # drop y file entry+payload, add z
+        self.manifest["files"] = [f for f in self.manifest["files"]
+                                  if f["path"] != "canonical/y_data.csv"]
+        del self.manifest["payload_sha256"]["canonical/y_data.csv"]
+        (self.pdir / "canonical" / "y_data.csv").unlink()
+        self._add_csv("z_data.csv", b"k\n9\n")
+        self.write()
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        con = duckdb.connect(str(db), read_only=True)
+        views = {r[0] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_type='VIEW'").fetchall()}
+        self.assertIn("z_data", views); self.assertNotIn("y_data", views)
+        con.close()
+        # rollback -> gen A restored: y back, z gone, ohlcv=AAA
+        r = self.run_cli("--import-db", str(db), "--rollback")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        con = duckdb.connect(str(db), read_only=True)
+        views = {r[0] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_type='VIEW'").fetchall()}
+        self.assertIn("y_data", views); self.assertNotIn("z_data", views)
+        self.assertEqual(con.execute('SELECT symbol FROM "ohlcv_2024"').fetchall(),
+                         [("AAA",)])
+        con.close()
+
+    def test_TC_conflicting_generation_id_rejected(self):
+        import duckdb
+        db = self.root / "tc.duckdb"
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        # same bundle_id, different content
+        payload_c = b"date,symbol,close\n2024-01-01,ZZZ,1\n"
+        (self.pdir / "canonical" / "ohlcv_2024.csv").write_bytes(payload_c)
+        h = sha(payload_c)
+        self.manifest["files"][0]["sha256"] = h
+        self.manifest["files"][0]["bytes"] = len(payload_c)
+        self.manifest["payload_sha256"]["canonical/ohlcv_2024.csv"] = h
+        self.write()
+        r = self.run_cli("--import-db", str(db))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("DIFFERENT content", r.stderr)
+        con = duckdb.connect(str(db), read_only=True)
+        self.assertEqual(con.execute('SELECT symbol FROM "ohlcv_2024"').fetchall(),
+                         [("AAA",)])
+        con.close()
+
+    def test_TD_idempotent_resubmit(self):
+        db = self.root / "td.duckdb"
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        r = self.run_cli("--import-db", str(db))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("IDEMPOTENT", r.stdout)
+
+    def test_TE_case_insensitive_collision_rejected(self):
+        self._add_csv("ABC.csv", b"x\n1\n")
+        self._add_csv("abc.csv", b"x\n2\n")
+        self.write()
+        r = self.run_cli("--dry-run")
+        # case-only path variants are caught as duplicate normalized paths
+        # (pass 1) or identifier collisions (import); either is a rejection
+        if r.returncode == 0:
+            r = self.run_cli("--import-db", str(self.root / "te.duckdb"))
+        self.assertEqual(r.returncode, 2)
+        self.assertTrue("collision" in r.stderr or "duplicate" in r.stderr,
+                        r.stderr)
+
+    def test_TF_column_type_change_detected(self):
+        import duckdb
+        db = self.root / "tf.duckdb"
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        con = duckdb.connect(str(db))
+        tbl = [r[0] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_name LIKE '%ohlcv%'").fetchall()][0]
+        con.execute(f'ALTER TABLE "{tbl}" ALTER COLUMN close TYPE VARCHAR')
+        con.close()
+        r = self.run_cli("--verify-db", str(db))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("tampering", r.stderr)
+
+    def test_TH_missing_authenticated_digest_blocks_import(self):
+        r = self.run_cli("--import-db", str(self.root / "th.duckdb"), auth=False)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("expected-digest", r.stderr)
 
 if __name__ == "__main__":
     unittest.main()

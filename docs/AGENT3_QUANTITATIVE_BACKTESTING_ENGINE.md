@@ -74,3 +74,35 @@ admission requires manifests with `rights_status=approved`,
 `source_validation_status=verified`, `finality_status=final` and
 availability ≤ decision cutoff — none are certified yet. The engine
 is executable and tested on synthetic fixtures only.
+
+## Round 2 — v2 hardening (BT01–BT14)
+
+- `authenticate_timestamp`: strict tz-aware ISO; missing/malformed/
+  naive/post-cutoff all rejected.
+- `check_lookahead`: mandatory evidence fields must exist and be
+  ≤ decision time; missing → violation.
+- `evaluate_instrument_eligibility`: delegates to real
+  `historical_segment_eligibility.evaluate_historical_segment`;
+  identity-only records rejected; module itself returns
+  `approved_backtest_eligible=False` always (exploratory only).
+- `simulate_order`: BUY/SELL/HOLD; risk-based sizing; participation-
+  cap partial fills; circuit band; settlement lock; stop-gap exits
+  at min(stop, open) — never guaranteed stop; cost schedule must
+  authenticate (`status=complete` + resolved dated references) else
+  rejected.
+- `evaluate_exit_path`: settlement-lock stop handling, gap-through
+  fills, time exits.
+- `portfolio_ledger`: auditable cash/position ledger, settlement-
+  restricted proceeds, mark-to-market equity, reconciliation
+  residual.
+- `walk_forward_partitions`: purge + embargo session gaps.
+- `performance_analytics` v2: valid-sample denominators (missing
+  returns excluded, never zero), Wilson CI, actual-elapsed CAGR,
+  MTM drawdown, separate BUY/SELL accuracy, HOLD performance,
+  benchmark-relative alpha/beta, cost sensitivity, JSON-safe
+  `_clean` (no NaN/Infinity).
+- 31 tests (BT01–BT14 coverage), all synthetic-labelled.
+
+Status: SYNTHETIC_TEST_PASS / READY_FOR_INDEPENDENT_REVIEW.
+Real NEPSE runs remain BLOCKED_EXTERNAL (no certified canonical
+manifests).

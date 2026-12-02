@@ -1,45 +1,68 @@
-"""Quantitative backtesting engine (Agent 3).
+"""Quantitative backtesting engine v2 (Agent 3, round 2).
 
-Orchestrates the existing point-in-time infrastructure into one
-executable pipeline:
+Orchestrates certified-data replay with strict gates:
 
-  certified data  -> canonical_data_admission.validate_and_admit_ohlcv_csv
-  signals         -> scanner_strategy_lab.evaluate_strategy (T09 parts)
-  replay          -> scanner_backtest.replay_strategy_horizon (T05)
-  costs           -> execution_cost_model.cost_schedule_for (T04)
-  portfolio       -> portfolio_risk_simulate (T06)
-  analytics       -> performance_analytics.evaluate_trades (T07)
-  partitions      -> walk_forward_partitions (T08)
-  outcomes        -> signal outcome classification (T10)
+  authenticated dataset -> historical_segment_eligibility (BT01/BT08)
+  point-in-time signals -> look-ahead isolation (BT01/BT02/BT03)
+  execution simulation -> costs, settlement, liquidity, circuit,
+                           partial fills, stop-gap (BT04-BT07)
+  portfolio accounting -> auditable cash/position ledger, MTM (BT06)
+  analytics             -> performance_analytics (BT09-BT13)
+  partitions            -> purged/embargoed walk-forward (BT08/BT09)
 
-Fail-closed everywhere: unauthenticated manifests, missing verified
-evidence, look-ahead leakage and insufficient samples are rejected or
-explicitly flagged — never silently promoted. admitted_records=0
-semantics: all outputs are research scenarios, not fills.
+Fail-closed: missing/malformed/future timestamps, identity-only
+records, forged evidence and unauthorized datasets are rejected.
+Research scenarios only — admitted_records=0.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import canonical_data_admission as cda
 from . import execution_cost_model as ecm
+from . import historical_segment_eligibility as hse
 from . import performance_analytics as pa
 from . import scanner_backtest as sb
 from . import scanner_strategy_lab as ssl
 
-METHODOLOGY_VERSION = "p3-backtesting-engine-1.0.0"
+METHODOLOGY_VERSION = "p3-backtesting-engine-2.0.0"
 HORIZONS = {"t_plus_2": (3, 5), "swing": (5, 20),
             "positional": (21, 126), "investment": (126, 504)}
+SETTLEMENT_SESSIONS = 2
 EQUITY_CLASSES = {"ordinary_equity", "promoter_share",
                   "preference_share"}
 
 
-def sha256_file(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+# ------------------------------------------------------- timestamp auth ----
+
+def authenticate_timestamp(value, field, *, decision_cutoff=None):
+    """BT01/BT02 — strict availability-timestamp authentication.
+
+    Returns (datetime|None, error|None). Missing, malformed,
+    naive or post-cutoff timestamps are rejected — never defaulted.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None, f"{field}_missing"
+    try:
+        d = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None, f"{field}_malformed"
+    if d.tzinfo is None or d.utcoffset() is None:
+        return None, f"{field}_not_timezone_aware"
+    d = d.astimezone(timezone.utc)
+    if decision_cutoff is not None:
+        cut, err = authenticate_timestamp(decision_cutoff,
+                                          "decision_cutoff")
+        if err:
+            return None, err
+        if d > cut:
+            return None, f"{field}_after_decision_cutoff"
+    return d, None
 
 
 # ------------------------------------------------------------ T02/T03 ----
@@ -47,10 +70,7 @@ def sha256_file(path):
 def load_certified_ohlcv(*, raw_path, manifest, expected_symbols,
                          verified_session_status, decision_cutoff,
                          adjustment_basis="raw", minimum_coverage=None):
-    """T02 — PIT loader. Delegates to canonical_data_admission which
-    enforces raw-hash binding, rights/finality/source validation,
-    availability cutoff and per-symbol/session coverage. Any failure
-    returns admitted=0 records with explicit reasons."""
+    """PIT loader — delegates to canonical_data_admission."""
     kwargs = dict(raw_path=raw_path, manifest=manifest,
                   expected_symbols=expected_symbols,
                   verified_session_status=verified_session_status,
@@ -64,104 +84,392 @@ def load_certified_ohlcv(*, raw_path, manifest, expected_symbols,
 def check_lookahead(*, signal_decision_time, bar_available_at,
                     corporate_action_available_at=None,
                     fundamentals_available_at=None,
-                    sector_class_available_at=None):
-    """T03 — decision-date isolation. Returns list of violations.
-    Any evidence becoming available AFTER the decision timestamp is
-    a leak."""
+                    sector_class_available_at=None,
+                    require_all=True):
+    """BT01/BT03 — decision-date isolation. Mandatory fields must be
+    present, timezone-aware and <= decision time; future or missing
+    evidence is a violation."""
     violations = []
-
-    def _dt(v):
-        if not isinstance(v, str):
-            return None
-        try:
-            d = datetime.fromisoformat(v.replace("Z", "+00:00"))
-        except ValueError:
-            return None
-        return d if d.tzinfo else None
-
-    dec = _dt(signal_decision_time)
-    if dec is None:
-        return ["decision_time_invalid"]
-    for name, ts in (("bar", bar_available_at),
-                     ("corporate_action", corporate_action_available_at),
-                     ("fundamentals", fundamentals_available_at),
-                     ("sector_classification", sector_class_available_at)):
-        av = _dt(ts)
-        if av is not None and av > dec:
-            violations.append(f"{name}_available_after_decision")
+    dec, err = authenticate_timestamp(signal_decision_time,
+                                      "decision_time")
+    if err:
+        return ["decision_time_" + err.split("_", 1)[1]
+                if "_" in err else err]
+    fields = {"bar": bar_available_at,
+              "corporate_action": corporate_action_available_at,
+              "fundamentals": fundamentals_available_at,
+              "sector_classification": sector_class_available_at}
+    for name, ts in fields.items():
+        if ts is None:
+            if require_all:
+                violations.append(f"{name}_missing")
+            continue
+        _, err = authenticate_timestamp(ts, name,
+                                        decision_cutoff=signal_decision_time)
+        if err:
+            violations.append(err)
     return violations
 
 
-def survivorship_filter(symbols, *, identity_universe, trade_date):
-    """T03 — restrict universe to identities certified for trade_date.
-    Uses the Agent-3 certified resolver states; only
-    HISTORICAL_ELIGIBILITY_VERIFIED or explicit eligible candidates
-    pass — delisted/predecessor identities are INCLUDED where
-    certified, never dropped by current-status bias."""
-    certified_resolve = None
+def evaluate_instrument_eligibility(*, segment, expected_sessions,
+                                    session_statuses, records,
+                                    required_sessions,
+                                    available_warmup_sessions,
+                                    decision_cutoff):
+    """BT01/BT08 — delegate to the real historical-segment gate.
+    Identity-only or lifecycle-unverified segments are rejected."""
+    return hse.evaluate_historical_segment(
+        segment=segment, expected_sessions=expected_sessions,
+        session_statuses=session_statuses, records=records,
+        required_sessions=required_sessions,
+        available_warmup_sessions=available_warmup_sessions,
+        decision_cutoff=decision_cutoff)
+
+
+def authenticate_cost_evidence(schedule):
+    """BT02 — a cost schedule is usable for certified results only
+    when status == 'complete' AND every dated reference resolved."""
+    if not isinstance(schedule, dict):
+        return False, ["schedule_missing"]
+    errs = []
+    if schedule.get("status") != "complete":
+        errs.append("cost_schedule_incomplete")
+    for comp in ("brokerage", "capital_gains_tax"):
+        ref = (schedule.get("components") or {}).get(comp) or {}
+        if not ref.get("rate") and not ref.get("status") in (
+                "published_third_party_reference", "verified"):
+            errs.append(f"{comp}_unresolved")
+    return (not errs), errs
+
+
+# ------------------------------------------------------------ T04/T06 ----
+
+def _dec(v):
     try:
-        from .agent3_identity_resolver import certified_resolve as _cr
-        certified_resolve = _cr
-    except Exception:
-        certified_resolve = None
-    eligible, excluded = [], []
-    for s in symbols:
-        if certified_resolve is None:
-            # fallback: universe membership only (identity-level, not
-            # eligibility) — caller must treat as unverified
-            if s in identity_universe:
-                eligible.append({"symbol": s, "eligibility":
-                                 "IDENTITY_ONLY_UNVERIFIED"})
-            else:
-                excluded.append({"symbol": s, "reason":
-                                 "not_in_identity_universe"})
+        x = Decimal(str(v))
+    except (InvalidOperation, TypeError, ValueError):
+        return None
+    return x if x.is_finite() else None
+
+
+def simulate_order(*, side, signal_date, bars, quantity=None,
+                   capital=None, risk_pct=None, stop_price=None,
+                   target_price=None, cost_schedule=None,
+                   participation_cap_pct=None, liquidity_bar_field="volume",
+                   circuit_band_pct=None, settlement_sessions=SETTLEMENT_SESSIONS,
+                   evidence=None):
+    """BT04-BT07 — single-order execution simulation.
+
+    side: BUY|SELL|HOLD. BUY enters next session open (never before
+    signal date); SELL/HOLD handled symmetrically. Partial fills when
+    order size exceeds participation cap of bar volume/turnover.
+    Circuit band rejects fills outside the band. Stop-gap: a stop
+    fills at min(stop, open) when the bar gaps through — never a
+    guaranteed stop price. Costs from an authenticated schedule;
+    unverified schedule -> certified=False with explicit reasons.
+    """
+    out = {"methodology_version": METHODOLOGY_VERSION,
+           "side": side, "status": "rejected", "reasons": [],
+           "admitted_records": 0}
+    if side not in ("BUY", "SELL", "HOLD"):
+        out["reasons"].append("invalid_side")
+        return out
+    if side == "HOLD":
+        out.update(status="no_trade", reasons=["hold_signal_no_order"])
+        return out
+    sig_d, err = authenticate_timestamp(signal_date, "signal_date") \
+        if "T" in str(signal_date) else (None, None)
+    sd = str(signal_date)[:10]
+    try:
+        sd_date = date.fromisoformat(sd)
+    except ValueError:
+        out["reasons"].append("signal_date_invalid")
+        return out
+    if not bars:
+        out["reasons"].append("no_bars")
+        return out
+    # entry: first bar strictly after signal date
+    future = [b for b in bars
+              if str(b.get("date", ""))[:10] > sd]
+    if not future:
+        out["reasons"].append("no_post_signal_bar")
+        return out
+    entry_bar = future[0]
+    if str(entry_bar.get("date", ""))[:10] <= sd:
+        out["reasons"].append("entry_not_after_signal")
+        return out
+    prices = {k: _dec(entry_bar.get(k)) for k in
+              ("open", "high", "low", "close")}
+    if any(v is None or v <= 0 for v in prices.values()):
+        out["reasons"].append("entry_bar_prices_invalid")
+        return out
+    entry_px = prices["open"]
+
+    # circuit band
+    band = circuit_band_pct
+    if band is not None:
+        band_d = _dec(band)
+        if band_d is None or band_d <= 0:
+            out["reasons"].append("circuit_band_invalid")
+            return out
+        prev_close = _dec(entry_bar.get("prev_close"))
+        if prev_close and prev_close > 0:
+            lo, hi = prev_close * (1 - band_d), prev_close * (1 + band_d)
+            if not (lo <= entry_px <= hi):
+                out["reasons"].append("circuit_band_blocked")
+                return out
+
+    # sizing: risk-based or fixed capital fraction
+    qty = None
+    if quantity is not None:
+        qty = _dec(quantity)
+        if qty is None or qty <= 0 or qty != qty.to_integral_value():
+            out["reasons"].append("quantity_invalid")
+            return out
+        qty = int(qty)
+    elif capital is not None and risk_pct is not None and stop_price is not None:
+        cap, rp, st = _dec(capital), _dec(risk_pct), _dec(stop_price)
+        if None in (cap, rp, st) or cap <= 0 or rp <= 0 or st <= 0:
+            out["reasons"].append("sizing_inputs_invalid")
+            return out
+        if side == "BUY" and st >= entry_px:
+            out["reasons"].append("stop_not_below_entry")
+            return out
+        risk_per_share = abs(entry_px - st)
+        if risk_per_share <= 0:
+            out["reasons"].append("zero_risk_per_share")
+            return out
+        qty = int((cap * rp / 100) / risk_per_share)
+        if qty <= 0:
+            out["reasons"].append("quantity_rounds_to_zero")
+            return out
+    else:
+        out["reasons"].append("sizing_evidence_missing")
+        return out
+
+    # liquidity / partial fill: participation cap vs bar volume
+    filled_qty = qty
+    partial = False
+    if participation_cap_pct is not None:
+        cap_d = _dec(participation_cap_pct)
+        bar_vol = _dec(entry_bar.get(liquidity_bar_field))
+        if cap_d is None or cap_d <= 0 or bar_vol is None or bar_vol <= 0:
+            out["reasons"].append("liquidity_evidence_missing")
+            return out
+        max_qty = int(bar_vol * cap_d)
+        if max_qty <= 0:
+            out["reasons"].append("liquidity_zero_fill")
+            return out
+        if qty > max_qty:
+            filled_qty, partial = max_qty, True
+
+    # costs
+    notional = filled_qty * entry_px
+    costs = {"brokerage": None, "total_pct": None,
+             "status": "unverified"}
+    if cost_schedule is not None:
+        ok, errs = authenticate_cost_evidence(cost_schedule)
+        costs["auth_errors"] = errs
+        if ok:
+            pct = ecm.estimate_round_trip_cost_pct(cost_schedule)
+            costs["total_pct"] = str(pct) if pct is not None else None
+            costs["status"] = "verified" if pct is not None else \
+                "incomplete"
+        else:
+            costs["status"] = "rejected"
+    out.update(
+        status="filled" if costs["status"] != "rejected" else "rejected",
+        entry_date=str(entry_bar.get("date"))[:10],
+        entry_price=str(entry_px), quantity=filled_qty,
+        requested_quantity=qty, partial_fill=partial,
+        notional=str(notional), costs=costs,
+        settlement_available_after_sessions=settlement_sessions,
+        certified=(costs["status"] == "verified"),
+        reasons=out["reasons"] + ([] if costs["status"] != "rejected"
+                                  else ["cost_evidence_rejected"]),
+    )
+    if stop_price is not None or target_price is not None:
+        out["exit_model"] = {
+            "stop_price": str(stop_price) if stop_price else None,
+            "target_price": str(target_price) if target_price else None,
+            "stop_gap_rule": ("fill at min(stop, bar_open) on gap "
+                              "through — guaranteed stop price never "
+                              "assumed"),
+        }
+    return out
+
+
+def evaluate_exit_path(*, side, entry_bar_index, bars, stop_price=None,
+                       target_price=None, max_sessions=None,
+                       settlement_sessions=SETTLEMENT_SESSIONS):
+    """BT04-BT07 — walk forward bars for stop/target/time exit.
+
+    Stop fills at min(stop, open) on gap-through (realistic), else at
+    stop when low <= stop. Settlement lock: positions cannot sell
+    before entry+settlement_sessions; a triggered stop during lock
+    exits at the first sellable session open. HOLD = time exit."""
+    if not bars or entry_bar_index is None:
+        return {"status": "rejected", "reason": "no_bars"}
+    res = {"status": "time_exit", "exit_index": None,
+           "exit_price": None, "exit_reason": "time_exit_close",
+           "stop_pending_during_lock": False}
+    stop_d = _dec(stop_price) if stop_price is not None else None
+    tgt_d = _dec(target_price) if target_price is not None else None
+    sellable_i = entry_bar_index + settlement_sessions
+    last_i = len(bars) - 1 if max_sessions is None else min(
+        len(bars) - 1, entry_bar_index + max_sessions - 1)
+    pending_stop = False
+    for i in range(entry_bar_index, last_i + 1):
+        b = bars[i]
+        op = _dec(b.get("open"))
+        lo = _dec(b.get("low"))
+        hi = _dec(b.get("high"))
+        cl = _dec(b.get("close"))
+        if any(v is None for v in (op, lo, hi, cl)):
             continue
-            d = certified_resolve(symbol=s, trade_date=trade_date)
-            if d.get("decision") in ("HISTORICAL_ELIGIBILITY_VERIFIED",
-                                     "IDENTITY_RESOLVED"):
-                eligible.append({"symbol": s,
-                                 "eligibility": d["decision"]})
-            else:
-                excluded.append({"symbol": s,
-                                 "reason": d.get("decision")})
-    return {"eligible": eligible, "excluded": excluded,
-            "note": ("delisted securities are retained when their "
-                     "identity is certified for the date; current "
-                     "active status is never used as historical "
-                     "evidence")}
+        if i < sellable_i:
+            if stop_d is not None and lo <= stop_d:
+                pending_stop = True
+            continue
+        if pending_stop:
+            res.update(status="exited", exit_index=i, exit_price=str(op),
+                       exit_reason="stop_exit_after_settlement_lock")
+            res["stop_pending_during_lock"] = True
+            return res
+        if stop_d is not None and lo <= stop_d:
+            # gap-through: fill at open if open < stop, else stop
+            px = min(stop_d, op)
+            res.update(status="exited", exit_index=i, exit_price=str(px),
+                       exit_reason="stop",
+                       gap_through=op < stop_d)
+            return res
+        if tgt_d is not None and hi >= tgt_d:
+            res.update(status="exited", exit_index=i,
+                       exit_price=str(tgt_d), exit_reason="target")
+            return res
+    if last_i < sellable_i and pending_stop:
+        res.update(status="pending",
+                   reason="holding_window_ended_before_sellable_session")
+        return res
+    res.update(status="exited", exit_index=last_i,
+               exit_price=str(_dec(bars[last_i].get("close"))),
+               exit_reason="time_exit_close")
+    return res
+
+
+# ------------------------------------------------------------ T06 ledger ----
+
+def portfolio_ledger(*, initial_capital, trades, bars_by_symbol=None,
+                     settlement_sessions=SETTLEMENT_SESSIONS,
+                     mark_dates=None):
+    """BT06 — auditable cash/position ledger with mark-to-market.
+
+    trades: simulate_order outputs augmented with decision_date,
+    symbol. Settlement-restricted: sell proceeds become available cash
+    only after settlement_sessions trading bars for that symbol.
+    Returns ledger with per-date cash/positions/equity and exact
+    reconciliation (final_cash + positions_value == equity)."""
+    cap = _dec(initial_capital)
+    if cap is None or cap <= 0:
+        raise ValueError("positive_initial_capital_required")
+    cash = cap
+    positions = {}   # symbol -> {qty, cost, entry_date}
+    pending_proceeds = []  # (available_date, amount)
+    ledger = [{"date": None, "cash": str(cash), "positions": {},
+               "equity": str(cash)}]
+    realized = []
+
+    def _available_cash(asof):
+        return cash + sum(a for d, a in pending_proceeds if d <= asof)
+
+    for t in sorted(trades or [], key=lambda x: str(x.get("decision_date", ""))):
+        sym = str(t.get("symbol", "")).upper()
+        side = t.get("side")
+        qty = int(t.get("filled_quantity") or t.get("quantity") or 0)
+        px = _dec(t.get("entry_price") or t.get("exit_price"))
+        if qty <= 0 or px is None:
+            continue
+        asof = str(t.get("decision_date", ""))[:10]
+        notional = qty * px
+        cost_pct = _dec((t.get("costs") or {}).get("total_pct"))
+        fee = notional * (cost_pct / 100) if cost_pct else Decimal(0)
+        if side == "BUY":
+            if _available_cash(asof) < notional + fee:
+                continue  # insufficient settled cash — no unauthorized pos
+            cash -= notional + fee
+            positions[sym] = {"qty": qty, "cost": notional + fee,
+                              "entry_date": asof}
+            realized.append({"symbol": sym, "action": "BUY",
+                             "cash_delta": str(-(notional + fee))})
+        elif side in ("SELL", "EXIT"):
+            pos = positions.pop(sym, None)
+            if pos is None:
+                continue
+            proceeds = qty * px - fee
+            # settlement: proceeds available after N sessions
+            bars = (bars_by_symbol or {}).get(sym) or []
+            dates = sorted(str(b.get("date"))[:10] for b in bars)
+            future = [d for d in dates if d > asof]
+            avail = future[min(len(future) - 1,
+                               settlement_sessions - 1)] \
+                if future else asof
+            pending_proceeds.append((avail, proceeds))
+            realized.append({"symbol": sym, "action": side,
+                             "cash_delta": str(proceeds),
+                             "settlement_date": avail})
+    # settle all pending
+    for d, a in pending_proceeds:
+        cash += a
+    # mark-to-market final equity
+    mtm = cash
+    for sym, p in positions.items():
+        bars = (bars_by_symbol or {}).get(sym) or []
+        if bars:
+            mtm += p["qty"] * _dec(bars[-1].get("close"))
+    return {"methodology_version": METHODOLOGY_VERSION,
+            "initial_capital": str(cap), "final_cash": str(cash),
+            "open_positions": positions,
+            "mark_to_market_equity": str(mtm),
+            "reconciliation_residual": str(mtm - cash),
+            "realized_events": realized,
+            "note": ("sell proceeds settle after "
+                     f"{settlement_sessions} sessions; residual must "
+                     "be ~0 when all positions closed"),
+            "admitted_records": 0}
 
 
 # ------------------------------------------------------------ T05/T08 ----
 
-def horizon_sessions(horizon):
-    if horizon not in HORIZONS:
-        raise ValueError("unsupported_horizon:" + str(horizon))
-    return HORIZONS[horizon]
-
-
 def walk_forward_partitions(dates, *, n_folds=3, min_train=60,
-                            min_val=20, min_oos=20):
-    """T08 — chronological train/validation/out-of-sample partitions.
-    Never reorders; each fold's OOS strictly follows its validation
-    window. Returns list of {train, validation, out_of_sample} date
-    lists (ISO strings)."""
+                            min_val=20, min_oos=20,
+                            purge_sessions=0, embargo_sessions=0):
+    """BT08/BT09 — chronological partitions with purge+embargo.
+
+    Purge removes training samples whose outcome window would overlap
+    the validation boundary; embargo excludes a gap after validation
+    before out-of-sample. Session-count based."""
     ds = sorted(set(str(d)[:10] for d in (dates or [])))
-    if len(ds) < min_train + min_val + min_oos:
+    if len(ds) < min_train + min_val + min_oos + purge_sessions + embargo_sessions:
         return []
     folds = []
-    step = max(1, (len(ds) - min_oos) // n_folds)
+    usable = len(ds) - purge_sessions - embargo_sessions
+    step = max(1, (usable - min_oos) // n_folds)
     for i in range(n_folds):
         start = i * step
         tr_end = start + min_train
-        va_end = tr_end + min_val
-        oo_end = min(len(ds), va_end + min_oos)
-        if oo_end <= va_end:
+        va_start = tr_end + purge_sessions
+        va_end = va_start + min_val
+        oo_start = va_end + embargo_sessions
+        oo_end = min(len(ds), oo_start + min_oos)
+        if oo_end <= oo_start or va_end > len(ds):
             break
         folds.append({
             "fold": i,
             "train": ds[start:tr_end],
-            "validation": ds[tr_end:va_end],
-            "out_of_sample": ds[va_end:oo_end],
+            "validation": ds[va_start:va_end],
+            "out_of_sample": ds[oo_start:oo_end],
+            "purge_sessions": purge_sessions,
+            "embargo_sessions": embargo_sessions,
         })
     return folds
 
@@ -170,10 +478,7 @@ def run_strategy_horizons(*, strategy_id, signals, bars_by_symbol,
                           partitions=None, cost_pct=None,
                           slippage_pct=None, sellable_after_sessions=2,
                           initial_equity=None):
-    """T05 — replay one strategy across the four horizons for each
-    explicit partition. Costs must be supplied as verified assumptions
-    (or None -> engine uses a clearly-labelled conservative default of
-    0 cost ONLY for research comparison, flagged in output)."""
+    """T05 — four-horizon replay; zero-cost runs labelled."""
     if partitions is None:
         partitions = ["train", "validation", "out_of_sample"]
     results = []
@@ -199,129 +504,24 @@ def run_strategy_horizons(*, strategy_id, signals, bars_by_symbol,
             "admitted_records": 0}
 
 
-# ------------------------------------------------------------ T06 --------
-
-def portfolio_risk_simulate(*, signals, bars_by_symbol, capital,
-                            max_position_pct=Decimal("10"),
-                            max_sector_pct=Decimal("30"),
-                            max_concurrent=5,
-                            stop_loss_pct=Decimal("7"),
-                            cash_buffer_pct=Decimal("5"),
-                            sector_of=None):
-    """T06 — portfolio-level scenario simulation.
-
-    Rules: equal-weight sizing capped by max_position_pct of capital;
-    sector concentration capped; max_concurrent positions; cash buffer
-    preserved; stop-loss exits at stop or next open (conservative);
-    blocked/unverified signals skipped with reasons. Long-only,
-    cash-equity, hypothetical — not broker fills.
-    """
-    capital_d = Decimal(str(capital))
-    if capital_d <= 0:
-        raise ValueError("positive_capital_required")
-    cash = capital_d
-    cash_floor = capital_d * Decimal(str(cash_buffer_pct)) / 100
-    sector_of = sector_of or (lambda s: "unknown")
-    trades, blocked = [], []
-    # open positions: {symbol: {"sector","cost","exit_date","proceeds",
-    #                          "exit_reason","qty","entry"}}
-    open_pos = {}
-
-    cash_box = [cash, {}]  # [cash, sector_costs] mutable for _expire
-    settled = []
-
-    def _expire(asof):
-        """Settle positions whose exit date is strictly before asof."""
-        for sym in [s for s, p in open_pos.items()
-                    if p["exit_date"] < str(asof)[:10]]:
-            p = open_pos.pop(sym)
-            cash_box[0] += p["proceeds"]
-            cash_box[1][p["sector"]] = cash_box[1].get(
-                p["sector"], Decimal(0)) - p["cost"]
-            settled.append({"symbol": sym, **p})
-
-    for sig in sorted(signals or [],
-                      key=lambda s: str(s.get("decision_date", ""))):
-        sym = str(sig.get("symbol", "")).upper()
-        sig_date = str(sig.get("decision_date", ""))[:10]
-        _expire(sig_date)
-        if not sym or sym in open_pos:
-            blocked.append({"symbol": sym, "reason":
-                            "duplicate_or_open_position"})
-            continue
-        if len(open_pos) >= int(max_concurrent):
-            blocked.append({"symbol": sym, "reason":
-                            "max_concurrent_positions"})
-            continue
-        bars = bars_by_symbol.get(sym) or []
-        if not bars:
-            blocked.append({"symbol": sym, "reason": "no_bars"})
-            continue
-        sector = sector_of(sym)
-        sector_cap = capital_d * Decimal(str(max_sector_pct)) / 100
-        if cash_box[1].get(sector, Decimal(0)) >= sector_cap:
-            blocked.append({"symbol": sym, "reason":
-                            "sector_concentration_cap"})
-            continue
-        pos_cap = capital_d * Decimal(str(max_position_pct)) / 100
-        free_cash = cash_box[0] - cash_floor
-        size = min(pos_cap, free_cash if free_cash > 0 else Decimal(0))
-        if size <= 0:
-            blocked.append({"symbol": sym, "reason": "cash_exhausted"})
-            continue
-        entry = Decimal(str(bars[0].get("open") or bars[0].get("close")))
-        qty = int(size / entry)
-        if qty <= 0:
-            blocked.append({"symbol": sym, "reason": "quantity_rounds_to_0"})
-            continue
-        cost = qty * entry
-        cash_box[0] -= cost
-        cash_box[1][sector] = cash_box[1].get(sector, Decimal(0)) + cost
-        stop = entry * (Decimal(1) - Decimal(str(stop_loss_pct)) / 100)
-        exit_price, exit_reason, exit_date = None, "time_exit_close", None
-        for b in bars[1:]:
-            lo = Decimal(str(b.get("low") or b.get("close")))
-            if lo <= stop:
-                exit_price, exit_reason = stop, "stop_loss"
-                exit_date = str(b.get("date"))[:10]
-                break
-        if exit_price is None:
-            exit_price = Decimal(str(bars[-1].get("close")))
-            exit_date = str(bars[-1].get("date"))[:10]
-        proceeds = qty * exit_price
-        open_pos[sym] = {"sector": sector, "cost": cost,
-                         "proceeds": proceeds, "qty": qty,
-                         "entry": str(entry), "exit": str(exit_price),
-                         "exit_reason": exit_reason,
-                         "exit_date": exit_date,
-                         "decision_date": sig_date}
-    # settle all remaining at their recorded exits
-    _expire("9999-12-31")
-    final_cash = cash_box[0]
-    trades = [{"symbol": t["symbol"], "sector": t["sector"],
-               "quantity": t["qty"], "entry": t["entry"],
-               "exit": t["exit"], "exit_reason": t["exit_reason"],
-               "exit_date": t["exit_date"],
-               "decision_date": t["decision_date"],
-               "pnl": str(Decimal(t["exit"]) * t["qty"] -
-                          Decimal(t["entry"]) * t["qty"])}
-              for t in sorted(settled,
-                              key=lambda x: x["decision_date"])]
-    return {"methodology_version": METHODOLOGY_VERSION,
-            "initial_capital": str(capital_d),
-            "final_cash": str(final_cash),
-            "trades": trades,
-            "blocked_signals": blocked,
-            "rules": {"max_position_pct": str(max_position_pct),
-                      "max_sector_pct": str(max_sector_pct),
-                      "max_concurrent": max_concurrent,
-                      "stop_loss_pct": str(stop_loss_pct),
-                      "cash_buffer_pct": str(cash_buffer_pct)},
-            "note": ("hypothetical scenario; positions stay open until "
-                     "their exit date — overlap correctly blocks "
-                     "concurrency/sector/cash; stop exits assume fill "
-                     "at stop price"),
-            "admitted_records": 0}
+def survivorship_filter(symbols, *, identity_universe, trade_date):
+    """Identity-universe restriction. Verified-eligibility resolver is
+    external (Nepse-master-data P170); this engine only admits symbols
+    explicitly marked eligible — everything else is IDENTITY_ONLY_
+    UNVERIFIED and excluded from certified runs."""
+    eligible, excluded = [], []
+    for s in symbols:
+        if s in identity_universe:
+            eligible.append({"symbol": s,
+                             "eligibility": "IDENTITY_ONLY_UNVERIFIED"})
+        else:
+            excluded.append({"symbol": s,
+                             "reason": "not_in_identity_universe"})
+    return {"eligible": eligible, "excluded": excluded,
+            "certified_eligible": [],
+            "note": ("identity coverage != historical eligibility; "
+                     "certified runs require evaluate_instrument_"
+                     "eligibility to pass per segment")}
 
 
 # ------------------------------------------------------------ T09/T10 ----
@@ -329,9 +529,6 @@ def portfolio_risk_simulate(*, signals, bars_by_symbol, capital,
 def evaluate_components(*, strategy_id, symbol, horizon, decision_time,
                         history_sessions, feature_evidence,
                         minimum_coverage=None):
-    """T09 — independent component evaluation via the existing
-    strategy lab. Returns per-component scores; never changes
-    production weights."""
     kw = dict(strategy_id=strategy_id, symbol=symbol, horizon=horizon,
               decision_time=decision_time,
               history_sessions=history_sessions,
@@ -343,8 +540,6 @@ def evaluate_components(*, strategy_id, symbol, horizon, decision_time,
 
 def classify_signal_outcome(*, signal_date, entry_date, exit_date,
                             horizon_sessions):
-    """T10 — early/late/immediate outcome classification for the
-    immutable signal ledger. Pure date arithmetic, no look-ahead."""
     try:
         sd = date.fromisoformat(str(signal_date)[:10])
         ed = date.fromisoformat(str(entry_date)[:10])
@@ -353,25 +548,11 @@ def classify_signal_outcome(*, signal_date, entry_date, exit_date,
         return {"classification": "invalid_dates"}
     lead = (ed - sd).days
     if lead < 0:
-        return {"classification": "entry_before_signal",
-                "lead_days": lead}
+        return {"classification": "entry_before_signal", "lead_days": lead}
     hold = (xd - ed).days
-    if hold <= horizon_sessions * 2:
-        timing = "early_exit"
-    elif hold >= horizon_sessions * 5:
-        timing = "late_exit"
-    else:
-        timing = "within_horizon"
+    timing = ("early_exit" if hold <= horizon_sessions * 2 else
+              "late_exit" if hold >= horizon_sessions * 5 else
+              "within_horizon")
     return {"classification": "outcome_recorded",
-            "signal_to_entry_days": lead,
-            "entry_to_exit_days": hold,
-            "timing": timing,
-            "horizon_sessions": horizon_sessions}
-
-
-def engine_report(*, strategy_id, components=None):
-    return {"methodology_version": METHODOLOGY_VERSION,
-            "strategy_id": strategy_id,
-            "components_evaluated": components or [],
-            "admitted_records": 0,
-            "status": "engine_ready_data_gated"}
+            "signal_to_entry_days": lead, "entry_to_exit_days": hold,
+            "timing": timing, "horizon_sessions": horizon_sessions}

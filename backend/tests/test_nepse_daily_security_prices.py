@@ -71,3 +71,6 @@ class NepseDailySecurityCaptureWorkflowContractTests(unittest.TestCase):
                       "query_business_date", "analysis", "row_count", "raw_file"):
             self.assertIn(field, workflow)
         self.assertNotIn("day_reports", workflow)
+        self.assertIn("GITHUB_RUN_ID", workflow)
+        self.assertIn("GITHUB_RUN_ATTEMPT", workflow)
+        self.assertIn("Refusing to overwrite existing evidence run", workflow)

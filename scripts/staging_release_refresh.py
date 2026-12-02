@@ -43,6 +43,8 @@ def main():
     ap.add_argument("--payload-dir", required=True)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--release-gate-evidence")
+    ap.add_argument("--import-db", help="DuckDB path for transactional staging import")
+    ap.add_argument("--rollback", action="store_true", help="restore previous generation marker")
     args = ap.parse_args()
 
     mp = Path(args.manifest)
@@ -82,12 +84,20 @@ def main():
     pdir = Path(args.payload_dir)
     files = m.get("files", [])
     if not files: fail("manifest lists no files")
+    seen = set()
     verified = 0
     for f in files:
         rel = f.get("path", "")
-        if rel.startswith("/") or ".." in rel.split("/"):
-            fail(f"unsafe path in manifest: {rel}")
+        if rel.startswith("/") or ".." in rel.split("/") or rel in seen:
+            fail(f"unsafe or duplicate path in manifest: {rel}")
+        seen.add(rel)
         fp = pdir / rel
+        # reject symlinks anywhere along the payload-relative path
+        probe = pdir
+        for part in Path(rel).parts:
+            probe = probe / part
+            if probe.is_symlink():
+                fail(f"symlink in payload path: {rel}")
         if f.get("present") is not True or not fp.is_file():
             fail(f"payload missing: {rel}")
         if fp.stat().st_size != f.get("bytes"):
@@ -97,16 +107,67 @@ def main():
         verified += 1
 
     total_rows = sum(f.get("rows", 0) for f in files)
+    # aggregate binding recomputed from verified file hashes (manifest order)
+    aggregate = hashlib.sha256(
+        "".join(f["path"] + ":" + f["sha256"] + "\n" for f in files).encode()
+    ).hexdigest()
     if args.dry_run:
         print(f"DRY-RUN OK: {bid} files={verified} rows={total_rows} "
-              f"blocked_datasets={blocked} admitted={admitted}")
+              f"blocked_datasets={blocked} admitted={admitted} "
+              f"aggregate={aggregate[:16]}")
         return
 
-    # transactional apply: write marker + rollback record atomically
+    # transactional DB import: generation-scoped staging tables, single
+    # DuckDB transaction, rollback restores the previous generation marker.
     marker = mp.parent / f".last-applied-{bid}"
+    if args.rollback:
+        prev = mp.parent / ".last-applied-previous"
+        if prev.is_file():
+            prev.replace(marker)
+            print(f"ROLLED BACK to previous generation: {prev.name}")
+        else:
+            print("ROLLBACK: no previous generation marker found", file=sys.stderr)
+            sys.exit(2)
+        return
+    if args.import_db:
+        try:
+            import duckdb
+        except ImportError:
+            fail("duckdb module required for --import-db")
+        dbp = Path(args.import_db)
+        gen = bid.replace("staging_bundle_", "gen_")
+        con = duckdb.connect(str(dbp))
+        try:
+            con.execute("BEGIN TRANSACTION")
+            imported = 0
+            for f in files:
+                rel = f["path"]
+                if not rel.endswith(".csv"):
+                    continue  # only tabular CSV payloads are imported
+                tbl = "staging_" + gen + "_" + Path(rel).stem.replace("-", "_")
+                con.execute(f'CREATE OR REPLACE TABLE "{tbl}" AS '
+                            f"SELECT * FROM read_csv_auto('{(pdir / rel).as_posix()}', header=true)")
+                n = con.execute(f'SELECT count(*) FROM "{tbl}"').fetchone()[0]
+                if n != f.get("rows"):
+                    con.execute("ROLLBACK")
+                    fail(f"row count mismatch on import {rel}: {n} != {f.get('rows')}")
+                imported += 1
+            con.execute("COMMIT")
+        except SystemExit:
+            raise
+        except Exception as e:
+            try: con.execute("ROLLBACK")
+            except Exception: pass
+            con.close()
+            fail(f"import transaction failed, rolled back: {e}")
+        con.close()
+        print(f"IMPORTED {imported} CSV datasets into generation {gen} (transactional)")
+
     record = {"bundle_id": bid, "dataset_sha256": m["dataset_sha256"],
+              "aggregate_sha256": aggregate,
               "files_verified": verified, "rows": total_rows,
               "admitted_records": admitted,
+              "import_db": str(args.import_db) if args.import_db else None,
               "applied_at": __import__("datetime").datetime.now(
                   __import__("datetime").timezone.utc).isoformat()}
     tmp = marker.with_suffix(".tmp")

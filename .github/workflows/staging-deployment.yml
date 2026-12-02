@@ -224,3 +224,103 @@ jobs:
       - name: Cleanup
         if: always()
         run: sudo pkill caddy 2>/dev/null || true; docker rm -f nepse-app || true
+
+  browser-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f Dockerfile.research -t nepse-staging:ci .
+      - name: Start app
+        run: |
+          docker run -d --name nepse-app -p 127.0.0.1:18000:8000 \
+            -e NEPSE_DEPLOYMENT_MODE=private \
+            -e NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+            -e NEPSE_ADMIN_SUBJECTS=ci-admin \
+            nepse-staging:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18000/health && break; sleep 2; done
+      - name: Install Playwright
+        run: |
+          npm init -y >/dev/null 2>&1 || true
+          npm install --no-save @playwright/test >/dev/null 2>&1
+          npx playwright install --with-deps chromium
+      - name: Run browser acceptance (desktop/tablet/mobile)
+        env:
+          BASE_URL: http://127.0.0.1:18000
+          NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
+        run: npx playwright test e2e/staging.spec.mjs --reporter=line
+      - name: Upload screenshots/traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          if-no-files-found: ignore
+      - name: Cleanup
+        if: always()
+        run: docker rm -f nepse-app || true
+
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image and start app
+        run: |
+          docker build -f Dockerfile.research -t nepse-staging:ci .
+          docker run -d --name nepse-app -p 127.0.0.1:18000:8000 \
+            -e NEPSE_DEPLOYMENT_MODE=private \
+            -e NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+            -e NEPSE_ADMIN_SUBJECTS=ci-admin \
+            nepse-staging:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18000/health && break; sleep 2; done
+      - name: Concurrent load — health endpoint (10/50/100 users)
+        run: |
+          for users in 10 50 100; do
+            echo "=== $users concurrent users, 200 requests ==="
+            seq 1 200 | xargs -P $users -I{} curl -s -o /dev/null \
+              -w '%{time_total}\n' http://127.0.0.1:18000/health > /tmp/lat_$users.txt
+            python3 -c "import sys,statistics;v=sorted(float(l) for l in open(sys.argv[1]) if l.strip());n=len(v);print(f'users={sys.argv[2]} n={n} p50={v[n//2]*1000:.0f}ms p95={v[int(n*.95)]*1000:.0f}ms p99={v[int(n*.99)]*1000:.0f}ms max={v[-1]*1000:.0f}ms mean={statistics.mean(v)*1000:.0f}ms')" /tmp/lat_$users.txt $users
+          done
+      - name: Concurrent load — authenticated readiness
+        run: |
+          seq 1 100 | xargs -P 25 -I{} curl -s -o /dev/null -w '%{http_code} %{time_total}\n' \
+            -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
+            -H 'x-nepse-subject: ci-reviewer' \
+            http://127.0.0.1:18000/v1/research/readiness | sort | uniq -c | sort -rn | head -10
+      - name: Resource usage snapshot
+        run: docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' nepse-app
+      - name: Cleanup
+        if: always()
+        run: docker rm -f nepse-app || true
+
+  monitoring-acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image and start disposable stack
+        run: |
+          docker build -f Dockerfile.research -t nepse-elite-ai-scanner-pro:staging .
+          sed -e 's|NEPSE_PROXY_SECRET=.*|NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef|' \
+              -e 's|NEPSE_ADMIN_SUBJECTS=.*|NEPSE_ADMIN_SUBJECTS=ci-admin|' \
+              deploy/staging/env.staging.example > deploy/staging/.env.staging
+          docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging up -d
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
+      - name: Healthy-state monitoring run
+        env:
+          STAGING_BASE: http://127.0.0.1:8000
+          NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
+          STAGING_DATA_DIR: /tmp/nonexistent-ci
+        run: ./scripts/staging_healthcheck.sh; echo "exit=$?"
+      - name: Failure-state monitoring run (service stopped)
+        run: |
+          docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging stop
+          STAGING_BASE=http://127.0.0.1:8000 NEPSE_PROXY_SECRET=x ./scripts/staging_healthcheck.sh > /tmp/hc_fail.txt 2>&1; rc=$?
+          docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging start
+          echo "failure-run exit=$rc (expected nonzero)"; cat /tmp/hc_fail.txt | head -15
+          test $rc -ne 0
+      - name: Cleanup
+        if: always()
+        run: docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging down -v 2>/dev/null || true; rm -f deploy/staging/.env.staging

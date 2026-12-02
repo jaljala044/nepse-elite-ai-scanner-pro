@@ -74,7 +74,7 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.mpath.write_text(json.dumps(self.manifest))
         r = self.run_cli("--dry-run")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("unsafe path", r.stderr)
+        self.assertIn("unsafe or duplicate path", r.stderr)
 
     def test_bad_bundle_id_rejected(self):
         self.manifest["bundle_id"] = "latest"

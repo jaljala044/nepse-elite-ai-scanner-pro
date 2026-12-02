@@ -71,7 +71,8 @@ import json,sys
 a=json.load(open(sys.argv[1])); b=json.load(open(sys.argv[2]))
 sys.exit(0 if a==b else 1)
 PY
-  log "row counts match backup ($(python3 -c "import json;print(sum(json.load(open('/tmp/restore-counts.json')).values()))") rows)"
+  total=$(python3 -c "import json;d=json.load(open('/tmp/restore-counts.json'));print(sum(v['count'] for v in d.values()))")
+  log "row counts + value digests match backup ($total rows)"
 
   for db in "$BACKUP_DIR"/private/*.sqlite3; do
     [ -e "$db" ] || continue

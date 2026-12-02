@@ -317,7 +317,8 @@ jobs:
       - name: Failure-state monitoring run (service stopped)
         run: |
           docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging stop
-          STAGING_BASE=http://127.0.0.1:8000 NEPSE_PROXY_SECRET=x ./scripts/staging_healthcheck.sh > /tmp/hc_fail.txt 2>&1; rc=$?
+          rc=0
+          STAGING_BASE=http://127.0.0.1:8000 NEPSE_PROXY_SECRET=x ./scripts/staging_healthcheck.sh > /tmp/hc_fail.txt 2>&1 || rc=$?
           docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging start
           echo "failure-run exit=$rc (expected nonzero)"; cat /tmp/hc_fail.txt | head -15
           test $rc -ne 0

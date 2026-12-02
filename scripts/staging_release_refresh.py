@@ -59,6 +59,12 @@ def main():
     ap.add_argument("--release-gate-evidence")
     ap.add_argument("--import-db")
     ap.add_argument("--rollback", action="store_true")
+    ap.add_argument("--expected-digest",
+                    help="independently supplied expected dataset_sha256; "
+                         "rejects manifest if it differs (authenticated digest binding)")
+    ap.add_argument("--verify-db", metavar="DB",
+                    help="recompute per-table digests in DB and compare to "
+                         "stored generation manifest (detects post-import tampering)")
     args = ap.parse_args()
 
     mp = Path(args.manifest)
@@ -78,6 +84,8 @@ def main():
     if m.get("kind") != "staging_release_bundle": fail(f"bad kind {m.get('kind')}")
     bid = m.get("bundle_id", "")
     if not BUNDLE_RE.match(bid): fail(f"bad bundle_id: {bid!r}")
+    if args.expected_digest and args.expected_digest != m["dataset_sha256"]:
+        fail("dataset_sha256 does not match independently supplied expected digest")
 
     # production-activation bans
     if m.get("production_activation") is not False: fail("production_activation must be false")
@@ -104,25 +112,20 @@ def main():
     rel = m.get("record_eligibility", {})
     ledger = rel.get("certification_ledger")
     ledger_sha = rel.get("certification_ledger_sha256")
-    if ledger and ledger_sha:
-        match = [f for f in m["files"] if f.get("path") == ledger]
-        if not match: fail(f"certification ledger {ledger} not in files[]")
-        if match[0].get("sha256") != ledger_sha:
-            fail("certification ledger sha256 binding mismatch")
-
-    # payload_sha256 binding: every file must appear with matching hash
-    psha = m.get("payload_sha256", {})
-    for f in m["files"]:
-        rel_p = f.get("path")
-        if rel_p in psha and psha[rel_p] != f.get("sha256"):
-            fail(f"payload_sha256 binding mismatch: {rel_p}")
+    if not ledger or not ledger_sha:
+        fail("certification-ledger binding missing — release not admissible")
+    match = [f for f in m["files"] if f.get("path") == ledger]
+    if not match: fail(f"certification ledger {ledger} not in files[]")
+    if match[0].get("sha256") != ledger_sha:
+        fail("certification ledger sha256 binding mismatch")
 
     # payload verification
     pdir = Path(args.payload_dir)
     files = m["files"]
     if not isinstance(files, list) or not files: fail("files empty or not a list")
+
+    # pass 1: path safety, duplicates, symlinks, presence, row sanity
     seen = set()
-    verified = 0
     for f in files:
         rel_p = f.get("path", "")
         if not SAFE_REL.match(rel_p) or ".." in rel_p.split("/"):
@@ -130,16 +133,32 @@ def main():
         nrel = norm_path(rel_p)
         if nrel in seen: fail(f"duplicate normalized path: {rel_p}")
         seen.add(nrel)
-        # symlink check along every component
         probe = pdir
         for part in Path(rel_p).parts:
             probe = probe / part
             if probe.is_symlink(): fail(f"symlink in payload path: {rel_p}")
-        fp = pdir / rel_p
-        if f.get("present") is not True or not fp.is_file():
+        if f.get("present") is not True or not (pdir / rel_p).is_file():
             fail(f"payload missing: {rel_p}")
         if not isinstance(f.get("rows"), int) or f["rows"] < 0:
             fail(f"bad rows value: {rel_p}")
+
+    # payload_sha256 binding: COMPLETE coverage both directions required
+    psha = m.get("payload_sha256", {})
+    file_paths = {f.get("path") for f in m["files"]}
+    if set(psha) != file_paths:
+        fail("payload_sha256 coverage incomplete: "
+             f"missing={sorted(file_paths - set(psha))[:3]} "
+             f"extra={sorted(set(psha) - file_paths)[:3]}")
+    for f in m["files"]:
+        rel_p = f.get("path")
+        if psha.get(rel_p) != f.get("sha256"):
+            fail(f"payload_sha256 binding mismatch: {rel_p}")
+
+    # pass 2: size + content hash verification
+    verified = 0
+    for f in files:
+        rel_p = f["path"]
+        fp = pdir / rel_p
         if fp.stat().st_size != f.get("bytes"):
             fail(f"size mismatch: {rel_p}")
         if sha256_file(fp) != f.get("sha256"):
@@ -156,7 +175,7 @@ def main():
         return
 
     marker = mp.parent / f".last-applied-{bid}"
-    if args.rollback:
+    if args.rollback and not args.import_db:
         prev = sorted(mp.parent.glob(".last-applied-*"))
         prev = [p for p in prev if p.name != marker.name]
         if not prev: fail("no previous generation marker for rollback")
@@ -182,26 +201,106 @@ def main():
             fail("release-gate evidence lacks signature/approval — unsigned admission rejected")
         gate_record = {"evidence": str(ev), "sha256": sha256_file(ev)}
 
-    # transactional DB import
-    if args.import_db:
+    # pre-compute sanitized table names; reject collisions (D)
+    gen = re.sub(r"[^A-Za-z0-9_]", "_", bid.replace("staging_bundle_", "gen_"))
+    if not SAFE_IDENT.match(gen): fail(f"unsafe generation id {gen}")
+    tbl_map = {}
+    seen_views = set()
+    for f in files:
+        if not f["path"].endswith(".csv"): continue
+        stem = re.sub(r"[^A-Za-z0-9_]", "_", Path(f["path"]).stem)
+        view = re.sub(r"^\d", "_", stem)  # identifiers can't lead with digit
+        tbl = f"staging_{gen}_{stem}"
+        if not SAFE_IDENT.match(tbl) or not SAFE_IDENT.match(view):
+            fail(f"unsafe table/view name for {f['path']}")
+        if view in seen_views:
+            fail(f"sanitized table-name collision on '{view}' — refusing ambiguous import")
+        seen_views.add(view)
+        tbl_map[f["path"]] = (tbl, view)
+
+    # transactional DB import with atomic generation switching
+    if args.import_db or args.rollback or args.verify_db:
         try:
             import duckdb
         except ImportError:
-            fail("duckdb module required for --import-db")
-        dbp = Path(args.import_db)
-        if not dbp.parent.is_dir(): fail(f"import db parent missing: {dbp.parent}")
-        gen = re.sub(r"[^A-Za-z0-9_]", "_", bid.replace("staging_bundle_", "gen_"))
-        if not SAFE_IDENT.match(gen): fail(f"unsafe generation id {gen}")
+            fail("duckdb module required")
+        dbp = Path(args.verify_db or args.import_db or "")
+        if args.rollback and not args.import_db:
+            fail("--rollback requires --import-db DB")
+        if args.import_db and not dbp.is_file():
+            dbp.parent.mkdir(parents=True, exist_ok=True)
         con = duckdb.connect(str(dbp))
         try:
+            if args.verify_db:
+                con.execute("BEGIN TRANSACTION")
+                state = con.execute(
+                    "SELECT active_bundle FROM staging_release_state WHERE id=1"
+                ).fetchone()
+                if not state: con.execute("ROLLBACK"); fail("no active generation recorded")
+                active = state[0]
+                digests = json.loads(con.execute(
+                    "SELECT digests_json FROM staging_release_digests WHERE bundle_id=?",
+                    [active]).fetchone()[0])
+                bad = []
+                for view, d in digests.items():
+                    tbl = con.execute(
+                        "SELECT table_name FROM information_schema.tables "
+                        "WHERE table_name=?", [view]).fetchone()
+                    if not tbl: bad.append((view, "missing")); continue
+                    cols = [r[0] for r in con.execute(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_name=? ORDER BY ordinal_position", [view]
+                    ).fetchall()]
+                    collist = ",".join(f'"{c}"' for c in cols)
+                    n, s1, s2 = con.execute(
+                        f'SELECT count(*), coalesce(sum(hash({collist}) % 1000000007),0),'
+                        f' coalesce(sum(hash({collist}) % 1000000009),0) FROM "{view}"'
+                    ).fetchone()
+                    cur = {"count": n, "digest": f"{s1}:{s2}"}
+                    if cur != d: bad.append((view, "digest mismatch"))
+                con.execute("ROLLBACK")
+                if bad: fail(f"post-import tampering detected: {bad[:5]}")
+                print(f"VERIFY-OK generation {active}: {len(digests)} tables match stored digests")
+                con.close(); return
+
             con.execute("BEGIN TRANSACTION")
-            imported = 0
+            con.execute("CREATE TABLE IF NOT EXISTS staging_release_state "
+                        "(id INTEGER PRIMARY KEY, active_bundle VARCHAR, "
+                        "previous_bundle VARCHAR, updated_at VARCHAR)")
+            con.execute("CREATE TABLE IF NOT EXISTS staging_release_digests "
+                        "(bundle_id VARCHAR PRIMARY KEY, digests_json VARCHAR)")
+
+            if args.rollback:
+                row = con.execute("SELECT previous_bundle, active_bundle FROM "
+                                  "staging_release_state WHERE id=1").fetchone()
+                if not row or not row[0]:
+                    con.execute("ROLLBACK"); fail("no previous generation to roll back to")
+                prev, cur = row[0], row[1]
+                con.execute("UPDATE staging_release_state SET active_bundle=?, "
+                            "previous_bundle=?, updated_at=? WHERE id=1",
+                            [prev, cur, __import__("datetime").datetime.now(
+                                __import__("datetime").timezone.utc).isoformat()])
+                # re-point stable views to previous generation's tables
+                for f in files:
+                    if f["path"] not in tbl_map: continue
+                    _, view = tbl_map[f["path"]]
+                    pgen = re.sub(r"[^A-Za-z0-9_]", "_",
+                                  prev.replace("staging_bundle_", "gen_"))
+                    pstem = re.sub(r"^\d", "_",
+                                   re.sub(r"[^A-Za-z0-9_]", "_", Path(f["path"]).stem))
+                    con.execute(f'CREATE OR REPLACE VIEW "{view}" AS SELECT * FROM '
+                                f'"staging_{pgen}_{pstem}"')
+                con.execute("COMMIT")
+                con.close()
+                print(f"ROLLED BACK active generation {cur} -> {prev} (views re-pointed)")
+                return
+
+            # fresh import: create gen tables, digests, views, pointer — one tx
+            digests = {}
             for f in files:
+                if f["path"] not in tbl_map: continue
+                tbl, view = tbl_map[f["path"]]
                 rel_p = f["path"]
-                if not rel_p.endswith(".csv"): continue
-                stem = re.sub(r"[^A-Za-z0-9_]", "_", Path(rel_p).stem)
-                tbl = f"staging_{gen}_{stem}"
-                if not SAFE_IDENT.match(tbl): fail(f"unsafe table name {tbl}")
                 csv_path = (pdir / rel_p).as_posix().replace("'", "''")
                 con.execute(f'CREATE OR REPLACE TABLE "{tbl}" AS '
                             f"SELECT * FROM read_csv_auto('{csv_path}', header=true)")
@@ -209,19 +308,40 @@ def main():
                 if n != f["rows"]:
                     con.execute("ROLLBACK")
                     fail(f"row count mismatch importing {rel_p}: {n} != {f['rows']}")
-                # logical check: full scan must succeed and table must be non-trivial
-                con.execute(f'SELECT * FROM "{tbl}" LIMIT 0').fetchall()
-                imported += 1
+                cols = [r[0] for r in con.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name=? ORDER BY ordinal_position", [tbl]
+                ).fetchall()]
+                collist = ",".join(f'"{c}"' for c in cols)
+                _, s1, s2 = con.execute(
+                    f'SELECT count(*), coalesce(sum(hash({collist}) % 1000000007),0),'
+                    f' coalesce(sum(hash({collist}) % 1000000009),0) FROM "{tbl}"'
+                ).fetchone()
+                digests[view] = {"count": n, "digest": f"{s1}:{s2}"}
+                con.execute(f'CREATE OR REPLACE VIEW "{view}" AS SELECT * FROM "{tbl}"')
+            cur = con.execute("SELECT active_bundle FROM staging_release_state "
+                              "WHERE id=1").fetchone()
+            prev = cur[0] if cur else None
+            con.execute("INSERT OR REPLACE INTO staging_release_state "
+                        "(id, active_bundle, previous_bundle, updated_at) "
+                        "VALUES (1,?,?,?)",
+                        [bid, prev, __import__("datetime").datetime.now(
+                            __import__("datetime").timezone.utc).isoformat()])
+            con.execute("INSERT OR REPLACE INTO staging_release_digests "
+                        "(bundle_id, digests_json) VALUES (?,?)",
+                        [bid, json.dumps(digests, sort_keys=True)])
             con.execute("COMMIT")
+            con.close()
+            print(f"IMPORTED+ACTIVATED {bid}: {len(digests)} tables, "
+                  f"previous={prev} (transactional, views live)")
+            return
         except SystemExit:
             raise
         except Exception as e:
             try: con.execute("ROLLBACK")
             except Exception: pass
             con.close()
-            fail(f"import transaction failed, rolled back: {e}")
-        con.close()
-        print(f"IMPORTED {imported} CSV datasets into generation {gen} (transactional)")
+            fail(f"import transaction failed, previous generation intact: {e}")
 
     record = {"bundle_id": bid, "release_id": m["release_id"],
               "dataset_sha256": m["dataset_sha256"],

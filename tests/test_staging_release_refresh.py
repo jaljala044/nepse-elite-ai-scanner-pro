@@ -44,6 +44,7 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.manifest["record_eligibility"]["certification_ledger_sha256"] = csha
         self.manifest["files"][1]["sha256"] = csha
         self.manifest["files"][1]["bytes"] = 2
+        self.manifest["payload_sha256"]["canonical/cert.csv"] = csha
         self.mpath = self.root / "bundle.json"
         self.mpath.write_text(json.dumps(self.manifest))
 
@@ -173,6 +174,115 @@ class ReleaseRefreshTests(unittest.TestCase):
             "SELECT table_name FROM information_schema.tables").fetchall()]
         self.assertTrue(any("ohlcv_2024" in t for t in tbls), tbls)
         con.close()
+
+    # ---- TASK01 mandatory acceptance A-H ----
+
+    def test_A_incorrect_dataset_digest_rejected(self):
+        r = self.run_cli("--dry-run", "--expected-digest", "1" * 64)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("expected digest", r.stderr)
+
+    def test_A2_correct_expected_digest_accepted(self):
+        r = self.run_cli("--dry-run", "--expected-digest", "0" * 64)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_B_missing_payload_hash_entry_rejected(self):
+        del self.manifest["payload_sha256"]["canonical/cert.csv"]
+        self.write()
+        r = self.run_cli("--dry-run")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("coverage", r.stderr)
+
+    def test_C_missing_ledger_binding_rejected(self):
+        del self.manifest["record_eligibility"]["certification_ledger_sha256"]
+        self.write()
+        r = self.run_cli("--dry-run")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("certification-ledger", r.stderr)
+
+    def test_D_sanitized_table_collision_rejected(self):
+        for name, content in (("a-b.csv", b"x\n1\n"), ("a_b.csv", b"x\n2\n")):
+            p = self.pdir / "canonical" / name
+            p.write_bytes(content)
+            h = sha(content)
+            self.manifest["files"].append(
+                {"path": f"canonical/{name}", "present": True, "hash_ok": True,
+                 "bytes": len(content), "rows": 1, "sha256": h})
+            self.manifest["payload_sha256"][f"canonical/{name}"] = h
+        self.write()
+        r = self.run_cli("--import-db", str(self.root / "d.duckdb"))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("collision", r.stderr)
+
+    def test_E_modified_values_same_count_detected(self):
+        import duckdb
+        db = self.root / "v.duckdb"
+        r = self.run_cli("--import-db", str(db))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # tamper: change a value keeping row count identical
+        con = duckdb.connect(str(db))
+        tbl = [r[0] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_name LIKE '%ohlcv%'").fetchall()][0]
+        con.execute(f'UPDATE "{tbl}" SET close=999 WHERE symbol=\'AAA\'')
+        con.close()
+        r2 = self.run_cli("--verify-db", str(db))
+        self.assertEqual(r2.returncode, 2)
+        self.assertIn("digest mismatch", r2.stderr)
+
+    def _import_two_gens(self):
+        db = self.root / "gen.duckdb"
+        r = self.run_cli("--import-db", str(db))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # generation B: different payload + bundle id
+        payload_b = b"date,symbol,close\n2024-02-01,BBB,200\n"
+        (self.pdir / "canonical" / "ohlcv_2024.csv").write_bytes(payload_b)
+        hb = sha(payload_b)
+        self.manifest["bundle_id"] = "staging_bundle_rel-2026-12-02o_2026-12-02o"
+        self.manifest["release_id"] = "rel-2026-12-02o"
+        self.manifest["payload_sha256"]["canonical/ohlcv_2024.csv"] = hb
+        self.manifest["files"][0]["sha256"] = hb
+        self.manifest["files"][0]["bytes"] = len(payload_b)
+        self.write()
+        r = self.run_cli("--import-db", str(db))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return db
+
+    def test_F_generation_switch_and_rollback(self):
+        import duckdb
+        db = self._import_two_gens()
+        # currently active = gen B (BBB/200); rollback -> gen A (AAA/100)
+        r = self.run_cli("--import-db", str(db), "--rollback")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        con = duckdb.connect(str(db), read_only=True)
+        view = [r[0] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_name='ohlcv_2024'").fetchall()]
+        self.assertTrue(view, "stable view ohlcv_2024 missing")
+        rows = con.execute('SELECT symbol, close FROM "ohlcv_2024"').fetchall()
+        self.assertEqual(rows, [("AAA", 100.0)], rows)
+        con.close()
+
+    def test_G_failed_import_preserves_previous_generation(self):
+        db = self.root / "g.duckdb"
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        # corrupt payload -> import must fail atomically, gen A stays active
+        (self.pdir / "canonical" / "ohlcv_2024.csv").write_bytes(b"corrupt\n")
+        r = self.run_cli("--import-db", str(db))
+        self.assertEqual(r.returncode, 2)
+        import duckdb
+        con = duckdb.connect(str(db), read_only=True)
+        rows = con.execute('SELECT symbol FROM "ohlcv_2024"').fetchall()
+        self.assertEqual(rows, [("AAA",)], rows)
+        con.close()
+
+    def test_H_fabricated_approval_rejected(self):
+        ev = self.root / "fake.json"
+        ev.write_text(json.dumps({"signature": "forged", "approval": "self"}))
+        self.manifest["admitted_records"] = 3
+        self.write()
+        r = self.run_cli("--dry-run", "--release-gate-evidence", str(ev))
+        self.assertEqual(r.returncode, 2)
 
 if __name__ == "__main__":
     unittest.main()

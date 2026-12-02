@@ -118,9 +118,11 @@ These are one-day sector readings only; no 1W/1M/3M/6M relative-strength ranking
 
 ### 2 December data quality
 
-Two third-party pages showed conflicting untimestamped 2-Dec intraday readings (Nepsense 2,635.07 +0.24%; ShareRocketPro 2,631.75 +0.12%). They still labelled the session open despite the normal 11:00–15:00 NPT continuous session. A separate floorsheet page showed only a partial 2-Dec set: 16,295 trades, 4,735,269 shares, NPR 170.80 crore, 335 stocks, with broker fields blank. These are PARTIAL/UNVERIFIED intraday observations, not EOD data.
+Two third-party 2-Dec pages show different index snapshots: Nepsense **2,635.07 (+6.56, +0.24%)**, labelled market open, and Mr Market **2,631.65**, with opening price 2,628.51, high 2,640.23 and low 2,626.00. Exact observation timestamps and close labels are unavailable. Mr Market's word "Open" labels the opening-price field, not exchange status. The normal continuous session is 11:00–15:00 NPT; at this run's inspection time it had ended. Neither vendor snapshot is promoted as an official close.
 
-No 2-Dec official market-summary capture was present in main at run time. No live ingestion was attempted.
+The MacroLens floorsheet page initially returned an indexed partial summary (16,295 trades, 4,735,269 shares, NPR 170.80 crore, 335 stocks, no broker fields). Opening the same page later in this run showed a larger summary (48,001 trades, 14,367,510 shares, NPR 521.46 crore, 366 stocks and broker aggregates). The full 48,001 rows were not downloaded or reconciled. The latest official market-summary capture in main remains 1-Dec. See the run addendum for the retained vendor observations and reconciliation gap.
+
+No 2-Dec official market-summary capture was present in main at inspection. No live ingestion was attempted.
 
 ## 4. Broker footprint
 
@@ -128,7 +130,7 @@ No 2-Dec official market-summary capture was present in main at run time. No liv
 
 For 1-Dec, NepView's third-party floorsheet summary reports 44,412 trades, NPR 508.14 crore, 12,284,330 shares, 350 symbols and 91 brokers. The official NEPSE aggregate reports 44,840 transactions, NPR 511.8594 crore and 12,381,955 shares. The floorsheet summary is short by 428 trades, NPR 37.19 million and 97,625 shares. NepseTrading's third-party summary matches the official aggregate, but that does not resolve the row-level discrepancy.
 
-NepView lists broker 58 at NPR 152.42 crore gross turnover, followed by broker 33 at NPR 36.82 crore and broker 77 at NPR 31.69 crore. Its gross broker turnover counts both sides of contracts; this is not net buying/selling or beneficial ownership. With the aggregate mismatch, these figures remain PARTIAL and are not admitted to scanner scoring. The 2-Dec partial floorsheet has no broker IDs.
+NepView lists broker 58 at NPR 152.42 crore gross turnover, followed by broker 33 at NPR 36.82 crore and broker 77 at NPR 31.69 crore. Its gross broker turnover counts both sides of contracts; this is not net buying/selling or beneficial ownership. With the aggregate mismatch, these figures remain PARTIAL and are not admitted to scanner scoring. The initial 2-Dec indexed partial floorsheet snapshot had no broker IDs; a later page state exposed broker-side net aggregates, but those remain PARTIAL and are not admitted to scanner scoring (see addendum).
 
 ## 5. Corporate actions
 
@@ -210,14 +212,9 @@ The current MacroLens page lists the following broker-side net figures for 2-Dec
 
 These are provider-reported broker-side trade aggregates, not beneficial ownership. Because the market-summary totals conflict, the full trade rows have not been independently downloaded and reconciled, and the source's prior indexed state was partial, these figures remain **PARTIAL / LOW CONFIDENCE** and are not admitted to scanner scoring. No manipulation or ownership inference is made.
 
-### Provisional 1D sector changes from the same third-party dashboard
+### Sector data limitations
 
-Calculated by comparing its 1-Dec and 2-Dec index values; these are not official, timestamped sector-close returns:
-
-- Strongest: Mutual Fund **+0.75%**, Commercial Banks **+0.51%**, Manufacturing & Processing **+0.44%**, Non-Life Insurance **+0.32%**.
-- Weakest: Investment **-0.32%**, Hydropower **-0.28%**, Others **-0.14%**, Life Insurance **-0.14%**, Microfinance **-0.13%**.
-
-No multi-horizon sector ranking or formal market-regime classification is justified from these snapshots. No numerical market-health score is issued.
+Mr Market provides 2-Dec sector index levels but no exact observation timestamp or verified close label. Nepsense reports a 2-Dec sector-percentage snapshot (Commercial Banks +0.69%, Others +0.43%, Finance +0.39%; Non-Life Insurance -0.52%, Mutual Fund -0.33%, Microfinance -0.17%), but its page labels the market open and gives no exact timestamp. These are untimestamped third-party observations, not verified EOD sector returns. No multi-horizon sector ranking or formal market-regime classification is justified. No numerical market-health score is issued.
 
 ### Corporate-action cross-check
 

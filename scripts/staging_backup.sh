@@ -61,7 +61,7 @@ if [[ "${RESTORE:-0}" == "1" ]]; then
     alpine sh -c 'cp -a /backup/private/. /srv/private/'
 
   log "integrity check on restored data"
-  docker run --rm -v "$RECOVER:/srv/private:ro" nepse-elite-ai-scanner-pro:staging \
+  docker run --rm --user "$(id -u):$(id -g)" -v "$RECOVER:/srv/private:ro" nepse-elite-ai-scanner-pro:staging \
     python -c "import duckdb,sys; c=duckdb.connect('/srv/private/market.duckdb',read_only=True); r=c.execute('PRAGMA integrity_check').fetchone(); sys.exit(0 if r and r[0]=='ok' else 1)" \
     || die "restored DuckDB failed integrity check — aborting, original volume untouched"
 
@@ -105,7 +105,7 @@ log "writing SHA-256 manifest"
 log "validating backup integrity"
 ( cd "$BACKUP_DIR" && $HASH -c MANIFEST.sha256 >/dev/null ) || die "backup integrity self-check failed"
 if [ -f "$BACKUP_DIR/private/market.duckdb" ]; then
-  docker run --rm -v "$BACKUP_DIR/private:/data:ro" nepse-elite-ai-scanner-pro:staging \
+  docker run --rm --user "$(id -u):$(id -g)" -v "$BACKUP_DIR/private:/data:ro" nepse-elite-ai-scanner-pro:staging \
     python -c "import duckdb,sys; c=duckdb.connect('/data/market.duckdb',read_only=True); r=c.execute('PRAGMA integrity_check').fetchone(); sys.exit(0 if r and r[0]=='ok' else 1)" \
     || die "market.duckdb integrity_check failed — backup NOT trusted; stack left stopped, investigate"
 fi

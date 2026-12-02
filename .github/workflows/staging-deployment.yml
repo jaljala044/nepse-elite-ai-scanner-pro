@@ -185,7 +185,7 @@ jobs:
           sudo systemctl stop caddy 2>/dev/null || true
           sudo pkill -x caddy 2>/dev/null || true
           # Run unprivileged on :8080 so env placeholders resolve without sudo.
-          env NEPSE_STAGING_DOMAIN=http://staging.ci.test:808080 \
+          env NEPSE_STAGING_DOMAIN=http://staging.ci.test:8080 \
               NEPSE_STAGING_USER=reviewer \
               NEPSE_STAGING_PASSWORD_HASH="$HASH" \
               NEPSE_STAGING_SUBJECT=ci-reviewer \

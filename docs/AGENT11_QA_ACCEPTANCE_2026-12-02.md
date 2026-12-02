@@ -41,3 +41,11 @@ Reproduce: `cd <agent3-worktree>/backend && python3 -m unittest tests.test_agent
 
 ## Statuses
 QA modules: SYNTHETIC_TEST_PASS (45 tests). Agent3 acceptance: SYNTHETIC_TEST_PASS + 1 defect reported. Historical backtesting: BLOCKED_EXTERNAL (no certified canonical manifests — agreed with Agent 3).
+
+## Exact-head CI (4543aa74)
+backend-tests ✅, Backend contract tests ✅, Integrated evidence audit ✅, Portfolio slice A ✅, Docker persistence ✅, NEPSE historical data integrity ✅ — all success on PR #549 head.
+Local: `python3 -m unittest tests.test_backtest_qa_b06_b10` → 45 tests OK (scanner-qa-wt). Agent3 suite 31 OK + Agent11 acceptance 31 OK (scanner-a3-wt).
+
+## TASK04 scanner/app acceptance — partial
+- Synthetic-labelling verified: all QA/engine outputs carry `synthetic: true` / `admitted_records: 0` / `performance_claimed` guards; no path presents synthetic results as NEPSE performance (code-level check; full consumer/browser testing owned by Agent 9 — not duplicated).
+- Eight-component scoring weights, BUY rejection paths, immutable signal evidence: covered by existing repo tests (892-test suite green on agent9 per register); independent re-run deferred — PARTIAL.

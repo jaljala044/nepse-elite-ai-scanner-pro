@@ -83,8 +83,10 @@ def pit_price(rows: list[dict], *, as_of: datetime,
         close = _num(row.get("close"))
         if close is None or close <= 0:
             continue
-        avail = _aware(row.get("available_at")
-                       or row.get("timestamp"))
+        raw_avail = row.get("available_at") or row.get("timestamp")
+        avail = _aware(raw_avail) if raw_avail is not None else None
+        if raw_avail is not None and avail is None:
+            continue  # malformed availability — PIT eligibility unknown
         if avail is not None and avail > cutoff_utc:
             continue  # knowable only after the decision (CASE C)
         if d > decision_exchange_date or \
@@ -246,7 +248,8 @@ def compute_valuation_metrics(
         fundamentals, prior_fundamentals,
         current_profit=net_profit, current_income=operating_income,
         current_basis=(fundamentals.get("statement_basis"),
-                       fundamentals.get("figures_basis")))
+                       fundamentals.get("figures_basis")),
+        as_of=cutoff)
     metrics.update(growth["metrics"])
     unavailable.update(growth["unavailable"])
 
@@ -276,6 +279,7 @@ def compute_valuation_metrics(
         },
         "inputs": {
             "price": price_num, "price_date": price_date,
+            "publication_timestamp_present": bool(pubs),
             "price_source_sha256":
                 (fundamentals.get("_price_source_sha256")
                  or fundamentals.get("price_source_sha256")),
@@ -332,14 +336,48 @@ def _period_key(label: Any) -> tuple[int, int] | None:
     return int(m.group(2)), qmap.get(m.group(1).lower(), 0)
 
 
+def _prior_available_by(prior: dict, cutoff: Any) -> bool:
+    """A prior-period observation may only feed growth when its own
+    publication/acquisition instants precede the decision (CASE:
+    prior-period historical availability)."""
+    if cutoff is None:
+        return False
+    instants = []
+    for p in (prior.get("publication_dates") or []):
+        dt = _aware(p)
+        if dt is None:
+            try:
+                from datetime import date as _date
+                d = _date.fromisoformat(str(p)[:10])
+                instants.append(datetime.combine(
+                    d, dtime(23, 59), tzinfo=EXCHANGE_TZ))
+            except ValueError:
+                return False  # unparseable publication timestamp
+        else:
+            instants.append(dt)
+    if not instants:
+        return False  # no verifiable publication evidence
+    fetched = _aware(prior.get("fetched_at"))
+    if fetched is not None and fetched > cutoff:
+        return False
+    return max(instants) <= cutoff
+
+
 def _comparable_growth(current: dict, prior: Any, *,
                        current_profit: float | None,
                        current_income: float | None,
-                       current_basis: tuple = (None, None)
+                       current_basis: tuple = (None, None),
+                       as_of: Any = None
                        ) -> dict[str, Any]:
-    """Growth only across comparable periods, identical units, and
-    identical statement bases (CASE G/H: cumulative-vs-standalone and
-    consolidated-vs-standalone comparisons are rejected)."""
+    """Growth only across comparable periods, identical units, identical
+    statement/figures bases, and a matching reporting duration.
+
+    CASE G/H/I: cumulative-vs-standalone, consolidated-vs-standalone and
+    cumulative-Q3-vs-cumulative-Q1 comparisons are rejected. Growth is
+    year-over-year only — same fiscal quarter index, strictly earlier
+    fiscal year — because quarter-to-date spans differ across quarters
+    and no supported transformation exists.
+    """
     out = {"metrics": {}, "unavailable": {
         "earnings_growth": "prior_period_unavailable",
         "revenue_growth": "prior_period_unavailable"}}
@@ -364,11 +402,24 @@ def _comparable_growth(current: dict, prior: Any, *,
                           or current.get("reporting_period_label"))
     pri_key = _period_key(prior.get("reporting_period")
                           or prior.get("reporting_period_label"))
-    if cur_key is None or pri_key is None or pri_key >= cur_key:
-        reason = ("period_incomparable" if cur_key and pri_key
-                  else "period_unparseable")
-        out["unavailable"]["earnings_growth"] = reason
-        out["unavailable"]["revenue_growth"] = reason
+    if cur_key is None or pri_key is None:
+        out["unavailable"]["earnings_growth"] = "period_unparseable"
+        out["unavailable"]["revenue_growth"] = "period_unparseable"
+        return out
+    # Same reporting duration required: YoY only — identical quarter
+    # index in a strictly earlier fiscal year. Q3-YTD vs Q1-YTD spans
+    # different durations and is incomparable (CASE I).
+    if cur_key[1] != pri_key[1] or pri_key[0] >= cur_key[0]:
+        out["unavailable"]["earnings_growth"] = "period_incomparable"
+        out["unavailable"]["revenue_growth"] = "period_incomparable"
+        return out
+    # Prior-period historical availability: the prior observation's own
+    # publication/acquisition must precede the decision instant.
+    if not _prior_available_by(prior, as_of):
+        out["unavailable"]["earnings_growth"] = \
+            "prior_not_available_at_decision"
+        out["unavailable"]["revenue_growth"] = \
+            "prior_not_available_at_decision"
         return out
     prior_cm = prior.get("canonical_metrics") or {}
     prior_np = _num(prior_cm.get("net_profit"))
@@ -416,22 +467,115 @@ def verify_valuation_binding(record: dict[str, Any], *,
     inputs = (record.get("inputs") or {})
     fsha = inputs.get("fundamentals_source_sha256")
     psha = inputs.get("price_source_sha256")
-    if fundamentals_path is not None and fsha:
-        actual = hashlib.sha256(Path(fundamentals_path).read_bytes()
-                                ).hexdigest()
-        report["financial_hash_ok"] = actual == fsha
-        if not report["financial_hash_ok"]:
-            report["mismatches"].append("fundamentals_hash_mismatch")
-    if ohlcv_path is not None and psha:
-        actual = hashlib.sha256(Path(ohlcv_path).read_bytes()
-                                ).hexdigest()
-        report["price_hash_ok"] = actual == psha
-        if not report["price_hash_ok"]:
-            report["mismatches"].append("price_hash_mismatch")
-    report["authenticated"] = all(
-        v for v in (report["financial_hash_ok"], report["price_hash_ok"])
-        if v is not None) and not report["mismatches"]
+    # Every evidence binding recorded in inputs is REQUIRED: a missing
+    # path for a bound hash is an incomplete-evidence failure, not a
+    # skipped check (CASE A/B).
+    if fsha and fundamentals_path is None:
+        report["mismatches"].append("fundamentals_evidence_missing")
+        report["financial_hash_ok"] = False
+    elif fundamentals_path is not None:
+        if not fsha:
+            report["mismatches"].append("fundamentals_hash_absent")
+            report["financial_hash_ok"] = False
+        else:
+            actual = hashlib.sha256(
+                Path(fundamentals_path).read_bytes()).hexdigest()
+            report["financial_hash_ok"] = actual == fsha
+            if not report["financial_hash_ok"]:
+                report["mismatches"].append("fundamentals_hash_mismatch")
+    if psha and ohlcv_path is None:
+        report["mismatches"].append("price_evidence_missing")
+        report["price_hash_ok"] = False
+    elif ohlcv_path is not None:
+        if not psha:
+            report["mismatches"].append("price_hash_absent")
+            report["price_hash_ok"] = False
+        else:
+            actual = hashlib.sha256(
+                Path(ohlcv_path).read_bytes()).hexdigest()
+            report["price_hash_ok"] = actual == psha
+            if not report["price_hash_ok"]:
+                report["mismatches"].append("price_hash_mismatch")
+    performed = [v for v in (report["financial_hash_ok"],
+                             report["price_hash_ok"]) if v is not None]
+    report["checks_performed"] = len(performed)
+    # Empty checks can never authenticate (CASE A/B): at least one
+    # binding must be verified, all bound evidence must be present,
+    # and none may fail.
+    report["authenticated"] = bool(performed) \
+        and all(performed) and not report["mismatches"]
     return report
+
+
+def verify_selected_price(record: dict[str, Any], ohlcv_path: Any,
+                          *, as_of: Any) -> dict[str, Any]:
+    """Independently reproduce the selected price from source bytes
+    (CASE C): re-parse the OHLCV file, re-run ``pit_price`` and compare
+    close/date against ``record['inputs']``. A modified selected price
+    under unchanged source bytes fails authentication."""
+    import csv, hashlib, io
+    from pathlib import Path
+    report = {"symbol": record.get("symbol"),
+              "price_reproduced": None, "mismatches": []}
+    path = Path(ohlcv_path)
+    if not path.exists():
+        report["mismatches"].append("ohlcv_file_missing")
+        return report
+    raw = path.read_bytes()
+    inputs = record.get("inputs") or {}
+    file_sha = hashlib.sha256(raw).hexdigest()
+    if inputs.get("price_source_sha256") \
+            and inputs["price_source_sha256"] != file_sha:
+        report["mismatches"].append("ohlcv_file_hash_mismatch")
+    rows = [{"date": r.get("Date"), "close": r.get("Close")}
+            for r in csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))]
+    cutoff = _aware(as_of)
+    if cutoff is None:
+        report["mismatches"].append("invalid_as_of")
+        return report
+    price, pdate, _ = pit_price(rows, as_of=cutoff)
+    report["recomputed"] = {"price": price, "price_date": pdate}
+    if price is None:
+        report["mismatches"].append("no_pit_eligible_price")
+    elif inputs.get("price") is None \
+            or abs(float(inputs["price"]) - price) > 1e-9 \
+            or inputs.get("price_date") != pdate:
+        report["mismatches"].append("selected_price_mismatch")
+    report["price_reproduced"] = not report["mismatches"]
+    return report
+
+
+def reproduce_valuation_metrics(record: dict[str, Any]
+                                ) -> dict[str, Any]:
+    """Independently recompute every calculable metric from the bound
+    inputs and compare against ``record['metrics']`` (CASE D): a
+    modified P/E under unchanged evidence is detected."""
+    from decimal import Decimal as D
+    inputs = record.get("inputs") or {}
+    metrics = record.get("metrics") or {}
+    mismatches = []
+    price = _num(inputs.get("price"))
+    eps = _num(inputs.get("eps_annualized"))
+    bvps = _num(inputs.get("book_value_per_share"))
+    ibd = _num(inputs.get("interest_bearing_debt"))
+    eq = None
+    liab = None
+    # equity/liabilities are not all carried in inputs; derive check
+    # only for metrics whose inputs are bound.
+    def expect(name, value):
+        if value is None:
+            return
+        got = metrics.get(name)
+        if got is None or abs(float(got) - float(value)) > 0.01:
+            mismatches.append(name)
+    if price and eps and eps > 0:
+        expect("pe_ratio", price / eps)
+        expect("earnings_yield", eps / price)
+    if price and bvps and bvps > 0:
+        expect("pb_ratio", price / bvps)
+    return {"symbol": record.get("symbol"),
+            "metrics_reproduced": not mismatches,
+            "mismatches": mismatches}
 
 
 _QUARTER_WORDS = {"1st": "Q1", "2nd": "Q2", "3rd": "Q3", "4th": "Q4"}
@@ -454,12 +598,18 @@ def normalize_reporting_period(label: Any) -> str | None:
 
 def to_valuation_evidence_item(record: dict[str, Any], *,
                                source_payload_sha256: str,
-                               available_at: str) -> dict[str, Any]:
+                               available_at: str,
+                               authenticated: bool = False
+                               ) -> dict[str, Any]:
     """Shape a computed valuation record into the consumer contract.
 
-    ``verified`` is granted only when at least one recognized valuation
-    multiple is present — a record carrying only reported ratios (ROE,
-    ROA) or partial coverage is ``insufficient``, never fully verified.
+    ``verified`` requires ALL of: a recognized valuation multiple, an
+    explicit ``authenticated`` flag from independent reproduction
+    (binding + selected-price + metric checks), and a verifiable
+    financial publication timestamp. A record carrying only reported
+    ratios, missing authentication, or absent publication evidence is
+    ``insufficient`` — individual metrics remain usable for research
+    but the package is never unrestricted-verified.
     """
     from .fundamental_evidence import VALUATION_METRICS
     period = normalize_reporting_period(record.get("reporting_period"))
@@ -467,8 +617,11 @@ def to_valuation_evidence_item(record: dict[str, Any], *,
     has_multiple = bool(set(metrics) & VALUATION_METRICS)
     computed = record.get("status") == "computed" and has_multiple
     completeness = record.get("completeness") or {}
+    inputs = record.get("inputs") or {}
+    publication_ok = bool(inputs.get("publication_timestamp_present"))
+    verified = bool(computed and authenticated and publication_ok)
     return {
-        "status": "verified" if computed else "insufficient",
+        "status": "verified" if verified else "insufficient",
         "trust_tier": "producer_manifest",
         "symbol": record.get("symbol"),
         "source_ids": [f"valuation-producer:{record.get('symbol')}",

@@ -85,13 +85,27 @@ def main() -> int:
                 or ref.get("listing_date")
             try:
                 from datetime import date as _d
+                # Lifecycle boundaries (CASE I/J): ordinary equity,
+                # active at decision, listing/trading commenced on or
+                # before the exchange-local decision date, and no
+                # verified delisting/suspension boundary crossed.
+                boundaries = []
+                for key in ("delisting_date", "suspension_date",
+                            "suspension_start_date"):
+                    v = ref.get(key)
+                    if v:
+                        boundaries.append(_d.fromisoformat(str(v)[:10]))
+                terminated = any(
+                    b <= decision_exchange_date for b in boundaries)
                 eligible = bool(
                     ref.get("instrument_type") == "EQ"
                     and ref.get("eligibility")
                     == "active_equity_with_isin"
+                    and ref.get("active_status") in (None, "A", "active")
                     and start
                     and _d.fromisoformat(str(start)[:10])
-                    <= decision_exchange_date)
+                    <= decision_exchange_date
+                    and not terminated)
             except (TypeError, ValueError):
                 eligible = False
         obs["security_identity_status"] = (

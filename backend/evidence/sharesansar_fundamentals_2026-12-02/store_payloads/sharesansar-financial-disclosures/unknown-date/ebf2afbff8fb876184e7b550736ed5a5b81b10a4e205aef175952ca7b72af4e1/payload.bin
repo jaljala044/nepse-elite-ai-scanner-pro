@@ -1,0 +1,196 @@
+<ul class="nav nav-tabs">
+    <li class="active"><a data-toggle="tab" href="#balance">BALANCE SHEET</a></li>
+    <li><a data-toggle="tab" href="#profitloss">PROFIT & LOSS ACCOUNT</a></li>
+    <li><a data-toggle="tab" href="#keymetrics">KEY METRICS</a></li>
+    <li><a data-toggle="tab" href="#keyratios">KEY RATIOS</a></li>
+</ul>
+<div class="tab-content">
+    <div id="balance" class="tab-pane fade in active">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>4th Quarter 2082/2083</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="text-bold">Sources of Fund/Capital & Liabilities</td>
+                        <td class="text-bold">397,893.58</td>
+                    </tr>
+                    <tr>
+                        <td>Paid Up Capital</td>
+                        <td>612,810.00</td>
+                    </tr>
+                    <tr>
+                        <td>Reserve & Surplus</td>
+                        <td>-214,916.42</td>
+                    </tr>
+                    <tr>
+                        <td>Loans & Long-Term Liabilities</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Application of Fund/Assets</td>
+                        <td class="text-bold">397,893.58</td>
+                    </tr>
+                    <tr>
+                        <td>Property, Plant & Equipment - Net Block (Net Fixed Assets)</td>
+                        <td>433,187.78</td>
+                    </tr>
+                    <tr>
+                        <td>Capital Work in Progress</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Investments</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Total Current Assets</td>
+                        <td>9,203.57</td>
+                    </tr>
+                    <tr>
+                        <td>Total Current Liabilities</td>
+                        <td>44,497.77</td>
+                    </tr>
+                    <tr>
+                        <td>Net Current Assets</td>
+                        <td>-35,294.20</td>
+                    </tr>
+                    <tr>
+                        <td>Other Assets</td>
+                        <td>0.00</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="profitloss" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>4th Quarter 2082/2083</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="text-bold">Operating Income</td>
+                        <td class="text-bold">8,851.53</td>
+                    </tr>
+                    <tr>
+                        <td>Income from Sales of Electricity</td>
+                        <td>8,851.53</td>
+                    </tr>
+                    <tr>
+                        <td>Income from Other Sources</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Operating Expenses</td>
+                        <td class="text-bold">25,624.86</td>
+                    </tr>
+                    <tr>
+                        <td>Royalty</td>
+                        <td>527.13</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Project Operating Expenses (including Cost of Sales)</td>
+                        <td class="text-bold">13,667.73</td>
+                    </tr>
+                    <tr>
+                        <td>Administrative Expenses</td>
+                        <td>11,430.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Operating Expenses</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Non-Operating Expenses</td>
+                        <td class="text-bold">23,278.13</td>
+                    </tr>
+                    <tr>
+                        <td>Depreciation</td>
+                        <td>23,278.13</td>
+                    </tr>
+                    <tr>
+                        <td>Financial Expenses</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Provision for Employee Bonus</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Provision for Tax</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Net Profit</td>
+                        <td>-40,051.46</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="keymetrics" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>4th Quarter 2082/2083</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Current Ratio (Liquidity Ratio)</td>
+                        <td>0.21</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="keyratios" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>4th Quarter 2082/2083</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Networth Per Share</td>
+                        <td>64.93</td>
+                    </tr>
+                    <tr>
+                        <td>Earnings Per Share (EPS Annualized -Rs.)</td>
+                        <td>-6.54</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Earning Ratio (PE ratio - times)</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Book Value Ratio (Pb ratio - times</td>
+                        <td>3.94</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Assets (ROA %)</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Equity (ROE %)</td>
+                        <td>0.00</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

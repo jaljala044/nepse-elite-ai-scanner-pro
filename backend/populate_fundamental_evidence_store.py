@@ -20,7 +20,11 @@ from pathlib import Path
 
 from app.evidence_store import persist_evidence_batch
 from app.raw_capture import build_capture_manifest
-from app.valuation_producer import to_valuation_evidence_item
+from app.valuation_producer import (
+    reproduce_valuation_metrics, to_valuation_evidence_item,
+    verify_selected_price, verify_valuation_binding)
+
+EXPECTED_METHODOLOGY = "v31_valuation_producer_v2"
 
 SOURCE_ID = "sharesansar-financial-disclosures"
 SOURCE_URL = "https://www.sharesansar.com/company-quarterly-report"
@@ -103,6 +107,9 @@ def main() -> int:
                     help="fundamental_observations.jsonl")
     ap.add_argument("--valuations", default=None,
                     help="valuation_observations.jsonl (optional)")
+    ap.add_argument("--ohlcv-dir", default=None,
+                    help="directory of <SYM>_OHLCV.csv price evidence; "
+                         "required to authenticate valuation records")
     ap.add_argument("--storage-root", required=True)
     ap.add_argument("--database", required=True)
     ap.add_argument("--limit", type=int, default=0)
@@ -139,6 +146,22 @@ def main() -> int:
         if not fetched_at:
             errors.append({"symbol": sym, "error": "fetched_at_missing"})
             continue
+        # CASE H: independently reproduce the observation from preserved
+        # source bytes BEFORE ingestion — a tampered observation is
+        # rejected/quarantined, never verified into the store.
+        try:
+            from extract_sharesansar_fundamentals import (
+                authenticate_observation)
+            auth = authenticate_observation(
+                obs, ev / "raw" / sym, entry)
+        except Exception as exc:  # noqa: BLE001
+            auth = {"authenticated": False,
+                    "mismatches": [f"auth_error:{exc}"]}
+        if not auth.get("authenticated"):
+            errors.append({"symbol": sym,
+                           "error": "observation_authentication_failed",
+                           "mismatches": auth.get("mismatches")})
+            continue
         try:
             qpath = ev / "raw" / sym / "quarterly_report.html"
             payload = qpath.read_bytes()
@@ -157,18 +180,56 @@ def main() -> int:
             }]
             vrec = val_by_symbol.get(sym)
             if vrec and vrec.get("status") == "computed":
-                v_item = to_valuation_evidence_item(
-                    vrec, source_payload_sha256=payload_sha,
-                    available_at=fetched_at)
-                rows.append({
-                    "source_row_number": 2,
-                    "record_type": "valuation",
-                    "symbol": sym,
-                    "sector": entry.get("sector"),
-                    "reporting_period": v_item.get("reporting_period"),
-                    "payload": v_item,
-                    "session_date": None,
-                })
+                # Reject incompatible producer versions before any
+                # authentication work (source-version binding).
+                methodology = (vrec.get("inputs") or {}).get(
+                    "methodology")
+                if methodology != EXPECTED_METHODOLOGY:
+                    errors.append({
+                        "symbol": sym,
+                        "error": "incompatible_source_version",
+                        "methodology": methodology})
+                else:
+                    # Authenticate the valuation package: evidence-file
+                    # hashes, independent price reproduction from OHLCV
+                    # bytes, and independent metric recomputation.
+                    ohlcv_path = None
+                    if args.ohlcv_dir:
+                        cand = Path(args.ohlcv_dir) / f"{sym}_OHLCV.csv"
+                        ohlcv_path = cand if cand.exists() else None
+                    binding = verify_valuation_binding(
+                        vrec,
+                        fundamentals_path=qpath,
+                        ohlcv_path=ohlcv_path)
+                    price_rep = (verify_selected_price(
+                        vrec, ohlcv_path,
+                        as_of=vrec.get("as_of"))
+                        if ohlcv_path else
+                        {"price_reproduced": False,
+                         "mismatches": ["ohlcv_file_missing"]})
+                    metric_rep = reproduce_valuation_metrics(vrec)
+                    v_authenticated = bool(
+                        binding.get("authenticated")
+                        and price_rep.get("price_reproduced")
+                        and metric_rep.get("metrics_reproduced"))
+                    v_item = to_valuation_evidence_item(
+                        vrec, source_payload_sha256=payload_sha,
+                        available_at=fetched_at,
+                        authenticated=v_authenticated)
+                    v_item["authentication"] = {
+                        "binding": binding,
+                        "price_reproduction": price_rep,
+                        "metric_reproduction": metric_rep,
+                    }
+                    rows.append({
+                        "source_row_number": 2,
+                        "record_type": "valuation",
+                        "symbol": sym,
+                        "sector": entry.get("sector"),
+                        "reporting_period": v_item.get("reporting_period"),
+                        "payload": v_item,
+                        "session_date": None,
+                    })
             result = persist_evidence_batch(
                 payload, cap, rows,
                 storage_root=args.storage_root,

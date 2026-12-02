@@ -121,7 +121,8 @@ class ValuationComputeTests(unittest.TestCase):
             cur, price=100.0, price_date="d", as_of=AS_OF)
         self.assertIn("earnings_growth", out["unavailable"])
         prior = fund(net_profit=100.0, operating_income=300.0,
-                     reporting_period="4th Quarter 2082/2083")
+                     reporting_period="1st Quarter 2082/2083",
+                     publication_dates=["2025-11-15"])
         out2 = compute_valuation_metrics(
             cur, price=100.0, price_date="d", as_of=AS_OF,
             prior_fundamentals=prior)
@@ -224,10 +225,12 @@ class ContractShapeTests(unittest.TestCase):
         rec = {"status": "computed", "symbol": "AAA",
                "reporting_period": "1st Quarter 2083/2084",
                "metrics": {"roe": 0.2, "roa": 0.05},
+               "inputs": {"publication_timestamp_present": True},
                "completeness": {"coverage": 0.2857}}
         item = to_valuation_evidence_item(
             rec, source_payload_sha256="ab" * 32,
-            available_at="2026-12-02T00:00:00+00:00")
+            available_at="2026-12-02T00:00:00+00:00",
+            authenticated=True)
         self.assertEqual(item["status"], "insufficient")
         self.assertEqual(item["coverage"], "0.0")
 
@@ -235,14 +238,33 @@ class ContractShapeTests(unittest.TestCase):
         rec = {"status": "computed", "symbol": "AAA",
                "reporting_period": "1st Quarter 2083/2084",
                "metrics": {"pe_ratio": 20.0, "roe": 0.2},
+               "inputs": {"publication_timestamp_present": True},
                "completeness": {"coverage": 0.4286, "partial": True}}
         item = to_valuation_evidence_item(
             rec, source_payload_sha256="ab" * 32,
-            available_at="2026-12-02T00:00:00+00:00")
+            available_at="2026-12-02T00:00:00+00:00",
+            authenticated=True)
         self.assertEqual(item["status"], "verified")
         self.assertEqual(item["coverage"], "0.4286")
         self.assertTrue(item["valuation_detail"]["completeness"]
                         ["partial"])
+
+    def test_unauthenticated_or_unpublished_never_verified(self):
+        rec = {"status": "computed", "symbol": "AAA",
+               "reporting_period": "1st Quarter 2083/2084",
+               "metrics": {"pe_ratio": 20.0},
+               "inputs": {"publication_timestamp_present": True},
+               "completeness": {"coverage": 0.5}}
+        no_auth = to_valuation_evidence_item(
+            rec, source_payload_sha256="ab" * 32,
+            available_at="2026-12-02T00:00:00+00:00")
+        self.assertEqual(no_auth["status"], "insufficient")
+        rec["inputs"]["publication_timestamp_present"] = False
+        no_pub = to_valuation_evidence_item(
+            rec, source_payload_sha256="ab" * 32,
+            available_at="2026-12-02T00:00:00+00:00",
+            authenticated=True)
+        self.assertEqual(no_pub["status"], "insufficient")
 
 
 if __name__ == "__main__":
@@ -352,6 +374,117 @@ class MandatoryCasesV44(unittest.TestCase):
         self.assertEqual(out["metrics"]["debt_to_equity"], 0.0)
         self.assertAlmostEqual(out["metrics"]["liabilities_to_equity"],
                                0.25)
+
+
+class MandatoryCasesV54(unittest.TestCase):
+    """V54-V62 mandatory acceptance cases."""
+
+    def test_case_a_both_evidence_absent_not_authenticated(self):
+        from app.valuation_producer import verify_valuation_binding
+        rep = verify_valuation_binding({"symbol": "X", "inputs": {}})
+        self.assertFalse(rep["authenticated"])
+        self.assertEqual(rep["checks_performed"], 0)
+
+    def test_case_b_price_evidence_missing_not_authenticated(self):
+        import hashlib, tempfile
+        from pathlib import Path
+        from app.valuation_producer import verify_valuation_binding
+        with tempfile.TemporaryDirectory() as td:
+            f = Path(td) / "fund.html"
+            f.write_bytes(b"<html>report</html>")
+            rec = {"symbol": "X", "inputs": {
+                "fundamentals_source_sha256":
+                    hashlib.sha256(f.read_bytes()).hexdigest(),
+                "price_source_sha256": "ef" * 32}}
+            rep = verify_valuation_binding(rec, fundamentals_path=f)
+            self.assertFalse(rep["authenticated"])
+            self.assertIn("price_evidence_missing", rep["mismatches"])
+
+    def test_case_c_modified_selected_price_detected(self):
+        import hashlib, tempfile
+        from pathlib import Path
+        from app.valuation_producer import verify_selected_price
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "X_OHLCV.csv"
+            p.write_bytes(b"Date,Open,High,Low,Close,Volume\n"
+                          b"2026-12-01,1,1,1,100,1\n")
+            sha = hashlib.sha256(p.read_bytes()).hexdigest()
+            rec = {"symbol": "X", "inputs": {
+                "price": 999.0, "price_date": "2026-12-01",
+                "price_source_sha256": sha}}
+            rep = verify_selected_price(rec, p, as_of=CUTOFF)
+            self.assertFalse(rep["price_reproduced"])
+            self.assertIn("selected_price_mismatch",
+                          rep["mismatches"])
+            rec["inputs"]["price"] = 100.0
+            ok = verify_selected_price(rec, p, as_of=CUTOFF)
+            self.assertTrue(ok["price_reproduced"])
+
+    def test_case_d_modified_pe_detected(self):
+        from app.valuation_producer import reproduce_valuation_metrics
+        rec = {"symbol": "X",
+               "inputs": {"price": 500.0, "eps_annualized": 25.0},
+               "metrics": {"pe_ratio": 25.0,
+                           "earnings_yield": 0.05}}
+        rep = reproduce_valuation_metrics(rec)
+        self.assertFalse(rep["metrics_reproduced"])
+        self.assertIn("pe_ratio", rep["mismatches"])
+        rec["metrics"]["pe_ratio"] = 20.0
+        ok = reproduce_valuation_metrics(rec)
+        self.assertTrue(ok["metrics_reproduced"])
+
+    def test_case_e_missing_publication_blocks_verified(self):
+        rec = {"status": "computed", "symbol": "X",
+               "reporting_period": "1st Quarter 2083/2084",
+               "metrics": {"pe_ratio": 20.0},
+               "inputs": {"publication_timestamp_present": False},
+               "completeness": {"coverage": 0.5}}
+        item = to_valuation_evidence_item(
+            rec, source_payload_sha256="ab" * 32,
+            available_at="2026-12-02T00:00:00+00:00",
+            authenticated=True)
+        self.assertEqual(item["status"], "insufficient")
+
+    def test_case_f_malformed_price_availability_blocked(self):
+        rows = [{"date": "2026-12-01", "close": "100",
+                 "available_at": "not-a-timestamp"}]
+        price, pdate, _ = pit_price(rows, as_of=CUTOFF)
+        self.assertIsNone(price)
+
+    def test_case_i_cumulative_q3_vs_q1_incomparable(self):
+        cur = fund(reporting_period="3rd Quarter 2083/2084",
+                   net_profit=120.0, operating_income=300.0)
+        prior = fund(reporting_period="1st Quarter 2083/2084",
+                     net_profit=100.0, operating_income=250.0,
+                     publication_dates=["2026-02-01"])
+        out = compute_valuation_metrics(
+            cur, price=1.0, price_date="d", as_of=AS_OF,
+            prior_fundamentals=prior)
+        self.assertEqual(out["unavailable"]["earnings_growth"],
+                         "period_incomparable")
+        self.assertNotIn("earnings_growth", out["metrics"])
+
+    def test_prior_published_after_decision_blocked(self):
+        cur = fund(net_profit=120.0)
+        prior = fund(net_profit=100.0,
+                     reporting_period="1st Quarter 2082/2083",
+                     publication_dates=["2027-01-01"])
+        out = compute_valuation_metrics(
+            cur, price=1.0, price_date="d", as_of=AS_OF,
+            prior_fundamentals=prior)
+        self.assertEqual(out["unavailable"]["earnings_growth"],
+                         "prior_not_available_at_decision")
+
+    def test_yoy_same_quarter_growth_computed(self):
+        cur = fund(net_profit=120.0, operating_income=300.0)
+        prior = fund(net_profit=100.0, operating_income=250.0,
+                     reporting_period="1st Quarter 2082/2083",
+                     publication_dates=["2025-11-15"])
+        out = compute_valuation_metrics(
+            cur, price=1.0, price_date="d", as_of=AS_OF,
+            prior_fundamentals=prior)
+        self.assertAlmostEqual(out["metrics"]["earnings_growth"], 0.2)
+        self.assertAlmostEqual(out["metrics"]["revenue_growth"], 0.2)
 
 
 from zoneinfo import ZoneInfo  # noqa: E402

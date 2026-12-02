@@ -370,3 +370,234 @@ Producer head consumed: master-data PR #8 `3cff71d5474edbe2de67515fc31daf905f434
 - Tests: `test_historical_scope_enforcement.py` (10 tests) — boundary
   dates, mixed datasets, ingest rejection, read filtering, price-mark
   rejection, feature-pipeline exclusion. Suite: 2,129 tests OK.
+
+## 2026-12-02 — V3.1 core engines (Agent 2, draft PR #542)
+
+Branch `feat/v31-core-engines`, based on verified checkpoint `be72b708`
+(PRs #538/#539/#540 head). Draft PR:
+https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/542
+(base `fix/legacy-primary-scanner-20261202`).
+
+### Implemented this session
+
+- `app/trade_plan.py` + `POST /v1/research/trade-plan` (T09):
+  evidence-bound research plan — entry/add-on zones, structural stop,
+  invalidation, T1–T3 objectives, S/R, buy/sell-side liquidity,
+  demand/supply zones, gross + cost-adjusted reward/risk (>=2:1 gate),
+  optional liquidity-capped sizing. Unavailable inputs → unavailable
+  outputs; `research_only`, `production_eligible: false`.
+- `app/risk_gates.py` + `POST /v1/research/risk-gates` (T10): 15
+  horizon-level gates (illiquidity, regime, sector, distribution,
+  late-stage, false breakout, RS, reward/risk, concentration, CA
+  uncertainty, freshness, chronology, quarantine, broker identity,
+  execution). Unverified gate = unavailable = eligibility blocked.
+- `app/investment_horizon.py` + `POST /v1/research/investment-review`
+  (T08 investment horizon): requires verified fundamentals + valuation;
+  technical momentum alone insufficient; never BUY.
+- `POST /v1/research/market-health` (T03 API gap): wires existing
+  `build_market_health_snapshot` to caller-supplied PIT evidence;
+  GET stub stays `insufficient_evidence` until trusted store exists.
+
+### Reused / completed previously
+
+- T02 scoring: `scoring_engine.py` already implements the exact
+  8-component weights, V3.1 bands, complete-coverage BUY gating, SMC
+  exclusion; `feature_pipeline` produces component bundles.
+- T03 calculator: `market_health_pipeline.py` + 5 component adapters
+  already verified-component gated; regime withheld on insufficient
+  evidence. Only the API surface was missing (added above).
+- T04 sector rotation: `verified_sector_rotation.py`,
+  `broker_sector_rotation.py`, `/v1/research/sector-rotation` +
+  `sector-confluence` endpoints exist with effective-dated membership.
+- T05 broker footprint: broker intelligence/concentration/rotation
+  modules + `/v1/research/broker-*` endpoints exist.
+- T06 Wyckoff/Minervini, T07 RS/VSA/SMC: feature modules exist
+  (`wyckoff_features`, trend/RS/VSA/SMC modules) with tests; SMC stays
+  excluded until `status=="observed"` from a reviewed producer.
+
+### Verification
+
+- New tests: `test_trade_plan_risk_gates.py` (14),
+  `test_v31_research_endpoints.py` (7).
+- Local suite: 2,150 tests OK.
+- Hosted CI on head `b69c55c0`: 9/9 check-runs success.
+
+### Remaining external dependencies
+
+- Trusted persistent evidence store for production `/v1/market-health`.
+- Fundamental/valuation evidence producers for investment horizon.
+- P306/P307 finalized consumer contracts (unchanged).
+- Approval-owner HMAC authority activation (unchanged).
+- Independent review/merge; no production BUY activation.
+
+## 2026-12-02 — V3.1 engine hardening + E2E orchestration (PR #542)
+
+Head `e39c88a8` on `feat/v31-core-engines`.
+
+- **T01 trust tiers**: `research_trust.py` — inline evidence is always
+  `caller_attested`; only `authenticated_store` (evidence_store record
+  IDs) or `producer_manifest` tiers support `trusted_eligible`.
+  `/v1/research/risk-gates` accepts `evidence_record_ids`,
+  `require_authenticated`, `requires_broker_evidence`, `as_of`.
+- **T02 PIT**: explicit `as_of` cutoff everywhere; future-dated evidence
+  rejected; horizon freshness windows 7/14/45/180 days replace
+  wall-clock `date.today()`.
+- **T03 typed gates**: strict bool/enum/decimal validation; malformed
+  values are `unavailable`, never pass; broker-dependent signals can
+  require verified broker identity.
+- **T04 plan math**: R:R at worst supported entry (add-on top when
+  present); buy/sell cost fractions with per-component bounds; invalid
+  supplied costs fail closed.
+- **T05 sizing**: risk budget + per-position/exposure concentration caps
+  + cumulative add-on stop risk + liquidity participation; nothing
+  actionable without valid inputs.
+- **T06 completeness**: exit zones, strictly increasing targets, level
+  provenance, malformed optional levels dropped with counts, investment
+  plans need verified fundamental+valuation+risk evidence.
+- **T07 fundamentals**: `fundamental_evidence.py` producer contract —
+  verified status, sources, coverage, reporting period, publication
+  <= cutoff, non-empty numeric metrics, payload hash, recognized
+  valuation multiple. Empty containers insufficient; missing producers
+  reported via `dependencies`, never fabricated.
+- **T08 orchestration**: `v31_orchestrator.py` +
+  `POST /v1/research/horizon-screen` — independent per-horizon
+  evaluation, ranked Top-20 / Top-10 watchlist / Top-5 profiles,
+  withheld symbols never imputed.
+- **T09 simulation**: `strategy_research.HORIZONS` gains investment
+  (126–504 sessions); settlement/price-band/cost constraints already
+  enforced by `historical_trade_simulation`.
+- **T10**: new endpoints follow PR #535 contract semantics
+  (caller-supplied research POSTs, explicit research_only); frontend
+  wiring owned by PRs #541/#532.
+- **T11**: consumers verified — bundle adapters (Agent 1/3), CA policy,
+  broker aggregates, sector rotation; chronology-eligibility and
+  OHLCV-correction contracts not yet delivered by producers
+  (externally blocked, consumer gate defined).
+- Tests: `test_trade_plan_risk_gates.py` 34 tests incl. adversarial
+  cases; endpoint + strategy-research tests updated. Suite: 2,172 tests.
+
+## 2026-12-02 — V3.1 final fixes, financial-report intake (commit d199d649)
+
+Third assignment on PR #542 (baseline b8f5ae59). Backend suite: 2,187 tests OK.
+
+- **T01 trust boundary**: `research_trust.stamp_trust` now overwrites any
+  caller-supplied `trust_tier`; forged `authenticated_store` and
+  `producer_manifest` labels cannot reach `trusted_eligible`. Forged-tier
+  regression tests added.
+- **T02 final calc**: net reward/risk used for eligibility when costs are
+  required; strict bool validation retained; horizon evaluation is
+  crash-safe — a failed horizon reports `unavailable` instead of raising
+  (V14–V21 resolved); composite score clamped so withheld stage inputs
+  cannot produce a BUY.
+- **T03 independent horizons**: `horizon_inputs` lets callers supply
+  separate feature bundles/lookbacks per horizon inside
+  `evaluate_candidate`; market/sector context flows per horizon rather
+  than evaluating identical inputs four times.
+- **T04/T05/T07 financial acquisition + integrity**:
+  `financial_report_evidence.py` consumer-side acquisition contract —
+  permitted official hosts only (sebon.gov.np, nepse.com.np, mof.gov.np),
+  SHA-256 payload verification against preserved bytes, acquisition +
+  publication timestamps, reporting period, non-empty metrics; emitted
+  items must still pass `validate_fundamental_item`. Bulk 2015+ report
+  acquisition itself remains producer-side (isolated branch required by
+  assignment; no real report bytes acquired in this commit).
+- **T06 valuation**: recognized multiples continue through
+  `validate_fundamental_item`; no valuation fabricated from missing
+  inputs.
+- **T08 investment scanner**: `POST /v1/research/investment-review`
+  resolves fundamentals/valuation through authenticated evidence-store
+  record IDs (`fundamentals_record_ids`, `valuation_record_ids`).
+- **T10 signal tracking**: `POST /v1/research/signal-freeze` and
+  `POST /v1/research/signal-outcome` expose the existing immutable
+  DuckDB store (`signal_store.py`); BUY-class actions can never be
+  frozen; outcomes never rewrite original signals.
+- **T09 frontend / T11 acceptance**: no competing shell built; contract
+  semantics follow PRs #541/#535/#532. Remaining external blockers:
+  bulk financial-report acquisition branch, trusted evidence-store
+  population, chronology/OHLCV-correction producer contracts, approval
+  HMAC authority, independent review/merge. Production BUY remains
+  disabled; all outputs research-only.
+
+## 2026-12-02 — Agent 2 actual acquisition & integration update
+
+- **T03/T04/T05 actual acquisition**: isolated branch
+  `agent2/historical-fundamental-acquisition` (draft PR #547). ShareSansar
+  disclosures acquired for 499 symbols (552 artifacts, exact bytes +
+  SHA-256 + timestamps); 260 symbols yielded quarterly reports across
+  FY2081/82–2083/84. Extractor produced 260 fundamental observations
+  (revenue proxies, EPS, BVPS, assets, liabilities, equity, ROE/ROA,
+  bank NPL/CAR/NII, microfinance metrics), 1,232 dividend rows and
+  8,117 announcement rows after a paginated backfill (length=200 is
+  silently emptied by the endpoint).
+- **T07 valuation producer**: 239 computed records (P/E, P/B, earnings
+  yield, D/E, ROE, ROA) against PIT OHLCV closes; unsupported inputs
+  reported unavailable.
+- **T08 store population**: 260 `fundamental_observation` + 239
+  `valuation` records persisted via `persist_evidence_batch`
+  (review_required/provisional, admitted_records=0).
+- **T09 investment reviews**: 201 review candidates, 59 withheld, 0
+  production-eligible via `run_investment_reviews.py` on the isolated
+  branch.
+- **T10 frontend**: `frontend/v31-research.js` + `#v31-research`
+  section wire horizon-screen, market-health, investment-review,
+  sector-rotation, risk-gates, trade-plan and signal history into the
+  existing shell; all DOM ids verified; unavailable data renders as
+  unavailable.
+- **T11 signals**: `GET /v1/research/signals` added; 38 NO TRADE
+  investment signals frozen on the acquisition branch; 0 outcomes
+  (no forward sessions). No backtest run — insufficient eligible data.
+- **T12 delivery**: PR #542 head `fffa7166` (CI green); acquisition
+  branch head `d1de1670` (PR #547, CI pending at time of writing).
+  Remaining gaps: 2015–2020 multi-period history (only latest reported
+  quarters acquired), P167 security-reference handoff not found,
+  chronology/OHLCV-correction producer contracts external, dividend
+  yield not computed (source unit ambiguity), independent review pending.
+
+## 2026-12-02 (pm) — V31–V43 acceptance pass
+
+- **T01 correctness (V31–V40)**: valuation_producer rewritten — Decimal
+  ratios, pct→fraction normalization with negative preservation,
+  interest-bearing-debt vs total-liabilities separation, comparable-
+  period/unit growth gating, post-close PIT price rule, published/
+  acquired/decision timestamp separation, reported-vs-calculated
+  metric kinds, completeness coverage; partial valuations never verified.
+  Extractor now emits per-metric provenance (table/row/units),
+  statement_basis and summed interest-bearing debt rows (108/260 obs).
+- **Mandatory cases A–H**: encoded in tests/test_valuation_producer.py
+  (22 tests) — all pass.
+- **T02/P167**: consumed agent3/p171 handoff — 259/260 observations are
+  certified ordinary equities (KRBL flagged); security-period coverage
+  ledger emitted. Historical 2015–2020 statements remain unavailable:
+  ShareSansar exposes latest quarter only; Agent 4's 2,780-PDF archive
+  not present locally — BLOCKED_EXTERNAL, quantified in ledger.
+- **T03 math (V41–V42 partially)**: weights verified 25/25/15/10/10/5/5/5;
+  tests/test_v31_acceptance_math.py proves coverage reduction, gate
+  blocks and cost-adjusted R:R (gross 2.0 → net 1.678).
+- **T04 frontend (V43)**: Agent 9 PR #546 already integrates
+  v31-research.js + all 28 v31 DOM ids + phase1 shell; contract
+  preserved. Viewport browser tests pending interactive session
+  (preview opened at localhost:8931).
+- Acquisition branch head `720c5d88` — CI all check-runs success;
+  suite 2,222 tests OK.
+
+## 2026-12-02 (late) — V44–V53 authentication pass
+
+- **T01 (V44–V51, V53)**: timezone-normalized decision instants
+  (UTC + Asia/Kathmandu exchange date); rejected_timing for
+  post-cutoff publication/acquisition (RSDC caught on real data);
+  price-row availability timestamps; zero-debt → d/e 0.0; growth
+  blocked on unit AND statement/figures basis mismatch
+  (consolidated-vs-standalone, cumulative-vs-standalone); P167
+  listing-eligibility gate in producer + review runner (KRBL
+  withheld); verify_valuation_binding + authenticate_observation —
+  **260/260 observations independently reproduced, 0 failures**.
+- Corrected counts: 243 computed valuations, 199 review candidates,
+  61 withheld, 17 fundamentals-only, 0 production-eligible.
+- **T02**: Agent 4's 2,780-PDF archive not found in either repo's
+  branches or locally — BLOCKED_EXTERNAL (searched
+  Nepse-master-data 49 branches, scanner repo, Desktop: 45 PDFs,
+  none financial statements).
+- **T03**: Playwright attempted — driver fails (libc++/node absent
+  on host); browser acceptance remains Agent 9-coordinated.
+  Static preview served at :8931 for manual viewport checks.
+- Acquisition head `8e1b5fd0`, CI green, 2,230 tests OK.

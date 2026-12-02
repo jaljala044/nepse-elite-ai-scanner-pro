@@ -51,5 +51,5 @@ class StrategyResearchTests(unittest.TestCase):
     def test_horizons_research_only(self):
         result=self.evaluate()
         self.assertEqual({k:(v["min_sessions"],v["max_sessions"]) for k,v in result["horizons"].items()},
-                         {"t_plus_2":(2,2),"swing":(3,15),"positional":(10,40)})
+                         {"t_plus_2":(2,2),"swing":(3,15),"positional":(10,40),"investment":(126,504)})
         self.assertTrue(all(v["action"]=="NO TRADE" and not v["execution_validated"] for v in result["horizons"].values()))

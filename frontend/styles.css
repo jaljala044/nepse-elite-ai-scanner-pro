@@ -14,3 +14,14 @@
 
 .portfolio-controls[hidden]{display:none}
 .portfolio-controls input{max-width:100%;box-sizing:border-box}
+.v31-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.v31-card{border:1px solid #2a3550;border-radius:8px;padding:12px;background:#10151f}
+.v31-card h3{margin:0 0 6px;font-size:14px}
+.v31-card p{font-size:12px;color:#9fb0cc}
+.v31-card label{display:block;font-size:12px;margin:8px 0 4px}
+.v31-card button{margin-top:8px}
+.v31-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+.v31-table th,.v31-table td{border:1px solid #2a3550;padding:4px 6px;text-align:left;vertical-align:top}
+.v31-table th{background:#17203a}
+.v31-pre{max-height:320px;overflow:auto;font-size:11px;background:#0b0f18;padding:8px;border-radius:6px;white-space:pre-wrap;word-break:break-word}
+.v31-empty{color:#9fb0cc;font-size:12px}

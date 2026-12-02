@@ -9,6 +9,11 @@ services:
     environment:
       NEPSE_API_DATABASE: /var/lib/nepse/nepse-api.duckdb
       NEPSE_PORTFOLIO_DB: /var/lib/nepse/portfolios.sqlite3
+    # Optional evidence-runtime env file (see deploy/evidence-runtime/).
+    # Absent file is fine — the evidence boundary stays fail-closed.
+    env_file:
+      - path: deploy/evidence-runtime/env
+        required: false
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

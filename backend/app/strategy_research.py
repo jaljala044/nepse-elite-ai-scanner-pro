@@ -2,7 +2,7 @@
 from .scanner import quality_errors
 from .market_structure import detect_structure
 
-HORIZONS={"t_plus_2":(2,2),"swing":(3,15),"positional":(10,40)}
+HORIZONS={"t_plus_2":(2,2),"swing":(3,15),"positional":(10,40),"investment":(126,504)}
 
 def observe(rows, frames, *, eligible=False):
     base=dict(status="unavailable",action="NO TRADE",production_score=None,breakouts=[],horizons={})

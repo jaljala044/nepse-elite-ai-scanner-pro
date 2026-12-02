@@ -1,0 +1,427 @@
+import json
+import os
+import socket
+import tempfile
+import threading
+import unittest
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+from app import portfolio_service as service
+from app import portfolio_analytics as analytics
+from app import portfolio_notifications as notifications
+
+
+class _OkAdapter:
+    channel = "email"
+
+    def __init__(self):
+        self.sent = []
+
+    def configured(self):
+        return True
+
+    def send(self, notification):
+        self.sent.append(notification)
+        return {"ok": True, "receipt": "synthetic-1"}
+
+
+class _FailAdapter:
+    channel = "sms"
+
+    def send(self, notification):
+        return {"ok": False, "error": "provider_down"}
+
+
+class PortfolioNotificationTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["NEPSE_PORTFOLIO_DB"] = str(Path(self.tmp.name) / "p.sqlite3")
+        for var in ("NEPSE_SMTP_CONFIG", "NEPSE_SMS_CONFIG", "NEPSE_PUSH_CONFIG"):
+            os.environ.pop(var, None)
+        self.owner = "owner-n"
+        self.p = service.create_portfolio(self.owner, "N")
+        self.pid = self.p["id"]
+        service.add_transaction(self.owner, self.pid, symbol="NABIL", side="BUY",
+                                quantity=10, price="100", fees="0",
+                                trade_date="2026-01-01")
+        notifications._ADAPTERS.clear()
+        notifications._ADAPTERS.update({"email": notifications.EmailAdapter(),
+                                       "sms": notifications.SmsAdapter(),
+                                       "push": notifications.PushAdapter()})
+
+    def tearDown(self):
+        os.environ["NEPSE_PORTFOLIO_DB"] = ""
+        self.tmp.cleanup()
+
+    def _trigger(self):
+        analytics.create_alert(self.owner, self.pid, alert_type="data_staleness",
+                               params={"max_age_days": 1})
+        return analytics.evaluate_alerts(self.owner, self.pid, as_of="2026-11-30")
+
+    def test_preferences_validation_and_isolation(self):
+        with self.assertRaises(ValueError):
+            notifications.set_notification_preference(
+                self.owner, self.pid, channel="carrier_pigeon",
+                destination="x")
+        with self.assertRaises(ValueError):
+            notifications.set_notification_preference(
+                self.owner, self.pid, channel="email", destination="not-an-email")
+        pref = notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com")
+        self.assertTrue(pref["enabled"])
+        prefs = notifications.list_notification_preferences(self.owner, self.pid)
+        self.assertEqual(len(prefs), 1)
+        self.assertIsNone(notifications.list_notification_preferences("other", self.pid))
+        with self.assertRaises(LookupError):
+            notifications.set_notification_preference(
+                "other", self.pid, channel="sms", destination="+9779812345678")
+
+    def test_trigger_enqueues_and_dispatch_with_unconfigured_adapter(self):
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com")
+        result = self._trigger()
+        self.assertEqual(result["results"][0]["status"], "triggered")
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["pending"], 1)
+        # unconfigured adapter -> retry scheduled, never sent
+        dispatch = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(dispatch["retry_scheduled"], 1)
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["pending"], 1)
+
+    def test_dispatch_with_synthetic_adapter_and_dedupe(self):
+        notifications.register_adapter("email", _OkAdapter())
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com")
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="b@example.com")
+        self._trigger()
+        dispatch = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(dispatch["sent"], 2)
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["by_status"].get("sent"), 2)
+        # re-dispatch sends nothing new
+        again = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(again["processed"], 0)
+
+    def test_retry_backoff_and_dead_letter(self):
+        notifications.register_adapter("sms", _FailAdapter())
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="sms", destination="+9779812345678")
+        self._trigger()
+        t0 = datetime.now(timezone.utc)
+        for i in range(5):
+            notifications.dispatch_pending(owner=self.owner, now=t0)
+            t0 = t0 + timedelta(hours=1)
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["by_status"].get("dead"), 1)
+
+    def test_duplicate_enqueue_is_idempotent(self):
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com")
+        alert = analytics.create_alert(self.owner, self.pid,
+                                       alert_type="data_staleness",
+                                       params={"max_age_days": 1})
+        analytics.evaluate_alerts(self.owner, self.pid, as_of="2026-11-30")
+        analytics.evaluate_alerts(self.owner, self.pid, as_of="2026-11-30")
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["pending"], 2)  # two distinct events
+
+    def _enqueue_one(self):
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com")
+        with service._connect() as con:
+            notifications.enqueue_alert_notification(
+                con, owner=self.owner, portfolio_id=self.pid,
+                alert_event_id="evt-1", alert_id="al-1",
+                alert_type="data_staleness", symbol=None, payload={})
+
+    def test_concurrent_workers_claim_each_row_once(self):
+        self._enqueue_one()
+        adapter = _OkAdapter()
+        notifications.register_adapter("email", adapter)
+        first = notifications.dispatch_pending(owner=self.owner,
+                                                worker_id="w1")
+        second = notifications.dispatch_pending(owner=self.owner,
+                                                 worker_id="w2")
+        self.assertEqual(first["sent"], 1)
+        self.assertEqual(second["processed"], 0)
+        self.assertEqual(len(adapter.sent), 1)  # exactly-once claim
+
+    def test_expired_lease_is_reclaimed_after_worker_crash(self):
+        self._enqueue_one()
+        adapter = _OkAdapter()
+        notifications.register_adapter("email", adapter)
+        # Simulate a crashed worker: row stuck in processing with an
+        # already-expired lease.
+        with service._connect() as con:
+            con.execute("""UPDATE notification_outbox
+                SET status='processing', claim_token='dead-worker',
+                    claimed_by='w-crashed', claimed_until='2000-01-01T00:00:00+00:00',
+                    delivery_state='processing' WHERE id=(
+                    SELECT id FROM notification_outbox LIMIT 1)""")
+        dispatch = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(dispatch["sent"], 1)
+        self.assertEqual(len(adapter.sent), 1)
+
+    def test_active_lease_is_not_stolen(self):
+        self._enqueue_one()
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        with service._connect() as con:
+            con.execute("""UPDATE notification_outbox
+                SET status='processing', claim_token='live-worker',
+                    claimed_by='w-live', claimed_until=?,
+                    delivery_state='processing' WHERE id=(
+                    SELECT id FROM notification_outbox LIMIT 1)""", (future,))
+        dispatch = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(dispatch["processed"], 0)
+
+    def test_simulated_transport_never_reported_as_sent(self):
+        os.environ["NEPSE_SMTP_CONFIG"] = json.dumps(
+            {"host": "smtp.example", "from_address": "a@example.com",
+             "transport": "log"})
+        try:
+            notifications._ADAPTERS["email"] = notifications.EmailAdapter()
+            self._enqueue_one()
+            dispatch = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(dispatch["simulated"], 1)
+            self.assertEqual(dispatch["sent"], 0)
+            status = notifications.outbox_status(self.owner, self.pid)
+            self.assertEqual(status["by_status"].get("simulated"), 1)
+            self.assertIsNone(status["by_status"].get("sent"))
+        finally:
+            os.environ.pop("NEPSE_SMTP_CONFIG", None)
+
+    def test_disable_preference_cancels_pending_notifications(self):
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com")
+        self._enqueue_one()
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel="email", destination="a@example.com",
+            enabled=False)
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["by_status"].get("cancelled"), 1)
+        dispatch = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(dispatch["processed"], 0)
+
+    def test_deleted_portfolio_cancels_pending_on_dispatch(self):
+        notifications.register_adapter("email", _OkAdapter())
+        self._enqueue_one()
+        service.delete_portfolio(self.owner, self.pid)
+        dispatch = notifications.dispatch_pending()
+        self.assertEqual(dispatch["processed"], 0)
+        # Row is cancelled, not delivered.
+        with service._connect() as con:
+            row = con.execute("SELECT status FROM notification_outbox").fetchone()
+        self.assertEqual(row["status"], "cancelled")
+
+    def test_provider_error_never_leaks_destination(self):
+        class _LeakyAdapter:
+            channel = "email"
+            def send(self, notification):
+                return {"ok": False,
+                        "error": f"smtp rejected {notification['destination']}"}
+        notifications.register_adapter("email", _LeakyAdapter())
+        self._enqueue_one()
+        notifications.dispatch_pending(owner=self.owner)
+        with service._connect() as con:
+            row = con.execute(
+                "SELECT last_error FROM notification_outbox").fetchone()
+        self.assertIsNotNone(row["last_error"])
+        self.assertNotIn("a@example.com", row["last_error"])
+
+
+class _SmtpStub:
+    """Minimal SMTP server for transport verification (no real delivery)."""
+
+    def __init__(self):
+        self.sock = socket.socket()
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(1)
+        self.port = self.sock.getsockname()[1]
+        self.received = b""
+        self._thread = threading.Thread(target=self._serve, daemon=True)
+        self._thread.start()
+
+    def _serve(self):
+        try:
+            conn, _ = self.sock.accept()
+            conn.settimeout(10)
+            conn.sendall(b"220 stub ESMTP\r\n")
+            buf = b""
+            data_mode = False
+            while True:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+                while True:
+                    if data_mode:
+                        idx = buf.find(b"\r\n.\r\n")
+                        if idx < 0:
+                            break
+                        self.received += buf[:idx]
+                        buf = buf[idx + 5:]
+                        data_mode = False
+                        conn.sendall(b"250 OK\r\n")
+                        continue
+                    line, sep, rest = buf.partition(b"\r\n")
+                    if not sep:
+                        break
+                    buf = rest
+                    cmd = line.split(b" ", 1)[0].upper()
+                    if cmd in (b"EHLO", b"HELO"):
+                        conn.sendall(b"250-stub\r\n250 OK\r\n")
+                    elif cmd == b"DATA":
+                        conn.sendall(b"354 End data\r\n")
+                        data_mode = True
+                    elif cmd == b"QUIT":
+                        conn.sendall(b"221 Bye\r\n")
+                        conn.close()
+                        return
+                    else:
+                        conn.sendall(b"250 OK\r\n")
+            conn.close()
+        except OSError:
+            pass
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+
+class _WebhookHandler(BaseHTTPRequestHandler):
+    requests = []
+    status = 200
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length)
+        type(self).requests.append({
+            "path": self.path,
+            "authorization": self.headers.get("Authorization"),
+            "body": body.decode()})
+        self.send_response(type(self).status)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+class _WebhookServer:
+    def __init__(self, status=200):
+        _WebhookHandler.requests = []
+        _WebhookHandler.status = status
+        self.httpd = HTTPServer(("127.0.0.1", 0), _WebhookHandler)
+        self.port = self.httpd.server_address[1]
+        self._thread = threading.Thread(target=self.httpd.serve_forever,
+                                        daemon=True)
+        self._thread.start()
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+class RealTransportTests(unittest.TestCase):
+    """Part E: verify actual SMTP/webhook transports against controlled
+    local test servers — not merely log adapters."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["NEPSE_PORTFOLIO_DB"] = str(Path(self.tmp.name) / "p.sqlite3")
+        self.owner = "owner-t"
+        self.p = service.create_portfolio(self.owner, "T")
+        self.pid = self.p["id"]
+        notifications._ADAPTERS.clear()
+        notifications._ADAPTERS.update({"email": notifications.EmailAdapter(),
+                                       "sms": notifications.SmsAdapter(),
+                                       "push": notifications.PushAdapter()})
+
+    def tearDown(self):
+        for var in ("NEPSE_SMTP_CONFIG", "NEPSE_SMS_CONFIG", "NEPSE_PUSH_CONFIG"):
+            os.environ.pop(var, None)
+        os.environ["NEPSE_PORTFOLIO_DB"] = ""
+        self.tmp.cleanup()
+
+    def _enqueue(self, channel="email", destination="a@example.com"):
+        notifications.set_notification_preference(
+            self.owner, self.pid, channel=channel, destination=destination)
+        with service._connect() as con:
+            notifications.enqueue_alert_notification(
+                con, owner=self.owner, portfolio_id=self.pid,
+                alert_event_id="evt-t", alert_id="al-t",
+                alert_type="data_staleness", symbol=None, payload={})
+
+    def test_smtp_transport_delivers_to_test_server(self):
+        stub = _SmtpStub()
+        try:
+            os.environ["NEPSE_SMTP_CONFIG"] = json.dumps({
+                "host": "127.0.0.1", "port": stub.port,
+                "from_address": "bot@example.com", "transport": "smtp"})
+            self._enqueue()
+            dispatch = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(dispatch["sent"], 1)
+            self.assertIn(b"To: a@example.com", stub.received)
+            self.assertIn(b"Subject:", stub.received)
+            status = notifications.outbox_status(self.owner, self.pid)
+            self.assertEqual(status["by_status"].get("sent"), 1)
+        finally:
+            stub.close()
+
+    def test_smtp_provider_failure_retries_then_dead_letters(self):
+        # Nothing listens on this port -> connection refused.
+        os.environ["NEPSE_SMTP_CONFIG"] = json.dumps({
+            "host": "127.0.0.1", "port": 1,
+            "from_address": "bot@example.com", "transport": "smtp",
+            "timeout_seconds": 2})
+        self._enqueue()
+        t0 = datetime.now(timezone.utc)
+        for _ in range(5):
+            notifications.dispatch_pending(owner=self.owner, now=t0)
+            t0 += timedelta(hours=1)
+        status = notifications.outbox_status(self.owner, self.pid)
+        self.assertEqual(status["by_status"].get("dead"), 1)
+
+    def test_webhook_transport_posts_idempotency_key(self):
+        server = _WebhookServer(status=200)
+        try:
+            os.environ["NEPSE_SMS_CONFIG"] = json.dumps({
+                "provider": "test", "api_base": f"http://127.0.0.1:{server.port}/sms",
+                "transport": "webhook", "api_token": "secret-token"})
+            self._enqueue(channel="sms", destination="+9779812345678")
+            dispatch = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(dispatch["sent"], 1)
+            self.assertEqual(len(_WebhookHandler.requests), 1)
+            req = _WebhookHandler.requests[0]
+            self.assertEqual(req["path"], "/sms")
+            self.assertEqual(req["authorization"], "Bearer secret-token")
+            body = json.loads(req["body"])
+            self.assertEqual(body["channel"], "sms")
+            self.assertEqual(body["destination"], "+9779812345678")
+            self.assertTrue(body["idempotency_key"])
+        finally:
+            server.close()
+
+    def test_webhook_http_error_schedules_retry(self):
+        server = _WebhookServer(status=500)
+        try:
+            os.environ["NEPSE_PUSH_CONFIG"] = json.dumps({
+                "provider": "test", "api_base": f"http://127.0.0.1:{server.port}/push",
+                "transport": "webhook"})
+            self._enqueue(channel="push", destination="device-token-1")
+            dispatch = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(dispatch["retry_scheduled"], 1)
+            self.assertEqual(dispatch["sent"], 0)
+        finally:
+            server.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

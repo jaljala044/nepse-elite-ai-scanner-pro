@@ -12,6 +12,7 @@ from .broker_research_security import BrokerResearchSecurity
 from .broker_context_metrics import concentration, sector_rotation
 from .market_structure import add_event_evidence, detect_structure
 from .scanner import analyze
+from .historical_scope import market_scope_status
 from .structure_timeframes import evaluate_timeframes
 from .smc_confluence import evaluate_confluence
 from .idpat_v3 import evaluate_idpat_v3, evaluate_provisional
@@ -185,6 +186,65 @@ class EarlySignalRequest(BaseModel):
     as_of_timestamp: str
     snapshot: dict
 
+class TradePlanRequest(BaseModel):
+    horizon: str
+    plan: dict
+    eligible: bool = False
+    as_of: str | None = None
+    cost_model: dict | None = None
+    sizing: dict | None = None
+
+class RiskGateRequest(BaseModel):
+    horizon: str
+    evidence: dict = {}
+    evidence_record_ids: list[str] | None = None
+    as_of: str | None = None
+    require_authenticated: bool = False
+    requires_broker_evidence: bool = False
+
+class HorizonScreenRequest(BaseModel):
+    decision_time: str
+    candidates: dict
+    market_health: dict | None = None
+    sector_rotation: dict | None = None
+
+class SignalFreezeRequest(BaseModel):
+    symbol: str
+    decision_time: str
+    horizon: str
+    action: str
+    methodology: str
+    evidence: list[dict]
+    details: dict
+
+class SignalOutcomeRequest(BaseModel):
+    signal_id: str
+    horizon: str
+    observed_at: str
+    outcome: dict
+
+class InvestmentReviewRequest(BaseModel):
+    as_of_date: date
+    as_of_timestamp: str
+    snapshot: dict
+    fundamentals_record_ids: list[str] | None = None
+    valuation_record_ids: list[str] | None = None
+
+class MarketHealthRequest(BaseModel):
+    index_rows: list[dict]
+    equity_ohlcv_rows: list[dict]
+    market_summary_rows: list[dict]
+    session_dates: list[str]
+    session_calendar_evidence: list[dict]
+    session_calendar_manifest: dict
+    expected_symbols: list[str]
+    equity_universe_provenance: dict
+    sector_features: dict
+    sector_universe_provenance: dict
+    sector_price_evidence: dict
+    decision_time: str
+    minimum_coverage_pct: float = 80.0
+
 class BrokerPatternRequest(BaseModel):
     symbol: str
     broker_rows: list[dict]
@@ -264,6 +324,40 @@ def market_health():
         ),
     }
 
+@app.post("/v1/research/market-health")
+def market_health_research(request: MarketHealthRequest):
+    """Research market-health snapshot from caller-supplied PIT evidence.
+
+    Upstream record-level verification is not independently re-attested
+    here; the GET /v1/market-health stub remains the production view until
+    a trusted persistent evidence store is connected.
+    """
+    from .market_health_pipeline import build_market_health_snapshot
+    try:
+        result = build_market_health_snapshot(
+            index_rows=request.index_rows,
+            equity_ohlcv_rows=request.equity_ohlcv_rows,
+            market_summary_rows=request.market_summary_rows,
+            session_dates=request.session_dates,
+            session_calendar_evidence=request.session_calendar_evidence,
+            session_calendar_manifest=request.session_calendar_manifest,
+            expected_symbols=request.expected_symbols,
+            equity_universe_provenance=request.equity_universe_provenance,
+            sector_features=request.sector_features,
+            sector_universe_provenance=request.sector_universe_provenance,
+            sector_price_evidence=request.sector_price_evidence,
+            decision_time=request.decision_time,
+            minimum_coverage_pct=request.minimum_coverage_pct,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    result["caller_attested"] = True
+    result["note"] = ("Caller-supplied evidence manifests are evaluated as "
+                      "provided; this endpoint does not re-attest source "
+                      "authenticity or promote anything to production.")
+    return result
+
+
 @app.post("/v1/research/broker-dashboard")
 def broker_dashboard(request: BrokerDashboardRequest):
     """Read-only broker dashboard; upstream provenance is not independently re-attested."""
@@ -289,6 +383,127 @@ def early_signals(request: EarlySignalRequest):
         )
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/trade-plan")
+def trade_plan(request: TradePlanRequest):
+    """Evidence-bound research trade-plan geometry; never an order."""
+    from .trade_plan import build_trade_plan
+    try:
+        return build_trade_plan(
+            request.plan, horizon=request.horizon,
+            eligible=request.eligible, as_of=request.as_of,
+            cost_model=request.cost_model,
+            sizing=request.sizing)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/risk-gates")
+def risk_gates(request: RiskGateRequest):
+    """Horizon-level risk-gate evaluation; fail-closed on missing evidence.
+
+    ``evidence`` items are caller-attested unless ``evidence_record_ids``
+    resolves them from the authenticated evidence store.
+    ``require_authenticated=True`` rejects caller-attested items.
+    ``as_of`` is the explicit evaluation cutoff (timezone-aware).
+    """
+    from .risk_gates import evaluate_risk_gates
+    from .research_trust import merge_evidence
+    try:
+        evidence, report = merge_evidence(
+            request.evidence, request.evidence_record_ids)
+        result = evaluate_risk_gates(
+            evidence, horizon=request.horizon, as_of=request.as_of,
+            require_authenticated=request.require_authenticated,
+            requires_broker_evidence=request.requires_broker_evidence)
+        result["evidence_resolution"] = report
+        return result
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/horizon-screen")
+def horizon_screen(request: HorizonScreenRequest):
+    """End-to-end V3.1 per-horizon research screen with Top-20/10/5 views."""
+    from .v31_orchestrator import build_horizon_screen
+    try:
+        return build_horizon_screen(
+            request.candidates, decision_time=request.decision_time,
+            market_health=request.market_health,
+            sector_rotation=request.sector_rotation)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/signal-freeze")
+def signal_freeze(request: SignalFreezeRequest):
+    """Freeze a research-only signal record immutably (NO_TRADE only)."""
+    from .signal_tracking import freeze_signal
+    from . import signal_store
+    try:
+        envelope = freeze_signal(
+            symbol=request.symbol, decision_time=request.decision_time,
+            horizon=request.horizon, action=request.action,
+            methodology=request.methodology, evidence=request.evidence,
+            details=request.details)
+        stored = signal_store.store_signal(envelope)
+        return {"signal_id": envelope["signal_id"],
+                "record": envelope["record"], **stored,
+                "research_only": True, "production_eligible": False}
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/v1/research/signals")
+def signal_history(limit: int = 100):
+    """List frozen research-only signals, newest first."""
+    from . import signal_store
+    try:
+        signals = signal_store.list_signals(limit=min(max(limit, 1), 500))
+        return {"signals": signals, "count": len(signals),
+                "research_only": True, "production_eligible": False}
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/signal-outcome")
+def signal_outcome(request: SignalOutcomeRequest):
+    """Append an immutable point-in-time outcome to a frozen signal."""
+    from . import signal_store
+    try:
+        return signal_store.store_outcome(
+            signal_id=request.signal_id, horizon=request.horizon,
+            observed_at=request.observed_at, outcome=request.outcome)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/investment-review")
+def investment_review(request: InvestmentReviewRequest):
+    """Investment-horizon review; requires verified fundamentals+valuation."""
+    from .investment_horizon import generate_investment_review
+    from .research_trust import resolve_record_ids
+    try:
+        snapshot = dict(request.snapshot)
+        resolution = {"fundamentals": [], "valuation": [], "errors": []}
+        for key, record_ids in (
+                ("fundamentals", request.fundamentals_record_ids),
+                ("valuation", request.valuation_record_ids)):
+            if record_ids:
+                items, errors = resolve_record_ids(record_ids)
+                resolution["errors"].extend(errors)
+                # First resolved record supplies the evidence item.
+                if items:
+                    snapshot[key] = next(iter(items.values()))
+                    resolution[key] = list(items)
+        result = generate_investment_review(
+            snapshot, as_of_date=request.as_of_date.isoformat(),
+            as_of_timestamp=request.as_of_timestamp)
+        result["evidence_resolution"] = resolution
+        return result
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
 
 @app.post("/v1/research/broker-patterns")
 def broker_patterns(request: BrokerPatternRequest):
@@ -485,10 +700,22 @@ def scan(request: ScanRequest):
                 ),
             })
             continue
-        rows = DATA.get(symbol.upper(), [])
+        # Keep the preserved archive out of every primary scanner consumer.
+        # Invalid dates remain visible to structural validation.
+        stored_rows = DATA.get(symbol.upper(), [])
+        rows = [r for r in stored_rows if market_scope_status(r.get("date"))
+                not in {"pre_2011_archive", "excluded_2011_2014"}]
         if request.as_of:
-            rows = [r for r in rows if r["date"] <= request.as_of]
+            rows = [r for r in rows if market_scope_status(r.get("date")) == "unparseable"
+                    or date.fromisoformat(str(r["date"])[:10]) <= request.as_of]
         result = analyze(symbol.upper(), rows)
+        result["historical_scope"] = {
+            "primary_start": "2015-01-01",
+            "archive_only_rows": sum(market_scope_status(r.get("date")) == "pre_2011_archive"
+                                     for r in stored_rows),
+            "excluded_period_rows": sum(market_scope_status(r.get("date")) == "excluded_2011_2014"
+                                         for r in stored_rows),
+        }
         cutoff = datetime.now(timezone.utc)
         if request.as_of:
             cutoff = min(cutoff, datetime.combine(request.as_of, time.max, ZoneInfo("Asia/Kathmandu")))
@@ -610,7 +837,13 @@ def history(symbol: str):
     rows = DATA.get(symbol.upper())
     if rows is None:
         raise HTTPException(404, "Symbol not found")
-    return {"symbol": symbol.upper(), "rows": rows}
+    return {"symbol": symbol.upper(), "rows": rows,
+            "historical_scope": {
+                "excluded_market_period": "2011-01-01..2014-12-31",
+                "excluded_rows_filtered": True,
+                "note": "Excluded-period observations are never served; "
+                        "absence of rows inside the window is not a "
+                        "confirmed no-trade session."}}
 
 @app.get("/v1/volume-profile/{symbol}")
 def volume_profile(symbol: str, start: date, end: date):
@@ -756,6 +989,34 @@ if (_public_frontend / "index.html").is_file():
 from . import portfolio_routes as _portfolio_routes
 app.add_api_route("/v1/portfolios", _portfolio_routes.portfolios, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios", _portfolio_routes.create_portfolio, methods=["POST"], status_code=201, tags=["private-portfolios"])
+# Literal diagnostics path must precede /{portfolio_id} to avoid being
+# captured as a portfolio identifier.
+from . import evidence_runtime_config as _evidence_runtime_config
+from .private_accounts import principal as _principal
+from fastapi import Request as _Request
+
+def _evidence_runtime_status(request: _Request):
+    _principal(request)
+    return _evidence_runtime_config.diagnose()
+
+app.add_api_route("/v1/portfolios/evidence-runtime", _evidence_runtime_status,
+                  methods=["GET"], tags=["private-portfolios"])
+
+
+@app.on_event("startup")
+def _log_evidence_runtime_status():
+    """Log fail-closed evidence dependency statuses at startup.
+
+    Reports configuration health only — never secrets, paths contents or
+    record data. Unconfigured dependencies stay fail-closed at request
+    time; startup never aborts on missing evidence configuration.
+    """
+    import logging
+    report = _evidence_runtime_config.diagnose()
+    logging.getLogger("nepse.evidence").info(
+        "evidence-runtime diagnostics: %s",
+        {name: check["status"] for name, check in report.items()
+         if isinstance(check, dict) and "status" in check})
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.get_portfolio, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.update_portfolio, methods=["PATCH"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.delete_portfolio, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
@@ -764,3 +1025,10 @@ app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_route
 app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_routes.add_transaction, methods=["POST"], status_code=201, tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
+from . import portfolio_analytics_routes as _portfolio_analytics_routes
+for _route in _portfolio_analytics_routes.router.routes:
+    if _route.path == "/v1/portfolios/evidence-runtime":
+        continue  # registered above, before /{portfolio_id}
+    app.add_api_route(_route.path, _route.endpoint, methods=sorted(_route.methods),
+                      status_code=_route.status_code, tags=_route.tags,
+                      name=_route.name)

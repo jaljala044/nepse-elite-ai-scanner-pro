@@ -1,3 +1,15 @@
+## Agent 3 — P168 historical security identity & instrument classification (2026-12-02)
+
+- **Scope:** all 12 tasks on `agent3/p168-identity-classification` @ `6ea551a289460552162a918f2b740c260204378b`, draft PR [#49](https://github.com/jaljala044/Nepse-master-data/pull/49) (base `agent3/p167-security-master-acquisition`, unmerged). CI run 46799793395 success on exact head.
+- **Integrity:** all 66 captures re-verified vs manifests before extraction — 0 missing/mismatch/unmanifested; 3 secondary probes now declared in `fetch_manifest_secondary.json`.
+- **T01 instruments:** 952 symbols classified from authoritative metadata only — 490 ordinary equity, 124 promoter, 3 preference, 90 debenture, 74 mutual fund, 171 unclassified/conflicting. No suffix-only classification.
+- **T02 identity:** 941 stable `security_id` identities; competing identities preserved not merged; NIMB P137 boundary carried; HBL successor remains Agent-4's. "S01/S02" had no literal referent — handled as generic competing-identity cases.
+- **T04/T05 lifecycle:** new NEPSE notice index (219) + 30 lifecycle PDFs hash-preserved; candidates: 281 eligible, 265 active-unconfirmed, 27 suspended, 365 delisted, 3 inactive, 11 unknown — never inferred from current status.
+- **T06 Agent-1:** 11,716/11,911 unresolved P315 pairs covered; 195 pairs / 18 predecessor-renamed symbols (NIB et al.) lack identity records → Agent-4 corporate-action evidence needed.
+- **T03 ISIN:** 420 gaps — permitted sources exhausted (CDSC export 404); 0 fabricated.
+- **T09:** 118 admission requests `PENDING_INDEPENDENT_REVIEW`; Agent-6 handoff 941 identity refs.
+- **Tests:** 674 discovery OK (9 new). **Boundaries:** `admitted_records=0`; no admission, promotion, signatures, merges.
+
 ## Agent 3 — P167 security-master coverage acquisition (2026-12-02)
 
 - **Scope:** T06–T10 acquisition delivered on `agent3/p167-security-master-acquisition` @ `89b225577a74297f8308fb2fc8eecae00624ee28`, draft PR [#47](https://github.com/jaljala044/Nepse-master-data/pull/47) (base `agent3/p166-admission-integration`, unmerged). T01–T05 security fixes delivered earlier on PR #44 @ `3f0a0f58` (CI run 46748858335 success).

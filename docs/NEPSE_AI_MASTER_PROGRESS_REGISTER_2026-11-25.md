@@ -1,3 +1,14 @@
+## P3-BT Round 5 — Final Execution Integrity Handoff (Agent 3, 2026-12-02)
+
+Branch @ `b9c93a73bdfedf47cc2743327fe01d1f0be1aecd`, PR #545. CI 46905140540/46905140333/46905125099/46905125042 all SUCCESS on exact head.
+
+- BT41-47: real per-order fees transfer via sim['fee'] (CASE A reproduced: 49900 settled -> 54890 unsettled -> 104790 final, profit 4790); zero fee only via explicit synthetic_zero_fee; settlement advances only through verified session dates; sector exposure fails closed on missing marks; orders_from_simulations rejects fee_missing.
+- CASE D: independent_reconciliation now verifies settled/unsettled/holdings as separate accounts — premature-settlement tamper detected even when combined equity unchanged.
+- BT48-51: horizon min/max session windows (T+2 3-5: early<3, within 3-5, late>5); certified_calendar_required rejects fallback; conflicting duplicate benchmark dates rejected; equity_completeness status (complete/incomplete/absent).
+- BT52: run_integrated_pipeline chains all 15 stages end-to-end on synthetic fixtures, result hash-bound.
+- Tests: 64 engine tests (was 58), 88 with adjacent suites — all pass.
+- Status: SYNTHETIC_TEST_PASS / READY_FOR_INDEPENDENT_REVIEW. Real NEPSE performance BLOCKED_EXTERNAL. Frozen for Agent 11 / ChatGPT Work acceptance.
+
 ## P3-BT Round 4 — Final Execution & Accounting Acceptance (Agent 3, 2026-12-02)
 
 Branch `agent3/quantitative-backtesting-engine` @ `cc69617d898478fea30bfe6f187e67dfd7433ca1`, PR #545 updated. CI runs 46887303119/46887303234/46887292609/46887292610 all SUCCESS on exact head.

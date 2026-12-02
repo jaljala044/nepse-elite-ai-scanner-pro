@@ -301,54 +301,40 @@ def build_trade_plan(plan: dict, *, horizon: str,
                                 "max_total_exposure_pct") / 100
                        if sizing.get("max_total_exposure_pct") is not None
                        else max_total_exposure_pct_of_equity / 100)
+            if max(risk_pct, pos_cap, exp_cap) > 1:
+                raise ValueError("sizing_percentage_above_100")
+            pos_cap = min(pos_cap, max_position_pct_of_equity / 100)
+            exp_cap = min(exp_cap, max_total_exposure_pct_of_equity / 100)
             risk_budget = equity * risk_pct
-            risk_per_unit = (worst_entry * (1 + (buy_frac if cost_status ==
-                                                 "applied" else 0))
-                             - stop * (1 - (sell_frac if cost_status ==
-                                            "applied" else 0)))
-            if risk_per_unit <= 0:
-                raise ValueError("nonpositive_risk_per_unit")
-            qty = int((risk_budget / risk_per_unit).to_integral_value(
-                rounding=ROUND_FLOOR))
-            # Per-position concentration cap on worst-case notional.
-            pos_notional_cap = equity * pos_cap / worst_entry
-            qty = min(qty, int(pos_notional_cap.to_integral_value(
-                rounding=ROUND_FLOOR)))
-            addon_qty = 0
-            addon_risk = Decimal(0)
-            if add_on is not None:
-                addon_entry = add_on["high"]
-                addon_risk_per_unit = addon_entry - stop
-                addon_budget = equity * _decimal(
-                    sizing.get("addon_risk_pct", "0"),
-                    "addon_risk_pct") / 100 if sizing.get(
-                        "addon_risk_pct") is not None else risk_budget - \
-                    qty * risk_per_unit
-                addon_qty = int(max(Decimal(0), min(
-                    qty,
-                    (addon_budget / addon_risk_per_unit).to_integral_value(
-                        rounding=ROUND_FLOOR))))
-                addon_risk = Decimal(addon_qty) * addon_risk_per_unit
-            total_qty = qty + addon_qty
-            # Total exposure cap across base + add-on notional.
-            exp_cap_qty = int((equity * exp_cap / worst_entry
-                               ).to_integral_value(rounding=ROUND_FLOOR))
-            total_qty = min(total_qty, exp_cap_qty)
-            total_notional = Decimal(total_qty) * worst_entry
-            # Liquidity participation cap on total quantity.
+            buy_cost = buy_frac if cost_status == "applied" else Decimal(0)
+            sell_cost = sell_frac if cost_status == "applied" else Decimal(0)
+            risk_per_unit = worst_entry * (1 + buy_cost) - stop * (1 - sell_cost)
+            max_notional = equity * min(pos_cap, exp_cap)
             capped_by = []
-            if liquidity_participation_cap_pct is not None and \
-                    plan.get("median_turnover") is not None:
+            if liquidity_participation_cap_pct is not None:
+                participation = _decimal(liquidity_participation_cap_pct,
+                                         "participation_cap")
+                if participation > 100:
+                    raise ValueError("participation_cap_above_100")
                 turnover = _decimal(plan.get("median_turnover"),
                                     "median_turnover", positive=True)
-                liq_qty = int((turnover * liquidity_participation_cap_pct
-                               / 100 / worst_entry).to_integral_value(
-                                   rounding=ROUND_FLOOR))
-                if total_qty > liq_qty:
-                    total_qty = liq_qty
+                liquidity_notional = turnover * participation / 100
+                if liquidity_notional < max_notional:
                     capped_by.append("liquidity_participation")
-            base_qty = max(0, total_qty - addon_qty)
-            total_risk = Decimal(base_qty) * risk_per_unit + addon_risk
+                    max_notional = liquidity_notional
+            unit_cost = worst_entry * (1 + buy_cost)
+            max_quantity = int(max_notional // unit_cost)
+            addon_cap = sizing.get("addon_risk_pct")
+            addon_budget = (min(risk_budget / 2, equity * _decimal(addon_cap, "addon_risk_pct") / 100)
+                            if add_on and addon_cap is not None else Decimal(0))
+            base_qty = min(max_quantity, int((risk_budget - addon_budget) // risk_per_unit))
+            remaining_risk = risk_budget - base_qty * risk_per_unit
+            addon_qty = (min(base_qty, max_quantity - base_qty,
+                             int(min(addon_budget, remaining_risk) // risk_per_unit))
+                         if add_on else 0)
+            total_qty = base_qty + addon_qty
+            total_notional = Decimal(total_qty) * worst_entry
+            total_risk = Decimal(total_qty) * risk_per_unit
             sizing_out = {
                 "status": "computed",
                 "actionable": False,
@@ -366,7 +352,7 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 "note": "Descriptive sizing only; not an order, fill or "
                         "production recommendation.",
             }
-        except (ValueError, KeyError, TypeError, ArithmeticError):
+        except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
             sizing_out = {"status": "unavailable", "actionable": False,
                           "reason": "sizing_inputs_invalid_or_unsupported"}
 

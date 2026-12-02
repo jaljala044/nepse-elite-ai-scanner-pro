@@ -579,3 +579,25 @@ Third assignment on PR #542 (baseline b8f5ae59). Backend suite: 2,187 tests OK.
   (preview opened at localhost:8931).
 - Acquisition branch head `720c5d88` — CI all check-runs success;
   suite 2,222 tests OK.
+
+## 2026-12-02 (late) — V44–V53 authentication pass
+
+- **T01 (V44–V51, V53)**: timezone-normalized decision instants
+  (UTC + Asia/Kathmandu exchange date); rejected_timing for
+  post-cutoff publication/acquisition (RSDC caught on real data);
+  price-row availability timestamps; zero-debt → d/e 0.0; growth
+  blocked on unit AND statement/figures basis mismatch
+  (consolidated-vs-standalone, cumulative-vs-standalone); P167
+  listing-eligibility gate in producer + review runner (KRBL
+  withheld); verify_valuation_binding + authenticate_observation —
+  **260/260 observations independently reproduced, 0 failures**.
+- Corrected counts: 243 computed valuations, 199 review candidates,
+  61 withheld, 17 fundamentals-only, 0 production-eligible.
+- **T02**: Agent 4's 2,780-PDF archive not found in either repo's
+  branches or locally — BLOCKED_EXTERNAL (searched
+  Nepse-master-data 49 branches, scanner repo, Desktop: 45 PDFs,
+  none financial statements).
+- **T03**: Playwright attempted — driver fails (libc++/node absent
+  on host); browser acceptance remains Agent 9-coordinated.
+  Static preview served at :8931 for manual viewport checks.
+- Acquisition head `8e1b5fd0`, CI green, 2,230 tests OK.

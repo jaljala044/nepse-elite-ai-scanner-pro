@@ -142,11 +142,12 @@ jobs:
           docker stop nepse-staging >/dev/null
           mkdir -p /tmp/bk/private /tmp/bk/config
           docker run --rm -v nepse-staging-data:/srv/private:ro -v /tmp/bk:/backup \
-            alpine sh -c 'cp -a /srv/private/. /backup/private/ && chmod -R go-rwx /backup/private'
+            alpine sh -c 'cp -a /srv/private/. /backup/private/'
+          chmod -R u+rwX,go-rwx /tmp/bk/private
           (cd /tmp/bk && find private config -type f -print0 | sort -z | xargs -0 sha256sum > MANIFEST.sha256)
           (cd /tmp/bk && sha256sum -c MANIFEST.sha256 >/dev/null) || { echo "manifest check failed"; exit 1; }
           # Tamper test: restore must reject altered backup
-          echo tampered >> /tmp/bk/private/market.duckdb 2>/dev/null || true
+          sudo sh -c 'echo tampered >> /tmp/bk/private/market.duckdb'
           if (cd /tmp/bk && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1); then
             echo "ERROR: tampered backup passed manifest check"; exit 1
           fi
@@ -185,18 +186,29 @@ jobs:
         run: |
           HASH=$(docker run --rm caddy:2 caddy hash-password --plaintext ci-password)
           cat > /tmp/Caddyfile.ci <<EOF
+          {
+            admin off
+          }
           http://staging.ci.test {
-            basic_auth {
-              reviewer $HASH
+            @health path /health
+            handle @health {
+              reverse_proxy 127.0.0.1:8000
             }
-            request_header -X-Nepse-Proxy-Secret
-            request_header -X-Nepse-Subject
-            reverse_proxy 127.0.0.1:8000 {
-              header_up X-Nepse-Proxy-Secret ci-secret-not-a-real-credential-0123456789abcdef
-              header_up X-Nepse-Subject ci-reviewer
+            handle {
+              basic_auth {
+                reviewer $HASH
+              }
+              request_header -X-Nepse-Proxy-Secret
+              request_header -X-Nepse-Subject
+              reverse_proxy 127.0.0.1:8000 {
+                header_up X-Nepse-Proxy-Secret ci-secret-not-a-real-credential-0123456789abcdef
+                header_up X-Nepse-Subject ci-reviewer
+              }
             }
           }
           EOF
+          sudo systemctl stop caddy 2>/dev/null || true
+          sudo pkill -x caddy 2>/dev/null || true
           sudo caddy run --config /tmp/Caddyfile.ci --adapter caddyfile &
           sleep 3
       - name: Public health reachable without auth

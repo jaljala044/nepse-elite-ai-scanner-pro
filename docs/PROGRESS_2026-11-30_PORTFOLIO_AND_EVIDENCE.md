@@ -552,3 +552,30 @@ Third assignment on PR #542 (baseline b8f5ae59). Backend suite: 2,187 tests OK.
   quarters acquired), P167 security-reference handoff not found,
   chronology/OHLCV-correction producer contracts external, dividend
   yield not computed (source unit ambiguity), independent review pending.
+
+## 2026-12-02 (pm) — V31–V43 acceptance pass
+
+- **T01 correctness (V31–V40)**: valuation_producer rewritten — Decimal
+  ratios, pct→fraction normalization with negative preservation,
+  interest-bearing-debt vs total-liabilities separation, comparable-
+  period/unit growth gating, post-close PIT price rule, published/
+  acquired/decision timestamp separation, reported-vs-calculated
+  metric kinds, completeness coverage; partial valuations never verified.
+  Extractor now emits per-metric provenance (table/row/units),
+  statement_basis and summed interest-bearing debt rows (108/260 obs).
+- **Mandatory cases A–H**: encoded in tests/test_valuation_producer.py
+  (22 tests) — all pass.
+- **T02/P167**: consumed agent3/p171 handoff — 259/260 observations are
+  certified ordinary equities (KRBL flagged); security-period coverage
+  ledger emitted. Historical 2015–2020 statements remain unavailable:
+  ShareSansar exposes latest quarter only; Agent 4's 2,780-PDF archive
+  not present locally — BLOCKED_EXTERNAL, quantified in ledger.
+- **T03 math (V41–V42 partially)**: weights verified 25/25/15/10/10/5/5/5;
+  tests/test_v31_acceptance_math.py proves coverage reduction, gate
+  blocks and cost-adjusted R:R (gross 2.0 → net 1.678).
+- **T04 frontend (V43)**: Agent 9 PR #546 already integrates
+  v31-research.js + all 28 v31 DOM ids + phase1 shell; contract
+  preserved. Viewport browser tests pending interactive session
+  (preview opened at localhost:8931).
+- Acquisition branch head `720c5d88` — CI all check-runs success;
+  suite 2,222 tests OK.

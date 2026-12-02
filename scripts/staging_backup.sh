@@ -62,8 +62,8 @@ if [[ "${RESTORE:-0}" == "1" ]]; then
   docker run --rm -v "$RECOVER:/srv/private" -v "$BACKUP_DIR:/backup:ro" \
     alpine sh -c 'cp -a /backup/private/. /srv/private/ && chown -R 10001:10001 /srv/private'
 
-  log "validating restored DuckDB (schema + full scans + counts)"
-  docker run --rm --user "$(id -u):$(id -g)" -v "$RECOVER:/data:ro" -v "$PWD/scripts:/scripts:ro" \
+  log "validating restored DuckDB as app uid $APP_UID (schema + scans + value hashes)"
+  docker run --rm --user "$APP_UID:$APP_UID" -v "$RECOVER:/data:ro" -v "$PWD/scripts:/scripts:ro" \
     "$APP_IMAGE" python /scripts/duckdb_validate.py /data/market.duckdb --counts > /tmp/restore-counts.json \
     || die "restored market.duckdb failed validation — aborting, original untouched"
   python3 - "$BACKUP_DIR/COUNTS.json" /tmp/restore-counts.json <<'PY' || die "restored row counts differ from backup — aborting"
@@ -84,7 +84,11 @@ PY
   log "swapping volumes (original preserved as $PREV)"
   "${COMPOSE[@]}" stop || true
   docker volume create "$PREV" >/dev/null
-  docker run --rm -v "$VOLUME:/from:ro" -v "$PREV:/to" alpine sh -c 'cp -a /from/. /to/' || true
+  docker run --rm -v "$VOLUME:/from:ro" -v "$PREV:/to" alpine sh -c 'cp -r /from/. /to/' || true
+  # verify preservation BEFORE touching the live volume
+  src_n=$(docker run --rm -v "$VOLUME:/from:ro" alpine sh -c 'find /from -type f | wc -l')
+  dst_n=$(docker run --rm -v "$PREV:/to:ro" alpine sh -c 'find /to -type f | wc -l')
+  [ "$src_n" = "$dst_n" ] || die "pre-restore preservation copy incomplete ($src_n vs $dst_n) — aborting"
   "${COMPOSE[@]}" down || true
   docker run --rm -v "$RECOVER:/from:ro" -v "$VOLUME:/to" alpine \
     sh -c 'rm -rf /to/* /to/.[!.]* 2>/dev/null; cp -a /from/. /to/ && chown -R 10001:10001 /to'
@@ -107,7 +111,7 @@ log "stopping stack"
 mkdir -p "$BACKUP_DIR/private" "$BACKUP_DIR/config"
 
 docker run --rm --user "$(id -u):$(id -g)" -v "$VOLUME:/srv/private:ro" -v "$BACKUP_DIR:/backup" \
-  alpine sh -c 'cp -a /srv/private/. /backup/private/'
+  alpine sh -c 'cp -r /srv/private/. /backup/private/'
 chmod -R go-rwx "$BACKUP_DIR/private" 2>/dev/null || true
 
 cp "$COMPOSE_FILE" deploy/staging/env.staging.example deploy/staging/Caddyfile.example \

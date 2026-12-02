@@ -39,10 +39,14 @@ def main():
             fail("no tables in main schema")
         counts = {}
         for t in tables:
-            # full scannable read — catches corruption that SELECT 1 would miss
-            n = con.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0]
+            # full scannable read — catches corruption that SELECT 1 would miss.
+            # xor-hash over every row gives value-level equivalence evidence,
+            # not just row counts.
+            n, x = con.execute(
+                f'SELECT count(*), bit_xor(hash(COLUMNS(*))) FROM "{t}"'
+            ).fetchone()
             con.execute(f'SELECT * FROM "{t}" LIMIT 0').fetchall()
-            counts[t] = n
+            counts[t] = {"count": n, "xor": str(x) if x is not None else "0"}
         con.close()
     except SystemExit:
         raise
@@ -51,7 +55,7 @@ def main():
     if want_counts:
         print(json.dumps(counts, sort_keys=True))
     else:
-        print(f"DUCKDB-OK tables={len(tables)} rows={sum(counts.values())}")
+        print(f"DUCKDB-OK tables={len(tables)} rows={sum(v['count'] for v in counts.values())}")
 
 if __name__ == "__main__":
     main()

@@ -17,7 +17,8 @@ services:
     init: true
     restart: unless-stopped
     env_file:
-      - .env.staging
+      - path: .env.staging
+        required: false
     environment:
       NEPSE_DEPLOYMENT_MODE: ${NEPSE_DEPLOYMENT_MODE:-private}
       NEPSE_API_DATABASE: /srv/private/market.duckdb

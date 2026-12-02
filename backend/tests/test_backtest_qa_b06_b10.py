@@ -67,12 +67,22 @@ class BiasAuditTests(unittest.TestCase):
         self.assertEqual(rep.checks["invalid_ohlcv_geometry"]["status"], "FAIL")
 
     def test_delisted_symbol_flagged(self):
+        # Case A: delisted name WITHIN its verified period is correct —
+        # only bars AFTER the delist date are leakage.
         bars, cal, _ = _bars()
-        bars[0].listed = False
+        bars[3].listed = False
+        bars[3].delist_date = bars[0].trade_date  # delisted earlier
         rep = qa.audit_bars(bars, calendar_dates=cal)
         self.assertEqual(rep.checks["survivorship_bias"]["status"], "FAIL")
         self.assertEqual(
             rep.checks["delisted_or_merged_securities"]["status"], "FAIL")
+
+    def test_delisted_within_period_passes(self):
+        bars, cal, _ = _bars(n_days=5)
+        bars[0].listed = False
+        bars[0].delist_date = bars[-1].trade_date  # all bars before delist
+        rep = qa.audit_bars(bars, calendar_dates=cal)
+        self.assertEqual(rep.checks["survivorship_bias"]["status"], "PASS")
 
     def test_corporate_action_leakage(self):
         bars, cal, _ = _bars(n_days=5)
@@ -176,6 +186,37 @@ class HorizonPerformanceTests(unittest.TestCase):
         self.assertAlmostEqual(rep["profit_factor"], 2.0)
         self.assertAlmostEqual(rep["expectancy"], 250.0)
 
+    def test_case_g_breakeven_separate(self):
+        # +10/-5/0/missing -> wins 1, losses 1, breakeven 1, win rate
+        # over valid returns only.
+        trades = []
+        for i, (net, st) in enumerate([(10, "COMPLETED"), (-5, "COMPLETED"),
+                                       (0, "COMPLETED"),
+                                       (None, "UNRESOLVED")]):
+            t = _trade("T+2", net if net is not None else 0, costs=0)
+            t.status = st
+            if net is None:
+                t.exit_price = None
+            trades.append(t)
+        rep = hp.horizon_report(trades, "T+2")
+        self.assertEqual(rep["wins"], 1)
+        self.assertEqual(rep["losses"], 1)
+        self.assertEqual(rep["breakeven"], 1)
+        self.assertAlmostEqual(rep["win_rate"], 1 / 3, places=4)
+
+    def test_case_h_equity_drawdown(self):
+        rep = hp.horizon_report(
+            [_trade("SWING", 10)], "SWING",
+            equity_curve=[100000, 120000, 90000, 110000])
+        self.assertAlmostEqual(rep["max_drawdown"], 0.25)
+        self.assertEqual(rep["max_drawdown_basis"], "portfolio_equity")
+
+    def test_out_of_window_trades_flagged(self):
+        t = _trade("T+2", 10)
+        t.sessions_held = 60  # outside 3-5 window
+        rep = hp.horizon_report([t], "T+2")
+        self.assertEqual(rep["out_of_window_trades"], ["S0"])
+
     def test_horizons_never_aggregated(self):
         rep = hp.full_report([_trade("T+2", 10), _trade("INVESTMENT", -5)])
         self.assertEqual(set(rep["horizons"]),
@@ -205,33 +246,41 @@ class PortfolioSimulationTests(unittest.TestCase):
         self.assertTrue(any(v["type"] == "INSUFFICIENT_CASH"
                             for v in sim.violations))
 
-    def test_sector_concentration_limit(self):
+    def test_sector_concentration_rejected_pre_trade(self):
+        # Case D: breach must reject BEFORE execution, not log after.
         sim = _sim(initial_cash=100_000, max_sector_pct=0.5,
                    max_position_pct=0.4, max_gross_exposure_pct=1.0)
-        sim.open_position("A", "BANK", 400, 100.0, "2015-01-05")
-        sim.open_position("B", "BANK", 400, 100.0, "2015-01-05")
-        sim.mark_to_market({})
-        self.assertTrue(any(v["type"] == "MAX_SECTOR_PCT"
-                            for v in sim.violations))
+        self.assertTrue(sim.open_position("A", "BANK", 400, 100.0,
+                                          "2015-01-05"))
+        self.assertFalse(sim.open_position("B", "BANK", 400, 100.0,
+                                           "2015-01-05"))
+        self.assertTrue(any(v["type"] == "MAX_SECTOR_PCT_REJECTED"
+                            and v.get("pre_trade") for v in sim.violations))
+        self.assertNotIn("B", sim.positions)
 
-    def test_security_concentration_limit(self):
-        sim = _sim(max_position_pct=0.05)
-        sim.open_position("AAA", "BANK", 600, 100.0, "2015-01-05")
-        sim.mark_to_market({})
-        self.assertTrue(any(v["type"] == "MAX_POSITION_PCT"
+    def test_security_concentration_rejected_pre_trade(self):
+        sim = _sim(initial_cash=100_000, max_position_pct=0.05,
+                   max_sector_pct=1.0, max_gross_exposure_pct=1.0)
+        self.assertFalse(sim.open_position("AAA", "BANK", 600, 100.0,
+                                           "2015-01-05"))
+        self.assertTrue(any(v["type"] == "MAX_POSITION_PCT_REJECTED"
                             for v in sim.violations))
+        self.assertNotIn("AAA", sim.positions)
 
     def test_concurrent_position_limit(self):
-        sim = _sim(max_concurrent_positions=2, max_position_pct=0.4,
-                   max_sector_pct=1.0, max_gross_exposure_pct=1.0)
-        for s in ["A", "B", "C"]:
-            sim.open_position(s, "X", 100, 100.0, "2015-01-05")
-        sim.mark_to_market({})
-        self.assertTrue(any(v["type"] == "MAX_CONCURRENT_POSITIONS"
+        sim = _sim(initial_cash=100_000, max_concurrent_positions=2,
+                   max_position_pct=0.1, max_sector_pct=1.0,
+                   max_gross_exposure_pct=1.0)
+        results = [sim.open_position(s, "X", 100, 100.0, "2015-01-05")
+                   for s in ["A", "B", "C"]]
+        self.assertEqual(results, [True, True, False])
+        self.assertTrue(any(v["type"] == "MAX_CONCURRENT_POSITIONS_REJECTED"
                             for v in sim.violations))
 
     def test_settlement_lag_blocks_reuse(self):
-        sim = _sim(initial_cash=1_000, settlement_lag_days=2)
+        sim = _sim(initial_cash=1_000, settlement_lag_days=2,
+                   max_position_pct=1.1, max_sector_pct=1.1,
+                   max_gross_exposure_pct=1.1)
         sim.open_position("AAA", "BANK", 10, 100.0, "2015-01-05")
         sim.close_position("AAA", 110.0, "2015-01-06")
         self.assertEqual(sim.cash, 0.0)
@@ -240,7 +289,8 @@ class PortfolioSimulationTests(unittest.TestCase):
         self.assertEqual(sim.cash, approx(1100.0))
 
     def test_unresolved_position_reserves_capital(self):
-        sim = _sim(initial_cash=10_000)
+        sim = _sim(initial_cash=10_000, max_position_pct=0.6,
+                   max_sector_pct=1.0, max_gross_exposure_pct=1.0)
         sim.open_position("AAA", "BANK", 50, 100.0, "2015-01-05")
         sim.mark_unresolved("AAA")
         rep = sim.report()
@@ -250,16 +300,46 @@ class PortfolioSimulationTests(unittest.TestCase):
         self.assertEqual(sim.report()["reserved_capital_unresolved"],
                          5000.0)
 
+    def test_case_c_exact_accounting(self):
+        # 100k cash; buy 100@500 -> cash 50k equity 100k;
+        # sell@550 -> cash 50k unsettled 55k qty 0 equity 105k;
+        # after settlement cash 105k unsettled 0 equity 105k.
+        sim = _sim(initial_cash=100_000, settlement_lag_days=2,
+                   max_position_pct=0.5, max_sector_pct=1.0,
+                   max_gross_exposure_pct=1.0)
+        self.assertTrue(sim.open_position("X", "EQ", 100, 500.0,
+                                          "2024-01-10"))
+        rep = sim.report()
+        self.assertEqual(rep["cash"], 50_000)
+        self.assertEqual(rep["equity"], approx(100_000))
+        sim.close_position("X", 550.0, "2024-01-12")
+        rep = sim.report()
+        self.assertEqual(rep["cash"], 50_000)
+        self.assertEqual(rep["pending_settlement"], approx(55_000))
+        self.assertEqual(rep["equity"], approx(105_000))
+        self.assertEqual(rep["open_positions"], 0)
+        self.assertEqual([p.status for p in sim.positions.values()],
+                         ["CLOSED"])
+        sim.step_day(); sim.step_day()
+        rep = sim.report()
+        self.assertEqual(rep["cash"], approx(105_000))
+        self.assertEqual(rep["pending_settlement"], 0)
+        self.assertEqual(rep["equity"], approx(105_000))
+
     def test_mark_to_market_drawdown_vs_closed(self):
-        sim = _sim(initial_cash=10_000, max_drawdown_pct=0.4)
-        sim.open_position("AAA", "BANK", 100, 100.0, "2015-01-05")
+        sim = _sim(initial_cash=10_000, max_drawdown_pct=0.2,
+                   max_position_pct=0.5, max_sector_pct=1.0,
+                   max_gross_exposure_pct=1.0)
+        sim.open_position("AAA", "BANK", 50, 100.0, "2015-01-05")
         sim.mark_to_market({"AAA": 50.0})
-        self.assertEqual(sim.portfolio_drawdown, approx(0.5))
+        self.assertEqual(sim.portfolio_drawdown, approx(0.25))
         self.assertTrue(any(v["type"] == "MAX_DRAWDOWN"
                             for v in sim.violations))
 
     def test_capital_exhaustion_and_loss_streak(self):
-        sim = _sim(initial_cash=5_000, max_consecutive_losses=2)
+        sim = _sim(initial_cash=5_000, max_consecutive_losses=2,
+                   max_position_pct=0.5, max_sector_pct=1.0,
+                   max_gross_exposure_pct=1.0)
         sim.open_position("AAA", "B", 10, 100.0, "2015-01-05")
         sim.close_position("AAA", 90.0, "2015-01-06")
         sim.open_position("BBB", "B", 10, 100.0, "2015-01-07")
@@ -328,6 +408,13 @@ class SignalEvaluationTests(unittest.TestCase):
         self.assertEqual(rep["by_action"]["HOLD"]["signals"], 1)
         self.assertTrue(rep["synthetic"])
 
+    def test_missing_structural_levels_restricted(self):
+        # Case F: no invented stop/target — restricted execution.
+        bars = _bar_series([100, 101, 102, 103])
+        out = se.evaluate_signal(_sig(), bars)  # no stop/target
+        self.assertEqual(out.status, "UNRESOLVED")
+        self.assertEqual(out.exit_reason, "MISSING_STRUCTURAL_LEVELS")
+
     def test_entry_zone_accuracy(self):
         bars = _bar_series([100, 105, 110])
         out = se.evaluate_signal(
@@ -367,6 +454,40 @@ class RobustnessTests(unittest.TestCase):
                    "distribution_regime", "consecutive_losses",
                    "parameter_sensitivity", "out_of_sample", "walk_forward"]:
             self.assertIn(sc, br.SCENARIOS)
+
+    def test_case_i_stress_reaches_simulator(self):
+        bars = self._synthetic_bars(60)
+        rep = br.run_stress_suite(
+            bars, scenarios=["baseline", "higher_transaction_costs",
+                             "adverse_slippage", "delayed_entries"])
+        for sc in ("higher_transaction_costs", "adverse_slippage",
+                   "delayed_entries"):
+            self.assertEqual(rep["scenarios"][sc]["status"], "TESTED")
+            self.assertNotEqual(
+                rep["scenarios"][sc]["mean_return"],
+                rep["baseline"]["mean_return"])
+        self.assertEqual(rep["ineffective_scenarios"], [])
+
+    def test_case_j_walk_forward_partitions(self):
+        days = fx.trading_days("2015-01-05", 120)
+        bars_by_symbol = {"S0": [{"symbol": "S0", "trade_date": d,
+                                  "open": 100, "high": 101, "low": 99,
+                                  "close": 100, "volume": 1000}
+                                 for d in days]}
+        signals = [{"decision_date": d, "symbol": "S0"}
+                   for d in days[::10]]
+        rep = br.walk_forward_eval(bars_by_symbol, signals,
+                                   train_frac=0.6, val_frac=0.2,
+                                   embargo_sessions=5,
+                                   horizon_sessions=5,
+                                   parameters={"stop_pct": 0.08})
+        self.assertEqual(rep["status"], "PARTITIONED")
+        r = rep["date_ranges"]
+        self.assertLess(r["train"][1], r["validation"][0])
+        self.assertLess(r["validation"][1], r["out_of_sample"][0])
+        self.assertEqual(rep["parameters_frozen_before_oos"],
+                         {"stop_pct": 0.08})
+        self.assertTrue(rep["synthetic"])
 
 
 if __name__ == "__main__":

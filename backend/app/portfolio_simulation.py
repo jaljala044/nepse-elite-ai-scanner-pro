@@ -60,7 +60,13 @@ class PortfolioSim:
 
     # ---- internal -----------------------------------------------------
     def _equity(self) -> float:
-        return self.cash + sum(p.market_value for p in self.positions.values())
+        # cash + OPEN market value + UNRESOLVED reserved market value
+        # + pending settlement proceeds. CLOSED positions contribute
+        # nothing (their proceeds are already in pending_settlement).
+        mv = sum(p.market_value for p in self.positions.values()
+                 if p.status in ("OPEN", "UNRESOLVED"))
+        pending = sum(v for _, v, _ in self._pending_settlement)
+        return self.cash + mv + pending
 
     def _available_cash(self) -> float:
         # cash + settled proceeds only; unsettled excluded (T+2)
@@ -107,6 +113,31 @@ class PortfolioSim:
         self._pending_settlement = still
 
     # ---- public API ----------------------------------------------------
+    def _projected_limits_ok(self, symbol: str, sector: str,
+                             cost: float) -> list[str]:
+        """Pre-trade risk check — rejects BEFORE execution (case D).
+        Returns list of blocking violation types."""
+        cfg = self.config
+        eq = self._equity() or cfg.initial_cash
+        blocks = []
+        open_pos = [p for p in self.positions.values() if p.status == "OPEN"]
+        if len(open_pos) >= cfg.max_concurrent_positions:
+            blocks.append("MAX_CONCURRENT_POSITIONS")
+        # security concentration: existing + new vs equity
+        existing = sum(p.market_value for p in open_pos
+                       if p.symbol == symbol)
+        if (existing + cost) / eq > cfg.max_position_pct:
+            blocks.append("MAX_POSITION_PCT")
+        # sector concentration
+        sec_mv = sum(p.market_value for p in open_pos if p.sector == sector)
+        if (sec_mv + cost) / eq > cfg.max_sector_pct:
+            blocks.append("MAX_SECTOR_PCT")
+        # gross exposure
+        gross = sum(p.market_value for p in open_pos) + cost
+        if gross / eq > cfg.max_gross_exposure_pct:
+            blocks.append("MAX_GROSS_EXPOSURE")
+        return blocks
+
     def open_position(self, symbol: str, sector: str, shares: float,
                       price: float, date: str,
                       avg_daily_value: float | None = None) -> bool:
@@ -124,6 +155,13 @@ class PortfolioSim:
         if symbol in self.positions and self.positions[symbol].status == "OPEN":
             self.violations.append({"type": "DUPLICATE_POSITION",
                                     "symbol": symbol})
+            return False
+        # pre-trade risk enforcement: reject before execution
+        blocks = self._projected_limits_ok(symbol, sector, cost)
+        if blocks:
+            for b in blocks:
+                self.violations.append({"type": b + "_REJECTED",
+                                        "symbol": symbol, "pre_trade": True})
             return False
         self.cash -= cost
         self.positions[symbol] = Position(symbol, sector, shares, price,

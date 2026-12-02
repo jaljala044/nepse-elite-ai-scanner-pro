@@ -40,6 +40,7 @@ class Bar:
     quarantined: bool = False
     suspended: bool = False
     listed: bool = True  # False => delisted/merged symbol present
+    delist_date: str | None = None  # first non-trading date after delist
     broker_verified: bool = True
     sector_verified: bool = True
     source: str = "synthetic"
@@ -136,14 +137,23 @@ def audit_bars(bars: list[Bar], *, label: str = "dataset",
         bars_on_non_open_sessions=len(nonopen), sample=nonopen[:10],
         note="bars dated on VERIFIED_CLOSED/holiday sessions leak future info")
 
-    # survivorship / delisted
-    not_listed = sorted({b.symbol for b in bars if not b.listed})
+    # delisted/merged: presence in a historical window is CORRECT
+    # (case A — a security delisted later must remain eligible for its
+    # verified period). Fail only if bars exist AFTER the delist date
+    # (look-ahead into a non-existent listing period).
+    post_delist = [(b.symbol, b.trade_date)
+                   for b in bars
+                   if not b.listed and b.delist_date
+                   and b.trade_date > b.delist_date]
     c["survivorship_bias"] = _result(
-        "FAIL" if not_listed else "PASS",
-        delisted_or_merged_symbols=len(not_listed), sample=not_listed[:10],
-        note="dataset must include delisted/merged names or document exclusion")
+        "FAIL" if post_delist else "PASS",
+        post_delist_rows=len(post_delist), sample=post_delist[:10],
+        note="delisted names retained for verified period; bars after "
+             "delist date are leakage")
     c["delisted_or_merged_securities"] = _result(
-        "FAIL" if not_listed else "PASS", symbols=not_listed[:10])
+        "PASS" if not post_delist else "FAIL",
+        symbols=sorted({b.symbol for b in bars if not b.listed})[:10],
+        note="delisted/merged symbols present in historical window")
 
     # corporate-action leakage: bar dated on/after a known future CA
     leak = [(b.symbol, b.trade_date, b.corporate_action_after)

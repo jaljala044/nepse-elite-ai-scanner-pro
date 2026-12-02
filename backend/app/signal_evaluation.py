@@ -75,8 +75,13 @@ def evaluate_buy(signal: Signal, bars: list[dict]) -> SignalOutcome:
     if (signal.entry_zone_low is not None and signal.entry_zone_high is not None):
         out.entry_zone_hit = signal.entry_zone_low <= entry <= signal.entry_zone_high
 
-    stop = signal.stop_price if signal.stop_price is not None else entry * 0.92
-    target = signal.target_price if signal.target_price is not None else entry * 1.10
+    # Case F: missing structural levels -> restricted, never invented.
+    if signal.stop_price is None or signal.target_price is None:
+        out.status = "UNRESOLVED"
+        out.exit_reason = "MISSING_STRUCTURAL_LEVELS"
+        out.exit_price = future[-1]["close"]
+        return out
+    stop, target = signal.stop_price, signal.target_price
 
     for i, b in enumerate(future):
         # stop/target verified only on traded-through levels

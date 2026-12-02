@@ -38,7 +38,7 @@ def trading_days(start: str, n: int, skip: set[str] | None = None) -> list[str]:
     skip = skip or set()
     out, d = [], date.fromisoformat(start)
     while len(out) < n:
-        if d.weekday() < 5 and d.isoformat() not now in skip:
+        if d.weekday() < 5 and d.isoformat() not in skip:
             out.append(d.isoformat())
         d += timedelta(days=1)
     return out

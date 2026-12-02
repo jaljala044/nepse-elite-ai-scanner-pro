@@ -184,33 +184,34 @@ jobs:
           { echo '{'; echo '  admin off'; echo '}'; cat deploy/staging/Caddyfile.example; } > /tmp/Caddyfile.ci
           sudo systemctl stop caddy 2>/dev/null || true
           sudo pkill -x caddy 2>/dev/null || true
-          env NEPSE_STAGING_DOMAIN=http://staging.ci.test \
+          # Run unprivileged on :8080 so env placeholders resolve without sudo.
+          env NEPSE_STAGING_DOMAIN=http://staging.ci.test:808080 \
               NEPSE_STAGING_USER=reviewer \
               NEPSE_STAGING_PASSWORD_HASH="$HASH" \
               NEPSE_STAGING_SUBJECT=ci-reviewer \
               NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
-              sudo -E caddy run --config /tmp/Caddyfile.ci --adapter caddyfile &
+              caddy run --config /tmp/Caddyfile.ci --adapter caddyfile &
           sleep 3
       - name: Public health reachable without auth
-        run: curl -fsS http://staging.ci.test/health || curl -fsS --resolve staging.ci.test:80:127.0.0.1 http://staging.ci.test/health
+        run: curl -fsS http://staging.ci.test:8080/health || curl -fsS --resolve staging.ci.test:8080:127.0.0.1 http://staging.ci.test:8080/health
       - name: Unauthenticated private route rejected by basic auth
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:80:127.0.0.1 http://staging.ci.test/v1/research/readiness)
+          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 http://staging.ci.test:8080/v1/research/readiness)
           test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
       - name: Authenticated request reaches app through proxy
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:80:127.0.0.1 \
-            -u reviewer:ci-password http://staging.ci.test/v1/research/readiness)
+          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 \
+            -u reviewer:ci-password http://staging.ci.test:8080/v1/research/readiness)
           test "$code" = "200" || { echo "expected 200, got $code"; exit 1; }
       - name: Forged identity headers stripped (attacker subject cannot reach app as admin)
         run: |
           # Send forged headers + valid basic auth; Caddy must strip them and
           # inject ci-reviewer. Non-admin subject on /v1/imports must get 403.
-          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:80:127.0.0.1 \
+          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 \
             -u reviewer:ci-password \
             -H 'X-Nepse-Proxy-Secret: attacker-secret-attacker-secret-attacker!' \
             -H 'X-Nepse-Subject: ci-admin' \
-            -X POST http://staging.ci.test/v1/imports)
+            -X POST http://staging.ci.test:8080/v1/imports)
           test "$code" = "403" || { echo "expected 403 (stripped->non-admin), got $code"; exit 1; }
       - name: Invalid app-level secret rejected end-to-end
         run: |

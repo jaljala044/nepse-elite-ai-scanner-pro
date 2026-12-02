@@ -86,8 +86,10 @@ log "stopping stack for consistent backup"
 "${COMPOSE[@]}" stop
 
 mkdir -p "$BACKUP_DIR/private" "$BACKUP_DIR/config"
-docker run --rm -v "$VOLUME:/srv/private:ro" -v "$BACKUP_DIR:/backup" \
-  alpine sh -c 'cp -a /srv/private/. /backup/private/ && chmod -R go-rwx /backup/private'
+docker run --rm --user "$(id -u):$(id -g)" -v "$VOLUME:/srv/private:ro" -v "$BACKUP_DIR:/backup" \
+  alpine sh -c 'cp -a /srv/private/. /backup/private/'
+# Restrict backup payload permissions on the host (owner = invoking user).
+chmod -R go-rwx "$BACKUP_DIR/private" 2>/dev/null || true
 
 cp "$COMPOSE_FILE" deploy/staging/env.staging.example \
    deploy/staging/Caddyfile.example "$BACKUP_DIR/config/" 2>/dev/null || true

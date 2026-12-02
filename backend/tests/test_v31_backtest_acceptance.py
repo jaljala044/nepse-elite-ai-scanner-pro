@@ -115,6 +115,34 @@ class IndependentBacktestAcceptance(unittest.TestCase):
         self.assertEqual(report["admitted_records"], 0)
         self.assertEqual(report["status"], "BACKTEST_BLOCKED_DATA")
 
+    def test_portfolio_sim_never_reuses_unsettled_proceeds(self):
+        # CW-B17 regression on this baseline: T+2 proceeds must stay
+        # locked; a same-symbol re-entry cannot be funded by them.
+        from app import portfolio_simulation
+        cfg = portfolio_simulation.PortfolioConfig(
+            initial_cash=100000.0, settlement_lag_days=2)
+        sim = portfolio_simulation.PortfolioSim(config=cfg, cash=cfg.initial_cash)
+        # Day 1: spend nearly all cash on AAA.
+        self.assertTrue(sim.open_position("AAA", "s", 900, 100.0, "2026-01-05"))
+        # Day 2: close at a gain; proceeds are pending settlement.
+        self.assertIsNotNone(sim.close_position("AAA", 200.0, "2026-01-06"))
+        self.assertEqual(sim.cash, 10000.0)
+        # A new position costing more than settled cash must be refused
+        # even though pending proceeds would cover it after settlement.
+        self.assertFalse(sim.open_position("BBB", "s", 100, 500.0, "2026-01-07"))
+        self.assertIn("INSUFFICIENT_CASH",
+                      [v["type"] for v in sim.violations])
+        # After the lag elapses the proceeds settle into cash.
+        for _ in range(cfg.settlement_lag_days + 1):
+            sim.step_day()
+        self.assertGreater(sim.cash, 10000.0)
+        # Unresolved positions keep capital reserved, never released.
+        self.assertTrue(sim.open_position("CCC", "s", 10, 100.0, "2026-01-12"))
+        sim.mark_unresolved("CCC")
+        self.assertEqual(sim.reserved_capital, 1000.0)
+        rep = sim.report()
+        self.assertIn("reserved_capital_unresolved", rep)
+
     def test_opening_fill_does_not_use_same_session_end_of_day_volume(self):
         from unittest.mock import patch
         from app import backtest_acceptance

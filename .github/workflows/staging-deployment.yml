@@ -3,10 +3,15 @@ name: Staging deployment acceptance
 on:
   pull_request:
     paths:
-      - "deploy/staging/**"
+      - "deploy/**"
       - "Dockerfile*"
       - "compose*.yaml"
-      - "docs/STAGING_DEPLOYMENT_GUIDE.md"
+      - "backend/**"
+      - "frontend/**"
+      - "requirements*.txt"
+      - "package.json"
+      - "package-lock.json"
+      - "docs/STAGING_*.md"
       - "scripts/staging_*"
       - ".github/workflows/staging-deployment.yml"
 
@@ -113,55 +118,44 @@ jobs:
 
   backup-restore:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Build image
-        run: docker build -f Dockerfile.research -t nepse-staging:ci .
-      - name: Create disposable staging stack
+      - name: Build image and tag for compose
         run: |
-          docker volume create nepse-staging-data >/dev/null
-          docker run -d --name nepse-staging -p 127.0.0.1:18000:8000 \
-            --env-file deploy/staging/env.staging.example \
-            -e NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
-            -e NEPSE_ADMIN_SUBJECTS=ci-admin \
-            -e NEPSE_API_DATABASE=/srv/private/market.duckdb \
-            -e NEPSE_PORTFOLIO_DB=/srv/private/portfolios.sqlite3 \
-            -e NEPSE_PRIVATE_DB=/srv/private/accounts.sqlite3 \
-            -v nepse-staging-data:/srv/private \
-            nepse-staging:ci
-          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18000/health && break; sleep 2; done
-      - name: Run backup against disposable volume
+          docker build -f Dockerfile.research -t nepse-staging:ci .
+          docker tag nepse-staging:ci nepse-elite-ai-scanner-pro:staging
+      - name: Create disposable env and start compose stack
         run: |
-          # staging_backup.sh expects compose project context; emulate with env overrides
-          COMPOSE_FILE=deploy/staging/compose.staging.yaml
-          docker run --rm -v "$PWD/deploy/staging:/work" -w /work \
-            -e COMPOSE_FILE=docker-compose.ci.yaml \
-            alpine sh -c 'true' 2>/dev/null || true
-          # Direct disposable backup test: stop-copy-start semantics on the volume
-          docker stop nepse-staging >/dev/null
-          mkdir -p /tmp/bk/private /tmp/bk/config
-          docker run --rm -v nepse-staging-data:/srv/private:ro -v /tmp/bk:/backup \
-            alpine sh -c 'cp -a /srv/private/. /backup/private/'
-          chmod -R u+rwX,go-rwx /tmp/bk/private
-          (cd /tmp/bk && find private config -type f -print0 | sort -z | xargs -0 sha256sum > MANIFEST.sha256)
-          (cd /tmp/bk && sha256sum -c MANIFEST.sha256 >/dev/null) || { echo "manifest check failed"; exit 1; }
-          # Tamper test: restore must reject altered backup
-          sudo sh -c 'echo tampered >> /tmp/bk/private/market.duckdb'
-          if (cd /tmp/bk && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1); then
-            echo "ERROR: tampered backup passed manifest check"; exit 1
+          sed -e 's|NEPSE_PROXY_SECRET=.*|NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef|' \
+              -e 's|NEPSE_ADMIN_SUBJECTS=.*|NEPSE_ADMIN_SUBJECTS=ci-admin|' \
+              deploy/staging/env.staging.example > deploy/staging/.env.staging
+          docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging up -d
+          for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
+      - name: Run actual staging_backup.sh (backup path)
+        run: ./scripts/staging_backup.sh /tmp/bk-clean
+      - name: Verify manifest + keep clean copy, make tampered copy
+        run: |
+          cp -a /tmp/bk-clean /tmp/bk-tampered
+          sudo sh -c 'echo tampered >> /tmp/bk-tampered/private/market.duckdb'
+          (cd /tmp/bk-tampered && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1) \
+            && { echo "ERROR: tampered backup passed"; exit 1; } || echo "tamper detection OK"
+      - name: Restore clean backup via actual script
+        run: RESTORE=1 ./scripts/staging_backup.sh /tmp/bk-clean
+      - name: Verify service healthy after restore
+        run: |
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 2; done
+          echo "service did not recover"; exit 1
+      - name: Tampered restore must fail preflight
+        run: |
+          if RESTORE=1 ./scripts/staging_backup.sh /tmp/bk-tampered 2>/tmp/tamper.err; then
+            echo "ERROR: tampered backup restored"; exit 1
           fi
-          echo "tamper detection OK"
-      - name: Restore into recovery volume and verify
-        run: |
-          docker volume create nepse-staging-data-recovery >/dev/null
-          docker run --rm -v nepse-staging-data-recovery:/srv/private -v /tmp/bk:/backup:ro \
-            alpine sh -c 'cp -a /backup/private/. /srv/private/'
-          docker run --rm -v nepse-staging-data-recovery:/srv/private:ro nepse-staging:ci \
-            python -c "import duckdb,sys; c=duckdb.connect('/srv/private/market.duckdb',read_only=True); r=c.execute('PRAGMA integrity_check').fetchone(); print(r); sys.exit(0 if r and r[0]=='ok' else 1)"
+          grep -qi "manifest verification failed" /tmp/tamper.err || { cat /tmp/tamper.err; exit 1; }
+          echo "tampered restore correctly rejected"
       - name: Cleanup
         if: always()
-        run: docker rm -f nepse-staging || true; docker volume rm -f nepse-staging-data nepse-staging-data-recovery 2>/dev/null || true
+        run: docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging down -v 2>/dev/null || true; rm -f deploy/staging/.env.staging
 
   live-caddy-security:
     runs-on: ubuntu-latest
@@ -182,34 +176,20 @@ jobs:
             -e NEPSE_ADMIN_SUBJECTS=ci-admin \
             nepse-staging:ci
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
-      - name: Start Caddy with staging config
+      - name: Start Caddy with committed Caddyfile.example
         run: |
           HASH=$(docker run --rm caddy:2 caddy hash-password --plaintext ci-password)
-          cat > /tmp/Caddyfile.ci <<EOF
-          {
-            admin off
-          }
-          http://staging.ci.test {
-            @health path /health
-            handle @health {
-              reverse_proxy 127.0.0.1:8000
-            }
-            handle {
-              basic_auth {
-                reviewer $HASH
-              }
-              request_header -X-Nepse-Proxy-Secret
-              request_header -X-Nepse-Subject
-              reverse_proxy 127.0.0.1:8000 {
-                header_up X-Nepse-Proxy-Secret ci-secret-not-a-real-credential-0123456789abcdef
-                header_up X-Nepse-Subject ci-reviewer
-              }
-            }
-          }
-          EOF
+          # CI-only global options block (admin off); site config is the
+          # committed deploy/staging/Caddyfile.example verbatim.
+          { echo '{'; echo '  admin off'; echo '}'; cat deploy/staging/Caddyfile.example; } > /tmp/Caddyfile.ci
           sudo systemctl stop caddy 2>/dev/null || true
           sudo pkill -x caddy 2>/dev/null || true
-          sudo caddy run --config /tmp/Caddyfile.ci --adapter caddyfile &
+          env NEPSE_STAGING_DOMAIN=http://staging.ci.test \
+              NEPSE_STAGING_USER=reviewer \
+              NEPSE_STAGING_PASSWORD_HASH="$HASH" \
+              NEPSE_STAGING_SUBJECT=ci-reviewer \
+              NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+              sudo -E caddy run --config /tmp/Caddyfile.ci --adapter caddyfile &
           sleep 3
       - name: Public health reachable without auth
         run: curl -fsS http://staging.ci.test/health || curl -fsS --resolve staging.ci.test:80:127.0.0.1 http://staging.ci.test/health

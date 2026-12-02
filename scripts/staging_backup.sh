@@ -40,13 +40,15 @@ VOLUME="$(discover_volume)"
 docker volume inspect "$VOLUME" >/dev/null 2>&1 || die "volume '$VOLUME' does not exist — refusing to create an empty one"
 log "volume: $VOLUME"
 
-sha256_file() { shasum -a 256 "$1" | awk '{print $1}'; }
+# portable sha256: GNU coreutils on Linux, shasum/perl on macOS
+if command -v sha256sum >/dev/null 2>&1; then HASH="sha256sum"; else HASH="shasum -a 256"; fi
+sha256_file() { $HASH "$1" | awk '{print $1}'; }
 
 if [[ "${RESTORE:-0}" == "1" ]]; then
   # ---------- RESTORE ----------
   [ -f "$BACKUP_DIR/MANIFEST.sha256" ] || die "no MANIFEST.sha256 in $BACKUP_DIR — not a valid backup"
   log "preflight: verifying backup manifest"
-  (cd "$BACKUP_DIR" && shasum -a 256 -c MANIFEST.sha256 >/dev/null) || die "manifest verification failed — backup corrupted or altered"
+  (cd "$BACKUP_DIR" && $HASH -c MANIFEST.sha256 >/dev/null) || die "manifest verification failed — backup corrupted or altered"
   [ -d "$BACKUP_DIR/private" ] || die "backup missing private/ payload"
 
   RECOVER="${VOLUME}-recovery-$(date +%s)"
@@ -95,11 +97,11 @@ fi
 
 # manifest over payload (exclude manifest itself)
 log "writing SHA-256 manifest"
-( cd "$BACKUP_DIR" && find private config -type f -print0 | sort -z | xargs -0 shasum -a 256 > MANIFEST.sha256.tmp && mv MANIFEST.sha256.tmp MANIFEST.sha256 )
+( cd "$BACKUP_DIR" && find private config -type f -print0 | sort -z | xargs -0 $HASH > MANIFEST.sha256.tmp && mv MANIFEST.sha256.tmp MANIFEST.sha256 )
 
 # integrity validation before declaring success
 log "validating backup integrity"
-( cd "$BACKUP_DIR" && shasum -a 256 -c MANIFEST.sha256 >/dev/null ) || die "backup integrity self-check failed"
+( cd "$BACKUP_DIR" && $HASH -c MANIFEST.sha256 >/dev/null ) || die "backup integrity self-check failed"
 if [ -f "$BACKUP_DIR/private/market.duckdb" ]; then
   docker run --rm -v "$BACKUP_DIR/private:/data:ro" nepse-elite-ai-scanner-pro:staging \
     python -c "import duckdb,sys; c=duckdb.connect('/data/market.duckdb',read_only=True); r=c.execute('PRAGMA integrity_check').fetchone(); sys.exit(0 if r and r[0]=='ok' else 1)" \

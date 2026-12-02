@@ -47,9 +47,23 @@ def main() -> int:
     ap.add_argument("--ohlcv-dir", required=True)
     ap.add_argument("--as-of", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--identity-refs", default=None,
+                    help="P167 security-reference handoffs JSON; symbols "
+                         "absent or lacking listing eligibility are "
+                         "marked and cannot authorize signals")
     args = ap.parse_args()
 
     cutoff = datetime.fromisoformat(args.as_of.replace("Z", "+00:00"))
+    from app.valuation_producer import _exchange_date
+    decision_exchange_date = _exchange_date(cutoff)
+
+    identity_refs = {}
+    if args.identity_refs:
+        hrefs = json.loads(Path(args.identity_refs).read_text())
+        for rec in (hrefs.get("agent1_ohlcv_identity_refs", {})
+                    .get("records") or []):
+            identity_refs[rec.get("symbol")] = rec
+
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -60,6 +74,38 @@ def main() -> int:
             continue
         obs = json.loads(line)
         symbol = obs.get("symbol")
+
+        # Historical lifecycle eligibility (CASE I): the identity must
+        # be a certified ordinary equity whose listing/trading start
+        # precedes the exchange-local decision date.
+        ref = identity_refs.get(symbol)
+        eligible = False
+        if isinstance(ref, dict):
+            start = ref.get("trading_start_date") \
+                or ref.get("listing_date")
+            try:
+                from datetime import date as _d
+                eligible = bool(
+                    ref.get("instrument_type") == "EQ"
+                    and ref.get("eligibility")
+                    == "active_equity_with_isin"
+                    and start
+                    and _d.fromisoformat(str(start)[:10])
+                    <= decision_exchange_date)
+            except (TypeError, ValueError):
+                eligible = False
+        obs["security_identity_status"] = (
+            "ordinary_equity_listed" if eligible else
+            "identity_not_listing_eligible")
+        obs["identity"] = {
+            "isin": (ref or {}).get("isin"),
+            "instrument_type": (ref or {}).get("instrument_type"),
+            "in_p167_handoff": ref is not None,
+        }
+        # Price evidence is research-lineage OHLCV, not release-gate
+        # admitted — recorded honestly, never promoted.
+        obs["price_evidence_tier"] = "research_lineage_unadmitted"
+        obs["price_release_gate"] = "not_admitted"
         rows, price_sha = load_prices(Path(args.ohlcv_dir), symbol) \
             if symbol else ([], None)
         price, price_date, _ = pit_price(rows, as_of=cutoff,

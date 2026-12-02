@@ -58,6 +58,25 @@ def main() -> int:
                      if rid == ids[0]), None)
         val = next((p for rid, p in payloads.items()
                     if rid == ids[1]), None)
+        # Historical lifecycle eligibility (CASE I): a symbol whose
+        # identity reference lacks listing eligibility at the decision
+        # date cannot produce an investment review, regardless of
+        # metric quality.
+        identity_status = (((val or {}).get("valuation_detail") or {})
+                           .get("inputs") or {}).get(
+                               "security_identity_status")
+        if identity_status is not None \
+                and identity_status != "ordinary_equity_listed":
+            results.append({
+                "symbol": sym, "horizon": "investment",
+                "status": "withheld", "action": "NO_TRADE",
+                "research_only": True, "production_eligible": False,
+                "actionable": False, "probability": None,
+                "reasons": ["security_identity_not_listing_eligible"],
+                "security_identity_status": identity_status,
+                "evidence_record_ids": ids,
+            })
+            continue
         review = generate_investment_review(
             {"symbol": sym, "fundamentals": fund, "valuation": val,
              "as_of_date": args.as_of_date},

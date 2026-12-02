@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-12-02T11:36:59.483544+00:00",
+ "generated_at": "2026-12-02T12:54:39.278800+00:00",
  "as_of_date": "2026-12-02",
- "symbols_with_both_records": 239,
- "symbols_fundamentals_only": 21,
- "review_candidates": 201,
- "withheld": 59,
+ "symbols_with_both_records": 243,
+ "symbols_fundamentals_only": 17,
+ "review_candidates": 199,
+ "withheld": 61,
  "production_eligible": false,
  "results": [
   {
@@ -1080,6 +1080,70 @@
    "valuation_trust_tier": "authenticated_store"
   },
   {
+   "symbol": "BNL",
+   "horizon": "investment",
+   "session_band": [
+    126,
+    504
+   ],
+   "action": "NO_TRADE",
+   "status": "withheld",
+   "research_only": true,
+   "production_eligible": false,
+   "actionable": false,
+   "probability": null,
+   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
+   "reasons": [
+    "valuation_coverage_out_of_range",
+    "valuation_metrics_missing_recognized_multiple",
+    "valuation_not_verified"
+   ],
+   "dependencies": {
+    "missing_dependencies": [],
+    "all_dependencies_present": true,
+    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
+   },
+   "note": "Investment horizon withheld: fundamental and valuation evidence is mandatory; technical momentum alone is insufficient.",
+   "evidence_record_ids": [
+    "aa324b4e6b348b83ac9922d1a4621edcd08cc4733c917d21f23105a8f60148dc",
+    "39951ccb4d154dc6b1e34fe3a59a887b5e15a014f3304ff33eba014e3cd5dd87"
+   ],
+   "fundamentals_trust_tier": "authenticated_store",
+   "valuation_trust_tier": "authenticated_store"
+  },
+  {
+   "symbol": "BNT",
+   "horizon": "investment",
+   "session_band": [
+    126,
+    504
+   ],
+   "action": "NO_TRADE",
+   "status": "withheld",
+   "research_only": true,
+   "production_eligible": false,
+   "actionable": false,
+   "probability": null,
+   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
+   "reasons": [
+    "valuation_coverage_out_of_range",
+    "valuation_metrics_missing_recognized_multiple",
+    "valuation_not_verified"
+   ],
+   "dependencies": {
+    "missing_dependencies": [],
+    "all_dependencies_present": true,
+    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
+   },
+   "note": "Investment horizon withheld: fundamental and valuation evidence is mandatory; technical momentum alone is insufficient.",
+   "evidence_record_ids": [
+    "61f5bdb38966bf2d177010ba67e1c0bb56235ad60cf88ef9cb80e5f9465183d9",
+    "b31fd78b49b65aa241fd25564c2bfedab7360c978f2453a8dbe254750778b275"
+   ],
+   "fundamentals_trust_tier": "authenticated_store",
+   "valuation_trust_tier": "authenticated_store"
+  },
+  {
    "symbol": "BPCL",
    "horizon": "investment",
    "session_band": [
@@ -1531,7 +1595,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4074,50 +4138,20 @@
   {
    "symbol": "KRBL",
    "horizon": "investment",
-   "session_band": [
-    126,
-    504
-   ],
-   "action": "RESEARCH_REVIEW_ONLY",
-   "status": "review_candidate",
+   "status": "withheld",
+   "action": "NO_TRADE",
    "research_only": true,
    "production_eligible": false,
    "actionable": false,
    "probability": null,
-   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
    "reasons": [
-    "fundamental_and_valuation_evidence_verified",
-    "independent_horizon_eligibility_satisfied"
+    "security_identity_not_listing_eligible"
    ],
-   "coverage": {
-    "fundamentals": "1.0",
-    "valuation": "0.4286"
-   },
-   "reporting_periods": {
-    "fundamentals": "Q1 2081/82",
-    "valuation": "Q1 2081/82"
-   },
-   "trust_summary": {
-    "fundamentals_trust_tier": "caller_attested",
-    "valuation_trust_tier": "caller_attested",
-    "caller_attested_cannot_establish_trusted_eligibility": true
-   },
-   "dependencies": {
-    "missing_dependencies": [],
-    "all_dependencies_present": true,
-    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
-   },
-   "limitations": [
-    "Descriptive review only \u2014 no BUY rating, target price or position size is produced without an authorized valuation model",
-    "Evidence verification is caller-attested upstream unless items carry an authenticated trust tier; this module does not re-attest source authenticity",
-    "No backtest or calibrated probability is implied"
-   ],
+   "security_identity_status": "identity_not_listing_eligible",
    "evidence_record_ids": [
     "e722aa4ff9469e4c0123f1e7393ab336d35822d4c919fb34296c208024434189",
     "61c2ec75509bc3e54a9c10a119693b9da6315b1029433aab5d9cdbd88071eeb0"
-   ],
-   "fundamentals_trust_tier": "authenticated_store",
-   "valuation_trust_tier": "authenticated_store"
+   ]
   },
   {
    "symbol": "KSBBL",
@@ -5643,7 +5677,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5787,7 +5821,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5979,7 +6013,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6771,6 +6805,38 @@
    "evidence_record_ids": [
     "3ab2196051c5c4db7df13f2db04f20b05ac4175ea00aa028877b86f95087653c",
     "a5c5c95b30641617b19161635ac37782094e2ce34f83cda307bd5fa8257b90d3"
+   ],
+   "fundamentals_trust_tier": "authenticated_store",
+   "valuation_trust_tier": "authenticated_store"
+  },
+  {
+   "symbol": "NRN",
+   "horizon": "investment",
+   "session_band": [
+    126,
+    504
+   ],
+   "action": "NO_TRADE",
+   "status": "withheld",
+   "research_only": true,
+   "production_eligible": false,
+   "actionable": false,
+   "probability": null,
+   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
+   "reasons": [
+    "valuation_coverage_out_of_range",
+    "valuation_metrics_missing_recognized_multiple",
+    "valuation_not_verified"
+   ],
+   "dependencies": {
+    "missing_dependencies": [],
+    "all_dependencies_present": true,
+    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
+   },
+   "note": "Investment horizon withheld: fundamental and valuation evidence is mandatory; technical momentum alone is insufficient.",
+   "evidence_record_ids": [
+    "a929ccd7c40f1abc128aee0dc28aac0a8b76c7ad90e0ae4e41dffcda4292a97e",
+    "452525751302a57b0004e3808433e23b513441249ac8bd7e973087851357052b"
    ],
    "fundamentals_trust_tier": "authenticated_store",
    "valuation_trust_tier": "authenticated_store"
@@ -7784,54 +7850,6 @@
    "valuation_trust_tier": "authenticated_store"
   },
   {
-   "symbol": "RSDC",
-   "horizon": "investment",
-   "session_band": [
-    126,
-    504
-   ],
-   "action": "RESEARCH_REVIEW_ONLY",
-   "status": "review_candidate",
-   "research_only": true,
-   "production_eligible": false,
-   "actionable": false,
-   "probability": null,
-   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
-   "reasons": [
-    "fundamental_and_valuation_evidence_verified",
-    "independent_horizon_eligibility_satisfied"
-   ],
-   "coverage": {
-    "fundamentals": "1.0",
-    "valuation": "0.7143"
-   },
-   "reporting_periods": {
-    "fundamentals": "Q1 2083/84",
-    "valuation": "Q1 2083/84"
-   },
-   "trust_summary": {
-    "fundamentals_trust_tier": "caller_attested",
-    "valuation_trust_tier": "caller_attested",
-    "caller_attested_cannot_establish_trusted_eligibility": true
-   },
-   "dependencies": {
-    "missing_dependencies": [],
-    "all_dependencies_present": true,
-    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
-   },
-   "limitations": [
-    "Descriptive review only \u2014 no BUY rating, target price or position size is produced without an authorized valuation model",
-    "Evidence verification is caller-attested upstream unless items carry an authenticated trust tier; this module does not re-attest source authenticity",
-    "No backtest or calibrated probability is implied"
-   ],
-   "evidence_record_ids": [
-    "d45e9f8305f1f896e8341af8aa96df904f82bf29027aa9ee070ebddcd3c34d84",
-    "5448247f75f5d18cb75af7971aa4f0e844bdea1df49294eed2e743f0448cfaca"
-   ],
-   "fundamentals_trust_tier": "authenticated_store",
-   "valuation_trust_tier": "authenticated_store"
-  },
-  {
    "symbol": "RURU",
    "horizon": "investment",
    "session_band": [
@@ -8827,7 +8845,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9992,6 +10010,38 @@
    "valuation_trust_tier": "authenticated_store"
   },
   {
+   "symbol": "STC",
+   "horizon": "investment",
+   "session_band": [
+    126,
+    504
+   ],
+   "action": "NO_TRADE",
+   "status": "withheld",
+   "research_only": true,
+   "production_eligible": false,
+   "actionable": false,
+   "probability": null,
+   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
+   "reasons": [
+    "valuation_coverage_out_of_range",
+    "valuation_metrics_missing_recognized_multiple",
+    "valuation_not_verified"
+   ],
+   "dependencies": {
+    "missing_dependencies": [],
+    "all_dependencies_present": true,
+    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
+   },
+   "note": "Investment horizon withheld: fundamental and valuation evidence is mandatory; technical momentum alone is insufficient.",
+   "evidence_record_ids": [
+    "26ced9854cb860c2e87a2c1156b366a76d5404d91994a603a7c634c4d73d0b57",
+    "ee141b7db31d95989c84428300e7c5d2a840b3a997342c05ad497e55cdb846d4"
+   ],
+   "fundamentals_trust_tier": "authenticated_store",
+   "valuation_trust_tier": "authenticated_store"
+  },
+  {
    "symbol": "SWASTIK",
    "horizon": "investment",
    "session_band": [
@@ -10728,6 +10778,38 @@
    "valuation_trust_tier": "authenticated_store"
   },
   {
+   "symbol": "UNL",
+   "horizon": "investment",
+   "session_band": [
+    126,
+    504
+   ],
+   "action": "NO_TRADE",
+   "status": "withheld",
+   "research_only": true,
+   "production_eligible": false,
+   "actionable": false,
+   "probability": null,
+   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
+   "reasons": [
+    "valuation_coverage_out_of_range",
+    "valuation_metrics_missing_recognized_multiple",
+    "valuation_not_verified"
+   ],
+   "dependencies": {
+    "missing_dependencies": [],
+    "all_dependencies_present": true,
+    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
+   },
+   "note": "Investment horizon withheld: fundamental and valuation evidence is mandatory; technical momentum alone is insufficient.",
+   "evidence_record_ids": [
+    "d75812b5a3bae0489abbba503af496bbe9ea57ddd414df3b6abf308655562ebc",
+    "020ebf4e9d00890f46a3ce1edc864dff48dd977bfbe441751075f306211449a1"
+   ],
+   "fundamentals_trust_tier": "authenticated_store",
+   "valuation_trust_tier": "authenticated_store"
+  },
+  {
    "symbol": "UNLB",
    "horizon": "investment",
    "session_band": [
@@ -10872,16 +10954,6 @@
    "valuation_trust_tier": "authenticated_store"
   },
   {
-   "symbol": "BNL",
-   "status": "missing_valuation",
-   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
-  },
-  {
-   "symbol": "BNT",
-   "status": "missing_valuation",
-   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
-  },
-  {
    "symbol": "CHDC",
    "status": "missing_valuation",
    "note": "fundamental record exists; valuation record absent \u2014 not imputed"
@@ -10932,11 +11004,6 @@
    "note": "fundamental record exists; valuation record absent \u2014 not imputed"
   },
   {
-   "symbol": "NRN",
-   "status": "missing_valuation",
-   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
-  },
-  {
    "symbol": "NWCL",
    "status": "missing_valuation",
    "note": "fundamental record exists; valuation record absent \u2014 not imputed"
@@ -10952,6 +11019,11 @@
    "note": "fundamental record exists; valuation record absent \u2014 not imputed"
   },
   {
+   "symbol": "RSDC",
+   "status": "missing_valuation",
+   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
+  },
+  {
    "symbol": "RSML",
    "status": "missing_valuation",
    "note": "fundamental record exists; valuation record absent \u2014 not imputed"
@@ -10963,16 +11035,6 @@
   },
   {
    "symbol": "SONA",
-   "status": "missing_valuation",
-   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
-  },
-  {
-   "symbol": "STC",
-   "status": "missing_valuation",
-   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
-  },
-  {
-   "symbol": "UNL",
    "status": "missing_valuation",
    "note": "fundamental record exists; valuation record absent \u2014 not imputed"
   }

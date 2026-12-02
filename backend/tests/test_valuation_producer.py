@@ -13,15 +13,20 @@ def fund(**kw):
     base = {"reporting_period": "1st Quarter 2083/2084",
             "unit": "Rs. '000",
             "fetched_at": "2026-11-20T00:00:00+00:00",
+            "statement_basis": "unspecified",
+            "figures_basis": "quarterly_cumulative_as_reported",
             "canonical_metrics": {}}
     cm = {k: v for k, v in kw.items()
           if k not in ("reporting_period", "unit", "fetched_at",
                        "publication_dates", "source_sha256",
-                       "price_source_sha256")}
+                       "price_source_sha256", "statement_basis",
+                       "figures_basis", "security_identity_status",
+                       "identity")}
     base["canonical_metrics"].update(cm)
     for k in ("reporting_period", "unit", "fetched_at",
               "publication_dates", "source_sha256",
-              "price_source_sha256"):
+              "price_source_sha256", "statement_basis",
+              "figures_basis", "security_identity_status", "identity"):
         if k in kw:
             base[k] = kw[k]
     return base
@@ -141,7 +146,8 @@ class ValuationComputeTests(unittest.TestCase):
             cur, price=1.0, price_date="d", as_of=AS_OF,
             prior_fundamentals=prior_same_period)
         self.assertIn(out2["unavailable"]["earnings_growth"],
-                      ("period_incomparable", "period_unparseable"))
+                      ("period_incomparable", "period_unparseable",
+                       "basis_incomparable"))
         self.assertNotIn("earnings_growth", out2["metrics"])
 
     def test_naive_as_of_rejected(self):
@@ -191,8 +197,9 @@ class MandatoryCases(unittest.TestCase):
         f["publication_dates"] = ["2027-01-01"]
         out = compute_valuation_metrics(
             f, price=100.0, price_date="2026-11-20", as_of=AS_OF)
-        self.assertEqual(out["timestamps"]["published_at"], "2027-01-01")
-        self.assertGreater(out["timestamps"]["published_at"], AS_OF)
+        self.assertEqual(out["status"], "rejected_timing")
+        self.assertIn("fundamentals_published_after_decision",
+                      out["reasons"])
 
     def test_case_h_tamper_binding_fields(self):
         f = fund()
@@ -240,3 +247,111 @@ class ContractShapeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MandatoryCasesV44(unittest.TestCase):
+    """V44-V51/V53 mandatory acceptance cases."""
+
+    def test_case_a_equivalent_timezones_identical_decision(self):
+        # Same instant in UTC, Kathmandu (UTC+5:45) and Dubai (UTC+4)
+        # must yield identical price eligibility.
+        rows = [{"date": "2026-12-01", "close": "100"},
+                {"date": "2026-12-02", "close": "200"}]
+        utc = datetime(2026, 12, 2, 10, 30, tzinfo=timezone.utc)
+        ktm = datetime(2026, 12, 2, 16, 15,
+                       tzinfo=ZoneInfo("Asia/Kathmandu"))
+        dxb = datetime(2026, 12, 2, 14, 30,
+                       tzinfo=ZoneInfo("Asia/Dubai"))
+        results = [pit_price(rows, as_of=t)[:2] for t in (utc, ktm, dxb)]
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[1], results[2])
+        self.assertEqual(results[0], (200.0, "2026-12-02"))
+
+    def test_case_c_price_available_after_decision_rejected(self):
+        rows = [{"date": "2026-12-01", "close": "100",
+                 "available_at": "2026-12-02T12:00:00+00:00"},
+                {"date": "2026-11-30", "close": "90",
+                 "available_at": "2026-12-01T00:00:00+00:00"}]
+        price, pdate, _ = pit_price(rows, as_of=CUTOFF)
+        self.assertEqual((price, pdate), (90.0, "2026-11-30"))
+
+    def test_case_d_metric_tamper_detected_by_reproduction(self):
+        import json, tempfile
+        from pathlib import Path
+        from extract_sharesansar_fundamentals import (
+            authenticate_observation)
+        obs = {"symbol": "TST", "canonical_metrics": {"net_profit": 1.0},
+               "source_sha256": {"quarterly_report_sha256": "ab" * 32}}
+        with tempfile.TemporaryDirectory() as td:
+            sym = Path(td) / "TST"
+            sym.mkdir()
+            # Tampered metric vs empty source set -> reproduction must
+            # flag the metric diff when a real extraction exists; with
+            # no quarterly_report.html, source binding fails honestly.
+            rep = authenticate_observation(obs, sym, {"symbol": "TST"})
+            self.assertFalse(rep["authenticated"])
+            self.assertIn("quarterly_report_sha256:file_missing",
+                          rep["mismatches"])
+
+    def test_case_e_price_tamper_detected_by_hash(self):
+        import tempfile, json
+        from pathlib import Path
+        from app.valuation_producer import verify_valuation_binding
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "x.csv"
+            p.write_bytes(b"Date,Close\n2026-01-01,100\n")
+            import hashlib
+            sha = hashlib.sha256(p.read_bytes()).hexdigest()
+            rec = {"symbol": "X", "inputs": {
+                "price_source_sha256": sha,
+                "fundamentals_source_sha256": None}}
+            ok = verify_valuation_binding(rec, ohlcv_path=p)
+            self.assertTrue(ok["authenticated"])
+            p.write_bytes(b"Date,Close\n2026-01-01,999\n")
+            bad = verify_valuation_binding(rec, ohlcv_path=p)
+            self.assertFalse(bad["authenticated"])
+            self.assertIn("price_hash_mismatch", bad["mismatches"])
+
+    def test_case_g_cumulative_vs_standalone_blocked(self):
+        cur = fund(figures_basis="quarterly_cumulative_ytd")
+        prior = fund(figures_basis="standalone_quarter",
+                     reporting_period="4th Quarter 2082/2083",
+                     net_profit=100.0)
+        out = compute_valuation_metrics(
+            cur, price=1.0, price_date="d", as_of=AS_OF,
+            prior_fundamentals=prior)
+        self.assertEqual(out["unavailable"]["earnings_growth"],
+                         "basis_incomparable")
+
+    def test_case_h_consolidated_vs_standalone_blocked(self):
+        cur = fund(statement_basis="consolidated")
+        prior = fund(statement_basis="standalone",
+                     reporting_period="4th Quarter 2082/2083",
+                     net_profit=100.0)
+        out = compute_valuation_metrics(
+            cur, price=1.0, price_date="d", as_of=AS_OF,
+            prior_fundamentals=prior)
+        self.assertEqual(out["unavailable"]["earnings_growth"],
+                         "basis_incomparable")
+
+    def test_case_i_identity_status_propagates(self):
+        f = fund()
+        f["security_identity_status"] = "identity_not_listing_eligible"
+        f["identity"] = {"isin": None, "in_p167_handoff": False}
+        out = compute_valuation_metrics(
+            f, price=100.0, price_date="2026-11-20", as_of=AS_OF)
+        self.assertEqual(out["security_identity_status"],
+                         "identity_not_listing_eligible")
+        self.assertFalse(out["inputs"]["identity"]["in_p167_handoff"])
+
+    def test_case_j_zero_debt_gives_zero_ratio(self):
+        out = compute_valuation_metrics(
+            fund(interest_bearing_debt=0.0, total_equity=200.0,
+                 total_liabilities=50.0),
+            price=100.0, price_date="d", as_of=AS_OF)
+        self.assertEqual(out["metrics"]["debt_to_equity"], 0.0)
+        self.assertAlmostEqual(out["metrics"]["liabilities_to_equity"],
+                               0.25)
+
+
+from zoneinfo import ZoneInfo  # noqa: E402

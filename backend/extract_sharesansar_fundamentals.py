@@ -294,6 +294,60 @@ def extract_symbol(sym_dir: Path, entry: dict[str, Any]) -> dict[str, Any] | Non
     }
 
 
+def authenticate_observation(obs: dict, sym_dir: Path,
+                             entry: dict[str, Any]) -> dict[str, Any]:
+    """Independently reproduce an observation's source binding (CASE D).
+
+    Recomputes SHA-256 of every preserved source artifact and compares
+    against ``obs['source_sha256']``, then re-runs ``extract_symbol``
+    on the same bytes and compares ``canonical_metrics``. A financial
+    value modified without changing the source hash — or vice versa —
+    is reported as a mismatch, never silently accepted.
+    """
+    report = {"symbol": obs.get("symbol"),
+              "source_hash_ok": True, "metrics_reproduced": True,
+              "mismatches": []}
+    for key, path_name in (("quarterly_report_sha256",
+                            "quarterly_report.html"),
+                           ("dividend_history_sha256",
+                            "dividend_history.json"),
+                           ("financial_announcements_sha256",
+                            "financial_announcements.json")):
+        expected = (obs.get("source_sha256") or {}).get(key)
+        path = sym_dir / path_name
+        if expected is None:
+            continue
+        if not path.exists():
+            report["source_hash_ok"] = False
+            report["mismatches"].append(f"{key}:file_missing")
+            continue
+        actual = sha256_file(path)
+        if actual != expected:
+            report["source_hash_ok"] = False
+            report["mismatches"].append(
+                f"{key}:hash_mismatch:{actual[:12]}")
+    try:
+        repro = extract_symbol(sym_dir, entry)
+    except Exception as exc:  # noqa: BLE001
+        repro = None
+        report["mismatches"].append(
+            f"reextract_failed:{type(exc).__name__}")
+    if repro is None:
+        report["metrics_reproduced"] = False
+    else:
+        a = obs.get("canonical_metrics") or {}
+        b = repro.get("canonical_metrics") or {}
+        diff = sorted(k for k in set(a) | set(b)
+                      if a.get(k) != b.get(k))
+        if diff:
+            report["metrics_reproduced"] = False
+            report["mismatches"].append(
+                "canonical_metrics_diff:" + ",".join(diff[:10]))
+    report["authenticated"] = (report["source_hash_ok"]
+                               and report["metrics_reproduced"])
+    return report
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--evidence-dir", required=True)

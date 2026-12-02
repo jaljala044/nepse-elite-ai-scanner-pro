@@ -10,10 +10,12 @@ report.
 from __future__ import annotations
 
 import math
-from datetime import datetime
+from datetime import datetime, time as dtime
 from decimal import Decimal, InvalidOperation
 from typing import Any
+from zoneinfo import ZoneInfo
 
+EXCHANGE_TZ = ZoneInfo("Asia/Kathmandu")
 VALUATION_MULTIPLES = {
     "pe_ratio", "pb_ratio", "ps_ratio", "earnings_yield",
     "dividend_yield", "roe", "roa", "debt_to_equity",
@@ -47,19 +49,32 @@ def _aware(value: Any) -> datetime | None:
 MARKET_CLOSE_UTC_HOUR = 10
 
 
+def _exchange_date(value: Any) -> Any:
+    """Decision instant -> exchange-local calendar date (Asia/Kathmandu)."""
+    dt = _aware(value)
+    if dt is None:
+        return None
+    return dt.astimezone(EXCHANGE_TZ).date()
+
+
 def pit_price(rows: list[dict], *, as_of: datetime,
               price_source_sha256: str | None = None
               ) -> tuple[float | None, str | None, str | None]:
     """Latest close knowable at ``as_of``; rows are {date, close}.
 
-    A price dated on the decision date is rejected unless ``as_of`` is
-    at/after the post-close buffer — same-day closes are not available
-    to earlier intraday decisions. Returns (close, date, source_sha).
+    Comparisons are instants in UTC. A row may carry ``available_at`` /
+    ``timestamp`` — the instant the price became knowable; rows whose
+    availability follows the decision are rejected even when their
+    trading date precedes it. A price dated on the exchange-local
+    decision date is rejected unless ``as_of`` is at/after the
+    post-close buffer — same-day closes are not available to earlier
+    intraday decisions. Returns (close, date, source_sha).
     """
+    cutoff_utc = as_of.astimezone(ZoneInfo("UTC"))
+    decision_exchange_date = _exchange_date(as_of)
+    post_close = cutoff_utc.time() >= dtime(MARKET_CLOSE_UTC_HOUR, 0)
     best_date = None
     best_close = None
-    cutoff_date = as_of.date()
-    post_close = (as_of.hour, as_of.minute) >= (MARKET_CLOSE_UTC_HOUR, 0)
     for row in rows:
         try:
             d = datetime.fromisoformat(str(row["date"])).date()
@@ -68,7 +83,12 @@ def pit_price(rows: list[dict], *, as_of: datetime,
         close = _num(row.get("close"))
         if close is None or close <= 0:
             continue
-        if d > cutoff_date or (d == cutoff_date and not post_close):
+        avail = _aware(row.get("available_at")
+                       or row.get("timestamp"))
+        if avail is not None and avail > cutoff_utc:
+            continue  # knowable only after the decision (CASE C)
+        if d > decision_exchange_date or \
+                (d == decision_exchange_date and not post_close):
             continue
         if best_date is None or d > best_date:
             best_date, best_close = d, close
@@ -94,6 +114,39 @@ def compute_valuation_metrics(
     cutoff = _aware(as_of)
     if cutoff is None:
         raise ValueError("as_of_must_be_timezone_aware")
+
+    # Publication/acquisition timing gate: evidence published or
+    # acquired after the decision instant is rejected outright —
+    # availability is compared as UTC instants (CASE A/B).
+    timing_rejects = []
+    pubs = [p for p in (fundamentals.get("publication_dates") or [])]
+    pub_instants = []
+    for p in pubs:
+        dt = _aware(p)
+        if dt is None:
+            try:
+                from datetime import date as _date
+                d = _date.fromisoformat(str(p)[:10])
+                pub_instants.append(datetime.combine(
+                    d, dtime(23, 59), tzinfo=EXCHANGE_TZ))
+            except ValueError:
+                continue
+        else:
+            pub_instants.append(dt)
+    if pub_instants and max(pub_instants) > cutoff:
+        timing_rejects.append("fundamentals_published_after_decision")
+    acquired = _aware(fundamentals.get("fetched_at"))
+    if acquired is not None and acquired > cutoff:
+        timing_rejects.append("fundamentals_acquired_after_decision")
+    if timing_rejects:
+        return {
+            "status": "rejected_timing",
+            "reasons": timing_rejects,
+            "metrics": {}, "unavailable": {},
+            "as_of": as_of, "production_eligible": False,
+            "probability": None,
+        }
+
     metrics: dict[str, Any] = {}
     unavailable: dict[str, str] = {}
 
@@ -105,9 +158,11 @@ def compute_valuation_metrics(
             metrics[name] = round(number, 6)
 
     def ratio(name: str, num, den, reason: str) -> None:
-        """Decimal ratio; emitted only for positive finite operands."""
+        """Decimal ratio; zero numerator yields 0.0 when the evidence
+        establishes it (CASE J) — missing/invalid inputs stay
+        unavailable."""
         n, d = _num(num), _num(den)
-        if n is None or d is None or n <= 0 or d <= 0:
+        if n is None or d is None or n < 0 or d <= 0:
             unavailable[name] = reason
             return
         try:
@@ -189,7 +244,9 @@ def compute_valuation_metrics(
     # basis: same units and a strictly earlier reporting period.
     growth = _comparable_growth(
         fundamentals, prior_fundamentals,
-        current_profit=net_profit, current_income=operating_income)
+        current_profit=net_profit, current_income=operating_income,
+        current_basis=(fundamentals.get("statement_basis"),
+                       fundamentals.get("figures_basis")))
     metrics.update(growth["metrics"])
     unavailable.update(growth["unavailable"])
 
@@ -222,6 +279,15 @@ def compute_valuation_metrics(
             "price_source_sha256":
                 (fundamentals.get("_price_source_sha256")
                  or fundamentals.get("price_source_sha256")),
+            "price_evidence_tier":
+                fundamentals.get("price_evidence_tier",
+                                 "research_lineage_unadmitted"),
+            "price_release_gate":
+                fundamentals.get("price_release_gate", "not_admitted"),
+            "identity": fundamentals.get("identity"),
+            "methodology": "v31_valuation_producer_v2",
+            "security_identity_status":
+                fundamentals.get("security_identity_status"),
             "eps_annualized": eps, "book_value_per_share": bvps,
             "interest_bearing_debt": ibd,
             "reporting_period": fundamentals.get("reporting_period"),
@@ -243,6 +309,8 @@ def compute_valuation_metrics(
             "book_value_per_share from issuer filing; ratios as "
             "reported by source; growth requires prior period",
         "as_of": as_of,
+        "security_identity_status":
+            fundamentals.get("security_identity_status"),
         "production_eligible": False,
         "probability": None,
     }
@@ -266,9 +334,12 @@ def _period_key(label: Any) -> tuple[int, int] | None:
 
 def _comparable_growth(current: dict, prior: Any, *,
                        current_profit: float | None,
-                       current_income: float | None
+                       current_income: float | None,
+                       current_basis: tuple = (None, None)
                        ) -> dict[str, Any]:
-    """Growth only across comparable periods and identical units."""
+    """Growth only across comparable periods, identical units, and
+    identical statement bases (CASE G/H: cumulative-vs-standalone and
+    consolidated-vs-standalone comparisons are rejected)."""
     out = {"metrics": {}, "unavailable": {
         "earnings_growth": "prior_period_unavailable",
         "revenue_growth": "prior_period_unavailable"}}
@@ -279,6 +350,15 @@ def _comparable_growth(current: dict, prior: Any, *,
     if cur_unit != pri_unit:
         out["unavailable"]["earnings_growth"] = "unit_mismatch"
         out["unavailable"]["revenue_growth"] = "unit_mismatch"
+        return out
+    prior_basis = (prior.get("statement_basis"),
+                   prior.get("figures_basis"))
+    if current_basis != prior_basis or None in current_basis \
+            or None in prior_basis:
+        # Bases must be explicitly equal and known — an unverifiable
+        # basis cannot establish comparability.
+        out["unavailable"]["earnings_growth"] = "basis_incomparable"
+        out["unavailable"]["revenue_growth"] = "basis_incomparable"
         return out
     cur_key = _period_key(current.get("reporting_period")
                           or current.get("reporting_period_label"))
@@ -315,6 +395,43 @@ def _comparable_growth(current: dict, prior: Any, *,
         out["metrics"]["revenue_growth"] = rg
         out["unavailable"].pop("revenue_growth")
     return out
+
+
+def verify_valuation_binding(record: dict[str, Any], *,
+                             fundamentals_path: Any = None,
+                             ohlcv_path: Any = None) -> dict[str, Any]:
+    """Verify a valuation record's evidence bindings (CASE E).
+
+    Recomputes SHA-256 of the attached financial-report and price files
+    and compares them against the hashes recorded in ``inputs``. A
+    price value modified without changing the financial evidence — or
+    any evidence file swapped under a preserved hash — is reported as
+    a mismatch.
+    """
+    import hashlib
+    from pathlib import Path
+    report = {"symbol": record.get("symbol"),
+              "financial_hash_ok": None, "price_hash_ok": None,
+              "mismatches": []}
+    inputs = (record.get("inputs") or {})
+    fsha = inputs.get("fundamentals_source_sha256")
+    psha = inputs.get("price_source_sha256")
+    if fundamentals_path is not None and fsha:
+        actual = hashlib.sha256(Path(fundamentals_path).read_bytes()
+                                ).hexdigest()
+        report["financial_hash_ok"] = actual == fsha
+        if not report["financial_hash_ok"]:
+            report["mismatches"].append("fundamentals_hash_mismatch")
+    if ohlcv_path is not None and psha:
+        actual = hashlib.sha256(Path(ohlcv_path).read_bytes()
+                                ).hexdigest()
+        report["price_hash_ok"] = actual == psha
+        if not report["price_hash_ok"]:
+            report["mismatches"].append("price_hash_mismatch")
+    report["authenticated"] = all(
+        v for v in (report["financial_hash_ok"], report["price_hash_ok"])
+        if v is not None) and not report["mismatches"]
+    return report
 
 
 _QUARTER_WORDS = {"1st": "Q1", "2nd": "Q2", "3rd": "Q3", "4th": "Q4"}

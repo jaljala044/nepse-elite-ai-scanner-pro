@@ -1,0 +1,1829 @@
+{
+ "generated_at": "2026-12-02T13:00:00+00:00",
+ "method": "sha256-of-preserved-bytes + full re-extraction comparison",
+ "total": 260,
+ "authenticated": 260,
+ "failures": [],
+ "reports": [
+  {
+   "symbol": "ACLBSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ADBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "AHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "AHPC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "AKJCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "AKPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ALBSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ALICL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ANLB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "APHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "API",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "AVYAN",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BANDIPUR",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BARUN",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BEDC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BFC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BGWT",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BHCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BHDC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BHPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BJHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BNHC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CZBIL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "DDBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "DHEL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "DHPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "DLBS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "DOLTI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "DORDI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "EBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "EDBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "EHPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BNL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BNT",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BPCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "BUNGAL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CFCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CGH",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CHCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CHDC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CIT",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CITY",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CKHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CLI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CORBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "CYCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ENL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "FMDBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "FOWAD",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GBIME",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GBLBS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GCIL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GFCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GILB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GLBSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GLH",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GMFBS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GMFIL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GRDBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GUFL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "GVL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HATHY",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HDHPC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HDL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HEI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HFIN",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HIDCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HIMSTAR",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HLBSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HLI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HPPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HRL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "HURJA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ICFC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "IGI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "IHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ILBS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ILI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "JBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "JBLB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "JFL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "JHAPA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "JOSHI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "JSLBB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KAHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KBSH",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KDL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KHPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KKHC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KMCDB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KPCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KRBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "KSBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "LBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "LEC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "LICN",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "LLBS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "LSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MABEL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MAKAR",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MANDU",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MATRI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MBJC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MCHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MDB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MEHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MEL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MEN",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MEPDL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MERO",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MFIL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MHCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MHNL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MKCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MKHC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MKHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MKJC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MLBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MLBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MLBS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MLBSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MMKJL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MNBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MPFL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MSHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "MSLB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NABBC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NABIL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NADEP",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NESDO",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NFS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NGPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NHDL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NHPC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NICA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NICL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NICLBSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NIFRA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NIL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NIMB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NLG",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NLIC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NLICL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NMB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NMBMF",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NMFBS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NMLBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NRIC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NRM",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NRN",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NTC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NUBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NWCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "NYADI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "OHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "OMPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PCBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PFL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PHCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PMHPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PMLI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PPCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PRIN",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PROFL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PRVU",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "PURE",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RADHI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RBCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RFPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RHGCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RHPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RIDI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RLEL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RLFL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RNLI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RSDC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RSML",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "RURU",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SABBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SADBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SALICO",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SANIMA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SANVI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SAPDBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SARBTM",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SBI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SCB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SGHC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SGHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SGIC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SHEL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SHINE",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SHIVM",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SHLB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SHPC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SICL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SIFC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SIKLES",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SINDU",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SIPD",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SJCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SJLIC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SKBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SKHEL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SKHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SLBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SLBSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SMATA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SMB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SMFBS",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SMH",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SMHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SMJC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SMPDA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SNLI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SNORL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SOHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SONA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SPC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SPDL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SPHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SPIL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SRLI",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SSHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "STC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SWASTIK",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SWBBL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "SWMF",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "TAMOR",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "TPC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "TPKHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "TRH",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "TSHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "TVCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UAIL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UHEWA",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ULBSL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "ULHC",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UMHL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UMRH",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UNHPL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UNL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UNLB",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UPCL",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  },
+  {
+   "symbol": "UPPER",
+   "source_hash_ok": true,
+   "metrics_reproduced": true,
+   "mismatches": [],
+   "authenticated": true
+  }
+ ]
+}

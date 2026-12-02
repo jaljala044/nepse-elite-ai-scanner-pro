@@ -349,6 +349,8 @@ class TestPortfolioLedger(unittest.TestCase):
         led = be.portfolio_ledger(
             initial_capital="100000", orders=orders,
             session_dates=SESSIONS,
+            mark_prices={"2026-01-05": {"AAA": "500", "BBB": "500"},
+                         "2026-01-06": {"AAA": "500", "BBB": "500"}},
             sector_of={"AAA": "BANK", "BBB": "BANK"},
             max_sector_pct=60)
         self.assertIn("sector_cap_exceeded",
@@ -719,3 +721,72 @@ class TestIntegratedPipeline(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRound5Acceptance(unittest.TestCase):
+    def test_case_a_authenticated_fees(self):
+        # 100k, buy 100@500 fee 100 -> 49900; sell 100@550 fee 110
+        # -> proceeds 54890; settle -> 104790; equity 104790
+        orders = [_order("a1", "BUY", 100, "500", "2026-01-05", fee="100"),
+                  _order("a2", "SELL", 100, "550", "2026-01-08", fee="110")]
+        led = be.portfolio_ledger(initial_capital="100000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-12": {"AAA": "0"}})
+        self.assertEqual(led["settled_cash"], "104790")
+        self.assertEqual(led["positions"], {})
+        self.assertEqual(led["final_equity"], "104790")
+
+    def test_case_d_settlement_split_tamper(self):
+        orders = [_order("d1", "BUY", 100, "500", "2026-01-05"),
+                  _order("d2", "SELL", 30, "550", "2026-01-07")]
+        led = be.portfolio_ledger(initial_capital="100000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-09": {"AAA": "550"}})
+        rec = be.independent_reconciliation(led)
+        self.assertTrue(rec["reconciled"], rec)
+        # tamper: move 10000 unsettled->settled, keep combined equal
+        led2 = dict(led)
+        led2["settled_cash"] = str(int(led["settled_cash"]) + 10000)
+        led2["unsettled_proceeds"] = []
+        rec2 = be.independent_reconciliation(led2)
+        self.assertFalse(rec2["reconciled"])
+
+    def test_case_f_missing_sector_mark_blocks(self):
+        orders = [_order("f1", "BUY", 10, "100", "2026-01-05"),
+                  _order("f2", "BUY", 5, "100", "2026-01-06")]
+        # no marks at all -> sector exposure undecidable -> reject
+        led = be.portfolio_ledger(
+            initial_capital="10000", orders=orders,
+            session_dates=SESSIONS, sector_of={"AAA": "BANK"},
+            max_sector_pct=50)
+        self.assertIn("sector_mark_missing",
+                      led["events"][1]["reasons"])
+
+    def test_bt49_horizon_window_t2(self):
+        cal = SESSIONS
+        for hold_sess, exp in [(1, "early"), (3, "within_horizon"),
+                               (5, "within_horizon"), (6, "late")]:
+            r = be.classify_signal_outcome(
+                signal_date="2026-01-05", entry_date="2026-01-06",
+                exit_date=cal[min(len(cal)-1, hold_sess+1)],
+                horizon_sessions=5, horizon_min_sessions=3,
+                session_dates=cal)
+            self.assertEqual(r["timing"], exp, hold_sess)
+
+    def test_bt50_duplicate_benchmark_dates(self):
+        br = pa.benchmark_relative(
+            [0.1, 0.2], [0.1, 0.3],
+            strategy_dates=["2026-01-05", "2026-01-05"],
+            benchmark_dates=["2026-01-05", "2026-01-05"])
+        # identical dup dates same values ok; conflicting rejected:
+        br2 = pa.benchmark_relative(
+            [0.1, 0.2], [0.1, 0.3],
+            strategy_dates=["2026-01-05", "2026-01-06"],
+            benchmark_dates=["2026-01-05", "2026-01-05"])
+        self.assertIn("error", br2)
+
+    def test_bt51_incomplete_equity(self):
+        m = pa.evaluate_trades(
+            [{"net_return_pct": "5"}],
+            equity_curve=[100, None, 110], minimum_sample=1)
+        self.assertEqual(m["equity_completeness"], "incomplete")

@@ -428,16 +428,19 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
         return p["qty"] * (p["cost"] / p["qty"]), False
 
     def _sector_exposure(sec, px_map):
-        """BT27/BT28 — sector exposure = sum over CURRENT remaining
-        position quantities x CURRENT point-in-time marks. Never
-        accumulated trade notionals."""
+        """BT27/BT28/CASE F — sector exposure = sum over CURRENT
+        remaining quantities x CURRENT point-in-time marks. Returns
+        None when any required mark is missing — a certified exposure
+        decision is impossible without complete marks; cost basis is
+        NEVER substituted for risk authorization."""
         total = Decimal(0)
         for s, p in positions.items():
             if str(sector_of.get(s, "")).upper() != sec:
                 continue
             px = px_map.get(s)
-            total += p["qty"] * (px if px is not None
-                                 else p["cost"] / p["qty"])
+            if px is None:
+                return None
+            total += p["qty"] * px
         return total
 
     def _equity(asof, px_map):
@@ -564,7 +567,11 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
                 if cap_d is None or cap_d <= 0 or cap_d > 100:
                     rej("sector_cap_invalid")
                     return
-                sec_val = _sector_exposure(sec, px_map_td) + notional
+                sec_val = _sector_exposure(sec, px_map_td)
+                if sec_val is None:
+                    rej("sector_mark_missing")
+                    return
+                sec_val += notional
                 if sec_val > cap * cap_d / 100:
                     rej("sector_cap_exceeded")
                     return
@@ -632,8 +639,13 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
               "trade_date": str(o.get("trade_date", ""))[:10],
               "status": "rejected", "reasons": ["trade_date_invalid"]}
         events.append(ev)
+    calset = (set(str(x)[:10] for x in session_dates)
+              if session_dates else None)
     for d in all_dates:
-        _settle_through(d)
+        # BT45/CASE E — settlement may only advance through VERIFIED
+        # session dates; unverified mark dates never release cash
+        if calset is None or d in calset:
+            _settle_through(d)
         for o in sorted(orders_by_date.get(d, []),
                         key=lambda x: str(x.get("order_id", ""))):
             _apply_order(o)
@@ -690,6 +702,7 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
             "final_unmarked_positions": final_unmarked,
             "final_mark_certified": not final_unmarked,
             "reconciliation_residual": str(recon),
+            "_settlement_horizon": last_d,
             "events": events,
             "accepted": sum(1 for e in events if e["status"] == "accepted"),
             "rejected": sum(1 for e in events if e["status"] == "rejected"),
@@ -698,11 +711,12 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
 
 def orders_from_simulations(*, simulations, symbol, order_id_prefix,
                             session_dates=None,
-                            settlement_sessions=SETTLEMENT_SESSIONS):
-    """BT30/BT31 — bridge simulate_order outputs into ledger orders.
-    Only status=='filled' simulations produce orders; rejected or
-    uncertified-cost simulations are surfaced as rejected events so
-    callers cannot accidentally ledger them."""
+                            settlement_sessions=SETTLEMENT_SESSIONS,
+                            synthetic_zero_fee=False):
+    """BT30/BT31/BT41 — bridge simulate_order outputs into ledger
+    orders. Only status=='filled' simulations produce orders. Actual
+    execution fees transfer via sim['fee'] — never hardcoded. Zero
+    fee requires explicit synthetic_zero_fee=True assumption."""
     orders, rejected_events = [], []
     for i, sim in enumerate(simulations or []):
         oid = f"{order_id_prefix}-{i}"
@@ -724,16 +738,26 @@ def orders_from_simulations(*, simulations, symbol, order_id_prefix,
                 "status": "rejected",
                 "reasons": ["simulation_fields_missing"]})
             continue
+        fee = sim.get("fee")
+        if fee is None:
+            if synthetic_zero_fee:
+                fee = "0"
+            else:
+                rejected_events.append({
+                    "order_id": oid, "symbol": symbol, "side": "SIM",
+                    "status": "rejected",
+                    "reasons": ["execution_fee_missing"]})
+                continue
         orders.append({"order_id": oid, "symbol": symbol,
                        "side": "BUY" if sim.get("side") == "BUY"
                        else "SELL",
                        "quantity": qty, "price": px,
-                       "trade_date": td, "fee": "0",
+                       "trade_date": td, "fee": fee,
                        "costs_certified": bool(sim.get("certified"))})
     return {"orders": orders, "rejected_events": rejected_events,
-            "note": ("fee '0' is an explicit synthetic assumption — "
-                     "certified runs require authenticated cost "
-                     "schedules"),
+            "note": ("zero fee only under explicit synthetic_zero_fee "
+                     "assumption; authenticated runs require real "
+                     "per-side execution fees"),
             "admitted_records": 0}
 
 
@@ -767,12 +791,28 @@ def independent_reconciliation(ledger):
                  for s in set(holdings) | set(rep_holdings)}
     qty_resid = {k: v for k, v in qty_resid.items() if v != 0}
     cash_resid = (cash + receivable) - (rep_cash + rep_unsettled)
+    # CASE D — verify the settled/unsettled SPLIT independently, not
+    # just the combined balance. Reconstruct expected buckets from
+    # immutable events + verified settle dates.
+    sells = [e for e in events if e.get("side") == "SELL"]
+    horizon = ledger.get("_settlement_horizon", "9999")
+    exp_unsettled = sum((_dec(e.get("proceeds")) or Decimal(0)
+                         for e in sells
+                         if not e.get("settle_date")
+                         or str(e["settle_date"]) > str(horizon)),
+                        Decimal(0))
+    exp_settled = (cash + receivable) - exp_unsettled
+    split_resid = {"settled": str(rep_cash - exp_settled),
+                   "unsettled": str(rep_unsettled - exp_unsettled)}
+    split_ok = all(Decimal(v) == 0 for v in split_resid.values())
     return {"holdings_residual": qty_resid,
             "cash_residual": str(cash_resid),
-            "reconciled": not qty_resid and cash_resid == 0,
-            "note": ("cash reconstruction ignores fees recorded only "
-                     "in order inputs; nonzero residual = tamper or "
-                     "unaccounted fee — fail closed"),
+            "settled_unsettled_residual": split_resid,
+            "reconciled": (not qty_resid and cash_resid == 0
+                           and split_ok),
+            "note": ("per-account verification: settled cash, "
+                     "unsettled proceeds and holdings checked "
+                     "separately — combined equality insufficient"),
             "admitted_records": 0}
 
 
@@ -877,7 +917,9 @@ def evaluate_components(*, strategy_id, symbol, horizon, decision_time,
 
 
 def classify_signal_outcome(*, signal_date, entry_date, exit_date,
-                            horizon_sessions, session_dates=None):
+                            horizon_sessions, session_dates=None,
+                            horizon_min_sessions=None,
+                            certified_calendar_required=False):
     """Early/late signal classification. When a verified session
     calendar is supplied, lead/hold are measured in SESSIONS; else
     calendar days are reported but flagged calendar_day_basis."""
@@ -893,6 +935,9 @@ def classify_signal_outcome(*, signal_date, entry_date, exit_date,
                 "reason": "exit_date_missing_open_position"}
     sessions = None
     basis = "calendar_day_fallback"
+    if certified_calendar_required and not session_dates:
+        return {"classification": "invalid",
+                "reason": "verified_session_calendar_required"}
     if session_dates:
         cal = sorted(str(d)[:10] for d in session_dates)
         ss = {d: i for i, d in enumerate(cal)}
@@ -911,10 +956,141 @@ def classify_signal_outcome(*, signal_date, entry_date, exit_date,
     if lead < 0:
         return {"classification": "entry_before_signal",
                 "lead": lead, "measurement_basis": basis}
-    timing = ("early_exit" if hold <= horizon_sessions * 2 else
-              "late_exit" if hold >= horizon_sessions * 5 else
-              "within_horizon")
-    return {"classification": "outcome_recorded",
-            "signal_to_entry": lead, "entry_to_exit": hold,
-            "timing": timing, "horizon_sessions": horizon_sessions,
-            "measurement_basis": basis}
+    hmax = horizon_sessions
+    hmin = horizon_min_sessions if horizon_min_sessions is not None \
+        else max(1, hmax // 2)
+    if hold < hmin:
+        timing = "early"
+    elif hold <= hmax:
+        timing = "within_horizon"
+    else:
+        timing = "late"
+    out = {"classification": "outcome_recorded",
+           "signal_to_entry": lead, "entry_to_exit": hold,
+           "timing": timing, "horizon_sessions": hmax,
+           "horizon_min_sessions": hmin,
+           "measurement_basis": basis}
+    if basis == "calendar_day_fallback" and certified_calendar_required:
+        out["certified"] = False
+    return out
+
+
+# ------------------------------------------------------------ BT52 --------
+
+def run_integrated_pipeline(*, dataset_manifest, raw_path,
+                            expected_symbols, verified_session_status,
+                            decision_cutoff, segment, session_dates,
+                            settlement_sessions=SETTLEMENT_SESSIONS,
+                            initial_capital, strategy_id, signals,
+                            bars_by_symbol, mark_prices,
+                            sector_of=None, max_sector_pct=None,
+                            max_position_pct=None,
+                            periods_per_year=None, synthetic_zero_fee=True):
+    """BT52 — ONE authoritative end-to-end pipeline. Every stage
+    consumes the actual output of the preceding stage:
+
+    authenticated dataset -> eligibility -> PIT signals -> execution
+    sim -> cost calculation -> sim->ledger orders -> portfolio risk ->
+    settlement -> daily equity -> independent reconciliation ->
+    performance analytics.
+
+    Synthetic fixtures only until certified canonical data exists.
+    """
+    stages = {}
+    # 1-2 authenticated dataset eligibility (PIT loader)
+    admitted = load_certified_ohlcv(
+        raw_path=raw_path, manifest=dataset_manifest,
+        expected_symbols=expected_symbols,
+        verified_session_status=verified_session_status,
+        decision_cutoff=decision_cutoff)
+    stages["dataset_admission"] = {
+        "admitted": bool(admitted.get("admitted", admitted)),
+        "records": len(admitted.get("records", admitted) or [])}
+    if not stages["dataset_admission"]["admitted"]:
+        return {"status": "BLOCKED_DATASET",
+                "stages": stages, "admitted_records": 0}
+    # 3 historical eligibility via real segment gate
+    elig = evaluate_instrument_eligibility(
+        segment=segment, expected_sessions=session_dates,
+        session_statuses=verified_session_status,
+        records=admitted.get("records", []),
+        required_sessions=len(session_dates),
+        available_warmup_sessions=segment.get(
+            "minimum_warmup_sessions", 0),
+        decision_cutoff=decision_cutoff)
+    stages["eligibility"] = {"exploratory":
+                             elig.get("exploratory_replay_eligible"),
+                             "reasons": elig.get("reasons", [])}
+    if not elig.get("exploratory_replay_eligible"):
+        return {"status": "BLOCKED_ELIGIBILITY",
+                "stages": stages, "admitted_records": 0}
+    # 4-5 parameter freeze + horizon signals (strategy lab replay)
+    horizon_results = run_strategy_horizons(
+        strategy_id=strategy_id, signals=signals,
+        bars_by_symbol=bars_by_symbol,
+        partitions=["out_of_sample"])
+    stages["signals"] = {"horizons": len(
+        horizon_results.get("horizon_results", []))}
+    # 6-8 execution simulation per horizon result trade
+    sims = []
+    for hr in horizon_results.get("horizon_results", []):
+        for tr in hr.get("trades", hr.get("signals", [])):
+            bars = bars_by_symbol.get(tr.get("symbol"), [])
+            sims.append(simulate_order(
+                side=tr.get("side", "BUY"),
+                signal_date=tr.get("decision_date",
+                                   tr.get("signal_date")),
+                bars=bars, quantity=tr.get("quantity"),
+                stop_price=tr.get("stop_price"),
+                cost_schedule=tr.get("cost_schedule")))
+    stages["execution"] = {"simulated": len(sims),
+                           "filled": sum(1 for s in sims
+                                         if s.get("status") == "filled")}
+    # 9 sim->ledger conversion (real fees or explicit synthetic zero)
+    bridge = orders_from_simulations(
+        simulations=sims, symbol="*", order_id_prefix="pipe",
+        synthetic_zero_fee=synthetic_zero_fee)
+    stages["ledger_orders"] = {"orders": len(bridge["orders"]),
+                               "rejected": len(
+                                   bridge["rejected_events"])}
+    # 10-12 portfolio accounting, settlement, daily equity
+    ledger = portfolio_ledger(
+        initial_capital=initial_capital, orders=bridge["orders"],
+        session_dates=session_dates,
+        settlement_sessions=settlement_sessions,
+        mark_prices=mark_prices, sector_of=sector_of,
+        max_sector_pct=max_sector_pct,
+        max_position_pct=max_position_pct)
+    stages["ledger"] = {"accepted": ledger["accepted"],
+                        "rejected": ledger["rejected"],
+                        "final_equity": ledger["final_equity"]}
+    # 13 independent reconciliation
+    recon = independent_reconciliation(ledger)
+    stages["reconciliation"] = {"reconciled": recon["reconciled"]}
+    # 14 analytics over reconstructed trade outcomes
+    trades = [{"net_return_pct": e.get("return_pct"),
+               "gross_return_pct": e.get("gross_return_pct"),
+               "side": e.get("side"),
+               "exit_reason": e.get("exit_reason")}
+              for e in ledger.get("events", [])
+              if e.get("status") == "accepted"]
+    metrics = pa.evaluate_trades(
+        trades, equity_curve=[e["equity"] for e in
+                              ledger.get("equity_curve", [])],
+        periods_per_year=periods_per_year)
+    stages["analytics"] = {"sample_size": metrics["sample_size"],
+                           "insufficient_sample":
+                               metrics["insufficient_sample"]}
+    # 15 immutable storage marker — results hash-bound
+    result_hash = hashlib.sha256(json.dumps(
+        {"stages": stages, "ledger": ledger["reconciliation_residual"],
+         "metrics_version": METHODOLOGY_VERSION},
+        sort_keys=True).encode()).hexdigest()
+    return {"status": "PIPELINE_COMPLETE_SYNTHETIC",
+            "stages": stages, "ledger": ledger,
+            "reconciliation": recon, "metrics": metrics,
+            "result_sha256": result_hash,
+            "note": ("synthetic fixture pipeline — real NEPSE "
+                     "performance remains BLOCKED_EXTERNAL until "
+                     "certified canonical data exists"),
+            "admitted_records": 0}

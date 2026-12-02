@@ -163,8 +163,23 @@ def benchmark_relative(strategy_returns, benchmark_returns,
             return {"sample_size": 0, "alpha": None, "beta": None,
                     "excess_return_pct": None,
                     "error": "both_date_series_required"}
-        sm = {str(d)[:10]: x for d, x in zip(strategy_dates, s)}
-        bm = {str(d)[:10]: x for d, x in zip(benchmark_dates, b)}
+        # reject conflicting duplicate dates — never silently keep last
+        def _map(xs, ds):
+            m, conflicts = {}, set()
+            for d, x in zip(ds, xs):
+                k = str(d)[:10]
+                if k in m and m[k] != x:
+                    conflicts.add(k)
+                m[k] = x
+            return m, conflicts
+        sm, sc = _map(s, strategy_dates)
+        bm, bc = _map(b, benchmark_dates)
+        conflicts = sc | bc
+        if conflicts:
+            return {"sample_size": 0, "alpha": None, "beta": None,
+                    "excess_return_pct": None,
+                    "error": "conflicting_duplicate_dates",
+                    "conflict_dates": sorted(conflicts)}
         common = sorted(set(sm) & set(bm))
         pairs = [(sm[d], bm[d]) for d in common
                  if sm[d] is not None and bm[d] is not None]
@@ -275,6 +290,10 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
         "valid_return_samples": len(frac),
         "missing_return_samples": n - len(frac),
         "minimum_sample": minimum_sample,
+        "equity_completeness": (
+            "complete" if equity_curve and all(
+                _f(x) is not None for x in equity_curve)
+            else ("incomplete" if equity_curve else "absent")),
         "insufficient_sample": insufficient,
         "win_rate_pct": (len(wins) / len(frac) * 100)
         if frac else None,

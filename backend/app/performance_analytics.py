@@ -56,19 +56,23 @@ def max_drawdown_mtm(equity_curve):
 
 def _ratio(returns, periods_per_year, downside_only=False,
            risk_free=0.0):
+    """Annualized ratio. The dispersion term is the std-dev of the
+    underlying return observations and MUST NOT depend on the
+    risk-free rate — only the excess-return numerator does."""
     r = [x for x in (_f(v) for v in (returns or [])) if x is not None]
     if len(r) < 2:
         return None
-    mean = sum(r) / len(r) - risk_free
+    mean = sum(r) / len(r)
+    excess = mean - risk_free
     if downside_only:
         dev = [min(0.0, x - risk_free) for x in r]
         denom = math.sqrt(sum(x * x for x in dev) / len(r))
     else:
-        denom = math.sqrt(sum((x - (sum(r) / len(r) + risk_free)) ** 2
-                              for x in r) / (len(r) - 1))
+        # sample std-dev of raw returns — rf-independent by construction
+        denom = math.sqrt(sum((x - mean) ** 2 for x in r) / (len(r) - 1))
     if denom == 0:
         return None
-    return mean / denom * math.sqrt(periods_per_year)
+    return excess / denom * math.sqrt(periods_per_year)
 
 
 def sharpe_ratio(returns, *, periods_per_year=252, risk_free=0.0):
@@ -184,9 +188,12 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
                if t.get("exit_reason") is not None]
     buy_trades = [t for t in trades if t.get("side") == "BUY"]
     sell_trades = [t for t in trades if t.get("side") in ("SELL", "EXIT")]
-    hold_trades = [t for t in trades
-                   if str(t.get("exit_reason", "")).startswith(
-                       "time_exit") or t.get("side") == "HOLD"]
+    hold_signals = [t for t in trades
+                    if t.get("side") == "HOLD"
+                    or str(t.get("signal_action", "")).upper() == "HOLD"]
+    time_exit_trades = [t for t in trades
+                        if str(t.get("exit_reason", "")).startswith(
+                            "time_exit")]
 
     def _side_acc(ts):
         labelled = [t for t in ts if t.get("outcome") in
@@ -245,13 +252,20 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
         },
         "buy_accuracy": _side_acc(buy_trades),
         "sell_accuracy": _side_acc(sell_trades),
-        "hold_performance": _hold_perf(hold_trades),
+        "hold_performance": {
+            "hold_signals": _hold_perf(hold_signals),
+            "time_exit_trades": _hold_perf(time_exit_trades),
+        },
         "benchmark_relative": benchmark_relative(
             returns if returns is not None else frac,
             benchmark_returns),
         "cost_sensitivity": cost_sensitivity(
-            [t.get("gross_return_pct") or t.get("net_return_pct")
-             for t in trades], cost_grid_pct=cost_grid_pct)
+            [v / 100.0 for v in
+             (_f(t.get("gross_return_pct")
+                 if t.get("gross_return_pct") is not None
+                 else t.get("net_return_pct"))
+              for t in trades) if v is not None],
+            cost_grid_pct=cost_grid_pct)
         if cost_grid_pct else None,
         "note": ("missing returns excluded from denominators; "
                  "insufficient_sample marks unreliable estimates; "

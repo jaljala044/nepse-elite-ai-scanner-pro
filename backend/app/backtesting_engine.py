@@ -359,82 +359,290 @@ def evaluate_exit_path(*, side, entry_bar_index, bars, stop_price=None,
 
 # ------------------------------------------------------------ T06 ledger ----
 
-def portfolio_ledger(*, initial_capital, trades, bars_by_symbol=None,
-                     settlement_sessions=SETTLEMENT_SESSIONS,
-                     mark_dates=None):
-    """BT06 — auditable cash/position ledger with mark-to-market.
+def _session_settle_date(trade_date, session_dates, settlement_sessions):
+    """Verified-calendar settlement: settle date is the session N
+    positions after the trade date IN THE VERIFIED CALENDAR. Returns
+    None when the calendar is missing, the trade date is not a
+    session, or the horizon runs past the calendar end — settlement
+    is never shortened or fabricated."""
+    if not session_dates or settlement_sessions is None:
+        return None, "settlement_calendar_missing"
+    ds = sorted(str(d)[:10] for d in session_dates)
+    td = str(trade_date)[:10]
+    if td not in ds:
+        return None, "trade_date_not_a_verified_session"
+    i = ds.index(td)
+    j = i + int(settlement_sessions)
+    if j >= len(ds):
+        return None, "settlement_beyond_calendar"
+    return ds[j], None
 
-    trades: simulate_order outputs augmented with decision_date,
-    symbol. Settlement-restricted: sell proceeds become available cash
-    only after settlement_sessions trading bars for that symbol.
-    Returns ledger with per-date cash/positions/equity and exact
-    reconciliation (final_cash + positions_value == equity)."""
+
+def portfolio_ledger(*, initial_capital, orders, session_dates=None,
+                     settlement_sessions=SETTLEMENT_SESSIONS,
+                     mark_prices=None, max_position_pct=None,
+                     sector_of=None, max_sector_pct=None):
+    """BT05/BT06/BT15-BT23 — auditable cash/position ledger.
+
+    orders: dicts with order_id, symbol, side (BUY|SELL), quantity,
+    price, trade_date (YYYY-MM-DD session), optional fee.
+    State kept strictly separate: settled_cash, unsettled_proceeds
+    (each with verified settle_date), positions {qty, cost_basis},
+    liabilities. BUY requires settled cash only — unsettled proceeds
+    can never fund new positions (no premature reuse). SELL rejects
+    quantities exceeding owned. Duplicate order_id rejected. Sector
+    and per-position caps enforced when supplied. Daily MTM equity
+    emitted per mark date; every observation reconciles:
+    equity == settled_cash + unsettled_proceeds + position_value.
+    """
     cap = _dec(initial_capital)
     if cap is None or cap <= 0:
         raise ValueError("positive_initial_capital_required")
-    cash = cap
-    positions = {}   # symbol -> {qty, cost, entry_date}
-    pending_proceeds = []  # (available_date, amount)
-    ledger = [{"date": None, "cash": str(cash), "positions": {},
-               "equity": str(cash)}]
-    realized = []
+    settled = cap
+    positions = {}          # symbol -> {"qty": int, "cost": Decimal}
+    unsettled = []          # sell proceeds awaiting settlement
+    pending_buys = []       # {symbol, qty, settle_date} shares not yet settled
+    events = []             # accepted/rejected order records
+    seen_ids = set()
+    sector_value = {}
 
-    def _available_cash(asof):
-        return cash + sum(a for d, a in pending_proceeds if d <= asof)
+    def _position_value(sym, px_map):
+        p = positions.get(sym)
+        if not p:
+            return Decimal(0)
+        px = px_map.get(sym) if px_map else None
+        return p["qty"] * (px if px is not None else p["cost"] / p["qty"])
 
-    for t in sorted(trades or [], key=lambda x: str(x.get("decision_date", ""))):
-        sym = str(t.get("symbol", "")).upper()
-        side = t.get("side")
-        qty = int(t.get("filled_quantity") or t.get("quantity") or 0)
-        px = _dec(t.get("entry_price") or t.get("exit_price"))
-        if qty <= 0 or px is None:
+    def _equity(asof, px_map):
+        eq = settled + sum(u["amount"] for u in unsettled)
+        for sym in positions:
+            eq += _position_value(sym, px_map)
+        return eq
+
+    def _sellable_qty(sym, asof):
+        p = positions.get(sym)
+        if not p:
+            return 0
+        locked = sum(b["qty"] for b in pending_buys
+                     if b["symbol"] == sym
+                     and str(b["settle_date"]) > str(asof))
+        return p["qty"] - locked
+
+    def _settle_through(asof):
+        nonlocal settled
+        moved = Decimal(0)
+        keep = []
+        for u in unsettled:
+            sd = u.get("settle_date")
+            if sd is not None and str(sd) <= str(asof):
+                moved += u["amount"]
+            else:
+                keep.append(u)
+        unsettled[:] = keep
+        settled += moved
+
+    all_dates = sorted({str(o.get("trade_date", ""))[:10]
+                        for o in (orders or []) if o.get("trade_date")}
+                       | {str(d)[:10] for d in (mark_prices or {})})
+
+    # group orders by trade date; malformed dates rejected up front
+    orders_by_date = {}
+    pre_rejected = []
+    for o in orders or []:
+        td = str(o.get("trade_date", ""))[:10]
+        try:
+            date.fromisoformat(td)
+        except ValueError:
+            pre_rejected.append(o)
             continue
-        asof = str(t.get("decision_date", ""))[:10]
+        orders_by_date.setdefault(td, []).append(o)
+
+    def _apply_order(o):
+        nonlocal settled
+        oid = str(o.get("order_id") or "").strip()
+        sym = str(o.get("symbol") or "").upper()
+        side = str(o.get("side") or "").upper()
+        qty_d = _dec(o.get("quantity"))
+        px = _dec(o.get("price"))
+        td = str(o.get("trade_date", ""))[:10]
+        fee_d = _dec(o.get("fee")) or Decimal(0)
+        ev = {"order_id": oid or None, "symbol": sym, "side": side,
+              "trade_date": td, "status": "rejected", "reasons": []}
+
+        def rej(reason):
+            ev["reasons"].append(reason)
+            events.append(ev)
+
+        if not oid:
+            rej("order_id_missing")
+            return
+        if oid in seen_ids:
+            rej("duplicate_order_id")
+            return
+        seen_ids.add(oid)
+        if side not in ("BUY", "SELL"):
+            rej("invalid_side")
+            return
+        if not sym:
+            rej("symbol_missing")
+            return
+        if qty_d is None or qty_d <= 0 or qty_d != qty_d.to_integral_value():
+            rej("quantity_invalid")
+            return
+        qty = int(qty_d)
+        if px is None or px <= 0:
+            rej("price_invalid")
+            return
+        if fee_d < 0:
+            rej("fee_invalid")
+            return
+        if not td:
+            rej("trade_date_missing")
+            return
         notional = qty * px
-        cost_pct = _dec((t.get("costs") or {}).get("total_pct"))
-        fee = notional * (cost_pct / 100) if cost_pct else Decimal(0)
+        cost = notional + fee_d
+
         if side == "BUY":
-            if _available_cash(asof) < notional + fee:
-                continue  # insufficient settled cash — no unauthorized pos
-            cash -= notional + fee
-            positions[sym] = {"qty": qty, "cost": notional + fee,
-                              "entry_date": asof}
-            realized.append({"symbol": sym, "action": "BUY",
-                             "cash_delta": str(-(notional + fee))})
-        elif side in ("SELL", "EXIT"):
-            pos = positions.pop(sym, None)
-            if pos is None:
-                continue
-            proceeds = qty * px - fee
-            # settlement: proceeds available after N sessions
-            bars = (bars_by_symbol or {}).get(sym) or []
-            dates = sorted(str(b.get("date"))[:10] for b in bars)
-            future = [d for d in dates if d > asof]
-            avail = future[min(len(future) - 1,
-                               settlement_sessions - 1)] \
-                if future else asof
-            pending_proceeds.append((avail, proceeds))
-            realized.append({"symbol": sym, "action": side,
-                             "cash_delta": str(proceeds),
-                             "settlement_date": avail})
-    # settle all pending
-    for d, a in pending_proceeds:
-        cash += a
-    # mark-to-market final equity
-    mtm = cash
-    for sym, p in positions.items():
-        bars = (bars_by_symbol or {}).get(sym) or []
-        if bars:
-            mtm += p["qty"] * _dec(bars[-1].get("close"))
+            # exposure caps
+            if max_position_pct is not None:
+                cap_d = _dec(max_position_pct)
+                if cap_d is None or cap_d <= 0 or cap_d > 100:
+                    rej("position_cap_invalid")
+                    return
+                pos_val = _position_value(sym, mark_prices) + notional
+                if pos_val > cap * cap_d / 100:
+                    rej("position_cap_exceeded")
+                    return
+            if max_sector_pct is not None and sector_of is not None:
+                sec = str(sector_of.get(sym, "")).upper()
+                cap_d = _dec(max_sector_pct)
+                if cap_d is None or cap_d <= 0 or cap_d > 100:
+                    rej("sector_cap_invalid")
+                    return
+                sec_val = sector_value.get(sec, Decimal(0)) + notional
+                if sec_val > cap * cap_d / 100:
+                    rej("sector_cap_exceeded")
+                    return
+            if settled < cost:
+                rej("insufficient_settled_cash")
+                return
+            settled -= cost
+            p = positions.setdefault(sym, {"qty": 0, "cost": Decimal(0)})
+            p["qty"] += qty
+            p["cost"] += cost
+            settle_b, serr_b = _session_settle_date(
+                td, session_dates, settlement_sessions)
+            if serr_b:
+                # cannot verify when shares become deliverable —
+                # keep them locked until calendar proves otherwise
+                pending_buys.append({"symbol": sym, "qty": qty,
+                                     "settle_date": None})
+            else:
+                pending_buys.append({"symbol": sym, "qty": qty,
+                                     "settle_date": settle_b})
+            if max_sector_pct is not None and sector_of is not None:
+                sec = str(sector_of.get(sym, "")).upper()
+                sector_value[sec] = sector_value.get(sec,
+                                                   Decimal(0)) + notional
+            ev.update(status="accepted", quantity=qty, price=str(px),
+                      cash_delta=str(-cost), settled_cash=str(settled))
+        else:  # SELL
+            sellable = _sellable_qty(sym, td)
+            if sellable <= 0:
+                rej("no_settled_position_to_sell")
+                return
+            if qty > sellable:
+                rej("oversell_or_unsettled_shares_rejected")
+                return
+            p = positions.get(sym)
+            owned = p["qty"] if p else 0
+            proceeds = notional - fee_d
+            if proceeds <= 0:
+                rej("nonpositive_proceeds")
+                return
+            # settlement only via verified calendar — never fabricated
+            settle, serr = _session_settle_date(
+                td, session_dates, settlement_sessions)
+            if serr:
+                rej(serr)
+                return
+            p["qty"] -= qty
+            # proportional cost-basis reduction; unsettled buy lots
+            # stay locked until their verified settle date passes —
+            # sells are only permitted against settled quantity
+            p["cost"] -= p["cost"] * qty / owned if owned else Decimal(0)
+            if p["qty"] == 0:
+                positions.pop(sym, None)
+            if max_sector_pct is not None and sector_of is not None:
+                sec = str(sector_of.get(sym, "")).upper()
+                sector_value[sec] = max(
+                    Decimal(0), sector_value.get(sec, Decimal(0))
+                    - notional)
+            unsettled.append({"order_id": oid, "symbol": sym,
+                              "amount": proceeds,
+                              "settle_date": settle,
+                              "trade_date": td})
+            ev.update(status="accepted", quantity=qty, price=str(px),
+                      proceeds=str(proceeds), settle_date=settle,
+                      remaining_qty=p["qty"] if sym in positions else 0)
+        events.append(ev)
+
+    # chronological driver: settle -> apply that date's orders -> MTM
+    equity_obs = []
+    for o in pre_rejected:
+        ev = {"order_id": str(o.get("order_id") or "") or None,
+              "symbol": str(o.get("symbol") or "").upper(),
+              "side": str(o.get("side") or "").upper(),
+              "trade_date": str(o.get("trade_date", ""))[:10],
+              "status": "rejected", "reasons": ["trade_date_invalid"]}
+        events.append(ev)
+    for d in all_dates:
+        _settle_through(d)
+        for o in sorted(orders_by_date.get(d, []),
+                        key=lambda x: str(x.get("order_id", ""))):
+            _apply_order(o)
+        px_map = (mark_prices or {}).get(d) or {}
+        px_map = {k.upper(): _dec(v) for k, v in px_map.items()}
+        px_map = {k: v for k, v in px_map.items() if v is not None}
+        eq = _equity(d, px_map)
+        buckets = {"settled_cash": str(settled),
+                   "unsettled_proceeds": str(sum(
+                       u["amount"] for u in unsettled)),
+                   "position_value": str(sum(
+                       _position_value(s, px_map) for s in positions))}
+        recon = eq - (settled + sum(u["amount"] for u in unsettled)
+                      + sum(_position_value(s, px_map)
+                            for s in positions))
+        equity_obs.append({"date": d, "equity": str(eq),
+                           "buckets": buckets,
+                           "reconciliation_residual": str(recon)})
+    px_map = {}
+    if mark_prices:
+        last_d = all_dates[-1] if all_dates else None
+        px_map = {k.upper(): _dec(v) for k, v in
+                  (mark_prices.get(last_d) or {}).items()}
+        px_map = {k: v for k, v in px_map.items() if v is not None}
+    final_eq = _equity(all_dates[-1] if all_dates else "", px_map)
+    recon = final_eq - (settled + sum(u["amount"] for u in unsettled)
+                        + sum(_position_value(s, px_map)
+                              for s in positions))
     return {"methodology_version": METHODOLOGY_VERSION,
-            "initial_capital": str(cap), "final_cash": str(cash),
-            "open_positions": positions,
-            "mark_to_market_equity": str(mtm),
-            "reconciliation_residual": str(mtm - cash),
-            "realized_events": realized,
-            "note": ("sell proceeds settle after "
-                     f"{settlement_sessions} sessions; residual must "
-                     "be ~0 when all positions closed"),
+            "initial_capital": str(cap),
+            "settled_cash": str(settled),
+            "unsettled_proceeds": [
+                {"order_id": u["order_id"], "symbol": u["symbol"],
+                 "amount": str(u["amount"]),
+                 "settle_date": u["settle_date"],
+                 "trade_date": u["trade_date"]}
+                for u in unsettled],
+            "positions": {s: {"qty": p["qty"], "cost_basis": str(p["cost"])}
+                          for s, p in positions.items()},
+            "equity_curve": equity_obs,
+            "final_equity": str(final_eq),
+            "reconciliation_residual": str(recon),
+            "events": events,
+            "accepted": sum(1 for e in events if e["status"] == "accepted"),
+            "rejected": sum(1 for e in events if e["status"] == "rejected"),
             "admitted_records": 0}
 
 
@@ -539,20 +747,40 @@ def evaluate_components(*, strategy_id, symbol, horizon, decision_time,
 
 
 def classify_signal_outcome(*, signal_date, entry_date, exit_date,
-                            horizon_sessions):
+                            horizon_sessions, session_dates=None):
+    """Early/late signal classification. When a verified session
+    calendar is supplied, lead/hold are measured in SESSIONS; else
+    calendar days are reported but flagged calendar_day_basis."""
     try:
         sd = date.fromisoformat(str(signal_date)[:10])
         ed = date.fromisoformat(str(entry_date)[:10])
         xd = date.fromisoformat(str(exit_date)[:10])
     except (TypeError, ValueError):
         return {"classification": "invalid_dates"}
-    lead = (ed - sd).days
+    sessions = None
+    basis = "calendar_day_fallback"
+    if session_dates:
+        cal = sorted(str(d)[:10] for d in session_dates)
+        ss = {d: i for i, d in enumerate(cal)}
+        if all(str(d)[:10] in ss for d in
+               (signal_date, entry_date, exit_date)):
+            sessions = (ss[str(entry_date)[:10]] - ss[str(signal_date)[:10]],
+                        ss[str(exit_date)[:10]] - ss[str(entry_date)[:10]])
+            basis = "verified_session_calendar"
+        else:
+            basis = "session_calendar_incomplete"
+    if sessions is not None:
+        lead, hold = sessions
+    else:
+        lead = (ed - sd).days
+        hold = (xd - ed).days
     if lead < 0:
-        return {"classification": "entry_before_signal", "lead_days": lead}
-    hold = (xd - ed).days
+        return {"classification": "entry_before_signal",
+                "lead": lead, "measurement_basis": basis}
     timing = ("early_exit" if hold <= horizon_sessions * 2 else
               "late_exit" if hold >= horizon_sessions * 5 else
               "within_horizon")
     return {"classification": "outcome_recorded",
-            "signal_to_entry_days": lead, "entry_to_exit_days": hold,
-            "timing": timing, "horizon_sessions": horizon_sessions}
+            "signal_to_entry": lead, "entry_to_exit": hold,
+            "timing": timing, "horizon_sessions": horizon_sessions,
+            "measurement_basis": basis}

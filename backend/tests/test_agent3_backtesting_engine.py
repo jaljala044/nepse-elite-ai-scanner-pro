@@ -235,33 +235,142 @@ class TestExecution(unittest.TestCase):
         self.assertIn("cost_evidence_rejected", r["reasons"])
 
 
+SESSIONS = ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08",
+            "2026-01-09", "2026-01-12", "2026-01-13", "2026-01-14",
+            "2026-01-15", "2026-01-16"]
+
+
+def _order(oid, side, qty, px, td, symbol="AAA", fee="0"):
+    return {"order_id": oid, "symbol": symbol, "side": side,
+            "quantity": qty, "price": px, "trade_date": td,
+            "fee": fee}
+
+
 class TestPortfolioLedger(unittest.TestCase):
-    def test_buy_sell_ledger_reconciles(self):
-        bs = {"AAA": uptrend(10)}
-        trades = [
-            {"symbol": "AAA", "side": "BUY", "decision_date": "2026-01-05",
-             "entry_price": "100", "filled_quantity": 10,
-             "costs": {"total_pct": "0.5"}},
-            {"symbol": "AAA", "side": "SELL", "decision_date": "2026-01-08",
-             "exit_price": "110", "filled_quantity": 10,
-             "costs": {"total_pct": "0.5"}},
+    def test_mandatory_accounting_reference(self):
+        # SYNTHETIC zero-fee reference: 100k -> buy100@500 -> buy20@500
+        # -> sell30@550 -> settle -> MTM@550.
+        orders = [
+            _order("o1", "BUY", 100, "500", "2026-01-05"),
+            _order("o2", "BUY", 20, "500", "2026-01-06"),
+            _order("o3", "SELL", 30, "550", "2026-01-07"),
+        ]
+        marks = {"2026-01-07": {"AAA": "550"},
+                 "2026-01-09": {"AAA": "550"}}
+        led = be.portfolio_ledger(initial_capital="100000",
+                                  orders=orders,
+                                  session_dates=SESSIONS,
+                                  settlement_sessions=2,
+                                  mark_prices=marks)
+        self.assertEqual(led["positions"]["AAA"]["qty"], 90)
+        # after o3: settled 40000, unsettled 16500
+        mid = [e for e in led["equity_curve"]
+               if e["date"] == "2026-01-07"][0]
+        self.assertEqual(mid["buckets"]["settled_cash"], "40000")
+        self.assertEqual(mid["buckets"]["unsettled_proceeds"], "16500")
+        # sell on 01-07 settles at session idx+2 = 01-09
+        post = [e for e in led["equity_curve"]
+                if e["date"] == "2026-01-09"][0]
+        self.assertEqual(post["buckets"]["settled_cash"], "56500")
+        self.assertEqual(post["buckets"]["unsettled_proceeds"], "0")
+        # MTM: 56500 + 90*550 = 106000
+        self.assertEqual(post["equity"], "106000")
+        self.assertEqual(led["reconciliation_residual"], "0")
+        for e in led["equity_curve"]:
+            self.assertEqual(e["reconciliation_residual"], "0")
+
+    def test_rejected_order_cannot_modify_positions(self):
+        orders = [_order("o1", "BUY", 10, "100", "2026-01-05"),
+                  _order("o2", "BUY", 10, "100", "2026-01-05",
+                         fee="-5")]  # invalid fee
+        led = be.portfolio_ledger(initial_capital="10000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-05": {"AAA": "100"}})
+        self.assertEqual(led["positions"]["AAA"]["qty"], 10)
+        self.assertEqual(led["rejected"], 1)
+
+    def test_duplicate_order_id_rejected(self):
+        orders = [_order("dup", "BUY", 10, "100", "2026-01-05"),
+                  _order("dup", "BUY", 10, "100", "2026-01-06")]
+        led = be.portfolio_ledger(initial_capital="10000",
+                                  orders=orders, session_dates=SESSIONS)
+        self.assertEqual(led["positions"]["AAA"]["qty"], 10)
+        self.assertEqual(led["rejected"], 1)
+        self.assertIn("duplicate_order_id",
+                      led["events"][1]["reasons"])
+
+    def test_oversell_rejected(self):
+        orders = [_order("o1", "BUY", 10, "100", "2026-01-05"),
+                  _order("o2", "SELL", 11, "100", "2026-01-08")]
+        led = be.portfolio_ledger(initial_capital="10000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-08": {"AAA": "100"}})
+        self.assertEqual(led["positions"]["AAA"]["qty"], 10)
+        self.assertIn("oversell_or_unsettled_shares_rejected",
+                      led["events"][1]["reasons"])
+
+    def test_partial_sell_preserves_quantity(self):
+        orders = [_order("o1", "BUY", 100, "500", "2026-01-05"),
+                  _order("o2", "SELL", 30, "550", "2026-01-07")]
+        led = be.portfolio_ledger(initial_capital="100000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-09": {"AAA": "550"}})
+        self.assertEqual(led["positions"]["AAA"]["qty"], 70)
+        # 100000 - 50000 + 16500 settled by 01-09
+        self.assertEqual(led["settled_cash"], "66500")
+
+    def test_unsettled_proceeds_cannot_fund_buys(self):
+        orders = [
+            _order("o1", "BUY", 100, "500", "2026-01-05"),   # cash 50000
+            _order("o2", "SELL", 100, "550", "2026-01-07"),  # +55000 unsettled
+            _order("o3", "BUY", 100, "600", "2026-01-08"),   # needs 60000 settled
         ]
         led = be.portfolio_ledger(initial_capital="100000",
-                                  trades=trades, bars_by_symbol=bs)
-        self.assertEqual(led["open_positions"], {})
-        # cash: -1005 buy, +1094.5 sell (settled) = 100089.5
-        self.assertAlmostEqual(float(led["final_cash"]), 100089.5,
-                               places=1)
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-09": {"AAA": "550"}})
+        self.assertIn("insufficient_settled_cash",
+                      led["events"][2]["reasons"])
+        self.assertNotIn("AAA", led["positions"])
+
+    def test_settlement_date_not_fabricated(self):
+        orders = [_order("o1", "BUY", 10, "100", "2026-01-05"),
+                  _order("o2", "SELL", 5, "100", "2026-01-15")]  # idx8, +2 beyond
+        led = be.portfolio_ledger(initial_capital="10000",
+                                  orders=orders,
+                                  session_dates=SESSIONS[:9],
+                                  settlement_sessions=2)
+        self.assertIn("settlement_beyond_calendar",
+                      led["events"][1]["reasons"])
+        self.assertEqual(led["positions"]["AAA"]["qty"], 10)
+
+    def test_sector_cap_enforced(self):
+        orders = [_order("o1", "BUY", 100, "500", "2026-01-05"),
+                  _order("o2", "BUY", 100, "500", "2026-01-06")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=SESSIONS,
+            sector_of={"AAA": "BANK", "BBB": "BANK"},
+            max_sector_pct=60)
+        self.assertIn("sector_cap_exceeded",
+                      led["events"][1]["reasons"])
+        self.assertEqual(led["positions"]["AAA"]["qty"], 100)
+
+    def test_fees_reduce_proceeds(self):
+        orders = [_order("o1", "BUY", 10, "100", "2026-01-05", fee="5"),
+                  _order("o2", "SELL", 10, "110", "2026-01-08", fee="6")]
+        led = be.portfolio_ledger(initial_capital="2000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-13": {"AAA": "0"}})
+        # buy: 2000-1005=995; sell 01-08 settles 01-12 -> +1094 = 2089
+        self.assertEqual(led["settled_cash"], "2089")
 
     def test_insufficient_cash_no_position(self):
-        trades = [{"symbol": "AAA", "side": "BUY",
-                   "decision_date": "2026-01-05", "entry_price": "1000000",
-                   "filled_quantity": 1, "costs": {"total_pct": "0"}}]
+        orders = [_order("o1", "BUY", 1, "1000000", "2026-01-05")]
         led = be.portfolio_ledger(initial_capital="1000",
-                                  trades=trades,
-                                  bars_by_symbol={"AAA": uptrend(10)})
-        self.assertEqual(led["final_cash"], "1000")
-        self.assertEqual(led["open_positions"], {})
+                                  orders=orders, session_dates=SESSIONS)
+        self.assertEqual(led["settled_cash"], "1000")
+        self.assertEqual(led["positions"], {})
+        self.assertEqual(led["rejected"], 1)
 
 
 # ------------------------------------------------------------ BT08/09 -----
@@ -353,6 +462,62 @@ class TestAnalyticsV2(unittest.TestCase):
         self.assertEqual(len(r["curve"]), 3)
         self.assertLess(r["curve"][2]["net_expectancy_pct"],
                         r["curve"][0]["net_expectancy_pct"])
+
+    def test_cost_sensitivity_reference(self):
+        # gross +10%, round-trip cost 2% -> net +8%
+        r = pa.cost_sensitivity([0.10], cost_grid_pct=[2])
+        self.assertAlmostEqual(r["curve"][0]["net_expectancy_pct"],
+                               8.0, places=6)
+
+    def test_expectancy_reference(self):
+        # +10%, -5%, missing -> valid=2, win 50%, expectancy 2.5%, PF 2
+        trades = [{"net_return_pct": "10", "side": "BUY"},
+                  {"net_return_pct": "-5", "side": "SELL"},
+                  {"net_return_pct": None, "side": "BUY"}]
+        m = pa.evaluate_trades(trades, minimum_sample=1)
+        self.assertEqual(m["valid_return_samples"], 2)
+        self.assertAlmostEqual(m["win_rate_pct"], 50.0, places=6)
+        self.assertAlmostEqual(m["expectancy_pct"], 2.5, places=6)
+        self.assertAlmostEqual(m["profit_factor"], 2.0, places=6)
+
+    def test_max_drawdown_reference(self):
+        # 100k -> 120k -> 90k -> 110k => MDD = (120-90)/120 = 25%
+        mdd = pa.max_drawdown_mtm([100000, 120000, 90000, 110000])
+        self.assertAlmostEqual(mdd, 0.25, places=6)
+
+    def test_sharpe_rf_changes_excess_not_std(self):
+        rets = [0.01, -0.02, 0.03, 0.005, -0.01, 0.02]
+        s0 = pa.sharpe_ratio(rets, periods_per_year=252, risk_free=0.0)
+        s1 = pa.sharpe_ratio(rets, periods_per_year=252,
+                             risk_free=0.001)
+        self.assertIsNotNone(s0)
+        self.assertIsNotNone(s1)
+        self.assertNotAlmostEqual(s0, s1, places=6)
+        # implied per-period std identical: recompute manually
+        mean = sum(rets) / len(rets)
+        var = sum((x - mean) ** 2 for x in rets) / (len(rets) - 1)
+        self.assertAlmostEqual(s0, mean / math.sqrt(var)
+                               * math.sqrt(252), places=6)
+
+    def test_signal_timing_session_calendar(self):
+        # signal Fri, entry Mon, exit next Fri: sessions=1 lead,4 hold
+        cal = ["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08",
+               "2026-01-09", "2026-01-12", "2026-01-13", "2026-01-14",
+               "2026-01-15"]
+        r = be.classify_signal_outcome(
+            signal_date="2026-01-09", entry_date="2026-01-12",
+            exit_date="2026-01-15", horizon_sessions=5,
+            session_dates=cal)
+        self.assertEqual(r["measurement_basis"],
+                         "verified_session_calendar")
+        self.assertEqual(r["signal_to_entry"], 1)
+        self.assertEqual(r["entry_to_exit"], 3)
+        # without calendar -> flagged fallback
+        r2 = be.classify_signal_outcome(
+            signal_date="2026-01-09", entry_date="2026-01-12",
+            exit_date="2026-01-15", horizon_sessions=5)
+        self.assertEqual(r2["measurement_basis"],
+                         "calendar_day_fallback")
 
 
 # ------------------------------------------------------------ BT14 --------

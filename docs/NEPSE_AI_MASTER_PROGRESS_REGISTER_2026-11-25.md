@@ -1,3 +1,10 @@
+## December 1, 2026 — APP-UX-002 staging acceptance
+
+- PR #532 review state contained no submitted reviews, review threads or comments when checked. The local review found duplicate in-flight scan submissions and incomplete malformed-response handling. Follow-up cancels superseded requests, exposes a busy state and keeps unavailable readiness counts and symbol inventories visibly unknown.
+- Browser verification passed at 1440, 768 and 390 pixels. It covered scanner, Pro Chart, broker intelligence and portfolio navigation, slow and superseded scans, empty results, malformed JSON, service errors, keyboard and focus behavior, and axe-core WCAG A/AA checks scoped to overview and scanner. The local backend regression suite passed 1,923 tests.
+- PR #522 head `200e56ae7b46633349cb6826166a916eda0dc5b6` conflicts in shared HTML/CSS. A disposable combined checkout retained both patches and added the missing `portfolio-entry` wrapper required by #522. The unpatched checkout throws when updating `hidden` on the absent element. With the wrapper present, both #522 frontend tests, the combined browser checks, and a real local FastAPI run using a synthetic gateway passed. The local gateway test covered authenticated create/read, tenant isolation, no-store and expired-session clearing. No changes were made to #522.
+- Staging remains blocked because no staging origin or authenticated test gateway session was available. Local synthetic gateway results do not close that gate. Rankings, recommendations and production eligibility remain disabled. Exact-head workflows are recorded in the #532 Checks view.
+
 ## November 30, 2026 integration checkpoint (second pass)
 
 Continuation of the morning checkpoint after dependency integration. All merges are squash merges on exact reviewed head SHAs with green required checks; no self-approval of own changes.

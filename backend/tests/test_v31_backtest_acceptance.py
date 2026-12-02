@@ -78,3 +78,21 @@ class IndependentBacktestAcceptance(unittest.TestCase):
         self.assertGreater(metrics["maximum_gross_exposure_pct"], 60)
         self.assertEqual(evaluate_portfolio_sessions([{"date": "2026-01-01", "equity": 0}])["status"], "insufficient_equity")
         self.assertIsNone(evaluate_portfolio_sessions([{"date": "2026-01-01", "equity": 100}])["benchmark_relative_return_pp"])
+
+    def test_opening_fill_does_not_use_same_session_end_of_day_volume(self):
+        from unittest.mock import patch
+        from app import backtest_acceptance
+
+        build_fixture = backtest_acceptance._fixture
+
+        def with_zero_entry_volume(options):
+            sessions, cutoff, candidate, bars = build_fixture(options)
+            for bar in bars:
+                if bar["date"] == sessions[17]:
+                    bar["volume"] = 0
+            return sessions, cutoff, candidate, bars
+
+        with patch.object(backtest_acceptance, "_fixture", with_zero_entry_volume):
+            report = run_synthetic_suite()
+        replay = report["synthetic_scenarios"]["bull"]["horizons"]["swing"]["replay"]
+        self.assertEqual(replay["trades"][0]["filled_quantity"], "100")

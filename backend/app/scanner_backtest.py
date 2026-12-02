@@ -120,7 +120,11 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
             if bar.get("execution_status") != "clear" or depth is None or depth <= 0:
                 rejected.append({"symbol": symbol, "reason": "entry_unfilled_execution_or_depth_unknown"})
                 continue
-            cap = min(depth, _d(bar["volume"]) * participation / 100)
+            prior = bars[entry_i - 1] if entry_i else None
+            if prior is None or prior["_date"] != decision_day or not _verified(prior, cutoff):
+                rejected.append({"symbol": symbol, "reason": "entry_unfilled_reference_volume_unavailable"})
+                continue
+            cap = min(depth, _d(prior["volume"]) * participation / 100)
             filled = min(qty, (cap // lot) * lot)
             if not filled:
                 rejected.append({"symbol": symbol, "reason": "entry_unfilled_participation_cap"})
@@ -130,10 +134,6 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
             entry = (impacted // tick) * tick
             if entry < impacted:
                 entry += tick
-            high = _d(bar.get("high"))
-            if entry > high:
-                rejected.append({"symbol": symbol, "reason": "entry_unfilled_price_outside_range"})
-                continue
             if filled * entry * (1 + (costs + slip) / 200) > equity:
                 rejected.append({"symbol": symbol, "reason": "entry_unfilled_capital"})
                 continue

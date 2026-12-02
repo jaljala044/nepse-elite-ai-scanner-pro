@@ -75,37 +75,65 @@ def _ratio(returns, periods_per_year, downside_only=False,
     return excess / denom * math.sqrt(periods_per_year)
 
 
-def sharpe_ratio(returns, *, periods_per_year=252, risk_free=0.0):
+def sharpe_ratio(returns, *, periods_per_year=None, risk_free=0.0):
+    """Annualized Sharpe. periods_per_year MUST be the verified
+    observation frequency — irregular trade returns have unknown
+    frequency and MUST NOT be annualized as if daily."""
+    if periods_per_year is None:
+        return None
     return _ratio(returns, periods_per_year, risk_free=risk_free)
 
 
-def sortino_ratio(returns, *, periods_per_year=252, risk_free=0.0):
+def sortino_ratio(returns, *, periods_per_year=None, risk_free=0.0):
+    if periods_per_year is None:
+        return None
     return _ratio(returns, periods_per_year, downside_only=True,
                   risk_free=risk_free)
 
 
-def cagr(equity_curve, *, periods_per_year=252,
+def cagr(equity_curve, *, periods_per_year=None,
          start_date=None, end_date=None):
-    """CAGR annualized on ACTUAL elapsed time when dates supplied,
-    else on observation count."""
-    vals = [v for v in (_f(x) for x in (equity_curve or []))
-            if v is not None and v > 0]
+    """CAGR on ACTUAL elapsed time when dates supplied, else on
+    observation count (periods_per_year required then). A zero or
+    negative equity observation is capital exhaustion — reported
+    explicitly, never silently dropped."""
+    raw = [_f(x) for x in (equity_curve or [])]
+    if any(v is not None and v <= 0 for v in raw):
+        return {"capital_exhausted": True, "cagr": None,
+                "reason": "nonpositive_equity_observation"}
+    vals = [v for v in raw if v is not None and v > 0]
+    base = {"capital_exhausted": False, "cagr": None}
     if len(vals) < 2:
-        return None
+        return base
     if start_date and end_date:
         try:
             days = (date.fromisoformat(str(end_date)[:10]) -
                     date.fromisoformat(str(start_date)[:10])).days
         except (TypeError, ValueError):
-            return None
+            return base
         if days <= 0:
-            return None
+            return base
         years = days / 365.25
     else:
+        if periods_per_year is None:
+            base["reason"] = "unknown_observation_frequency"
+            return base
         years = (len(vals) - 1) / periods_per_year
         if years <= 0:
-            return None
-    return (vals[-1] / vals[0]) ** (1 / years) - 1
+            return base
+    base["cagr"] = (vals[-1] / vals[0]) ** (1 / years) - 1
+    return base
+
+
+def _cagr_report(equity_curve, **kw):
+    r = cagr(equity_curve, **kw)
+    if isinstance(r, dict):
+        out = dict(r)
+        if out.get("cagr") is not None:
+            out["cagr_pct"] = out["cagr"] * 100
+        return out
+    return {"capital_exhausted": False,
+            "cagr": r, "cagr_pct": (r * 100) if r is not None else None}
 
 
 def wilson_interval(wins, n, z=1.96):
@@ -120,15 +148,39 @@ def wilson_interval(wins, n, z=1.96):
     return (max(0.0, centre - half), min(1.0, centre + half))
 
 
-def benchmark_relative(strategy_returns, benchmark_returns):
-    """BT12 — alpha/beta vs benchmark on aligned valid samples."""
+def benchmark_relative(strategy_returns, benchmark_returns,
+                       strategy_dates=None, benchmark_dates=None):
+    """BT12/BT38 — alpha/beta vs benchmark. When verified trading
+    dates are supplied, observations are aligned BY DATE (an
+    intermediate missing session drops that pair, never shifts
+    positions). Without dates, positional alignment is research-only
+    and flagged."""
     s = [_f(x) for x in (strategy_returns or [])]
     b = [_f(x) for x in (benchmark_returns or [])]
-    pairs = [(x, y) for x, y in zip(s, b) if x is not None
-             and y is not None]
+    basis = "positional_research_only"
+    if strategy_dates is not None or benchmark_dates is not None:
+        if strategy_dates is None or benchmark_dates is None:
+            return {"sample_size": 0, "alpha": None, "beta": None,
+                    "excess_return_pct": None,
+                    "error": "both_date_series_required"}
+        sm = {str(d)[:10]: x for d, x in zip(strategy_dates, s)}
+        bm = {str(d)[:10]: x for d, x in zip(benchmark_dates, b)}
+        common = sorted(set(sm) & set(bm))
+        pairs = [(sm[d], bm[d]) for d in common
+                 if sm[d] is not None and bm[d] is not None]
+        basis = "verified_date_alignment"
+    else:
+        if len(s) != len(b):
+            return {"sample_size": 0, "alpha": None, "beta": None,
+                    "excess_return_pct": None,
+                    "error": "length_mismatch_positional_alignment_"
+                             "unsafe"}
+        pairs = [(x, y) for x, y in zip(s, b) if x is not None
+                 and y is not None]
     if len(pairs) < 2:
         return {"sample_size": len(pairs), "alpha": None,
-                "beta": None, "excess_return_pct": None}
+                "beta": None, "excess_return_pct": None,
+                "alignment_basis": basis}
     ms = sum(p[0] for p in pairs) / len(pairs)
     mb = sum(p[1] for p in pairs) / len(pairs)
     cov = sum((x - ms) * (y - mb) for x, y in pairs)
@@ -139,6 +191,7 @@ def benchmark_relative(strategy_returns, benchmark_returns):
             "alpha_per_period": alpha,
             "beta": beta,
             "excess_return_pct": (ms - mb) * 100,
+            "alignment_basis": basis,
             "note": "per-period fractions; not annualized"}
 
 
@@ -168,7 +221,9 @@ def cost_sensitivity(returns, *, cost_grid_pct):
 
 
 def evaluate_trades(trades, *, equity_curve=None, returns=None,
-                    benchmark_returns=None, periods_per_year=252,
+                    benchmark_returns=None, benchmark_dates=None,
+                    strategy_dates=None,
+                    periods_per_year=None,
                     start_date=None, end_date=None,
                     minimum_sample=MIN_SAMPLE_DEFAULT,
                     cost_grid_pct=None):
@@ -231,8 +286,9 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
         if expectancy is not None else None,
         "max_drawdown_pct": (max_drawdown_mtm(equity_curve) * 100)
         if equity_curve else None,
-        "cagr_pct": (cagr(equity_curve, periods_per_year=periods_per_year,
-                          start_date=start_date, end_date=end_date) * 100)
+        "cagr": _clean(_cagr_report(
+            equity_curve, periods_per_year=periods_per_year,
+            start_date=start_date, end_date=end_date))
         if equity_curve else None,
         "sharpe": sharpe_ratio(
             returns if returns is not None else frac,
@@ -258,13 +314,13 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
         },
         "benchmark_relative": benchmark_relative(
             returns if returns is not None else frac,
-            benchmark_returns),
+            benchmark_returns,
+            strategy_dates=strategy_dates,
+            benchmark_dates=benchmark_dates),
         "cost_sensitivity": cost_sensitivity(
             [v / 100.0 for v in
-             (_f(t.get("gross_return_pct")
-                 if t.get("gross_return_pct") is not None
-                 else t.get("net_return_pct"))
-              for t in trades) if v is not None],
+             (_f(t.get("gross_return_pct")) for t in trades)
+             if v is not None],
             cost_grid_pct=cost_grid_pct)
         if cost_grid_pct else None,
         "note": ("missing returns excluded from denominators; "

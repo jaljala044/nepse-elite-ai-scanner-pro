@@ -433,7 +433,7 @@ class TestAnalyticsV2(unittest.TestCase):
         c1 = pa.cagr(curve, periods_per_year=252)  # ~1 period -> huge
         c2 = pa.cagr(curve, start_date="2020-01-01",
                      end_date="2021-01-01")  # 1 year -> 100%
-        self.assertAlmostEqual(c2, 1.0, places=2)
+        self.assertAlmostEqual(c2["cagr"], 1.0, places=2)
 
     def test_separate_buy_sell_accuracy(self):
         trades = [
@@ -518,6 +518,172 @@ class TestAnalyticsV2(unittest.TestCase):
             exit_date="2026-01-15", horizon_sessions=5)
         self.assertEqual(r2["measurement_basis"],
                          "calendar_day_fallback")
+
+
+class TestRound4Acceptance(unittest.TestCase):
+    """CASE A-H + BT35-39 mandatory acceptance."""
+
+    def test_case_a_rejected_sim_no_ledger_effect(self):
+        sim = {"status": "rejected", "reasons": ["no_post_signal_bar"]}
+        bridge = be.orders_from_simulations(
+            simulations=[sim], symbol="AAA", order_id_prefix="s",
+            session_dates=SESSIONS)
+        self.assertEqual(bridge["orders"], [])
+        self.assertEqual(len(bridge["rejected_events"]), 1)
+
+    def test_case_b_sector_exposure_uses_marks_on_remaining(self):
+        orders = [_order("b1", "BUY", 100, "500", "2026-01-05"),
+                  _order("b2", "SELL", 50, "800", "2026-01-08")]
+        marks = {"2026-01-05": {"AAA": "500"},
+                 "2026-01-08": {"AAA": "800"},
+                 "2026-01-09": {"AAA": "800"}}
+        led = be.portfolio_ledger(
+            initial_capital="200000", orders=orders,
+            session_dates=SESSIONS, mark_prices=marks,
+            sector_of={"AAA": "BANK"}, max_sector_pct=30)
+        self.assertEqual(led["positions"]["AAA"]["qty"], 50)
+        # remaining exposure must be 50 x mark 800 = 40000.
+        # stale cost-notional accounting would say 10000.
+        orders2 = orders + [_order("b3", "BUY", 20, "800", "2026-01-09")]
+        # cap 30% = 60000: mark-based 40000 + 16000 = 56000 -> accepted
+        led2 = be.portfolio_ledger(
+            initial_capital="200000", orders=orders2,
+            session_dates=SESSIONS, mark_prices=marks,
+            sector_of={"AAA": "BANK"}, max_sector_pct=30)
+        self.assertEqual(led2["positions"]["AAA"]["qty"], 70)
+        # cap 25% = 50000: mark-based 56000 exceeds -> reject;
+        # stale notional accounting (10000+16000=26000) would pass
+        led3 = be.portfolio_ledger(
+            initial_capital="200000", orders=orders2,
+            session_dates=SESSIONS, mark_prices=marks,
+            sector_of={"AAA": "BANK"}, max_sector_pct=25)
+        self.assertIn("sector_cap_exceeded",
+                      led3["events"][2]["reasons"])
+        self.assertEqual(led3["positions"]["AAA"]["qty"], 50)
+
+    def test_case_d_invalid_fees_rejected(self):
+        for bad in ["-5", "nan", "inf", "abc", None]:
+            o = _order("f1", "BUY", 1, "100", "2026-01-05")
+            if bad is None:
+                del o["fee"]
+            else:
+                o["fee"] = bad
+            led = be.portfolio_ledger(initial_capital="10000",
+                                      orders=[o], session_dates=SESSIONS)
+            self.assertEqual(led["rejected"], 1, bad)
+            self.assertEqual(led["positions"], {})
+
+    def test_case_e_unverified_calendar_settlement_unresolved(self):
+        orders = [_order("e1", "BUY", 10, "100", "2026-01-05"),
+                  _order("e2", "SELL", 5, "100", "2026-01-08")]
+        led = be.portfolio_ledger(initial_capital="10000",
+                                  orders=orders, session_dates=None,
+                                  settlement_sessions=2)
+        # unverified calendar -> buy shares never verifiably settle ->
+        # sell fails closed (no deliverable position, no proceeds)
+        self.assertEqual(led["rejected"], 1)
+        self.assertEqual(led["positions"]["AAA"]["qty"], 10)
+        self.assertEqual(led["unsettled_proceeds"], [])
+
+    def test_case_f_independent_reconciliation(self):
+        orders = [_order("r1", "BUY", 100, "500", "2026-01-05"),
+                  _order("r2", "SELL", 30, "550", "2026-01-07")]
+        led = be.portfolio_ledger(initial_capital="100000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-09":
+                                               {"AAA": "550"}})
+        rec = be.independent_reconciliation(led)
+        self.assertTrue(rec["reconciled"], rec)
+        # tamper: inflate reported settled cash
+        led2 = dict(led)
+        led2["settled_cash"] = "999999"
+        rec2 = be.independent_reconciliation(led2)
+        self.assertFalse(rec2["reconciled"])
+        self.assertNotEqual(rec2["cash_residual"], "0")
+
+    def test_case_g_mark_validity(self):
+        orders = [_order("g1", "BUY", 10, "100", "2026-01-05")]
+        # missing mark -> unmarked, not certified
+        led = be.portfolio_ledger(initial_capital="10000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices={"2026-01-06": {}})
+        self.assertIn("AAA", led["final_unmarked_positions"])
+        self.assertFalse(led["final_mark_certified"])
+        # negative mark rejected by _px_map_for -> also unmarked
+        led2 = be.portfolio_ledger(
+            initial_capital="10000", orders=orders,
+            session_dates=SESSIONS,
+            mark_prices={"2026-01-06": {"AAA": "-5"}})
+        self.assertFalse(led2["final_mark_certified"])
+
+    def test_case_h_round3_reference_preserved(self):
+        orders = [_order("h1", "BUY", 100, "500", "2026-01-05"),
+                  _order("h2", "BUY", 20, "500", "2026-01-06"),
+                  _order("h3", "SELL", 30, "550", "2026-01-07")]
+        marks = {"2026-01-09": {"AAA": "550"}}
+        led = be.portfolio_ledger(initial_capital="100000",
+                                  orders=orders, session_dates=SESSIONS,
+                                  mark_prices=marks)
+        post = [e for e in led["equity_curve"]
+                if e["date"] == "2026-01-09"][0]
+        self.assertEqual(post["buckets"]["settled_cash"], "56500")
+        self.assertEqual(led["positions"]["AAA"]["qty"], 90)
+        self.assertEqual(post["equity"], "106000")
+
+    def test_bt35_irregular_returns_no_annualization(self):
+        m = pa.evaluate_trades(
+            [{"net_return_pct": "10"}, {"net_return_pct": "-5"}],
+            minimum_sample=1)  # periods_per_year defaults None
+        self.assertIsNone(m["sharpe"])
+        self.assertIsNone(m["sortino"])
+        self.assertIsNone(m["cagr"])
+
+    def test_bt36_capital_exhaustion(self):
+        r = pa.cagr([100000, 50000, 0])
+        self.assertTrue(r["capital_exhausted"])
+        self.assertIsNone(r["cagr"])
+
+    def test_bt37_single_observation(self):
+        self.assertIsNone(pa.max_drawdown_mtm([100000]))
+        r = pa.cagr([100000])
+        self.assertIsNone(r["cagr"] if isinstance(r, dict) else r)
+
+    def test_bt38_benchmark_date_alignment(self):
+        # benchmark missing intermediate date -> aligned by date, not pos
+        br = pa.benchmark_relative(
+            [0.10, 0.05, -0.02], [0.08, -0.01],
+            strategy_dates=["2026-01-05", "2026-01-06", "2026-01-07"],
+            benchmark_dates=["2026-01-05", "2026-01-07"])
+        self.assertEqual(br["sample_size"], 2)  # only common dates
+        self.assertEqual(br["alignment_basis"],
+                         "verified_date_alignment")
+        # mismatched lengths without dates -> refused
+        br2 = pa.benchmark_relative([0.1, 0.2], [0.1])
+        self.assertIn("error", br2)
+
+    def test_bt39_gross_only_cost_sensitivity(self):
+        # trade has only net return -> excluded from gross sensitivity
+        m = pa.evaluate_trades(
+            [{"net_return_pct": "8", "gross_return_pct": "10"}],
+            cost_grid_pct=[2], minimum_sample=1)
+        self.assertEqual(m["cost_sensitivity"]["sample_size"], 1)
+        # no gross at all -> empty sample, not net fallback
+        m2 = pa.evaluate_trades(
+            [{"net_return_pct": "8"}], cost_grid_pct=[2],
+            minimum_sample=1)
+        self.assertEqual(m2["cost_sensitivity"]["sample_size"], 0)
+
+    def test_exit_before_entry_rejected(self):
+        r = be.classify_signal_outcome(
+            signal_date="2026-01-10", entry_date="2026-01-08",
+            exit_date="2026-01-15", horizon_sessions=5)
+        self.assertEqual(r["classification"], "entry_before_signal")
+
+    def test_censored_outcome(self):
+        r = be.classify_signal_outcome(
+            signal_date="2026-01-05", entry_date="2026-01-06",
+            exit_date=None, horizon_sessions=5)
+        self.assertEqual(r["classification"], "censored")
 
 
 # ------------------------------------------------------------ BT14 --------

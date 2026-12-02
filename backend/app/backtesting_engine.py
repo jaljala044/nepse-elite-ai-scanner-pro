@@ -404,19 +404,47 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
     pending_buys = []       # {symbol, qty, settle_date} shares not yet settled
     events = []             # accepted/rejected order records
     seen_ids = set()
-    sector_value = {}
+
+    def _mark_for(sym, d):
+        m = (mark_prices or {}).get(d) or {}
+        v = _dec(m.get(sym.upper()))
+        return v if v is not None and v > 0 else None
+
+    def _px_map_for(d):
+        m = (mark_prices or {}).get(d) or {}
+        return {k.upper(): _dec(v) for k, v in m.items()
+                if _dec(v) is not None and _dec(v) > 0}
 
     def _position_value(sym, px_map):
+        """Mark-to-market value. Returns (value, marked) — marked=False
+        means no valid mark existed and cost basis was used; callers
+        must surface this, never silently certify it."""
         p = positions.get(sym)
         if not p:
-            return Decimal(0)
+            return Decimal(0), True
         px = px_map.get(sym) if px_map else None
-        return p["qty"] * (px if px is not None else p["cost"] / p["qty"])
+        if px is not None:
+            return p["qty"] * px, True
+        return p["qty"] * (p["cost"] / p["qty"]), False
+
+    def _sector_exposure(sec, px_map):
+        """BT27/BT28 — sector exposure = sum over CURRENT remaining
+        position quantities x CURRENT point-in-time marks. Never
+        accumulated trade notionals."""
+        total = Decimal(0)
+        for s, p in positions.items():
+            if str(sector_of.get(s, "")).upper() != sec:
+                continue
+            px = px_map.get(s)
+            total += p["qty"] * (px if px is not None
+                                 else p["cost"] / p["qty"])
+        return total
 
     def _equity(asof, px_map):
         eq = settled + sum(u["amount"] for u in unsettled)
         for sym in positions:
-            eq += _position_value(sym, px_map)
+            v, _ = _position_value(sym, px_map)
+            eq += v
         return eq
 
     def _sellable_qty(sym, asof):
@@ -465,7 +493,6 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
         qty_d = _dec(o.get("quantity"))
         px = _dec(o.get("price"))
         td = str(o.get("trade_date", ""))[:10]
-        fee_d = _dec(o.get("fee")) or Decimal(0)
         ev = {"order_id": oid or None, "symbol": sym, "side": side,
               "trade_date": td, "status": "rejected", "reasons": []}
 
@@ -473,6 +500,15 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
             ev["reasons"].append(reason)
             events.append(ev)
 
+        # strict fee validation: missing/None/malformed/NaN/inf/
+        # negative all rejected — zero only via explicit "0"
+        if "fee" not in o or o.get("fee") is None:
+            rej("fee_missing")
+            return
+        fee_d = _dec(o.get("fee"))
+        if fee_d is None or fee_d < 0:
+            rej("fee_invalid")
+            return
         if not oid:
             rej("order_id_missing")
             return
@@ -493,9 +529,6 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
         if px is None or px <= 0:
             rej("price_invalid")
             return
-        if fee_d < 0:
-            rej("fee_invalid")
-            return
         if not td:
             rej("trade_date_missing")
             return
@@ -503,23 +536,35 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
         cost = notional + fee_d
 
         if side == "BUY":
-            # exposure caps
+            px_map_td = _px_map_for(td)
+            # exposure caps evaluated on CURRENT marks of existing
+            # positions plus this order's notional
             if max_position_pct is not None:
                 cap_d = _dec(max_position_pct)
                 if cap_d is None or cap_d <= 0 or cap_d > 100:
                     rej("position_cap_invalid")
                     return
-                pos_val = _position_value(sym, mark_prices) + notional
+                cur_v, marked = _position_value(sym, px_map_td)
+                pos_val = cur_v + notional
+                if not marked:
+                    rej("position_mark_missing")
+                    return
                 if pos_val > cap * cap_d / 100:
                     rej("position_cap_exceeded")
                     return
-            if max_sector_pct is not None and sector_of is not None:
+            if max_sector_pct is not None:
+                if sector_of is None:
+                    rej("sector_mapping_required")
+                    return
                 sec = str(sector_of.get(sym, "")).upper()
+                if not sec:
+                    rej("sector_mapping_missing")
+                    return
                 cap_d = _dec(max_sector_pct)
                 if cap_d is None or cap_d <= 0 or cap_d > 100:
                     rej("sector_cap_invalid")
                     return
-                sec_val = sector_value.get(sec, Decimal(0)) + notional
+                sec_val = _sector_exposure(sec, px_map_td) + notional
                 if sec_val > cap * cap_d / 100:
                     rej("sector_cap_exceeded")
                     return
@@ -540,10 +585,6 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
             else:
                 pending_buys.append({"symbol": sym, "qty": qty,
                                      "settle_date": settle_b})
-            if max_sector_pct is not None and sector_of is not None:
-                sec = str(sector_of.get(sym, "")).upper()
-                sector_value[sec] = sector_value.get(sec,
-                                                   Decimal(0)) + notional
             ev.update(status="accepted", quantity=qty, price=str(px),
                       cash_delta=str(-cost), settled_cash=str(settled))
         else:  # SELL
@@ -573,11 +614,6 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
             p["cost"] -= p["cost"] * qty / owned if owned else Decimal(0)
             if p["qty"] == 0:
                 positions.pop(sym, None)
-            if max_sector_pct is not None and sector_of is not None:
-                sec = str(sector_of.get(sym, "")).upper()
-                sector_value[sec] = max(
-                    Decimal(0), sector_value.get(sec, Decimal(0))
-                    - notional)
             unsettled.append({"order_id": oid, "symbol": sym,
                               "amount": proceeds,
                               "settle_date": settle,
@@ -601,31 +637,43 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
         for o in sorted(orders_by_date.get(d, []),
                         key=lambda x: str(x.get("order_id", ""))):
             _apply_order(o)
-        px_map = (mark_prices or {}).get(d) or {}
-        px_map = {k.upper(): _dec(v) for k, v in px_map.items()}
-        px_map = {k: v for k, v in px_map.items() if v is not None}
+        px_map = _px_map_for(d)
+        # mark-date validity: when a verified calendar exists, marks on
+        # non-session dates are not certified evidence
+        mark_certified = True
+        if session_dates:
+            calset = set(str(x)[:10] for x in session_dates)
+            if d not in calset:
+                mark_certified = False
         eq = _equity(d, px_map)
+        pos_val = Decimal(0)
+        unmarked = []
+        for s in positions:
+            v, marked = _position_value(s, px_map)
+            pos_val += v
+            if not marked:
+                unmarked.append(s)
+                mark_certified = False
         buckets = {"settled_cash": str(settled),
                    "unsettled_proceeds": str(sum(
                        u["amount"] for u in unsettled)),
-                   "position_value": str(sum(
-                       _position_value(s, px_map) for s in positions))}
+                   "position_value": str(pos_val)}
         recon = eq - (settled + sum(u["amount"] for u in unsettled)
-                      + sum(_position_value(s, px_map)
-                            for s in positions))
+                      + pos_val)
         equity_obs.append({"date": d, "equity": str(eq),
                            "buckets": buckets,
+                           "unmarked_positions": unmarked,
+                           "mark_evidence_certified": mark_certified,
                            "reconciliation_residual": str(recon)})
-    px_map = {}
-    if mark_prices:
-        last_d = all_dates[-1] if all_dates else None
-        px_map = {k.upper(): _dec(v) for k, v in
-                  (mark_prices.get(last_d) or {}).items()}
-        px_map = {k: v for k, v in px_map.items() if v is not None}
-    final_eq = _equity(all_dates[-1] if all_dates else "", px_map)
+    last_d = all_dates[-1] if all_dates else ""
+    px_map = _px_map_for(last_d)
+    final_eq = _equity(last_d, px_map)
+    pos_val = sum((_position_value(s, px_map)[0] for s in positions),
+                  Decimal(0))
     recon = final_eq - (settled + sum(u["amount"] for u in unsettled)
-                        + sum(_position_value(s, px_map)
-                              for s in positions))
+                        + pos_val)
+    final_unmarked = [s for s in positions
+                      if not _position_value(s, px_map)[1]]
     return {"methodology_version": METHODOLOGY_VERSION,
             "initial_capital": str(cap),
             "settled_cash": str(settled),
@@ -639,10 +687,92 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
                           for s, p in positions.items()},
             "equity_curve": equity_obs,
             "final_equity": str(final_eq),
+            "final_unmarked_positions": final_unmarked,
+            "final_mark_certified": not final_unmarked,
             "reconciliation_residual": str(recon),
             "events": events,
             "accepted": sum(1 for e in events if e["status"] == "accepted"),
             "rejected": sum(1 for e in events if e["status"] == "rejected"),
+            "admitted_records": 0}
+
+
+def orders_from_simulations(*, simulations, symbol, order_id_prefix,
+                            session_dates=None,
+                            settlement_sessions=SETTLEMENT_SESSIONS):
+    """BT30/BT31 — bridge simulate_order outputs into ledger orders.
+    Only status=='filled' simulations produce orders; rejected or
+    uncertified-cost simulations are surfaced as rejected events so
+    callers cannot accidentally ledger them."""
+    orders, rejected_events = [], []
+    for i, sim in enumerate(simulations or []):
+        oid = f"{order_id_prefix}-{i}"
+        if not isinstance(sim, dict) or sim.get("status") != "filled":
+            sim_reasons = ((sim or {}).get("reasons", [])
+                           if isinstance(sim, dict)
+                           else ["simulation_missing"])
+            rejected_events.append({
+                "order_id": oid, "symbol": symbol, "side": "SIM",
+                "status": "rejected",
+                "reasons": ["simulation_not_filled"] + list(sim_reasons)})
+            continue
+        qty = sim.get("quantity") or sim.get("filled_quantity")
+        px = sim.get("entry_price") or sim.get("exit_price")
+        td = sim.get("entry_date") or sim.get("exit_date")
+        if qty is None or px is None or td is None:
+            rejected_events.append({
+                "order_id": oid, "symbol": symbol, "side": "SIM",
+                "status": "rejected",
+                "reasons": ["simulation_fields_missing"]})
+            continue
+        orders.append({"order_id": oid, "symbol": symbol,
+                       "side": "BUY" if sim.get("side") == "BUY"
+                       else "SELL",
+                       "quantity": qty, "price": px,
+                       "trade_date": td, "fee": "0",
+                       "costs_certified": bool(sim.get("certified"))})
+    return {"orders": orders, "rejected_events": rejected_events,
+            "note": ("fee '0' is an explicit synthetic assumption — "
+                     "certified runs require authenticated cost "
+                     "schedules"),
+            "admitted_records": 0}
+
+
+def independent_reconciliation(ledger):
+    """BT33/CASE F — rebuild holdings and cash independently from the
+    immutable accepted-order events plus settlement calendar, then
+    compare against reported state. Any tampering yields nonzero
+    residuals."""
+    events = [e for e in (ledger.get("events") or [])
+              if e.get("status") == "accepted"]
+    holdings = {}
+    cash = _dec(ledger.get("initial_capital")) or Decimal(0)
+    receivable = Decimal(0)
+    for e in events:
+        sym = e.get("symbol")
+        if e.get("side") == "BUY":
+            # cash_delta already includes fees — authoritative record
+            cash += _dec(e.get("cash_delta")) or Decimal(0)
+            holdings[sym] = holdings.get(sym, 0) + int(e.get("quantity") or 0)
+        elif e.get("side") == "SELL":
+            holdings[sym] = holdings.get(sym, 0) - int(e.get("quantity") or 0)
+            receivable += _dec(e.get("proceeds")) or Decimal(0)
+    # reported side
+    rep_holdings = {s: p["qty"] for s, p in
+                    (ledger.get("positions") or {}).items()}
+    rep_cash = _dec(ledger.get("settled_cash")) or Decimal(0)
+    rep_unsettled = sum((_dec(u.get("amount")) or Decimal(0)
+                         for u in ledger.get("unsettled_proceeds")
+                         or []), Decimal(0))
+    qty_resid = {s: holdings.get(s, 0) - rep_holdings.get(s, 0)
+                 for s in set(holdings) | set(rep_holdings)}
+    qty_resid = {k: v for k, v in qty_resid.items() if v != 0}
+    cash_resid = (cash + receivable) - (rep_cash + rep_unsettled)
+    return {"holdings_residual": qty_resid,
+            "cash_residual": str(cash_resid),
+            "reconciled": not qty_resid and cash_resid == 0,
+            "note": ("cash reconstruction ignores fees recorded only "
+                     "in order inputs; nonzero residual = tamper or "
+                     "unaccounted fee — fail closed"),
             "admitted_records": 0}
 
 
@@ -754,9 +884,13 @@ def classify_signal_outcome(*, signal_date, entry_date, exit_date,
     try:
         sd = date.fromisoformat(str(signal_date)[:10])
         ed = date.fromisoformat(str(entry_date)[:10])
-        xd = date.fromisoformat(str(exit_date)[:10])
+        xd = date.fromisoformat(str(exit_date)[:10]) \
+            if exit_date not in (None, "") else None
     except (TypeError, ValueError):
         return {"classification": "invalid_dates"}
+    if xd is None:
+        return {"classification": "censored",
+                "reason": "exit_date_missing_open_position"}
     sessions = None
     basis = "calendar_day_fallback"
     if session_dates:

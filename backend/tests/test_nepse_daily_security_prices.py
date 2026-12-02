@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from capture_nepse_daily_security_prices import analyze_daily_payload
 
@@ -45,3 +46,28 @@ class NepseDailySecurityPriceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NepseDailySecurityCaptureWorkflowContractTests(unittest.TestCase):
+    def test_workflow_uses_the_existing_capture_cli_and_supported_arguments(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/capture-nepse-price-volume-daily.yml").read_text(encoding="utf-8")
+        script_path = root / "backend/capture_nepse_daily_security_prices.py"
+        self.assertTrue(script_path.is_file())
+        script = script_path.read_text(encoding="utf-8")
+        self.assertIn("backend/capture_nepse_daily_security_prices.py", workflow)
+        self.assertIn("--dates", workflow)
+        self.assertIn("--output-dir", workflow)
+        self.assertIn('parser.add_argument("--dates"', script)
+        self.assertIn('parser.add_argument("--output-dir"', script)
+        self.assertNotIn("capture_nepse_price_volume_history.py", workflow)
+        self.assertNotIn("--start ", workflow)
+        self.assertNotIn("--end ", workflow)
+
+    def test_workflow_reads_the_capture_report_schema_before_archiving(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/capture-nepse-price-volume-daily.yml").read_text(encoding="utf-8")
+        for field in ("date_reports", "capture_event", "origin_verified",
+                      "query_business_date", "analysis", "row_count", "raw_file"):
+            self.assertIn(field, workflow)
+        self.assertNotIn("day_reports", workflow)

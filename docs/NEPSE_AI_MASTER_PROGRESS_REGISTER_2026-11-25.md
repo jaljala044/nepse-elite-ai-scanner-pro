@@ -1,3 +1,20 @@
+## P3-BT — Quantitative Backtesting Engine (Agent 3, new workstream, 2026-12-02)
+
+Repo `nepse-elite-ai-scanner-pro`, branch `agent3/quantitative-backtesting-engine` @ `3cd7bcb927f07136ec887243db9efb7e4c666730`, draft PR #545 (base `six-strategy-backtest-comparison`), CI runs 46845647488/46845647439/46845574916 all SUCCESS on exact head.
+
+- T01: inventoried existing infra — reused scanner_backtest (PIT replay, 4 horizons, settlement lock), scanner_strategy_lab (6 strategies/components), canonical_data_admission (manifest hash/rights/finality/availability), historical_fee_reference (dated brokerage+CGT), signal_store/tracking. Execution/portfolio modules exist only in open PRs #129/#140 — engine provides equivalent evidence-gated model, no duplication.
+- T02: load_certified_ohlcv delegates to canonical_data_admission — unauthenticated datasets rejected.
+- T03: check_lookahead (bar/CA/fundamentals/sector availability vs decision time) + survivorship_filter (delisted retained when certified; IDENTITY_ONLY_UNVERIFIED fallback).
+- T04: execution_cost_model — dated SEBON brokerage caps + CGT ref; regulatory/slippage/participation/circuit require verified overrides else incomplete→None (never zero-cost silently); T+2 settlement.
+- T05: run_strategy_horizons wraps replay for t_plus_2/swing/positional/investment; zero-cost runs labelled zero_cost_research_only.
+- T06: portfolio_risk_simulate — sizing, sector cap, max concurrent (real overlap via exit dates), stop-loss, cash buffer, blocked-signal reasons.
+- T07: performance_analytics — full metric set incl Sharpe/Sortino/CAGR/hit rates/accuracy; insufficient_sample explicit (<30).
+- T08: walk_forward_partitions chronological train/val/OOS, strict ordering.
+- T09: evaluate_components via strategy lab; production weights untouched.
+- T10: classify_signal_outcome early/late/immediate for immutable ledger.
+- T11: 20 synthetic adversarial tests (leakage, dup signals, missing bars, caps, insufficient samples) — all labelled synthetic.
+- STATUS: BACKTEST_BLOCKED_DATA for real NEPSE runs — no certified canonical manifests yet (rights/finality/availability unverified). Engine executable; no performance claims. admitted_records=0.
+
 ## P171 — Historical Identity Integration & Final Certification (Agent 3, 2026-12-02)
 
 Branch `agent3/p171-identity-integration` @ `140eea51a8d01b1a696dca672f07dcbfef29792c`, draft PR #53 (base P170), CI pending at register time.

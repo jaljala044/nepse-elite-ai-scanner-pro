@@ -162,3 +162,70 @@ No project historical prices or scanner levels were adjusted.
 4. Keep official per-security history review-only until complete OHLCV, effective-dated identity, session coverage and corporate-action gates are satisfied.
 
 **Run disposition:** two concrete follow-up PRs created; 8 hosted workflows across #550/#551 passed; 2,229 and 2,231 backend test runs passed at their respective heads; official 1-Dec market aggregates verified; 2-Dec intraday/vendor conflicts quarantined; no data import, canonical promotion, backtest, scanner signal, merge, production deployment or trade occurred.
+
+
+---
+
+## Run addendum — refreshed 2-Dec market and floorsheet observations
+
+**Additional inspection:** 2026-12-02, approximately 15:21 Asia/Dubai (17:06 NPT). This addendum preserves the earlier observations above rather than overwriting them.
+
+### 2-Dec market snapshots — still third-party, not exchange-certified
+
+- Mr Market's 2-Dec dashboard now shows NEPSE **2,631.65**, session open **2,628.51**, high **2,640.23**, low **2,626.00**, turnover **NPR 4.96bn**, shares rounded to **1 crore**, and transactions rounded to **45 thousand**. The page gives the date but no exact observation timestamp or explicit close label: [Mr Market dashboard](https://mrmarketnepse.avocado.com.np/market/market-overview).
+- Nepsense separately showed **2,635.07 (+6.56, +0.24%)** and labelled the session open: [Nepsense market page](https://nepsense.com/nepse). This is a different snapshot; exact timestamp is unavailable.
+- The normal continuous session is 11:00–15:00 NPT. At this additional inspection (17:06 NPT), those intraday/open-labelled values must not be treated as live quotes. No 2-Dec official market-summary raw response was present in main at inspection. Therefore **2-Dec official close remains UNVERIFIED** and neither vendor value is promoted as the final close.
+
+### 2-Dec floorsheet page changed from a partial indexed snapshot to a larger page snapshot
+
+The earlier search-index observation recorded **16,295 trades, NPR 170.80 crore, 4,735,269 shares and 335 stocks**, with broker fields blank. Opening the same provider page later in this run showed a different, larger summary:
+
+- **48,001 trades**
+- **NPR 521.46 crore** turnover
+- **14,367,510 shares**
+- **366 stocks**
+- **NPR 3.68 crore** biggest trade
+
+Source: [MacroLens NP 2-Dec floorsheet](https://np.nptrade24.com/nepse-floorsheet), which states 1–100 of 48,001 trades and exposes 481 pages.
+
+Retain both observations as separate retrieval/index states. The opened page is the later visible state, but the complete 48,001-row export was not downloaded, hashed or reconciled against the official exchange response. Do not call this a verified complete archive.
+
+A second third-party dashboard reports 2-Dec turnover of NPR 4.96bn. The MacroLens floorsheet summary is NPR 5.2146bn, a **NPR 254.6m (5.13%) difference**. The rounded share/transaction figures on the dashboard also do not provide an exact row-level reconciliation. Keep both vendor observations; do not silently choose one.
+
+### Indicative third-party broker aggregates — not admitted to scoring
+
+The current MacroLens page lists the following broker-side net figures for 2-Dec:
+
+| Broker | Reported net |
+|---|---:|
+| #4 Opal Securities | +NPR 8.17 crore |
+| #77 Nabil Stock Dealer | +NPR 5.19 crore |
+| #17 ABC Securities | +NPR 3.53 crore |
+| #44 Dynamic Money Managers | +NPR 1.34 crore |
+| #48 Trishakti Securities | +NPR 67.86 lakh |
+| #58 Naasa Securities | -NPR 2.75 crore |
+| #42 Sani Securities | -NPR 2.23 crore |
+| #34 Vision Securities | -NPR 1.16 crore |
+| #49 Online Securities | -NPR 26.77 lakh |
+
+These are provider-reported broker-side trade aggregates, not beneficial ownership. Because the market-summary totals conflict, the full trade rows have not been independently downloaded and reconciled, and the source's prior indexed state was partial, these figures remain **PARTIAL / LOW CONFIDENCE** and are not admitted to scanner scoring. No manipulation or ownership inference is made.
+
+### Provisional 1D sector changes from the same third-party dashboard
+
+Calculated by comparing its 1-Dec and 2-Dec index values; these are not official, timestamped sector-close returns:
+
+- Strongest: Mutual Fund **+0.75%**, Commercial Banks **+0.51%**, Manufacturing & Processing **+0.44%**, Non-Life Insurance **+0.32%**.
+- Weakest: Investment **-0.32%**, Hydropower **-0.28%**, Others **-0.14%**, Life Insurance **-0.14%**, Microfinance **-0.13%**.
+
+No multi-horizon sector ranking or formal market-regime classification is justified from these snapshots. No numerical market-health score is issued.
+
+### Corporate-action cross-check
+
+ShareSansar's 2-Dec report confirms NEPSE's reference-price adjustments following the 5% bonus proposals:
+
+- **UMRH:** NPR **487.43**, adjusted from NPR 511.80.
+- **MDB:** NPR **545.71**, adjusted from NPR 573.00.
+
+[ShareSansar price-adjustment report](https://www.sharesansar.com/index.php/newsdetail/united-mardi-hydro-and-miteri-development-bank-share-prices-adjusted-following-their-bonus-shares-2026-12-02). NEPSE's homepage also lists UMRH and MDB price-adjustment notices dated 1-Dec: [NEPSE](https://nepalstock.com.np/).
+
+No historical project prices were changed. These observations still need the raw official notice payload and event metadata archived in the repository before canonical corporate-action admission.

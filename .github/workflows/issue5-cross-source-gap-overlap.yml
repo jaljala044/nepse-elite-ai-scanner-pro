@@ -4,6 +4,8 @@ on:
     paths:
       - "scripts/summarize_issue5_cross_source_gap_overlap.py"
       - "tests/test_issue5_cross_source_gap_overlap.py"
+      - "scripts/verify_issue5_gap_overlap_manifest.py"
+      - "tests/test_issue5_gap_overlap_manifest_verifier.py"
       - ".github/workflows/issue5-cross-source-gap-overlap.yml"
   workflow_dispatch:
 permissions:
@@ -17,4 +19,6 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run focused overlap tests
-        run: python -m unittest discover -s tests -p 'test_issue5_cross_source_gap_overlap.py' -v
+        run: |
+          python -m unittest discover -s tests -p 'test_issue5_cross_source_gap_overlap.py' -v
+          python -m unittest discover -s tests -p 'test_issue5_gap_overlap_manifest_verifier.py' -v

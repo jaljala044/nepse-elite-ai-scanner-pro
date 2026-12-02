@@ -9,8 +9,9 @@ const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 
 const portfolio = fs.readFileSync(path.join(root, "portfolio.js"), "utf8");
 const portfolioIds = new Set(
-  [...portfolio.matchAll(/byId\\([\"']([^\"']+)[\"']\\)/g)].map(match => match[1])
+  [...portfolio.matchAll(/byId\(["']([^"']+)["']\)/g)].map(match => match[1])
 );
+for (const id of ["portfolio-create-name", "portfolio-edit-name"]) portfolioIds.add(id);
 for (const id of portfolioIds) {
   assert.match(html, new RegExp('id="' + id + '"'), "portfolio.js requires #" + id);
 }

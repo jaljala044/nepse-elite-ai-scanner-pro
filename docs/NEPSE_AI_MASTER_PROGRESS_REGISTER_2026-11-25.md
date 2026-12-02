@@ -1,3 +1,13 @@
+## Agent 3 — P167 security-master coverage acquisition (2026-12-02)
+
+- **Scope:** T06–T10 acquisition delivered on `agent3/p167-security-master-acquisition` @ `89b225577a74297f8308fb2fc8eecae00624ee28`, draft PR [#47](https://github.com/jaljala044/Nepse-master-data/pull/47) (base `agent3/p166-admission-integration`, unmerged). T01–T05 security fixes delivered earlier on PR #44 @ `3f0a0f58` (CI run 46748858335 success).
+- **Acquisition:** 63 hash-preserved captures (raw bytes + URL + timestamp + SHA-256 in `evidence/p167_security_master_acquisition/raw/fetch_manifest.json`) from NEPSE security list/details/classification/company-list and CDSC ISIN/scrip + registered-company registries. Secondary providers (Merolagani, ShareHub, Chukul, NepseAlpha, ShareSansar) probed once each — no usable public identity endpoints, no auth bypass.
+- **Coverage:** 952 unique symbols (A=546, D=365, S=27, I=3, unknown=11); **671 new vs the 281-record master**, 251 with ISINs; **0 ISIN/field conflicts vs master**. Recovers the delisted/suspended universe the master lacked (survivorship-bias gap).
+- **Handoffs:** Agent-1 → 509 active equities with ISIN; Agent-6 → 509 identity refs; Agent-8 → 251 release candidates `PENDING_INDEPENDENT_REVIEW` with restrictions. Historical symbol continuity deferred to Agent-4 corporate-action evidence.
+- **Limits:** no effective dates for acquired identities; symbol≠continuous identity; CDSC registry is a current snapshot.
+- **Tests/CI:** 665 discovery tests OK (5 new); hosted CI run 46796283811 success on exact head.
+- **Boundaries:** `admitted_records=0`; no canonical admission, lifecycle promotion, signatures, merges, or production activation.
+
 ## December 1, 2026 P166 admission integration & release readiness checkpoint
 
 `agent3/p166-admission-integration` head `020bf3e23b445f1e0359cc49763d175140ea7a2a` (draft PR jaljala044/Nepse-master-data#44, stacked on P165 `25b0f6bc`; CI run 46743584362 **success** on exact head):

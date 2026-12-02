@@ -35,15 +35,44 @@ def _aware(value: Any) -> datetime | None:
     return parsed
 
 
+def _strict_bool(value: Any) -> bool:
+    """Only a real boolean True counts; strings/ints never convert."""
+    return value is True
+
+
+def _horizon_candidate(candidate: dict, horizon: str) -> dict:
+    """Merge horizon-specific inputs over the base candidate.
+
+    ``candidate["horizon_inputs"][horizon]`` may override any candidate
+    field (feature_bundle, risk_evidence, trade_plan, cost_model,
+    sizing, stage1_quality, structure_confirmed, liquidity_ok,
+    market_tradeable, broker_dependent, require_authenticated,
+    fundamentals, valuation). Horizons are never evaluated on
+    accidentally identical inputs.
+    """
+    horizon_inputs = candidate.get("horizon_inputs")
+    overrides = {}
+    if isinstance(horizon_inputs, dict):
+        specific = horizon_inputs.get(horizon)
+        if isinstance(specific, dict):
+            overrides = specific
+    merged = {k: v for k, v in candidate.items() if k != "horizon_inputs"}
+    merged.update(overrides)
+    return merged
+
+
 def evaluate_candidate(candidate: dict, *, horizon: str,
-                       decision_time: str) -> dict:
+                       decision_time: str,
+                       market_regime: str | None = None) -> dict:
     """Evaluate one candidate for one horizon under a single PIT cutoff.
 
     ``candidate`` keys: ``feature_bundle``, ``stage1_quality``,
     ``structure_confirmed``, ``liquidity_ok``, ``market_tradeable``,
-    ``risk_evidence`` (gate mapping), optional ``trade_plan`` +
-    ``cost_model`` + ``sizing`` (technical horizons), ``fundamentals`` +
-    ``valuation`` (investment), ``broker_dependent`` flag.
+    ``risk_evidence`` (gate mapping), optional ``horizon_inputs``
+    (per-horizon overrides), ``trade_plan`` + ``cost_model`` + ``sizing``
+    (technical horizons), ``fundamentals`` + ``valuation`` (investment),
+    ``broker_dependent`` flag. ``market_regime`` optionally supplies
+    validated market context for a missing market_regime gate.
     """
     if horizon not in HORIZONS:
         raise ValueError("unsupported_horizon")
@@ -52,6 +81,15 @@ def evaluate_candidate(candidate: dict, *, horizon: str,
     cutoff = _aware(decision_time)
     if cutoff is None:
         raise ValueError("decision_time_must_be_timezone_aware")
+    candidate = _horizon_candidate(candidate, horizon)
+    if market_regime and isinstance(candidate.get("risk_evidence"), dict) \
+            and "market_regime" not in candidate["risk_evidence"]:
+        candidate = dict(candidate)
+        candidate["risk_evidence"] = dict(candidate["risk_evidence"])
+        candidate["risk_evidence"]["market_regime"] = {
+            "status": "observed", "value": market_regime,
+            "trust_tier": "caller_attested",
+            "source": "market_health_context"}
 
     bundle = candidate.get("feature_bundle") or {}
     risk_evidence = stamp_mapping(candidate.get("risk_evidence") or {})
@@ -110,8 +148,21 @@ def evaluate_candidate(candidate: dict, *, horizon: str,
             sizing=candidate.get("sizing"))
         result["trade_plan"] = plan_result
         if plan_result["status"] == "plan_ready":
+            # Net reward/risk governs eligibility whenever a cost model
+            # was applied; gross is the fallback only when costs are
+            # genuinely unavailable.
             reward_risk = plan_result["plan"][
-                "gross_reward_risk_first_target_at_worst_entry"]
+                "cost_adjusted_reward_risk_first_target"]
+            if reward_risk is None:
+                reward_risk = plan_result["plan"][
+                    "gross_reward_risk_first_target_at_worst_entry"]
+            # Negative net R:R means costs consume the edge; the plan
+            # preserves the exact value, scoring receives a floored 0.
+            try:
+                if float(reward_risk) < 0:
+                    reward_risk = 0.0
+            except (TypeError, ValueError):
+                reward_risk = None
     elif gates["gates"].get("reward_risk", {}).get("status") == "pass":
         reward_risk = risk_evidence.get("reward_risk", {}).get("value")
 
@@ -119,9 +170,10 @@ def evaluate_candidate(candidate: dict, *, horizon: str,
         score = score_feature_bundle(
             bundle,
             stage1_quality=candidate.get("stage1_quality", "UNKNOWN"),
-            structure_confirmed=bool(candidate.get("structure_confirmed")),
-            liquidity_ok=bool(candidate.get("liquidity_ok")),
-            market_tradeable=bool(candidate.get("market_tradeable")),
+            structure_confirmed=_strict_bool(
+                candidate.get("structure_confirmed")),
+            liquidity_ok=_strict_bool(candidate.get("liquidity_ok")),
+            market_tradeable=_strict_bool(candidate.get("market_tradeable")),
             reward_risk=reward_risk,
             hard_blocks=gates["hard_blocks"],
         )
@@ -154,6 +206,16 @@ def build_horizon_screen(candidates: dict[str, dict], *,
     if cutoff is None:
         raise ValueError("decision_time_must_be_timezone_aware")
 
+    # Optional validated market context: when the caller supplies a
+    # market-health snapshot, its regime fills candidates' missing
+    # market_regime gate as caller-attested context (never trusted).
+    market_regime = None
+    if isinstance(market_health, dict):
+        health = market_health.get("market_health") or market_health
+        regime = health.get("regime") if isinstance(health, dict) else None
+        if isinstance(regime, str) and regime:
+            market_regime = regime
+
     per_symbol: dict[str, dict] = {}
     for symbol, candidate in candidates.items():
         cand = dict(candidate)
@@ -162,13 +224,14 @@ def build_horizon_screen(candidates: dict[str, dict], *,
         for horizon in HORIZONS:
             try:
                 horizons_out[horizon] = evaluate_candidate(
-                    cand, horizon=horizon, decision_time=decision_time)
-            except (ValueError, TypeError) as exc:
+                    cand, horizon=horizon, decision_time=decision_time,
+                    market_regime=market_regime)
+            except Exception as exc:  # never crash the screen
                 horizons_out[horizon] = {
                     "horizon": horizon, "symbol": symbol,
                     "status": "withheld",
                     "horizon_action": "UNKNOWN",
-                    "reasons": [f"evaluation_error:{exc}"],
+                    "reasons": [f"evaluation_error:{type(exc).__name__}"],
                     "research_only": True, "production_eligible": False,
                     "probability": None,
                 }

@@ -208,10 +208,27 @@ class HorizonScreenRequest(BaseModel):
     market_health: dict | None = None
     sector_rotation: dict | None = None
 
+class SignalFreezeRequest(BaseModel):
+    symbol: str
+    decision_time: str
+    horizon: str
+    action: str
+    methodology: str
+    evidence: list[dict]
+    details: dict
+
+class SignalOutcomeRequest(BaseModel):
+    signal_id: str
+    horizon: str
+    observed_at: str
+    outcome: dict
+
 class InvestmentReviewRequest(BaseModel):
     as_of_date: date
     as_of_timestamp: str
     snapshot: dict
+    fundamentals_record_ids: list[str] | None = None
+    valuation_record_ids: list[str] | None = None
 
 class MarketHealthRequest(BaseModel):
     index_rows: list[dict]
@@ -418,14 +435,60 @@ def horizon_screen(request: HorizonScreenRequest):
         raise HTTPException(422, str(exc)) from exc
 
 
+@app.post("/v1/research/signal-freeze")
+def signal_freeze(request: SignalFreezeRequest):
+    """Freeze a research-only signal record immutably (NO_TRADE only)."""
+    from .signal_tracking import freeze_signal
+    from . import signal_store
+    try:
+        envelope = freeze_signal(
+            symbol=request.symbol, decision_time=request.decision_time,
+            horizon=request.horizon, action=request.action,
+            methodology=request.methodology, evidence=request.evidence,
+            details=request.details)
+        stored = signal_store.store_signal(envelope)
+        return {"signal_id": envelope["signal_id"],
+                "record": envelope["record"], **stored,
+                "research_only": True, "production_eligible": False}
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.post("/v1/research/signal-outcome")
+def signal_outcome(request: SignalOutcomeRequest):
+    """Append an immutable point-in-time outcome to a frozen signal."""
+    from . import signal_store
+    try:
+        return signal_store.store_outcome(
+            signal_id=request.signal_id, horizon=request.horizon,
+            observed_at=request.observed_at, outcome=request.outcome)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @app.post("/v1/research/investment-review")
 def investment_review(request: InvestmentReviewRequest):
     """Investment-horizon review; requires verified fundamentals+valuation."""
     from .investment_horizon import generate_investment_review
+    from .research_trust import resolve_record_ids
     try:
-        return generate_investment_review(
-            request.snapshot, as_of_date=request.as_of_date.isoformat(),
+        snapshot = dict(request.snapshot)
+        resolution = {"fundamentals": [], "valuation": [], "errors": []}
+        for key, record_ids in (
+                ("fundamentals", request.fundamentals_record_ids),
+                ("valuation", request.valuation_record_ids)):
+            if record_ids:
+                items, errors = resolve_record_ids(record_ids)
+                resolution["errors"].extend(errors)
+                # First resolved record supplies the evidence item.
+                if items:
+                    snapshot[key] = next(iter(items.values()))
+                    resolution[key] = list(items)
+        result = generate_investment_review(
+            snapshot, as_of_date=request.as_of_date.isoformat(),
             as_of_timestamp=request.as_of_timestamp)
+        result["evidence_resolution"] = resolution
+        return result
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 

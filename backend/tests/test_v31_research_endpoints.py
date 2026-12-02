@@ -113,5 +113,60 @@ class V31ResearchEndpointTests(unittest.TestCase):
         self.assertEqual(body["action"], "NO_TRADE")
 
 
+    def test_horizon_screen_endpoint(self):
+        response = self.client.post("/v1/research/horizon-screen", json={
+            "decision_time": "2026-01-10T12:00:00+00:00",
+            "candidates": {"AAA": {"risk_evidence": {}}},
+        })
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["symbols_evaluated"], 1)
+        self.assertFalse(body["production_eligible"])
+        self.assertIn("top_20", body)
+        self.assertIn("top_10_watchlist", body)
+        self.assertIn("top_5_profiles", body)
+
+    def test_signal_freeze_and_outcome_endpoints(self):
+        freeze = self.client.post("/v1/research/signal-freeze", json={
+            "symbol": "AAA", "decision_time": "2026-01-10T12:00:00+00:00",
+            "horizon": "swing", "action": "NO TRADE",
+            "methodology": "v31_horizon_screen_v1",
+            "evidence": [{"evidence_id": "ev-1",
+                          "available_at": "2026-01-09T00:00:00+00:00"}],
+            "details": {"reason": "insufficient_evidence"},
+        })
+        self.assertEqual(freeze.status_code, 200)
+        body = freeze.json()
+        self.assertIn(body["status"], ("stored", "already_stored"))
+        self.assertTrue(body["research_only"])
+        outcome = self.client.post("/v1/research/signal-outcome", json={
+            "signal_id": body["signal_id"], "horizon": "swing",
+            "observed_at": "2026-01-20T12:00:00+00:00",
+            "outcome": {"forward_return_pct": None, "note": "unresolved"},
+        })
+        self.assertEqual(outcome.status_code, 200)
+        self.assertIn(outcome.json()["status"], ("stored", "already_stored"))
+        # BUY-class actions can never be frozen.
+        bad = self.client.post("/v1/research/signal-freeze", json={
+            "symbol": "AAA", "decision_time": "2026-01-10T12:00:00+00:00",
+            "horizon": "swing", "action": "BUY", "methodology": "m",
+            "evidence": [], "details": {},
+        })
+        self.assertEqual(bad.status_code, 422)
+
+    def test_investment_review_record_ids_path(self):
+        response = self.client.post("/v1/research/investment-review", json={
+            "as_of_date": "2026-01-10",
+            "as_of_timestamp": "2026-01-10T12:00:00+00:00",
+            "snapshot": {"symbol": "NABIL"},
+            "fundamentals_record_ids": ["nonexistent-record"],
+        })
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "withheld")
+        self.assertIn("not_found",
+                      str(body["evidence_resolution"]["errors"]))
+
+
 if __name__ == "__main__":
     unittest.main()

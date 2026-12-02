@@ -19,13 +19,15 @@ TRUSTED_TIERS = {TRUST_AUTHENTICATED_STORE, TRUST_PRODUCER_MANIFEST}
 def stamp_trust(item: Any, tier: str = TRUST_CALLER_ATTESTED) -> Any:
     """Return a copy of an evidence item labelled with its trust tier.
 
-    The caller's own status claims are preserved but never upgraded;
-    ``trust_tier`` records who is asserting them.
+    The trust tier is server-controlled: any caller-supplied
+    ``trust_tier`` claim is overwritten. ``producer_manifest`` is reserved
+    for verified producer-manifest consumers and is never assigned to
+    inline caller input.
     """
     if not isinstance(item, dict):
         return item
     stamped = dict(item)
-    stamped.setdefault("trust_tier", tier)
+    stamped["trust_tier"] = tier
     return stamped
 
 

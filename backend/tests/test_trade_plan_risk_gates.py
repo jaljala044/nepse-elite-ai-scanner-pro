@@ -540,3 +540,213 @@ class OrchestratorTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrustBoundaryTests(unittest.TestCase):
+    """T01: caller-controlled trust-tier escalation must fail."""
+
+    def test_inline_authenticated_label_is_overwritten(self):
+        from app.research_trust import stamp_trust, merge_evidence
+        forged = {"status": "verified", "trust_tier": "authenticated_store",
+                  "value": "bull"}
+        stamped = stamp_trust(forged)
+        self.assertEqual(stamped["trust_tier"], "caller_attested")
+        merged, _ = merge_evidence({"market_regime": forged})
+        self.assertEqual(merged["market_regime"]["trust_tier"],
+                         "caller_attested")
+        # And the gate evaluation must not call it trusted.
+        result = evaluate_risk_gates(
+            {"market_regime": merged["market_regime"]},
+            horizon="swing", as_of=AS_OF)
+        self.assertFalse(result["trusted_eligible"])
+
+    def test_producer_manifest_tier_not_assignable_inline(self):
+        from app.research_trust import stamp_trust
+        forged = stamp_trust({"status": "verified",
+                              "trust_tier": "producer_manifest"},
+                             "caller_attested")
+        self.assertEqual(forged["trust_tier"], "caller_attested")
+
+
+class FinalFixTests(unittest.TestCase):
+    """T02/T03: net R:R, strict booleans, horizon independence."""
+
+    def _gates_clear(self):
+        return {
+            "market_regime": _Ev.item(value="bull"),
+            "sector_participation": _Ev.item(
+                value="leading_or_improving"),
+            "candidate_classification": _Ev.item(
+                value="early_accumulation_candidate"),
+            "late_stage_advance": _Ev.item(value=False),
+            "false_breakout": _Ev.item(value=False),
+            "relative_strength": _Ev.item(value="0.03"),
+            "reward_risk": _Ev.item(value="2.5"),
+            "position_concentration_pct": _Ev.item(value="5"),
+            "corporate_action_status": _Ev.item(value="clear"),
+            "data_freshness": _Ev.item(value=FRESH),
+            "chronology_status": _Ev.item(value="verified"),
+            "quarantine_status": _Ev.item(value="clean"),
+            "broker_identity_status": _Ev.item(value="verified"),
+            "execution_constraints": _Ev.item(value="clear"),
+            "liquidity": _Ev.item(value={"turnover": "5000000",
+                                         "spread_pct": "1.0"}),
+        }
+
+    def _candidate(self, **overrides):
+        cand = {
+            "feature_bundle": {
+                "wyckoff": {"status": "observed", "score": 80},
+                "trend": {"status": "observed", "score": 75},
+                "relative_strength": {"status": "observed", "score": 70},
+                "broker": {"status": "observed", "score": 60},
+                "volume": {"status": "observed", "score": 65},
+                "liquidity": {"status": "observed", "score": 90},
+                "sector": {"status": "observed", "score": 70},
+                "smc": {"status": "experimental_only", "score": None},
+            },
+            "stage1_quality": "HIGH",
+            "structure_confirmed": True,
+            "liquidity_ok": True,
+            "market_tradeable": True,
+            "risk_evidence": self._gates_clear(),
+            "trade_plan": _plan(),
+        }
+        cand.update(overrides)
+        return cand
+
+    def test_net_reward_risk_used_when_costs_applied(self):
+        # Gross RR 2.5 at worst entry; 0.5%+0.5% costs -> net ~1.89.
+        cand = self._candidate(
+            cost_model={"commission_pct": "0.5", "slippage_pct": "0.5"})
+        result = evaluate_candidate(cand, horizon="swing",
+                                    decision_time=AS_OF)
+        plan = result["trade_plan"]["plan"]
+        self.assertEqual(plan["cost_model_status"], "applied")
+        self.assertIsNotNone(result["score"])
+        # Score received the cost-adjusted value, not the gross 2.5.
+        self.assertAlmostEqual(result["score"]["reward_risk"], 1.888,
+                               places=2)
+        self.assertNotEqual(result["score"]["reward_risk"], 2.5)
+
+    def test_string_booleans_do_not_confirm_structure(self):
+        cand = self._candidate(structure_confirmed="true",
+                               liquidity_ok="true",
+                               market_tradeable="true")
+        result = evaluate_candidate(cand, horizon="swing",
+                                    decision_time=AS_OF)
+        # String "true" is not True -> gates fail -> blockers present.
+        self.assertIn("structure_not_confirmed",
+                      result["score"]["buy_blockers"])
+        self.assertIn("liquidity_not_verified",
+                      result["score"]["buy_blockers"])
+        self.assertIn("market_not_tradeable",
+                      result["score"]["buy_blockers"])
+
+    def test_horizon_inputs_are_independent(self):
+        cand = self._candidate(horizon_inputs={
+            "swing": {"stage1_quality": "LOW"},
+            "positional": {"trade_plan": None},
+        })
+        swing = evaluate_candidate(cand, horizon="swing",
+                                   decision_time=AS_OF)
+        positional = evaluate_candidate(cand, horizon="positional",
+                                        decision_time=AS_OF)
+        t2 = evaluate_candidate(cand, horizon="t_plus_2",
+                                decision_time=AS_OF)
+        # swing downgraded via horizon_inputs; positional has no plan.
+        self.assertEqual(swing["score"]["stage1_quality"], "LOW")
+        self.assertEqual(t2["score"]["stage1_quality"], "HIGH")
+        self.assertIn("stage1_quality_low", swing["score"]["buy_blockers"])
+        self.assertNotIn("stage1_quality_low", t2["score"]["buy_blockers"])
+        # positional without a plan falls back to gate reward_risk
+        self.assertIsNone(positional["trade_plan"])
+
+    def test_failed_horizon_evaluation_does_not_crash_screen(self):
+        cand = self._candidate(horizon_inputs={
+            "swing": {"risk_evidence": "not-a-dict"}})
+        screen = build_horizon_screen({"AAA": cand}, decision_time=AS_OF)
+        swing = screen["per_symbol"]["AAA"]["horizons"]["swing"]
+        self.assertEqual(swing["status"], "withheld")
+        self.assertEqual(swing["horizon_action"], "UNKNOWN")
+        # Other horizons still evaluated.
+        self.assertEqual(screen["per_symbol"]["AAA"]["horizons"]
+                         ["t_plus_2"]["status"], "scored")
+
+    def test_market_health_context_fills_missing_regime(self):
+        cand = self._candidate()
+        del cand["risk_evidence"]["market_regime"]
+        screen = build_horizon_screen(
+            {"AAA": cand}, decision_time=AS_OF,
+            market_health={"market_health": {"regime": "bull"}})
+        gates = screen["per_symbol"]["AAA"]["horizons"]["swing"][
+            "risk_gates"]["gates"]["market_regime"]
+        self.assertEqual(gates["status"], "pass")
+        # Context is caller-attested -> never trusted.
+        self.assertFalse(screen["per_symbol"]["AAA"]["horizons"]["swing"]
+                         ["risk_gates"]["trusted_eligible"])
+
+
+class FinancialReportEvidenceTests(unittest.TestCase):
+    """T04-T07 consumer contract: provenance-gated report ingestion."""
+
+    def _artifact(self, **kw):
+        art = {
+            "source_url": "https://www.nepse.com.np/api/filings/123.pdf",
+            "sha256": "d" * 64,
+            "fetched_at": "2026-01-08T10:00:00+00:00",
+            "reporting_period": "FY2025",
+            "metrics": {"revenue": "12000000000", "net_income": "1500000000",
+                        "eps": "12.5", "roe": "0.18"},
+        }
+        art.update(kw)
+        return art
+
+    def test_valid_artifact_builds_item(self):
+        from app.financial_report_evidence import build_fundamental_item
+        item, errors = build_fundamental_item(self._artifact(), kind="fundamentals")
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(item)
+        self.assertEqual(item["trust_tier"], "caller_attested")
+        self.assertEqual(item["reporting_period"], "FY2025")
+
+    def test_manifest_verified_upgrades_tier(self):
+        from app.financial_report_evidence import build_fundamental_item
+        item, _ = build_fundamental_item(
+            self._artifact(manifest_verified=True), kind="fundamentals")
+        self.assertEqual(item["trust_tier"], "producer_manifest")
+
+    def test_bad_host_bad_hash_empty_metrics_rejected(self):
+        from app.financial_report_evidence import build_fundamental_item
+        for bad in (
+            self._artifact(source_url="https://evil.example.com/x.pdf"),
+            self._artifact(sha256="nothex"),
+            self._artifact(metrics={}),
+            self._artifact(reporting_period=None),
+            self._artifact(fetched_at=None, available_at=None,
+                           published_at=None),
+        ):
+            with self.subTest(bad=bad):
+                item, errors = build_fundamental_item(bad, kind="fundamentals")
+                self.assertIsNone(item)
+                self.assertTrue(errors)
+
+    def test_payload_hash_mismatch_rejected(self):
+        from app.financial_report_evidence import build_fundamental_item
+        art = self._artifact(payload_bytes=b"actual content")
+        item, errors = build_fundamental_item(art, kind="fundamentals")
+        self.assertIsNone(item)
+        self.assertIn("payload_sha256_mismatch", errors)
+
+    def test_cutoff_enforces_contract(self):
+        from datetime import datetime
+        from app.financial_report_evidence import build_fundamental_item
+        item, errors = build_fundamental_item(
+            self._artifact(), kind="fundamentals",
+            cutoff=datetime.fromisoformat("2026-01-10T00:00:00+00:00"))
+        # metrics lack a recognized valuation multiple for valuation kind
+        item2, errors2 = build_fundamental_item(
+            self._artifact(), kind="valuation",
+            cutoff=datetime.fromisoformat("2026-01-10T00:00:00+00:00"))
+        self.assertIsNone(item2)
+        self.assertTrue(errors2)

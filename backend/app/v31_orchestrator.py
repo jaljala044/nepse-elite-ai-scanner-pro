@@ -61,9 +61,53 @@ def _horizon_candidate(candidate: dict, horizon: str) -> dict:
     return merged
 
 
+_SECTOR_ALIGNMENT = {
+    "Leading": "leading",
+    "Improving": "improving",
+    "Neutral": "neutral",
+    "Weakening": "weakening",
+    "Lagging": "lagging",
+}
+
+
+def _sector_participation_evidence(candidate: dict,
+                                   sector_rotation: dict | None) -> dict | None:
+    """Derive a sector_participation risk item from validated rotation.
+
+    Only an ``observed`` rotation snapshot contributes; insufficient or
+    malformed context returns None so the gate stays unavailable rather
+    than being imputed. The derived item is caller-attested context —
+    it can satisfy the research gate but never the trusted tier.
+    """
+    if not isinstance(sector_rotation, dict):
+        return None
+    if sector_rotation.get("status") != "observed":
+        return None
+    sectors = sector_rotation.get("sectors")
+    sector_name = candidate.get("sector")
+    if not isinstance(sectors, dict) or not isinstance(sector_name, str):
+        return None
+    item = sectors.get(sector_name)
+    if not isinstance(item, dict):
+        return None
+    classification = item.get("classification")
+    if classification not in _SECTOR_ALIGNMENT:
+        return None
+    return {
+        "status": "observed",
+        "value": _SECTOR_ALIGNMENT[classification],
+        "excess_return": item.get("weighted_excess_return_pct"),
+        "trust_tier": "caller_attested",
+        "source": "sector_rotation_context",
+        "as_of": sector_rotation.get("as_of_session") or
+                sector_rotation.get("decision_time"),
+    }
+
+
 def evaluate_candidate(candidate: dict, *, horizon: str,
                        decision_time: str,
-                       market_regime: str | None = None) -> dict:
+                       market_regime: str | None = None,
+                       sector_evidence: dict | None = None) -> dict:
     """Evaluate one candidate for one horizon under a single PIT cutoff.
 
     ``candidate`` keys: ``feature_bundle``, ``stage1_quality``,
@@ -90,6 +134,14 @@ def evaluate_candidate(candidate: dict, *, horizon: str,
             "status": "observed", "value": market_regime,
             "trust_tier": "caller_attested",
             "source": "market_health_context"}
+    existing = candidate.get("risk_evidence")
+    if sector_evidence is not None and (
+            not isinstance(existing, dict)
+            or "sector_participation" not in existing):
+        candidate = dict(candidate)
+        candidate["risk_evidence"] = dict(
+            candidate.get("risk_evidence") or {})
+        candidate["risk_evidence"]["sector_participation"] = sector_evidence
 
     bundle = candidate.get("feature_bundle") or {}
     risk_evidence = stamp_mapping(candidate.get("risk_evidence") or {})
@@ -218,14 +270,33 @@ def build_horizon_screen(candidates: dict[str, dict], *,
 
     per_symbol: dict[str, dict] = {}
     for symbol, candidate in candidates.items():
+        if not isinstance(candidate, dict):
+            per_symbol[symbol] = {
+                "symbol": symbol,
+                "horizons": {
+                    h: {
+                        "horizon": h, "symbol": symbol,
+                        "status": "withheld",
+                        "horizon_action": "UNKNOWN",
+                        "reasons": ["evaluation_error:candidate_not_object"],
+                        "research_only": True,
+                        "production_eligible": False,
+                        "probability": None,
+                    } for h in HORIZONS},
+                "independent_horizon_evaluation": True,
+                "recommendation_copied_across_horizons": False,
+            }
+            continue
         cand = dict(candidate)
         cand["symbol"] = symbol
+        sector_ev = _sector_participation_evidence(cand, sector_rotation)
         horizons_out = {}
         for horizon in HORIZONS:
             try:
                 horizons_out[horizon] = evaluate_candidate(
                     cand, horizon=horizon, decision_time=decision_time,
-                    market_regime=market_regime)
+                    market_regime=market_regime,
+                    sector_evidence=sector_ev)
             except Exception as exc:  # never crash the screen
                 horizons_out[horizon] = {
                     "horizon": horizon, "symbol": symbol,

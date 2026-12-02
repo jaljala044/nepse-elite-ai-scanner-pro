@@ -22,6 +22,10 @@ ALLOWED_HOSTS = {
     "sebon.gov.np", "www.sebon.gov.np",
     "nepse.com.np", "www.nepse.com.np",
     "mof.gov.np", "www.mof.gov.np",
+    # Financial-information republishers are permitted acquisition
+    # sources; their artifacts remain caller_attested unless a verified
+    # producer manifest upgrades them.
+    "sharesansar.com", "www.sharesansar.com",
 }
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 

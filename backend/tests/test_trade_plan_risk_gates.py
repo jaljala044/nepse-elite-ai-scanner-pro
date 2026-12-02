@@ -750,3 +750,129 @@ class FinancialReportEvidenceTests(unittest.TestCase):
             cutoff=datetime.fromisoformat("2026-01-10T00:00:00+00:00"))
         self.assertIsNone(item2)
         self.assertTrue(errors2)
+
+
+class ScannerDefectTests(unittest.TestCase):
+    """V22-V29: malformed candidates, sector context, crash safety."""
+
+    def _gates_clear(self):
+        return {
+            "market_regime": _Ev.item(value="bull"),
+            "sector_participation": _Ev.item(
+                value="leading_or_improving"),
+            "candidate_classification": _Ev.item(
+                value="early_accumulation_candidate"),
+            "late_stage_advance": _Ev.item(value=False),
+            "false_breakout": _Ev.item(value=False),
+            "relative_strength": _Ev.item(value="0.03"),
+            "reward_risk": _Ev.item(value="2.5"),
+            "position_concentration_pct": _Ev.item(value="5"),
+            "corporate_action_status": _Ev.item(value="clear"),
+            "data_freshness": _Ev.item(value=FRESH),
+            "chronology_status": _Ev.item(value="verified"),
+            "quarantine_status": _Ev.item(value="clean"),
+            "broker_identity_status": _Ev.item(value="verified"),
+            "execution_constraints": _Ev.item(value="clear"),
+            "liquidity": _Ev.item(value={"turnover": "5000000",
+                                         "spread_pct": "1.0"}),
+        }
+
+    def _candidate(self, **overrides):
+        cand = {
+            "feature_bundle": {
+                "wyckoff": {"status": "observed", "score": 80},
+                "trend": {"status": "observed", "score": 75},
+                "relative_strength": {"status": "observed", "score": 70},
+                "broker": {"status": "observed", "score": 60},
+                "volume": {"status": "observed", "score": 65},
+                "liquidity": {"status": "observed", "score": 90},
+                "sector": {"status": "observed", "score": 70},
+                "smc": {"status": "experimental_only", "score": None},
+            },
+            "stage1_quality": "HIGH",
+            "structure_confirmed": True,
+            "liquidity_ok": True,
+            "market_tradeable": True,
+            "risk_evidence": self._gates_clear(),
+            "trade_plan": _plan(),
+        }
+        cand.update(overrides)
+        return cand
+
+    def test_non_dict_candidate_does_not_crash_screen(self):
+        screen = build_horizon_screen(
+            {"AAA": "not-a-dict", "BBB": 42, "CCC": self._candidate()},
+            decision_time=AS_OF)
+        self.assertEqual(screen["symbols_evaluated"], 3)
+        for sym in ("AAA", "BBB"):
+            for h in ("t_plus_2", "swing", "positional", "investment"):
+                out = screen["per_symbol"][sym]["horizons"][h]
+                self.assertEqual(out["status"], "withheld")
+                self.assertEqual(out["horizon_action"], "UNKNOWN")
+        # Valid candidate still evaluates.
+        self.assertEqual(screen["per_symbol"]["CCC"]["horizons"]
+                         ["swing"]["status"], "scored")
+
+    def test_sector_rotation_context_fills_missing_gate(self):
+        cand = self._candidate(sector="Commercial Bank")
+        del cand["risk_evidence"]["sector_participation"]
+        rotation = {
+            "status": "observed", "as_of_session": "2026-01-09",
+            "sectors": {
+                "Commercial Bank": {
+                    "classification": "Leading",
+                    "weighted_excess_return_pct": 4.2},
+                "Insurance": {"classification": "Lagging",
+                              "weighted_excess_return_pct": -3.1},
+            },
+        }
+        screen = build_horizon_screen(
+            {"AAA": cand}, decision_time=AS_OF, sector_rotation=rotation)
+        gates = screen["per_symbol"]["AAA"]["horizons"]["swing"][
+            "risk_gates"]["gates"]["sector_participation"]
+        self.assertEqual(gates["status"], "pass")
+        # Context-derived evidence is caller-attested, never trusted.
+        self.assertFalse(screen["per_symbol"]["AAA"]["horizons"]["swing"]
+                         ["risk_gates"]["trusted_eligible"])
+
+    def test_sector_rotation_lagging_sector_blocks(self):
+        cand = self._candidate(sector="Insurance")
+        del cand["risk_evidence"]["sector_participation"]
+        rotation = {
+            "status": "observed", "as_of_session": "2026-01-09",
+            "sectors": {"Insurance": {"classification": "Lagging",
+                                      "weighted_excess_return_pct": -3.1}},
+        }
+        screen = build_horizon_screen(
+            {"AAA": cand}, decision_time=AS_OF, sector_rotation=rotation)
+        out = screen["per_symbol"]["AAA"]["horizons"]["swing"]
+        self.assertIn("sector_participation",
+                      out["risk_gates"]["hard_blocks"])
+
+    def test_insufficient_sector_evidence_not_imputed(self):
+        cand = self._candidate(sector="Commercial Bank")
+        del cand["risk_evidence"]["sector_participation"]
+        rotation = {"status": "insufficient_evidence", "sectors": {}}
+        screen = build_horizon_screen(
+            {"AAA": cand}, decision_time=AS_OF, sector_rotation=rotation)
+        gate = screen["per_symbol"]["AAA"]["horizons"]["swing"][
+            "risk_gates"]["gates"]["sector_participation"]
+        self.assertEqual(gate["status"], "unavailable")
+
+    def test_explicit_sector_evidence_not_overwritten(self):
+        cand = self._candidate(sector="Commercial Bank")
+        # Candidate supplies its own sector evidence; rotation must not
+        # replace it.
+        cand["risk_evidence"]["sector_participation"] = _Ev.item(
+            value="neutral")
+        rotation = {
+            "status": "observed", "as_of_session": "2026-01-09",
+            "sectors": {"Commercial Bank": {
+                "classification": "Leading",
+                "weighted_excess_return_pct": 4.2}},
+        }
+        screen = build_horizon_screen(
+            {"AAA": cand}, decision_time=AS_OF, sector_rotation=rotation)
+        gate = screen["per_symbol"]["AAA"]["horizons"]["swing"][
+            "risk_gates"]["gates"]["sector_participation"]
+        self.assertIn(gate["detail"], ("sector_alignment_neutral",))

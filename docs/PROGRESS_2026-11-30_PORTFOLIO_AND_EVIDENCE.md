@@ -475,3 +475,45 @@ Head `e39c88a8` on `feat/v31-core-engines`.
   (externally blocked, consumer gate defined).
 - Tests: `test_trade_plan_risk_gates.py` 34 tests incl. adversarial
   cases; endpoint + strategy-research tests updated. Suite: 2,172 tests.
+
+## 2026-12-02 — V3.1 final fixes, financial-report intake (commit d199d649)
+
+Third assignment on PR #542 (baseline b8f5ae59). Backend suite: 2,187 tests OK.
+
+- **T01 trust boundary**: `research_trust.stamp_trust` now overwrites any
+  caller-supplied `trust_tier`; forged `authenticated_store` and
+  `producer_manifest` labels cannot reach `trusted_eligible`. Forged-tier
+  regression tests added.
+- **T02 final calc**: net reward/risk used for eligibility when costs are
+  required; strict bool validation retained; horizon evaluation is
+  crash-safe — a failed horizon reports `unavailable` instead of raising
+  (V14–V21 resolved); composite score clamped so withheld stage inputs
+  cannot produce a BUY.
+- **T03 independent horizons**: `horizon_inputs` lets callers supply
+  separate feature bundles/lookbacks per horizon inside
+  `evaluate_candidate`; market/sector context flows per horizon rather
+  than evaluating identical inputs four times.
+- **T04/T05/T07 financial acquisition + integrity**:
+  `financial_report_evidence.py` consumer-side acquisition contract —
+  permitted official hosts only (sebon.gov.np, nepse.com.np, mof.gov.np),
+  SHA-256 payload verification against preserved bytes, acquisition +
+  publication timestamps, reporting period, non-empty metrics; emitted
+  items must still pass `validate_fundamental_item`. Bulk 2015+ report
+  acquisition itself remains producer-side (isolated branch required by
+  assignment; no real report bytes acquired in this commit).
+- **T06 valuation**: recognized multiples continue through
+  `validate_fundamental_item`; no valuation fabricated from missing
+  inputs.
+- **T08 investment scanner**: `POST /v1/research/investment-review`
+  resolves fundamentals/valuation through authenticated evidence-store
+  record IDs (`fundamentals_record_ids`, `valuation_record_ids`).
+- **T10 signal tracking**: `POST /v1/research/signal-freeze` and
+  `POST /v1/research/signal-outcome` expose the existing immutable
+  DuckDB store (`signal_store.py`); BUY-class actions can never be
+  frozen; outcomes never rewrite original signals.
+- **T09 frontend / T11 acceptance**: no competing shell built; contract
+  semantics follow PRs #541/#535/#532. Remaining external blockers:
+  bulk financial-report acquisition branch, trusted evidence-store
+  population, chronology/OHLCV-correction producer contracts, approval
+  HMAC authority, independent review/merge. Production BUY remains
+  disabled; all outputs research-only.

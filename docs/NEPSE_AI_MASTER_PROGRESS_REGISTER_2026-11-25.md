@@ -1,3 +1,35 @@
+## P3-BT — Implementation Freeze & Acceptance Handoff (Agent 3, 2026-12-02)
+
+FROZEN at `b9c93a73bdfedf47cc2743327fe01d1f0be1aecd` (PR #545, branch `agent3/quantitative-backtesting-engine`). All 4 CI runs green on exact head. No further code changes except independent-reproduction defect repairs (BT53-62).
+
+### Reproduce
+```
+cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m unittest tests.test_agent3_backtesting_engine   # 64 tests
+git checkout b9c93a73bdfedf47cc2743327fe01d1f0be1aecd
+```
+
+### Pinned git blob SHA-1s (acceptance must verify these)
+- app/backtesting_engine.py `6434248d0f0cb62b4873baa86c9a566bf567ab03`
+- app/performance_analytics.py `89773930b30e6d4f694778f5a4fabb3573a16ec1`
+- app/execution_cost_model.py `a509278279c0bb817803e58065c30f5b4d099335`
+- app/historical_segment_eligibility.py `deddb9e6115697a61df35b78ba8c7f527669167a`
+- app/canonical_data_admission.py `424a7f1418e6999858f996626ab3d5d949400b4e`
+- app/signal_store.py `cc8e3ab2b2340e899fdf6e0cbb1db4ac368b7edf`
+- app/signal_tracking.py `6c07a8fca03eb28ca6910394c6bdd000ddcae013`
+- app/scanner_backtest.py `93c1fb8396655883f0673e0217276cbe3249a41d`
+- app/scanner_strategy_lab.py `8a1c2fd87fbbf77151d271f3d3ba59f1c4016a6c`
+- app/historical_fee_reference.py `2a5cdd9631eb99570c223c1d97a616f8286582d8`
+- tests/test_agent3_backtesting_engine.py `cc3c7f1321154d290840d2a5a2c1beed2551406a`
+
+### Mandatory fixtures (all synthetic-labelled in test file)
+- CASE A fees: 100k -> buy100@500 fee100 -> sell100@550 fee110 -> settled 104,790
+- CASE G/R4 ref: 100k -> buy100@500 + buy20@500 -> sell30@550 -> settled 56,500, qty 90, equity 106,000 @550
+- Analytics refs: {+10%,-5%,missing} -> n=2, win 50%, exp 2.5%, PF 2; equity 100/120/90/110k -> MDD 25%; cost 10%-2%=8%
+- CASE D: settle/unsettled split tamper must fail reconciliation
+
+### External blocker
+Real NEPSE backtesting BLOCKED_EXTERNAL pending Agent 8 authenticated canonical manifests (rights/finality/availability). Agent 3 standing by for BT53-62 reproductions only.
+
 ## P3-BT Round 5 — Final Execution Integrity Handoff (Agent 3, 2026-12-02)
 
 Branch @ `b9c93a73bdfedf47cc2743327fe01d1f0be1aecd`, PR #545. CI 46905140540/46905140333/46905125099/46905125042 all SUCCESS on exact head.

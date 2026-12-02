@@ -155,6 +155,21 @@ def get_signal(signal_id: str) -> dict | None:
         con.close()
 
 
+def list_signals(*, limit: int = 100) -> list[dict]:
+    """List frozen research signals, newest first. Read-only."""
+    con = connect()
+    try:
+        _ensure_tables(con)
+        rows = con.execute(
+            """SELECT record_json FROM research_signals
+               ORDER BY decision_time DESC, signal_id LIMIT ?""",
+            [int(limit)],
+        ).fetchall()
+        return [json.loads(str(row[0])) for row in rows]
+    finally:
+        con.close()
+
+
 def list_signal_outcomes(signal_id: str) -> list[dict]:
     con = connect()
     try:

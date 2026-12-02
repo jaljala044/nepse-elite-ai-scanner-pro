@@ -454,6 +454,18 @@ def signal_freeze(request: SignalFreezeRequest):
         raise HTTPException(422, str(exc)) from exc
 
 
+@app.get("/v1/research/signals")
+def signal_history(limit: int = 100):
+    """List frozen research-only signals, newest first."""
+    from . import signal_store
+    try:
+        signals = signal_store.list_signals(limit=min(max(limit, 1), 500))
+        return {"signals": signals, "count": len(signals),
+                "research_only": True, "production_eligible": False}
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @app.post("/v1/research/signal-outcome")
 def signal_outcome(request: SignalOutcomeRequest):
     """Append an immutable point-in-time outcome to a frozen signal."""

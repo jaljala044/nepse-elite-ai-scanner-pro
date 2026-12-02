@@ -153,6 +153,11 @@ class V31ResearchEndpointTests(unittest.TestCase):
             "evidence": [], "details": {},
         })
         self.assertEqual(bad.status_code, 422)
+        history = self.client.get("/v1/research/signals?limit=10")
+        self.assertEqual(history.status_code, 200)
+        self.assertTrue(history.json()["research_only"])
+        self.assertFalse(history.json()["production_eligible"])
+        self.assertIsInstance(history.json()["signals"], list)
 
     def test_investment_review_record_ids_path(self):
         response = self.client.post("/v1/research/investment-review", json={

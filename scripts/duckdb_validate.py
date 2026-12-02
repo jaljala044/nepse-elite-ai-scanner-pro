@@ -39,14 +39,23 @@ def main():
             fail("no tables in main schema")
         counts = {}
         for t in tables:
-            # full scannable read — catches corruption that SELECT 1 would miss.
-            # xor-hash over every row gives value-level equivalence evidence,
-            # not just row counts.
-            n, x = con.execute(
-                f'SELECT count(*), bit_xor(hash(COLUMNS(*))) FROM "{t}"'
-            ).fetchone()
+            # Explicit column list — COLUMNS(*) expansion is unreliable.
+            cols = [r[0] for r in con.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema='main' AND table_name=? "
+                "ORDER BY ordinal_position", [t]).fetchall()]
+            if not cols:
+                fail(f"table {t} has no columns")
+            collist = ",".join(f'"{c}"' for c in cols)
+            # sum-of-hash mod two primes preserves duplicate multiplicity
+            # (bit_xor would cancel identical rows); count catches appends.
+            n, s1, s2 = con.execute(
+                f'SELECT count(*), '
+                f'coalesce(sum(hash({collist}) % 1000000007),0), '
+                f'coalesce(sum(hash({collist}) % 1000000009),0) '
+                f'FROM "{t}"').fetchone()
             con.execute(f'SELECT * FROM "{t}" LIMIT 0').fetchall()
-            counts[t] = {"count": n, "xor": str(x) if x is not None else "0"}
+            counts[t] = {"count": n, "digest": f"{s1}:{s2}"}
         con.close()
     except SystemExit:
         raise

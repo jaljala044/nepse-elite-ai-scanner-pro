@@ -1,3 +1,13 @@
+## P3-BT Round 4 — Final Execution & Accounting Acceptance (Agent 3, 2026-12-02)
+
+Branch `agent3/quantitative-backtesting-engine` @ `cc69617d898478fea30bfe6f187e67dfd7433ca1`, PR #545 updated. CI runs 46887303119/46887303234/46887292609/46887292610 all SUCCESS on exact head.
+
+- BT27-34: sector/position exposure now uses remaining qty x current PIT marks (CASE B verified: 50x800=40000, not stale 10000); missing sector mappings rejected; strict fee validation (missing/malformed/NaN/inf/negative rejected, explicit "0" only); orders_from_simulations bridge rejects non-filled sims; independent_reconciliation rebuilds holdings+cash from immutable events — tampered balance yields nonzero residual; mark validity enforced (missing/negative/unverified-date marks -> unmarked_positions, mark_evidence_certified=False); unverified settlement calendar -> delivery locks never release.
+- BT35-39: Sharpe/Sortino/CAGR now require known observation frequency (irregular trade returns -> unavailable, never annualized as daily); capital exhaustion (equity<=0) reported explicitly; benchmark aligned by verified trading dates not position; cost sensitivity derives from gross_return_pct only; censored/invalid outcomes separated; exit-before-entry rejected.
+- CASE A-H + Round-3 reference all reproduced: 100k -> settled 56500 -> equity 106000 @550.
+- Tests: 58 engine tests (was 44), 82 with adjacent suites — all pass.
+- Status: SYNTHETIC_TEST_PASS / READY_FOR_INDEPENDENT_REVIEW. Real NEPSE backtests remain BLOCKED_EXTERNAL. Agent 11 QA handoff: pinned SHA cc69617d, commands `cd backend && PYTHONPATH=../../nepse-smc-data python3 -m unittest tests.test_agent3_backtesting_engine`.
+
 ## P3-BT Round 3 — Accounting & Mathematical Acceptance (Agent 3, 2026-12-02)
 
 Branch `agent3/quantitative-backtesting-engine` @ `74cc692c9f7b8887ee6640a7479e5639d89d8595`, PR #545 updated. CI runs 46873484754/46873484746/46873474992/46873474763 all SUCCESS on exact head.

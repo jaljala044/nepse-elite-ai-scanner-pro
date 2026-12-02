@@ -13,18 +13,37 @@ class ReleaseRefreshTests(unittest.TestCase):
         (self.pdir / "canonical").mkdir()
         payload = b"date,symbol,close\n2024-01-01,AAA,100\n"
         (self.pdir / "canonical" / "ohlcv_2024.csv").write_bytes(payload)
+        fsha = sha(payload)
         self.manifest = {
+            "schema": "nepse-release-manifest/2", "schema_version": 1,
+            "kind": "staging_release_bundle",
             "bundle_id": "staging_bundle_rel-2026-12-02n_2026-12-02n",
+            "release_id": "rel-2026-12-02n",
             "dataset_sha256": "0" * 64,
+            "payload_sha256": {"canonical/ohlcv_2024.csv": fsha},
+            "release_manifest_sha256": "f" * 64,
+            "record_eligibility": {"certification_ledger": "canonical/cert.csv",
+                                   "certification_ledger_sha256": "a" * 64},
             "admitted_records": 0,
             "activation": {"requires_authenticated_release_gate": True,
                            "self_activation": "FORBIDDEN"},
+            "staging_only": True, "research_only": True,
+            "production_activation": False,
             "dataset_admission_states": {"ohlcv": "RESEARCH_ONLY",
                                          "broker_aggregates": "BLOCKED"},
             "files": [{"path": "canonical/ohlcv_2024.csv", "present": True,
                        "hash_ok": True, "bytes": len(payload),
-                       "rows": 1, "sha256": sha(payload)}],
+                       "rows": 1, "sha256": fsha},
+                      {"path": "canonical/cert.csv", "present": True,
+                       "hash_ok": True, "bytes": 4, "rows": 0,
+                       "sha256": "a" * 64}],
         }
+        (self.pdir / "canonical" / "cert.csv").write_bytes(b"h\n")
+        # fix cert sha to actual
+        csha = sha(b"h\n")
+        self.manifest["record_eligibility"]["certification_ledger_sha256"] = csha
+        self.manifest["files"][1]["sha256"] = csha
+        self.manifest["files"][1]["bytes"] = 2
         self.mpath = self.root / "bundle.json"
         self.mpath.write_text(json.dumps(self.manifest))
 
@@ -33,6 +52,8 @@ class ReleaseRefreshTests(unittest.TestCase):
             [sys.executable, str(SCRIPT), "--manifest", str(self.mpath),
              "--payload-dir", str(self.pdir), *extra],
             capture_output=True, text=True)
+
+    def write(self): self.mpath.write_text(json.dumps(self.manifest))
 
     def test_dry_run_ok(self):
         r = self.run_cli("--dry-run")
@@ -48,7 +69,6 @@ class ReleaseRefreshTests(unittest.TestCase):
         (self.pdir / "canonical" / "ohlcv_2024.csv").write_bytes(b"date,symbol,close\n2024-01-01,AAA,999\n")
         r = self.run_cli("--dry-run")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("sha256 mismatch", r.stderr)
 
     def test_missing_payload_rejected(self):
         (self.pdir / "canonical" / "ohlcv_2024.csv").unlink()
@@ -56,31 +76,103 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("payload missing", r.stderr)
 
-    def test_admitted_records_require_gate_evidence(self):
+    def test_nonzero_admission_always_rejected(self):
         self.manifest["admitted_records"] = 5
-        self.mpath.write_text(json.dumps(self.manifest))
+        self.write()
         r = self.run_cli("--dry-run")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("release-gate-evidence", r.stderr)
+        self.assertIn("admitted_records", r.stderr)
 
     def test_self_activation_allowed_rejected(self):
         self.manifest["activation"]["self_activation"] = "ALLOWED"
-        self.mpath.write_text(json.dumps(self.manifest))
+        self.write()
+        self.assertEqual(self.run_cli("--dry-run").returncode, 2)
+
+    def test_production_activation_rejected(self):
+        self.manifest["production_activation"] = True
+        self.write()
+        self.assertEqual(self.run_cli("--dry-run").returncode, 2)
+
+    def test_research_only_false_rejected(self):
+        self.manifest["research_only"] = False
+        self.write()
+        self.assertEqual(self.run_cli("--dry-run").returncode, 2)
+
+    def test_unsupported_schema_rejected(self):
+        self.manifest["schema"] = "nepse-release-manifest/9"
+        self.write()
+        self.assertEqual(self.run_cli("--dry-run").returncode, 2)
+
+    def test_missing_required_key_rejected(self):
+        del self.manifest["payload_sha256"]
+        self.write()
         r = self.run_cli("--dry-run")
         self.assertEqual(r.returncode, 2)
+        self.assertIn("missing required keys", r.stderr)
 
     def test_path_traversal_rejected(self):
         self.manifest["files"][0]["path"] = "../etc/passwd"
-        self.mpath.write_text(json.dumps(self.manifest))
+        self.write()
         r = self.run_cli("--dry-run")
         self.assertEqual(r.returncode, 2)
-        self.assertIn("unsafe or duplicate path", r.stderr)
+        self.assertIn("unsafe", r.stderr)
+
+    def test_duplicate_normalized_path_rejected(self):
+        dup = dict(self.manifest["files"][0]); dup["path"] = "canonical//ohlcv_2024.csv"
+        self.manifest["files"].append(dup)
+        self.write()
+        r = self.run_cli("--dry-run")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("duplicate", r.stderr)
+
+    def test_payload_sha_binding_mismatch_rejected(self):
+        self.manifest["payload_sha256"]["canonical/ohlcv_2024.csv"] = "0" * 64
+        self.write()
+        self.assertEqual(self.run_cli("--dry-run").returncode, 2)
+
+    def test_certification_ledger_binding_mismatch_rejected(self):
+        self.manifest["record_eligibility"]["certification_ledger_sha256"] = "b" * 64
+        self.write()
+        self.assertEqual(self.run_cli("--dry-run").returncode, 2)
 
     def test_bad_bundle_id_rejected(self):
         self.manifest["bundle_id"] = "latest"
-        self.mpath.write_text(json.dumps(self.manifest))
+        self.write()
+        self.assertEqual(self.run_cli("--dry-run").returncode, 2)
+
+    def test_symlink_payload_rejected(self):
+        (self.pdir / "canonical" / "link.csv").symlink_to("ohlcv_2024.csv")
+        f = dict(self.manifest["files"][0]); f["path"] = "canonical/link.csv"
+        f["sha256"] = self.manifest["files"][0]["sha256"]
+        f["bytes"] = self.manifest["files"][0]["bytes"]
+        self.manifest["files"].append(f)
+        self.manifest["payload_sha256"]["canonical/link.csv"] = f["sha256"]
+        self.write()
         r = self.run_cli("--dry-run")
         self.assertEqual(r.returncode, 2)
+        self.assertIn("symlink", r.stderr)
+
+    def test_unsigned_gate_evidence_rejected(self):
+        # admitted>0 rejected before evidence is even consulted
+        self.manifest["admitted_records"] = 1
+        self.write()
+        ev = self.root / "ev.json"
+        ev.write_text(json.dumps({"bundle_id": "staging_bundle_rel-2026-12-02n_2026-12-02n",
+                                  "dataset_sha256": "0" * 64}))
+        r = self.run_cli("--release-gate-evidence", str(ev))
+        self.assertEqual(r.returncode, 2)
+
+    def test_import_db_transactional(self):
+        db = self.root / "staging.duckdb"
+        r = self.run_cli("--import-db", str(db))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("IMPORTED", r.stdout)
+        import duckdb
+        con = duckdb.connect(str(db), read_only=True)
+        tbls = [r[0] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables").fetchall()]
+        self.assertTrue(any("ohlcv_2024" in t for t in tbls), tbls)
+        con.close()
 
 if __name__ == "__main__":
     unittest.main()

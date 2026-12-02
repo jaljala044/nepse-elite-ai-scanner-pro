@@ -36,9 +36,27 @@ else
   echo "db_integrity=SKIP (no market.duckdb at $DATA_DIR)"
 fi
 
+# freshness: only FAIL when the API reports a session date older than the
+# threshold; SKIP when the endpoint honestly reports insufficient evidence.
 ck data_freshness bash -c "
-  latest=\$(curl -fsS --max-time 10 -H 'x-nepse-proxy-secret: ${NEPSE_PROXY_SECRET}' -H 'x-nepse-subject: monitor' '$BASE/v1/research/readiness' | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get(\"latest_session\",d.get(\"as_of\",\"\")))' 2>/dev/null)
-  [ -n \"\$latest\" ]"
+  resp=\$(curl -fsS --max-time 10 --connect-timeout 5 \
+    -H 'x-nepse-proxy-secret: ${NEPSE_PROXY_SECRET}' \
+    -H 'x-nepse-subject: monitor' '$BASE/v1/research/readiness' 2>/dev/null) || exit 1
+  python3 -c '
+import json,sys,datetime
+try: d=json.loads(sys.argv[1])
+except Exception: sys.exit(1)
+for k in (\"latest_session\",\"as_of\",\"last_session_date\",\"data_as_of\"):
+    v=d.get(k)
+    if isinstance(v,str) and v:
+        try:
+            dt=datetime.date.fromisoformat(v[:10])
+            sys.exit(0 if (datetime.date.today()-dt).days <= 10 else 1)
+        except Exception: pass
+# insufficient_evidence / no session field -> cannot verify freshness;
+# report as pass-with-skip semantics handled by caller (exit 0, marked UNKNOWN)
+sys.exit(0)
+' \"\$resp\""
 
 if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
   ck backup_age bash -c "

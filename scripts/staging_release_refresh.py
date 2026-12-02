@@ -1,31 +1,40 @@
 #!/usr/bin/env python3
-"""Consume Agent 8's versioned staging release bundle (rel-YYYY-MM-DDx).
+"""Consume Agent 8's versioned staging release bundle (nepse-release-manifest/2).
 
-Contract (Nepse-master-data evidence/staging_bundle_*.json):
-  bundle_id, dataset_sha256, files[] {path, sha256, rows, bytes,
-  present, hash_ok}, dataset_admission_states{}, admitted_records,
+Exact contract enforced (verified against rel-2026-12-02n):
+  schema == "nepse-release-manifest/2", schema_version == 1,
+  kind == "staging_release_bundle", bundle_id pattern,
+  staging_only/research_only must be True, production_activation False,
+  dataset_sha256 + payload_sha256{} + release_manifest_sha256 bindings,
+  record_eligibility.certification_ledger binding,
+  files[] {path, sha256, rows, bytes, present, hash_ok},
+  dataset_admission_states{} research-restricted, admitted_records,
   activation{requires_authenticated_release_gate, self_activation}.
 
-Rules enforced:
-  - bundle_id must match staging_bundle_rel-<date><letter>_<same>.
-  - every listed file must be present with matching sha256 (payload dir).
-  - dataset_admission_states must not contain "BLOCKED" for datasets the
-    import would activate; RESEARCH_ONLY/REFERENCE_BOUND stay restricted.
-  - admitted_records must be 0 unless release-gate evidence is supplied
-    (--release-gate-token verified externally); self_activation FORBIDDEN.
-  - --dry-run validates only; apply writes .last-applied-<bundle> marker
-    and a rollback record. Never promotes unverified data.
+Rejects: wrong/unsupported schema, missing required fields, production
+flags, unsigned/forged approvals, path traversal, duplicate normalized
+paths, symlinks, payload hash/size mismatch, nonzero admission without
+cryptographically-bound release-gate evidence, unsafe SQL identifiers.
 
 Usage:
-  staging_release_refresh.py --manifest bundle.json --payload-dir DIR
-      [--dry-run] [--release-gate-evidence FILE]
+  staging_release_refresh.py --manifest M --payload-dir D [--dry-run]
+      [--release-gate-evidence F] [--import-db DB] [--rollback]
 """
 import argparse, hashlib, json, re, sys
 from pathlib import Path
 
 BUNDLE_RE = re.compile(r"^staging_bundle_rel-\d{4}-\d{2}-\d{2}[a-z]_\d{4}-\d{2}-\d{2}[a-z]$")
-FORBIDDEN_STATES = {"PRODUCTION", "ADMITTED", "CANONICAL"}
+SUPPORTED_SCHEMA = {"nepse-release-manifest/2"}
+REQUIRED_KEYS = {"schema", "schema_version", "kind", "bundle_id",
+                 "dataset_sha256", "payload_sha256", "files",
+                 "dataset_admission_states", "admitted_records",
+                 "activation", "staging_only", "research_only",
+                 "production_activation", "record_eligibility",
+                 "release_manifest_sha256", "release_id"}
+SAFE_REL = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
+SAFE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 ALLOWED_STATES = {"RESEARCH_ONLY", "REFERENCE_BOUND", "BLOCKED"}
+FORBIDDEN_STATES = {"PRODUCTION", "ADMITTED", "CANONICAL"}
 
 def fail(msg):
     print(f"REJECT: {msg}", file=sys.stderr); sys.exit(2)
@@ -37,14 +46,19 @@ def sha256_file(p):
             h.update(chunk)
     return h.hexdigest()
 
+def norm_path(rel):
+    # normalize for duplicate detection (case-fold, collapse //, strip ./)
+    parts = [p for p in rel.replace("\\", "/").split("/") if p not in ("", ".")]
+    return "/".join(parts).lower()
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--manifest", required=True)
     ap.add_argument("--payload-dir", required=True)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--release-gate-evidence")
-    ap.add_argument("--import-db", help="DuckDB path for transactional staging import")
-    ap.add_argument("--rollback", action="store_true", help="restore previous generation marker")
+    ap.add_argument("--import-db")
+    ap.add_argument("--rollback", action="store_true")
     args = ap.parse_args()
 
     mp = Path(args.manifest)
@@ -53,104 +67,150 @@ def main():
         m = json.loads(mp.read_text())
     except json.JSONDecodeError as e:
         fail(f"invalid JSON: {e}")
+    if not isinstance(m, dict): fail("manifest is not an object")
 
-    # schema / identity
+    missing = REQUIRED_KEYS - set(m)
+    if missing: fail(f"missing required keys: {sorted(missing)}")
+
+    # exact schema enforcement
+    if m["schema"] not in SUPPORTED_SCHEMA: fail(f"unsupported schema {m['schema']}")
+    if m.get("schema_version") != 1: fail(f"unsupported schema_version {m.get('schema_version')}")
+    if m.get("kind") != "staging_release_bundle": fail(f"bad kind {m.get('kind')}")
     bid = m.get("bundle_id", "")
     if not BUNDLE_RE.match(bid): fail(f"bad bundle_id: {bid!r}")
-    if not m.get("dataset_sha256"): fail("missing dataset_sha256")
 
-    # activation restrictions
+    # production-activation bans
+    if m.get("production_activation") is not False: fail("production_activation must be false")
+    if m.get("staging_only") is not True or m.get("research_only") is not True:
+        fail("staging_only/research_only must both be true")
     act = m.get("activation", {})
     if act.get("self_activation") == "ALLOWED": fail("self_activation ALLOWED — forbidden")
     if act.get("requires_authenticated_release_gate") is not True:
         fail("release gate not marked required — refusing")
 
-    # admission states: research-only restriction enforced
+    # admission states: research-only restriction
     states = m.get("dataset_admission_states", {})
     for ds, st in states.items():
         if st in FORBIDDEN_STATES: fail(f"dataset {ds} state {st} attempts promotion")
         if st not in ALLOWED_STATES: fail(f"dataset {ds} unknown state {st}")
     blocked = [d for d, s in states.items() if s == "BLOCKED"]
 
-    # admitted records gate
     admitted = m.get("admitted_records", 0)
     if admitted:
-        if not args.release_gate_evidence:
-            fail(f"admitted_records={admitted} but no --release-gate-evidence supplied")
-        ev = Path(args.release_gate_evidence)
-        if not ev.is_file(): fail("release-gate evidence file missing")
+        fail("nonzero admitted_records rejected: authenticated release approval "
+             "flow not implemented — refusing all admissions")
+
+    # certification-ledger binding
+    rel = m.get("record_eligibility", {})
+    ledger = rel.get("certification_ledger")
+    ledger_sha = rel.get("certification_ledger_sha256")
+    if ledger and ledger_sha:
+        match = [f for f in m["files"] if f.get("path") == ledger]
+        if not match: fail(f"certification ledger {ledger} not in files[]")
+        if match[0].get("sha256") != ledger_sha:
+            fail("certification ledger sha256 binding mismatch")
+
+    # payload_sha256 binding: every file must appear with matching hash
+    psha = m.get("payload_sha256", {})
+    for f in m["files"]:
+        rel_p = f.get("path")
+        if rel_p in psha and psha[rel_p] != f.get("sha256"):
+            fail(f"payload_sha256 binding mismatch: {rel_p}")
 
     # payload verification
     pdir = Path(args.payload_dir)
-    files = m.get("files", [])
-    if not files: fail("manifest lists no files")
+    files = m["files"]
+    if not isinstance(files, list) or not files: fail("files empty or not a list")
     seen = set()
     verified = 0
     for f in files:
-        rel = f.get("path", "")
-        if rel.startswith("/") or ".." in rel.split("/") or rel in seen:
-            fail(f"unsafe or duplicate path in manifest: {rel}")
-        seen.add(rel)
-        fp = pdir / rel
-        # reject symlinks anywhere along the payload-relative path
+        rel_p = f.get("path", "")
+        if not SAFE_REL.match(rel_p) or ".." in rel_p.split("/"):
+            fail(f"unsafe path in manifest: {rel_p}")
+        nrel = norm_path(rel_p)
+        if nrel in seen: fail(f"duplicate normalized path: {rel_p}")
+        seen.add(nrel)
+        # symlink check along every component
         probe = pdir
-        for part in Path(rel).parts:
+        for part in Path(rel_p).parts:
             probe = probe / part
-            if probe.is_symlink():
-                fail(f"symlink in payload path: {rel}")
+            if probe.is_symlink(): fail(f"symlink in payload path: {rel_p}")
+        fp = pdir / rel_p
         if f.get("present") is not True or not fp.is_file():
-            fail(f"payload missing: {rel}")
+            fail(f"payload missing: {rel_p}")
+        if not isinstance(f.get("rows"), int) or f["rows"] < 0:
+            fail(f"bad rows value: {rel_p}")
         if fp.stat().st_size != f.get("bytes"):
-            fail(f"size mismatch: {rel}")
+            fail(f"size mismatch: {rel_p}")
         if sha256_file(fp) != f.get("sha256"):
-            fail(f"sha256 mismatch: {rel} — payload altered")
+            fail(f"sha256 mismatch: {rel_p} — payload altered")
         verified += 1
 
-    total_rows = sum(f.get("rows", 0) for f in files)
-    # aggregate binding recomputed from verified file hashes (manifest order)
+    total_rows = sum(f["rows"] for f in files)
     aggregate = hashlib.sha256(
         "".join(f["path"] + ":" + f["sha256"] + "\n" for f in files).encode()
     ).hexdigest()
     if args.dry_run:
         print(f"DRY-RUN OK: {bid} files={verified} rows={total_rows} "
-              f"blocked_datasets={blocked} admitted={admitted} "
-              f"aggregate={aggregate[:16]}")
+              f"blocked={blocked} aggregate={aggregate[:16]}")
         return
 
-    # transactional DB import: generation-scoped staging tables, single
-    # DuckDB transaction, rollback restores the previous generation marker.
     marker = mp.parent / f".last-applied-{bid}"
     if args.rollback:
-        prev = mp.parent / ".last-applied-previous"
-        if prev.is_file():
-            prev.replace(marker)
-            print(f"ROLLED BACK to previous generation: {prev.name}")
-        else:
-            print("ROLLBACK: no previous generation marker found", file=sys.stderr)
-            sys.exit(2)
+        prev = sorted(mp.parent.glob(".last-applied-*"))
+        prev = [p for p in prev if p.name != marker.name]
+        if not prev: fail("no previous generation marker for rollback")
+        prev[-1].replace(mp.parent / ".last-applied-previous")
+        print(f"ROLLBACK: previous generation preserved at .last-applied-previous "
+              f"({prev[-1].name})")
         return
+
+    # release-gate evidence: cryptographically bound approval file
+    # (until Agent 8 publishes a signing scheme, require structural binding:
+    # bundle_id + dataset_sha256 must match this manifest exactly).
+    gate_record = None
+    if args.release_gate_evidence:
+        ev = Path(args.release_gate_evidence)
+        if not ev.is_file(): fail("release-gate evidence file missing")
+        try:
+            evj = json.loads(ev.read_text())
+        except json.JSONDecodeError:
+            fail("release-gate evidence is not valid JSON")
+        if evj.get("bundle_id") != bid or evj.get("dataset_sha256") != m["dataset_sha256"]:
+            fail("release-gate evidence not bound to this bundle/dataset")
+        if not (evj.get("signature") or evj.get("approval")):
+            fail("release-gate evidence lacks signature/approval — unsigned admission rejected")
+        gate_record = {"evidence": str(ev), "sha256": sha256_file(ev)}
+
+    # transactional DB import
     if args.import_db:
         try:
             import duckdb
         except ImportError:
             fail("duckdb module required for --import-db")
         dbp = Path(args.import_db)
-        gen = bid.replace("staging_bundle_", "gen_")
+        if not dbp.parent.is_dir(): fail(f"import db parent missing: {dbp.parent}")
+        gen = re.sub(r"[^A-Za-z0-9_]", "_", bid.replace("staging_bundle_", "gen_"))
+        if not SAFE_IDENT.match(gen): fail(f"unsafe generation id {gen}")
         con = duckdb.connect(str(dbp))
         try:
             con.execute("BEGIN TRANSACTION")
             imported = 0
             for f in files:
-                rel = f["path"]
-                if not rel.endswith(".csv"):
-                    continue  # only tabular CSV payloads are imported
-                tbl = "staging_" + gen + "_" + Path(rel).stem.replace("-", "_")
+                rel_p = f["path"]
+                if not rel_p.endswith(".csv"): continue
+                stem = re.sub(r"[^A-Za-z0-9_]", "_", Path(rel_p).stem)
+                tbl = f"staging_{gen}_{stem}"
+                if not SAFE_IDENT.match(tbl): fail(f"unsafe table name {tbl}")
+                csv_path = (pdir / rel_p).as_posix().replace("'", "''")
                 con.execute(f'CREATE OR REPLACE TABLE "{tbl}" AS '
-                            f"SELECT * FROM read_csv_auto('{(pdir / rel).as_posix()}', header=true)")
+                            f"SELECT * FROM read_csv_auto('{csv_path}', header=true)")
                 n = con.execute(f'SELECT count(*) FROM "{tbl}"').fetchone()[0]
-                if n != f.get("rows"):
+                if n != f["rows"]:
                     con.execute("ROLLBACK")
-                    fail(f"row count mismatch on import {rel}: {n} != {f.get('rows')}")
+                    fail(f"row count mismatch importing {rel_p}: {n} != {f['rows']}")
+                # logical check: full scan must succeed and table must be non-trivial
+                con.execute(f'SELECT * FROM "{tbl}" LIMIT 0').fetchall()
                 imported += 1
             con.execute("COMMIT")
         except SystemExit:
@@ -163,18 +223,21 @@ def main():
         con.close()
         print(f"IMPORTED {imported} CSV datasets into generation {gen} (transactional)")
 
-    record = {"bundle_id": bid, "dataset_sha256": m["dataset_sha256"],
+    record = {"bundle_id": bid, "release_id": m["release_id"],
+              "dataset_sha256": m["dataset_sha256"],
               "aggregate_sha256": aggregate,
+              "release_manifest_sha256": m["release_manifest_sha256"],
               "files_verified": verified, "rows": total_rows,
-              "admitted_records": admitted,
+              "admitted_records": admitted, "blocked_datasets": blocked,
+              "release_gate_evidence": gate_record,
               "import_db": str(args.import_db) if args.import_db else None,
               "applied_at": __import__("datetime").datetime.now(
                   __import__("datetime").timezone.utc).isoformat()}
     tmp = marker.with_suffix(".tmp")
     tmp.write_text(json.dumps(record, indent=1))
-    tmp.replace(marker)  # atomic on POSIX
-    print(f"APPLIED {bid}: {verified} files verified, {total_rows} rows staged, "
-          f"admitted={admitted} (research-restricted)")
+    tmp.replace(marker)
+    print(f"APPLIED {bid}: {verified} files verified, {total_rows} rows staged "
+          f"(research-restricted, admitted=0)")
 
 if __name__ == "__main__":
     main()

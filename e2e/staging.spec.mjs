@@ -36,14 +36,15 @@ for (const [name, viewport] of [
       const filter = page.locator("#filter");
       await expect(filter).toBeVisible();
       await filter.fill("NABIL");
-      // filtering must not crash the page
-      await expect(page.locator("#symbols")).toBeVisible();
+      // #symbols may be hidden when the universe is empty (honest empty
+      // state) — assert it exists and accepts render updates, not visibility.
+      await expect(page.locator("#symbols")).toBeAttached();
     });
 
     test("chart and scanner sections render without fabricated data", async ({ page }) => {
       await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
       await expect(page.locator("#chart-status")).toBeVisible();
-      await expect(page.locator("#scan-status, #scanner")).toBeVisible();
+      await expect(page.locator("#scan-status")).toBeVisible();
     });
   });
 }

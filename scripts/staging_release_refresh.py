@@ -36,6 +36,32 @@ SAFE_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 ALLOWED_STATES = {"RESEARCH_ONLY", "REFERENCE_BOUND", "BLOCKED"}
 FORBIDDEN_STATES = {"PRODUCTION", "ADMITTED", "CANONICAL"}
 
+# explicit column schema policy: identifiers must never be numerically typed
+# (leading zeros / large ids), financial values keep Decimal precision
+IDENTIFIER_COL = re.compile(
+    r"(symbol|isin|scrip|account|^id$|_id$|buyer|seller|classification|"
+    r"candidate_set|source_id|price_basis|verification_status|reason|"
+    r"provenance_ref|transact_no|batch|group)", re.I)
+MONEY_COL = re.compile(
+    r"^(open|high|low|close|rate|amount|price|turnover|value|nav|eps|pe|pb|"
+    r"market_cap|adjusted_close|ltp)$", re.I)
+INT_COL = re.compile(r"(volume|quantity|qty|shares|count|votes)$", re.I)
+DATE_COL = re.compile(r"(date|_at|timestamp)$", re.I)
+MONEY_TYPE = "DECIMAL(38,9)"
+INT_TYPE = "BIGINT"
+
+
+def col_policy(name, inferred):
+    """Map CSV column -> explicit DuckDB type. Policy wins over inference."""
+    if IDENTIFIER_COL.search(name):
+        return "VARCHAR"
+    if MONEY_COL.match(name) and inferred not in ("DATE", "TIMESTAMP",
+                                                 "TIMESTAMP WITH TIME ZONE"):
+        return MONEY_TYPE
+    if INT_COL.search(name):
+        return INT_TYPE
+    return inferred
+
 def fail(msg):
     print(f"REJECT: {msg}", file=sys.stderr); sys.exit(2)
 
@@ -68,6 +94,9 @@ def main():
     ap.add_argument("--verify-db", metavar="DB",
                     help="recompute per-table digests in DB and compare to "
                          "stored generation manifest (detects post-import tampering)")
+    ap.add_argument("--expected-state-digest",
+                    help="authenticated sha256 of stored generation manifest; "
+                         "verify-db rejects if stored metadata was modified")
     args = ap.parse_args()
 
     mp = Path(args.manifest)
@@ -111,19 +140,31 @@ def main():
         fail("nonzero admitted_records rejected: authenticated release approval "
              "flow not implemented — refusing all admissions")
 
-    # certification-ledger binding
+    # certification-ledger + summary binding (both mandatory)
     rel = m.get("record_eligibility", {})
     ledger = rel.get("certification_ledger")
     ledger_sha = rel.get("certification_ledger_sha256")
+    summary = rel.get("certification_summary")
+    summary_sha = rel.get("certification_summary_sha256")
     if not ledger or not ledger_sha:
         fail("certification-ledger binding missing — release not admissible")
-    match = [f for f in m["files"] if f.get("path") == ledger]
-    if not match: fail(f"certification ledger {ledger} not in files[]")
-    if match[0].get("sha256") != ledger_sha:
-        fail("certification ledger sha256 binding mismatch")
+    if not summary or not summary_sha:
+        fail("certification-summary binding missing — release not admissible")
+    for req_path, req_sha, label in (
+            (ledger, ledger_sha, "certification ledger"),
+            (summary, summary_sha, "certification summary")):
+        match = [f for f in m["files"] if f.get("path") == req_path]
+        if not match: fail(f"{label} {req_path} not in files[]")
+        if match[0].get("sha256") != req_sha:
+            fail(f"{label} sha256 binding mismatch")
+    if rel.get("eligible_records", 0):
+        fail("eligible_records nonzero — record admission not authorized")
 
     # payload verification
     pdir = Path(args.payload_dir)
+    if pdir.is_symlink():
+        fail("payload-dir itself is a symlink — refusing")
+    pdir = pdir.resolve()
     files = m["files"]
     if not isinstance(files, list) or not files: fail("files empty or not a list")
 
@@ -140,8 +181,13 @@ def main():
         for part in Path(rel_p).parts:
             probe = probe / part
             if probe.is_symlink(): fail(f"symlink in payload path: {rel_p}")
-        if f.get("present") is not True or not (pdir / rel_p).is_file():
+        fp = pdir / rel_p
+        if f.get("present") is not True or not fp.is_file():
             fail(f"payload missing: {rel_p}")
+        if not fp.resolve().is_relative_to(pdir):
+            fail(f"payload path escapes payload-dir: {rel_p}")
+        if f.get("hash_ok") is not True:
+            fail(f"payload not hash-verified by producer: {rel_p}")
         if not isinstance(f.get("rows"), int) or f["rows"] < 0:
             fail(f"bad rows value: {rel_p}")
 
@@ -170,6 +216,32 @@ def main():
             fail(f"sha256 mismatch: {rel_p} — payload altered")
         actual_sha[rel_p] = actual
         verified += 1
+
+    # independently recompute producer dataset_sha256 from ACTUAL verified
+    # bytes using Agent 8's exact algorithm: sha256 over sorted
+    # "path:sha256\n" lines of all hash-verified payload files
+    producer_digest = hashlib.sha256(
+        "".join(f"{p}:{actual_sha[p]}\n" for p in sorted(actual_sha))
+        .encode()).hexdigest()
+    if producer_digest != m["dataset_sha256"]:
+        fail("recomputed dataset digest differs from manifest dataset_sha256 "
+             "— payload/manifest binding broken")
+
+    # certification summary: verify generation identity + canonical bindings
+    try:
+        cs = json.loads((pdir / summary).read_text())
+    except Exception as e:
+        fail(f"certification summary unreadable: {e}")
+    if not isinstance(cs, dict):
+        fail("certification summary is not an object")
+    gen_id = m.get("release_id") or m.get("generation_id")
+    if cs.get("generation_id") not in (None, gen_id):
+        fail("certification summary generation_id mismatch")
+    want_canon = hashlib.sha256(
+        "".join(f"{f['path']}:{f['sha256']}\n" for f in files
+                if f["path"].startswith("canonical/")).encode()).hexdigest()
+    if cs.get("canonical_files_sha256") and cs["canonical_files_sha256"] != want_canon:
+        fail("certification summary canonical_files_sha256 mismatch")
 
     total_rows = sum(f["rows"] for f in files)
     # complete payload digest over ACTUAL verified bytes, bound to the
@@ -278,6 +350,34 @@ def main():
                 "WHERE bundle_id=?", [bundle_id]).fetchone()
             return json.loads(row[0]) if row else None
 
+        def audit_gen(gm, check_views=True):
+            """Return list of (view, problem). check_views verifies live view
+            definitions — only valid for the ACTIVE generation."""
+            bad = []
+            for view, info in gm["views"].items():
+                tbl = info["table"]
+                exists = con.execute(
+                    "SELECT table_name FROM information_schema.tables "
+                    "WHERE table_name=?", [tbl]).fetchone()
+                if not exists: bad.append((view, "table missing")); continue
+                if check_views:
+                    vdef = con.execute(
+                        "SELECT sql FROM duckdb_views() WHERE view_name=?",
+                        [view]).fetchone()
+                    if (not vdef
+                            or not re.search(r"\b" + re.escape(tbl) + r"\b",
+                                             vdef[0])):
+                        bad.append((view, "view not pointing at stored "
+                                         "generation table")); continue
+                schema = table_schema(tbl)
+                actual_cols = {c: t for c, t in schema}
+                if actual_cols != info["columns"]:
+                    bad.append((view, "schema/type mismatch")); continue
+                d = digest_of(tbl, schema)
+                if d != info["digest"]:
+                    bad.append((view, "digest mismatch"))
+            return bad
+
         try:
             con.execute("BEGIN TRANSACTION")
             con.execute("CREATE TABLE IF NOT EXISTS staging_release_state "
@@ -298,20 +398,14 @@ def main():
                 active = state[0]
                 gm = load_gen_manifest(active)
                 if not gm: con.execute("ROLLBACK"); fail("no stored manifest for active generation")
-                bad = []
-                for view, info in gm["views"].items():
-                    tbl = info["table"]
-                    exists = con.execute(
-                        "SELECT table_name FROM information_schema.tables "
-                        "WHERE table_name=?", [tbl]).fetchone()
-                    if not exists: bad.append((view, "table missing")); continue
-                    schema = table_schema(tbl)
-                    actual_cols = {c: t for c, t in schema}
-                    if actual_cols != info["columns"]:
-                        bad.append((view, "schema/type mismatch")); continue
-                    d = digest_of(tbl, schema)
-                    if d != info["digest"]:
-                        bad.append((view, "digest mismatch"))
+                if args.expected_state_digest:
+                    sd = hashlib.sha256(json.dumps(
+                        gm, sort_keys=True).encode()).hexdigest()
+                    if sd != args.expected_state_digest:
+                        con.execute("ROLLBACK")
+                        fail("stored generation manifest does not match "
+                             "authenticated expected state digest")
+                bad = audit_gen(gm)
                 con.execute("ROLLBACK")
                 if bad: fail(f"post-import tampering detected: {bad[:5]}")
                 print(f"VERIFY-OK generation {active}: {len(gm['views'])} tables "
@@ -328,6 +422,14 @@ def main():
                 cur_gm = load_gen_manifest(cur)
                 if not prev_gm:
                     con.execute("ROLLBACK"); fail("previous generation has no stored manifest")
+                # refuse rollback if the previous generation's stored data no
+                # longer verifies — never restore corrupt data
+                prev_bad = audit_gen(prev_gm, check_views=False)
+                if prev_bad:
+                    con.execute("ROLLBACK")
+                    fail(f"previous generation {prev} fails integrity audit "
+                         f"{prev_bad[:3]} — rollback refused, current "
+                         "generation remains active")
                 # drop ALL views exposed by either generation, then restore
                 # previous generation's views from ITS OWN stored manifest
                 drop = set()
@@ -356,8 +458,26 @@ def main():
                 tbl, view = tbl_map[f["path"]]
                 rel_p = f["path"]
                 csv_path = (pdir / rel_p).as_posix().replace("'", "''")
-                con.execute(f'CREATE OR REPLACE TABLE "{tbl}" AS '
-                            f"SELECT * FROM read_csv_auto('{csv_path}', header=true)")
+
+                # two-pass typed read: pass 1 infer, pass 2 enforce explicit
+                # column schema so identifiers keep exact text (leading zeros)
+                # and financials keep Decimal precision
+                inferred = con.execute(
+                    f"DESCRIBE SELECT * FROM read_csv_auto('{csv_path}', "
+                    "header=true)").fetchall()
+                colspec = {}
+                for cname, ctype, *_ in inferred:
+                    if (not cname or len(cname) > 128
+                            or any(ord(ch) < 32 or ch in "'\"" for ch in cname)):
+                        fail(f"unsafe column identifier {cname!r} in {rel_p}")
+                    colspec[cname] = col_policy(cname, ctype)
+                cols_sql = ",".join(
+                    "'" + c.replace("'", "''") + "':'" + t + "'"
+                    for c, t in colspec.items())
+                con.execute(
+                    f'CREATE OR REPLACE TABLE "{tbl}" AS SELECT * FROM '
+                    f"read_csv('{csv_path}', header=true, "
+                    f"columns={{{cols_sql}}})")
                 schema = table_schema(tbl)
                 collist = ",".join(f'"{c}"' for c, _ in schema)
                 n = con.execute(f'SELECT count(*) FROM "{tbl}"').fetchone()[0]
@@ -371,6 +491,14 @@ def main():
                     "columns": {c: t for c, t in schema},
                     "digest": d}
                 con.execute(f'CREATE OR REPLACE VIEW "{view}" AS SELECT * FROM "{tbl}"')
+
+            # TOCTOU guard: payloads must not change between verification and
+            # import — re-hash every file inside the transaction
+            for f in files:
+                rel_p = f["path"]
+                if sha256_file(pdir / rel_p) != actual_sha[rel_p]:
+                    con.execute("ROLLBACK")
+                    fail(f"payload changed during import: {rel_p}")
 
             # immutable generation record: identical resubmit = idempotent,
             # conflicting content under same bundle id = rejected

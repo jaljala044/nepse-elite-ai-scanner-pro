@@ -45,6 +45,31 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.manifest["files"][1]["sha256"] = csha
         self.manifest["files"][1]["bytes"] = 2
         self.manifest["payload_sha256"]["canonical/cert.csv"] = csha
+        # certification summary (mandatory): generation identity + canonical
+        # digest binding, matching Agent 8's producer algorithm
+        (self.pdir / "certification").mkdir()
+        canon_digest = sha("".join(
+            f"{p}:{h}\n" for p, h in
+            (("canonical/ohlcv_2024.csv", fsha), ("canonical/cert.csv", csha))
+        ).encode())
+        summ = json.dumps({"generation_id": "rel-2026-12-02n",
+                           "canonical_files_sha256": canon_digest,
+                           "eligible_records": 0}).encode()
+        (self.pdir / "certification" / "summary.json").write_bytes(summ)
+        ssha = sha(summ)
+        self.manifest["record_eligibility"]["certification_summary"] = \
+            "certification/summary.json"
+        self.manifest["record_eligibility"]["certification_summary_sha256"] = ssha
+        self.manifest["record_eligibility"]["eligible_records"] = 0
+        self.manifest["files"].append(
+            {"path": "certification/summary.json", "present": True,
+             "hash_ok": True, "bytes": len(summ), "rows": 1, "sha256": ssha})
+        self.manifest["payload_sha256"]["certification/summary.json"] = ssha
+        # dataset_sha256 = Agent 8 algorithm over sorted path:sha lines
+        self.manifest["dataset_sha256"] = sha("".join(
+            f"{p}:{h}\n" for p, h in sorted(
+                (f["path"], f["sha256"]) for f in self.manifest["files"])
+        ).encode())
         self.mpath = self.root / "bundle.json"
         self.mpath.write_text(json.dumps(self.manifest))
 
@@ -60,6 +85,27 @@ class ReleaseRefreshTests(unittest.TestCase):
         return subprocess.run(args, capture_output=True, text=True)
 
     def write(self): self.mpath.write_text(json.dumps(self.manifest))
+
+    def _resign(self):
+        """Recompute certification summary + dataset_sha256 after mutations,
+        matching Agent 8's producer algorithms exactly."""
+        canon = "".join(f"{f['path']}:{f['sha256']}\n" for f in self.manifest["files"]
+                        if f["path"].startswith("canonical/"))
+        summ = json.dumps({
+            "generation_id": self.manifest["release_id"],
+            "canonical_files_sha256": sha(canon.encode()),
+            "eligible_records": 0}).encode()
+        (self.pdir / "certification" / "summary.json").write_bytes(summ)
+        ssha = sha(summ)
+        for f in self.manifest["files"]:
+            if f["path"] == "certification/summary.json":
+                f["bytes"], f["sha256"] = len(summ), ssha
+        self.manifest["payload_sha256"]["certification/summary.json"] = ssha
+        self.manifest["record_eligibility"]["certification_summary_sha256"] = ssha
+        self.manifest["dataset_sha256"] = sha("".join(
+            f"{p}:{h}\n" for p, h in sorted(
+                (f["path"], f["sha256"]) for f in self.manifest["files"])
+        ).encode())
 
     def test_dry_run_ok(self):
         r = self.run_cli("--dry-run")
@@ -188,7 +234,8 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.assertIn("expected digest", r.stderr)
 
     def test_A2_correct_expected_digest_accepted(self):
-        r = self.run_cli("--dry-run", "--expected-digest", "0" * 64)
+        r = self.run_cli("--dry-run", "--expected-digest",
+                         self.manifest["dataset_sha256"])
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_B_missing_payload_hash_entry_rejected(self):
@@ -214,6 +261,7 @@ class ReleaseRefreshTests(unittest.TestCase):
                 {"path": f"canonical/{name}", "present": True, "hash_ok": True,
                  "bytes": len(content), "rows": 1, "sha256": h})
             self.manifest["payload_sha256"][f"canonical/{name}"] = h
+        self._resign()
         self.write()
         r = self.run_cli("--import-db", str(self.root / "d.duckdb"))
         self.assertEqual(r.returncode, 2)
@@ -248,6 +296,7 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.manifest["payload_sha256"]["canonical/ohlcv_2024.csv"] = hb
         self.manifest["files"][0]["sha256"] = hb
         self.manifest["files"][0]["bytes"] = len(payload_b)
+        self._resign()
         self.write()
         r = self.run_cli("--import-db", str(db))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -299,6 +348,7 @@ class ReleaseRefreshTests(unittest.TestCase):
             {"path": f"canonical/{name}", "present": True, "hash_ok": True,
              "bytes": len(content), "rows": rows, "sha256": h})
         self.manifest["payload_sha256"][f"canonical/{name}"] = h
+        self._resign()
 
     def test_TA_actual_aggregate_mismatch_rejected(self):
         # declared dataset_sha256 == expected, but authenticated aggregate
@@ -360,6 +410,7 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.manifest["files"][0]["sha256"] = h
         self.manifest["files"][0]["bytes"] = len(payload_c)
         self.manifest["payload_sha256"]["canonical/ohlcv_2024.csv"] = h
+        self._resign()
         self.write()
         r = self.run_cli("--import-db", str(db))
         self.assertEqual(r.returncode, 2)
@@ -407,6 +458,121 @@ class ReleaseRefreshTests(unittest.TestCase):
         r = self.run_cli("--import-db", str(self.root / "th.duckdb"), auth=False)
         self.assertEqual(r.returncode, 2)
         self.assertIn("expected-digest", r.stderr)
+
+    # ---- TASK01 D47-D53 adversarial cases ----
+
+    def test_UA_tampered_payload_with_refreshed_manifest_rejected(self):
+        # attacker modifies payload AND updates all manifest hashes, but the
+        # independently expected ORIGINAL dataset digest must still reject
+        orig_digest = self.manifest["dataset_sha256"]
+        (self.pdir / "canonical" / "ohlcv_2024.csv").write_bytes(
+            b"date,symbol,close\n2024-01-01,AAA,999\n")
+        h = sha(b"date,symbol,close\n2024-01-01,AAA,999\n")
+        self.manifest["files"][0]["sha256"] = h
+        self.manifest["files"][0]["bytes"] = 38
+        self.manifest["payload_sha256"]["canonical/ohlcv_2024.csv"] = h
+        self._resign()   # attacker refreshes every self-declared hash
+        self.write()
+        r = self.run_cli("--dry-run", "--expected-digest", orig_digest)
+        self.assertEqual(r.returncode, 2)
+
+    def test_UB_missing_certification_summary_rejected(self):
+        del self.manifest["record_eligibility"]["certification_summary"]
+        self.write()
+        r = self.run_cli("--dry-run")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("certification-summary", r.stderr)
+
+    def test_UC_view_redirected_to_obsolete_gen_detected(self):
+        import duckdb
+        db = self._import_two_gens()   # active=B(02o)
+        # simulate attacker repointing the live view at a stale table name
+        con = duckdb.connect(str(db))
+        con.execute('CREATE OR REPLACE VIEW "ohlcv_2024" AS '
+                    'SELECT * FROM "staging_gen_rel_2026_12_02n_2026_12_02n_ohlcv_2024"')
+        con.close()
+        r = self.run_cli("--verify-db", str(db))
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("tampering", r.stderr)
+
+    def test_UD_metadata_and_values_tamper_caught_by_expected_digest(self):
+        import duckdb, hashlib as hl
+        db = self.root / "ud.duckdb"
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        # attacker modifies values AND stored digests consistently
+        con = duckdb.connect(str(db))
+        tbl = [r[0] for r in con.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_name LIKE '%ohlcv%'").fetchall()][0]
+        con.execute(f'UPDATE "{tbl}" SET close=close+5')
+        gm = con.execute("SELECT manifest_json FROM staging_release_generations").fetchone()[0]
+        gj = json.loads(gm)
+        for info in gj["views"].values():
+            cols = list(info["columns"])
+            collist = ",".join(f'"{c}"' for c in cols)
+            n, s1, s2 = con.execute(
+                f'SELECT count(*), coalesce(sum(hash({collist}) % 1000000007),0),'
+                f' coalesce(sum(hash({collist}) % 1000000009),0) FROM "{info["table"]}"'
+            ).fetchone()
+            info["digest"] = {"count": n, "digest": f"{s1}:{s2}"}
+        con.execute("UPDATE staging_release_generations SET manifest_json=?",
+                    [json.dumps(gj)])
+        con.close()
+        # internally consistent now — only an EXTERNAL authenticated state
+        # digest can catch it; a wrong expected digest must be rejected
+        r = self.run_cli("--verify-db", str(db),
+                         "--expected-state-digest", "0" * 64)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("state digest", r.stderr)
+
+    def test_UE_corrupt_previous_gen_blocks_rollback(self):
+        import duckdb
+        db = self._import_two_gens()   # active=B(02o), previous=A(02n)
+        # corrupt gen A table (previous generation)
+        con = duckdb.connect(str(db))
+        con.execute('UPDATE "staging_gen_rel_2026_12_02n_2026_12_02n_ohlcv_2024" '
+                    "SET close=close+1")
+        con.close()
+        r = self.run_cli("--import-db", str(db), "--rollback")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("rollback refused", r.stderr)
+        con = duckdb.connect(str(db), read_only=True)
+        st = con.execute("SELECT active_bundle FROM staging_release_state").fetchone()
+        self.assertIn("02o", st[0])  # current generation still active
+        con.close()
+
+    def test_UF_leading_zero_identifier_preserved(self):
+        import duckdb
+        # security_id with leading zeros must survive as exact text
+        (self.pdir / "canonical" / "ids.csv").write_bytes(
+            b"security_id,symbol,close\n0012,AAA,100.10\n")
+        content = b"security_id,symbol,close\n0012,AAA,100.10\n"
+        h = sha(content)
+        self.manifest["files"].append(
+            {"path": "canonical/ids.csv", "present": True, "hash_ok": True,
+             "bytes": len(content), "rows": 1, "sha256": h})
+        self.manifest["payload_sha256"]["canonical/ids.csv"] = h
+        self._resign()
+        self.write()
+        db = self.root / "uf.duckdb"
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        con = duckdb.connect(str(db), read_only=True)
+        row = con.execute('SELECT security_id, close FROM "ids"').fetchone()
+        self.assertEqual(str(row[0]), "0012")
+        # Decimal precision: 100.10 must not become float artifact
+        self.assertNotEqual(str(row[1]), "100.09999999999999")
+        con.close()
+
+    def test_UG_decimal_precision_preserved(self):
+        import duckdb
+        db = self.root / "ug.duckdb"
+        self.assertEqual(self.run_cli("--import-db", str(db)).returncode, 0)
+        con = duckdb.connect(str(db), read_only=True)
+        typ = con.execute(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_name LIKE '%ohlcv%' AND column_name='close'").fetchone()
+        self.assertIn("DECIMAL", typ[0])
+        con.close()
 
 if __name__ == "__main__":
     unittest.main()

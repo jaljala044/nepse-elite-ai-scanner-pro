@@ -1,3 +1,15 @@
+## P171 — Historical Identity Integration & Final Certification (Agent 3, 2026-12-02)
+
+Branch `agent3/p171-identity-integration` @ `140eea51a8d01b1a696dca672f07dcbfef29792c`, draft PR #53 (base P170), CI pending at register time.
+
+- T02 row-level scan of ALL 577,042 Agent-7 PR#50 records: G5 180,066 -> 153,611 identity-resolved / 26,455 still uncovered (exact accounting); VERIFIED_ELIGIBLE=0.
+- Outcomes: EFFECTIVE_DATE_UNKNOWN 402,069; DELISTED_CANDIDATE 62,517; NON_EQUITY 78,323 rows separated; SUSPENDED 3,117; PRE_LISTING 4,561.
+- T04: 65-symbol unresolved register — 21 predecessor (Agent-4), 42 unknown, 2 malformed.
+- T06: 4 JPGs OCR'd (new cdsc_image_ocr.swift); 2 "malformed PDFs" = ASCII "Unable to load file" server errors — source exhausted.
+- T07: 148 packages frozen w/ hashes + commit pins. T08: consumer tests 5/5 (invalid dates, NIMB reuse, non-equity, identity-only).
+- Resolver hardened: real calendar-date validation. Tests: 705 discovery (1 p170 test updated for new error label). admitted_records=0.
+- STATUS: BLOCKED_PENDING_DEPENDENCIES — remaining work needs Agent-4 corporate-action evidence + independent review; Agent 3 available for reassignment.
+
 ## P170 — Historical Identity Certification (Agent 3, 2026-12-02)
 
 Branch `agent3/p170-identity-certification` @ `ca3ea601cb18c28f8a53e3558ce43fce2ab5e45e`, draft PR #52 (base P169), CI pending at register time.

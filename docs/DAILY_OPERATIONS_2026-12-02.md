@@ -229,3 +229,24 @@ ShareSansar's 2-Dec report confirms NEPSE's reference-price adjustments followin
 [ShareSansar price-adjustment report](https://www.sharesansar.com/index.php/newsdetail/united-mardi-hydro-and-miteri-development-bank-share-prices-adjusted-following-their-bonus-shares-2026-12-02). NEPSE's homepage also lists UMRH and MDB price-adjustment notices dated 1-Dec: [NEPSE](https://nepalstock.com.np/).
 
 No historical project prices were changed. These observations still need the raw official notice payload and event metadata archived in the repository before canonical corporate-action admission.
+
+
+### Additional engineering result — PR #553
+
+[PR #553 — explicit UNKNOWN staging data freshness](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/553)
+
+A review of the earlier monitoring failure found that a readiness response without any session date could be reported as `data_freshness=OK`. The healthcheck now uses `scripts/staging_data_freshness.py` to distinguish `FRESH`, `STALE`, `FUTURE`, `UNKNOWN` and `INVALID`; absent evidence prints `data_freshness=UNKNOWN` and increments `checks_unknown`, rather than passing as fresh. UNKNOWN remains non-fatal to service liveness, but the script explicitly requires `data_freshness=OK` and `checks_unknown=0` for data-release readiness.
+
+Files added/changed:
+- `scripts/staging_data_freshness.py`
+- `scripts/staging_healthcheck.sh`
+- `backend/tests/test_staging_data_freshness.py`
+
+Hosted validation on exact head `373f21d4d90bc6aa51cd5481da155bbd0c630957`:
+- Backend unit suite: **2,238 passed** in 9.778s, including eight deterministic classifier cases and one shell-level UNKNOWN regression test — [run 46871749648](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46871749648).
+- Backend contract tests: passed — [run 46871749568](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46871749568).
+- Docker persistence acceptance: passed — [run 46871749631](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46871749631).
+- Integrated evidence audit: passed — [run 46871749813](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46871749813).
+- Staging deployment acceptance: **8/8 jobs passed**, including browser, load, live Caddy security, backup/restore and monitoring acceptance — [run 46871749630](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46871749630).
+
+PR #553 remains a draft based on integration branch #546; it is not merged. These are hosted CI results, not proof of a live cloud deployment. No production endpoint, data, database or release configuration was changed.

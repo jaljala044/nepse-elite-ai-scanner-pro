@@ -1,3 +1,16 @@
+## Agent 3 — P169 lifecycle recovery & admission integration (2026-12-02)
+
+- **Scope:** all 10 tasks on `agent3/p169-lifecycle-recovery` @ `5dd83d47f2a9e8eb03de9aedc8e17a8694950c9a`, draft PR [#51](https://github.com/jaljala044/Nepse-master-data/pull/51) (base `agent3/p168-identity-classification`, unmerged). CI run 46803351801 success on exact head.
+- **T01:** missing-identity register recomputed from 6 P315 shards pinned by git blob SHA — 486 syms/11,911 pairs; **24 missing identities** (P168's "18" corrected; malformed `NIFRAUR85/` flagged).
+- **T02:** all 24 absent from every acquired source; 21 floorsheet-traded predecessor candidates → Agent-4; 0 fabricated.
+- **T03:** 30 notice PDFs per-page — 2 clean/10 garbled/12 scanned/2 unparseable/4 image; **0 confirmed lifecycle events**.
+- **T04:** 146/171 unclassified resolved via NEPSE official securityName (promoter 265, preference 8); 25 remain.
+- **T05:** 0 verified delisting/suspension dates — no dated evidence.
+- **T06:** executable date-specific resolver — NIMB P137 boundary, pre-listing, ambiguity, sid-mismatch fail-closed.
+- **T07:** 118 requests P165-schema — 118/118 integrity-valid, unsigned packages only.
+- **T08:** Agent-8 producer bindings + 118/118 unsigned-approval rejections vs P166 HMAC contract.
+- **T09/T10:** per-consumer universe export; 684 discovery tests OK (10 new). **Boundaries:** `admitted_records=0`; no self-approval/merges/activation.
+
 ## Agent 3 — P168 historical security identity & instrument classification (2026-12-02)
 
 - **Scope:** all 12 tasks on `agent3/p168-identity-classification` @ `6ea551a289460552162a918f2b740c260204378b`, draft PR [#49](https://github.com/jaljala044/Nepse-master-data/pull/49) (base `agent3/p167-security-master-acquisition`, unmerged). CI run 46799793395 success on exact head.

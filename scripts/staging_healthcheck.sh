@@ -30,18 +30,10 @@ ck memory_headroom bash -c "
     docker stats --no-stream --format '{{.MemPerc}}' nepse-elite-ai-scanner-pro | tr -d '%' | awk '{exit (\$1>90)}'
   else exit 0; fi"
 
-if command -v duckdb >/dev/null 2>&1 || python3 -c 'import duckdb' 2>/dev/null; then
-  ck db_integrity python3 - "$DATA_DIR/market.duckdb" <<'PY'
-import sys, duckdb
-try:
-    c = duckdb.connect(sys.argv[1], read_only=True)
-    r = c.execute('PRAGMA integrity_check').fetchone()
-    sys.exit(0 if r and r[0] == 'ok' else 1)
-except Exception:
-    sys.exit(1)
-PY
+if [ -f "$DATA_DIR/market.duckdb" ]; then
+  ck db_integrity python3 scripts/duckdb_validate.py "$DATA_DIR/market.duckdb"
 else
-  echo "db_integrity=SKIP (duckdb unavailable on host)"
+  echo "db_integrity=SKIP (no market.duckdb at $DATA_DIR)"
 fi
 
 ck data_freshness bash -c "

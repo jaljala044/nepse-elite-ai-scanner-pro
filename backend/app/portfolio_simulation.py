@@ -22,6 +22,9 @@ class Position:
     status: str = "OPEN"          # OPEN | CLOSED | UNRESOLVED
     reserved_cash: float = 0.0    # cash locked for unresolved positions
     last_price: float = 0.0
+    stop_price: float | None = None   # structural invalidation
+    horizon: str | None = None        # t_plus_2|swing|positional|investment
+    correlation_group: str | None = None
 
     @property
     def market_value(self) -> float:
@@ -40,6 +43,11 @@ class PortfolioConfig:
     min_avg_daily_value: float = 0.0     # liquidity floor (currency/day)
     max_drawdown_pct: float = 0.20       # kill-switch threshold
     max_consecutive_losses: int = 5
+    # T09 proposed research limits — NOT approved production policy
+    max_risk_per_trade_pct: float | None = None   # of equity
+    max_aggregate_open_risk_pct: float | None = None
+    max_horizon_exposure_pct: float | None = None
+    max_correlation_group_pct: float | None = None
 
 
 @dataclass
@@ -107,14 +115,77 @@ class PortfolioSim:
         self._pending_settlement = still
 
     # ---- public API ----------------------------------------------------
+    def _open_risk(self) -> float:
+        """Aggregate open risk = sum qty*(entry-stop) over OPEN
+        positions with a verified stop. Positions without a stop
+        contribute unknown risk — surfaced, never assumed zero."""
+        total, unstopped = 0.0, 0
+        for p in self.positions.values():
+            if p.status != "OPEN":
+                continue
+            if p.stop_price is not None and p.entry_price > p.stop_price:
+                total += p.shares * (p.entry_price - p.stop_price)
+            else:
+                unstopped += 1
+        return total if unstopped == 0 else total  # caller checks
+
+    def open_risk_unstopped_count(self) -> int:
+        return sum(1 for p in self.positions.values()
+                   if p.status == "OPEN" and
+                   (p.stop_price is None or
+                    p.entry_price <= p.stop_price))
+
     def open_position(self, symbol: str, sector: str, shares: float,
                       price: float, date: str,
-                      avg_daily_value: float | None = None) -> bool:
+                      avg_daily_value: float | None = None,
+                      stop_price: float | None = None,
+                      horizon: str | None = None,
+                      correlation_group: str | None = None) -> bool:
         cost = shares * price
         if cost > self.cash:
             self.violations.append({"type": "INSUFFICIENT_CASH",
                                     "symbol": symbol, "cost": cost})
             return False
+        cfg = self.config
+        eq = self._equity()
+        # T09 proposed limits — evaluated BEFORE the position opens
+        if stop_price is not None:
+            if not (0 < stop_price < price):
+                self.violations.append({"type": "INVALID_STOP",
+                                        "symbol": symbol})
+                return False
+            risk = shares * (price - stop_price)
+            if (cfg.max_risk_per_trade_pct is not None and eq
+                    and risk > eq * cfg.max_risk_per_trade_pct / 100):
+                self.violations.append({"type": "RISK_PER_TRADE_EXCEEDED",
+                                        "symbol": symbol, "risk": risk})
+                return False
+            if cfg.max_aggregate_open_risk_pct is not None and eq:
+                # hypothetical aggregate after this open
+                proj = self._open_risk() + risk
+                if self.open_risk_unstopped_count() == 0 and \
+                        proj > eq * cfg.max_aggregate_open_risk_pct / 100:
+                    self.violations.append(
+                        {"type": "AGGREGATE_OPEN_RISK_EXCEEDED",
+                         "risk": proj})
+                    return False
+        if (cfg.max_horizon_exposure_pct is not None and eq and horizon):
+            hz_val = sum(p.market_value for p in self.positions.values()
+                         if p.status == "OPEN" and p.horizon == horizon)
+            if (hz_val + cost) > eq * cfg.max_horizon_exposure_pct / 100:
+                self.violations.append({"type": "HORIZON_EXPOSURE_EXCEEDED",
+                                        "horizon": horizon})
+                return False
+        if (cfg.max_correlation_group_pct is not None and eq
+                and correlation_group):
+            g_val = sum(p.market_value for p in self.positions.values()
+                        if p.status == "OPEN" and
+                        p.correlation_group == correlation_group)
+            if (g_val + cost) > eq * cfg.max_correlation_group_pct / 100:
+                self.violations.append(
+                    {"type": "CORRELATION_GROUP_EXCEEDED",
+                     "group": correlation_group})
+                return False
         if (avg_daily_value is not None
                 and self.config.min_avg_daily_value
                 and avg_daily_value < self.config.min_avg_daily_value):
@@ -126,8 +197,10 @@ class PortfolioSim:
                                     "symbol": symbol})
             return False
         self.cash -= cost
-        self.positions[symbol] = Position(symbol, sector, shares, price,
-                                          date, last_price=price)
+        self.positions[symbol] = Position(
+            symbol, sector, shares, price, date, last_price=price,
+            stop_price=stop_price, horizon=horizon,
+            correlation_group=correlation_group)
         self._check_limits()
         return True
 
@@ -202,6 +275,21 @@ class PortfolioSim:
                                         if p.status == "UNRESOLVED"),
             "portfolio_drawdown": self.portfolio_drawdown,
             "consecutive_losses": self.consecutive_losses,
+            "aggregate_open_risk": self._open_risk(),
+            "open_risk_unstopped_positions":
+                self.open_risk_unstopped_count(),
+            "horizon_exposure": {
+                h: sum(p.market_value for p in self.positions.values()
+                       if p.status == "OPEN" and p.horizon == h)
+                for h in {p.horizon for p in self.positions.values()
+                          if p.horizon}},
+            "correlation_group_exposure": {
+                g: sum(p.market_value for p in self.positions.values()
+                       if p.status == "OPEN" and
+                       p.correlation_group == g)
+                for g in {p.correlation_group
+                          for p in self.positions.values()
+                          if p.correlation_group}},
             "violations": self.violations,
             "equity_curve": self.equity_curve,
         }

@@ -122,10 +122,53 @@ Fixes made to obtain real numbers (not threshold weakening):
 Expected client errors distinguished: `invalid_symbol`→404 and
 `malformed_post`→422 are intentional; any 5xx is a server defect.
 
-Complete per-endpoint numbers: extracted from the hosted run on the final
-head — see §CI evidence below (filled after run completion).
+### Measured results — hosted run 47077645487 on `86635429`
+(image `nepse-staging:ci`, python:3.12-slim, single container,
+`NEPSE_DEPLOYMENT_MODE=private`; 60 requests per cell, curl/xargs
+concurrency; dataset = 60-session NABIL ingest fixture + baked
+reference data; run date 2026-12-03)
 
-Status: **IN_PROGRESS** — awaiting hosted run on `86635429`.
+Health endpoint (`/health`, 200 req/cell):
+
+| users | n | p50 | p95 | p99 | max |
+|---|---|---|---|---|---|
+| 10 | 200 | 4ms | 9ms | 13ms | 15ms |
+| 50 | 200 | 6ms | 19ms | 28ms | 32ms |
+| 100 | 200 | 5ms | 15ms | 20ms | 21ms |
+
+Per-endpoint (60 req/cell; all successful cells returned 60×HTTP 200,
+0 unexpected errors):
+
+| endpoint | users | p50 | p95 | p99 | max |
+|---|---|---|---|---|---|
+| market_health | 10/50/100 | 4/6/6ms | 8/18/16ms | 11/24/29ms | 11/24/29ms |
+| readiness | 10/50/100 | 4/6/4ms | 9/19/21ms | 12/21/23ms | 12/21/23ms |
+| signals | 10/50/100 | 11/9/12ms | 30/22/20ms | 31/26/22ms | 31/26/22ms |
+| unified-coverage | 10/50/100 | 3/6/6ms | 8/21/13ms | 9/29/16ms | 9/29/16ms |
+| reliability | 10/50/100 | 4/5/5ms | 9/16/16ms | 12/21/20ms | 12/21/20ms |
+| symbol_data | 10/50/100 | 9/15/11ms | 15/31/22ms | 21/32/28ms | 21/32/28ms |
+| broker_summary | 10/50/100 | 5/4/5ms | 16/12/11ms | 18/22/16ms | 18/22/16ms |
+| volume_profile | 10/50/100 | 3/5/5ms | 8/15/18ms | 13/17/20ms | 13/17/20ms |
+| scan_post | 10/50/100 | 30/76/81ms | 41/88/100ms | 44/96/101ms | 44/96/101ms |
+| invalid_symbol | 10/50/100 | 4/4/4ms | 9/13/19ms | 11/21/23ms | 11/21/23ms |
+| malformed_post | 10/50/100 | 4/5/4ms | 29/25/19ms | 31/31/23ms | 31/31/23ms |
+
+Expected client errors (by design, not server failures):
+`invalid_symbol` → 404×60 at every level; `malformed_post` → 422×60 at
+every level. Zero 5xx anywhere after the `signal_store` concurrency fix.
+
+Resource utilization post-load: `nepse-app cpu=0.10% mem=55.17MiB`.
+
+Requests/sec: the job does not instrument per-batch wall time; each
+60-request cell completed within ~0.3s including client spawn overhead,
+and server CPU stayed at 0.10% — the tested envelope (≤100 concurrent,
+≤101ms p99 worst endpoint) is far below saturation. No capacity claim
+beyond these tested conditions is made.
+
+Cold vs warm: not separately measured — the container serves the baked
+reference snapshot; DuckDB state is small. Documented as a limitation.
+
+Status: **INTEGRATION_PASS** (hosted run 47077645487, head `86635429`).
 
 ---
 
@@ -177,8 +220,15 @@ Status: **IN_PROGRESS** — awaiting hosted run on `86635429`.
 
 - Branch `agent9/final-pwa-release-readiness`, PR #557 (draft →
   `agent9/final-application-integration`).
-- Head `86635429`: staging-deployment acceptance re-running after
-  load-test admin fix; prior head `ab25936b` run 47075235876 —
-  7/8 jobs green, `load-test` failed only on the admin-gating 403
-  (now fixed).
-- Exact-head results to be recorded here after completion.
+- Run 47077645487 (staging-deployment acceptance) on `86635429`:
+  **8/8 jobs SUCCESS** — compose-config, caddy-validate,
+  image-build-and-smoke, live-caddy-security, backup-restore,
+  monitoring-acceptance, load-test, browser-acceptance.
+- `86635429` also: backend-tests, backend-contract-tests,
+  frontend-build, portfolio-slice-A, docker-persistence,
+  integrated-evidence-audit — all SUCCESS.
+- `capture-nepse-price-volume-daily` failures on this branch are a
+  scheduled live-capture workflow unrelated to these changes (fails
+  identically on prior heads; live NEPSE endpoint availability).
+- Head `1007e248` adds the full-section browser spec to CI and the
+  unified-coverage nav fix — final exact-head results pending.

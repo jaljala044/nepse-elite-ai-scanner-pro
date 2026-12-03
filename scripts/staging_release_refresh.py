@@ -225,6 +225,33 @@ def main():
         if psha.get(rel_p) != f.get("sha256"):
             fail(f"payload_sha256 binding mismatch: {rel_p}")
 
+    # S03/F02: undeclared payload rejection — every file physically
+    # present in the payload dir must be declared in files[] (or be
+    # the generation manifest.json, bound separately via
+    # release_manifest_sha256). Smuggled datasets or substituted
+    # certification evidence cannot ride along unverified.
+    declared = set(file_paths)
+    undeclared = []
+    for fp in sorted(pdir.rglob("*")):
+        if not fp.is_file():
+            continue
+        rel = fp.relative_to(pdir).as_posix()
+        if rel == "manifest.json":
+            continue
+        if rel not in declared:
+            undeclared.append(rel)
+    if undeclared:
+        fail(f"undeclared payload files present: {undeclared[:5]}")
+
+    # when the generation manifest is carried in the payload it must
+    # be byte-identical to the digest the bundle manifest binds —
+    # substituted generation manifests are rejected.
+    gmanifest = pdir / "manifest.json"
+    if gmanifest.is_file() and m.get("release_manifest_sha256") and \
+            sha256_file(gmanifest) != m["release_manifest_sha256"]:
+        fail("release_manifest_sha256 mismatch — generation manifest "
+             "substituted or altered")
+
     # pass 2: size + content hash verification (record ACTUAL hashes)
     verified = 0
     actual_sha = {}

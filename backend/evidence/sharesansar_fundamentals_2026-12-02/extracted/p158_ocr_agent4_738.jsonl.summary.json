@@ -1,13 +1,14 @@
 {
- "documents_processed": 215,
+ "documents_processed": 324,
  "status_counts": {
-  "extracted": 161,
-  "no_metrics_found": 44,
-  "ocr_empty": 10
+  "extracted": 234,
+  "no_metrics_found": 76,
+  "ocr_empty": 14
  },
- "with_metrics": 161,
- "output_ephemeral": "/tmp/p158_ocr_738.jsonl + /tmp/p158_ocr_738b.jsonl",
+ "with_metrics": 234,
+ "output_ephemeral": "/tmp/p158_ocr_738*.jsonl (4 batches)",
  "output_committed": "p158_ocr_agent4_738.jsonl",
- "output_sha256": "fcfaaca068c0052fbfb8be6b25013770da62e3119801c839602efd5c0425c167",
- "note": "Agent-4 Tesseract OCR consumed via adapted cache; 215 docs = all p158 done payloads in p_agent4_ocr_738_2026-12-03 at consumption time; remaining register docs pending on Agent 4 side."
+ "output_sha256": "c44b83f1b0372ca7953388185cb9b6e4f64824f85d3caeb58043318b7cdfcb9c",
+ "note": "Agent-4 Tesseract OCR consumed via adapted cache; 215 docs = all p158 done payloads in p_agent4_ocr_738_2026-12-03 at consumption time; remaining register docs pending on Agent 4 side.",
+ "coverage_note": "All p158-prefixed done payloads in p_agent4_ocr_738_2026-12-03 consumed (324 capture_ids); register unique_payloads_completed=315 at last check; 3 p158 docs in p_agent4_ocr_agm_disputes_2026-12-03 are AGM/dispute notices, not financial statements \u2014 out of scope."
 }

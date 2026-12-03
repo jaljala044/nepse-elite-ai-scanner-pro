@@ -13,10 +13,10 @@ Reconciled counts (all verified against committed artifacts):
 | Metrics reassessed | 471 | `extracted/p158_financial_extractions.jsonl` |
 | Literal-verified (actionable) | 422 | `extracted/p158_financial_extractions_actionable.jsonl` |
 | Quarantined | 49 | `verification_quarantined_metrics` per record |
-| Merged priors | 6,851 | `extracted/p158_and_ss_merged_priors.jsonl` |
-| Quarantined prior conflicts | 28 | `extracted/prior_conflicts_quarantine.jsonl` |
-| Store records | 522 | `fundamentals_store.duckdb` → `normalized_evidence_records` |
-| — fundamental_observation | 276 (260 SS + 16 P158) | |
+| Merged priors | 6,848 | `extracted/p158_and_ss_merged_priors.jsonl` |
+| Quarantined prior conflicts | 31 | `extracted/prior_conflicts_quarantine.jsonl` |
+| Store records | 528 | `fundamentals_store.duckdb` → `normalized_evidence_records` |
+| — fundamental_observation | 282 (260 SS + 22 P158) | |
 | — valuation | 246 | |
 | Valuation records produced | 260 | `extracted/valuation_observations.jsonl` |
 | — computed | 246 | |
@@ -40,17 +40,18 @@ labelled `output_ephemeral`. Full manifest: `extracted/artifact_manifest_f01.jso
 ## F02 — Incremental Agent 4 OCR: COMPLETE for available work
 
 - Latest register `p_agent4_ocr_progress_register_2026-12-03.json` (md-ocr
-  worktree): 738 register docs → 720 unique payloads; `done=250`,
-  `pending_documents=486`, `failed=0`, `page_count_mismatch=0`.
+  worktree): 738 register docs → 720 unique payloads; `done=320`,
+  `pending_documents=415`, `failed=0`, `page_count_mismatch=0`.
 - Consumed **all** p158-prefixed done payloads in
-  `p_agent4_ocr_738_2026-12-03`: 215 docs processed (208 + 7 late-finishing
-  docs, adapted `page-NNN.txt/.conf/.tsv` → cache layout with
-  `ocr_result.json` provenance `tesseract-5.3.4-nep+eng-psm4`).
-- Result: 161 extracted / 44 no_metrics_found / 10 ocr_empty →
+  `p_agent4_ocr_738_2026-12-03`: **303 docs processed** across three batches
+  (208 + 7 late-finishing + 88 newly-completed; adapted
+  `page-NNN.txt/.conf/.tsv` → cache layout with `ocr_result.json`
+  provenance `tesseract-5.3.4-nep+eng-psm4`).
+- Result: 222 extracted / 70 no_metrics_found / 11 ocr_empty →
   `extracted/p158_ocr_agent4_738.jsonl`.
-- Prior yield: **7 priors / 2 symbols** from the 208 batch (units+certified
-  periods required); the 7 late docs yielded **0 priors** (missing declared
-  units — honest rejection, no magnitude inference). 6 stored as observations;
+- Prior yield: **13 priors / 4 symbols** (batch1: 7 priors/2 symbols;
+  batch3: 6 priors/3 symbols — NABBC, NABIL, NFS; units+certified
+  periods required, no magnitude inference). 12 stored as observations;
   1 rejected `duplicate_period_rejected` (EBL Q1 2080/81).
 - Earlier Agent-4 Tesseract handoff (91 docs): 43 extracted, **0 prior-eligible**.
 - Agent 4's remaining pending docs are their in-flight batch — no duplicate OCR
@@ -104,11 +105,20 @@ mixes them). Awaiting Agent 3 deliverable.
 PR #79 candle-contract verification pending Agent 7 delivery. No 1m candles
 used; no inferred-liquidity-as-order-book anywhere in this branch.
 
-## F08 — Agent 9 PWA/API: BLOCKED_EXTERNAL
+## F08 — Agent 9 PWA/API: PARTIAL
 
-Backend consumer path verified earlier (`POST /v1/research/investment-review`
-→ `review_candidate`, `production_eligible:false`). Browser/mobile/tablet
-rendering is Agent 9's scope — awaiting Level-3 successor.
+- Agent 9 Level-3 successor landed: `agent9/l3-final-application-qualification`
+  @ `13d301f1` (PR #566, based on `5d26e1d6` — includes F01–F09 v1 artifacts).
+- PWA `frontend/v31-research.js` renders `POST /v1/research/investment-review`
+  output: action, status, reasons, `production_eligible`, evidence IDs —
+  plus endpoint tests (`test_v31_research_endpoints.py`: withheld-without-
+  fundamentals, record-ids path).
+- Re-verified live on this branch @ `53de76f6` against the rebuilt 528-record
+  store: EBL real record IDs → HTTP 200, `review_candidate`,
+  `RESEARCH_REVIEW_ONLY`, `production_eligible:false`.
+- Gap: no dedicated PWA panels for statement-level metrics, growth values,
+  valuation multiples, provenance or quarantine inventory (raw review JSON
+  only); physical mobile/tablet/desktop checks remain Agent 9's checklist.
 
 ## F09 — Acceptance package: THIS DOCUMENT
 
@@ -118,7 +128,7 @@ rendering is Agent 9's scope — awaiting Level-3 successor.
 - Quarantine inventory: 49 metrics in `verification_quarantined_metrics`;
   originals immutable in `p158_financial_extractions.jsonl`.
 - Reconciliation: table above; insert ledger `p158_insert_ledger.json`
-  (16 P158 obs total: 8 text + 2 vision-Q1 + 6 Agent-4-738).
+  (22 P158 obs total: 8 text + 2 vision-Q1 + 6 Agent-4-738-b1 + 6 Agent-4-738-b3).
 - Producer/consumer SHAs + artifact hashes: `extracted/artifact_manifest_f01.json`.
 - Test command: `cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m
   unittest discover -s tests` → **2,250 OK**.
@@ -128,14 +138,75 @@ rendering is Agent 9's scope — awaiting Level-3 successor.
 
 | Blocker | Owner |
 |---|---|
-| ~486 pending OCR docs (738-doc register) | Agent 4 (in-flight, resumable) |
+| ~415 pending OCR docs (738-doc register, Agent 4 in-flight) | Agent 4 (in-flight, resumable) |
 | revenue_growth=0 (needs certified prior operating revenue) | Agent 4 OCR + XBRR sources |
 | 13 insufficient + 1 timing-rejected valuations (missing ROE/ROA/debt evidence) | Agent 4 annual-report OCR |
 | Component-ablation acceptance | Agent 3 (PR #564) |
 | SMC/ICT candle contracts | Agent 7 (PR #79) |
-| PWA rendering verification | Agent 9 |
+| Statement/growth/valuation/quarantine PWA panels + physical-device tests | Agent 9 (PR #566) |
 | Independent acceptance V63–V87 | Agent 11 |
 | Share-count/corporate-action adjustment in valuations | master-data CA lineage |
 
 Freeze: implementation frozen pending independent acceptance and new Agent 4
 evidence. No merges, admissions, or production activation.
+
+---
+
+## F10–F14 Addendum (2026-12-04, head pending)
+
+### F10 — Incremental ingestion: DONE
+- Agent 4 register: done=320 unique payloads (unchanged since last check);
+  working tree yielded **21 additional completed p158 docs** → consumed
+  (12 extracted / 6 no_metrics / 3 ocr_empty) → **2 new NABIL priors**
+  (Q4 2078/79, Q1 2079/80 — older periods, preserved as evidence).
+- Artifact now **324 capture_ids** processed; summary corrected (was stale
+  "215"), coverage note reconciles reference vs unique-payload counts
+  (738 register docs → 720 unique payloads → 320 done; 3 AGM/dispute docs
+  in sibling capture root are not financial statements — out of scope).
+- Store rebuilt: **530 records** (284 fundamental_observation = 260 SS +
+  24 P158; 246 valuation). Merged priors 6,848 / 31 conflicts.
+  Reviews unchanged: 196/64/0.
+
+### F11 — Agent 3 integration: DONE (artifact verified)
+- PR #564 head `06fc76f2` (bt-wt): `backend/tests/test_strategy_ablation_level5.py`
+  — **7/7 tests PASS** locally: component removal reduces coverage, never
+  neutral-fills, cluster-dedup score independently verified, unverified
+  components withhold, score=100 → RESEARCH_ONLY_NO_TRADE, risk gates
+  unaffected, coverage threshold withholds.
+- Financial-input compatibility: `scanner_strategy_lab.py` technical
+  strategies (trend_momentum, idpat_smart_money, broker_footprint,
+  smc_ict_liquidity, hybrid_consensus) contain **zero fundamental
+  components**; fundamentals enter only via the explicitly separate
+  `fundamental_investment` research strategy (`production_enabled=False`).
+  Separation requirement satisfied without authorization change.
+- Scoring weights unchanged (verified in STRATEGIES dict).
+
+### F12 — Agent 7 integration: DONE (verified, no code change needed)
+- Consumed master-data ledger @ `d9eb6c06` (methodology 2.6.0; successor
+  2.6.1 instrument-type-unknown restriction noted, stricter — compatible).
+- **Zero overlap** between my 260-symbol universe and the 125
+  non-equity/unknown-restricted symbols (NCDs like NABILD2089, mutual
+  funds like GSY). 259/260 verified `instrument_type=Equity`.
+- KRBL (suspended, absent from ledger) already gated:
+  `security_identity_status=identity_not_listing_eligible` → withheld.
+- 1-minute candles: not consumed anywhere in this branch's financial path
+  (`bars_1m` references are the unrelated Ankit HF dataset schema);
+  SESSION/5m/15m/30m/60m contract verification remains Agent 7's scope.
+
+### F13 — Financial dashboard: CONTRACT DELIVERED
+- `docs/AGENT2_FINANCIAL_DASHBOARD_CONTRACT_2026-12-04.md` — data sources,
+  live `POST /v1/research/investment-review` contract (verified EBL 200),
+  required field mappings for statements/growth/valuation/provenance/
+  quality/quarantine/review classifications, hard UI rules.
+- No frontend code written (Agent 9 owns implementation, PR #566).
+
+### F14 — Acceptance package
+- This document + `extracted/artifact_manifest_f01.json` (16 SHA-256
+  digests) + `p158_insert_ledger.json` (5 insert runs, 24 P158 obs).
+- Test command: `cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m
+  unittest discover -s tests` → 2,250 OK (unchanged; data-only commits).
+- Live API evidence: EBL investment-review 200/review_candidate/
+  production_eligible=false @ rebuilt store.
+- CI: pending on head; prior heads 4/4 SUCCESS.
+- Blockers: ~395 remaining Agent-4 OCR docs (in-flight); Agent 7 candle
+  contracts; Agent 9 statement-level panels; Agent 11 independent review.

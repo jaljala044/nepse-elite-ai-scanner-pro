@@ -69,7 +69,7 @@ TASK04 end-to-end app: NOT_STARTED.
 | 4 | head check | 52e02cb6 = latest `p163/pre-2015-data-quarantine`; C48–C65 closure claimed in commit msg — full enum not run | PARTIAL |
 | 8 | A32–A76 retest @ce766ce1 | ce766ce1 | 0a56cbeb (agent11/a8-qa) | 83 tests PASS; plaintext still rejected; **146/146 REVIEW_READY verified (411 files re-hashed, 0 fail)**; byte recovery T02-T05 confirmed real | SYNTHETIC_TEST_PASS + INTEGRATION_PASS |
 | 1 | newest | d5328ac9 `agent1/p333-p337-final-data-reconciliation` | H80–H84 not run | NOT_STARTED |
-| 3 | consolidation | fdb6e293 `agent3/backtest-consolidation` (scanner repo) | single-engine check + BT01–62 + D-A3-02 retest pending | NOT_STARTED |
+| 3 | consolidation @fdb6e293 | fdb6e293 | this session | single engine confirmed (only backtesting_engine.py defines ledger/simulate/run; engine byte-identical to b9c93a73); 141 tests green (40 A11 + 64 A3 + 37 B06-B10); D-A3-02 still open (engine untouched) | SYNTHETIC_TEST_PASS; BT01-62 PARTIAL |
 | 6 | heads moved | 293f8ac1 (master-data), 98841376 (scanner) | M70–M98 not run | NOT_STARTED |
 | 10 | head moved | c6abf3f7 | N01–N26 not run | NOT_STARTED |
 | 7 | contract-ID claim | agent7-wt b177fafb local; "2,313,342 IDs/207 partitions" claim NOT found in this worktree — likely newer unpushed delivery | NOT_STARTED |

@@ -1,3 +1,21 @@
+## P3-BT Level-5 Historical Strategy Validation & Portfolio Execution (Agent 3, 2026-12-03)
+
+Branch `agent3/l5-historical-portfolio-validation` @ `75c4a4b52f470a61afcc427a6cd551bb9a033dd6` (from L4 head 23c1b9bf; PR #561 lineage preserved — separate L5 draft PR pending maintainer creation, no API token). Exact-head CI on 75c4a4b5: backend-unit-tests + tests-and-inventory SUCCESS.
+
+Cross-agent recon: Agent-11 L5 branch already records D-A3-02 FIX_VERIFIED @c60df885 + ISA-BT006 upgraded; Agent-6 market-intelligence consumer (98841376) defines regime_v2 feed schema consumed here; no new Agent-8 certified bundle exists (PR #68 closed @afca74a8, eligible_records=0) -> T07 historical integration remains BLOCKED_EXTERNAL — BACKTEST_BLOCKED_DATA.
+
+Deliveries:
+- T06 CA ledger integration: record_date/payment_date/subscription-window validation (record<=ex enforced, window must contain ex_date); entitlements accrue on SETTLED record-date-eligible shares only — pending_qty carried untouched through bonus/split/reverse-split/rights/merger; dividend total-return verified (cash once, raw ex-marks never adjusted, no double count); reverse-split pending basis conserved pro-rata. 21 tests total.
+- T08 execution realism: portfolio_ledger accepts status=cancelled orders — recorded as cancelled events, never applied, zero cash/share/settlement movement. Effective-dated costs already enforced via execution_cost_model/historical_fee_reference (brokerage_cap bounded <=2026-11-26, unverified components -> incomplete never zero).
+- T10 walk-forward: horizon_partition_params() sizes purge+embargo to FULL horizon max window (t+2:5, swing:20, positional:126, investment:504 sessions) so overlapping labels never cross boundaries; investment-horizon fold test verifies disjoint partitions + full-window gaps. 9 robustness tests.
+- T11 performance qualification: evaluate_trades emits explicit conventions block — annualization requires VERIFIED periods_per_year (per-trade returns never auto-annualized), CAGR actual-days basis, risk_free=0 default never invented, undefined denominators -> None, win/missing-return/benchmark semantics documented.
+- T13 regime integration: NEW market_regime_feed.py adapts Agent-6 regime_v2 rows -> SUPPORTED_REGIMES with unmapped->unknown, malformed/conflicting-row rejection, CURRENT/STALE/UNKNOWN freshness vs latest verified date; regime transitions tested; feeds dashboard by_regime. 7 tests.
+- T15 signal tracking: SIGNAL_DETAIL_FIELDS + OUTCOME_FIELDS contracts + validators — all T15 required fields (identity/regime/generation/methodology/components/coverage/levels/sizing/evidence-hashes/confidence/invalidation; execution/costs/outcome) reported present/missing, never defaulted. Immutability already enforced (sha256 signal IDs, append-only outcomes, no outcome-before-signal, horizon match, research-only). 5 tests.
+
+Honest gaps: T07 certified dataset integration BLOCKED_EXTERNAL (no new Agent-8 generation; P350 candidates not independently reconciled); T09 portfolio risk covered by existing portfolio_simulation + ledger caps (concurrent orders, partial fills, settlement-aware buying power tested); T12 ablation PARTIAL — requires Agent-2 coordination + eligible dataset, no scoring weights changed; T14 correction impact BLOCKED_EXTERNAL pending Agent-10/7 artifacts; T16 Agent-11 acceptance pending.
+
+Tests: 273 targeted green. No merges, no production activation, $0 spend.
+
 ## P3-BT Level-4 Advanced Portfolio & Strategy Qualification (Agent 3, 2026-12-03)
 
 Branch `agent3/quantitative-strategy-validation` @ `23c1b9bf24f0f4992106906efd474b5f379c2dd7` (continued from c60df885; PR #561 draft created by ChatGPT — not duplicated). Exact-head CI on 23c1b9bf: 4/4 check runs SUCCESS (unit-tests, backend-unit-tests x2, tests-and-inventory).

@@ -136,3 +136,54 @@ class TestComponentAblation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAblationInteractionsLevel5(unittest.TestCase):
+    """Agent-2 requirement: measure feature contribution including
+    cluster interactions — removing co-clustered features must drop
+    the whole cluster's credited weight, not double-count."""
+
+    def test_co_cluster_removal_drops_cluster_once(self):
+        # wyckoff+smc share price_structure (cap 15). Removing BOTH
+        # must remove the entire cluster contribution — coverage
+        # loses 15 (cluster cap), not 25 (sum of weights)
+        ev = _evidence(drop=None)
+        ev.pop("wyckoff"); ev.pop("smc")
+        r = _eval(ev)
+        self.assertNotIn("price_structure",
+                         r.get("accepted_evidence_clusters", {}))
+        # covered weights: trend25+rs20+volume15+liq10+sector5=75
+        # plus price_structure 0 -> coverage 75
+        self.assertEqual(float(r["evidence_coverage_pct"]), 75.0)
+        self.assertIn("wyckoff", r["missing_features"])
+        self.assertIn("smc", r["missing_features"])
+
+    def test_partial_cluster_removal_keeps_best(self):
+        # remove wyckoff only: smc remains but cluster cap still 15 —
+        # score contribution identical weight, different feature
+        ev = _evidence(drop="wyckoff",
+                       scores={"smc": 95})
+        r = _eval(ev)
+        cl = r["accepted_evidence_clusters"]["price_structure"]
+        self.assertEqual(cl["selected_feature"], "smc")
+        # smc alone credits its own weight 10 (cluster cap 15 not
+        # reached); wyckoff's 15 is NOT transferred
+        self.assertEqual(cl["credited_weight"], "10")
+        self.assertEqual(cl["score"], "95")
+
+    def test_ablation_deterministic_all_horizons(self):
+        # identical ablation behaviour across all four horizons —
+        # removal never fabricates coverage or changes action class
+        for h in ("t_plus_2", "swing", "positional", "investment"):
+            full = _eval(_evidence(), horizon=h)
+            abl = _eval(_evidence(drop="sector"), horizon=h)
+            self.assertLess(
+                float(abl["evidence_coverage_pct"]),
+                float(full["evidence_coverage_pct"]), h)
+            self.assertIn("sector", abl["missing_features"], h)
+            self.assertIn(abl["action"],
+                          ("RESEARCH_ONLY_NO_TRADE", "NO_TRADE"), h)
+            self.assertFalse(abl.get("production_enabled"), h)
+            # determinism: identical inputs -> identical outputs
+            again = _eval(_evidence(drop="sector"), horizon=h)
+            self.assertEqual(abl["score"], again["score"], h)

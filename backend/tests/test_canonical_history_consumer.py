@@ -411,5 +411,98 @@ class TestBundleGate(unittest.TestCase):
                             for r in out["reasons"]))
 
 
+class TestRevocationFileLevel5(unittest.TestCase):
+    """Consumer-side release_gate_revocations.json verification —
+    Agent-10 C03 finding: revocation was producer-side only."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.root = base / "repo"
+        self.ext = base / "keys"
+        self.kr = _write_keyring(self.ext)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _inspect(self, bp):
+        return chc.inspect_release_bundle(
+            bp, self.root,
+            keyring_path=self.kr,
+            decision_cutoff="2026-02-01T00:00:00+00:00")
+
+    def _approval_payload_sha(self):
+        # producer encoding: sha256(json.dumps(payload, sort_keys=True))
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        doc = json.loads(ap.read_text())
+        payload = doc["attestation"]["payload"]
+        return hashlib.sha256(json.dumps(
+            payload, sort_keys=True).encode()).hexdigest()
+
+    def _write_revocations(self, doc):
+        p = self.root / "evidence" / "release_gate_revocations.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(doc) if not isinstance(doc, str)
+                     else doc)
+        return p
+
+    def test_revoked_payload_sha_rejected(self):
+        bp = build_bundle(self.root)
+        self._write_revocations(
+            {"revoked_payload_sha256": [self._approval_payload_sha()]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(v["revocations_checked"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_revoked_approval_file_sha_rejected(self):
+        bp = build_bundle(self.root)
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        file_sha = hashlib.sha256(ap.read_bytes()).hexdigest()
+        self._write_revocations({"revoked_approval_sha256": [file_sha]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_revoked_request_sha_rejected(self):
+        bp = build_bundle(self.root)
+        # request_sha256 in fixture payload is "ab"*32
+        self._write_revocations({"revoked_request_sha256": ["ab" * 32]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_unrelated_revocation_still_admits(self):
+        bp = build_bundle(self.root)
+        self._write_revocations(
+            {"revoked_payload_sha256": ["00" * 32]})
+        v = self._inspect(bp)
+        self.assertTrue(v["admission_allowed"], v["reasons"])
+        self.assertTrue(v["revocations_checked"])
+
+    def test_revocations_item_form_rejected(self):
+        bp = build_bundle(self.root)
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        file_sha = hashlib.sha256(ap.read_bytes()).hexdigest()
+        self._write_revocations({"revocations": [
+            {"approval_sha256": file_sha, "revoked": True,
+             "reason": "owner_changed_mind"}]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_unreadable_revocations_fail_closed(self):
+        bp = build_bundle(self.root)
+        self._write_revocations("{not json")
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("revocations_unreadable" in r
+                            for r in v["reasons"]))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -39,7 +39,7 @@ REPLAY_FIELDS = PRICE_FIELDS | {"volume"}
 _CHRONOLOGY_OK = {"session_verified"}
 _LIFECYCLE_OK_PREFIX = "in_scope"
 _CALENDAR_OK_PREFIX = "VERIFIED"
-_CA_RESTRICTIONS_OK = {"", "none", "none_known"}
+_CA_RESTRICTIONS_OK = {"none", "none_known"}
 _PRICE_BASIS_OK = {"raw", "unadjusted"}
 _VALUE_BINDING_OK = {"PRIMARY_VALUE_MATCH", "PRIMARY"}
 _REPLACEMENT_VERIFIED_OK = {"VERIFIED_BYTES"}
@@ -60,8 +60,13 @@ def _d(v):
 
 
 def _valid_date(s):
+    """Accept only YYYY-MM-DD ISO calendar dates; never normalize input."""
+    value = str(s)
+    if (len(value) != 10 or value[4:5] != "-" or value[7:8] != "-"
+            or not (value[:4] + value[5:7] + value[8:]).isdigit()):
+        return False
     try:
-        date.fromisoformat(str(s)[:10])
+        date.fromisoformat(value)
         return True
     except (ValueError, TypeError):
         return False
@@ -95,24 +100,68 @@ def _restriction_blockers(r, field):
     return b
 
 
-def load_correction_ledger(path):
+def load_excluded_geometry_keys(path):
+    """Load Agent-10's excluded invalid-geometry key artifact
+    (agent10_l5_excluded_21_keys_*.json). Returns a set of
+    (symbol, trade_date, field) cells that must NEVER be replayed —
+    the original candles violate OHLC geometry, so the proposals are
+    invalid-geometry experiments, not staged corrections.
+    Fail-closed: unreadable/malformed -> empty set plus error."""
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except (OSError, ValueError) as exc:
+        return set(), f"excluded_keys_unreadable:{exc}"
+    keys = doc.get("keys") if isinstance(doc, dict) else None
+    if not isinstance(keys, list):
+        return set(), "excluded_keys_malformed"
+    out = set()
+    for k in keys:
+        if not isinstance(k, dict):
+            continue
+        sym = str(k.get("symbol", "")).strip().upper()
+        day = str(k.get("trade_date", "")).strip()
+        field = str(k.get("affected_field", "")).strip().lower()
+        if sym and _valid_date(day) and field:
+            out.add((sym, day, field))
+    return out, None
+
+
+def load_correction_ledger(path, excluded_keys_path=None):
     """Load a correction-request ledger (CSV or JSON). Returns
     {records, rejected, summary}. Fail-closed on unreadable input.
 
     Each accepted record carries `replay_eligible` plus `blockers`.
     `records` are inventory-visible proposals; only replay_eligible
     ones may be applied by replay_with_corrections.
+
+    `excluded_keys_path` optionally points at Agent-10's
+    excluded-invalid-geometry key artifact; matching cells are
+    demoted to inventory_only with blocker
+    `agent10_excluded_invalid_geometry_experiment` and counted
+    separately — the 1,397 staged corrections and the 21
+    invalid-geometry experiments stay distinct populations.
     """
+    excluded, excl_err = (set(), None)
+    if excluded_keys_path:
+        excluded, excl_err = load_excluded_geometry_keys(
+            excluded_keys_path)
     p = str(path)
     rows = []
     try:
         if p.endswith(".json"):
             with open(p) as f:
                 doc = json.load(f)
-            rows = doc.get("requests", doc if isinstance(doc, list)
-                           else [])
-            if isinstance(rows, dict):
-                rows = rows.get("records", [])
+            if isinstance(doc, list):
+                rows = doc
+            elif isinstance(doc, dict):
+                rows = doc.get("requests", doc)
+                if isinstance(rows, dict):
+                    rows = rows.get("records", [])
+            else:
+                rows = []
+            if not isinstance(rows, list):
+                rows = []
         else:
             with open(p, newline="") as f:
                 rows = list(csv.DictReader(f))
@@ -126,7 +175,7 @@ def load_correction_ledger(path):
             rejected.append({"row": i, "reason": "row_malformed"})
             continue
         sym = str(r.get("symbol", "")).strip().upper()
-        day = str(r.get("trade_date", ""))[:10]
+        day = str(r.get("trade_date", "")).strip()
         field = str(r.get("affected_field", "")).strip().lower()
         status = str(r.get("admission_status", ""))
         if not sym or not _valid_date(day) or not field:
@@ -156,6 +205,9 @@ def load_correction_ledger(path):
                              "reason": "missing_provenance"})
             continue
         blockers = _restriction_blockers(r, field)
+        if (sym, day, field) in excluded:
+            blockers.append(
+                "agent10_excluded_invalid_geometry_experiment")
         records.append({
             "symbol": sym, "trade_date": day, "field": field,
             "original_value": str(ov), "proposed_value": str(pv),
@@ -180,13 +232,20 @@ def load_correction_ledger(path):
             "conflict_group": r.get("conflict_group"),
         })
     eligible = [r for r in records if r["replay_eligible"]]
+    excl_count = sum(
+        1 for r in records
+        if "agent10_excluded_invalid_geometry_experiment"
+        in r["blockers"])
     return {"records": records, "rejected": rejected,
             "replay_eligible": eligible,
+            "excluded_invalid_geometry": excl_count,
+            "excluded_keys_error": excl_err,
             "summary": {
                 "total_rows": len(rows or []),
                 "accepted_proposals": len(records),
                 "replay_eligible": len(eligible),
                 "inventory_only": len(records) - len(eligible),
+                "excluded_invalid_geometry": excl_count,
                 "rejected_rows": len(rejected),
                 "fields": sorted({r["field"] for r in records}),
                 "symbols": len({r["symbol"] for r in records}),
@@ -284,7 +343,8 @@ def replay_with_corrections(bars, records):
     for b in bars or []:
         b = dict(b)
         sym = str(b.get("symbol", "")).upper()
-        day = str(b.get("date", b.get("trade_date", "")))[:10]
+        # Do not truncate: malformed dates must never alias a valid ledger key.
+        day = str(b.get("date", b.get("trade_date", "")))
         touched, saved = [], {}
         for field in sorted(REPLAY_FIELDS):
             k = (sym, day, field)

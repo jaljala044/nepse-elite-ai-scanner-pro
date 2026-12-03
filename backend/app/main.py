@@ -25,6 +25,8 @@ from .broker_pattern_detector import detect_broker_patterns
 from .index_intelligence import build_verified_index_intelligence
 from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
+from .idpat_scanner_integration import build_idpat_scanner_bundle, persist_idpat_bundle
+from .idpat_deployment_readiness import load_deployment_idpat_gate_readiness
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
@@ -244,6 +246,19 @@ class MarketHealthRequest(BaseModel):
     sector_price_evidence: dict
     decision_time: str
     minimum_coverage_pct: float = 80.0
+
+class IDPATResearchRequest(BaseModel):
+    as_of_date: date
+    as_of_timestamp: str
+    snapshot: dict
+    session_calendar: dict | None = None
+    risk_inputs: dict | None = None
+    persist_signal: bool = False
+    horizon: str = "swing"
+
+class IDPATGateReadinessRequest(BaseModel):
+    decision_date: date
+    decision_time: str
 
 class BrokerPatternRequest(BaseModel):
     symbol: str
@@ -504,6 +519,38 @@ def investment_review(request: InvestmentReviewRequest):
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
+
+
+@app.post("/v1/research/idpat")
+def idpat_research(request: IDPATResearchRequest):
+    """Research-only IDPAT bundle; missing independent gates force NO_TRADE."""
+    if request.persist_signal:
+        raise HTTPException(503, "server_side_source_evidence_adapters_not_configured")
+    try:
+        # Client-submitted attestations are deliberately not accepted as proof.
+        # Until trusted server adapters are wired to verified source stores, all
+        # seven independent gates remain blocked and the route returns NO_TRADE.
+        return build_idpat_scanner_bundle(
+            snapshot=request.snapshot,
+            as_of_date=request.as_of_date.isoformat(),
+            as_of_timestamp=request.as_of_timestamp,
+            session_calendar=request.session_calendar,
+            gate_evidence={},
+            risk_inputs=request.risk_inputs,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/idpat/gate-readiness")
+def idpat_gate_readiness(request: IDPATGateReadinessRequest):
+    """Return readiness from deployment-pinned artifacts, never caller attestations."""
+    try:
+        return load_deployment_idpat_gate_readiness(
+            decision_date=request.decision_date.isoformat(),
+            decision_time=request.decision_time,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 @app.post("/v1/research/broker-patterns")
 def broker_patterns(request: BrokerPatternRequest):

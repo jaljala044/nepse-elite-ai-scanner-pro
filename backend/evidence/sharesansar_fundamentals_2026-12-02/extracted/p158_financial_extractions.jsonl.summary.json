@@ -1,0 +1,10 @@
+{
+ "documents_processed": 491,
+ "status_counts": {
+  "no_metrics_found": 172,
+  "extracted": 317,
+  "text_garbled": 2
+ },
+ "documents_with_metrics": 317,
+ "output": "evidence/sharesansar_fundamentals_2026-12-02/extracted/p158_financial_extractions.jsonl"
+}

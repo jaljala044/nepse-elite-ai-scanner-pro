@@ -249,7 +249,7 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:18000
           NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
-        run: npx playwright test e2e/staging.spec.mjs --reporter=line
+        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs --reporter=line
       - name: Upload screenshots/traces on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -289,6 +289,22 @@ jobs:
             -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
             -H 'x-nepse-subject: ci-reviewer' \
             http://127.0.0.1:18000/v1/research/readiness | sort | uniq -c | sort -rn | head -10
+      - name: Seed disposable OHLCV fixture via real ingest endpoint
+        run: |
+          python3 - <<'PY' > /tmp/seed.csv
+          import datetime as dt
+          print("symbol,date,open,high,low,close,volume")
+          d = dt.date(2026, 1, 5); i = 0
+          while i < 60:
+              if d.weekday() < 5:
+                  p = 100 + i
+                  print(f"NABIL,{d},{p},{p+2},{p-1},{p+1},100000")
+                  i += 1
+              d += dt.timedelta(days=1)
+          PY
+          curl -fsS -X POST -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
+            -H 'x-nepse-subject: ci-admin' -H 'x-source-label: ci-load-fixture' \
+            -F 'file=@/tmp/seed.csv;type=text/csv' http://127.0.0.1:18000/v1/ingest/csv
       - name: Per-endpoint application load — 10/50/100 users
         run: |
           AUTH='-H x-nepse-proxy-secret:ci-secret-not-a-real-credential-0123456789abcdef -H x-nepse-subject:ci-reviewer'
@@ -318,8 +334,8 @@ jobs:
           hit unified         GET  /v1/research/unified-coverage
           hit reliability     GET  /v1/research/reliability
           hit symbol_data     GET  /v1/data/NABIL
-          hit broker_summary  GET  /v1/broker/summary/NABIL
-          hit volume_profile  GET  /v1/volume-profile/NABIL
+          hit broker_summary  GET  '/v1/broker/summary/NABIL?start=2026-01-01&end=2026-12-31'
+          hit volume_profile  GET  '/v1/volume-profile/NABIL?start=2026-01-01&end=2026-12-31'
           hit scan_post       POST /v1/scan '{"symbols":["NABIL"],"as_of":"2026-11-27"}'
           hit invalid_symbol  GET  '/v1/data/INVALID!!SYM'
           hit malformed_post  POST /v1/scan '{"symbols":"notalist"}'

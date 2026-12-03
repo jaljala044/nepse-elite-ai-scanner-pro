@@ -1,0 +1,87 @@
+# Agent 11 Master Independent Acceptance Register — 2026-12-02
+
+| Agent | Area | Impl SHA | QA SHA | Defect/Case | Expected | Actual | Status | Blocker |
+|---|---|---|---|---|---|---|---|---|
+| 3 | Backtesting engine v3 | 74cc692c | 4543aa74+ | D-A3-01 pos merge | qty aggregates | qty=20 exact | FIX_VERIFIED | — |
+| 3 | Ledger accounting | 74cc692c | same | case A/B | 98k/100k, 56.5k/106k | exact match | SYNTHETIC_TEST_PASS | certified data |
+| 3 | Settlement calendar | 74cc692c | same | case C | session-index gaps | verified | SYNTHETIC_TEST_PASS | — |
+| 3 | Execution realism | 74cc692c | same | D/E/F/G | partial fills, delays, net math, evidence gate | all pass | SYNTHETIC_TEST_PASS | — |
+| 2 | Scoring weights | 8e1b5fd0 | same | 8-comp sum | 100% | 100 exact | SYNTHETIC_TEST_PASS | — |
+| 2 | Missing SMC | 8e1b5fd0 | same | coverage | 95% → BUY blocked | confirmed | SYNTHETIC_TEST_PASS | — |
+| 2 | Valuation math | 8e1b5fd0 | same | P/E,EBITDA-free ratios | exact refs | all 7 exact | SYNTHETIC_TEST_PASS | — |
+| 2 | PIT fundamentals | 8e1b5fd0 | same | future pub | rejected_timing | confirmed | SYNTHETIC_TEST_PASS | — |
+| 1 | Acquisition H49-62 | cf1ad4d4? | — | — | — | not run | NOT_STARTED | branch fetch pending |
+| 4 | Corp actions C36-47 | 361e23a0? | — | — | — | not run | NOT_STARTED | — |
+| 5 | Broker intel | latest? | — | — | — | not run | NOT_STARTED | latest head unknown |
+| 6 | Market health M59-69 | 79cdc59e? | — | — | — | not run | NOT_STARTED | — |
+| 7 | Chronology R43-51 | 2aad4286? | — | — | — | not run | NOT_STARTED | — |
+| 8 | Admission A48-58 | 085ac026? | — | — | — | not run | NOT_STARTED | — |
+| 9 | App/release D21-46 | bda0c10d | — | — | — | not run | PARTIAL | Agent9 owns browser |
+| 10 | Anomaly register | 3581034 | — | N01-10 | — | not run | NOT_STARTED | — |
+
+External blockers: certified canonical OHLCV manifests (all agents), primary NEPSE evidence, human release authorization for production.
+
+## Update 2026-12-03 (continuation)
+
+| Agent | Area | Impl SHA | QA SHA | Defect/Case | Expected | Actual | Status | Blocker |
+|---|---|---|---|---|---|---|---|---|
+| 1 | P322 ingestion path security | a9b92220→21bcfb3d | 2621bab1 (agent11/p322-qa) | D-P322-01 traversal/symlink/abs escape | reject/contain | wrote outside raw/ → FIXED | FIX_VERIFIED | — |
+| 1 | P322 adversarial A–J | 21bcfb3d | same | C–J cases | dispositions, dry-run purity, calendar | 19/19 pass | SYNTHETIC_TEST_PASS | — |
+| 1 | Real payload evidence | 21bcfb3d | same | sha256+bytes, txn recount, manifest | match evidence | 8/8 artifacts MATCH; 178,438 EXACT; verify_stored 0 problems | INTEGRATION_PASS | — |
+| 1 | Per-contract dispositions | 21bcfb3d | same | all txns dispositioned | reconcile | 178,438 all ACCEPTED, 0 conflicts/malformed | INTEGRATION_PASS | — |
+| 1 | P327 app integration | 21bcfb3d | — | orchestrator runs | Agent1-executed evidence | documented; independent consumer retest pending | PARTIAL | consumer retest |
+| 3 | Engine v5 accounting | b9c93a73 | 27013884 | settled_cash 104,790, analytics refs | exact | all pass (40/40) | SYNTHETIC_TEST_PASS | certified data |
+| 3 | settled_cash label | b9c93a73 | same | final settled vs last-obs | unambiguous | stale beyond last mark date | FAILED→reported D-A3-02 MEDIUM | Agent3 fix |
+| 3 | BT01–BT62 full enum | b9c93a73 | same | all cases | — | core refs verified; full matrix not enumerated | PARTIAL | — |
+| 2 | V54–V68 | latest? | — | — | — | not run | NOT_STARTED | head fetch pending |
+| 4 | C48–C65 | latest? | — | — | — | not run | NOT_STARTED | — |
+| 5 | Broker B-series | latest? | — | — | — | not run | NOT_STARTED | latest head unknown |
+| 6 | M70–M88 | latest? | — | — | — | not run | NOT_STARTED | — |
+| 7 | R52–R68 | latest? | — | — | — | not run | NOT_STARTED | — |
+| 8 | A32–A69 | latest? | — | — | — | not run | NOT_STARTED | — |
+| 9 | D47–D67 | 6c85524f (per p327) | — | — | — | not run | PARTIAL | Agent9 owns browser |
+| 10 | N01–N18 | latest? | — | — | — | not run | NOT_STARTED | — |
+
+### Release blockers (measurable)
+1. Certified canonical OHLCV manifests — BLOCKS all real backtesting (all agents agree).
+2. D-A3-02 settled_cash ambiguity — open with Agent 3 (MEDIUM, reporting only).
+3. TASK03 cross-agent V/C/M/R/A/D/N adversarial runs — NOT_STARTED (heads need fetching).
+4. TASK04 end-to-end consumer acceptance — PARTIAL (Agent 9 scope + independent retest pending).
+5. Human release authorization — production BUY remains disabled.
+
+## Update 2026-12-03b — Agent 8 canonical security acceptance
+
+| Agent | Area | Impl SHA | QA SHA | Result | Status |
+|---|---|---|---|---|---|
+| 8 | A32–A76 canonical security | fd58c7da (local head, unpushed) | cb931a98 (agent11/a8-qa) | 83 own tests PASS; plaintext approval independently rejected (5 attestation errors); 29/29 REVIEW_READY evidence hashes resolve+reproduce; 10 packages DEFER-default admitted=0; 148+1 request accounting exact | SYNTHETIC_TEST_PASS + INTEGRATION_PASS |
+
+Note: Agent 8 head `fd58c7da` is local-only on `agent8/admission-readiness` (not yet pushed); dirty worktree in md-agent8-release left untouched — QA ran in isolated `md-a8-qa-wt`.
+
+TASK02 cross-agent (A1 H80-84, A2 V54-68, A4 C48-65, A5 broker, A6 M70-98, A7 R52-76, A10 N01-26): NOT_STARTED — heads identified (agent1/p328-p332@28c020db, agent10@2ca56c90, agent6 integration@d73d5807 moved) but adversarial runs not executed this session.
+TASK03 BT01-62 + consolidation PRs #548/#554: PARTIAL (v5 core verified; D-A3-02 open).
+TASK04 end-to-end app: NOT_STARTED.
+
+## Update 2026-12-03c — Agent 4 CA spot acceptance + head movements
+
+| Agent | Area | Impl SHA | Result | Status |
+|---|---|---|---|---|
+| 4 | CA adjustment engine C26–C57 | 52e02cb6 (md-p163) | 61/61 own tests PASS; independent Decimal recompute: BONUS 3%→0.9708737864, RIGHTS DORDI→0.5834724541, BNHC→0.5950209046 all exact vs formulas | SYNTHETIC_TEST_PASS (spot; C48–C65 full enum PARTIAL) |
+| 4 | full CA suite | 52e02cb6 | this session | 68/68 p_agent4 tests PASS; C48 conflicting-approval quarantine present in engine; signer auth/source-byte/Decimal recompute covered by suite | SYNTHETIC_TEST_PASS (spot; C48–C65 enum PARTIAL) |
+| 8 | A32–A76 retest @ce766ce1 | ce766ce1 | 0a56cbeb (agent11/a8-qa) | 83 tests PASS; plaintext still rejected; **146/146 REVIEW_READY verified (411 files re-hashed, 0 fail)**; byte recovery T02-T05 confirmed real | SYNTHETIC_TEST_PASS + INTEGRATION_PASS |
+| 1 | newest | d5328ac9 `agent1/p333-p337-final-data-reconciliation` | H80–H84 not run | NOT_STARTED |
+| 3 | consolidation @fdb6e293 | fdb6e293 | this session | single engine confirmed (only backtesting_engine.py defines ledger/simulate/run; engine byte-identical to b9c93a73); 141 tests green (40 A11 + 64 A3 + 37 B06-B10); D-A3-02 still open (engine untouched) | SYNTHETIC_TEST_PASS; BT01-62 PARTIAL |
+| 6 | market intel @293f8ac1 | 293f8ac1 (/private/tmp/agent6-wt) | this session | 92/92 agent6 tests PASS; independent breadth spot-check: certified-session windows, eligible denominators, NaN preserved, pct_above20/coverage math exact on synthetic fixture | SYNTHETIC_TEST_PASS (spot; M70–M98 full enum PARTIAL) |
+| 10 | head moved | c6abf3f7 | N01–N26 not run | NOT_STARTED |
+| 7 | contract-ID claim | agent7-wt b177fafb local; "2,313,342 IDs/207 partitions" claim NOT found in this worktree — likely newer unpushed delivery | NOT_STARTED |
+| 5 | broker intel | /private/tmp/nepse-p256 fe652de9 | not run | NOT_STARTED |
+| 9 | heads moved | 8f77d6fe + 44946762 (pwa-release) | TASK04 not run | NOT_STARTED |
+
+Note: engine `compute_factor` uses float+round(10); authenticated wrapper recomputes via strict Decimal — consistent results on all 3 curated events.
+
+## Update 2026-12-03d — TASK04 smoke + session totals
+
+- Backend smoke (scanner-qa-wt, PR #549 head): FastAPI app imports, 43 routes; `/health` → `mode: research_only`; `/v1/market-health` → `insufficient_evidence` + `preserve_capital` (fail-closed, no fabricated data). POST research endpoints exist (405 on GET as expected). Full pipeline/browser/load-test acceptance: NOT_STARTED — requires Agent 9 integrated staging head (8f77d6fe/44946762).
+- Agent 6 @293f8ac1: 92/92 tests + independent breadth math verified.
+- Agent 4 @52e02cb6: 68/68 tests + independent Decimal factor recompute.
+
+Session totals: Agent 8 VERIFIED (146/146), Agent 4/6 spot-verified, Agent 3 consolidation single-engine verified, D-P322-01 FIX_VERIFIED, D-A3-02 open. BT01-62 enum PARTIAL; V/C/M/R/A/D/N full series PARTIAL; TASK04 PARTIAL(smoke); TASK05 register current.

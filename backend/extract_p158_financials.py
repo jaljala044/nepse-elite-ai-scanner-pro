@@ -116,13 +116,19 @@ def find_metric(text: str, patterns: list[str]) -> dict:
     candidates = []
     for pat in patterns:
         for m in re.finditer(pat, text, re.I):
-            window = text[m.end():m.end() + 220]
-            # numbers may sit on the same line or the next table row
+            # Restrict to remainder of the label's line plus the next
+            # line — wider windows capture unrelated table rows.
+            window = "\n".join(
+                text[m.end():m.end() + 300].split("\n")[:2])
             for nm in re.finditer(NUM, window):
                 val = _parse_num(nm.group(0))
                 if val is None:
                     continue
-                # skip years / tiny ordinals used as labels
+                # skip years / tiny ordinals used as labels, and
+                # year-like integers (1900-2100) that are almost always
+                # reporting-period dates, not figures
+                if 1900 <= abs(val) <= 2100 and float(val).is_integer():
+                    continue
                 if abs(val) >= 100 or val == 0:
                     candidates.append({"value": val,
                                        "label_end": m.end(),
@@ -150,11 +156,17 @@ def resolve_metric(found: dict) -> dict:
 
 
 def detect_unit(text: str) -> tuple[str | None, float | None]:
-    head = text[:8000]
+    # Units are stated per statement; scan the whole text and take the
+    # most frequently declared hint rather than only the header.
+    counts = {}
     for pat, mult in UNIT_HINTS:
-        if pat.search(head):
-            return pat.pattern, mult
-    return None, None
+        n = len(pat.findall(text))
+        if n:
+            counts[pat.pattern] = (n, mult)
+    if not counts:
+        return None, None
+    best = max(counts.items(), key=lambda kv: kv[1][0])
+    return best[0], best[1][1]
 
 
 def fiscal_year_to_bs(fy: str | None) -> str | None:

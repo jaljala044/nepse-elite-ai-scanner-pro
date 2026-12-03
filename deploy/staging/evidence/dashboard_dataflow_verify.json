@@ -1,6 +1,6 @@
 {
   "schema": "agent9_dashboard_dataflow/1",
-  "generated_at": "2026-12-03T19:22:57Z",
+  "generated_at": "2026-12-03T20:54:07Z",
   "app": "uvicorn app.main:app (temp NEPSE_API_DATABASE, synthetic ingest only)",
   "counts": {
     "DATA_BEARING": 9,
@@ -681,7 +681,7 @@
       ],
       "http": 200,
       "payload_preview": {
-        "portfolios": "<list len=5>"
+        "portfolios": "<list len=6>"
       }
     },
     "portfolio_create_auth": {
@@ -695,10 +695,10 @@
       ],
       "http": 201,
       "payload_preview": {
-        "id": "df588f2c-e536-4474-a9c5-bc1d1ee6fae5",
+        "id": "8e8769a4-5b3c-4adc-b381-f041face3235",
         "name": "agent9-verify",
-        "created_at": "2026-12-03T19:22:57.589700+00:00",
-        "updated_at": "2026-12-03T19:22:57.589700+00:00"
+        "created_at": "2026-12-03T20:54:06.873072+00:00",
+        "updated_at": "2026-12-03T20:54:06.873072+00:00"
       }
     },
     "backtesting_signals": {
@@ -827,42 +827,51 @@
       "status_field": null,
       "keys": [
         "active_generation",
+        "admitted_reason",
         "admitted_records",
         "app_latest_ingest_session",
+        "authorized_reason",
         "authorized_records",
         "blocked_records",
+        "blockers",
         "ca_restrictions",
+        "certification",
         "certification_coverage",
-        "eligible_records",
-        "generation_updated_at",
-        "imported_generations",
-        "latest_certified_session",
-        "notes"
+        "certification_layers"
       ],
       "http": 200,
       "payload_preview": {
         "schema": "nepse-release-status/1",
+        "generated_by": "release_status.py (unified F03)",
         "research_only": true,
         "production_recommendations_enabled": false,
+        "production_recommendations": "DISABLED",
         "staging_db": "unreadable",
         "active_generation": "UNKNOWN",
         "previous_generation": "UNKNOWN",
         "generation_updated_at": "UNKNOWN",
         "imported_generations": 0,
+        "generations": null,
         "latest_certified_session": "UNKNOWN",
         "certification_coverage": "UNKNOWN",
+        "certification": "<dict len=2>",
         "eligible_records": "UNKNOWN",
-        "authorized_records": "UNKNOWN",
-        "admitted_records": "UNKNOWN",
         "blocked_records": "UNKNOWN",
+        "authorized_records": "UNKNOWN",
+        "admitted_records": 0,
         "restricted_records": "UNKNOWN",
         "quarantined_records": "UNKNOWN",
-        "turnover_coverage": "UNKNOWN",
+        "turnover_coverage": "<dict len=2>",
         "pending_human_decisions": "UNKNOWN",
         "ca_restrictions": "UNKNOWN",
         "suspension_restrictions": "UNKNOWN",
-        "app_latest_ingest_session": "2026-11-10",
-        "notes": "<list len=1>"
+        "notes": "<list len=1>",
+        "authorized_reason": "no authenticated owner approvals exist (NEPSE_OPERATOR_KEYRING absent by design)",
+        "admitted_reason": "staging consumer contract rejects nonzero admissions; real admission requires owner-signed release gate",
+        "certification_layers": "<dict len=2>",
+        "blockers": null,
+        "owner_decisions": "<dict len=2>",
+        "app_latest_ingest_session": "2026-11-10"
       }
     },
     "symbols": {

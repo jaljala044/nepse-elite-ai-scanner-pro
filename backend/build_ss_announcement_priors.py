@@ -57,14 +57,17 @@ def parse_announcements(raw_dir: Path) -> list[dict]:
             continue
         q, fy_a, fy_b = pm.group(1), int(pm.group(2)), int(pm.group(3))
         kind = vm.group(1).lower()
+        amount_str = vm.group(2)
         try:
-            amount = float(vm.group(2).replace(",", ""))
+            amount = float(amount_str.replace(",", ""))
         except ValueError:
             continue
         unit = vm.group(3).lower()
         mult = UNIT_TO_000.get(unit)
         if mult is None:
             continue
+        decimals = (len(amount_str.split(".")[1])
+                    if "." in amount_str else 0)
         value_000 = amount * mult
         if kind == "loss":
             value_000 = -value_000
@@ -74,6 +77,13 @@ def parse_announcements(raw_dir: Path) -> list[dict]:
             "reporting_quarter": int(q[0]),
             "bs_fiscal_year": fy,
             "net_profit_000": round(value_000, 4),
+            # V85: stated precision — half of the last stated digit,
+            # converted into Rs. '000, is the maximum rounding error
+            # of the title figure.
+            "stated_unit": unit,
+            "stated_decimals": decimals,
+            "precision_bound_000": round(
+                0.5 * (10 ** -decimals) * mult, 6),
             "publication_date": row.get("published_date"),
             "announcement_slug": row.get("slug"),
             "announcement_url": (
@@ -129,6 +139,10 @@ def main() -> int:
                         "status": "announcement_title_rounded",
                         "basis_note": "ytd_cumulative_as_reported",
                         "precision": "2dp_in_stated_unit",
+                        "stated_unit": r.get("stated_unit"),
+                        "stated_decimals": r.get("stated_decimals"),
+                        "precision_bound_000":
+                            r.get("precision_bound_000"),
                         "title": r["title"],
                         "announcement_slug": r.get("announcement_slug"),
                         "announcement_url": r.get("announcement_url"),

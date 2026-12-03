@@ -1,36 +1,48 @@
 #!/usr/bin/env python3
 """Merge prior-period fundamental sources with conflict quarantine
-(V77).
+(V77, extended for V79-V87).
 
 Inputs are ``prior_fundamentals`` JSONL files from different sources
 (ShareSansar announcement titles, P158 text-PDF extractions, P158 OCR
 extractions). Records are keyed by (symbol, quarter, fiscal-year
-span). When two sources report materially different ``net_profit``
-for the SAME period (>2% relative difference, or sign disagreement),
-the key is quarantined: it is written to the conflicts output and
-EXCLUDED from the merged priors — a silent preference would let an
-unverified source overwrite authenticated evidence.
+span).
 
-When values agree within tolerance, the preferred source wins
-(ShareSansar announcement titles first for series consistency, then
-P158 text extraction, then P158 OCR) and ALL candidate values are
-recorded under ``prior_candidates`` for audit.
+Conflict rules (all comparisons in Decimal, never float):
+
+* Different ``figures_basis`` or known-but-different
+  ``statement_basis`` (consolidated vs standalone) for the same
+  period -> quarantine: the values are not comparable.
+* ``net_profit`` values differing by more than the SUM of the two
+  candidates' declared precision bounds -> quarantine. Announcement
+  titles declare ``precision_bound_000`` (half of the last stated
+  digit converted to Rs. '000); statement extractions are exact
+  (bound 0). Two rounded titles can legitimately differ by up to
+  bound_a + bound_b without constituting a conflict.
+* Sign disagreement is always a conflict regardless of magnitude.
+
+When candidates agree, evidence-quality precedence decides which
+record survives: official filing text extraction > announcement
+title > OCR recovery. All candidate values are recorded under
+``prior_candidates`` for audit.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 PERIOD_RE = re.compile(
     r"(\d+)(?:st|nd|rd|th)\s+Quarter\s+(\d+)/(\d+)", re.I)
-TOLERANCE = 0.02
+# Evidence-quality precedence: official filing PDF text beats a
+# third-party republisher title, which beats OCR-derived values.
 SOURCE_RANK = {
-    "sharesansar-announcement-title": 0,
-    "nepse-p158-filing-pdf": 1,
+    "nepse-p158-filing-pdf": 0,
+    "sharesansar-announcement-title": 1,
     "p158-ocr": 2,
 }
+_EPS = Decimal("0.000001")
 
 
 def period_key(p: dict) -> tuple | None:
@@ -42,16 +54,47 @@ def period_key(p: dict) -> tuple | None:
             int(m.group(2)), int(m.group(3)))
 
 
-def np_value(p: dict):
+def _dec(v) -> Decimal | None:
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return None
+    try:
+        d = Decimal(str(v))
+    except InvalidOperation:
+        return None
+    return d if d.is_finite() else None
+
+
+def np_value(p: dict) -> Decimal | None:
     cm = p.get("canonical_metrics") or {}
-    v = cm.get("net_profit")
-    return float(v) if isinstance(v, (int, float)) else None
+    return _dec(cm.get("net_profit"))
+
+
+def precision_bound(p: dict) -> Decimal:
+    """Declared rounding bound of the net_profit figure, in the
+    record's own unit ('000). Exact sources -> 0."""
+    prov = ((p.get("metric_provenance") or {})
+            .get("net_profit") or {})
+    b = _dec(prov.get("precision_bound_000"))
+    return b if b is not None and b >= 0 else Decimal(0)
+
+
+def basis_compatible(cands: list[dict]) -> tuple[bool, str | None]:
+    """Same-period figures must share figures_basis and, when both
+    declare a statement basis, the same statement basis."""
+    fb = {c.get("figures_basis") for c in cands}
+    if len(fb - {None}) > 1:
+        return False, "mixed_figures_basis"
+    sb = {c.get("statement_basis") for c in cands
+          if c.get("statement_basis") not in (None, "unspecified")}
+    if len(sb) > 1:
+        return False, "mixed_statement_basis"
+    return True, None
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--inputs", nargs="+", required=True,
-                    help="prior JSONL files in precedence order")
+                    help="prior JSONL files")
     ap.add_argument("--out", required=True)
     ap.add_argument("--conflicts", required=True)
     ap.add_argument("--summary", required=True)
@@ -69,40 +112,70 @@ def main() -> int:
 
     merged, conflicts = [], []
     for k, cands in groups.items():
-        vals = [(np_value(c), c) for c in cands]
-        vals = [(v, c) for v, c in vals if v is not None]
-        distinct = {round(v, 2) for v, _ in vals}
-        if len(distinct) > 1:
-            base = min(vals, key=lambda vc: abs(vc[0]))[0] \
-                if vals else 0.0
-            divergent = any(
-                base != 0 and abs(v - base) / abs(base) > TOLERANCE
-                for v, _ in vals) or \
-                (base == 0 and any(v != 0 for v, _ in vals))
-            if divergent:
-                conflicts.append({
-                    "symbol": k[0], "reporting_period":
-                        cands[0].get("reporting_period"),
-                    "reason": "conflicting_same_period_values",
-                    "tolerance": TOLERANCE,
-                    "candidates": [{
-                        "source": c.get("source"),
-                        "net_profit": np_value(c),
-                        "unit": c.get("unit"),
-                        "statement_basis": c.get("statement_basis"),
-                        "figures_basis": c.get("figures_basis"),
-                        "publication_dates":
-                            c.get("publication_dates"),
-                        "capture_id": c.get("capture_id"),
-                    } for c in cands]})
-                continue
-        # agree within tolerance -> preferred source wins
+        ok, why = basis_compatible(cands)
+        if not ok:
+            conflicts.append({
+                "symbol": k[0],
+                "reporting_period":
+                    cands[0].get("reporting_period"),
+                "reason": why,
+                "candidates": [{
+                    "source": c.get("source"),
+                    "net_profit": str(np_value(c)),
+                    "unit": c.get("unit"),
+                    "statement_basis": c.get("statement_basis"),
+                    "figures_basis": c.get("figures_basis"),
+                    "publication_dates":
+                        c.get("publication_dates"),
+                    "capture_id": c.get("capture_id"),
+                } for c in cands]})
+            continue
+        vals = [(np_value(c), precision_bound(c), c)
+                for c in cands]
+        vals = [t for t in vals if t[0] is not None]
+        divergent = False
+        if vals:
+            # conflict iff any pair differs by more than the sum of
+            # their declared rounding bounds (sign flips always
+            # conflict because bounds are non-negative).
+            for i in range(len(vals)):
+                for j in range(i + 1, len(vals)):
+                    a, ba, _ = vals[i]
+                    b, bb, _ = vals[j]
+                    if (a < 0) != (b < 0) and a != b:
+                        divergent = True
+                        break
+                    if abs(a - b) > ba + bb + _EPS:
+                        divergent = True
+                        break
+                if divergent:
+                    break
+        if divergent:
+            conflicts.append({
+                "symbol": k[0],
+                "reporting_period":
+                    cands[0].get("reporting_period"),
+                "reason": "conflicting_same_period_values",
+                "tolerance": "precision_bound_sum",
+                "candidates": [{
+                    "source": c.get("source"),
+                    "net_profit": str(np_value(c)),
+                    "precision_bound_000": str(precision_bound(c)),
+                    "unit": c.get("unit"),
+                    "statement_basis": c.get("statement_basis"),
+                    "figures_basis": c.get("figures_basis"),
+                    "publication_dates":
+                        c.get("publication_dates"),
+                    "capture_id": c.get("capture_id"),
+                } for c in cands]})
+            continue
+        # agree within precision -> highest-quality source wins
         best = min(cands, key=lambda c: SOURCE_RANK.get(
             c.get("source", ""), 9))
         best = dict(best)
         best["prior_candidates"] = [{
             "source": c.get("source"),
-            "net_profit": np_value(c),
+            "net_profit": str(np_value(c)),
             "publication_dates": c.get("publication_dates"),
             "capture_id": c.get("capture_id"),
         } for c in cands]

@@ -1,0 +1,10 @@
+{
+ "documents_processed": 91,
+ "status_counts": {
+  "extracted": 43,
+  "ocr_empty": 22,
+  "no_metrics_found": 26
+ },
+ "with_metrics": 43,
+ "output": "/tmp/p158_ocr_agent4.jsonl"
+}

@@ -337,6 +337,18 @@ def extract_ocr_document(doc: dict, work_root: Path) -> dict:
     text = "\n".join(t for _, t in page_list)
     rec["ocr_pages"] = pages
     rec["ocr_text_chars"] = len(text)
+    # V74/T03: record the actual OCR engine + confidence provenance —
+    # Agent 4's Tesseract artifacts and local Vision runs share the
+    # same cache layout but are different evidence quality.
+    try:
+        ocr_meta = json.loads(
+            (out_dir / "ocr_result.json").read_text())
+        rec["ocr_engine"] = ocr_meta.get("engine") or \
+            "macos_vision_vnrecognizetextrequest"
+        if ocr_meta.get("mean_conf") is not None:
+            rec["ocr_mean_confidence"] = ocr_meta["mean_conf"]
+    except Exception:  # noqa: BLE001
+        rec["ocr_engine"] = "macos_vision_vnrecognizetextrequest"
     if len(text.strip()) < 200:
         rec["status"] = "ocr_empty"
         return rec
@@ -420,7 +432,6 @@ def extract_ocr_document(doc: dict, work_root: Path) -> dict:
     rec["canonical_metrics"] = metrics
     rec["metric_provenance"] = provenance
     rec["status"] = "extracted" if metrics else "no_metrics_found"
-    rec["ocr_engine"] = "macos_vision_vnrecognizetextrequest"
     return rec
 
 

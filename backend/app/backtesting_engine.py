@@ -686,9 +686,34 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
                         + pos_val)
     final_unmarked = [s for s in positions
                       if not _position_value(s, px_map)[1]]
+    # D-A3-02 — distinguish the five cash/equity measures explicitly:
+    #   settled_cash          = final settled cash after ALL verified
+    #                           settlements through the last session
+    #   available_trading_cash= same quantity, named for its use:
+    #                           cash free to fund new orders NOW
+    #   unsettled_proceeds    = receivables awaiting verified settle
+    #   last_valuation        = equity/cash snapshot at the LAST mark
+    #                           observation (may precede final settle)
+    #   final_equity          = MTM equity at final marks
+    last_obs = equity_obs[-1] if equity_obs else None
     return {"methodology_version": METHODOLOGY_VERSION,
             "initial_capital": str(cap),
             "settled_cash": str(settled),
+            "final_settled_cash": str(settled),
+            "available_trading_cash": str(settled),
+            "last_valuation": {
+                "date": last_obs["date"] if last_obs else None,
+                "equity": last_obs["equity"] if last_obs else None,
+                "settled_cash": (last_obs["buckets"]["settled_cash"]
+                                 if last_obs else None),
+                "unsettled_proceeds": (
+                    last_obs["buckets"]["unsettled_proceeds"]
+                    if last_obs else None),
+                "position_value": (last_obs["buckets"]["position_value"]
+                                   if last_obs else None),
+                "mark_evidence_certified": (
+                    last_obs["mark_evidence_certified"]
+                    if last_obs else None)},
             "unsettled_proceeds": [
                 {"order_id": u["order_id"], "symbol": u["symbol"],
                  "amount": str(u["amount"]),

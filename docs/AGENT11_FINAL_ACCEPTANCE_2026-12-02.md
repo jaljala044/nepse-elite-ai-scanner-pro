@@ -35,3 +35,28 @@ See AGENT11_MASTER_REGISTER_2026-12-02.md.
 - Agent2 scanner math: SYNTHETIC_TEST_PASS (12 cases).
 - Real-data backtesting: BLOCKED_EXTERNAL (certified canonical manifests absent — all agents agree).
 - Production BUY: disabled. No self-awarded VERIFIED_COMPLETE.
+
+## Continuation 2026-12-03 — v5 retest + new defect
+
+- Agent 3 head advanced to **v5 `b9c93a73`** (real fee transfer, per-account reconciliation, verified-session settlement, integrated pipeline). Independent suite re-run: **40/40 PASS**; Agent-3 suite 64/64 PASS.
+- New reference cases verified independently: settled cash **104,790** (fees 100/110), analytics n=2 / WR 50% / expectancy 2.5% / PF 2, R4 56,500/90/106,000.
+
+### Defect D-A3-02 (reported to Agent 3, MEDIUM)
+
+- **Commit:** `b9c93a73` — `backend/app/backtesting_engine.py::portfolio_ledger`
+- **Function:** chronological driver builds `all_dates` from order dates ∪ mark_prices dates only; `session_dates` is used for settlement lookup/mark certification but does NOT extend the valuation calendar.
+- **Effect:** if the last verified settlement date has no order or mark, `_settle_through` never runs for it. Top-level `settled_cash` and `unsettled_proceeds` reflect the last valuation observation, not the end of the verified session calendar. `final_equity` remains CORRECT (includes unsettled proceeds), but the `settled_cash` label is ambiguous/misleading to consumers.
+- **Repro:**
+  ```python
+  sess=[2026-01-05..2026-01-16]; orders=BUY 100@500 fee100 (01-05), SELL 100@550 fee110 (01-08)
+  led=portfolio_ledger(initial_capital=100000, orders=orders, session_dates=sess,
+                       settlement_sessions=2)   # no mark_prices
+  # led["settled_cash"]=="49900", unsettled_proceeds non-empty (settle 01-10)
+  # led["final_equity"]=="104790" (correct)
+  # with mark_prices={sess[-1]:{"X":"550"}} -> settled_cash=="104790" (correct)
+  ```
+- **Expected:** `settled_cash`/`unsettled_proceeds` reported as of verified-calendar end, or explicitly labelled "as of last valuation date"; ideally equity curve extends through session_dates.
+- **Actual:** settled_cash=49900, unsettled list non-empty although settlement date (01-10) precedes calendar end.
+- **Severity:** MEDIUM — equity math correct; reporting ambiguity only.
+- **Owner:** Agent 3. QA does not modify engine.
+- **Distinction requested by program:** cash-at-last-valuation (buckets, correct per date) vs unsettled proceeds (correct per date) vs "final" settled_cash (stale — defect) vs final_equity (correct).

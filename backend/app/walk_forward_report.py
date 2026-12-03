@@ -46,6 +46,15 @@ def build_walk_forward_report(rows: list[dict], min_train_dates: int,
                 if quarantine_gap_symbols(((symbol, day) for day in sessions), keys):
                     raise ValueError("quarantined forecast constituent session")
             observation_date = date.fromisoformat(str(row["observation_date"])).isoformat()
+            available = row.get("outcome_available_date")
+            if available is None:
+                if require_ledger:
+                    raise ValueError("outcome availability date required")
+            else:
+                if not isinstance(available, str) or date.fromisoformat(available).isoformat() != available:
+                    raise ValueError("invalid outcome availability date")
+                if available < observation_date:
+                    raise ValueError("outcome availability precedes forecast")
             actual_value = row["actual"]
             if isinstance(actual_value, bool) or actual_value not in (0, 1, "0", "1"):
                 raise ValueError("actual must be exactly binary 0 or 1")
@@ -55,25 +64,40 @@ def build_walk_forward_report(rows: list[dict], min_train_dates: int,
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise ValueError(f"invalid walk-forward row {index}: {exc}") from exc
         normalized_rows.append({**row, "observation_date": observation_date,
-                                "actual": int(actual_value), "probability": probability})
+                                "actual": int(actual_value), "probability": probability,
+                                "outcome_available_date": available})
     ordered = sorted(normalized_rows, key=lambda r: (r["observation_date"], r.get("forecast_id", "")))
     dates = sorted({r["observation_date"] for r in ordered})
     folds = walk_forward_splits(dates, min_train_dates, test_dates, step_dates)
     reports = []
+    skipped = []
+    # Legacy undated fixtures may be described, never certified as causal.
+    causal = all(r["outcome_available_date"] is not None for r in ordered)
     for index, fold in enumerate(folds, 1):
-        train = [r for r in ordered if r["observation_date"] <= fold["train_end"]]
+        candidates = [r for r in ordered if r["observation_date"] <= fold["train_end"]]
+        train = [r for r in candidates if
+                 (r["outcome_available_date"] is not None
+                  and r["outcome_available_date"] < fold["test_start"])
+                 or (not causal and not require_ledger
+                     and r["outcome_available_date"] is None)]
         test = [r for r in ordered if fold["test_start"] <= r["observation_date"] <= fold["test_end"]]
         if any(r["observation_date"] > fold["train_end"] for r in train):
             raise AssertionError("training window crossed into test period")
         if any(r["observation_date"] < fold["test_start"] for r in test):
             raise AssertionError("test window crossed before test period")
-        if not train:
+        if len({r["observation_date"] for r in train}) < min_train_dates:
+            skipped.append({"fold": index, "reason": "insufficient_mature_training_dates",
+                            "excluded_training_rows": len(candidates)-len(train)})
             continue
         labels = [r["actual"] for r in test]
         probabilities = [r["probability"] for r in test]
         prevalence = sum(int(r["actual"]) for r in train) / len(train)
         reports.append({"fold": index, **fold, "train_rows": len(train),
-                        "test_rows": len(test), **_scores(labels, probabilities, prevalence)})
+                        "test_rows": len(test), "excluded_training_rows": len(candidates)-len(train),
+                        **_scores(labels, probabilities, prevalence)})
     return {"status": "evaluated" if reports else "insufficient_sample",
-            "fold_count": len(reports), "folds": reports,
+            "fold_count": len(reports), "folds": reports, "skipped_folds": skipped,
+            "label_availability_checked": causal,
+            "production_approved": False,
+            "evaluation_classification": "dated_label_research" if causal else "legacy_unverified_label_research",
             "warning": "synthetic or unverified records do not establish predictive value; report source and point-in-time gates separately"}

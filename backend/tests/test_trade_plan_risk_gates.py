@@ -678,7 +678,7 @@ class FinalFixTests(unittest.TestCase):
         del cand["risk_evidence"]["market_regime"]
         screen = build_horizon_screen(
             {"AAA": cand}, decision_time=AS_OF,
-            market_health={"market_health": {"regime": "bull"}})
+            market_health={"market_health": {"regime": "bull", "available_at": AS_OF}})
         gates = screen["per_symbol"]["AAA"]["horizons"]["swing"][
             "risk_gates"]["gates"]["market_regime"]
         self.assertEqual(gates["status"], "pass")

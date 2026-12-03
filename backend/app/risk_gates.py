@@ -68,6 +68,7 @@ def _parse_cutoff(as_of: str | None) -> datetime | None:
 
 def _item_timestamp(item: dict) -> datetime | None:
     """Latest declared availability timestamp on an evidence item."""
+    stamps = []
     for key in ("available_at", "as_of", "decision_time"):
         raw = item.get(key)
         if raw is None:
@@ -75,11 +76,15 @@ def _item_timestamp(item: dict) -> datetime | None:
         try:
             parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
         except (TypeError, ValueError):
-            continue
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed
-    return None
+            return None
+        if parsed.utcoffset() is None:
+            if key == "as_of" and isinstance(raw, str) and parsed.date().isoformat() == raw:
+                parsed = parsed.replace(hour=23, minute=59, second=59,
+                                        microsecond=999999, tzinfo=timezone.utc)
+            else:
+                return None
+        stamps.append(parsed)
+    return max(stamps) if stamps else None
 
 
 def _gate(status: str, detail: str, **extra) -> dict:
@@ -140,7 +145,9 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
             return {"_error": f"{name}_not_verified"}
         if cutoff is not None:
             stamp = _item_timestamp(item)
-            if stamp is not None and stamp > cutoff:
+            if stamp is None or (tier in TRUSTED_TIERS and not item.get("available_at")):
+                return {"_error": f"{name}_availability_missing_or_invalid"}
+            if stamp > cutoff:
                 return {"_error": f"{name}_evidence_after_cutoff"}
         return item
 

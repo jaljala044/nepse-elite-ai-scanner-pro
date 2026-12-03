@@ -107,6 +107,7 @@ def _sector_participation_evidence(candidate: dict,
 def evaluate_candidate(candidate: dict, *, horizon: str,
                        decision_time: str,
                        market_regime: str | None = None,
+                       market_available_at: str | None = None,
                        sector_evidence: dict | None = None) -> dict:
     """Evaluate one candidate for one horizon under a single PIT cutoff.
 
@@ -133,7 +134,8 @@ def evaluate_candidate(candidate: dict, *, horizon: str,
         candidate["risk_evidence"]["market_regime"] = {
             "status": "observed", "value": market_regime,
             "trust_tier": "caller_attested",
-            "source": "market_health_context"}
+            "source": "market_health_context",
+            "available_at": market_available_at}
     existing = candidate.get("risk_evidence")
     if sector_evidence is not None and (
             not isinstance(existing, dict)
@@ -261,12 +263,14 @@ def build_horizon_screen(candidates: dict[str, dict], *,
     # Optional validated market context: when the caller supplies a
     # market-health snapshot, its regime fills candidates' missing
     # market_regime gate as caller-attested context (never trusted).
-    market_regime = None
+    market_regime = market_available_at = None
     if isinstance(market_health, dict):
         health = market_health.get("market_health") or market_health
         regime = health.get("regime") if isinstance(health, dict) else None
         if isinstance(regime, str) and regime:
             market_regime = regime
+            market_available_at = (health.get("available_at") or market_health.get("available_at")
+                                   or market_health.get("decision_time"))
 
     per_symbol: dict[str, dict] = {}
     for symbol, candidate in candidates.items():
@@ -295,7 +299,7 @@ def build_horizon_screen(candidates: dict[str, dict], *,
             try:
                 horizons_out[horizon] = evaluate_candidate(
                     cand, horizon=horizon, decision_time=decision_time,
-                    market_regime=market_regime,
+                    market_regime=market_regime, market_available_at=market_available_at,
                     sector_evidence=sector_ev)
             except Exception as exc:  # never crash the screen
                 horizons_out[horizon] = {

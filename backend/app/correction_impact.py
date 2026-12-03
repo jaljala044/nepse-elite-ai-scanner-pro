@@ -295,7 +295,8 @@ def replay_with_corrections(bars, records):
     for b in bars or []:
         b = dict(b)
         sym = str(b.get("symbol", "")).upper()
-        day = str(b.get("date", b.get("trade_date", "")))[:10]
+        # Do not truncate: malformed dates must never alias a valid ledger key.
+        day = str(b.get("date", b.get("trade_date", "")))
         touched, saved = [], {}
         for field in sorted(REPLAY_FIELDS):
             k = (sym, day, field)

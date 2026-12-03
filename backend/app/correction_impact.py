@@ -1,0 +1,320 @@
+"""T14 — historical correction impact (research-only).
+
+Consumes correction-request ledgers (Agent-10 v5 schema: per-field
+original_value -> proposed_value with source hashes,
+disposition/scope/binding fields and admission_status) and produces
+BEFORE/AFTER research comparisons.
+
+Hard rules:
+- Corrections are PROPOSALS. admission_status is never upgraded
+  here; every derived artifact is labelled research_only and
+  admitted_records stays 0.
+- `load_correction_ledger` splits accepted proposals into
+  `replay_eligible` (all restriction dimensions verified) and
+  `inventory_only` (valid proposals that fail a replay restriction —
+  visible in inventory, never applied to bars).
+- Rejected rows: malformed identity/date, non-PROPOSED status,
+  non-numeric or incompatible values, missing provenance hashes.
+- `replay_with_corrections` returns NEW bar dicts — inputs are never
+  mutated. A correction is applied only when the bar's existing value
+  matches the ledger's original_value, and the resulting OHLC
+  geometry / nonnegative volume validates; otherwise the bar's
+  corrections are reverted and reported.
+- Missing ledger or unreadable input fails closed.
+"""
+from __future__ import annotations
+
+import csv
+import json
+from datetime import date
+from decimal import Decimal
+
+LEDGER_STATUSES = {"PROPOSED_REPAIR_PENDING_RELEASE_GATE",
+                   "PROPOSED", "STAGED"}
+PRICE_FIELDS = {"open", "high", "low", "close"}
+REPLAY_FIELDS = PRICE_FIELDS | {"volume"}
+
+# Agent-10 disposition / scope / binding allowlists. Anything outside
+# these (or missing where provenance is mandatory) blocks replay.
+_CHRONOLOGY_OK = {"session_verified"}
+_LIFECYCLE_OK_PREFIX = "in_scope"
+_CALENDAR_OK_PREFIX = "VERIFIED"
+_CA_RESTRICTIONS_OK = {"", "none", "none_known"}
+_PRICE_BASIS_OK = {"raw", "unadjusted"}
+_VALUE_BINDING_OK = {"PRIMARY_VALUE_MATCH", "PRIMARY"}
+_REPLACEMENT_VERIFIED_OK = {"VERIFIED_BYTES"}
+
+
+def _s(d):
+    if d is None:
+        return None
+    return format(d.normalize(), "f")
+
+
+def _d(v):
+    try:
+        x = Decimal(str(v))
+    except Exception:
+        return None
+    return x if x.is_finite() else None
+
+
+def _valid_date(s):
+    try:
+        date.fromisoformat(str(s)[:10])
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def _restriction_blockers(r, field):
+    """Return list of replay blockers for an otherwise-valid proposal.
+    Empty list => replay_eligible."""
+    b = []
+    if field not in REPLAY_FIELDS:
+        b.append(f"field_not_replayable:{field}")
+    if str(r.get("chronology_status", "")) not in _CHRONOLOGY_OK:
+        b.append(f"chronology:{r.get('chronology_status')}")
+    if not str(r.get("lifecycle_eligibility", "")).startswith(
+            _LIFECYCLE_OK_PREFIX):
+        b.append(f"lifecycle:{r.get('lifecycle_eligibility')}")
+    if not str(r.get("calendar_status", "")).startswith(
+            _CALENDAR_OK_PREFIX):
+        b.append(f"calendar:{r.get('calendar_status')}")
+    if str(r.get("corporate_action_restrictions", "")) \
+            not in _CA_RESTRICTIONS_OK:
+        b.append(
+            f"ca_restriction:{r.get('corporate_action_restrictions')}")
+    if str(r.get("price_basis", "")) not in _PRICE_BASIS_OK:
+        b.append(f"price_basis:{r.get('price_basis')}")
+    if str(r.get("value_binding", "")) not in _VALUE_BINDING_OK:
+        b.append(f"value_binding:{r.get('value_binding')}")
+    if str(r.get("replacement_verified", "")) \
+            not in _REPLACEMENT_VERIFIED_OK:
+        b.append(f"replacement_verified:{r.get('replacement_verified')}")
+    return b
+
+
+def load_correction_ledger(path):
+    """Load a correction-request ledger (CSV or JSON). Returns
+    {records, rejected, summary}. Fail-closed on unreadable input.
+
+    Each accepted record carries `replay_eligible` plus `blockers`.
+    `records` are inventory-visible proposals; only replay_eligible
+    ones may be applied by replay_with_corrections.
+    """
+    p = str(path)
+    rows = []
+    try:
+        if p.endswith(".json"):
+            with open(p) as f:
+                doc = json.load(f)
+            rows = doc.get("requests", doc if isinstance(doc, list)
+                           else [])
+            if isinstance(rows, dict):
+                rows = rows.get("records", [])
+        else:
+            with open(p, newline="") as f:
+                rows = list(csv.DictReader(f))
+    except (OSError, ValueError) as exc:
+        return {"records": [], "rejected": [{"reason":
+                                             f"ledger_unreadable:{exc}"}],
+                "summary": {"total": 0}}
+    records, rejected = [], []
+    for i, r in enumerate(rows or []):
+        if not isinstance(r, dict):
+            rejected.append({"row": i, "reason": "row_malformed"})
+            continue
+        sym = str(r.get("symbol", "")).strip().upper()
+        day = str(r.get("trade_date", ""))[:10]
+        field = str(r.get("affected_field", "")).strip().lower()
+        status = str(r.get("admission_status", ""))
+        if not sym or not _valid_date(day) or not field:
+            rejected.append({"row": i, "reason": "identity_or_field"})
+            continue
+        if status not in LEDGER_STATUSES:
+            rejected.append({"row": i, "symbol": sym,
+                             "reason": f"admission_status:{status}"})
+            continue
+        ov, pv = _d(r.get("original_value")), _d(r.get("proposed_value"))
+        if ov is None or pv is None:
+            rejected.append({"row": i, "symbol": sym,
+                             "reason": "value_not_numeric"})
+            continue
+        # incompatible proposed values: prices must be positive,
+        # volume nonnegative
+        if (field in PRICE_FIELDS and pv <= 0) or \
+                (field == "volume" and pv < 0):
+            rejected.append({"row": i, "symbol": sym,
+                             "reason": "incompatible_proposed_value"})
+            continue
+        # missing provenance: both source hashes are mandatory
+        if not str(r.get("original_source_hash") or "").strip() \
+                or not str(r.get("replacement_source_hash")
+                           or "").strip():
+            rejected.append({"row": i, "symbol": sym,
+                             "reason": "missing_provenance"})
+            continue
+        blockers = _restriction_blockers(r, field)
+        records.append({
+            "symbol": sym, "trade_date": day, "field": field,
+            "original_value": str(ov), "proposed_value": str(pv),
+            "price_basis": r.get("price_basis"),
+            "admission_status": status,
+            "replay_eligible": not blockers,
+            "blockers": blockers,
+            "correction_rationale": r.get("correction_rationale"),
+            "original_source_hash": r.get("original_source_hash"),
+            "replacement_source_hash":
+                r.get("replacement_source_hash"),
+            "value_binding": r.get("value_binding"),
+            "population": r.get("population"),
+            "chronology_status": r.get("chronology_status"),
+            "lifecycle_eligibility":
+                r.get("lifecycle_eligibility"),
+            "calendar_status": r.get("calendar_status"),
+            "corporate_action_restrictions":
+                r.get("corporate_action_restrictions"),
+            "replacement_verified": r.get("replacement_verified"),
+            "confidence": r.get("confidence"),
+            "conflict_group": r.get("conflict_group"),
+        })
+    eligible = [r for r in records if r["replay_eligible"]]
+    return {"records": records, "rejected": rejected,
+            "replay_eligible": eligible,
+            "summary": {
+                "total_rows": len(rows or []),
+                "accepted_proposals": len(records),
+                "replay_eligible": len(eligible),
+                "inventory_only": len(records) - len(eligible),
+                "rejected_rows": len(rejected),
+                "fields": sorted({r["field"] for r in records}),
+                "symbols": len({r["symbol"] for r in records}),
+                "admitted_records": 0,
+                "note": ("all rows are PROPOSED corrections pending "
+                         "release gate; nothing here is admitted")}}
+
+
+def impact_summary(records):
+    """Before/after deltas per (symbol, date, field) — research only.
+    Deltas are computed for replay-eligible proposals only;
+    inventory-only proposals are counted but never diffed."""
+    by_key, by_symbol, by_field = {}, {}, {}
+    inventory_cells = set()
+    for r in records or []:
+        k = (r["symbol"], r["trade_date"], r["field"])
+        if r.get("replay_eligible") is not True:
+            inventory_cells.add(k)
+            continue
+        by_key.setdefault(k, {"original": r["original_value"],
+                              "proposed": r["proposed_value"],
+                              "count": 0})
+        by_key[k]["count"] += 1
+        by_symbol[r["symbol"]] = by_symbol.get(r["symbol"], 0) + 1
+        by_field[r["field"]] = by_field.get(r["field"], 0) + 1
+    deltas = []
+    for (sym, day, field), v in sorted(by_key.items()):
+        o, p = _d(v["original"]), _d(v["proposed"])
+        deltas.append({
+            "symbol": sym, "trade_date": day, "field": field,
+            "original_value": v["original"],
+            "proposed_value": v["proposed"],
+            "abs_delta": _s(abs(p - o)) if o is not None
+            and p is not None else None,
+            "pct_delta": _s((p - o) / o * 100)
+            if o not in (None, Decimal(0)) and p is not None
+            else None,
+            "conflicting_proposals": v["count"] > 1})
+    return {"label": "correction_impact_research_only",
+            "distinct_cells": len(by_key),
+            "inventory_only_cells": len(inventory_cells),
+            "by_symbol": by_symbol, "by_field": by_field,
+            "deltas": deltas,
+            "admitted_records": 0}
+
+
+def _bar_geometry_ok(b):
+    """Validate OHLC geometry and nonnegative volume on a bar dict.
+    Missing fields are not penalized; present-but-non-numeric or
+    inconsistent values fail."""
+    vals = {}
+    for f in PRICE_FIELDS | {"volume"}:
+        if f in b and b[f] is not None:
+            d = _d(b[f])
+            if d is None:
+                return False, f"non_numeric:{f}"
+            vals[f] = d
+    if "volume" in vals and vals["volume"] < 0:
+        return False, "negative_volume"
+    px = [vals[f] for f in PRICE_FIELDS if f in vals]
+    if px and any(v <= 0 for v in px):
+        return False, "nonpositive_price"
+    if {"open", "high", "low", "close"} <= set(vals):
+        o, h, l, c = (vals[f] for f in
+                      ("open", "high", "low", "close"))
+        if not (l <= o <= h and l <= c <= h):
+            return False, "ohlc_geometry"
+    return True, None
+
+
+def replay_with_corrections(bars, records):
+    """Return corrected COPIES of bars for research replay.
+
+    bars: list of dicts with symbol/date/field keys. Only exact
+    (symbol, trade_date, field) matches are replaced, and only when:
+      - the record is replay_eligible (records lacking the flag are
+        treated as ineligible — fail closed),
+      - the bar's existing value equals the ledger original_value,
+      - the resulting bar passes OHLC-geometry / volume validation.
+    Originals are never mutated. Conflicting proposals for the same
+    cell are NOT applied and reported.
+    """
+    idx, conflicts = {}, set()
+    for r in records or []:
+        if r.get("replay_eligible") is not True:
+            continue
+        k = (r["symbol"], r["trade_date"], r["field"])
+        ent = idx.setdefault(k, {"proposed": r["proposed_value"],
+                                 "originals": set()})
+        if ent["proposed"] != r["proposed_value"]:
+            conflicts.add(k)
+        ent["originals"].add(_d(r["original_value"]))
+    out, applied = [], 0
+    value_mismatches, bad_geometry = [], []
+    for b in bars or []:
+        b = dict(b)
+        sym = str(b.get("symbol", "")).upper()
+        day = str(b.get("date", b.get("trade_date", "")))[:10]
+        touched, saved = [], {}
+        for field in sorted(REPLAY_FIELDS):
+            k = (sym, day, field)
+            if k in conflicts or k not in idx or field not in b:
+                continue
+            rec = idx[k]
+            cur = _d(b[field])
+            if cur is None or cur not in rec["originals"]:
+                value_mismatches.append(
+                    f"{sym}|{day}|{field}")
+                continue
+            saved[field] = b[field]
+            b[field] = rec["proposed"]
+            touched.append(field)
+        if touched:
+            ok, why = _bar_geometry_ok(b)
+            if ok:
+                b["correction_applied"] = True
+                b["correction_fields"] = sorted(touched)
+                applied += 1
+            else:
+                for field, val in saved.items():
+                    b[field] = val
+                bad_geometry.append(f"{sym}|{day}:{why}")
+        out.append(b)
+    return {"bars": out, "bars_corrected": applied,
+            "conflicting_cells_skipped": sorted(
+                f"{s}|{d}|{f}" for s, d, f in conflicts),
+            "value_mismatches": sorted(set(value_mismatches)),
+            "bars_rejected_invalid_geometry": sorted(
+                set(bad_geometry)),
+            "label": "research_replay_corrections_unadmitted",
+            "admitted_records": 0}

@@ -105,11 +105,20 @@ mixes them). Awaiting Agent 3 deliverable.
 PR #79 candle-contract verification pending Agent 7 delivery. No 1m candles
 used; no inferred-liquidity-as-order-book anywhere in this branch.
 
-## F08 — Agent 9 PWA/API: BLOCKED_EXTERNAL
+## F08 — Agent 9 PWA/API: PARTIAL
 
-Backend consumer path verified earlier (`POST /v1/research/investment-review`
-→ `review_candidate`, `production_eligible:false`). Browser/mobile/tablet
-rendering is Agent 9's scope — awaiting Level-3 successor.
+- Agent 9 Level-3 successor landed: `agent9/l3-final-application-qualification`
+  @ `13d301f1` (PR #566, based on `5d26e1d6` — includes F01–F09 v1 artifacts).
+- PWA `frontend/v31-research.js` renders `POST /v1/research/investment-review`
+  output: action, status, reasons, `production_eligible`, evidence IDs —
+  plus endpoint tests (`test_v31_research_endpoints.py`: withheld-without-
+  fundamentals, record-ids path).
+- Re-verified live on this branch @ `53de76f6` against the rebuilt 528-record
+  store: EBL real record IDs → HTTP 200, `review_candidate`,
+  `RESEARCH_REVIEW_ONLY`, `production_eligible:false`.
+- Gap: no dedicated PWA panels for statement-level metrics, growth values,
+  valuation multiples, provenance or quarantine inventory (raw review JSON
+  only); physical mobile/tablet/desktop checks remain Agent 9's checklist.
 
 ## F09 — Acceptance package: THIS DOCUMENT
 
@@ -134,7 +143,7 @@ rendering is Agent 9's scope — awaiting Level-3 successor.
 | 13 insufficient + 1 timing-rejected valuations (missing ROE/ROA/debt evidence) | Agent 4 annual-report OCR |
 | Component-ablation acceptance | Agent 3 (PR #564) |
 | SMC/ICT candle contracts | Agent 7 (PR #79) |
-| PWA rendering verification | Agent 9 |
+| Statement/growth/valuation/quarantine PWA panels + physical-device tests | Agent 9 (PR #566) |
 | Independent acceptance V63–V87 | Agent 11 |
 | Share-count/corporate-action adjustment in valuations | master-data CA lineage |
 

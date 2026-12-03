@@ -282,4 +282,8 @@ class TestAcceptanceDefectsLevel5(unittest.TestCase):
         out = self._load(trade_date="2026-01-05garbage")
         self.assertEqual(out["records"], [])
         self.assertEqual(out["rejected"][0]["reason"], "identity_or_field")
+    def test_compact_date_rejected(self):
+        out = self._load(trade_date="20260105")
+        self.assertEqual(out["records"], [])
+        self.assertEqual(out["rejected"][0]["reason"], "identity_or_field")
 

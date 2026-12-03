@@ -268,3 +268,18 @@ class TestAcceptanceDefectsLevel5(unittest.TestCase):
               "open": "100"}], [rec])
         self.assertEqual(rep["bars_corrected"], 0)
         self.assertEqual(rep["bars"][0]["open"], "100")
+
+    def test_json_root_array_supported(self):
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".json", delete=False) as t:
+            json.dump([ROW], t)
+            path = t.name
+        out = ci.load_correction_ledger(path)
+        self.assertEqual(out["summary"]["total_rows"], 1)
+        self.assertEqual(out["summary"]["accepted_proposals"], 1)
+
+    def test_date_with_valid_prefix_and_suffix_rejected(self):
+        out = self._load(trade_date="2026-01-05garbage")
+        self.assertEqual(out["records"], [])
+        self.assertEqual(out["rejected"][0]["reason"], "identity_or_field")
+

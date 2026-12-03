@@ -210,3 +210,33 @@ evidence. No merges, admissions, or production activation.
 - CI: pending on head; prior heads 4/4 SUCCESS.
 - Blockers: ~395 remaining Agent-4 OCR docs (in-flight); Agent 7 candle
   contracts; Agent 9 statement-level panels; Agent 11 independent review.
+
+---
+
+## Financial Application Acceptance addendum (2026-12-04)
+
+1. **Incremental ingestion:** +46 Agent-4 docs consumed (370 total in
+   `p158_ocr_agent4_738.jsonl`: 255 extracted / 101 no_metrics / 14
+   ocr_empty); 0 new priors (missing declared units — honest).
+2. **Agent 9 assist:** contract updated with live endpoint §2a; Agent 9
+   branch @8713497b has not yet consumed it (needs re-merge of head).
+3. **Read-only PIT service QUALIFIED:** new `app/financial_data_service.py`
+   + `GET /v1/research/financial-evidence?as_of=&symbol=&record_type=` —
+   manifest-bound (store SHA-256 vs artifact_manifest_f01.json),
+   read-only DuckDB, `available_at <= as_of` filtering, fail-closed 422s.
+   Verified live: EBL → 9 records; as_of=2020 → 0; bad as_of → 422.
+4. **Display validation:** payload contract documented (metrics,
+   quarantined_metrics, metric_provenance, valuation_detail.{inputs,
+   unavailable, completeness, timestamps, authentication}).
+5. **Adversarial:** 14 tests — forged/corrupt/missing manifest, bad
+   as_of, unsupported type, missing store, PIT exclusion, quarantine
+   non-leakage, unavailable-reason preservation.
+6. **KRBL/non-equity:** KRBL serves `identity_not_listing_eligible`
+   (withheld downstream); zero non-equity symbols in served universe
+   (test-enforced).
+7. **Independent validation:** service reads the same committed store;
+   counts reconciled (530 records).
+8. **Device acceptance:** Agent 9 scope — contract + endpoint delivered.
+9. **Agent 11:** this addendum + manifest + tests = submission package.
+
+Tests: **2,264 OK** (14 new). Store unchanged this round (data-only).

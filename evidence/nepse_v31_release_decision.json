@@ -1,10 +1,10 @@
 {
  "kind": "nepse_v31_independent_release_decision",
- "version": "3.0-level4",
+ "version": "3.1-level5-continuation",
  "generated_by": "agent11-independent-qa",
  "date_utc": "2026-12-03",
- "branch": "agent11/final-release-qualification",
- "matrix": "evidence/nepse_v31_acceptance_matrix.csv (144 requirement rows, 16 domains)",
+ "branch": "agent11/l5-operational-release-qualification",
+ "matrix": "evidence/nepse_v31_acceptance_matrix.csv (156 requirement rows: 143 preserved + OPS-21..33, 16+1 domains)",
  "loadtest_reconciliation": {
   "agent9_committed_doc": "worst p99 = 101ms, endpoint=scan_post, users=100, 60-req cell, run 47080756039 on c304e196",
   "claimed_121ms": "NOT FOUND in any committed artifact on any accessible branch; CI job logs require admin rights (403); likely from earlier run 79843ef1 (per D37 matrix row) whose numbers were never committed, or a different measurement basis",
@@ -177,5 +177,25 @@
   "controlled_statuses": true,
   "per_domain_breakdown": "see matrix CSV",
   "duplicate_ids_fixed": "ISA-BT006 deduplicated"
+ },
+ "l5_addendum": {
+  "new_verifications": [
+   "ISA-BT006 -> VERIFIED_COMPLETE: independent CA math audit 20/20 hand-computed Decimal checks @A3 23c1b9bf/06fc76f2",
+   "OPS injection suite: 10 tests, 8 PASS groups + 1 PARTIAL (real bundle contract) @md 7942d099",
+   "Agent1 cert audit @31831643: 7,574 factually-eligible NOT fully certified (suspension UNVERIFIED all, PIT 0, owner NOT_GRANTED)",
+   "Agent7 bijection reproduced: 70,886 unique keys +3 pair = 70,889; stale t20 ledger flagged",
+   "Agent7 T25 equivalence reproduced: 32 dates, 2,405,047 rows/side, 223,193+51=223,244 cids, 0 uncovered",
+   "P05 correction recon: 1,489=1,423+66; 1,418==A10 staged; 1,397 owner subset; executed live",
+   "A3 head regression @06fc76f2: 49+45+45+20 tests green, no D-A3-02 regression"
+  ],
+  "new_findings": [
+   "QA-A8-L4-01 (MEDIUM): committed research bundles still fail bundle_contract session_date_absent \u2014 producer regeneration with post-6ce240a7 writer required; synthetic positive path claimed by A8 L4 but artifacts not committed for independent rerun",
+   "QA-A7-01/02 (LOW): stale t20 ledger + undocumented ledger hash recipe",
+   "QA-A1-01 (INFO): 7,574 factual-eligible records lack suspension/PIT/owner dims \u2014 labels honest, 0 certified"
+  ],
+  "p02_status": "PARTIAL \u2014 real research bundle contract still fails on committed payloads; synthetic positive-path bundle not independently rerun (artifacts ephemeral)",
+  "p06_status": "NOT_STARTED \u2014 continuous E2E not executed this session",
+  "p07_status": "BLOCKED \u2014 historical 101 vs 121ms unresolved; independent repro pending",
+  "p01_status": "PARTIAL \u2014 10 master-data OPS injections executed; scanner-side OPS (PWA/SW/import/disk) outstanding"
  }
 }

@@ -63,8 +63,13 @@ class TestLoaderRestrictions(unittest.TestCase):
         return ci.load_correction_ledger(path)
 
     def test_missing_ca_restriction_blocked(self):
+        # FIXED @39086bee (QA-A3-01 era hardening): "" no longer allowed;
+        # allowlist is {"none", "none_known"} only — fail-closed.
         out = self._load([good_row(corporate_action_restrictions="")])
-        self.assertEqual(len(out["replay_eligible"]), 1)  # "" is allowed
+        self.assertEqual(len(out["replay_eligible"]), 0)
+        # canonical value still eligible
+        out = self._load([good_row(corporate_action_restrictions="none_known")])
+        self.assertEqual(len(out["replay_eligible"]), 1)
         out = self._load([good_row(corporate_action_restrictions="UNREVIEWED")])
         self.assertEqual(len(out["replay_eligible"]), 0)
         self.assertTrue(any("ca_restriction" in b
@@ -94,14 +99,13 @@ class TestLoaderRestrictions(unittest.TestCase):
             self.assertEqual(len(out["records"]), 0, bad)
             self.assertTrue(any(r["reason"] == "identity_or_field"
                                 for r in out["rejected"]), bad)
-        # FINDING QA-A3-02 (LOW): arbitrary suffix after a valid ISO date
-        # is silently truncated — "2024-01-02T99:99" and "2024-01-02JUNK"
-        # are both accepted as 2024-01-02. Date field not strictly validated.
+        # FIXED @39086bee (QA-A3-02): _valid_date now requires exactly
+        # YYYY-MM-DD via date.fromisoformat — suffixes are rejected.
         for bad in ("2024-01-02T99:99", "2024-01-02GARBAGE"):
             out = self._load([good_row(trade_date=bad)])
-            self.assertEqual(len(out["replay_eligible"]), 1, bad)
-            self.assertEqual(out["replay_eligible"][0]["trade_date"],
-                             "2024-01-02")
+            self.assertEqual(len(out["records"]), 0, bad)
+            self.assertTrue(any(r["reason"] == "identity_or_field"
+                                for r in out["rejected"]), bad)
 
     def test_fabricated_source_hashes(self):
         # loader requires non-empty hashes but does NOT verify them

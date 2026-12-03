@@ -1,6 +1,6 @@
 # F01 — Correction Population Reconciliation (Agent 3)
 
-Date: 2026-12-03 (revised after acceptance-defect patch @ head).
+Date: 2026-12-03 (revised after acceptance-defect patch; re-verified @ head with excluded-21 separation).
 Sources inspected:
 
 - Agent-10 ledger v5 CSV `agent10_correction_request_ledger_v5_2026-12-03.csv`
@@ -35,13 +35,19 @@ Loader output on the real ledger (verified by execution):
 
 - `total_rows` = 1,489
 - `accepted_proposals` (inventory-visible) = **1,423**
-  - `replay_eligible` = **1,418** — matches Agent-10's staged impact
-    correction count exactly
-  - `inventory_only` = **5** — SKBBL 2014-09-18 cells:
-    `chronology_status=pre_2015_reference`,
-    `lifecycle_eligibility=pre_2015_reference`,
-    `value_binding=REBIND_SINGLE_SOURCE` (historical-scope and
-    source-binding restrictions block replay; visible in inventory)
+  - `replay_eligible` = **1,397** — exactly the Agent-10 unsigned
+    owner review package population (1,418 staged = 1,397 + 21
+    invalid-geometry experiments, per
+    `agent10_l5_excluded_21_keys_2026-12-03.json` @3fad0e9c)
+  - `inventory_only` = **26** — two distinct classes:
+    - 5 SKBBL 2014-09-18 cells: `chronology_status=pre_2015_reference`,
+      `lifecycle_eligibility=pre_2015_reference`,
+      `value_binding=REBIND_SINGLE_SOURCE` (historical-scope and
+      source-binding restrictions block replay)
+    - 21 `REJECT_INVALID_GEOMETRY` experiments (AHPC/MERO/SPDL/SKBBL
+      cells whose ORIGINAL candles violate OHLC geometry — excluded
+      via `excluded_keys_path`, blocker
+      `agent10_excluded_invalid_geometry_experiment`)
 - `rejected_rows` = **66**
   - 60 `turnover`-field rows — canonical OHLCV schema carries no
     turnover dimension (SOURCE_TURNOVER_MISSING / PRESENT_NOT_CARRIED
@@ -72,6 +78,13 @@ volume}; `chronology_status=session_verified`;
 `value_binding` ∈ {PRIMARY_VALUE_MATCH, PRIMARY};
 `replacement_verified=VERIFIED_BYTES`; valid ISO date; positive
 prices / nonnegative volume; both source hashes present.
+
+`load_correction_ledger` additionally accepts `excluded_keys_path`
+(Agent-10 excluded-21 artifact): matching cells are demoted to
+inventory_only and counted as `excluded_invalid_geometry` — the
+1,397 staged corrections and 21 invalid-geometry experiments remain
+separate populations. `corporate_action_restrictions` must now be
+EXPLICIT (`none`/`none_known`); a missing value blocks replay.
 
 `replay_with_corrections` additionally: applies only
 `replay_eligible` records; verifies the bar's existing value equals

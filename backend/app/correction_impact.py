@@ -39,7 +39,7 @@ REPLAY_FIELDS = PRICE_FIELDS | {"volume"}
 _CHRONOLOGY_OK = {"session_verified"}
 _LIFECYCLE_OK_PREFIX = "in_scope"
 _CALENDAR_OK_PREFIX = "VERIFIED"
-_CA_RESTRICTIONS_OK = {"", "none", "none_known"}
+_CA_RESTRICTIONS_OK = {"none", "none_known"}
 _PRICE_BASIS_OK = {"raw", "unadjusted"}
 _VALUE_BINDING_OK = {"PRIMARY_VALUE_MATCH", "PRIMARY"}
 _REPLACEMENT_VERIFIED_OK = {"VERIFIED_BYTES"}
@@ -100,14 +100,52 @@ def _restriction_blockers(r, field):
     return b
 
 
-def load_correction_ledger(path):
+def load_excluded_geometry_keys(path):
+    """Load Agent-10's excluded invalid-geometry key artifact
+    (agent10_l5_excluded_21_keys_*.json). Returns a set of
+    (symbol, trade_date, field) cells that must NEVER be replayed —
+    the original candles violate OHLC geometry, so the proposals are
+    invalid-geometry experiments, not staged corrections.
+    Fail-closed: unreadable/malformed -> empty set plus error."""
+    try:
+        with open(path) as f:
+            doc = json.load(f)
+    except (OSError, ValueError) as exc:
+        return set(), f"excluded_keys_unreadable:{exc}"
+    keys = doc.get("keys") if isinstance(doc, dict) else None
+    if not isinstance(keys, list):
+        return set(), "excluded_keys_malformed"
+    out = set()
+    for k in keys:
+        if not isinstance(k, dict):
+            continue
+        sym = str(k.get("symbol", "")).strip().upper()
+        day = str(k.get("trade_date", "")).strip()
+        field = str(k.get("affected_field", "")).strip().lower()
+        if sym and _valid_date(day) and field:
+            out.add((sym, day, field))
+    return out, None
+
+
+def load_correction_ledger(path, excluded_keys_path=None):
     """Load a correction-request ledger (CSV or JSON). Returns
     {records, rejected, summary}. Fail-closed on unreadable input.
 
     Each accepted record carries `replay_eligible` plus `blockers`.
     `records` are inventory-visible proposals; only replay_eligible
     ones may be applied by replay_with_corrections.
+
+    `excluded_keys_path` optionally points at Agent-10's
+    excluded-invalid-geometry key artifact; matching cells are
+    demoted to inventory_only with blocker
+    `agent10_excluded_invalid_geometry_experiment` and counted
+    separately — the 1,397 staged corrections and the 21
+    invalid-geometry experiments stay distinct populations.
     """
+    excluded, excl_err = (set(), None)
+    if excluded_keys_path:
+        excluded, excl_err = load_excluded_geometry_keys(
+            excluded_keys_path)
     p = str(path)
     rows = []
     try:
@@ -167,6 +205,9 @@ def load_correction_ledger(path):
                              "reason": "missing_provenance"})
             continue
         blockers = _restriction_blockers(r, field)
+        if (sym, day, field) in excluded:
+            blockers.append(
+                "agent10_excluded_invalid_geometry_experiment")
         records.append({
             "symbol": sym, "trade_date": day, "field": field,
             "original_value": str(ov), "proposed_value": str(pv),
@@ -191,13 +232,20 @@ def load_correction_ledger(path):
             "conflict_group": r.get("conflict_group"),
         })
     eligible = [r for r in records if r["replay_eligible"]]
+    excl_count = sum(
+        1 for r in records
+        if "agent10_excluded_invalid_geometry_experiment"
+        in r["blockers"])
     return {"records": records, "rejected": rejected,
             "replay_eligible": eligible,
+            "excluded_invalid_geometry": excl_count,
+            "excluded_keys_error": excl_err,
             "summary": {
                 "total_rows": len(rows or []),
                 "accepted_proposals": len(records),
                 "replay_eligible": len(eligible),
                 "inventory_only": len(records) - len(eligible),
+                "excluded_invalid_geometry": excl_count,
                 "rejected_rows": len(rejected),
                 "fields": sorted({r["field"] for r in records}),
                 "symbols": len({r["symbol"] for r in records}),

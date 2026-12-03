@@ -297,3 +297,57 @@ class TestAcceptanceDefectsLevel5(unittest.TestCase):
         rep = ci.replay_with_corrections([bar], [rec])
         self.assertEqual(rep["bars"][0]["close"], "100")
         self.assertNotIn("correction_applied", rep["bars"][0])
+
+class TestExcluded21Separation(unittest.TestCase):
+    """Agent-10 excluded invalid-geometry keys: 1,397 staged
+    corrections stay separate from 21 invalid-geometry experiments."""
+
+    def _excluded_fixture(self):
+        doc = {"count": 2, "keys": [
+            {"symbol": "AHPC", "trade_date": "2015-12-06",
+             "affected_field": "close",
+             "disposition": "REJECT_INVALID_GEOMETRY"},
+            {"symbol": "MERO", "trade_date": "2017-04-27",
+             "affected_field": "open",
+             "disposition": "REJECT_INVALID_GEOMETRY"}]}
+        return _write_rows([doc], suffix=".json") \
+            if False else self._write_json(doc)
+
+    def _write_json(self, doc):
+        t = tempfile.NamedTemporaryFile("w", suffix=".json",
+                                        delete=False)
+        json.dump(doc, t)
+        t.close()
+        return t.name
+
+    def test_excluded_cells_demoted_to_inventory(self):
+        rows = [dict(ROW, symbol="AHPC", trade_date="2015-12-06",
+                     affected_field="close", original_value="270",
+                     proposed_value="270"),
+                dict(ROW)]
+        out = ci.load_correction_ledger(
+            _write_rows(rows),
+            excluded_keys_path=self._excluded_fixture())
+        self.assertEqual(out["summary"]["replay_eligible"], 1)
+        self.assertEqual(out["summary"]["excluded_invalid_geometry"],
+                         1)
+        ahpc = [r for r in out["records"]
+                if r["symbol"] == "AHPC"][0]
+        self.assertFalse(ahpc["replay_eligible"])
+        self.assertIn("agent10_excluded_invalid_geometry_experiment",
+                      ahpc["blockers"])
+
+    def test_unreadable_excluded_keys_surfaced(self):
+        out = ci.load_correction_ledger(
+            _write_rows([ROW]),
+            excluded_keys_path="/nonexistent/keys.json")
+        self.assertIsNotNone(out["excluded_keys_error"])
+
+    def test_explicit_ca_restriction_required(self):
+        # missing corporate_action_restrictions -> blocker (explicit
+        # CA restriction evidence is mandatory for replay)
+        row = dict(ROW)
+        row.pop("corporate_action_restrictions", None)
+        out = ci.load_correction_ledger(_write_rows([row]))
+        self.assertEqual(out["summary"]["replay_eligible"], 0)
+        self.assertEqual(out["summary"]["inventory_only"], 1)

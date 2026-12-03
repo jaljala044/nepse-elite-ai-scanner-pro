@@ -231,7 +231,61 @@ def verify_release_gate_approval(approval_path: str | Path,
         ref = cutoff or datetime.now().astimezone()
         if exp <= ref:
             reasons.append("authorization_expired")
-    return {"ok": not reasons, "reasons": reasons, "payload": payload}
+    # ---- consumer-side revocation check (Agent-10 C03 finding) ----
+    # Producer semantics (tools/release_gate.py + canonical_release.py):
+    # evidence/release_gate_revocations.json sits beside evidence/ at
+    # <approval_root>/evidence/. Dict form unions
+    # revoked_approval_sha256 / revoked_request_sha256 /
+    # revoked_payload_sha256; a bare list is also accepted; the
+    # canonical_release revocation_status item form
+    # ({"revocations": [{"approval_sha256": ..., "revoked": bool}]})
+    # is honoured too. Approval-file sha and signed-payload sha use
+    # the producer's exact encodings. Unreadable file fails closed.
+    rev_checked = False
+    appr_file = Path(approval_path)
+    rev_path = appr_file.resolve().parent.parent / "evidence" / \
+        "release_gate_revocations.json"
+    if rev_path.is_file():
+        rev_checked = True
+        try:
+            rev = json.loads(rev_path.read_text())
+            revoked_shas: set[str] = set()
+            revoked_appr_shas: set[str] = set()
+            if isinstance(rev, dict):
+                for k in ("revoked_approval_sha256",
+                          "revoked_request_sha256"):
+                    revoked_shas.update(str(x) for x in
+                                        (rev.get(k) or []))
+                revoked_shas.update(str(x) for x in
+                                    (rev.get("revoked_payload_sha256")
+                                     or []))
+                for item in (rev.get("revocations") or []):
+                    if isinstance(item, dict):
+                        if item.get("approval_sha256"):
+                            revoked_appr_shas.add(
+                                str(item["approval_sha256"]))
+                        if item.get("revoked") is True and not \
+                                item.get("approval_sha256"):
+                            revoked_appr_shas.add("*")
+            elif isinstance(rev, list):
+                revoked_shas.update(str(x) for x in rev)
+            appr_sha = hashlib.sha256(
+                appr_file.read_bytes()).hexdigest()
+            # producer payload digest: json.dumps(payload,
+            # sort_keys=True) — NOT the attestation canonical form
+            payload_sha = hashlib.sha256(json.dumps(
+                payload, sort_keys=True).encode()).hexdigest()
+            req_sha = str(payload.get("request_sha256") or "")
+            if appr_sha in revoked_shas or \
+                    payload_sha in revoked_shas or \
+                    req_sha in revoked_shas or \
+                    appr_sha in revoked_appr_shas or \
+                    "*" in revoked_appr_shas:
+                reasons.append("approval_revoked")
+        except (OSError, ValueError):
+            reasons.append("revocations_unreadable")
+    return {"ok": not reasons, "reasons": reasons,
+            "payload": payload, "revocations_checked": rev_checked}
 
 
 def inspect_release_bundle(bundle_json: str | Path,
@@ -356,6 +410,7 @@ def inspect_release_bundle(bundle_json: str | Path,
         "eligible_records": eligible_records,
         "verified_payload_files": verified_files,
         "gate_approval_authenticated": v["ok"],
+        "revocations_checked": v.get("revocations_checked", False),
         "summary_gate_authenticated": summary_ok,
         "reasons": reasons,
         "policy": ("release_bundle_fail_closed_no_self_activation_"

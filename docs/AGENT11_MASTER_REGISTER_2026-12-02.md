@@ -125,3 +125,27 @@ Controls now present (code-verified): per-process random session token, session-
 
 Suite at 59c0902b: test_operator_sign_a77 11 OK, test_admission_security_a70 20 OK (1 skip), test_human_review_server 5 OK (incl. 5 adversarial CSRF/session tests), test_canonical_release 52 OK, test_release_gate 11 OK — 99 tests green.
 Agent 8 also added `tools/verify_turnover_sidecar.py` claiming all 83,534 sidecar values re-derived Decimal-exact — independent rerun IN_PROGRESS.
+
+## Update 2026-12-03h — candle audit COMPLETE + scoring/RS verification
+
+**Agent 7 t21 candle audit: COMPLETE — 207/207 date-source pairs independently re-derived, ALL OK, 0 mismatched candles.** Agent 7's "207 candle partitions, 0 mismatch" claim VERIFIED. Ledger t22: 2,405,047 contract IDs recovered (2,388,779 DIRECT + 16,268 CONFLICT exclusions) across 32 dates. Note: claimed "2,313,342 IDs" figure not reproduced — actual verified total is 2,405,047.
+
+**V3.1 scoring model independently verified** (`evidence/agent11_qa/test_agent11_scoring_model.py`, 34 tests PASS on PR #549 head):
+- Weights exact: wyckoff 25 / trend 25 / RS 15 / broker 10 / volume 10 / liquidity 5 / sector 5 / smc 5 = 100
+- Exact weighted math verified incl. partial-coverage normalization (missing never zero-imputed)
+- Bounds: [-0.1,100.1,NaN,inf,bool,non-numeric] all rejected; boundaries 0/100 accepted
+- Coverage gates: <80% insufficient→Unrated, <100% provisional→no BUY
+- Rating bands exact at all 7 floors + boundary decimals
+- BUY gate: perfect 100 score still blocked by missing component, LOW/MEDIUM/UNKNOWN stage1, liquidity_ok=False, market_tradeable=False, structure_confirmed=False, RR<2/None, any hard_block (distribution/false-breakout/CA/pending-announcement → NO_TRADE)
+- probability always None + "not a calibrated probability" — unsupported probability suppression verified
+- Ranking stability: identical inputs → identical output; monotonicity delta exact (broker +80 → +8.0)
+- Pipeline fail-closed verified at code level: feature_pipeline calls score_feature_bundle with stage1 UNKNOWN/structure False/liquidity False/market False/rr None + 3 hard_blocks → research_only, ranking_eligible=False, NOT_RATED; no Top20/10/5 candidate-inventing path exists
+
+**Relative-strength math independently verified** (`test_agent11_relative_strength.py`, 12 tests PASS):
+- PERIODS 1w=5/1m=21/3m=63/6m=126 sessions; weights .20/.30/.30/.20 sum 1.0
+- Excess return = stock_return − benchmark_return per period; weighted aggregation exact (fixture: flat benchmark → excess = stock returns)
+- Mid-rank percentile verified: values {100,0,0} → scores {100.0, 50.0, 50.0}, ranks {1,2,2}
+- Fail-closed: <127 benchmark sessions → insufficient; <2 eligible → no scores; missing exact session → symbol excluded; bad sha256/price-basis/CA-status → excluded; duplicate session → ValueError; coverage <80% → insufficient
+- "not a probability" interpretation label enforced
+
+**ISA-BT spec v1.0** committed @cc4a4824: 27 requirements, 22 PASS / 2 PARTIAL / 1 FAILED(D-A3-02 residual) / 1 NOT_IMPLEMENTED(regime) + 11 independent tests (10 pass, 1 expectedFailure documenting settlement defect).

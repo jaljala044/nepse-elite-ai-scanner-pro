@@ -574,5 +574,76 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.assertIn("DECIMAL", typ[0])
         con.close()
 
+    # ---- eligible_records gate (Level-2 certified release) ----
+
+    def _set_eligible(self, n=1):
+        self.manifest["record_eligibility"]["eligible_records"] = n
+        # certification summary must carry the same count (producer
+        # copies it verbatim); rebuild summary + rebind hashes
+        summ = json.dumps({
+            "generation_id": self.manifest["release_id"],
+            "canonical_files_sha256": sha("".join(
+                f"{f['path']}:{f['sha256']}\n" for f in self.manifest["files"]
+                if f["path"].startswith("canonical/")).encode()),
+            "eligible_records": n}).encode()
+        (self.pdir / "certification" / "summary.json").write_bytes(summ)
+        ssha = sha(summ)
+        for f in self.manifest["files"]:
+            if f["path"] == "certification/summary.json":
+                f["bytes"], f["sha256"] = len(summ), ssha
+        self.manifest["payload_sha256"]["certification/summary.json"] = ssha
+        self.manifest["record_eligibility"]["certification_summary_sha256"] = ssha
+        self.manifest["dataset_sha256"] = sha("".join(
+            f"{p}:{h}\n" for p, h in sorted(
+                (f["path"], f["sha256"]) for f in self.manifest["files"])
+        ).encode())
+        self.write()
+
+    def _gate_evidence(self):
+        ev = self.root / "gate_ev.json"
+        ev.write_text(json.dumps({
+            "bundle_id": self.manifest["bundle_id"],
+            "dataset_sha256": self.manifest["dataset_sha256"],
+            "approval": {"decision": "APPROVED", "synthetic": True}}))
+        return ev
+
+    def test_UH_eligible_rejected_without_flag(self):
+        self._set_eligible(1)
+        r = self.run_cli("--dry-run")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("eligible_records", r.stderr)
+
+    def test_UH2_eligible_flag_without_gate_evidence_rejected(self):
+        self._set_eligible(1)
+        r = self.run_cli("--dry-run", "--allow-eligible-records")
+        # dry-run returns before gate check; import path must reject
+        db = self.root / "uh2.duckdb"
+        r = self.run_cli("--import-db", str(db), "--allow-eligible-records")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("release-gate-evidence", r.stderr)
+
+    def test_UH3_eligible_with_bound_gate_evidence_accepted(self):
+        self._set_eligible(1)
+        ev = self._gate_evidence()
+        db = self.root / "uh3.duckdb"
+        r = self.run_cli("--import-db", str(db),
+                         "--allow-eligible-records",
+                         "--release-gate-evidence", str(ev))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("IMPORTED", r.stdout)
+
+    def test_UH4_eligible_gate_evidence_wrong_bundle_rejected(self):
+        self._set_eligible(1)
+        ev = self.root / "gate_bad.json"
+        ev.write_text(json.dumps({
+            "bundle_id": "staging_bundle_rel-1999-01-01a_1999-01-01a",
+            "dataset_sha256": self.manifest["dataset_sha256"],
+            "approval": {"decision": "APPROVED"}}))
+        db = self.root / "uh4.duckdb"
+        r = self.run_cli("--import-db", str(db),
+                         "--allow-eligible-records",
+                         "--release-gate-evidence", str(ev))
+        self.assertEqual(r.returncode, 2)
+
 if __name__ == "__main__":
     unittest.main()

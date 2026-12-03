@@ -97,6 +97,10 @@ def main():
     ap.add_argument("--expected-state-digest",
                     help="authenticated sha256 of stored generation manifest; "
                          "verify-db rejects if stored metadata was modified")
+    ap.add_argument("--allow-eligible-records", action="store_true",
+                    help="accept record_eligibility.eligible_records>0 ONLY "
+                         "when --release-gate-evidence binds this exact "
+                         "bundle; without it nonzero eligibility is rejected")
     args = ap.parse_args()
 
     mp = Path(args.manifest)
@@ -157,8 +161,11 @@ def main():
         if not match: fail(f"{label} {req_path} not in files[]")
         if match[0].get("sha256") != req_sha:
             fail(f"{label} sha256 binding mismatch")
-    if rel.get("eligible_records", 0):
-        fail("eligible_records nonzero — record admission not authorized")
+    elig = rel.get("eligible_records", 0)
+    if elig and not args.allow_eligible_records:
+        fail("eligible_records nonzero — record admission not authorized "
+             "(pass --allow-eligible-records with bound gate evidence "
+             "to accept certification-eligible records)")
 
     # payload verification
     pdir = Path(args.payload_dir)
@@ -285,6 +292,12 @@ def main():
         if not (evj.get("signature") or evj.get("approval")):
             fail("release-gate evidence lacks signature/approval — unsigned admission rejected")
         gate_record = {"evidence": str(ev), "sha256": sha256_file(ev)}
+
+    # certification-eligible records require BOTH the explicit opt-in
+    # AND cryptographically-bound gate evidence for this exact bundle
+    if elig and not gate_record:
+        fail("eligible_records>0 requires --release-gate-evidence bound "
+             "to this bundle — unauthenticated eligibility rejected")
 
     # pre-compute sanitized table names; reject collisions (D)
     gen = re.sub(r"[^A-Za-z0-9_]", "_", bid.replace("staging_bundle_", "gen_"))
@@ -567,6 +580,7 @@ def main():
               "release_manifest_sha256": m["release_manifest_sha256"],
               "files_verified": verified, "rows": total_rows,
               "admitted_records": admitted, "blocked_datasets": blocked,
+              "eligible_records": elig,
               "release_gate_evidence": gate_record,
               "import_db": str(args.import_db) if args.import_db else None,
               "applied_at": __import__("datetime").datetime.now(
@@ -575,7 +589,7 @@ def main():
     tmp.write_text(json.dumps(record, indent=1))
     tmp.replace(marker)
     print(f"APPLIED {bid}: {verified} files verified, {total_rows} rows staged "
-          f"(research-restricted, admitted=0)")
+          f"(research-restricted, admitted=0, eligible={elig})")
 
 if __name__ == "__main__":
     main()

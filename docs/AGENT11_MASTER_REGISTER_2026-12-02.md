@@ -97,4 +97,6 @@ Session totals: Agent 8 VERIFIED (146/146), Agent 4/6 spot-verified, Agent 3 con
 | 10 | N-series @3f5ea72f | 3f5ea72f (final-authenticated-correction-integration) | 33/33 tests PASS (authenticated gate, correction gates, session filter) | SYNTHETIC_TEST_PASS (spot; N01-N26 enum PARTIAL) |
 | 5 | broker intelligence @fe652de9 | fe652de9 | 74/74 tests PASS; independent dup_group_class: IDENTICAL→KEEP_FIRST_EXCLUDE_REST, CONFLICT(seller diff)→QUARANTINED with field-diff evidence | SYNTHETIC_TEST_PASS (spot) |
 
+| 2 | scanner/valuation @b3a6c05a | b3a6c05a (agent2/final-authentication) | 58 valuation + 25 scoring tests PASS; my Q28 suite 12/12 PASS on new head (no regression) | SYNTHETIC_TEST_PASS (spot; V54-V68 enum PARTIAL) |
+
 D-A8-01 detail: `tools/human_review_server.py::do_POST` accepts unauthenticated cross-origin form POSTs and invokes owner signing; reproduced live with synthetic key (signed APPROVE written, then removed). Evidence: `agent11/a8-qa` evidence/agent11_a8_a77_a94_acceptance_2026-12-03.json @6033b1d4.

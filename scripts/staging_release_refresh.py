@@ -161,6 +161,21 @@ def main():
         if not match: fail(f"{label} {req_path} not in files[]")
         if match[0].get("sha256") != req_sha:
             fail(f"{label} sha256 binding mismatch")
+    # turnover sidecar binding (nepse-turnover-reader/1): when the manifest
+    # declares a generation-bound sidecar, the declared path must appear in
+    # files[] with exactly the declared sha256 — generic per-file hashing
+    # alone does not bind the sidecar to record_eligibility.
+    ts_path = rel.get("turnover_sidecar")
+    ts_sha = rel.get("turnover_sidecar_sha256")
+    if ts_path or ts_sha:
+        if not ts_path or not ts_sha:
+            fail("turnover sidecar declared incompletely "
+                 "(path and sha256 both required)")
+        match = [f for f in m["files"] if f.get("path") == ts_path]
+        if not match:
+            fail(f"turnover sidecar {ts_path} not in files[]")
+        if match[0].get("sha256") != ts_sha:
+            fail("turnover sidecar sha256 binding mismatch")
     elig = rel.get("eligible_records", 0)
     if elig and not args.allow_eligible_records:
         fail("eligible_records nonzero — record admission not authorized "

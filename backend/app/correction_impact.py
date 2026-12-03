@@ -60,9 +60,13 @@ def _d(v):
 
 
 def _valid_date(s):
-    """Accept only a complete ISO calendar date; never trim suffixes."""
+    """Accept only YYYY-MM-DD ISO calendar dates; never normalize input."""
+    value = str(s)
+    if (len(value) != 10 or value[4:5] != "-" or value[7:8] != "-"
+            or not (value[:4] + value[5:7] + value[8:]).isdigit()):
+        return False
     try:
-        date.fromisoformat(str(s))
+        date.fromisoformat(value)
         return True
     except (ValueError, TypeError):
         return False

@@ -60,3 +60,19 @@ Note: Agent 8 head `fd58c7da` is local-only on `agent8/admission-readiness` (not
 TASK02 cross-agent (A1 H80-84, A2 V54-68, A4 C48-65, A5 broker, A6 M70-98, A7 R52-76, A10 N01-26): NOT_STARTED — heads identified (agent1/p328-p332@28c020db, agent10@2ca56c90, agent6 integration@d73d5807 moved) but adversarial runs not executed this session.
 TASK03 BT01-62 + consolidation PRs #548/#554: PARTIAL (v5 core verified; D-A3-02 open).
 TASK04 end-to-end app: NOT_STARTED.
+
+## Update 2026-12-03c — Agent 4 CA spot acceptance + head movements
+
+| Agent | Area | Impl SHA | Result | Status |
+|---|---|---|---|---|
+| 4 | CA adjustment engine C26–C57 | 52e02cb6 (md-p163) | 61/61 own tests PASS; independent Decimal recompute: BONUS 3%→0.9708737864, RIGHTS DORDI→0.5834724541, BNHC→0.5950209046 all exact vs formulas | SYNTHETIC_TEST_PASS (spot; C48–C65 full enum PARTIAL) |
+| 8 | head moved | ce766ce1 pushed `agent8/admission-readiness` | successor of tested fd58c7da — retest pending | IN_PROGRESS |
+| 1 | newest | d5328ac9 `agent1/p333-p337-final-data-reconciliation` | H80–H84 not run | NOT_STARTED |
+| 3 | consolidation | fdb6e293 `agent3/backtest-consolidation` (scanner repo) | single-engine check + BT01–62 + D-A3-02 retest pending | NOT_STARTED |
+| 6 | heads moved | 293f8ac1 (master-data), 98841376 (scanner) | M70–M98 not run | NOT_STARTED |
+| 10 | head moved | c6abf3f7 | N01–N26 not run | NOT_STARTED |
+| 7 | contract-ID claim | agent7-wt b177fafb local; "2,313,342 IDs/207 partitions" claim NOT found in this worktree — likely newer unpushed delivery | NOT_STARTED |
+| 5 | broker intel | /private/tmp/nepse-p256 fe652de9 | not run | NOT_STARTED |
+| 9 | heads moved | 8f77d6fe + 44946762 (pwa-release) | TASK04 not run | NOT_STARTED |
+
+Note: engine `compute_factor` uses float+round(10); authenticated wrapper recomputes via strict Decimal — consistent results on all 3 curated events.

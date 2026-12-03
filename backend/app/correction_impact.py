@@ -37,12 +37,14 @@ REPLAY_FIELDS = PRICE_FIELDS | {"volume"}
 # Agent-10 disposition / scope / binding allowlists. Anything outside
 # these (or missing where provenance is mandatory) blocks replay.
 _CHRONOLOGY_OK = {"session_verified"}
-_LIFECYCLE_OK_PREFIX = "in_scope"
-_CALENDAR_OK_PREFIX = "VERIFIED"
+_LIFECYCLE_OK = {"in_scope_2015plus"}
+_CALENDAR_OK = {"VERIFIED_OPEN"}
 _CA_RESTRICTIONS_OK = {"none", "none_known"}
 _PRICE_BASIS_OK = {"raw", "unadjusted"}
-_VALUE_BINDING_OK = {"PRIMARY_VALUE_MATCH", "PRIMARY"}
+_VALUE_BINDING_OK = {"PRIMARY_VALUE_MATCH"}
 _REPLACEMENT_VERIFIED_OK = {"VERIFIED_BYTES"}
+EXCLUDED_GEOMETRY_BLOCKER = \
+    "agent10_excluded_invalid_geometry_experiment"
 
 
 def _s(d):
@@ -80,11 +82,9 @@ def _restriction_blockers(r, field):
         b.append(f"field_not_replayable:{field}")
     if str(r.get("chronology_status", "")) not in _CHRONOLOGY_OK:
         b.append(f"chronology:{r.get('chronology_status')}")
-    if not str(r.get("lifecycle_eligibility", "")).startswith(
-            _LIFECYCLE_OK_PREFIX):
+    if str(r.get("lifecycle_eligibility", "")) not in _LIFECYCLE_OK:
         b.append(f"lifecycle:{r.get('lifecycle_eligibility')}")
-    if not str(r.get("calendar_status", "")).startswith(
-            _CALENDAR_OK_PREFIX):
+    if str(r.get("calendar_status", "")) not in _CALENDAR_OK:
         b.append(f"calendar:{r.get('calendar_status')}")
     if str(r.get("corporate_action_restrictions", "")) \
             not in _CA_RESTRICTIONS_OK:
@@ -100,16 +100,31 @@ def _restriction_blockers(r, field):
     return b
 
 
-def load_excluded_geometry_keys(path):
+def load_excluded_geometry_keys(path, expected_sha256=None):
     """Load Agent-10's excluded invalid-geometry key artifact
     (agent10_l5_excluded_21_keys_*.json). Returns a set of
     (symbol, trade_date, field) cells that must NEVER be replayed —
     the original candles violate OHLC geometry, so the proposals are
     invalid-geometry experiments, not staged corrections.
-    Fail-closed: unreadable/malformed -> empty set plus error."""
+
+    When ``expected_sha256`` is supplied the artifact bytes must
+    match exactly — a substituted or mutated exclusion artifact is
+    rejected. Fail-closed: unreadable/malformed/mismatched ->
+    empty set plus error."""
     try:
-        with open(path) as f:
-            doc = json.load(f)
+        with open(path, "rb") as f:
+            raw = f.read()
+    except OSError as exc:
+        return set(), f"excluded_keys_unreadable:{exc}"
+    if expected_sha256 is not None:
+        import hashlib
+        actual = hashlib.sha256(raw).hexdigest()
+        if actual != str(expected_sha256).lower():
+            return set(), ("excluded_keys_sha256_mismatch:"
+                           f"expected={expected_sha256}:"
+                           f"actual={actual}")
+    try:
+        doc = json.loads(raw)
     except (OSError, ValueError) as exc:
         return set(), f"excluded_keys_unreadable:{exc}"
     keys = doc.get("keys") if isinstance(doc, dict) else None
@@ -127,7 +142,8 @@ def load_excluded_geometry_keys(path):
     return out, None
 
 
-def load_correction_ledger(path, excluded_keys_path=None):
+def load_correction_ledger(path, excluded_keys_path=None,
+                           expected_excluded_sha256=None):
     """Load a correction-request ledger (CSV or JSON). Returns
     {records, rejected, summary}. Fail-closed on unreadable input.
 
@@ -145,7 +161,8 @@ def load_correction_ledger(path, excluded_keys_path=None):
     excluded, excl_err = (set(), None)
     if excluded_keys_path:
         excluded, excl_err = load_excluded_geometry_keys(
-            excluded_keys_path)
+            excluded_keys_path,
+            expected_sha256=expected_excluded_sha256)
     p = str(path)
     rows = []
     try:
@@ -206,8 +223,7 @@ def load_correction_ledger(path, excluded_keys_path=None):
             continue
         blockers = _restriction_blockers(r, field)
         if (sym, day, field) in excluded:
-            blockers.append(
-                "agent10_excluded_invalid_geometry_experiment")
+            blockers.append(EXCLUDED_GEOMETRY_BLOCKER)
         records.append({
             "symbol": sym, "trade_date": day, "field": field,
             "original_value": str(ov), "proposed_value": str(pv),
@@ -316,6 +332,76 @@ def _bar_geometry_ok(b):
     return True, None
 
 
+def _record_replay_ok(r):
+    """Revalidate a record at the replay boundary — the caller flag
+    is NEVER trusted alone (QA-A3-01). Re-checks status enum,
+    field, numeric compatible values, provenance hashes, every
+    restriction dimension via _restriction_blockers, the exclusion
+    marker embedded by the loader, and replay_eligible itself."""
+    if not isinstance(r, dict):
+        return False
+    if r.get("replay_eligible") is not True:
+        return False
+    if EXCLUDED_GEOMETRY_BLOCKER in (r.get("blockers") or []):
+        return False
+    field = str(r.get("field", "")).strip().lower()
+    if field not in REPLAY_FIELDS:
+        return False
+    sym = str(r.get("symbol", "")).strip().upper()
+    day = str(r.get("trade_date", "")).strip()
+    if not sym or not _valid_date(day):
+        return False
+    if str(r.get("admission_status", "")) not in LEDGER_STATUSES:
+        return False
+    if _restriction_blockers(r, field):
+        return False
+    if not str(r.get("original_source_hash") or "").strip() \
+            or not str(r.get("replacement_source_hash")
+                       or "").strip():
+        return False
+    ov, pv = _d(r.get("original_value")), _d(r.get("proposed_value"))
+    if ov is None or pv is None:
+        return False
+    if (field in PRICE_FIELDS and pv <= 0) or \
+            (field == "volume" and pv < 0):
+        return False
+    return True
+
+
+def load_staged_corrections(ledger_path, excluded_keys_path,
+                            expected_excluded_sha256=None):
+    """Staged-only replay population (Agent-10's 1,397 owner-package
+    scope). REQUIRES a valid hash-bound exclusion artifact: missing,
+    unreadable, malformed or sha-mismatched excluded-key evidence
+    blocks the mode entirely — the 21 invalid-geometry experiments
+    can never leak into staged replay."""
+    if not excluded_keys_path:
+        return {"status": "BLOCKED",
+                "reason": "excluded_keys_artifact_required",
+                "records": [], "key_set": set(),
+                "admitted_records": 0}
+    _, excl_err = load_excluded_geometry_keys(
+        excluded_keys_path,
+        expected_sha256=expected_excluded_sha256)
+    if excl_err:
+        return {"status": "BLOCKED", "reason": excl_err,
+                "records": [], "key_set": set(),
+                "admitted_records": 0}
+    out = load_correction_ledger(
+        ledger_path, excluded_keys_path=excluded_keys_path,
+        expected_excluded_sha256=expected_excluded_sha256)
+    staged = [r for r in out["replay_eligible"]]
+    return {"status": "OK",
+            "records": staged,
+            "key_set": {(r["symbol"], r["trade_date"], r["field"])
+                        for r in staged},
+            "excluded_invalid_geometry":
+                out.get("excluded_invalid_geometry", 0),
+            "summary": out["summary"],
+            "admitted_records": 0,
+            "label": "staged_corrections_research_only"}
+
+
 def replay_with_corrections(bars, records):
     """Return corrected COPIES of bars for research replay.
 
@@ -330,7 +416,7 @@ def replay_with_corrections(bars, records):
     """
     idx, conflicts = {}, set()
     for r in records or []:
-        if r.get("replay_eligible") is not True:
+        if not _record_replay_ok(r):
             continue
         k = (r["symbol"], r["trade_date"], r["field"])
         ent = idx.setdefault(k, {"proposed": r["proposed_value"],

@@ -502,6 +502,31 @@ class TestRevocationFileLevel5(unittest.TestCase):
         self.assertFalse(v["admission_allowed"])
         self.assertTrue(any("revocations_unreadable" in r
                             for r in v["reasons"]))
+    def test_malformed_revocations_schema_rejected(self):
+        for bad in ({"revoked_payload_sha256": "not-a-list"},
+                    {"revoked_payload_sha256": ["zz" * 32]},
+                    {"revocations": "not-a-list"},
+                    {"revocations": [{"approval_sha256": 123}]},
+                    '"just-a-string"'):
+            bp = build_bundle(self.root)
+            self._write_revocations(bad)
+            v = self._inspect(bp)
+            self.assertFalse(v["admission_allowed"], bad)
+            self.assertTrue(any("revocations_malformed" in r
+                                for r in v["reasons"]), bad)
+
+    def test_symlink_revocations_rejected(self):
+        bp = build_bundle(self.root)
+        target = self.root / "evidence" / "real_revocations.json"
+        target.write_text(json.dumps(
+            {"revoked_payload_sha256": ["00" * 32]}))
+        link = self.root / "evidence" / "release_gate_revocations.json"
+        link.symlink_to(target)
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("revocations_untrusted_location" in r
+                            for r in v["reasons"]))
+
 
 
 if __name__ == "__main__":

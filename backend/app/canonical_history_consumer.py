@@ -245,43 +245,79 @@ def verify_release_gate_approval(approval_path: str | Path,
     appr_file = Path(approval_path)
     rev_path = appr_file.resolve().parent.parent / "evidence" / \
         "release_gate_revocations.json"
-    if rev_path.is_file():
-        rev_checked = True
+    # trusted location: exactly <approval_root>/evidence/, a regular
+    # file, never a symlink
+    rev_trusted = (rev_path.name == "release_gate_revocations.json"
+                   and rev_path.parent.name == "evidence"
+                   and not rev_path.is_symlink())
+    if rev_path.exists() or rev_path.is_symlink():
+        if not rev_trusted:
+            reasons.append("revocations_untrusted_location")
+        else:
+            rev_checked = True
         try:
             rev = json.loads(rev_path.read_text())
             revoked_shas: set[str] = set()
             revoked_appr_shas: set[str] = set()
+            malformed = False
+
+            def _sha_list(v):
+                return (isinstance(v, list)
+                        and all(isinstance(x, str) and len(x) == 64
+                                and all(c in "0123456789abcdefABCDEF"
+                                        for c in x)
+                                for x in v))
+
             if isinstance(rev, dict):
                 for k in ("revoked_approval_sha256",
-                          "revoked_request_sha256"):
-                    revoked_shas.update(str(x) for x in
-                                        (rev.get(k) or []))
-                revoked_shas.update(str(x) for x in
-                                    (rev.get("revoked_payload_sha256")
-                                     or []))
-                for item in (rev.get("revocations") or []):
-                    if isinstance(item, dict):
-                        if item.get("approval_sha256"):
-                            revoked_appr_shas.add(
-                                str(item["approval_sha256"]))
-                        if item.get("revoked") is True and not \
-                                item.get("approval_sha256"):
-                            revoked_appr_shas.add("*")
+                          "revoked_request_sha256",
+                          "revoked_payload_sha256"):
+                    if k in rev:
+                        if not _sha_list(rev[k]):
+                            malformed = True
+                        else:
+                            revoked_shas.update(
+                                x.lower() for x in rev[k])
+                if "revocations" in rev:
+                    items = rev["revocations"]
+                    if not isinstance(items, list) or not all(
+                            isinstance(it, dict) for it in items):
+                        malformed = True
+                    else:
+                        for item in items:
+                            sha = item.get("approval_sha256")
+                            if sha is not None and not (
+                                    isinstance(sha, str)
+                                    and len(sha) == 64):
+                                malformed = True
+                            elif sha:
+                                revoked_appr_shas.add(sha.lower())
+                            if item.get("revoked") is True \
+                                    and not sha:
+                                revoked_appr_shas.add("*")
             elif isinstance(rev, list):
-                revoked_shas.update(str(x) for x in rev)
-            appr_sha = hashlib.sha256(
-                appr_file.read_bytes()).hexdigest()
-            # producer payload digest: json.dumps(payload,
-            # sort_keys=True) — NOT the attestation canonical form
-            payload_sha = hashlib.sha256(json.dumps(
-                payload, sort_keys=True).encode()).hexdigest()
-            req_sha = str(payload.get("request_sha256") or "")
-            if appr_sha in revoked_shas or \
-                    payload_sha in revoked_shas or \
-                    req_sha in revoked_shas or \
-                    appr_sha in revoked_appr_shas or \
-                    "*" in revoked_appr_shas:
-                reasons.append("approval_revoked")
+                if not _sha_list(rev):
+                    malformed = True
+                else:
+                    revoked_shas.update(x.lower() for x in rev)
+            else:
+                malformed = True
+            if malformed:
+                reasons.append("revocations_malformed")
+            else:
+                appr_sha = hashlib.sha256(
+                    appr_file.read_bytes()).hexdigest()
+                # producer payload digest: json.dumps(payload,
+                # sort_keys=True) — NOT the attestation canonical form
+                payload_sha = hashlib.sha256(json.dumps(
+                    payload, sort_keys=True).encode()).hexdigest()
+                req_sha = str(payload.get("request_sha256") or "")
+                if appr_sha in revoked_shas or \
+                        payload_sha in revoked_shas or \
+                        req_sha.lower() in revoked_shas or \
+                        appr_sha in revoked_appr_shas or \
+                        "*" in revoked_appr_shas:
+                    reasons.append("approval_revoked")
         except (OSError, ValueError):
             reasons.append("revocations_unreadable")
     return {"ok": not reasons, "reasons": reasons,

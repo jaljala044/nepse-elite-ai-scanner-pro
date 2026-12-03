@@ -24,6 +24,28 @@ ROW = {"security_id": "1", "symbol": "AAA", "trade_date": "2026-01-05",
            "PROPOSED_REPAIR_PENDING_RELEASE_GATE",
        "correction_rationale": "test", "original_source_hash": "a",
        "replacement_source_hash": "b"}
+REC = {"admission_status":
+           "PROPOSED_REPAIR_PENDING_RELEASE_GATE",
+       "chronology_status": "session_verified",
+       "calendar_status": "VERIFIED_OPEN",
+       "lifecycle_eligibility": "in_scope_2015plus",
+       "corporate_action_restrictions": "none_known",
+       "price_basis": "raw",
+       "value_binding": "PRIMARY_VALUE_MATCH",
+       "replacement_verified": "VERIFIED_BYTES",
+       "original_source_hash": "a" * 64,
+       "replacement_source_hash": "b" * 64,
+       "replay_eligible": True}
+
+
+def _rec(**over):
+    r = {"symbol": "AAA", "trade_date": "2026-01-05",
+         "field": "open", "original_value": "100",
+         "proposed_value": "98"}
+    r.update(REC)
+    r.update(over)
+    return r
+
 
 
 class TestCorrectionImpact(unittest.TestCase):
@@ -73,11 +95,7 @@ class TestCorrectionImpact(unittest.TestCase):
                  "close": "105"},
                 {"symbol": "BBB", "date": "2026-01-05", "open": "50"}]
         rep = ci.replay_with_corrections(bars, [
-            {"symbol": "AAA", "trade_date": "2026-01-05",
-             "field": "open", "original_value": "100",
-             "proposed_value": "98", "replay_eligible": True,
-             "admission_status":
-                 "PROPOSED_REPAIR_PENDING_RELEASE_GATE"}])
+            _rec(field="open", proposed_value="98")])
         self.assertEqual(rep["bars_corrected"], 1)
         # original untouched
         self.assertEqual(bars[0]["open"], "100")
@@ -87,17 +105,8 @@ class TestCorrectionImpact(unittest.TestCase):
         self.assertEqual(rep["admitted_records"], 0)
 
     def test_conflicting_proposals_not_applied(self):
-        recs = [
-            {"symbol": "AAA", "trade_date": "2026-01-05",
-             "field": "open", "original_value": "100",
-             "proposed_value": "98", "replay_eligible": True,
-             "admission_status":
-                 "PROPOSED_REPAIR_PENDING_RELEASE_GATE"},
-            {"symbol": "AAA", "trade_date": "2026-01-05",
-             "field": "open", "original_value": "100",
-             "proposed_value": "99", "replay_eligible": True,
-             "admission_status":
-                 "PROPOSED_REPAIR_PENDING_RELEASE_GATE"}]
+        recs = [_rec(field="open", proposed_value="98"),
+                _rec(field="open", proposed_value="99")]
         rep = ci.replay_with_corrections(
             [{"symbol": "AAA", "date": "2026-01-05",
               "open": "100"}], recs)
@@ -218,9 +227,7 @@ class TestAcceptanceDefectsLevel5(unittest.TestCase):
 
     # item 4 — existing bar value must match original_value
     def test_bar_value_mismatch_not_replaced(self):
-        rec = {"symbol": "AAA", "trade_date": "2026-01-05",
-               "field": "open", "original_value": "100",
-               "proposed_value": "98", "replay_eligible": True}
+        rec = _rec(field="open", proposed_value="98")
         rep = ci.replay_with_corrections(
             [{"symbol": "AAA", "date": "2026-01-05",
               "open": "105"}], [rec])
@@ -232,13 +239,10 @@ class TestAcceptanceDefectsLevel5(unittest.TestCase):
     # item 5 — resulting OHLC geometry / volume validation
     def test_geometry_violation_reverts_all_fields(self):
         # close proposed below low -> geometry violation -> revert
-        recs = [
-            {"symbol": "AAA", "trade_date": "2026-01-05",
-             "field": "close", "original_value": "250",
-             "proposed_value": "50", "replay_eligible": True},
-            {"symbol": "AAA", "trade_date": "2026-01-05",
-             "field": "open", "original_value": "100",
-             "proposed_value": "110", "replay_eligible": True}]
+        recs = [_rec(field="close", original_value="250",
+                     proposed_value="50"),
+                _rec(field="open", original_value="100",
+                     proposed_value="110")]
         bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100",
                "high": "300", "low": "90", "close": "250"}
         rep = ci.replay_with_corrections([bar], recs)
@@ -249,20 +253,21 @@ class TestAcceptanceDefectsLevel5(unittest.TestCase):
         self.assertTrue(rep["bars_rejected_invalid_geometry"])
 
     def test_negative_volume_correction_rejected_at_replay(self):
-        rec = {"symbol": "AAA", "trade_date": "2026-01-05",
-               "field": "volume", "original_value": "1000",
-               "proposed_value": "-5", "replay_eligible": True}
+        # negative proposed volume fails replay-boundary
+        # revalidation (incompatible value) before any bar mutation
+        rec = _rec(field="volume", original_value="1000",
+                   proposed_value="-5")
         rep = ci.replay_with_corrections(
             [{"symbol": "AAA", "date": "2026-01-05",
               "volume": "1000"}], [rec])
         self.assertEqual(rep["bars_corrected"], 0)
-        self.assertTrue(rep["bars_rejected_invalid_geometry"])
+        self.assertEqual(rep["bars"][0]["volume"], "1000")
+        self.assertNotIn("correction_applied", rep["bars"][0])
 
     # inventory-only records must never reach replay even if forced
     def test_inventory_only_record_not_applied(self):
-        rec = {"symbol": "AAA", "trade_date": "2026-01-05",
-               "field": "open", "original_value": "100",
-               "proposed_value": "98", "replay_eligible": False}
+        rec = _rec(field="open", proposed_value="98",
+                   replay_eligible=False)
         rep = ci.replay_with_corrections(
             [{"symbol": "AAA", "date": "2026-01-05",
               "open": "100"}], [rec])
@@ -288,9 +293,7 @@ class TestAcceptanceDefectsLevel5(unittest.TestCase):
         self.assertEqual(out["rejected"][0]["reason"], "identity_or_field")
 
     def test_replay_does_not_truncate_malformed_bar_date(self):
-        rec = {"symbol": "AAA", "trade_date": "2026-01-05",
-               "field": "close", "original_value": "100",
-               "proposed_value": "98", "replay_eligible": True}
+        rec = _rec(field="close", proposed_value="98")
         bar = {"symbol": "AAA", "date": "2026-01-05garbage",
                "open": "100", "high": "110", "low": "90",
                "close": "100", "volume": "10"}
@@ -351,3 +354,83 @@ class TestExcluded21Separation(unittest.TestCase):
         out = ci.load_correction_ledger(_write_rows([row]))
         self.assertEqual(out["summary"]["replay_eligible"], 0)
         self.assertEqual(out["summary"]["inventory_only"], 1)
+
+
+class TestStagedOnlyMode(unittest.TestCase):
+    """Hash-bound exclusion artifact required for staged replay."""
+
+    def _excl(self):
+        doc = {"count": 1, "keys": [
+            {"symbol": "AHPC", "trade_date": "2015-12-06",
+             "affected_field": "close",
+             "disposition": "REJECT_INVALID_GEOMETRY"}]}
+        t = tempfile.NamedTemporaryFile("w", suffix=".json",
+                                        delete=False)
+        json.dump(doc, t)
+        t.close()
+        return t.name
+
+    def test_missing_exclusion_artifact_blocks(self):
+        out = ci.load_staged_corrections(
+            _write_rows([ROW]), excluded_keys_path=None)
+        self.assertEqual(out["status"], "BLOCKED")
+        self.assertEqual(out["records"], [])
+
+    def test_malformed_exclusion_artifact_blocks(self):
+        t = tempfile.NamedTemporaryFile("w", suffix=".json",
+                                        delete=False)
+        t.write("{bad json")
+        t.close()
+        out = ci.load_staged_corrections(
+            _write_rows([ROW]), excluded_keys_path=t.name)
+        self.assertEqual(out["status"], "BLOCKED")
+
+    def test_substituted_exclusion_artifact_blocks(self):
+        import hashlib
+        p = self._excl()
+        wrong = "0" * 64
+        out = ci.load_staged_corrections(
+            _write_rows([ROW]), excluded_keys_path=p,
+            expected_excluded_sha256=wrong)
+        self.assertEqual(out["status"], "BLOCKED")
+        self.assertIn("sha256_mismatch", out["reason"])
+
+    def test_valid_hash_bound_artifact_allows_staged(self):
+        import hashlib
+        p = self._excl()
+        sha = hashlib.sha256(open(p, "rb").read()).hexdigest()
+        out = ci.load_staged_corrections(
+            _write_rows([ROW]), excluded_keys_path=p,
+            expected_excluded_sha256=sha)
+        self.assertEqual(out["status"], "OK")
+        self.assertEqual(len(out["records"]), 1)
+        self.assertEqual(out["admitted_records"], 0)
+
+    def test_staged_key_set_equals_owner_package_1397(self):
+        # exact equality with Agent-10's 1,397 staged keys — real
+        # artifacts via env (skipped when absent)
+        import os
+        led = os.environ.get("AGENT10_LEDGER_V5")
+        excl = os.environ.get("AGENT10_EXCLUDED21")
+        pkg = os.environ.get("AGENT10_OWNER_PACKAGE")
+        sha = os.environ.get(
+            "AGENT10_EXCLUDED21_SHA256",
+            "84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643"
+            "fe919a2430a")
+        if not all([led, excl, pkg]) or \
+                not all(Path(x).exists() for x in (led, excl, pkg)):
+            self.skipTest("agent10 artifacts not present")
+        out = ci.load_staged_corrections(
+            led, excluded_keys_path=excl,
+            expected_excluded_sha256=sha)
+        self.assertEqual(out["status"], "OK")
+        staged = out["key_set"]
+        pkg_keys = set()
+        with open(pkg, newline="") as f:
+            for r in csv.DictReader(f):
+                pkg_keys.add((r["symbol"].strip().upper(),
+                              r["trade_date"].strip()[:10],
+                              r["affected_field"].strip().lower()))
+        self.assertEqual(len(staged), 1397)
+        self.assertEqual(len(pkg_keys), 1397)
+        self.assertEqual(staged, pkg_keys)

@@ -13,10 +13,10 @@ Reconciled counts (all verified against committed artifacts):
 | Metrics reassessed | 471 | `extracted/p158_financial_extractions.jsonl` |
 | Literal-verified (actionable) | 422 | `extracted/p158_financial_extractions_actionable.jsonl` |
 | Quarantined | 49 | `verification_quarantined_metrics` per record |
-| Merged priors | 6,851 | `extracted/p158_and_ss_merged_priors.jsonl` |
-| Quarantined prior conflicts | 28 | `extracted/prior_conflicts_quarantine.jsonl` |
-| Store records | 522 | `fundamentals_store.duckdb` → `normalized_evidence_records` |
-| — fundamental_observation | 276 (260 SS + 16 P158) | |
+| Merged priors | 6,848 | `extracted/p158_and_ss_merged_priors.jsonl` |
+| Quarantined prior conflicts | 31 | `extracted/prior_conflicts_quarantine.jsonl` |
+| Store records | 528 | `fundamentals_store.duckdb` → `normalized_evidence_records` |
+| — fundamental_observation | 282 (260 SS + 22 P158) | |
 | — valuation | 246 | |
 | Valuation records produced | 260 | `extracted/valuation_observations.jsonl` |
 | — computed | 246 | |
@@ -40,17 +40,18 @@ labelled `output_ephemeral`. Full manifest: `extracted/artifact_manifest_f01.jso
 ## F02 — Incremental Agent 4 OCR: COMPLETE for available work
 
 - Latest register `p_agent4_ocr_progress_register_2026-12-03.json` (md-ocr
-  worktree): 738 register docs → 720 unique payloads; `done=250`,
-  `pending_documents=486`, `failed=0`, `page_count_mismatch=0`.
+  worktree): 738 register docs → 720 unique payloads; `done=320`,
+  `pending_documents=415`, `failed=0`, `page_count_mismatch=0`.
 - Consumed **all** p158-prefixed done payloads in
-  `p_agent4_ocr_738_2026-12-03`: 215 docs processed (208 + 7 late-finishing
-  docs, adapted `page-NNN.txt/.conf/.tsv` → cache layout with
-  `ocr_result.json` provenance `tesseract-5.3.4-nep+eng-psm4`).
-- Result: 161 extracted / 44 no_metrics_found / 10 ocr_empty →
+  `p_agent4_ocr_738_2026-12-03`: **303 docs processed** across three batches
+  (208 + 7 late-finishing + 88 newly-completed; adapted
+  `page-NNN.txt/.conf/.tsv` → cache layout with `ocr_result.json`
+  provenance `tesseract-5.3.4-nep+eng-psm4`).
+- Result: 222 extracted / 70 no_metrics_found / 11 ocr_empty →
   `extracted/p158_ocr_agent4_738.jsonl`.
-- Prior yield: **7 priors / 2 symbols** from the 208 batch (units+certified
-  periods required); the 7 late docs yielded **0 priors** (missing declared
-  units — honest rejection, no magnitude inference). 6 stored as observations;
+- Prior yield: **13 priors / 4 symbols** (batch1: 7 priors/2 symbols;
+  batch3: 6 priors/3 symbols — NABBC, NABIL, NFS; units+certified
+  periods required, no magnitude inference). 12 stored as observations;
   1 rejected `duplicate_period_rejected` (EBL Q1 2080/81).
 - Earlier Agent-4 Tesseract handoff (91 docs): 43 extracted, **0 prior-eligible**.
 - Agent 4's remaining pending docs are their in-flight batch — no duplicate OCR
@@ -118,7 +119,7 @@ rendering is Agent 9's scope — awaiting Level-3 successor.
 - Quarantine inventory: 49 metrics in `verification_quarantined_metrics`;
   originals immutable in `p158_financial_extractions.jsonl`.
 - Reconciliation: table above; insert ledger `p158_insert_ledger.json`
-  (16 P158 obs total: 8 text + 2 vision-Q1 + 6 Agent-4-738).
+  (22 P158 obs total: 8 text + 2 vision-Q1 + 6 Agent-4-738-b1 + 6 Agent-4-738-b3).
 - Producer/consumer SHAs + artifact hashes: `extracted/artifact_manifest_f01.json`.
 - Test command: `cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m
   unittest discover -s tests` → **2,250 OK**.
@@ -128,7 +129,7 @@ rendering is Agent 9's scope — awaiting Level-3 successor.
 
 | Blocker | Owner |
 |---|---|
-| ~486 pending OCR docs (738-doc register) | Agent 4 (in-flight, resumable) |
+| ~415 pending OCR docs (738-doc register, Agent 4 in-flight) | Agent 4 (in-flight, resumable) |
 | revenue_growth=0 (needs certified prior operating revenue) | Agent 4 OCR + XBRR sources |
 | 13 insufficient + 1 timing-rejected valuations (missing ROE/ROA/debt evidence) | Agent 4 annual-report OCR |
 | Component-ablation acceptance | Agent 3 (PR #564) |

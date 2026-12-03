@@ -289,7 +289,41 @@ jobs:
             -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
             -H 'x-nepse-subject: ci-reviewer' \
             http://127.0.0.1:18000/v1/research/readiness | sort | uniq -c | sort -rn | head -10
-      - name: Resource usage snapshot
+      - name: Per-endpoint application load — 10/50/100 users
+        run: |
+          AUTH='-H x-nepse-proxy-secret:ci-secret-not-a-real-credential-0123456789abcdef -H x-nepse-subject:ci-reviewer'
+          BASE=http://127.0.0.1:18000
+          hit(){ # name method path [json-body]
+            local name=$1 method=$2 path=$3 body=${4:-}
+            for users in 10 50 100; do
+              seq 1 60 | xargs -P $users -I{} bash -c "
+                if [ '$method' = POST ]; then
+                  curl -s -o /dev/null -w '%{http_code} %{time_total}\n' -X POST -H 'Content-Type: application/json' -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' -H 'x-nepse-subject: ci-reviewer' --data '$body' '$BASE$path'
+                else
+                  curl -s -o /dev/null -w '%{http_code} %{time_total}\n' -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' -H 'x-nepse-subject: ci-reviewer' '$BASE$path'
+                fi" > /tmp/ep_${name}_$users.txt
+              python3 -c "
+          import sys
+          v=[l.split() for l in open(sys.argv[1]) if l.strip()]
+          codes={}; times=[]
+          for c,t in v: codes[c]=codes.get(c,0)+1; times.append(float(t))
+          times.sort(); n=len(times)
+          ok=sum(c for c,_ in codes.items() if c.startswith('2'))
+          print(f'{sys.argv[2]:34s} users={sys.argv[3]:3s} n={n} ok={ok} err={n-ok} codes={codes} p50={times[n//2]*1000:.0f}ms p95={times[int(n*.95)]*1000:.0f}ms p99={times[int(n*.99)]*1000:.0f}ms max={times[-1]*1000:.0f}ms')" /tmp/ep_${name}_$users.txt $name $users
+            done
+          }
+          hit market_health   GET  /v1/market-health
+          hit readiness       GET  /v1/research/readiness
+          hit signals         GET  /v1/research/signals
+          hit unified         GET  /v1/research/unified-coverage
+          hit reliability     GET  /v1/research/reliability
+          hit symbol_data     GET  /v1/data/NABIL
+          hit broker_summary  GET  /v1/broker/summary/NABIL
+          hit volume_profile  GET  /v1/volume-profile/NABIL
+          hit scan_post       POST /v1/scan '{"symbols":["NABIL"],"as_of":"2026-11-27"}'
+          hit invalid_symbol  GET  '/v1/data/INVALID!!SYM'
+          hit malformed_post  POST /v1/scan '{"symbols":"notalist"}'
+      - name: Resource usage snapshot (post-load)
         run: docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' nepse-app
       - name: Cleanup
         if: always()

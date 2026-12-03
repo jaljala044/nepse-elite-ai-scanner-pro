@@ -27,14 +27,18 @@ METHODOLOGY_VERSION = "p3-backtest-app-integration-1.0.0"
 
 # contract field order for stable serialization
 DASHBOARD_FIELDS = (
+    "methodology_version", "result_label",
     "equity_curve", "drawdown_series", "trade_ledger", "win_rate_pct",
-    "profit_factor", "expectancy_pct", "average_gain_pct",
-    "average_loss_pct", "reward_risk", "max_drawdown_pct",
+    "win_rate_ci95", "profit_factor", "expectancy_pct",
+    "average_gain_pct", "average_loss_pct", "reward_risk",
+    "max_drawdown_pct", "cagr", "sharpe", "sortino",
     "buy_accuracy", "sell_accuracy", "hold_performance",
-    "exit_hit_rates", "by_horizon", "by_strategy", "by_sector",
+    "exit_hit_rates", "benchmark_relative", "benchmark_label",
+    "by_horizon", "by_strategy", "by_sector",
     "by_regime", "data_coverage", "confidence_restrictions",
     "completed_trades", "unresolved_trades", "denominator_note",
-    "result_label", "result_sha256", "production_recommendations",
+    "result_sha256", "production_recommendations",
+    "admitted_records",
 )
 
 

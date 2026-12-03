@@ -284,6 +284,7 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
                 if vals else None}
 
     insufficient = n < minimum_sample or len(frac) < minimum_sample
+    _mdd = max_drawdown_mtm(equity_curve)
     out = {
         "methodology_version": METHODOLOGY_VERSION,
         "sample_size": n,
@@ -303,8 +304,7 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
         "profit_factor": profit_factor,
         "expectancy_pct": (expectancy * 100)
         if expectancy is not None else None,
-        "max_drawdown_pct": (max_drawdown_mtm(equity_curve) * 100)
-        if equity_curve else None,
+        "max_drawdown_pct": (_mdd * 100) if _mdd is not None else None,
         "cagr": _clean(_cagr_report(
             equity_curve, periods_per_year=periods_per_year,
             start_date=start_date, end_date=end_date))

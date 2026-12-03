@@ -228,3 +228,44 @@ class TestDashboardContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBacktestDashboardAPI(unittest.TestCase):
+    """T03 — actual API endpoint contract for the dashboard payload."""
+
+    def _client(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+        return TestClient(app)
+
+    def _body(self):
+        led = _ledger([_order("o1", "BUY", 10, "100",
+                              "2026-01-05")],
+                      marks={"2026-01-16": {"AAA": "110"}})
+        return {"ledger": led, "trades": [_trade()],
+                "result_label": "RESEARCH_ONLY"}
+
+    def test_endpoint_returns_labelled_payload(self):
+        r = self._client().post("/v1/research/backtest-dashboard",
+                                json=self._body())
+        self.assertEqual(r.status_code, 200)
+        p = r.json()
+        self.assertEqual(p["result_label"], "RESEARCH_ONLY")
+        self.assertFalse(p["production_recommendations"])
+        self.assertEqual(p["completed_trades"], 1)
+        self.assertTrue(p["result_sha256"])
+
+    def test_endpoint_rejects_bad_label(self):
+        body = self._body()
+        body["result_label"] = "PRODUCTION_APPROVED"
+        r = self._client().post("/v1/research/backtest-dashboard",
+                                json=body)
+        self.assertEqual(r.status_code, 422)
+
+    def test_endpoint_empty_backtest(self):
+        led = _ledger([], marks={})
+        r = self._client().post(
+            "/v1/research/backtest-dashboard",
+            json={"ledger": led, "trades": []})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["completed_trades"], 0)

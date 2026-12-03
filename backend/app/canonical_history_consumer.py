@@ -391,6 +391,49 @@ def inspect_release_bundle(bundle_json: str | Path,
     else:
         reasons.append("payload_sha256_empty")
 
+    # S03/F02: undeclared payload rejection — every file physically
+    # present inside a payload namespace must be declared in
+    # payload_sha256. manifest.json is bound separately via
+    # release_manifest_sha256. Scans the bundle dir and each declared
+    # payload root; the repo root itself is never a payload space.
+    payload_prefixes = ("canonical/", "datasets/", "held/",
+                        "archive_pre2011/", "certification/")
+    declared = set(payload_sha256)
+    scan_dirs = []
+    if bundle_dir.resolve() != root.resolve():
+        scan_dirs.append(bundle_dir)
+    for root_s in payload_roots.values():
+        rs = str(root_s)
+        if rs.startswith("/") or ".." in Path(rs).parts:
+            continue
+        cand = root / rs
+        if cand.is_dir() and cand.resolve() != root.resolve():
+            scan_dirs.append(cand)
+    undeclared: set[str] = set()
+    for sd in scan_dirs:
+        try:
+            sd_r = sd.resolve()
+        except OSError:
+            continue
+        for fp in sd_r.rglob("*"):
+            if not fp.is_file():
+                continue
+            try:
+                rel = fp.relative_to(sd_r).as_posix()
+            except ValueError:
+                continue
+            if not rel.startswith(payload_prefixes):
+                continue
+            if rel in declared or rel == "manifest.json":
+                continue
+            undeclared.add(f"{sd.name}:{rel}")
+            if len(undeclared) >= 5:
+                break
+        if len(undeclared) >= 5:
+            break
+    for u in sorted(undeclared):
+        reasons.append(f"undeclared_payload:{u}")
+
     elig = env.get("record_eligibility")
     if not isinstance(elig, dict):
         reasons.append("record_eligibility_malformed")

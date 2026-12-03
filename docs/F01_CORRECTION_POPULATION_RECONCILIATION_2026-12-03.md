@@ -1,6 +1,7 @@
 # F01 — Correction Population Reconciliation (Agent 3)
 
-Date: 2026-12-03. Sources inspected:
+Date: 2026-12-03 (revised after acceptance-defect patch @ head).
+Sources inspected:
 
 - Agent-10 ledger v5 CSV `agent10_correction_request_ledger_v5_2026-12-03.csv`
   @ `23eaa1d3` (PR #67 successor) — 1,489 data rows.
@@ -11,62 +12,71 @@ Date: 2026-12-03. Sources inspected:
   corrections / 1,167 candles / 247 symbols).
 - Agent-3 `correction_impact.load_correction_ledger` @ branch head.
 
-## Record-level set comparison (cell = symbol|trade_date|field)
+## Population accounting — all figures reconcile to 1,489 ledger rows
 
-| Population | Count | Relation |
-|---|---|---|
-| Ledger v5 rows | 1,489 | superset |
-| Agent-3 accepted proposals | 1,423 | ledger − 66 rejected |
-| Agent-3 rejected | 66 | 60 `turnover` field + 6 empty `original_value` |
-| Agent-10 owner review cohort | 1,397 | ⊂ Agent-3 accepted |
-| Agent-3 accepted − owner cohort | 26 | FAIL-72 verified-field candidates + REBIND_SINGLE_SOURCE rebinds not in the staged owner cohort |
-| Agent-10 impact staged corrections | 1,418 | ⊂ Agent-3 accepted |
-| Agent-3 accepted − impact | 5 | SKBBL 2014-09-18 cells — pre-2015, out of impact-sim scope |
+The `population` dispositions below describe **all 1,489 ledger
+rows**, not the accepted subset:
 
-Every difference is explained:
+| population | rows |
+|---|---|
+| open_field_repair_archive | 560 |
+| ato_repair_candidates_chukul | 518 |
+| fail72_verified_fields | 303 |
+| ato_repair_candidates_chukul+fail72_verified_fields | 47 |
+| ledger_anomaly_repair+revalidated221_sharehub | 33 |
+| fail72_verified_fields+ledger_anomaly_repair | 12 |
+| open_field_repair_archive+revalidated232_official | 11 |
+| revalidated221_sharehub | 2 |
+| ledger_anomaly_repair | 2 |
+| sypnl_close_suspect | 1 |
+| **total** | **1,489** |
 
-1. **66 Agent-3 rejections** — all carry
-   `admission_status=PROPOSED_REPAIR_PENDING_RELEASE_GATE`, proving
-   PROPOSED status alone cannot bypass field/identity validation:
-   - 60 rows have `affected_field=turnover`. The canonical OHLCV
-     schema carries no turnover field (Agent-8 certification notes
-     agree: turnover is a separate dimension,
-     SOURCE_TURNOVER_MISSING / PRESENT_NOT_CARRIED, never VERIFIED).
-     Price-field replay cannot consume them.
-   - 6 rows (AHPC, population `fail72_verified_fields`) have empty
-     `original_value` — non-numeric, rejected.
-2. **26 proposals outside the owner cohort** — `fail72_verified_fields`
-   population (FAIL-72 verified field candidates, e.g. MERO/MEROLAG,
-   AHPC) plus `REBIND_SINGLE_SOURCE` rebinds (SKBBL 2014-09-18).
-   These are valid research candidates but were never part of the
-   1,397-record owner review package.
-3. **5 cells outside impact scope** — SKBBL 2014-09-18 (pre-2015
-   reference-only; `in_scope_2015plus` gate excludes it from the
-   impact simulation but the proposal remains visible for research).
+Loader output on the real ledger (verified by execution):
 
-## Disposition classes inside the 1,423
+- `total_rows` = 1,489
+- `accepted_proposals` (inventory-visible) = **1,423**
+  - `replay_eligible` = **1,418** — matches Agent-10's staged impact
+    correction count exactly
+  - `inventory_only` = **5** — SKBBL 2014-09-18 cells:
+    `chronology_status=pre_2015_reference`,
+    `lifecycle_eligibility=pre_2015_reference`,
+    `value_binding=REBIND_SINGLE_SOURCE` (historical-scope and
+    source-binding restrictions block replay; visible in inventory)
+- `rejected_rows` = **66**
+  - 60 `turnover`-field rows — canonical OHLCV schema carries no
+    turnover dimension (SOURCE_TURNOVER_MISSING / PRESENT_NOT_CARRIED
+    per Agent-8 certification); classified inventory-ineligible at
+    field level, rejected here because turnover values are empty
+    non-numeric in those rows
+  - 6 AHPC `fail72_verified_fields` rows with empty `original_value`
 
-Ledger `population` values: `open_field_repair_archive` 560,
-`ato_repair_candidates_chukul` 518, `fail72_verified_fields` 303,
-`ato_repair_candidates_chukul+fail72_verified_fields` 47,
-`ledger_anomaly_repair+revalidated221_sharehub` 33,
-`fail72_verified_fields+ledger_anomaly_repair` 12,
-`open_field_repair_archive+revalidated232_official` 11,
-`revalidated221_sharehub` 2, `ledger_anomaly_repair` 2,
-`sypnl_close_suspect` 1.
+Cross-artifact comparison (cell = symbol|trade_date|field):
 
-Valid staged research candidates = the 1,397 owner-cohort cells plus
-the 26 verified-field/rebind proposals = 1,423. Invalid geometry,
-incomplete-evidence and pre-2015 reference-only records are already
-excluded upstream by Agent-10 dispositions and by this loader's
-field/status/value checks.
+- Agent-3 replay-eligible 1,418 == Agent-10 impact staged 1,418.
+- Agent-10 owner review cohort 1,397 ⊂ accepted proposals; the +26
+  delta = FAIL-72 verified-field candidates and REBIND_SINGLE_SOURCE
+  rebinds not in the staged owner cohort (of which 5 are the
+  pre-2015 inventory-only cells above).
+- Every rejected row carries
+  `admission_status=PROPOSED_REPAIR_PENDING_RELEASE_GATE`, proving
+  PROPOSED status alone cannot bypass field/identity/provenance
+  validation.
 
-## Restrictions verified
+## Restrictions enforced by the loader (acceptance patch)
 
-- `admission_status` must be a PROPOSED-class value; `ADMITTED` rows
-  are rejected outright.
-- Only price fields {open, high, low, close} and `volume` are
-  replayable; `turnover` and unknown fields fail closed.
-- Conflicting proposals for the same cell are never applied.
-- All outputs carry `admitted_records: 0` and
-  `research_only`/`research_replay_corrections_unadmitted` labels.
+Replay eligibility requires ALL of: field ∈ {open,high,low,close,
+volume}; `chronology_status=session_verified`;
+`lifecycle_eligibility` in_scope_*; `calendar_status` VERIFIED_*;
+`corporate_action_restrictions` ∈ {none, none_known, ""};
+`price_basis` ∈ {raw, unadjusted};
+`value_binding` ∈ {PRIMARY_VALUE_MATCH, PRIMARY};
+`replacement_verified=VERIFIED_BYTES`; valid ISO date; positive
+prices / nonnegative volume; both source hashes present.
+
+`replay_with_corrections` additionally: applies only
+`replay_eligible` records; verifies the bar's existing value equals
+the ledger `original_value` before replacement (mismatches reported,
+never overwritten); validates resulting OHLC geometry and
+nonnegative volume, reverting all of a bar's corrections on
+violation. Inputs are never mutated; outputs carry
+`research_replay_corrections_unadmitted` and `admitted_records: 0`.

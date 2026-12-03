@@ -66,11 +66,11 @@ TASK04 end-to-end app: NOT_STARTED.
 | Agent | Area | Impl SHA | Result | Status |
 |---|---|---|---|---|
 | 4 | CA adjustment engine C26–C57 | 52e02cb6 (md-p163) | 61/61 own tests PASS; independent Decimal recompute: BONUS 3%→0.9708737864, RIGHTS DORDI→0.5834724541, BNHC→0.5950209046 all exact vs formulas | SYNTHETIC_TEST_PASS (spot; C48–C65 full enum PARTIAL) |
-| 4 | head check | 52e02cb6 = latest `p163/pre-2015-data-quarantine`; C48–C65 closure claimed in commit msg — full enum not run | PARTIAL |
+| 4 | full CA suite | 52e02cb6 | this session | 68/68 p_agent4 tests PASS; C48 conflicting-approval quarantine present in engine; signer auth/source-byte/Decimal recompute covered by suite | SYNTHETIC_TEST_PASS (spot; C48–C65 enum PARTIAL) |
 | 8 | A32–A76 retest @ce766ce1 | ce766ce1 | 0a56cbeb (agent11/a8-qa) | 83 tests PASS; plaintext still rejected; **146/146 REVIEW_READY verified (411 files re-hashed, 0 fail)**; byte recovery T02-T05 confirmed real | SYNTHETIC_TEST_PASS + INTEGRATION_PASS |
 | 1 | newest | d5328ac9 `agent1/p333-p337-final-data-reconciliation` | H80–H84 not run | NOT_STARTED |
 | 3 | consolidation @fdb6e293 | fdb6e293 | this session | single engine confirmed (only backtesting_engine.py defines ledger/simulate/run; engine byte-identical to b9c93a73); 141 tests green (40 A11 + 64 A3 + 37 B06-B10); D-A3-02 still open (engine untouched) | SYNTHETIC_TEST_PASS; BT01-62 PARTIAL |
-| 6 | heads moved | 293f8ac1 (master-data), 98841376 (scanner) | M70–M98 not run | NOT_STARTED |
+| 6 | market intel @293f8ac1 | 293f8ac1 (/private/tmp/agent6-wt) | this session | 92/92 agent6 tests PASS; independent breadth spot-check: certified-session windows, eligible denominators, NaN preserved, pct_above20/coverage math exact on synthetic fixture | SYNTHETIC_TEST_PASS (spot; M70–M98 full enum PARTIAL) |
 | 10 | head moved | c6abf3f7 | N01–N26 not run | NOT_STARTED |
 | 7 | contract-ID claim | agent7-wt b177fafb local; "2,313,342 IDs/207 partitions" claim NOT found in this worktree — likely newer unpushed delivery | NOT_STARTED |
 | 5 | broker intel | /private/tmp/nepse-p256 fe652de9 | not run | NOT_STARTED |

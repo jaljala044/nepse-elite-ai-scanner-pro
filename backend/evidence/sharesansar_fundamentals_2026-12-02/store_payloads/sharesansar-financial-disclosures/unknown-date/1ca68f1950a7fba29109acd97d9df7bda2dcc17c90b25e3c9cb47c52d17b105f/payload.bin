@@ -1,0 +1,323 @@
+<ul class="nav nav-tabs">
+    <li class="active"><a data-toggle="tab" href="#balance">BALANCE SHEET</a></li>
+    <li><a data-toggle="tab" href="#profitloss">PROFIT & LOSS ACCOUNT</a></li>
+    <li><a data-toggle="tab" href="#keyratios">KEY RATIOS</a></li>
+</ul>
+<div class="tab-content">
+    <div id="balance" class="tab-pane fade in active">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Assets</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Non-Current Assets</td>
+                    </tr>
+                    <tr>
+                        <td>Intangible Assets</td>
+                        <td>849,903,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Property, Plant and Equipment - Net Block</td>
+                        <td>43,328,528,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Capital Work in Progress</td>
+                        <td>2,062,504,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Investments</td>
+                        <td>20,018,496,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred Tax Assets</td>
+                        <td>10,248,442,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Non-Current Assets</td>
+                        <td>6,233,842,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Non-Current Assets</td>
+                        <td class="text-bold">82,741,715,000.00</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Current Assets</td>
+                    </tr>
+                    <tr>
+                        <td>Inventory</td>
+                        <td>257,579,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Prepayment and Advance Tax</td>
+                        <td>2,953,074,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Loans, Advances and Others</td>
+                        <td>1,207,089,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Trade Receivables</td>
+                        <td>1,568,239,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Investments</td>
+                        <td>27,720,047,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Cash and Cash Equivalents</td>
+                        <td>22,184,068,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Total Current Assets</td>
+                        <td>55,890,096,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Assets</td>
+                        <td class="text-bold">138,631,811,000.00</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Equity and Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td>Paid-up Capital/Share Capital</td>
+                        <td>18,000,000,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Reserve and Surplus</td>
+                        <td>84,176,811,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity</td>
+                        <td class="text-bold">102,176,811,000.00</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Non-current Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td>Post Employment Benefits</td>
+                        <td>11,850,420,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Subscriber Deposit</td>
+                        <td>54,198,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>GSM License Fee</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Non-Current Liabilities</td>
+                        <td>3,488,831,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Non-current Liabilities</td>
+                        <td class="text-bold">
+                            15,393,449,000.00</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Current Liabilities and Provisions</td>
+                    </tr>
+                    <tr>
+                        <td>Taxation Liabilities</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Provisions</td>
+                        <td>212,208,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Current Liabilities</td>
+                        <td>20,849,339,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Total Current Liabilities and Provisions</td>
+                        <td>21,061,547,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity and Liabilities</td>
+                        <td class="text-bold">138,631,807,000.00
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="profitloss" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Income</td>
+                    </tr>
+                    <tr>
+                        <td>Income from Services</td>
+                        <td>8,678,255,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Income</td>
+                        <td>799,443,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Income</td>
+                        <td class="text-bold">9,477,698,000.00</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Expenditure</td>
+                    </tr>
+                    <tr>
+                        <td>Personnel Costs</td>
+                        <td>2,113,772,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">VRS Expenses</td>
+                        <td class="text-bold">0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Operation and Maintenance Costs</td>
+                        <td>1,612,368,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Sales Channel, Marketing and Promotions</td>
+                        <td class="text-bold">147,121,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Administrative Costs</td>
+                        <td>297,441,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Regulatory Fees, Charges and Renewals</td>
+                        <td>1,013,944,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Frequency Fee</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Amortization</td>
+                        <td>226,363,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Rural Telecom Development Fund</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Royalty</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Finance Costs</td>
+                        <td>41,287,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>GSM License Fee</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Interest on Subscribers' Deposit</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Depreciation</td>
+                        <td>1,271,203,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Impairment Loss</td>
+                        <td>-67,232,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Equity Loss in Associate</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Foreign Exchange Loss/(Gain)</td>
+                        <td>-165,984,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Expenditure</td>
+                        <td class="text-bold">6,490,283,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Net Profit Before Tax</td>
+                        <td>2,987,415,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Provision for Income Tax</td>
+                        <td>1,167,273,000.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net Profit After Tax</td>
+                        <td class="text-bold">1,820,142,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Comprehensive Income</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Remeasurements of defined benefit plans</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Total Comprehensive Income for the Year</td>
+                        <td>1,820,142,000.00</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="keyratios" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Networth Per Share (Rs.)</td>
+                        <td>567.65</td>
+                    </tr>
+                    <tr>
+                        <td>Earnings Per Share (Annualized - Rs.)</td>
+                        <td>40.45</td>
+                    </tr>
+                    <tr>
+                        <td>P/E Ratio (Annualized)</td>
+                        <td>22.75</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Book Value Ratio (Pb ratio - times)</td>
+                        <td>1.62</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Equity (ROE %)</td>
+                        <td>7.13</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Assets (ROA %)</td>
+                        <td>5.25</td>
+                    </tr>
+                    <tr>
+                        <td>Current Ratio (Liquidity Ratio)</td>
+                        <td>2.65</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

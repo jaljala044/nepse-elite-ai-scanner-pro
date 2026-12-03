@@ -171,7 +171,13 @@ def main() -> int:
             c = classify(s, raw)
             c["http"] = s
             try:
-                c["payload_preview"] = json.loads(raw) if raw else {}
+                prev = json.loads(raw) if raw else {}
+                # keep evidence durable but bounded: scalar values kept,
+                # large containers replaced by a size marker
+                c["payload_preview"] = {
+                    k: (v if isinstance(v, (str, int, float, bool))
+                        or v is None else f"<{type(v).__name__} len={len(v)}>")
+                    for k, v in prev.items()} if isinstance(prev, dict) else prev
             except Exception:
                 pass
             results[name] = c

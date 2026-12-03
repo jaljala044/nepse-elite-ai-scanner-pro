@@ -178,3 +178,18 @@ Branch `agent11/final-release-qualification` @bbae9c43+.
 ## Update 2026-12-03k — LEVEL 5 heads
 
 Agent 3 `23c1b9bf` (PR #561 successor, agent3/quantitative-strategy-validation): D-A3-02 closure suite 7 tests + corporate_action_ledger.py (CA simulation: bonus/split/dividend/rights/merger/suspension, Decimal accounting, cash-in-lieu, fail-closed marks) + robustness 6 scenarios + risk-gated integration. Agent-11 suites re-run: isa_bt 11 + v3 38 + da3 7 + robustness 6 + riskgate 7 + CA 27 = green. ISA-BT006 upgraded to SYNTHETIC_TEST_PASS pending deeper independent audit of CA ledger math.
+
+## Update 2026-12-03l — AGENT 9 L3 FINAL APPLICATION QUALIFICATION
+
+Branch `agent9/l3-final-application-qualification`; draft PR #566 (base PR #563 @c73ef4bc).
+- T06 merges: agent3 75c4a4b5, agent2 84d49ec4, agent11 f86dada1; producer agent8 ed9ef0c5.
+- T07 REAL P341 import: bundle rel-2026-12-02n_2026-12-02s, 20 tables/549,805 rows, VERIFY-OK, idempotent, gen switch+rollback, NBL readback 2,490 rows; eligible=0 admitted=0. Original handoff rejection reproduced (fail-closed live_chain).
+- T08 certification isolation: 12/12 adversarial tests @59ecdbac.
+- T09 contract compat: verified_turnover.py (nepse-turnover-reader/1) adopted; RELEASE_CONTRACT_COMPAT doc; /2-only schema rule.
+- T10 release-status panel + /v1/release-status (66e70d70); T11 dataflow 9 DATA_BEARING/24 RESTRICTED/0 err.
+- T12 positive-path qualification 68/68 @54aef0cd (8 components, 4 horizons, costs, settlement, independent expected values).
+- T13 ops resilience 9/9 executed @a22d5aa3; T14 load evidence raw CSV + CI artifact upload + p99 doc @0e720467 (101-vs-121ms remains UNRESOLVED, no silent selection).
+- T15 inventory/security audit @46c70c70: 185MB evidence retained (manifest-bound), no credentials, Mode E hard-disabled, dataflow evidence slimmed 1.5MB->24KB.
+- T16 E2E bound: docs/L3_FINAL_E2E_2026-12-03.md — Leg A real zero-admission + Leg B synthetic certified.
+- T17 handoff: docs/AGENT9_L3_ACCEPTANCE_HANDOFF_2026-12-03.md — full acceptance matrix, SHAs, evidence, financial declaration ($0).
+Pending: Agent 11 independent qualification; owner physical-device acceptance; exact-head CI on PR #566.

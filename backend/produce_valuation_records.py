@@ -115,8 +115,25 @@ def main() -> int:
                         boundaries.append(_d.fromisoformat(str(v)[:10]))
                 terminated = any(
                     b <= decision_exchange_date for b in boundaries)
+                # V86: effective-dated identity — when the reference
+                # carries explicit validity bounds, the decision date
+                # must fall inside them.
+                in_window = True
+                vf = ref.get("valid_from") or ref.get("identity_valid_from")
+                vt = ref.get("valid_to") or ref.get("identity_valid_to")
+                try:
+                    if vf and _d.fromisoformat(str(vf)[:10]) \
+                            > decision_exchange_date:
+                        in_window = False
+                    if vt and _d.fromisoformat(str(vt)[:10]) \
+                            < decision_exchange_date:
+                        in_window = False
+                except (TypeError, ValueError):
+                    in_window = False
                 eligible = bool(
-                    ref.get("instrument_type") == "EQ"
+                    in_window
+                    and ref.get("in_canonical_master") is not False
+                    and ref.get("instrument_type") == "EQ"
                     and ref.get("eligibility")
                     == "active_equity_with_isin"
                     and ref.get("active_status") in (None, "A", "active")

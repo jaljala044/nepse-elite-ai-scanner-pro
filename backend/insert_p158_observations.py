@@ -68,6 +68,9 @@ def observation_item(rec: dict, prior: dict | None,
         "isin": rec.get("isin"),
         "metric_provenance": rec.get("metric_provenance"),
         "quarantined_metrics": rec.get("quarantined_metrics"),
+        "verification_quarantined_metrics":
+            rec.get("verification_quarantined_metrics"),
+        "verification_coverage": rec.get("verification_coverage"),
         "unit_hint": rec.get("unit_hint"),
         "unit_normalization_factor":
             prior.get("unit_normalization_factor"),

@@ -1,0 +1,13 @@
+{
+ "documents_processed": 215,
+ "status_counts": {
+  "extracted": 161,
+  "no_metrics_found": 44,
+  "ocr_empty": 10
+ },
+ "with_metrics": 161,
+ "output_ephemeral": "/tmp/p158_ocr_738.jsonl + /tmp/p158_ocr_738b.jsonl",
+ "output_committed": "p158_ocr_agent4_738.jsonl",
+ "output_sha256": "fcfaaca068c0052fbfb8be6b25013770da62e3119801c839602efd5c0425c167",
+ "note": "Agent-4 Tesseract OCR consumed via adapted cache; 215 docs = all p158 done payloads in p_agent4_ocr_738_2026-12-03 at consumption time; remaining register docs pending on Agent 4 side."
+}

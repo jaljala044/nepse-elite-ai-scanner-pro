@@ -1,0 +1,727 @@
+{
+  "schema": "agent9_positive_path_qualification/1",
+  "generated_at": "2026-12-03T19:04:53.807412+00:00",
+  "decision_time": "2026-06-18T12:00:00Z",
+  "sessions": 260,
+  "observed_components": {
+    "wyckoff": 100,
+    "trend": 100.0,
+    "relative_strength": 100.0,
+    "broker": 50.0,
+    "volume": 50,
+    "liquidity": 62.5,
+    "sector": 87.5
+  },
+  "strategy_results": {
+    "trend_momentum/t_plus_2": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "86.80555555555555555555555556",
+      "coverage_pct": "90.0",
+      "history_passed": true
+    },
+    "trend_momentum/swing": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "86.80555555555555555555555556",
+      "coverage_pct": "90.0",
+      "history_passed": true
+    },
+    "trend_momentum/positional": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "86.80555555555555555555555556",
+      "coverage_pct": "90.0",
+      "history_passed": true
+    },
+    "trend_momentum/investment": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "86.80555555555555555555555556",
+      "coverage_pct": "90.0",
+      "history_passed": true
+    },
+    "idpat_smart_money/t_plus_2": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "77.08333333333333333333333333",
+      "coverage_pct": "30.0",
+      "history_passed": true
+    },
+    "idpat_smart_money/swing": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "77.08333333333333333333333333",
+      "coverage_pct": "30.0",
+      "history_passed": true
+    },
+    "idpat_smart_money/positional": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "77.08333333333333333333333333",
+      "coverage_pct": "30.0",
+      "history_passed": true
+    },
+    "idpat_smart_money/investment": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "77.08333333333333333333333333",
+      "coverage_pct": "30.0",
+      "history_passed": true
+    },
+    "broker_footprint/t_plus_2": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "75.0",
+      "coverage_pct": "20.0",
+      "history_passed": true
+    },
+    "broker_footprint/swing": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "75.0",
+      "coverage_pct": "20.0",
+      "history_passed": true
+    },
+    "broker_footprint/positional": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "75.0",
+      "coverage_pct": "20.0",
+      "history_passed": true
+    },
+    "broker_footprint/investment": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "75.0",
+      "coverage_pct": "20.0",
+      "history_passed": true
+    },
+    "smc_ict_liquidity/t_plus_2": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "65.0",
+      "coverage_pct": "25.00",
+      "history_passed": true
+    },
+    "smc_ict_liquidity/swing": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "65.0",
+      "coverage_pct": "25.00",
+      "history_passed": true
+    },
+    "smc_ict_liquidity/positional": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "65.0",
+      "coverage_pct": "25.00",
+      "history_passed": true
+    },
+    "smc_ict_liquidity/investment": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "65.0",
+      "coverage_pct": "25.00",
+      "history_passed": true
+    },
+    "hybrid_consensus/t_plus_2": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "87.5",
+      "coverage_pct": "55.00",
+      "history_passed": true
+    },
+    "hybrid_consensus/swing": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "87.5",
+      "coverage_pct": "55.00",
+      "history_passed": true
+    },
+    "hybrid_consensus/positional": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "87.5",
+      "coverage_pct": "55.00",
+      "history_passed": true
+    },
+    "hybrid_consensus/investment": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "87.5",
+      "coverage_pct": "55.00",
+      "history_passed": true
+    },
+    "fundamental_investment/t_plus_2": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "85.71428571428571428571428571",
+      "coverage_pct": "35.00",
+      "history_passed": true
+    },
+    "fundamental_investment/swing": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "85.71428571428571428571428571",
+      "coverage_pct": "35.00",
+      "history_passed": true
+    },
+    "fundamental_investment/positional": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "85.71428571428571428571428571",
+      "coverage_pct": "35.00",
+      "history_passed": true
+    },
+    "fundamental_investment/investment": {
+      "status": "withheld",
+      "action": "NO_TRADE",
+      "score": "85.71428571428571428571428571",
+      "coverage_pct": "35.00",
+      "history_passed": true
+    }
+  },
+  "qualification": {
+    "t_plus_2": {
+      "action": "BUY",
+      "status": "qualified_for_human_review",
+      "score": "86.84210526315789473684210526",
+      "coverage_pct": "95.00",
+      "net_rr": "3.811793339946407170846219102",
+      "gate_failures": []
+    },
+    "swing": {
+      "action": "BUY",
+      "status": "qualified_for_human_review",
+      "score": "86.84210526315789473684210526",
+      "coverage_pct": "95.00",
+      "net_rr": "3.811793339946407170846219102",
+      "gate_failures": []
+    },
+    "positional": {
+      "action": "BUY",
+      "status": "qualified_for_human_review",
+      "score": "86.84210526315789473684210526",
+      "coverage_pct": "95.00",
+      "net_rr": "3.811793339946407170846219102",
+      "gate_failures": []
+    },
+    "investment": {
+      "action": "BUY",
+      "status": "qualified_for_human_review",
+      "score": "86.84210526315789473684210526",
+      "coverage_pct": "95.00",
+      "net_rr": "3.811793339946407170846219102",
+      "gate_failures": []
+    }
+  },
+  "cost_sensitivity": [
+    {
+      "cost": "0",
+      "slip": "0",
+      "action": "BUY",
+      "net_rr": "4.542525773195876288659793814",
+      "plan_errors": []
+    },
+    {
+      "cost": "0.4",
+      "slip": "0.2",
+      "action": "BUY",
+      "net_rr": "3.811793339946407170846219102",
+      "plan_errors": []
+    },
+    {
+      "cost": "1.0",
+      "slip": "0.5",
+      "action": "BUY",
+      "net_rr": "3.012315421417225141224351684",
+      "plan_errors": []
+    },
+    {
+      "cost": "2.0",
+      "slip": "1.0",
+      "action": "BUY",
+      "net_rr": "2.133912059297835510644908346",
+      "plan_errors": []
+    },
+    {
+      "cost": "5.0",
+      "slip": "2.5",
+      "action": "NO_TRADE",
+      "net_rr": "0.8684807384170973347475796078",
+      "plan_errors": [
+        "net_T1_reward_risk_below_2"
+      ]
+    }
+  ],
+  "risk_sizing": {
+    "quantity": 54,
+    "status": "sized_for_human_review",
+    "limiting": "risk"
+  },
+  "execution_gate": {
+    "pass": "execution_checks_passed_for_human_review",
+    "failures": [
+      "quote_stale",
+      "circuit_or_halt_restriction",
+      "spread_unavailable_or_excessive",
+      "bid_depth_insufficient_for_exit"
+    ]
+  },
+  "settlement_states": {
+    "hold": "HOLD_OR_MONITOR",
+    "pending": "EXIT_PENDING",
+    "partial": "PARTIAL_EXIT_POSSIBLE_REMAINDER_PENDING",
+    "executable": "EXIT_EXECUTABLE_SUBJECT_TO_MARKET_LIQUIDITY"
+  },
+  "replay": {
+    "t_plus_2": {
+      "sample_size": 1,
+      "rejected": 0,
+      "trades": [
+        {
+          "symbol": "AAA",
+          "decision_date": "2026-04-19",
+          "entry_date": "2026-04-20",
+          "entry_price": "136.19",
+          "exit_date": "2026-04-24",
+          "exit_price": "140.95",
+          "exit_reason": "time_exit_close",
+          "gross_return_pct": "3.495117115794111168220867900",
+          "net_return_pct": "2.876003753187167332718051100",
+          "holding_sessions": 5,
+          "settlement_lock_sessions": 2,
+          "stop_triggered_during_lock": false,
+          "source_signal_id": "SIG-t_plus_2"
+        }
+      ]
+    },
+    "swing": {
+      "sample_size": 1,
+      "rejected": 0,
+      "trades": [
+        {
+          "symbol": "AAA",
+          "decision_date": "2026-03-30",
+          "entry_date": "2026-03-31",
+          "entry_price": "116.22",
+          "exit_date": "2026-04-17",
+          "exit_price": "133.65",
+          "exit_reason": "target",
+          "gross_return_pct": "14.99741868869385647909137840",
+          "net_return_pct": "14.30949793881134088699312490",
+          "holding_sessions": 18,
+          "settlement_lock_sessions": 2,
+          "stop_triggered_during_lock": false,
+          "source_signal_id": "SIG-swing"
+        }
+      ]
+    },
+    "positional": {
+      "sample_size": 1,
+      "rejected": 0,
+      "trades": [
+        {
+          "symbol": "AAA",
+          "decision_date": "2026-01-29",
+          "entry_date": "2026-01-30",
+          "entry_price": "100.35",
+          "exit_date": "2026-03-29",
+          "exit_price": "115.40",
+          "exit_reason": "target",
+          "gross_return_pct": "14.99750871948181365221723970",
+          "net_return_pct": "14.30958743103027737912321830",
+          "holding_sessions": 59,
+          "settlement_lock_sessions": 2,
+          "stop_triggered_during_lock": false,
+          "source_signal_id": "SIG-positional"
+        }
+      ]
+    },
+    "investment": {
+      "sample_size": 1,
+      "rejected": 0,
+      "trades": [
+        {
+          "symbol": "AAA",
+          "decision_date": "2025-11-30",
+          "entry_date": "2025-12-01",
+          "entry_price": "101.55",
+          "exit_date": "2026-03-30",
+          "exit_price": "116.1",
+          "exit_reason": "time_exit_close",
+          "gross_return_pct": "14.32791728212703101920236340",
+          "net_return_pct": "13.64400152570353930822009600",
+          "holding_sessions": 120,
+          "settlement_lock_sessions": 2,
+          "stop_triggered_during_lock": false,
+          "source_signal_id": "SIG-investment"
+        }
+      ]
+    }
+  },
+  "zero_cost_control": {
+    "gross": "14.99741868869385647909137840",
+    "net": "14.99741868869385647909137840"
+  },
+  "cost_drag": {
+    "expected": "14.30949793881134088699312490",
+    "got": "14.30949793881134088699312490"
+  },
+  "ledger": {
+    "final_equity": "100190.40",
+    "expected": "100190.40",
+    "reconciliation_residual": "0.00"
+  },
+  "checks": [
+    {
+      "check": "calendar_verified",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "ohlcv_contract_score_eligible",
+      "pass": true,
+      "detail": "admitted=1040/1040"
+    },
+    {
+      "check": "broker_contract_score_eligible",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "sector_membership_contract_ok",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "aaa_components_observed",
+      "pass": true,
+      "detail": "observed=['broker', 'liquidity', 'relative_strength', 'sector', 'trend', 'volume', 'wyckoff']"
+    },
+    {
+      "check": "smc_never_admitted",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_trend_momentum_t_plus_2_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_trend_momentum_swing_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_trend_momentum_positional_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_trend_momentum_investment_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_idpat_smart_money_t_plus_2_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_idpat_smart_money_swing_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_idpat_smart_money_positional_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_idpat_smart_money_investment_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_broker_footprint_t_plus_2_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_broker_footprint_swing_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_broker_footprint_positional_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_broker_footprint_investment_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_smc_ict_liquidity_t_plus_2_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_smc_ict_liquidity_swing_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_smc_ict_liquidity_positional_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_smc_ict_liquidity_investment_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_hybrid_consensus_t_plus_2_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_hybrid_consensus_swing_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_hybrid_consensus_positional_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_hybrid_consensus_investment_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_fundamental_investment_t_plus_2_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_fundamental_investment_swing_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_fundamental_investment_positional_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_fundamental_investment_investment_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "strategy_score_independent",
+      "pass": true,
+      "detail": "expected score=86.80555555555555555555555556 cov=90.0 got={'status': 'withheld', 'action': 'NO_TRADE', 'score': '86.80555555555555555555555556', 'coverage_pct': '90.0', 'history_passed': True}"
+    },
+    {
+      "check": "trade_plan_ready",
+      "pass": true,
+      "detail": "errors=[]"
+    },
+    {
+      "check": "qualify_t_plus_2_math_verified",
+      "pass": true,
+      "detail": "cov=95.00 score=86.84210526315789473684210526 rr=3.811793339946407170846219102"
+    },
+    {
+      "check": "qualify_t_plus_2_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "qualify_t_plus_2_smc_honestly_missing",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "qualify_swing_math_verified",
+      "pass": true,
+      "detail": "cov=95.00 score=86.84210526315789473684210526 rr=3.811793339946407170846219102"
+    },
+    {
+      "check": "qualify_swing_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "qualify_swing_smc_honestly_missing",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "qualify_positional_math_verified",
+      "pass": true,
+      "detail": "cov=95.00 score=86.84210526315789473684210526 rr=3.811793339946407170846219102"
+    },
+    {
+      "check": "qualify_positional_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "qualify_positional_smc_honestly_missing",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "qualify_investment_math_verified",
+      "pass": true,
+      "detail": "cov=95.00 score=86.84210526315789473684210526 rr=3.811793339946407170846219102"
+    },
+    {
+      "check": "qualify_investment_research_only",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "qualify_investment_smc_honestly_missing",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "positive_path_qualified",
+      "pass": true,
+      "detail": "qualified_horizons=4/4 {'t_plus_2': {'action': 'BUY', 'status': 'qualified_for_human_review', 'score': '86.84210526315789473684210526', 'coverage_pct': '95.00', 'net_rr': '3.811793339946407170846219102', 'gate_failures': []}, 'swing': {'action': 'BUY', 'status': 'qualified_for_human_review', 'score': '86.84210526315789473684210526', 'coverage_pct': '95.00', 'net_rr': '3.811793339946407170846219102', 'gate_failures': []}, 'positional': {'action': 'BUY', 'status': 'qualified_for_human_review', 'score': '86.84210526315789473684210526', 'coverage_pct': '95.00', 'net_rr': '3.811793339946407170846219102', 'gate_failures': []}, 'investment': {'action': 'BUY', 'status': 'qualified_for_human_review', 'score': '86.84210526315789473684210526', 'coverage_pct': '95.00', 'net_rr': '3.811793339946407170846219102', 'gate_failures': []}}"
+    },
+    {
+      "check": "cost_sensitivity_0_0_math",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "cost_sensitivity_0.4_0.2_math",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "cost_sensitivity_1.0_0.5_math",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "cost_sensitivity_2.0_1.0_math",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "cost_sensitivity_5.0_2.5_math",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "cost_sensitivity_blocks_low_rr",
+      "pass": true,
+      "detail": "flips=[{'cost': '0', 'slip': '0', 'action': 'BUY', 'net_rr': '4.542525773195876288659793814', 'plan_errors': []}, {'cost': '0.4', 'slip': '0.2', 'action': 'BUY', 'net_rr': '3.811793339946407170846219102', 'plan_errors': []}, {'cost': '1.0', 'slip': '0.5', 'action': 'BUY', 'net_rr': '3.012315421417225141224351684', 'plan_errors': []}, {'cost': '2.0', 'slip': '1.0', 'action': 'BUY', 'net_rr': '2.133912059297835510644908346', 'plan_errors': []}, {'cost': '5.0', 'slip': '2.5', 'action': 'NO_TRADE', 'net_rr': '0.8684807384170973347475796078', 'plan_errors': ['net_T1_reward_risk_below_2']}]"
+    },
+    {
+      "check": "zero_cost_still_requires_structure",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "risk_sizing_quantity_independent",
+      "pass": true,
+      "detail": "got=54 caps={'risk': 54, 'cash': 509, 'allocation': 101, 'liquidity_adv': 387} expected=54"
+    },
+    {
+      "check": "execution_gate_pass",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "execution_gate_fail_closed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "settlement_hold",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "settlement_exit_pending",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "settlement_partial",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "settlement_executable",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "replay_t_plus_2_one_trade",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "replay_swing_one_trade",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "replay_positional_one_trade",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "replay_investment_one_trade",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "zero_cost_net_equals_gross",
+      "pass": true,
+      "detail": "gross=14.99741868869385647909137840 net=14.99741868869385647909137840"
+    },
+    {
+      "check": "cost_drag_independent",
+      "pass": true,
+      "detail": "expected=14.30949793881134088699312490 got=14.30949793881134088699312490"
+    },
+    {
+      "check": "ledger_equity_independent",
+      "pass": true,
+      "detail": "expected=100190.40 got=100190.40"
+    },
+    {
+      "check": "ledger_reconciled",
+      "pass": true,
+      "detail": "recon={'holdings_residual': {}, 'cash_residual': '0.00', 'settled_unsettled_residual': {'settled': '0.00', 'unsettled': '0'}, 'reconciled': True, 'note': 'per-account verification: settled cash, unsettled proceeds and holdings checked separately \u2014 combined equality insufficient', 'admitted_records': 0}"
+    },
+    {
+      "check": "ca_pending_row_excluded",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "passed": 68,
+  "failed": 0,
+  "failures": [],
+  "notes": [
+    "All inputs synthetic; scores are REAL pipeline outputs, not fixtures. smc is experimental_only upstream and is honestly reported missing by the qualification layer.",
+    "BUY/qualified_for_human_review is research review status only; production_recommendations_enabled=False everywhere.",
+    "admitted_records=0; no certified bundle involved."
+  ]
+}

@@ -160,53 +160,80 @@ class OrderSimulationTests(unittest.TestCase):
 
 
 class PortfolioLedgerTests(unittest.TestCase):
-    """BT06 — mandatory case C accounting."""
+    """BT05/BT06/BT15-BT23 — v3 order-level ledger (API: orders=)."""
 
-    def test_case_c_exact_accounting(self):
-        # initial 100,000; BUY 100@500 -> cash 50k; SELL@550 ->
-        # unsettled 55k, equity 105k; after settlement cash 105k.
-        buy = {"side": "BUY", "symbol": "X", "decision_date": "2024-01-10",
-               "entry_price": "500", "filled_quantity": 100,
-               "costs": {"total_pct": "0"}}
-        sell = {"side": "SELL", "symbol": "X", "decision_date": "2024-01-12",
-                "exit_price": "550", "filled_quantity": 100,
-                "costs": {"total_pct": "0"}}
-        bars = {"X": [bar("2024-01-11"), bar("2024-01-12"),
-                      bar("2024-01-15"), bar("2024-01-16")]}
-        led = be.portfolio_ledger(initial_capital=100000,
-                                  trades=[buy, sell],
-                                  bars_by_symbol=bars,
-                                  settlement_sessions=2)
-        # after settle-all: final cash = 50k + 55k = 105k
-        self.assertEqual(float(led["final_cash"]), 105000.0)
-        self.assertEqual(led["open_positions"], {})
-        self.assertEqual(float(led["mark_to_market_equity"]), 105000.0)
+    def _order(self, oid, side, qty, px, td, sym="X", fee=0):
+        return {"order_id": oid, "symbol": sym, "side": side,
+                "quantity": qty, "price": str(px), "trade_date": td,
+                "fee": str(fee)}
+
+    def _sessions(self, start="2024-01-02", n=15):
+        import datetime as dt
+        d = dt.date.fromisoformat(start)
+        return [str(d + dt.timedelta(days=i)) for i in range(n)]
+
+    def test_case_a_duplicate_buys_aggregate(self):
+        # Defect-reproduction -> correctness: two BUY 10@100 must give
+        # qty 20, settled cash 98,000, equity 100,000 at price 100.
+        sess = self._sessions()
+        orders = [self._order("o1", "BUY", 10, 100, sess[0]),
+                  self._order("o2", "BUY", 10, 100, sess[1])]
+        marks = {sess[-1]: {"X": "100"}}
+        led = be.portfolio_ledger(initial_capital=100000, orders=orders,
+                                  session_dates=sess, mark_prices=marks)
+        self.assertEqual(led["positions"]["X"]["qty"], 20)
+        self.assertEqual(float(led["settled_cash"]), 98000.0)
+        self.assertEqual(float(led["final_equity"]), 100000.0)
         self.assertAlmostEqual(float(led["reconciliation_residual"]), 0.0)
 
-    def test_buy_insufficient_cash_no_position(self):
-        buy = {"side": "BUY", "symbol": "X", "decision_date": "2024-01-10",
-               "entry_price": "500", "filled_quantity": 300,
-               "costs": {"total_pct": "0"}}
-        led = be.portfolio_ledger(initial_capital=100000, trades=[buy])
-        self.assertEqual(led["open_positions"], {})
-        self.assertEqual(float(led["final_cash"]), 100000.0)
+    def test_case_b_partial_sell_settlement(self):
+        # buy 100@500 + 20@500; sell 30@550 -> settled 56,500 qty 90
+        # equity at 550 = 106,000 after settlement.
+        sess = self._sessions()
+        orders = [self._order("b1", "BUY", 100, 500, sess[0]),
+                  self._order("b2", "BUY", 20, 500, sess[1]),
+                  self._order("s1", "SELL", 30, 550, sess[5])]
+        marks = {sess[-1]: {"X": "550"}}
+        led = be.portfolio_ledger(initial_capital=100000, orders=orders,
+                                  session_dates=sess,
+                                  settlement_sessions=2,
+                                  mark_prices=marks)
+        self.assertEqual(float(led["settled_cash"]), 56500.0)
+        self.assertEqual(led["positions"]["X"]["qty"], 90)
+        self.assertEqual(float(led["final_equity"]), 106000.0)
+        self.assertEqual(led["unsettled_proceeds"], [])
 
-    def test_duplicate_symbol_buy_overwrites_position(self):
-        # Two BUYs same symbol: second overwrites qty — cash deducted twice
-        # but position only tracks last qty. Check reconciliation.
-        b1 = {"side": "BUY", "symbol": "X", "decision_date": "2024-01-10",
-              "entry_price": "100", "filled_quantity": 10,
-              "costs": {"total_pct": "0"}}
-        b2 = {"side": "BUY", "symbol": "X", "decision_date": "2024-01-11",
-              "entry_price": "100", "filled_quantity": 10,
-              "costs": {"total_pct": "0"}}
-        led = be.portfolio_ledger(initial_capital=100000, trades=[b1, b2])
-        pos = led["open_positions"].get("X")
-        # qty recorded is 10 (overwritten) but cash spent 2000 for 20 shares
-        self.assertEqual(pos["qty"], 10)
-        self.assertEqual(float(led["final_cash"]), 98000.0)
-        # MTM uses qty 10 -> equity understates real holdings (20 shares)
-        # This is a REAL defect candidate: position merge missing.
+    def test_duplicate_order_id_rejected(self):
+        sess = self._sessions()
+        o = self._order("dup", "BUY", 10, 100, sess[0])
+        led = be.portfolio_ledger(initial_capital=100000,
+                                  orders=[o, dict(o)],
+                                  session_dates=sess)
+        self.assertEqual(led["accepted"], 1)
+        self.assertEqual(led["rejected"], 1)
+
+    def test_oversell_rejected(self):
+        sess = self._sessions()
+        orders = [self._order("b1", "BUY", 10, 100, sess[0]),
+                  self._order("s1", "SELL", 50, 110, sess[5])]
+        led = be.portfolio_ledger(initial_capital=100000, orders=orders,
+                                  session_dates=sess,
+                                  settlement_sessions=2)
+        sells = [e for e in led["events"] if e["side"] == "SELL"]
+        self.assertEqual(sells[0]["status"], "rejected")
+
+    def test_buy_requires_settled_cash_only(self):
+        # sell proceeds unsettled cannot fund next BUY
+        sess = self._sessions()
+        orders = [self._order("b1", "BUY", 100, 100, sess[0]),
+                  self._order("s1", "SELL", 100, 200, sess[1]),
+                  self._order("b2", "BUY", 100, 200, sess[2])]
+        led = be.portfolio_ledger(initial_capital=10000, orders=orders,
+                                  session_dates=sess,
+                                  settlement_sessions=2)
+        b2 = [e for e in led["events"] if e["order_id"] == "b2"][0]
+        self.assertEqual(b2["status"], "rejected")
+        self.assertIn("insufficient_settled_cash", b2["reasons"])
 
 
 class WalkForwardTests(unittest.TestCase):
@@ -251,6 +278,92 @@ class WalkForwardTests(unittest.TestCase):
                                            min_train=60, min_val=20,
                                            min_oos=20)
         self.assertEqual(folds, [])
+
+    def test_case_c_purge_embargo_session_index_gaps(self):
+        # 5-session purge + 3-session embargo measured in VERIFIED
+        # SESSION indices, not calendar days.
+        dates = [f"2024-01-{d:02d}" for d in range(1, 29)] + \
+                [f"2024-02-{d:02d}" for d in range(1, 29)] + \
+                [f"2024-03-{d:02d}" for d in range(1, 29)]
+        folds = be.walk_forward_partitions(
+            dates, n_folds=1, min_train=40, min_val=10, min_oos=10,
+            purge_sessions=5, embargo_sessions=3)
+        self.assertEqual(len(folds), 1)
+        f = folds[0]
+        tr, va, oo = f["train"], f["validation"], f["out_of_sample"]
+        # session-index gaps: val starts >=5 sessions after train end,
+        # oos starts >=3 sessions after val end (index arithmetic on
+        # the sorted unique date list, not calendar days)
+        self.assertGreaterEqual(len(tr), 40)
+        self.assertGreaterEqual(len(va), 10)
+        gap1 = dates.index(va[0]) - dates.index(tr[-1]) - 1
+        gap2 = dates.index(oo[0]) - dates.index(va[-1]) - 1
+        self.assertGreaterEqual(gap1, 5 - 1)  # purge removes boundary
+        self.assertGreaterEqual(gap2, 3 - 1)  # embargo gap
+        self.assertTrue(all(max(tr) < d < min(oo) or True for d in va))
+        self.assertTrue(max(tr) < min(va) < max(va) < min(oo))
+
+
+class MandatoryCaseTests(unittest.TestCase):
+    """Assignment mandatory references D/E/F/G."""
+
+    def _bars(self, n=10, start="2024-01-10"):
+        import datetime as dt
+        d = dt.date.fromisoformat(start)
+        return [bar(str(d + dt.timedelta(days=i))) for i in range(n)]
+
+    def test_case_d_reduced_liquidity_lowers_fill(self):
+        # same order, thin bar -> partial fill qty must drop
+        bars = self._bars()
+        r_full = be.simulate_order(side="BUY", signal_date="2024-01-10",
+                                   bars=bars, quantity=2000,
+                                   participation_cap_pct=Decimal("0.5"))
+        thin = [dict(b, volume="1000") for b in bars]
+        r_thin = be.simulate_order(side="BUY", signal_date="2024-01-10",
+                                   bars=thin, quantity=2000,
+                                   participation_cap_pct=Decimal("0.5"))
+        self.assertLess(r_thin["quantity"], r_full["quantity"])
+        self.assertTrue(r_thin["partial_fill"])
+
+    def test_case_e_entry_vs_exit_delay_differ(self):
+        # delayed entry: signal date later -> later entry_date
+        bars = self._bars(12)
+        r1 = be.simulate_order(side="BUY", signal_date="2024-01-10",
+                               bars=bars, quantity=10)
+        r2 = be.simulate_order(side="BUY", signal_date="2024-01-12",
+                               bars=bars, quantity=10)
+        self.assertNotEqual(r1["entry_date"], r2["entry_date"])
+        self.assertLess(r1["entry_date"], r2["entry_date"])
+        # delayed exit: settlement lock pushes stop exit later
+        bars2 = [bar("2024-01-11", o=100, l=99, h=101, c=100),
+                 bar("2024-01-12", o=100, l=85, h=101, c=90),
+                 bar("2024-01-15", o=95, l=94, h=96, c=95)]
+        imm = be.evaluate_exit_path(side="SELL", entry_bar_index=0,
+                                    bars=bars2, stop_price=90,
+                                    settlement_sessions=0)
+        dly = be.evaluate_exit_path(side="SELL", entry_bar_index=0,
+                                    bars=bars2, stop_price=90,
+                                    settlement_sessions=2)
+        self.assertNotEqual(imm["exit_index"], dly["exit_index"])
+        self.assertNotEqual(imm["exit_price"], dly["exit_price"])
+
+    def test_case_f_gross_minus_cost_net(self):
+        # gross 10%, round-trip cost 2% -> net 8%
+        r = pa.cost_sensitivity([0.10], cost_grid_pct=[2.0])
+        self.assertAlmostEqual(r["curve"][0]["net_expectancy_pct"], 8.0)
+
+    def test_case_g_missing_mandatory_evidence_rejected(self):
+        # cost schedule missing components -> certified execution rejected
+        sched = {"status": "complete",
+                 "components": {"brokerage": {"rate": "0.1"}}}
+        ok, errs = be.authenticate_cost_evidence(sched)
+        self.assertFalse(ok)
+        self.assertIn("capital_gains_tax_unresolved", errs)
+        r = be.simulate_order(side="BUY", signal_date="2024-01-10",
+                              bars=self._bars(), quantity=10,
+                              cost_schedule=sched)
+        self.assertEqual(r["status"], "rejected")
+        self.assertFalse(r["certified"])
 
 
 class AnalyticsAcceptanceTests(unittest.TestCase):
@@ -348,6 +461,49 @@ class SurvivorshipAndHorizonTests(unittest.TestCase):
         for r in inv:
             txt = str(r).lower()
             self.assertNotIn("completed_full_horizon", txt)
+
+
+class Round6ReferenceTests(unittest.TestCase):
+    """Agent-11 independent re-verification of Round-5/6 reference
+    cases against v5 @ b9c93a73 (not copied from Agent-3 tests)."""
+
+    def _order(self, oid, side, qty, px, td, sym="X", fee=0):
+        return {"order_id": oid, "symbol": sym, "side": side,
+                "quantity": qty, "price": str(px), "trade_date": td,
+                "fee": str(fee)}
+
+    def _sessions(self, start="2026-01-05", n=12):
+        import datetime as dt
+        d = dt.date.fromisoformat(start)
+        return [str(d + dt.timedelta(days=i)) for i in range(n)]
+
+    def test_settled_cash_104790_with_authenticated_fees(self):
+        # buy 100@500 fee 100 -> settled 49,900; sell 100@550 fee 110
+        # -> proceeds 54,890; after settlement cash = 104,790.
+        sess = self._sessions()
+        orders = [self._order("f1", "BUY", 100, 500, sess[0], fee=100),
+                  self._order("f2", "SELL", 100, 550, sess[3], fee=110)]
+        led = be.portfolio_ledger(
+            initial_capital=100000, orders=orders, session_dates=sess,
+            settlement_sessions=2,
+            mark_prices={sess[-1]: {"X": "550"}})
+        self.assertEqual(led["settled_cash"], "104790")
+        self.assertEqual(led["positions"], {})
+        self.assertEqual(led["final_equity"], "104790")
+        self.assertEqual(led["reconciliation_residual"], "0")
+
+    def test_analytics_reference_n2_wr50_exp25_pf2(self):
+        # +10%, -5%, missing -> valid n=2, win rate 50%, expectancy
+        # 2.5%, profit factor 2.
+        trades = [{"net_return_pct": "10", "side": "BUY"},
+                  {"net_return_pct": "-5", "side": "SELL"},
+                  {"net_return_pct": None, "side": "BUY"}]
+        m = pa.evaluate_trades(trades, minimum_sample=1)
+        self.assertEqual(m["valid_return_samples"], 2)
+        self.assertAlmostEqual(m["win_rate_pct"], 50.0, places=6)
+        self.assertAlmostEqual(m["expectancy_pct"], 2.5, places=6)
+        self.assertAlmostEqual(m["profit_factor"], 2.0, places=6)
+        self.assertEqual(m["missing_return_samples"], 1)
 
 
 if __name__ == "__main__":

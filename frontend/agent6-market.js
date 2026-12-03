@@ -43,10 +43,25 @@ function tile(label,value,note){
 
 function render(st,sn){
   const out=$("a6-out");if(!out)return;
-  const s=sn.summary||{};
+  const row=k=>{const d=sn[k];return d&&d.status==="ok"&&d.row?d.row:null;};
+  const rg=row("regime"),rk=row("risk_dashboard"),ex=row("exposure_rules"),br=row("breadth");
+  const rot=sn.sector_rotation&&sn.sector_rotation.status==="ok"?sn.sector_rotation:null;
+  const s={}; // unified view across dataset rows
+  if(rg){s.market_health_score=rg.health_score_0_100;s.score_coverage_weight=rg.score_coverage_weight;
+    s.regime=rg.regime_v2;s.mandatory_health_ok=rg.mandatory_health_ok;}
+  if(rk){s.risk_level=rk.risk_level;s.components_available=rk.components_available;
+    s.volatility_20d_ann=rk.volatility_20d_ann;s.drawdown_from_52w_high=rk.drawdown_from_52w_high;
+    s.turnover_vs_prior20d_avg=rk.turnover_vs_prior20d_avg;s.n_risk_flags=rk.n_risk_flags;}
+  if(ex){s.exposure_rule=ex.exposure_rule;}
+  if(br){const a=parseFloat(br.advancing),d=parseFloat(br.declining);
+    s.advancing=br.advancing;s.declining=br.declining;
+    s.advance_decline_ratio=(isFinite(a)&&isFinite(d)&&d>0)?a/d:null;
+    s.pct_above_50dma=br.pct_above50;s.dma50_coverage=br.dma50_coverage;}
   const fresh=sn.freshness||{};
   const warn=(sn.withheld_reasons||[]).concat(
-    Object.entries(sn).filter(([k,v])=>v&&typeof v==="object"&&v.status&&v.status!=="ok"&&!["breadth","regime","risk_dashboard","exposure_rules","sector_rotation","freshness","summary","point_in_time"].includes(k)).map(([k,v])=>`${k}:${v.reason||v.status}`));
+    ["breadth","regime","risk_dashboard","exposure_rules","sector_rotation"]
+      .filter(k=>sn[k]&&sn[k].status&&sn[k].status!=="ok")
+      .map(k=>`${k}:${sn[k].reason||sn[k].status}`));
   let html=`<div class="a6-badges">
     <span class="a6-badge a6-${(fresh.status||"unknown").toLowerCase()}">${esc(FRESHNESS_LABEL[fresh.status]||fresh.status||"UNKNOWN")}</span>
     <span class="a6-badge">research_only · admitted_records=0</span>
@@ -55,19 +70,20 @@ function render(st,sn){
   </div>`;
   html+=`<div class="a6-tiles">
     ${tile("Market health",fmt(s.market_health_score,1),`coverage ${fmt(s.score_coverage_weight,2)}`)}
-    ${tile("Regime",s.regime||"—",s.mandatory_health_ok===false?"mandatory health incomplete":"")}
+    ${tile("Regime",s.regime||"—",(s.mandatory_health_ok===false||s.mandatory_health_ok==="False")?"mandatory health incomplete":"")}
     ${tile("Risk level",s.risk_level||"—",`components ${fmt(s.components_available,0)}/6`)}
     ${tile("Exposure rule",s.exposure_rule||"—","research classification only")}
-    ${tile("A/D ratio",fmt(s.advance_decline_ratio,3))}
+    ${tile("A/D ratio",fmt(s.advance_decline_ratio,3),s.advancing!=null?`${s.advancing} adv / ${s.declining} dec`:"")}
     ${tile("% above 50DMA",fmt(s.pct_above_50dma==null?null:s.pct_above_50dma*100,1)+"%",`eligible coverage ${fmt(s.dma50_coverage==null?null:s.dma50_coverage*100,1)}%`)}
+    ${tile("Volatility 20d (ann.)",fmt(s.volatility_20d_ann,3),`drawdown ${fmt(s.drawdown_from_52w_high,3)}`)}
+    ${tile("Turnover vs 20d avg",fmt(s.turnover_vs_prior20d_avg,3))}
   </div>`;
   if(fresh.latest_certified_session)html+=`<p class="a6-note">Latest certified session: ${esc(fresh.latest_certified_session)} · producer decision: ${esc(fresh.latest_producer_decision_date||"—")}</p>`;
   // sector rotation table sorted by 1M RS rank (heatmap via rank intensity)
-  const rot=(sn.sector_rotation&&sn.sector_rotation.sectors)||{};
-  const secs=Object.entries(rot).map(([name,r])=>({name,...r}))
-    .sort((a,b)=>(parseFloat(b.rank_pct_1M)||0)-(parseFloat(a.rank_pct_1M)||0));
+  const secs=rot?Object.values(rot.sectors||{}).map(r=>({name:r.sector,...r}))
+    .sort((a,b)=>(parseFloat(b.rank_pct_1M)||0)-(parseFloat(a.rank_pct_1M)||0)):[];
   if(secs.length){
-    html+=`<h4>Sector relative strength — ${esc(sn.sector_rotation.decision_date||"")} (${secs.length} sectors)</h4>
+    html+=`<h4>Sector relative strength — ${esc(rot.decision_date||"")} (${secs.length} sectors)</h4>
     <table class="v31-table a6-sector"><thead><tr><th>Sector</th><th>1M ret</th><th>RS 1M</th><th>Rank</th><th>1W RS</th><th>Rotation</th><th>Turnover share</th></tr></thead><tbody>`+
     secs.map(r=>{
       const rk=parseFloat(r.rank_pct_1M);

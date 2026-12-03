@@ -517,3 +517,87 @@ Third assignment on PR #542 (baseline b8f5ae59). Backend suite: 2,187 tests OK.
   population, chronology/OHLCV-correction producer contracts, approval
   HMAC authority, independent review/merge. Production BUY remains
   disabled; all outputs research-only.
+
+## 2026-12-02 — Agent 2 actual acquisition & integration update
+
+- **T03/T04/T05 actual acquisition**: isolated branch
+  `agent2/historical-fundamental-acquisition` (draft PR #547). ShareSansar
+  disclosures acquired for 499 symbols (552 artifacts, exact bytes +
+  SHA-256 + timestamps); 260 symbols yielded quarterly reports across
+  FY2081/82–2083/84. Extractor produced 260 fundamental observations
+  (revenue proxies, EPS, BVPS, assets, liabilities, equity, ROE/ROA,
+  bank NPL/CAR/NII, microfinance metrics), 1,232 dividend rows and
+  8,117 announcement rows after a paginated backfill (length=200 is
+  silently emptied by the endpoint).
+- **T07 valuation producer**: 239 computed records (P/E, P/B, earnings
+  yield, D/E, ROE, ROA) against PIT OHLCV closes; unsupported inputs
+  reported unavailable.
+- **T08 store population**: 260 `fundamental_observation` + 239
+  `valuation` records persisted via `persist_evidence_batch`
+  (review_required/provisional, admitted_records=0).
+- **T09 investment reviews**: 201 review candidates, 59 withheld, 0
+  production-eligible via `run_investment_reviews.py` on the isolated
+  branch.
+- **T10 frontend**: `frontend/v31-research.js` + `#v31-research`
+  section wire horizon-screen, market-health, investment-review,
+  sector-rotation, risk-gates, trade-plan and signal history into the
+  existing shell; all DOM ids verified; unavailable data renders as
+  unavailable.
+- **T11 signals**: `GET /v1/research/signals` added; 38 NO TRADE
+  investment signals frozen on the acquisition branch; 0 outcomes
+  (no forward sessions). No backtest run — insufficient eligible data.
+- **T12 delivery**: PR #542 head `fffa7166` (CI green); acquisition
+  branch head `d1de1670` (PR #547, CI pending at time of writing).
+  Remaining gaps: 2015–2020 multi-period history (only latest reported
+  quarters acquired), P167 security-reference handoff not found,
+  chronology/OHLCV-correction producer contracts external, dividend
+  yield not computed (source unit ambiguity), independent review pending.
+
+## 2026-12-02 (pm) — V31–V43 acceptance pass
+
+- **T01 correctness (V31–V40)**: valuation_producer rewritten — Decimal
+  ratios, pct→fraction normalization with negative preservation,
+  interest-bearing-debt vs total-liabilities separation, comparable-
+  period/unit growth gating, post-close PIT price rule, published/
+  acquired/decision timestamp separation, reported-vs-calculated
+  metric kinds, completeness coverage; partial valuations never verified.
+  Extractor now emits per-metric provenance (table/row/units),
+  statement_basis and summed interest-bearing debt rows (108/260 obs).
+- **Mandatory cases A–H**: encoded in tests/test_valuation_producer.py
+  (22 tests) — all pass.
+- **T02/P167**: consumed agent3/p171 handoff — 259/260 observations are
+  certified ordinary equities (KRBL flagged); security-period coverage
+  ledger emitted. Historical 2015–2020 statements remain unavailable:
+  ShareSansar exposes latest quarter only; Agent 4's 2,780-PDF archive
+  not present locally — BLOCKED_EXTERNAL, quantified in ledger.
+- **T03 math (V41–V42 partially)**: weights verified 25/25/15/10/10/5/5/5;
+  tests/test_v31_acceptance_math.py proves coverage reduction, gate
+  blocks and cost-adjusted R:R (gross 2.0 → net 1.678).
+- **T04 frontend (V43)**: Agent 9 PR #546 already integrates
+  v31-research.js + all 28 v31 DOM ids + phase1 shell; contract
+  preserved. Viewport browser tests pending interactive session
+  (preview opened at localhost:8931).
+- Acquisition branch head `720c5d88` — CI all check-runs success;
+  suite 2,222 tests OK.
+
+## 2026-12-02 (late) — V44–V53 authentication pass
+
+- **T01 (V44–V51, V53)**: timezone-normalized decision instants
+  (UTC + Asia/Kathmandu exchange date); rejected_timing for
+  post-cutoff publication/acquisition (RSDC caught on real data);
+  price-row availability timestamps; zero-debt → d/e 0.0; growth
+  blocked on unit AND statement/figures basis mismatch
+  (consolidated-vs-standalone, cumulative-vs-standalone); P167
+  listing-eligibility gate in producer + review runner (KRBL
+  withheld); verify_valuation_binding + authenticate_observation —
+  **260/260 observations independently reproduced, 0 failures**.
+- Corrected counts: 243 computed valuations, 199 review candidates,
+  61 withheld, 17 fundamentals-only, 0 production-eligible.
+- **T02**: Agent 4's 2,780-PDF archive not found in either repo's
+  branches or locally — BLOCKED_EXTERNAL (searched
+  Nepse-master-data 49 branches, scanner repo, Desktop: 45 PDFs,
+  none financial statements).
+- **T03**: Playwright attempted — driver fails (libc++/node absent
+  on host); browser acceptance remains Agent 9-coordinated.
+  Static preview served at :8931 for manual viewport checks.
+- Acquisition head `8e1b5fd0`, CI green, 2,230 tests OK.

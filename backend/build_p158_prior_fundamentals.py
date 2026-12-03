@@ -29,6 +29,15 @@ def to_prior(rec: dict, target_unit: str = "Rs. '000") -> dict | None:
     cm = rec.get("canonical_metrics") or {}
     if not fy or not q or q not in QWORDS:
         return None
+    # V71: growth inputs must not come from ambiguous OCR extractions.
+    prov = rec.get("metric_provenance") or {}
+    growth_inputs = [k for k in ("net_profit",
+                                 "total_operating_income")
+                     if cm.get(k) is not None]
+    if growth_inputs and all(
+            (prov.get(k) or {}).get("ambiguous")
+            for k in growth_inputs):
+        return None
     if not (cm.get("net_profit") is not None
             or cm.get("total_operating_income") is not None):
         return None
@@ -44,6 +53,8 @@ def to_prior(rec: dict, target_unit: str = "Rs. '000") -> dict | None:
     elif "thousand" in unit_hint or "'000" in unit_hint:
         factor = 1.0
     for k, v in cm.items():
+        if (prov.get(k) or {}).get("ambiguous"):
+            continue  # V71: ambiguous values never enter priors
         if isinstance(v, (int, float)) and factor is not None:
             normalized[k] = round(v * factor, 4)
         else:
@@ -76,7 +87,8 @@ def to_prior(rec: dict, target_unit: str = "Rs. '000") -> dict | None:
         "classification": rec.get("classification"),
         "metric_provenance": rec.get("metric_provenance"),
         "quarantined_metrics": rec.get("quarantined_metrics"),
-        "source": "nepse-p158-filing-pdf",
+        "source": ("p158-ocr" if rec.get("ocr_engine")
+                   else "nepse-p158-filing-pdf"),
         "trust_tier": "research_lineage_unadmitted",
         "admitted": False,
     }

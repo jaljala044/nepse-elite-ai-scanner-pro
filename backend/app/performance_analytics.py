@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from datetime import date
+from decimal import Decimal
 
 METHODOLOGY_VERSION = "p3-performance-analytics-2.0.0"
 MIN_SAMPLE_DEFAULT = 30
@@ -52,6 +53,67 @@ def max_drawdown_mtm(equity_curve):
         if peak > 0:
             mdd = max(mdd, (peak - v) / peak)
     return mdd
+
+
+def drawdown_profile(equity_curve):
+    """ISA-BT018 — drawdown duration/recovery metrics over an equity
+    curve (list of numeric equity values, chronological).
+
+    Returns None-safe dict:
+      max_drawdown_pct       deepest peak-to-trough fraction *100
+      max_drawdown_duration  longest consecutive sessions below peak
+      time_underwater_pct    share of observations below running peak
+      current_drawdown_pct   drawdown at the final observation
+      unrecovered_drawdown   True when final equity < running peak
+      longest_recovery       longest sessions from trough to new peak
+      recovery_factor        (final/peak - 1) / max_drawdown, or None
+    """
+    vals = [v for v in (_f(x) for x in (equity_curve or []))
+            if v is not None]
+    if len(vals) < 2:
+        return {"max_drawdown_pct": None, "max_drawdown_duration": 0,
+                "time_underwater_pct": None, "current_drawdown_pct": None,
+                "unrecovered_drawdown": None,
+                "longest_recovery": None, "recovery_factor": None,
+                "sample_size": len(vals)}
+    peak = vals[0]
+    mdd = 0.0
+    max_dd_dur = dd_dur = 0
+    underwater = 0
+    longest_recovery = 0
+    in_dd = False
+    trough_idx = None
+    for i, v in enumerate(vals):
+        if v >= peak:
+            if in_dd and trough_idx is not None:
+                longest_recovery = max(longest_recovery,
+                                       i - trough_idx)
+            peak = v
+            dd_dur = 0
+            in_dd = False
+            trough_idx = None
+            continue
+        underwater += 1
+        dd_dur += 1
+        in_dd = True
+        if trough_idx is None or v < vals[trough_idx]:
+            trough_idx = i
+        max_dd_dur = max(max_dd_dur, dd_dur)
+        if peak:
+            mdd = max(mdd, (peak - v) / peak)
+    current_dd = ((peak - vals[-1]) / peak * 100) if peak else 0.0
+    total_ret = (vals[-1] / vals[0] - 1) if vals[0] else 0.0
+    rf = (total_ret / mdd) if mdd > 0 else None
+    return {
+        "max_drawdown_pct": mdd * 100,
+        "max_drawdown_duration": max_dd_dur,
+        "time_underwater_pct": underwater / len(vals) * 100,
+        "current_drawdown_pct": float(current_dd),
+        "unrecovered_drawdown": bool(vals[-1] < peak),
+        "longest_recovery": longest_recovery if longest_recovery else None,
+        "recovery_factor": float(rf) if rf is not None else None,
+        "sample_size": len(vals),
+    }
 
 
 def _ratio(returns, periods_per_year, downside_only=False,
@@ -134,6 +196,140 @@ def _cagr_report(equity_curve, **kw):
         return out
     return {"capital_exhausted": False,
             "cagr": r, "cagr_pct": (r * 100) if r is not None else None}
+
+
+def annualized_volatility(returns, *, periods_per_year=None):
+    """Annualized sample volatility. periods_per_year MUST be the
+    verified observation frequency; irregular trade returns have
+    unknown frequency and MUST NOT be annualized."""
+    if periods_per_year is None:
+        return None
+    r = [x for x in (_f(v) for v in (returns or [])) if x is not None]
+    if len(r) < 2:
+        return None
+    mean = sum(r) / len(r)
+    var = sum((x - mean) ** 2 for x in r) / (len(r) - 1)
+    return math.sqrt(var) * math.sqrt(periods_per_year)
+
+
+def calmar_ratio(equity_curve, *, periods_per_year=None,
+                 start_date=None, end_date=None):
+    """CAGR / |max_drawdown|. Both legs must be computable; returns
+    None when either is undefined — never a fabricated ratio."""
+    c = cagr(equity_curve, periods_per_year=periods_per_year,
+             start_date=start_date, end_date=end_date)
+    cagr_v = c.get("cagr") if isinstance(c, dict) else c
+    mdd = max_drawdown_mtm(equity_curve)
+    if cagr_v is None or mdd is None or mdd == 0:
+        return None
+    return cagr_v / abs(mdd)
+
+
+def consecutive_streaks(trades, *, field="net_return_pct"):
+    """Longest and current win/loss streaks over the trade sequence.
+    Zero/None returns break a streak (not counted as win or loss)."""
+    best_w = best_l = cur_w = cur_l = 0
+    for t in trades or []:
+        v = _f(t.get(field)) if isinstance(t, dict) else None
+        if v is None or v == 0:
+            cur_w = cur_l = 0
+            continue
+        if v > 0:
+            cur_w += 1
+            cur_l = 0
+            best_w = max(best_w, cur_w)
+        else:
+            cur_l += 1
+            cur_w = 0
+            best_l = max(best_l, cur_l)
+    return {"max_consecutive_wins": best_w,
+            "max_consecutive_losses": best_l,
+            "current_win_streak": cur_w,
+            "current_loss_streak": cur_l,
+            "sample_size": sum(1 for t in (trades or [])
+                               if isinstance(t, dict)
+                               and _f(t.get(field)) not in (None, 0))}
+
+
+def _s(d):
+    """Canonical decimal string without trailing zeros."""
+    if not isinstance(d, Decimal):
+        d = Decimal(str(d))
+    return format(d.normalize(), "f")
+
+
+def turnover_metrics(records, *, equity_curve=None):
+    """Turnover and transaction-cost impact from order/trade records.
+
+    records: dicts with side (BUY|SELL), quantity, price and optional
+    fee. gross_notional = sum(qty*price); total_fees = sum(fee) —
+    missing fee is reported as fee_evidence_incomplete, never zero.
+    turnover_ratio = gross_notional / mean(equity_curve) when a
+    verified equity curve is supplied; cost_drag_pct = total_fees /
+    mean(equity_curve) * 100.
+    """
+    gross = Decimal("0")
+    fees = Decimal("0")
+    fee_missing = 0
+    n = 0
+    for r in records or []:
+        if not isinstance(r, dict):
+            continue
+        q = _f(r.get("quantity"))
+        p = _f(r.get("price"))
+        if q is None or p is None or q <= 0 or p <= 0:
+            continue
+        side = str(r.get("side", "")).upper()
+        if side not in ("BUY", "SELL"):
+            continue
+        n += 1
+        gross += Decimal(str(q)) * Decimal(str(p))
+        fv = _f(r.get("fee"))
+        if fv is None:
+            fee_missing += 1
+        else:
+            fees += Decimal(str(fv))
+    eq_vals = [v for v in (_f(x) for x in (equity_curve or []))
+               if v is not None and v > 0]
+    mean_eq = (sum(eq_vals) / len(eq_vals)) if eq_vals else None
+    return {"orders_counted": n,
+            "gross_notional": _s(gross),
+            "total_fees": _s(fees),
+            "fee_evidence_incomplete": fee_missing > 0,
+            "fee_missing_count": fee_missing,
+            "mean_equity": mean_eq,
+            "turnover_ratio": (float(gross) / mean_eq
+                               if mean_eq else None),
+            "cost_drag_pct": (float(fees) / mean_eq * 100
+                              if mean_eq else None)}
+
+
+def exposure_adjusted_performance(period_returns, exposure):
+    """Return per unit of average exposure. exposure: fractions in
+    [0,1] aligned with period_returns; missing/zero exposure yields
+    None — never divides by zero."""
+    r = [_f(x) for x in (period_returns or [])]
+    e = [_f(x) for x in (exposure or [])]
+    if len(r) != len(e) or not r:
+        return {"sample_size": 0, "exposure_adjusted_return": None,
+                "reason": "length_mismatch_or_empty"}
+    pairs = [(a, b) for a, b in zip(r, e)
+             if a is not None and b is not None]
+    if not pairs:
+        return {"sample_size": 0, "exposure_adjusted_return": None,
+                "reason": "no_valid_pairs"}
+    mean_ret = sum(a for a, _ in pairs) / len(pairs)
+    mean_exp = sum(b for _, b in pairs) / len(pairs)
+    if mean_exp <= 0:
+        return {"sample_size": len(pairs),
+                "exposure_adjusted_return": None,
+                "mean_exposure": mean_exp,
+                "reason": "zero_or_negative_mean_exposure"}
+    return {"sample_size": len(pairs),
+            "mean_period_return": mean_ret,
+            "mean_exposure": mean_exp,
+            "exposure_adjusted_return": mean_ret / mean_exp,
+            "note": "per-period fractions; not annualized"}
 
 
 def wilson_interval(wins, n, z=1.96):
@@ -241,7 +437,7 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
                     periods_per_year=None,
                     start_date=None, end_date=None,
                     minimum_sample=MIN_SAMPLE_DEFAULT,
-                    cost_grid_pct=None):
+                    cost_grid_pct=None, execution_records=None):
     """BT09-BT13 — full metric set; JSON-safe output."""
     trades = list(trades or [])
     n = len(trades)
@@ -305,6 +501,16 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
         "expectancy_pct": (expectancy * 100)
         if expectancy is not None else None,
         "max_drawdown_pct": (_mdd * 100) if _mdd is not None else None,
+        "drawdown_profile": drawdown_profile(equity_curve)
+        if equity_curve else None,
+        "annualized_volatility": annualized_volatility(
+            returns if returns is not None else frac,
+            periods_per_year=periods_per_year),
+        "calmar_ratio": calmar_ratio(
+            equity_curve, periods_per_year=periods_per_year,
+            start_date=start_date, end_date=end_date)
+        if equity_curve else None,
+        "consecutive_streaks": consecutive_streaks(trades),
         "cagr": _clean(_cagr_report(
             equity_curve, periods_per_year=periods_per_year,
             start_date=start_date, end_date=end_date))
@@ -342,6 +548,9 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
              if v is not None],
             cost_grid_pct=cost_grid_pct)
         if cost_grid_pct else None,
+        "turnover": turnover_metrics(
+            execution_records if execution_records is not None
+            else trades, equity_curve=equity_curve),
         "note": ("missing returns excluded from denominators; "
                  "insufficient_sample marks unreliable estimates; "
                  "synthetic fixtures are not real performance"),

@@ -111,3 +111,17 @@ Independent repro: BUY 100@500 sess[0], SELL 100@550 sess[5], settlement_session
 - marks-early: `final_settled_cash`=50,000, s1 proceeds still listed unsettled although verified settle_date sess[7] has passed with no mark and no trade.
 Root cause persists: `all_dates` = order dates ∪ mark dates only (engine L475); `_settle_through` is invoked per all_dates (L644-648), never iterating verified `session_dates`. The new labels honestly distinguish last-valuation vs final, but `final_settled_cash`/`available_trading_cash` still reflect settlement only through the last mark date — NOT "after ALL verified settlements through the last session" as documented. Mandatory case "last settlement session has no trade and no mark price" FAILS.
 Required repair: drive settlement through the verified session calendar (union of all_dates and session_dates, bounded by verified sessions), keeping mark-bounded equity observation. Owner: Agent 3. Latest head 0ce793b4 adds only `backtest_dashboard_export.py` — engine unchanged.
+
+## Update 2026-12-03g — D-A8-01 retest @59c0902b (PR #68 head, agent8/final-owner-security-acceptance)
+
+Agent 8 delivered `73ebc370` (A88–A92 server hardening) + `59c0902b` (A88–A94 evidence + turnover sidecar verifier).
+
+**D-A8-01 → FIX_VERIFIED.** Live retest against running server (synthetic keyring /private/tmp/a8keys):
+- POST /decide no tokens → 403 "missing session"
+- POST /decide Origin: https://evil.example → 403 "bad Host/Origin"
+- POST /decide valid Origin, no session/csrf → 403 "missing session"
+- No approval artifacts created by forged requests.
+Controls now present (code-verified): per-process random session token, session-bound CSRF token required on every POST, strict Host/Origin localhost validation, SameSite=Strict cookie, 64KB body cap, sign lock, replay/overwrite protection, verified-decision display.
+
+Suite at 59c0902b: test_operator_sign_a77 11 OK, test_admission_security_a70 20 OK (1 skip), test_human_review_server 5 OK (incl. 5 adversarial CSRF/session tests), test_canonical_release 52 OK, test_release_gate 11 OK — 99 tests green.
+Agent 8 also added `tools/verify_turnover_sidecar.py` claiming all 83,534 sidecar values re-derived Decimal-exact — independent rerun IN_PROGRESS.

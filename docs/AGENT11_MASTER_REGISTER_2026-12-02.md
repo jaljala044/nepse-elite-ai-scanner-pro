@@ -32,7 +32,7 @@ External blockers: certified canonical OHLCV manifests (all agents), primary NEP
 | 1 | P327 app integration | 21bcfb3d | — | orchestrator runs | Agent1-executed evidence | documented; independent consumer retest pending | PARTIAL | consumer retest |
 | 3 | Engine v5 accounting | b9c93a73 | 27013884 | settled_cash 104,790, analytics refs | exact | all pass (40/40) | SYNTHETIC_TEST_PASS | certified data |
 | 3 | settled_cash label | b9c93a73 | same | final settled vs last-obs | unambiguous | stale beyond last mark date | FAILED→reported D-A3-02 MEDIUM | Agent3 fix |
-| 3 | BT01–BT62 full enum | b9c93a73 | same | all cases | — | core refs verified; full matrix not enumerated | PARTIAL | — |
+| 3 | BT01–BT62 enum | b9c93a73 | docs/AGENT11_BT_ENUMERATION_2026-12-03.md | per-ID map | 35/62 IDs code-referenced → all SYNTHETIC_TEST_PASS (104 tests green); 27 IDs UNMAPPED (no spec in repo) | PARTIAL — 35 verified, 27 spec-blocked | — |
 | 2 | V54–V68 | latest? | — | — | — | not run | NOT_STARTED | head fetch pending |
 | 4 | C48–C65 | latest? | — | — | — | not run | NOT_STARTED | — |
 | 5 | Broker B-series | latest? | — | — | — | not run | NOT_STARTED | latest head unknown |

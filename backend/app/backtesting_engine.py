@@ -641,11 +641,22 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
         events.append(ev)
     calset = (set(str(x)[:10] for x in session_dates)
               if session_dates else None)
-    for d in all_dates:
+    # D-A3-02 repair: settlement is an ACCOUNTING process driven by
+    # every verified trading session, independent of the VALUATION
+    # calendar (order/mark dates). A sell whose T+2 settle date is a
+    # mark-free, order-free session must still settle — otherwise
+    # final_settled_cash is understated. Equity observations remain
+    # on valuation dates only; the accounting cutoff is the last
+    # verified session, kept distinct from the valuation cutoff.
+    valuation_dates = set(all_dates)
+    driver_dates = sorted(valuation_dates | (calset or set()))
+    for d in driver_dates:
         # BT45/CASE E — settlement may only advance through VERIFIED
         # session dates; unverified mark dates never release cash
         if calset is None or d in calset:
             _settle_through(d)
+        if d not in valuation_dates:
+            continue  # mark-free verified session: settle only
         for o in sorted(orders_by_date.get(d, []),
                         key=lambda x: str(x.get("order_id", ""))):
             _apply_order(o)
@@ -728,6 +739,11 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
             "final_mark_certified": not final_unmarked,
             "reconciliation_residual": str(recon),
             "_settlement_horizon": last_d,
+            # accounting cutoff = last VERIFIED session date driven
+            # for settlement; may differ from the valuation cutoff
+            # (last_d = last order/mark date) when trailing sessions
+            # carry no marks or orders
+            "accounting_cutoff": (max(calset) if calset else last_d),
             "events": events,
             "accepted": sum(1 for e in events if e["status"] == "accepted"),
             "rejected": sum(1 for e in events if e["status"] == "rejected"),

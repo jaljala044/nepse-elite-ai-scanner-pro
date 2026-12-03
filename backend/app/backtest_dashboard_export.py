@@ -41,6 +41,11 @@ DASHBOARD_FIELDS = (
     "admitted_records",
 )
 
+# ISA-BT025 — supported market-regime classifications only
+SUPPORTED_REGIMES = frozenset({
+    "bull", "accumulation", "markup", "sideways",
+    "distribution", "markdown", "correction"})
+
 
 def _sha(obj):
     return hashlib.sha256(json.dumps(
@@ -99,7 +104,14 @@ def build_dashboard_payload(*, ledger, trades, metrics=None,
 
     regime_of = market_regime_of or {}
     for t in trades:
-        t.setdefault("regime", regime_of.get(t.get("symbol"), "unknown"))
+        # ISA-BT025: only actual supported regime classifications are
+        # used; missing or unrecognized evidence stays UNKNOWN — a
+        # regime label is never inferred from price action here.
+        rv = regime_of.get(t.get("symbol"), t.get("regime"))
+        if isinstance(rv, dict):
+            rv = rv.get("regime")
+        rv = str(rv or "").strip().lower()
+        t["regime"] = rv if rv in SUPPORTED_REGIMES else "unknown"
 
     payload = {
         "methodology_version": METHODOLOGY_VERSION,

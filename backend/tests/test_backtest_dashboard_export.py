@@ -123,7 +123,7 @@ class TestDashboardContract(unittest.TestCase):
                    net_return_pct="10", gross_return_pct="12"),
             _trade(symbol="BBB", horizon="swing",
                    strategy_id="minervini", sector="INSURANCE",
-                   regime="bear", net_return_pct="-4",
+                   regime="markdown", net_return_pct="-4",
                    gross_return_pct="-2", exit_reason="stop"),
             _trade(symbol="CCC", horizon="t_plus_2",
                    strategy_id="wyckoff", sector="BANK",
@@ -136,7 +136,7 @@ class TestDashboardContract(unittest.TestCase):
         self.assertEqual(set(p["by_strategy"]),
                          {"wyckoff", "minervini"})
         self.assertEqual(set(p["by_sector"]), {"BANK", "INSURANCE"})
-        self.assertEqual(set(p["by_regime"]), {"bull", "bear"})
+        self.assertEqual(set(p["by_regime"]), {"bull", "markdown"})
         # wyckoff group: two +10/+6 wins -> win rate 100
         self.assertAlmostEqual(
             p["by_strategy"]["wyckoff"]["win_rate_pct"], 100.0,
@@ -269,3 +269,37 @@ class TestBacktestDashboardAPI(unittest.TestCase):
             json={"ledger": led, "trades": []})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["completed_trades"], 0)
+
+
+class TestRegimeClassification(unittest.TestCase):
+    """ISA-BT025 — only supported regimes; missing -> unknown."""
+
+    def test_supported_regimes_pass(self):
+        for reg in ("bull", "accumulation", "markup", "sideways",
+                    "distribution", "markdown", "correction"):
+            p = bde.build_dashboard_payload(
+                ledger=_ledger([], marks={}),
+                trades=[_trade(regime=reg)])
+            self.assertIn(reg, p["by_regime"])
+
+    def test_unsupported_and_missing_become_unknown(self):
+        p = bde.build_dashboard_payload(
+            ledger=_ledger([], marks={}),
+            trades=[_trade(regime="bear"),
+                    _trade(symbol="BBB", regime="crash",
+                           exit_reason="stop")])
+        t2 = dict(_trade(symbol="CCC"))
+        del t2["regime"]
+        p = bde.build_dashboard_payload(
+            ledger=_ledger([], marks={}),
+            trades=[_trade(regime="bear"), t2])
+        self.assertIn("unknown", p["by_regime"])
+        self.assertNotIn("bear", p["by_regime"])
+
+    def test_market_regime_of_overrides(self):
+        p = bde.build_dashboard_payload(
+            ledger=_ledger([], marks={}),
+            trades=[_trade(regime="bull")],
+            market_regime_of={"AAA": "distribution"})
+        self.assertIn("distribution", p["by_regime"])
+        self.assertNotIn("bull", p["by_regime"])

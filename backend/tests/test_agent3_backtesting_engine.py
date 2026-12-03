@@ -887,17 +887,19 @@ class TestDA3SettlementReporting(unittest.TestCase):
         self.assertEqual(lv["date"], "2026-01-14")
         self.assertEqual(lv["unsettled_proceeds"], "27500")
         self.assertEqual(lv["settled_cash"], "50000")
-        # unsettled receivable still reported at end
-        self.assertEqual(len(led["unsettled_proceeds"]), 1)
-        up = led["unsettled_proceeds"][0]
-        self.assertEqual(up["order_id"], "s1")
-        self.assertEqual(up["settle_date"], "2026-01-15")
-        self.assertEqual(up["amount"], "27500")
-        # independent final equity: settled 50000 + receivable 27500
-        # + open 50 sh @550 = 27500 -> 105000
-        self.assertEqual(led["final_settled_cash"], "50000")
-        self.assertEqual(led["available_trading_cash"], "50000")
-        self.assertEqual(led["settled_cash"], "50000")
+        # D-A3-02 repair: proceeds settle on the MARK-FREE verified
+        # session 2026-01-15 — settlement is driven by the accounting
+        # calendar, not the valuation calendar. At the last valuation
+        # they were still unsettled; by the accounting cutoff they
+        # have settled exactly once.
+        self.assertEqual(led["unsettled_proceeds"], [])
+        self.assertEqual(led["accounting_cutoff"], "2026-01-16")
+        # independent: settled = 50000 (post-buy) + 27500 (proceeds)
+        self.assertEqual(led["final_settled_cash"], "77500")
+        self.assertEqual(led["available_trading_cash"], "77500")
+        self.assertEqual(led["settled_cash"], "77500")
+        # independent final equity: settled 77500 + open 50 sh @550
+        # (27500) -> 105000, unchanged
         self.assertEqual(led["final_equity"], "105000")
         # open position coexists with unsettled proceeds
         self.assertEqual(led["positions"]["AAA"]["qty"], 50)
@@ -984,3 +986,72 @@ class TestDA3SettlementReporting(unittest.TestCase):
         self.assertEqual(led["final_equity"], "104790")
         self.assertEqual(led["unsettled_proceeds"], [])
         self.assertEqual(led["reconciliation_residual"], "0")
+
+    def test_da3_02_agent11_reproduction_markfree_settle(self):
+        # Agent-11 independent reproduction: sell proceeds mature on a
+        # verified session carrying NO orders and NO marks. Old driver
+        # iterated order/valuation dates only -> settled stayed
+        # 50,000. Correct accounting settles on the session itself ->
+        # expected final settled cash 105,000.
+        orders = [_order("r1", "BUY", 100, "500", "2026-01-05"),
+                  _order("r2", "SELL", 100, "550", "2026-01-07")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=SESSIONS, settlement_sessions=2,
+            mark_prices={d: {"AAA": "550"} for d in SESSIONS[:4]})
+        # sell 01-07 (idx2) settles idx4 = 2026-01-09 — a session with
+        # no orders; marks end 01-08 so it is also mark-free
+        ev = {e["order_id"]: e for e in led["events"]}
+        self.assertEqual(ev["r2"]["settle_date"], "2026-01-09")
+        # valuation cutoff = last mark/order date 2026-01-08
+        self.assertEqual(led["last_valuation"]["date"], "2026-01-08")
+        self.assertEqual(led["last_valuation"]["unsettled_proceeds"],
+                         "55000")
+        # accounting cutoff = last verified session 2026-01-16
+        self.assertEqual(led["accounting_cutoff"], "2026-01-16")
+        # Agent-11 expected value: 100000 - 50000 + 55000 = 105000
+        self.assertEqual(led["final_settled_cash"], "105000")
+        self.assertEqual(led["settled_cash"], "105000")
+        self.assertEqual(led["available_trading_cash"], "105000")
+        self.assertEqual(led["unsettled_proceeds"], [])
+        self.assertEqual(led["final_equity"], "105000")
+        self.assertEqual(led["reconciliation_residual"], "0")
+
+
+class TestDrawdownProfile(unittest.TestCase):
+    """ISA-BT018 — independently verified drawdown metrics."""
+
+    def test_episode_metrics(self):
+        # equity 100->120->90->110->130 (chronological)
+        p = pa.drawdown_profile([100, 120, 90, 110, 130])
+        # independent: peak 120; trough 90 -> mdd (120-90)/120=25%
+        self.assertAlmostEqual(p["max_drawdown_pct"], 25.0, places=6)
+        # underwater obs: idx2 (90), idx3 (110<120) -> 2/5=40%
+        self.assertAlmostEqual(p["time_underwater_pct"], 40.0, places=6)
+        # consecutive below-peak run = 2 sessions (idx2,idx3)
+        self.assertEqual(p["max_drawdown_duration"], 2)
+        # trough idx2 -> new peak idx4 -> recovery 2 sessions
+        self.assertEqual(p["longest_recovery"], 2)
+        self.assertFalse(p["unrecovered_drawdown"])
+        self.assertAlmostEqual(p["current_drawdown_pct"], 0.0, places=6)
+        # recovery factor = total_ret/mdd = 0.30/0.25 = 1.2
+        self.assertAlmostEqual(p["recovery_factor"], 1.2, places=6)
+
+    def test_unrecovered_drawdown(self):
+        p = pa.drawdown_profile([100, 90])
+        self.assertAlmostEqual(p["max_drawdown_pct"], 10.0, places=6)
+        self.assertTrue(p["unrecovered_drawdown"])
+        self.assertIsNone(p["longest_recovery"])
+        self.assertAlmostEqual(p["recovery_factor"], -1.0, places=6)
+
+    def test_empty_and_single(self):
+        for curve in ([], [100], [None, None]):
+            p = pa.drawdown_profile(curve)
+            self.assertIsNone(p["max_drawdown_pct"])
+            self.assertEqual(p["sample_size"],
+                             len([x for x in curve if x is not None]))
+
+    def test_nonfinite_excluded(self):
+        p = pa.drawdown_profile([100, float("nan"), 90, 110])
+        # nan excluded -> vals [100,90,110]; mdd vs peak100 -> 10%
+        self.assertAlmostEqual(p["max_drawdown_pct"], 10.0, places=6)

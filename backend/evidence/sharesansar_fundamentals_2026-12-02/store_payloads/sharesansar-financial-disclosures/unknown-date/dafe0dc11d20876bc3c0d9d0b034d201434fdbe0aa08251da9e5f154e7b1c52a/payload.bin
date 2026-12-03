@@ -1,0 +1,265 @@
+<ul class="nav nav-tabs">
+    <li class="active"><a data-toggle="tab" href="#balance">BALANCE SHEET</a></li>
+    <li><a data-toggle="tab" href="#profitloss">PROFIT & LOSS ACCOUNT</a></li>
+    <li><a data-toggle="tab" href="#keyratios">KEY RATIOS</a></li>
+</ul>
+<div class="tab-content">
+    <div id="balance" class="tab-pane fade in active">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '00000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Capital and Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td>Share Capital</td>
+                        <td>68,057.98</td>
+                    </tr>
+                    <tr>
+                        <td>Reserve & Surplus</td>
+                        <td>3,635,105.06</td>
+                    </tr>
+                    <tr>
+                        <td>Pension Fund</td>
+                        <td>2,407,573.77</td>
+                    </tr>
+                    <tr>
+                        <td>Citezen investment Scheme</td>
+                        <td>21,848.45</td>
+                    </tr>
+                    <tr>
+                        <td>Gratuty Fund</td>
+                        <td>735,905.18</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Investors Fund</td>
+                        <td class="text-bold">127,119.61</td>
+                    </tr>
+                    <tr>
+                        <td>Civil Servent Insurance Fund</td>
+                        <td>73,773.15</td>
+                    </tr>
+                    <tr>
+                        <td>Teacher Insurance Fund</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>NARC Insurance Fund</td>
+                        <td>1,647.50</td>
+                    </tr>
+                    <tr>
+                        <td>Army Insurance Fund</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Armed Police Insurance Fund</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Nepal Police Insurance Fund</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Liabalities</td>
+                        <td>35,649.82</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Reserve</td>
+                        <td class="text-bold">231,587.58</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Current Liabalities</td>
+                        <td class="text-bold">126,540.65</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity & Liabalities</td>
+                        <td class="text-bold">3,829,703.69</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Assets</td>
+                    </tr>
+                    <tr>
+                        <td>Net Fixed Asset</td>
+                        <td>27,757.23</td>
+                    </tr>
+                    <tr>
+                        <td>Investment</td>
+                        <td>3,497,096.96</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Government Bonds</td>
+                        <td class="text-bold">388,187.07</td>
+                    </tr>
+                    <tr>
+                        <td>Fixed Deposit</td>
+                        <td>1,406,772.48</td>
+                    </tr>
+                    <tr>
+                        <td>Term Loan</td>
+                        <td>281,526.01</td>
+                    </tr>
+                    <tr>
+                        <td>Investment In Shares</td>
+                        <td>27,246.75</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Loan for Subsidairy Company</td>
+                        <td class="text-bold">738,889.49</td>
+                    </tr>
+                    <tr>
+                        <td>Other Investment</td>
+                        <td>654,475.16</td>
+                    </tr>
+                    <tr>
+                        <td>Bank Deposit</td>
+                        <td>230,492.37</td>
+                    </tr>
+                    <tr>
+                        <td>Current Asset</td>
+                        <td>74,357.15</td>
+                    </tr>
+                    <tr>
+                        <td>Other Assets</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total</td>
+                        <td class="text-bold">3,829,703.71</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="profitloss" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '00000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Profit and Loss Statement</td>
+                    </tr>
+                    <tr>
+                        <td>Interest Income</td>
+                        <td>582.97</td>
+                    </tr>
+                    <tr>
+                        <td>Service and Commision Interest</td>
+                        <td>4,696.24</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Dividind Income</td>
+                        <td class="text-bold">0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Income</td>
+                        <td>302.19</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Income</td>
+                        <td class="text-bold">5,581.00</td>
+                    </tr>
+                    <tr>
+                        <td>Adminstrative Expenses</td>
+                        <td>948.61</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Hars katti kharcha</td>
+                        <td class="text-bold">0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Bonus Provision</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Expenses</td>
+                        <td>407.72</td>
+                    </tr>
+                    <tr>
+                        <td>Total Expense</td>
+                        <td>1,356.33</td>
+                    </tr>
+                    <tr>
+                        <td>Profit Before Tax</td>
+                        <td>4,225.07</td>
+                    </tr>
+                    <tr>
+                        <td>Tax Provision</td>
+                        <td>1,063.91</td>
+                    </tr>
+                    <tr>
+                        <td>Net Profit</td>
+                        <td>3,161.16</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="keyratios" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Financial Ratios & Other Information</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Investment (ROI)</td>
+                        <td>4.27</td>
+                    </tr>
+                    <tr>
+                        <td>Fund to Investment ratio</td>
+                        <td>94.31</td>
+                    </tr>
+                    <tr>
+                        <td>Weighted average cost of fund</td>
+                        <td>4.04</td>
+                    </tr>
+                    <tr>
+                        <td>Net Worth (Rs. in Lakh)</td>
+                        <td>106,926.91</td>
+                    </tr>
+                    <tr>
+                        <td>Net Worth (Value per share)</td>
+                        <td>157.11</td>
+                    </tr>
+                    <tr>
+                        <td>Earning Per Share (in Rs.)</td>
+                        <td>18.58</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Earning Ratio</td>
+                        <td>93.38</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Book Ratio</td>
+                        <td>11.04</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Equity (ROE %)</td>
+                        <td>11.83</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Assets (ROA %)</td>
+                        <td>0.33</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

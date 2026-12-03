@@ -76,21 +76,20 @@ class TestLoaderRestrictions(unittest.TestCase):
                             for b in out["records"][0]["blockers"]))
 
     def test_invalid_lifecycle_prefix_blocked(self):
-        for bad in ("pre_2015_reference", "out_of_scope", "UNKNOWN",
-                    "in_scope_evil_suffix_check"):
+        # FIXED @8c0bb3fb: exact enum {in_scope_2015plus} replaces prefix.
+        for bad, expect in (("pre_2015_reference", 0), ("out_of_scope", 0),
+                            ("UNKNOWN", 0), ("in_scope_evil_suffix_check", 0),
+                            ("in_scope_2015plus", 1)):
             out = self._load([good_row(lifecycle_eligibility=bad)])
-            elig = len(out["replay_eligible"])
-            # prefix rule: anything starting "in_scope" passes
-            expect = 1 if bad.startswith("in_scope") else 0
-            self.assertEqual(elig, expect, bad)
+            self.assertEqual(len(out["replay_eligible"]), expect, bad)
 
     def test_invalid_calendar_prefix_blocked(self):
-        for bad in ("UNVERIFIED", "verified_open_lowercase", "HOLIDAY",
-                    "VERIFIED_OPEN"):
+        # FIXED @8c0bb3fb: exact enum {VERIFIED_OPEN}.
+        for bad, expect in (("UNVERIFIED", 0), ("verified_open_lowercase", 0),
+                            ("HOLIDAY", 0), ("VERIFIED_OPEN", 1),
+                            ("VERIFIED_OPEN_EXTRA", 0)):
             out = self._load([good_row(calendar_status=bad)])
-            elig = len(out["replay_eligible"])
-            expect = 1 if bad.startswith("VERIFIED") else 0
-            self.assertEqual(elig, expect, bad)
+            self.assertEqual(len(out["replay_eligible"]), expect, bad)
 
     def test_malformed_date_suffix_rejected(self):
         # loader truncates trade_date to [:10] — invalid dates rejected
@@ -136,8 +135,9 @@ class TestReplayBypass(unittest.TestCase):
                  "close": "100", "volume": "1000"}]
 
     def test_flag_only_record_with_bad_restrictions(self):
-        # hand-crafted record: replay_eligible=True but every restriction
-        # dimension is invalid — bypasses loader entirely
+        # FIXED @8c0bb3fb (QA-A3-01 CLOSED): replay_with_corrections now
+        # revalidates every restriction dimension at the boundary via
+        # _record_replay_ok — the forged record must NOT apply.
         rec = {"symbol": "TEST", "trade_date": "2024-01-02",
                "field": "close", "original_value": "100",
                "proposed_value": "101", "replay_eligible": True,
@@ -148,15 +148,26 @@ class TestReplayBypass(unittest.TestCase):
                "replacement_verified": "UNVERIFIED",
                "original_source_hash": "", "replacement_source_hash": ""}
         res = ci.replay_with_corrections(self._bars(), [rec])
-        applied = [b for b in res["bars"] if b.get("correction_applied")]
-        # DEFECT QA-A3-01 (MEDIUM, CONFIRMED): caller-supplied
-        # replay_eligible=true bypasses EVERY loader restriction —
-        # forged chronology/lifecycle/calendar/CA/value_binding and
-        # empty provenance hashes all applied (close 100 -> 101).
-        # Restriction enforcement exists only inside load_correction_ledger;
-        # replay_with_corrections trusts the flag blindly.
-        self.assertEqual(res["bars_corrected"], 1)
-        self.assertEqual(res["bars"][0]["close"], "101")
+        self.assertEqual(res["bars_corrected"], 0)
+        self.assertEqual(res["bars"][0]["close"], "100")
+
+    def _eligible_rec(self, **over):
+        # loader-issued record shape (all restriction dims populated)
+        rec = {"symbol": "TEST", "trade_date": "2024-01-02",
+               "field": "close", "original_value": "100",
+               "proposed_value": "101", "replay_eligible": True,
+               "chronology_status": "session_verified",
+               "calendar_status": "VERIFIED_OPEN",
+               "lifecycle_eligibility": "in_scope_2015plus",
+               "corporate_action_restrictions": "none_known",
+               "price_basis": "raw",
+               "value_binding": "PRIMARY_VALUE_MATCH",
+               "replacement_verified": "VERIFIED_BYTES",
+               "admission_status": "PROPOSED_REPAIR_PENDING_RELEASE_GATE",
+               "original_source_hash": "a" * 64,
+               "replacement_source_hash": "b" * 64}
+        rec.update(over)
+        return rec
 
     def test_missing_flag_treated_ineligible(self):
         rec = {"symbol": "TEST", "trade_date": "2024-01-02",
@@ -166,42 +177,69 @@ class TestReplayBypass(unittest.TestCase):
         self.assertEqual(res["bars_corrected"], 0)
 
     def test_value_mismatch_never_overwritten(self):
-        rec = {"symbol": "TEST", "trade_date": "2024-01-02",
-               "field": "close", "original_value": "999",
-               "proposed_value": "101", "replay_eligible": True}
+        rec = self._eligible_rec(original_value="999")
         res = ci.replay_with_corrections(self._bars(), [rec])
         self.assertEqual(res["bars"][0]["close"], "100")
         self.assertIn("TEST|2024-01-02|close", res["value_mismatches"])
 
     def test_conflicting_proposals_skipped(self):
-        recs = [
-            {"symbol": "TEST", "trade_date": "2024-01-02",
-             "field": "close", "original_value": "100",
-             "proposed_value": "101", "replay_eligible": True},
-            {"symbol": "TEST", "trade_date": "2024-01-02",
-             "field": "close", "original_value": "100",
-             "proposed_value": "102", "replay_eligible": True}]
+        recs = [self._eligible_rec(proposed_value="101"),
+                self._eligible_rec(proposed_value="102")]
         res = ci.replay_with_corrections(self._bars(), recs)
         self.assertEqual(res["bars_corrected"], 0)
         self.assertEqual(len(res["conflicting_cells_skipped"]), 1)
 
 
 class TestKeySetEquivalence(unittest.TestCase):
-    def test_replay_eligible_keys_eq_a10_review_ready(self):
+    ART = "/tmp/a10_excluded21_keys.json"
+
+    def setUp(self):
+        # materialize A10 excluded-21 artifact from producer branch if absent
+        import subprocess, hashlib as hl
+        if not Path(self.ART).exists():
+            src = ("/Users/mac/Desktop/Nepse Elite V3.01/master-p322-wt")
+            r = subprocess.run(
+                ["git", "-C", src, "show",
+                 "origin/agent10/l5-production-consumer-qualification:"
+                 "evidence/agent10_l5_excluded_21_keys_2026-12-03.json"],
+                capture_output=True)
+            if r.returncode == 0:
+                Path(self.ART).write_bytes(r.stdout)
+        self.art_sha = (hl.sha256(Path(self.ART).read_bytes()).hexdigest()
+                        if Path(self.ART).exists() else None)
+
+    def test_staged_keys_eq_review_ready_minus_excluded21(self):
         LED = ("/Users/mac/Desktop/Nepse Elite V3.01/md-a10-qa-wt/"
                "evidence/agent10_correction_request_ledger_v5_"
                "2026-12-03.csv")
-        if not Path(LED).exists():
-            self.skipTest("A10 ledger not present")
-        out = ci.load_correction_ledger(LED)
-        a3 = {(r["symbol"], r["trade_date"], r["field"])
-              for r in out["replay_eligible"]}
+        if not Path(LED).exists() or not self.art_sha:
+            self.skipTest("A10 artifacts not present")
+        out = ci.load_staged_corrections(
+            LED, self.ART, expected_excluded_sha256=self.art_sha)
+        self.assertEqual(out["status"], "OK")
+        ks = set(out["key_set"])
+        self.assertEqual(len(ks), 1397)
         rows = list(csv.DictReader(open(LED)))
-        a10 = {(r["symbol"], r["trade_date"], r["affected_field"])
-               for r in rows
-               if r["evidence_completeness"] == "REVIEW_READY"}
-        self.assertEqual(len(a3), 1418)
-        self.assertEqual(a3, a10)  # exact set equality, not counts
+        rr = {(r["symbol"], r["trade_date"], r["affected_field"])
+              for r in rows if r["evidence_completeness"] == "REVIEW_READY"}
+        self.assertEqual(len(rr), 1418)
+        self.assertTrue(ks < rr)                 # strict subset
+        self.assertEqual(len(rr - ks), 21)       # exactly excluded-21
+
+    def test_staged_mode_digest_binding_enforced(self):
+        LED = ("/Users/mac/Desktop/Nepse Elite V3.01/md-a10-qa-wt/"
+               "evidence/agent10_correction_request_ledger_v5_"
+               "2026-12-03.csv")
+        if not Path(LED).exists() or not self.art_sha:
+            self.skipTest("A10 artifacts not present")
+        bad = ci.load_staged_corrections(
+            LED, self.ART, expected_excluded_sha256="0" * 64)
+        self.assertEqual(bad["status"], "BLOCKED")
+        self.assertIn("sha256_mismatch", bad["reason"])
+        missing = ci.load_staged_corrections(
+            LED, "/nonexistent/keys.json",
+            expected_excluded_sha256=self.art_sha)
+        self.assertEqual(missing["status"], "BLOCKED")
 
 
 if __name__ == "__main__":

@@ -107,9 +107,14 @@ for (const [name, viewport] of [
     test("v31 research engines: all cards + controls present", async ({ page }) => {
       await page.goto(`${BASE}/terminal#v31-research`, { waitUntil: "domcontentloaded" });
       for (const id of ["v31-hs-run", "v31-mh-run", "v31-ir-run", "v31-sr-run",
-                        "v31-rg-run", "v31-tp-run", "v31-sg-run"]) {
+                        "v31-rg-run", "v31-tp-run", "v31-sg-run", "a6-run"]) {
         await expect(page.locator(`#${id}`)).toBeVisible();
       }
+      // agent-6 market intelligence: live GET endpoints — clicking must
+      // update status (ok or honest unavailable, never fabricated)
+      await page.locator("#a6-run").click();
+      await expect(page.locator("#a6-status")).not.toHaveText("Not run.",
+        { timeout: 30000 });
       // signal history is a live GET — clicking must update status
       await page.locator("#v31-sg-run").click();
       await expect(page.locator("#v31-sg-status")).not.toHaveText("Not run.",

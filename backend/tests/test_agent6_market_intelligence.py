@@ -90,7 +90,17 @@ GOOD_ROWS = {
 }
 
 
-def _write_fixture(root: Path, mutate=None, with_manifest=False):
+NAME_MAP = {
+    "agent6_breadth_intelligence_v3_2026-12-01.csv": "breadth",
+    "agent6_market_regime_v3_2026-12-01.csv": "regime",
+    "agent6_market_risk_dashboard_v3_2026-12-01.csv": "risk_dashboard",
+    "agent6_market_exposure_rules_v3_2026-12-01.csv": "exposure_rules",
+    "agent6_sector_rotation_intelligence_v3_2026-12-01.csv": "sector_rotation",
+}
+
+
+def _write_fixture(root: Path, mutate=None, with_manifest=True,
+                   with_calendar=True):
     for filename, cols in FILES.items():
         rows = [dict(r) for r in GOOD_ROWS[filename]]
         if mutate:
@@ -101,18 +111,19 @@ def _write_fixture(root: Path, mutate=None, with_manifest=False):
             writer.writerows(rows)
     if with_manifest:
         datasets = {}
-        name_map = {
-            "agent6_breadth_intelligence_v3_2026-12-01.csv": "breadth",
-            "agent6_market_regime_v3_2026-12-01.csv": "regime",
-            "agent6_market_risk_dashboard_v3_2026-12-01.csv": "risk_dashboard",
-            "agent6_market_exposure_rules_v3_2026-12-01.csv": "exposure_rules",
-            "agent6_sector_rotation_intelligence_v3_2026-12-01.csv": "sector_rotation",
-        }
         for filename in FILES:
             digest = hashlib.sha256((root / filename).read_bytes()).hexdigest()
-            datasets[name_map[filename]] = {"path": filename, "sha256": digest}
+            datasets[NAME_MAP[filename]] = {"path": filename,
+                                            "sha256": digest}
         (root / "agent6_artifact_manifest.json").write_text(json.dumps(
             {"datasets": datasets}))
+    if with_calendar:
+        with (root / "trading_calendar.csv").open("w", newline="") as h:
+            w = csv.writer(h)
+            w.writerow(["date", "status"])
+            for d in ("2026-11-25", "2026-11-26", "2026-11-27",
+                      "2026-11-30", "2026-12-01"):
+                w.writerow([d, "verified_open"])
 
 
 class StoreFixture(unittest.TestCase):
@@ -121,6 +132,9 @@ class StoreFixture(unittest.TestCase):
         self.root = Path(self._tmp.name)
         _write_fixture(self.root)
         self.store = Agent6MarketIntelligenceStore(self.root)
+
+    def _reload(self):
+        return Agent6MarketIntelligenceStore(self.root)
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -233,8 +247,9 @@ class TestAdversarial(StoreFixture):
 
     def test_m87_stale_artifacts_flagged(self):
         snap = self.store.snapshot(as_of="2026-12-15")
-        self.assertTrue(snap["freshness"]["stale"] is False)
-        # requesting an earlier cutoff than latest producer date is stale view
+        # beyond latest certified session (2026-12-01) -> STALE
+        self.assertEqual(snap["freshness"]["status"], "STALE")
+        # requesting an earlier cutoff than latest producer date -> withheld
         snap2 = self.store.snapshot(decision_date="2026-11-01")
         self.assertEqual(snap2["status"], "withheld")
 
@@ -258,6 +273,126 @@ class TestAdversarial(StoreFixture):
         self.assertEqual(store.status()["status"], "unavailable")
         snap = store.snapshot()
         self.assertEqual(snap["status"], "withheld")
+
+
+class TestM89Acceptance(StoreFixture):
+    """M89-M96 consumer acceptance cases A-J."""
+
+    def test_a_manifest_absent_withholds_all(self):
+        (self.root / "agent6_artifact_manifest.json").unlink()
+        store = self._reload()
+        for name, ds in store.datasets.items():
+            self.assertEqual(ds["status"], "withheld", name)
+            self.assertIn("manifest", ds["reason"])
+
+    def test_b_manifest_hash_missing_withholds(self):
+        mpath = self.root / "agent6_artifact_manifest.json"
+        m = json.loads(mpath.read_text())
+        del m["datasets"]["regime"]["sha256"]
+        mpath.write_text(json.dumps(m))
+        store = self._reload()
+        self.assertEqual(store.datasets["regime"]["status"], "withheld")
+        self.assertIn("manifest_hash_missing", store.datasets["regime"]["reason"])
+        self.assertEqual(store.datasets["breadth"]["status"], "ok")
+
+    def test_c_malformed_trading_date_rejected(self):
+        path = self.root / "agent6_breadth_intelligence_v3_2026-12-01.csv"
+        rows = list(csv.DictReader(path.open()))
+        rows[0]["trade_date"] = "2026-13-99"
+        with path.open("w", newline="") as h:
+            w = csv.DictWriter(h, fieldnames=BREADTH_COLS)
+            w.writeheader(); w.writerows(rows)
+        # rewrite manifest hash so only the date defect triggers
+        _rewrite_manifest(self.root)
+        store = self._reload()
+        self.assertEqual(store.datasets["breadth"]["status"], "withheld")
+        self.assertIn("invalid_date", store.datasets["breadth"]["reason"])
+
+    def test_d_nan_mandatory_numeric_rejected(self):
+        path = self.root / "agent6_market_regime_v3_2026-12-01.csv"
+        rows = list(csv.DictReader(path.open()))
+        rows[0]["health_score_0_100"] = "NaN"
+        with path.open("w", newline="") as h:
+            w = csv.DictWriter(h, fieldnames=REGIME_COLS)
+            w.writeheader(); w.writerows(rows)
+        _rewrite_manifest(self.root)
+        store = self._reload()
+        self.assertEqual(store.datasets["regime"]["status"], "withheld")
+
+    def test_e_cross_dataset_date_mismatch_withheld(self):
+        # drop the latest risk row so risk latest=2026-11-26 while
+        # regime/exposure stay at 2026-11-27
+        path = self.root / "agent6_market_risk_dashboard_v3_2026-12-01.csv"
+        rows = [r for r in csv.DictReader(path.open())
+                if r["date"] != "2026-11-27"]
+        with path.open("w", newline="") as h:
+            w = csv.DictWriter(h, fieldnames=RISK_COLS)
+            w.writeheader(); w.writerows(rows)
+        _rewrite_manifest(self.root)
+        store = self._reload()
+        snap = store.snapshot(decision_date="2026-11-27")
+        self.assertEqual(snap["status"], "withheld")
+        self.assertIn("cross_dataset_decision_date_mismatch",
+                      snap["withheld_reasons"][0])
+
+    def test_f_future_decision_date_is_stale(self):
+        snap = self.store.snapshot(decision_date="2026-12-03")
+        # certified calendar ends 2026-12-01 -> requested beyond -> STALE
+        self.assertEqual(snap["freshness"]["status"], "STALE")
+        self.assertFalse(snap["freshness"]["production_eligible"])
+
+    def test_g_historical_snapshot_labelled_historical(self):
+        snap = self.store.snapshot(decision_date="2026-11-26")
+        self.assertEqual(snap["freshness"]["status"], "HISTORICAL")
+        self.assertEqual(snap["decision_date"], "2026-11-26")
+
+    def test_h_calendar_unavailable_unknown(self):
+        (self.root / "trading_calendar.csv").unlink()
+        store = self._reload()
+        snap = store.snapshot()
+        self.assertEqual(snap["freshness"]["status"], "UNKNOWN")
+        self.assertFalse(snap["freshness"]["production_eligible"])
+
+    def test_i_exposure_contradicts_risk_withheld(self):
+        path = self.root / "agent6_market_exposure_rules_v3_2026-12-01.csv"
+        rows = list(csv.DictReader(path.open()))
+        rows[0]["exposure_rule"] = "AGGRESSIVE_TRADING_RESEARCH_ONLY"
+        # pair it with non-LOW risk on the same date
+        rpath = self.root / "agent6_market_risk_dashboard_v3_2026-12-01.csv"
+        rrows = list(csv.DictReader(rpath.open()))
+        for r in rrows:
+            if r["date"] == rows[0]["date"]:
+                r["risk_level"] = "HIGH"
+                r["components_available"] = "5"
+        with path.open("w", newline="") as h:
+            w = csv.DictWriter(h, fieldnames=EXPOSURE_COLS)
+            w.writeheader(); w.writerows(rows)
+        with rpath.open("w", newline="") as h:
+            w = csv.DictWriter(h, fieldnames=RISK_COLS)
+            w.writeheader(); w.writerows(rrows)
+        _rewrite_manifest(self.root)
+        store = self._reload()
+        snap = store.snapshot(decision_date=rows[0]["date"])
+        self.assertEqual(snap["exposure_rules"]["status"], "withheld")
+        self.assertIn("exposure_contradicts_risk_level",
+                      snap.get("withheld_reasons", [""])[0] +
+                      str(snap["exposure_rules"]))
+
+    def test_j_post_cutoff_rows_excluded(self):
+        snap = self.store.snapshot(decision_date="2026-11-26")
+        blob = json.dumps(snap)
+        self.assertNotIn("2026-11-27", blob.split('"decision_date"')[0])
+        # regime row must be the 11-26 one
+        self.assertEqual(snap["summary"]["regime"], "BULL")
+
+
+def _rewrite_manifest(root: Path):
+    mpath = root / "agent6_artifact_manifest.json"
+    datasets = {}
+    for filename in FILES:
+        digest = hashlib.sha256((root / filename).read_bytes()).hexdigest()
+        datasets[NAME_MAP[filename]] = {"path": filename, "sha256": digest}
+    mpath.write_text(json.dumps({"datasets": datasets}))
 
 
 if __name__ == "__main__":

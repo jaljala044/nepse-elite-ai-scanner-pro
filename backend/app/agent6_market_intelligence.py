@@ -111,6 +111,7 @@ class Agent6MarketIntelligenceStore:
         self.dataset_errors: dict[str, str] = {}
         self.manifest: dict[str, Any] | None = None
         self.manifest_error: str | None = None
+        self.certified_sessions: set[str] = set()
         if self.root is not None:
             self._load()
 
@@ -135,8 +136,13 @@ class Agent6MarketIntelligenceStore:
                 self.manifest = json.loads(manifest_path.read_text())
             except (OSError, json.JSONDecodeError) as exc:
                 self.manifest_error = f"manifest_unreadable:{exc}"
+        else:
+            # M89-A: externally pinned artifact identity is mandatory —
+            # without a manifest every dataset is withheld.
+            self.manifest_error = "manifest_absent"
         for name, filename in REQUIRED_DATASETS.items():
             self.datasets[name] = self._load_dataset(name, filename)
+        self.certified_sessions = self._load_calendar()
 
     def _load_dataset(self, name: str, filename: str) -> dict[str, Any]:
         path = self.root / filename
@@ -157,11 +163,27 @@ class Agent6MarketIntelligenceStore:
                             "reason": f"missing_columns:{sorted(missing_cols)}",
                             "rows": {}}
                 for lineno, record in enumerate(reader, start=2):
-                    key = tuple(str(record.get(k, "")).strip() for k in key_fields)
-                    if any(not part for part in key):
+                    key_raw = tuple(str(record.get(k, "")).strip()
+                                    for k in key_fields)
+                    if any(not part for part in key_raw):
                         errors.append(f"line_{lineno}:empty_key")
                         continue
-                    parsed_key = tuple(_valid_date(k) or k for k in key)
+                    # M89-C: every date component of the key must parse
+                    parsed_key = []
+                    bad_date = False
+                    for k_field, k in zip(key_fields, key_raw):
+                        if k_field in ("date", "trade_date"):
+                            pd_ = _valid_date(k)
+                            if pd_ is None:
+                                bad_date = True
+                                break
+                            parsed_key.append(pd_)
+                        else:
+                            parsed_key.append(k)
+                    if bad_date:
+                        errors.append(f"line_{lineno}:invalid_date:{key_raw}")
+                        continue
+                    parsed_key = tuple(parsed_key)
                     if parsed_key in rows:
                         errors.append(f"line_{lineno}:duplicate_key:{parsed_key}")
                         continue
@@ -175,19 +197,52 @@ class Agent6MarketIntelligenceStore:
             return {"status": "withheld",
                     "reason": f"{len(errors)}_validation_errors:{errors[0]}",
                     "rows": {}}
-        # optional manifest hash binding
-        if self.manifest is not None:
-            entry = (self.manifest.get("datasets") or {}).get(name) or {}
-            expected_hash = entry.get("sha256")
-            if expected_hash:
-                actual = _sha256(path)
-                if actual != expected_hash:
-                    return {"status": "withheld",
-                            "reason": f"hash_mismatch:{name}", "rows": {}}
+        # M89-A/B/J: manifest is mandatory; every required dataset must
+        # carry an explicit sha256 pin or the dataset is withheld.
+        if self.manifest is None:
+            return {"status": "withheld",
+                    "reason": f"manifest_{self.manifest_error or 'absent'}",
+                    "rows": {}}
+        entry = (self.manifest.get("datasets") or {}).get(name) or {}
+        expected_hash = entry.get("sha256")
+        if not expected_hash:
+            return {"status": "withheld",
+                    "reason": f"manifest_hash_missing:{name}", "rows": {}}
+        if _sha256(path) != expected_hash:
+            return {"status": "withheld",
+                    "reason": f"hash_mismatch:{name}", "rows": {}}
         dates = sorted({k[0] for k in rows})
         return {"status": "ok", "reason": None, "rows": rows,
                 "dates": dates, "path": str(path),
                 "row_count": len(rows)}
+
+    _CALENDAR_OPEN = {"verified_open", "verified_exceptional_open",
+                      "project_accepted_open"}
+
+    def _load_calendar(self) -> set[str]:
+        """Optional certified-session calendar (M89-F/G/H)."""
+        path = self.root / "trading_calendar.csv"
+        if not path.exists():
+            return set()
+        # byte-integrity: when the manifest pins the calendar, a mismatch
+        # invalidates it (freshness degrades to UNKNOWN, never trusted)
+        if self.manifest is not None:
+            entry = (self.manifest.get("datasets") or {}).get(
+                "trading_calendar") or {}
+            expected = entry.get("sha256")
+            if expected and _sha256(path) != expected:
+                return set()
+        sessions = set()
+        try:
+            with path.open(newline="", encoding="utf-8") as handle:
+                for rec in csv.DictReader(handle):
+                    d = _valid_date(rec.get("date"))
+                    if d and str(rec.get("status", "")).strip() in \
+                            self._CALENDAR_OPEN:
+                        sessions.add(d)
+        except OSError:
+            return set()
+        return sessions
 
     def _validate_rows(self, name: str, rows: Mapping) -> list[str]:
         errors: list[str] = []
@@ -198,15 +253,25 @@ class Agent6MarketIntelligenceStore:
                     if value is not None and not (lo <= value <= hi):
                         errors.append(f"{name}:{key}:{col}_out_of_range:{record.get(col)}")
             if name == "regime":
+                # M89-D: mandatory numerics must be finite; empty score is
+                # legitimate ONLY for UNSCORED_INSUFFICIENT_INPUTS rows.
+                raw_score = str(record.get("health_score_0_100", "")).strip()
                 score = _parse_num(record.get("health_score_0_100"))
-                if score is not None and not (0.0 <= score <= 100.0):
+                unsored = str(record.get("regime_v2", "")) == \
+                    "UNSCORED_INSUFFICIENT_INPUTS"
+                if raw_score.lower() in ("nan", "inf", "-inf", "infinity"):
+                    errors.append(f"regime:{key}:health_score_malformed")
+                elif score is None and not (unsored and raw_score == ""):
+                    errors.append(f"regime:{key}:health_score_missing_or_malformed")
+                elif score is not None and not (0.0 <= score <= 100.0):
                     errors.append(f"regime:{key}:health_score_out_of_range")
                 cov = _parse_num(record.get("score_coverage_weight"))
                 if cov is None:
                     errors.append(f"regime:{key}:coverage_missing")
             if name == "risk_dashboard":
                 avail = _parse_num(record.get("components_available"))
-                if avail is None or not avail.is_integer() \
+                if avail is None or str(record.get("components_available","")).strip().lower() in ("nan","inf","-inf","infinity") \
+                        or not avail.is_integer() \
                         or not (0 <= avail <= MAX_RISK_COMPONENTS):
                     errors.append(f"risk:{key}:impossible_components_available:{record.get('components_available')}")
                 elif avail < MIN_RISK_COMPONENTS_FOR_SCORE \
@@ -267,6 +332,7 @@ class Agent6MarketIntelligenceStore:
             "generated_at": datetime.now(timezone.utc).isoformat(),
         }
         withhold_reasons: list[str] = []
+        dataset_days: dict[str, str] = {}
         for name in REQUIRED_DATASETS:
             ds = self.datasets.get(name, {})
             if ds.get("status") != "ok":
@@ -279,6 +345,7 @@ class Agent6MarketIntelligenceStore:
                 out[name] = {"status": "withheld", "reason": "no_eligible_rows"}
                 continue
             day = eligible[-1]
+            dataset_days[name] = day
             if name == "sector_rotation":
                 sectors = {k: v for k, v in ds["rows"].items() if k[0] == day}
                 out[name] = {
@@ -294,17 +361,41 @@ class Agent6MarketIntelligenceStore:
                 row["decision_date"] = day
                 row["_key_field"] = key_field
                 out[name] = {"status": "ok", "row": row}
-        # freshness: staleness vs latest available decision date
-        latest = self.latest_decision_date()
-        out["freshness"] = {
-            "latest_producer_decision_date": latest,
-            "requested_cutoff": cutoff,
-            "stale": bool(latest and latest > cutoff),
-        }
+        # M89-E: core decision datasets must agree on one decision date
+        core = ["regime", "risk_dashboard", "exposure_rules"]
+        core_days = {dataset_days[n] for n in core if n in dataset_days}
+        if len(core_days) > 1:
+            out["status"] = "withheld"
+            out["withheld_reasons"] = [
+                f"cross_dataset_decision_date_mismatch:{sorted(core_days)}"]
+            out["freshness"] = self._freshness(cutoff)
+            return out
+        # M89-I: exposure classification must not contradict risk level
+        risk_row = ((out.get("risk_dashboard") or {}).get("row")) or {}
+        exp_row = ((out.get("exposure_rules") or {}).get("row")) or {}
+        risk_level = str(risk_row.get("risk_level", ""))
+        exposure_rule = str(exp_row.get("exposure_rule", ""))
+        inconsistent = (
+            ("AGGRESSIVE" in exposure_rule and risk_level != "LOW")
+            or (risk_level in ("SEVERE", "HIGH",
+                               "UNSCORED_INSUFFICIENT_INPUTS")
+                and "AGGRESSIVE" in exposure_rule)
+        )
+        if inconsistent:
+            out["exposure_rules"] = {"status": "withheld",
+                                     "reason": "exposure_contradicts_risk_level"}
+            withhold_reasons.append("exposure_rules:exposure_contradicts_risk_level")
+        # freshness vs certified completed sessions (M89-F/G/H)
+        out["freshness"] = self._freshness(cutoff)
         if withhold_reasons:
             out["status"] = "partial" if any(
                 out[n].get("status") == "ok" for n in REQUIRED_DATASETS) else "withheld"
             out["withheld_reasons"] = withhold_reasons
+        out["point_in_time"] = {
+            "cutoff": cutoff,
+            "rows_filtered_to_decision_date_or_earlier": True,
+            "provenance": "manifest_sha256_bound",
+        }
         # concise consumer-facing summary
         regime = (out.get("regime") or {}).get("row") or {}
         risk = (out.get("risk_dashboard") or {}).get("row") or {}
@@ -323,3 +414,30 @@ class Agent6MarketIntelligenceStore:
             "dma50_coverage": _parse_num(breadth.get("dma50_coverage")),
         }
         return out
+
+    def _freshness(self, cutoff: str) -> dict[str, Any]:
+        """Freshness against certified completed trading sessions.
+
+        UNKNOWN when no certified calendar is bound (production
+        eligibility stays blocked); HISTORICAL for intentional past
+        cutoffs; STALE when the requested decision date is beyond the
+        latest certified session; CURRENT otherwise.
+        """
+        base = {
+            "requested_cutoff": cutoff,
+            "latest_producer_decision_date": self.latest_decision_date(),
+            "production_eligible": False,
+        }
+        if not self.certified_sessions:
+            return {**base, "status": "UNKNOWN",
+                    "reason": "certified_calendar_unavailable"}
+        latest_certified = max(self.certified_sessions)
+        if cutoff > latest_certified:
+            status = "STALE"
+        elif cutoff < latest_certified:
+            status = "HISTORICAL"
+        else:
+            status = "CURRENT"
+        return {**base, "status": status,
+                "latest_certified_session": latest_certified,
+                "certified_sessions_loaded": len(self.certified_sessions)}

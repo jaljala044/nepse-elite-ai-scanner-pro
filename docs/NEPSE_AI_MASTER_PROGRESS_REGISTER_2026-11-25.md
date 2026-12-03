@@ -2533,3 +2533,12 @@ Build and validate the effective-dated security identity and corporate-action re
 - Dependency lock: `backend/requirements-lock.txt` (uv-compiled, python 3.12 matching Dockerfile) + CI-pinned `nepse-shared-validation` git package; local suite 2526 tests green.
 - Exact-head CI: staging-deployment acceptance 8/8 SUCCESS on `c304e196` (run 47080756039); all other workflows green. Final doc-only head follows.
 - Status: READY_FOR_INDEPENDENT_REVIEW. Production AI recommendations DISABLED; nonzero admissions blocked pending owner authorization; no production merge/activation.
+
+## Agent 9 — Final release acceptance (2026-12-03, branch agent9/final-pwa-release-readiness, draft PR #557)
+
+- TASK 01 dependency review: Agent 1 `edca9e11` (824 tests OK), Agent 8 `7291ce41` (52+31 OK), Agent 7 `c13a6044` (578 tests OK) verified producer-side in master-data worktrees; consumer release contract unchanged — no code changes required. Agent 2 PR #558 and Agent 3 D-A3-02 settlement repair not yet delivered.
+- TASK 02 authenticated release rehearsal: `scripts/release_rehearsal.py` — 24/24 steps PASS, continuous sign→admit→build→verify→certify→bundle→typed-import→verify-db→API-readback→PWA-shell→generation-switch→rollback→revocation→tamper-detection with identical hashes, `admitted_records=0`, ephemeral test keyring (no real approvals). Evidence: `deploy/staging/evidence/agent9_release_rehearsal_synthetic.json`; producer HEAD `7291ce41` recorded.
+- TASK 03 Agent 11 support package: `docs/AGENT9_FINAL_RELEASE_ACCEPTANCE_2026-12-03.md` — reproducible env (requirements-lock), 12 sections × 3 viewports (43/43 CI pass on `c304e196`), scanner missing-vs-negative semantics, 8 weights/4 horizons verified in code.
+- TASK 04 physical-device checklist: zero-cost owner checklist for Android Chrome + iPhone Safari install, offline, SW update, stale warnings — PENDING_INDEPENDENT_ACCEPTANCE, emulation not claimed as device testing.
+- TASK 05 freeze: single consolidated RC branch retained, dependency lock + immutable release/rollback artifacts preserved, external dependencies documented. No merge, no deployment, production AI recommendations DISABLED.
+- Status: READY_FOR_INDEPENDENT_REVIEW. Exact-head CI green (7/7 workflows on `0a4f0f29`).

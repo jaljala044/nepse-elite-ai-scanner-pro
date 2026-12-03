@@ -1,7 +1,7 @@
 # Agent 9 — D21–D67 Final Acceptance Matrix (2026-12-03)
 
 Branch: `agent9/final-application-integration` — PR #546
-Candidate head at matrix generation: `4b2ffe7c08a7d6bec4fc25ab415ce65581b03981`
+Candidate head: `3670b9ea420a1f7536555b3b02d3bf70008a5fb5`
 
 Statuses: INTEGRATION_PASS = implemented and executed against real/synthetic
 evidence by Agent 9; PENDING_INDEPENDENT_ACCEPTANCE = awaiting Agent 11 /
@@ -69,7 +69,7 @@ VERIFIED_COMPLETE.
 ## Hosted CI
 
 - `79843ef1`: 14/14 jobs SUCCESS (incl. browser-acceptance, load-test).
-- `4b2ffe7c`: running at matrix generation.
+- `3670b9ea` (final candidate head, includes all cross-agent merges + matrix): **14/14 jobs SUCCESS** — exact-head hosted CI verified.
 
 ## Remaining blockers
 

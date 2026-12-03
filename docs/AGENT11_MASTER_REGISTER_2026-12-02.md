@@ -174,3 +174,7 @@ Branch `agent11/final-release-qualification` @bbae9c43+.
 - p99: committed doc=101ms scan_post@100u run47080756039; claimed 121ms not in any committed artifact — UNRESOLVED, no silent selection.
 - TASK04: OPS-01..20 in matrix; 6 INTEGRATION_PASS via rehearsal, 13 pending.
 - TASK06: release_decision.json v2.0 per-mode detail; decisions A/B CONDITIONAL, C HOLD(D-A3-02), D HOLD(owner ceremony), E FAILED/disabled.
+
+## Update 2026-12-03k — LEVEL 5 heads
+
+Agent 3 `23c1b9bf` (PR #561 successor, agent3/quantitative-strategy-validation): D-A3-02 closure suite 7 tests + corporate_action_ledger.py (CA simulation: bonus/split/dividend/rights/merger/suspension, Decimal accounting, cash-in-lieu, fail-closed marks) + robustness 6 scenarios + risk-gated integration. Agent-11 suites re-run: isa_bt 11 + v3 38 + da3 7 + robustness 6 + riskgate 7 + CA 27 = green. ISA-BT006 upgraded to SYNTHETIC_TEST_PASS pending deeper independent audit of CA ledger math.

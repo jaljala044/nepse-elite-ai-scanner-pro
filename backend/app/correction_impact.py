@@ -60,8 +60,9 @@ def _d(v):
 
 
 def _valid_date(s):
+    """Accept only a complete ISO calendar date; never trim suffixes."""
     try:
-        date.fromisoformat(str(s)[:10])
+        date.fromisoformat(str(s))
         return True
     except (ValueError, TypeError):
         return False
@@ -109,10 +110,16 @@ def load_correction_ledger(path):
         if p.endswith(".json"):
             with open(p) as f:
                 doc = json.load(f)
-            rows = doc.get("requests", doc if isinstance(doc, list)
-                           else [])
-            if isinstance(rows, dict):
-                rows = rows.get("records", [])
+            if isinstance(doc, list):
+                rows = doc
+            elif isinstance(doc, dict):
+                rows = doc.get("requests", doc)
+                if isinstance(rows, dict):
+                    rows = rows.get("records", [])
+            else:
+                rows = []
+            if not isinstance(rows, list):
+                rows = []
         else:
             with open(p, newline="") as f:
                 rows = list(csv.DictReader(f))
@@ -126,7 +133,7 @@ def load_correction_ledger(path):
             rejected.append({"row": i, "reason": "row_malformed"})
             continue
         sym = str(r.get("symbol", "")).strip().upper()
-        day = str(r.get("trade_date", ""))[:10]
+        day = str(r.get("trade_date", "")).strip()
         field = str(r.get("affected_field", "")).strip().lower()
         status = str(r.get("admission_status", ""))
         if not sym or not _valid_date(day) or not field:

@@ -1055,3 +1055,91 @@ class TestDrawdownProfile(unittest.TestCase):
         p = pa.drawdown_profile([100, float("nan"), 90, 110])
         # nan excluded -> vals [100,90,110]; mdd vs peak100 -> 10%
         self.assertAlmostEqual(p["max_drawdown_pct"], 10.0, places=6)
+
+
+class TestAdvancedAnalyticsLevel4(unittest.TestCase):
+    """T03 — independent verification of advanced metrics."""
+
+    def test_annualized_volatility(self):
+        # returns [0.10, -0.10]: mean 0, sample std = sqrt((.01+.01)/1)
+        # = sqrt(0.02) ~ 0.14142; * sqrt(252) ~ 2.2459
+        v = pa.annualized_volatility([0.10, -0.10],
+                                     periods_per_year=252)
+        self.assertAlmostEqual(v, (0.02 ** 0.5) * (252 ** 0.5),
+                               places=6)
+        self.assertIsNone(pa.annualized_volatility([0.1],
+                                                   periods_per_year=252))
+        self.assertIsNone(pa.annualized_volatility([0.1, 0.2]))
+
+    def test_calmar_ratio(self):
+        # equity 100->200 over 1y (ppy=1): cagr=1.0; mdd: peak 200 end
+        # 200 -> mdd 0 -> None (undefined denominator)
+        self.assertIsNone(pa.calmar_ratio([100, 200],
+                                          periods_per_year=1))
+        # equity 100->150->100: cagr 0, mdd 33.33% -> calmar 0
+        c = pa.calmar_ratio([100, 150, 100], periods_per_year=1)
+        self.assertAlmostEqual(c, 0.0, places=6)
+        # 100->50->100->200 (ppy=1, 3 periods -> 3y): cagr=(2)^(1/3)-1
+        # mdd=(100-50)/100=0.5 -> calmar = cagr/0.5
+        c2 = pa.calmar_ratio([100, 50, 100, 200], periods_per_year=1)
+        exp_cagr = 2 ** (1 / 3) - 1
+        self.assertAlmostEqual(c2, exp_cagr / 0.5, places=6)
+
+    def test_consecutive_streaks(self):
+        trades = [{"net_return_pct": 5}, {"net_return_pct": -2},
+                  {"net_return_pct": -1}, {"net_return_pct": 3},
+                  {"net_return_pct": 4}, {"net_return_pct": None},
+                  {"net_return_pct": -3}]
+        s = pa.consecutive_streaks(trades)
+        self.assertEqual(s["max_consecutive_wins"], 2)
+        self.assertEqual(s["max_consecutive_losses"], 2)
+        self.assertEqual(s["current_win_streak"], 0)
+        self.assertEqual(s["current_loss_streak"], 1)
+        self.assertEqual(s["sample_size"], 6)
+
+    def test_turnover_metrics(self):
+        orders = [{"side": "BUY", "quantity": 10, "price": "100",
+                   "fee": "5"},
+                  {"side": "SELL", "quantity": 10, "price": "120",
+                   "fee": "6"},
+                  {"side": "HOLD", "quantity": 1, "price": "1"}]
+        t = pa.turnover_metrics(orders, equity_curve=[1000, 1100])
+        # gross = 10*100 + 10*120 = 2200; mean_eq = 1050
+        self.assertEqual(t["orders_counted"], 2)
+        self.assertEqual(t["gross_notional"], "2200")
+        self.assertEqual(t["total_fees"], "11")
+        self.assertAlmostEqual(t["turnover_ratio"], 2200 / 1050,
+                               places=6)
+        self.assertAlmostEqual(t["cost_drag_pct"], 11 / 1050 * 100,
+                               places=6)
+        # missing fee flagged, never zeroed
+        t2 = pa.turnover_metrics([{"side": "BUY", "quantity": 1,
+                                   "price": "10"}])
+        self.assertTrue(t2["fee_evidence_incomplete"])
+
+    def test_exposure_adjusted_performance(self):
+        # returns .10/.05 at exposure 1.0/0.5 -> mean_ret .075,
+        # mean_exp .75 -> adj .10
+        r = pa.exposure_adjusted_performance([0.10, 0.05],
+                                             [1.0, 0.5])
+        self.assertAlmostEqual(r["exposure_adjusted_return"], 0.10,
+                               places=6)
+        # zero exposure -> None, never divide-by-zero
+        r2 = pa.exposure_adjusted_performance([0.1, 0.1], [0, 0])
+        self.assertIsNone(r2["exposure_adjusted_return"])
+        # length mismatch -> explicit error
+        r3 = pa.exposure_adjusted_performance([0.1], [1.0, 0.5])
+        self.assertEqual(r3["reason"], "length_mismatch_or_empty")
+
+    def test_evaluate_trades_includes_new_metrics(self):
+        m = pa.evaluate_trades(
+            [{"net_return_pct": 10, "gross_return_pct": 12,
+              "exit_reason": "target"},
+             {"net_return_pct": -5, "exit_reason": "stop"}],
+            equity_curve=[100, 110, 105], minimum_sample=1,
+            periods_per_year=252)
+        self.assertIn("drawdown_profile", m)
+        self.assertIn("annualized_volatility", m)
+        self.assertIn("calmar_ratio", m)
+        self.assertIn("consecutive_streaks", m)
+        self.assertIn("turnover", m)

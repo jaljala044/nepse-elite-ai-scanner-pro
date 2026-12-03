@@ -289,14 +289,20 @@ def main():
          ["event_date", "symbol", "action_type", "ratio"],
          [["2016-01-05", "REH", "dividend", "0.5"]])
 
-    # ---- admitted CA-clearance file (bound into admission artifact) --
-    clearance = troot / "evidence/ca_clearance_reh.csv"
-    with open(clearance, "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["security_id", "symbol", "trade_date", "decision",
-                    "evidence_ref"])
-        w.writerow(["1", "REH", ELIGIBLE_DATE, "CLEARED",
-                    f"{ca_ev_sha}:ca_evidence_REH.json"])
+    # ---- corporate-action clearance evidence (nepse-ca-clearance/1) --
+    # Agent 8's certified contract: per-security clearance whose
+    # payload_sha256 must resolve to hash-verified staged source bytes.
+    # Window covers ONLY 2015 -> exactly one record becomes eligible;
+    # the other 11 stay ca_clearance=UNVERIFIED (honest negatives).
+    clearance = troot / "evidence/corporate_action_clearance.json"
+    clearance.write_text(json.dumps({
+        "kind": "corporate_action_clearance",
+        "schema_version": 1,
+        "securities": {"1": {
+            "effective_from": "2015-01-01",
+            "effective_to": "2015-12-31",
+            "ex_dates": [],
+            "payload_sha256": ca_ev_sha}}}))
 
     # ---- synthetic operator keyring + signed authorization ----------
     keydir = workdir / "keys"
@@ -336,14 +342,12 @@ def main():
            "tier_report_sha256": req["tier_report_sha256"],
            "approval_sha256": approval_sha,
            "admitted": len(adm_keys),
-           "keys": adm_keys,
-           "ca_clearance": [{"name": clearance.name,
-                             "sha256": sha256_file(clearance)}]}
+           "keys": adm_keys}
     adm_path = troot / "evidence/release_admission_2026-11-29.json"
     adm_path.write_text(json.dumps(adm))
-    record("record admission artifact (frozen keys + CA clearance)",
-           True, f"admitted_keys={len(adm_keys)} "
-                 f"ca_clearance_files=1 dataset_admitted_records=0")
+    record("record admission artifact (frozen keys)", True,
+           f"admitted_keys={len(adm_keys)} "
+           "dataset_admitted_records=0")
 
     out = troot / "releases"
 
@@ -415,9 +419,12 @@ def main():
         and bundle1["production_activation"] is False,
         f"dataset_sha256={ds1[:16]}… files={nfiles1} csv_tables={ncsv1} "
         f"eligible_records={elig1}")
-    record("full 20-table contract + eligible record",
-           ncsv1 == 20 and elig1 >= 1,
+    sidecar = [f["path"] for f in bundle1["files"]
+               if "turnover" in f["path"]]
+    record("full contract + eligible record + turnover sidecar",
+           ncsv1 >= 20 and elig1 >= 1 and sidecar,
            f"csv_tables={ncsv1} eligible_records={elig1} "
+           f"sidecar={sidecar} "
            f"states={bundle1.get('dataset_admission_states')}")
 
     a1 = cr.cmd_activate(troot, out, "rel-2026-12-03a")

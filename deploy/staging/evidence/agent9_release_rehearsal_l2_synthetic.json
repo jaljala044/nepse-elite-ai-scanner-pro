@@ -1,21 +1,21 @@
 {
  "kind": "agent9_release_rehearsal_l2_evidence",
- "date_utc": "2026-12-03T13:26:59.321230+00:00",
+ "date_utc": "2026-12-03T13:40:45.485297+00:00",
  "synthetic": true,
  "admitted_records": 0,
- "producer_root": "/private/tmp/md-a8-cbi",
+ "producer_root": "/Users/mac/Desktop/Nepse Elite V3.01/md-agent8-release",
  "producer_branch": "agent9/cert-level2-eligibility",
- "producer_head": "6ceff545b226babebe731da71b01866879327c9a",
+ "producer_head": "6ce240a745bc2fcf704b10d941763c82afdcc0cc",
  "consumer_script": "/private/tmp/agent9-wt/scripts/staging_release_refresh.py",
- "consumer_head": "b55f08e2638c3f99d9fcdddbdfb6829821ab5fb0",
- "dataset_sha256_gen1": "06c843ebfb6e6b29a3bc2f8bdec2f311e4f810c9eda0cb673b329520b94b8e71",
- "dataset_sha256_gen2": "6ae137755f83f448c5182c3c80bd5126ef366335bfe35e081eb3069552d815d5",
+ "consumer_head": "a06317b1e91cbaf66f2d4091147f06d0b703c84d",
+ "dataset_sha256_gen1": "e7a0a1920f66f43b26ffbd6e375213cd0d254ca43877b0e1f07d84cb4339283c",
+ "dataset_sha256_gen2": "f058d59cc162abf2d89d586b88ff9cc7397dfc5383855a09c6e289b5a8b7445c",
  "eligible_records_gen1": 1,
  "eligible_records_gen2": 1,
- "files_gen1": 23,
- "csv_tables_gen1": 20,
+ "files_gen1": 24,
+ "csv_tables_gen1": 21,
  "approval_sha256": "ccbdff3c7e97dcd80268815a2d223a9149c60cc3fbc8bca6eecd4ba5ad6cb3f1",
- "workdir": "/tmp/rehearsal-l2c",
+ "workdir": "/tmp/p352-rehearsal",
  "steps": [
   {
    "step": "signed authorization (p166.v1 HMAC, synthetic key)",
@@ -23,9 +23,9 @@
    "detail": "key_id=k_425ed4e4a36b30\u2026 approval_sha256=ccbdff3c7e97dcd8\u2026"
   },
   {
-   "step": "record admission artifact (frozen keys + CA clearance)",
+   "step": "record admission artifact (frozen keys)",
    "ok": true,
-   "detail": "admitted_keys=13 ca_clearance_files=1 dataset_admitted_records=0"
+   "detail": "admitted_keys=13 dataset_admitted_records=0"
   },
   {
    "step": "build generation rel-2026-12-03a",
@@ -50,12 +50,12 @@
   {
    "step": "bundle contract spot-check",
    "ok": true,
-   "detail": "dataset_sha256=06c843ebfb6e6b29\u2026 files=23 csv_tables=20 eligible_records=1"
+   "detail": "dataset_sha256=e7a0a1920f66f43b\u2026 files=24 csv_tables=21 eligible_records=1"
   },
   {
-   "step": "full 20-table contract + eligible record",
+   "step": "full contract + eligible record + turnover sidecar",
    "ok": true,
-   "detail": "csv_tables=20 eligible_records=1 states={'broker_aggregates': 'BLOCKED', 'corporate_actions': 'RESEARCH_ONLY', 'floorsheet': 'RESEARCH_ONLY', 'market_indices': 'RESEARCH_ONLY', 'sector_history': 'RESEARCH_ONLY', 'sector_indices': 'RESEARCH_ONLY', 'security_identities': 'REFERENCE_BOUND'}"
+   "detail": "csv_tables=21 eligible_records=1 sidecar=['certification/canonical_record_turnover_2026-12-03a.csv'] states={'broker_aggregates': 'BLOCKED', 'corporate_actions': 'RESEARCH_ONLY', 'floorsheet': 'RESEARCH_ONLY', 'market_indices': 'RESEARCH_ONLY', 'sector_history': 'RESEARCH_ONLY', 'sector_indices': 'RESEARCH_ONLY', 'security_identities': 'REFERENCE_BOUND'}"
   },
   {
    "step": "activate generation rel-2026-12-03a",
@@ -66,7 +66,7 @@
    "step": "consumer typed import gen1 (20 tables, eligible=1)",
    "ok": true,
    "detail": [
-    "IMPORTED+ACTIVATED staging_bundle_rel-2026-12-03a_2026-12-03a: 20 tables, previous=None (transactional, views live, obsolete_views_dropped=0)"
+    "IMPORTED+ACTIVATED staging_bundle_rel-2026-12-03a_2026-12-03a: 21 tables, previous=None (transactional, views live, obsolete_views_dropped=0)"
    ]
   },
   {
@@ -77,12 +77,12 @@
   {
    "step": "consumer verify-db gen1",
    "ok": true,
-   "detail": "VERIFY-OK generation staging_bundle_rel-2026-12-03a_2026-12-03a: 20 tables match stored schema+digests"
+   "detail": "VERIFY-OK generation staging_bundle_rel-2026-12-03a_2026-12-03a: 21 tables match stored schema+digests"
   },
   {
    "step": "database readback via generation views",
    "ok": true,
-   "detail": "expected_views=20 missing=[] total_rows=68 eligible_rows=[('REH', datetime.date(2015, 1, 5), 'ELIGIBLE')]"
+   "detail": "expected_views=21 missing=[] total_rows=80 eligible_rows=[('REH', datetime.date(2015, 1, 5), 'ELIGIBLE')]"
   },
   {
    "step": "API readback (app boots, /health 200)",
@@ -143,7 +143,7 @@
    "step": "consumer typed import gen2 (switch)",
    "ok": true,
    "detail": [
-    "IMPORTED+ACTIVATED staging_bundle_rel-2026-12-03b_2026-12-03b: 20 tables, previous=staging_bundle_rel-2026-12-03a_2026-12-03a (transactional, views live, obsolete_views_dropped=1)"
+    "IMPORTED+ACTIVATED staging_bundle_rel-2026-12-03b_2026-12-03b: 21 tables, previous=staging_bundle_rel-2026-12-03a_2026-12-03a (transactional, views live, obsolete_views_dropped=2)"
    ]
   },
   {

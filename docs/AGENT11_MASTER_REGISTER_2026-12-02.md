@@ -149,3 +149,16 @@ Agent 8 also added `tools/verify_turnover_sidecar.py` claiming all 83,534 sideca
 - "not a probability" interpretation label enforced
 
 **ISA-BT spec v1.0** committed @cc4a4824: 27 requirements, 22 PASS / 2 PARTIAL / 1 FAILED(D-A3-02 residual) / 1 NOT_IMPLEMENTED(regime) + 11 independent tests (10 pass, 1 expectedFailure documenting settlement defect).
+
+## Update 2026-12-03i — FINAL ACCEPTANCE PACKAGE DELIVERED
+
+Deliverables committed @6bc7a7dd (PR #549):
+- `docs/NEPSE_V31_INDEPENDENT_RELEASE_ACCEPTANCE.md`
+- `evidence/nepse_v31_acceptance_matrix.csv` (14 requirement rows)
+- `evidence/nepse_v31_release_decision.json`
+
+Decisions: A research-only CONDITIONAL; B dashboard CONDITIONAL (physical devices pending owner); C paper-trading CONDITIONAL (D-A3-02 must be repaired); D canonical release HOLD (0 owner approvals, by design); E production AI FAILED/DISABLED.
+
+Category completion: highest = security identity ~85%, portfolio accounting ~80%, canonical release security ~80%; lowest = sector rotation 0%, production ops ~35%, PWA physical ~40%.
+
+Outstanding dependencies: D-A3-02 repair (Agent 3); ISA-BT025 regime contract; BT/series UNMAPPED IDs need external spec; physical-device acceptance needs owner hardware; canonical release needs owner signing ceremony; Agent 9 rehearsal should re-run vs producer 59c0902b.

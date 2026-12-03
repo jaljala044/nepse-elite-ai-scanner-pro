@@ -128,12 +128,12 @@ OPS-03,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/te
 OPS-04,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Duplicate scheduled refresh,flock lock verified in orchestrator tests,-,Agent 9/11,rehearsal evidence + register,PARTIAL
 OPS-05,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Concurrent database import,-,-,Agent 9/11,rehearsal evidence + register,NOT_STARTED
 OPS-06,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Disk-write failure,-,-,Agent 9/11,rehearsal evidence + register,NOT_STARTED
-OPS-07,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Corrupted release payload,tampered-DB rejected by verify-db in rehearsal,-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
+OPS-07,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Corrupted release payload,rehearsal verify-db + INDEPENDENT: real bundle payload byte-flip -> sha256_mismatch (test_agent11_l5_ops @md-a8-qa-wt 39f13b67),-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
 OPS-08,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Partial database generation,-,-,Agent 9/11,rehearsal evidence + register,NOT_STARTED
-OPS-09,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Invalid certification signature,forged approval rejected (A8 chain + rehearsal revocation),-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
+OPS-09,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Invalid certification signature,forged approval rejected + INDEPENDENT: release_gate apply w/o signed approval -> nonzero/admitted=0 (test_agent11_l5_ops),-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
 OPS-10,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Revoked authorization,revocation blocks new activation — rehearsal step,-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
-OPS-11,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Incorrect generation digest,digest tamper covered in dashboard export tests + verify-db,-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
-OPS-12,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Missing turnover sidecar,-,-,Agent 9/11,rehearsal evidence + register,NOT_STARTED
+OPS-11,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Incorrect generation digest,verify-db + INDEPENDENT: manifest files[0].sha256 forgery -> sha256_mismatch (test_agent11_l5_ops),-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
+OPS-12,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Missing turnover sidecar,-,-,Agent 9/11,missing/sha-mismatch sidecar raises; absent key -> None never 0; real 83,534-row sidecar verified (test_agent11_l5_ops),Agent 9/11,evidence/agent11_l5_ops_injection_2026-12-03.json,INTEGRATION_PASS
 OPS-13,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Cross-generation contamination,generation switch + rollback verified in rehearsal,-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
 OPS-14,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Failed application readback,-,-,Agent 9/11,rehearsal evidence + register,NOT_STARTED
 OPS-15,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Database rollback,rehearsal rollback step ok=true,-,Agent 9/11,rehearsal evidence + register,INTEGRATION_PASS
@@ -141,4 +141,17 @@ OPS-16,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/te
 OPS-17,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Offline PWA startup,owner physical pending; emulation only,-,Agent 9/11,rehearsal evidence + register,NOT_STARTED
 OPS-18,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Service-worker version change,-,-,Agent 9/11,rehearsal evidence + register,NOT_STARTED
 OPS-19,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Reconnection after stale session,-,-,Agent 9/11,rehearsal evidence + register,NOT_STARTED
-OPS-20,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Production recommendation restrictions,production BUY disabled; ranking_eligible=False; NOT_RATED enforced,-,Agent 9/11,rehearsal evidence + register,VERIFIED_COMPLETE
+OPS-20,1.0,production_operations,Agent 9/11,b55f08e2,-,rehearsal/orchestrator/tests,see evidence,Production recommendation restrictions,production BUY disabled; ranking_eligible=False; NOT_RATED enforced; INDEPENDENT: master_admission.evaluate admitted=0 fail-closed verified,-,Agent 9/11,rehearsal evidence + register,VERIFIED_COMPLETE
+OPS-21,1.0,production_operations,Agent 9/11,-,-,test_agent11_l5_ops + producer suites,see evidence,Malformed provider response,-,-,Agent 9/11,register,NOT_STARTED
+OPS-21,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Unavailable data provider (extended),-,-,Agent 9/11,register,NOT_STARTED
+OPS-22,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Insufficient storage,-,-,Agent 9/11,register,NOT_STARTED
+OPS-23,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Corrupted checkpoint,-,-,Agent 9/11,register,NOT_STARTED
+OPS-24,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Interrupted database transaction,-,-,Agent 9/11,register,NOT_STARTED
+OPS-25,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Process restart mid-import,-,-,Agent 9/11,register,NOT_STARTED
+OPS-26,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Rollback failure and recovery,-,-,Agent 9/11,register,NOT_STARTED
+OPS-27,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Stale dataset handling (dedicated),-,-,Agent 9/11,register,NOT_STARTED
+OPS-28,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Offline PWA behavior (dedicated),-,-,Agent 9/11,register,NOT_STARTED
+OPS-29,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Service-worker update failure,-,-,Agent 9/11,register,NOT_STARTED
+OPS-30,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Cache invalidation,-,-,Agent 9/11,register,NOT_STARTED
+OPS-31,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Unauthorized activation attempt,-,-,Agent 9/11,register,NOT_STARTED
+OPS-32,1.0,production_operations,Agent 9/11,-,-,pending dedicated injection,see evidence,Recovery after evidence corruption,-,-,Agent 9/11,register,NOT_STARTED

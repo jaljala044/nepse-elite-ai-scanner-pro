@@ -215,3 +215,25 @@ class TestDA3ClosureLevel4(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCancelledOrdersLevel5(unittest.TestCase):
+    """T08 — cancelled/unfilled orders never move cash or shares."""
+
+    def test_cancelled_order_recorded_not_applied(self):
+        orders = [_order("c1", "BUY", 10, "500", "2026-01-05"),
+                  dict(_order("c2", "SELL", 10, "550", "2026-01-08"),
+                       status="cancelled")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=SESS, settlement_sessions=2,
+            mark_prices=_marks())
+        ev = {e["order_id"]: e for e in led["events"]}
+        self.assertEqual(ev["c2"]["status"], "cancelled")
+        # buy still executes; cancelled sell moves nothing
+        self.assertEqual(led["positions"]["AAA"]["qty"], 10)
+        self.assertEqual(led["unsettled_proceeds"], [])
+        # independent: 100000 - 5000 = 95000 settled after buy T+2
+        self.assertEqual(led["final_settled_cash"], "95000")
+        self.assertEqual(led["accepted"], 1)
+        self.assertEqual(led["rejected"], 0)

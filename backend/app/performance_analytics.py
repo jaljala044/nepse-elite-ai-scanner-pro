@@ -551,6 +551,31 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
         "turnover": turnover_metrics(
             execution_records if execution_records is not None
             else trades, equity_curve=equity_curve),
+        "conventions": {
+            "annualization": ("sharpe/sortino/volatility/cagr require "
+                              "periods_per_year = VERIFIED observation "
+                              "frequency; per-trade returns have "
+                              "unknown frequency and are NOT "
+                              "annualized (None) unless the caller "
+                              "supplies periods_per_year or dates"),
+            "cagr_basis": ("actual elapsed days/365.25 when "
+                           "start_date+end_date supplied; else "
+                           "observation count / periods_per_year"),
+            "risk_free": ("default 0.0 per-period; caller must "
+                          "supply a verified rate — never invented"),
+            "undefined_denominators": ("zero variance, zero "
+                                       "downside deviation, "
+                                       "zero/negative equity, "
+                                       "insufficient samples -> None "
+                                       "(never fabricated)"),
+            "win_definition": ("net_return_pct > 0; exactly 0 "
+                               "excluded from win/loss counts"),
+            "missing_returns": ("excluded from ALL denominators; "
+                                "never counted as zero"),
+            "benchmark": ("alpha/beta per-period fractions, not "
+                          "annualized; date-aligned only when "
+                          "verified dates supplied"),
+        },
         "note": ("missing returns excluded from denominators; "
                  "insufficient_sample marks unreliable estimates; "
                  "synthetic fixtures are not real performance"),

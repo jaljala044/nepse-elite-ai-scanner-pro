@@ -82,20 +82,46 @@ def _visible(event, decision_time):
     return True, None
 
 
+def _entitlement_base(p):
+    """Record-date eligible shares: settled holdings only. Pending
+    (unsettled T+2) shares carry no entitlement."""
+    ent = p.get("settled_qty")
+    return int(ent) if ent is not None else int(p["qty"])
+
+
+def _iso_day(v):
+    try:
+        return date.fromisoformat(str(v)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
 def apply_corporate_actions(*, positions, cash, events,
                             decision_time, marks=None):
     """Apply eligible CA events to a synthetic holdings book.
 
     Returns a new-state report; `positions` input is not mutated.
     """
-    pos = {s.upper(): {"qty": int(p["qty"]),
-                       "cost": _d(p.get("cost")) or Decimal(0)}
-           for s, p in (positions or {}).items()
-           if isinstance(p, dict)}
+    pos = {}
+    for s, p in (positions or {}).items():
+        if not isinstance(p, dict):
+            continue
+        row = {"qty": int(p["qty"]),
+               "cost": _d(p.get("cost")) or Decimal(0)}
+        for k in ("settled_qty", "pending_qty"):
+            if p.get(k) is not None:
+                row[k] = int(p[k])
+        pos[s.upper()] = row
     cash_d = _d(cash)
     if cash_d is None:
         raise ValueError("cash_required")
     marks = marks or {}
+    # T06: holdings may carry a settled/pending split — entitlements
+    # accrue on RECORD-DATE settled holdings only; pending (unsettled
+    # T+2) shares carry no entitlement until settlement.
+    for p in pos.values():
+        p.setdefault("settled_qty", p["qty"])
+        p.setdefault("pending_qty", 0)
 
     applied, excluded, suspensions, flows = [], [], [], []
     for ev in events or []:
@@ -114,6 +140,46 @@ def apply_corporate_actions(*, positions, cash, events,
         rec = {"action_id": ev.get("action_id"), "symbol": sym,
                "action_type": typ, "ex_date": ex,
                "price_adjustment_factor": None}
+        # T06: optional record/payment/subscription-window dates —
+        # all must be valid ISO dates when supplied; record_date may
+        # not post-date the ex date.
+        rec_date = ev.get("record_date")
+        pay_date = ev.get("payment_date")
+        rd, pd_, exd = (_iso_day(rec_date), _iso_day(pay_date),
+                        _iso_day(ex))
+        if rec_date is not None and rd is None:
+            excluded.append({"action_id": ev.get("action_id"),
+                             "reason": "record_date_invalid"})
+            continue
+        if pay_date is not None and pd_ is None:
+            excluded.append({"action_id": ev.get("action_id"),
+                             "reason": "payment_date_invalid"})
+            continue
+        if rd is not None and exd is not None and rd > exd:
+            excluded.append({"action_id": ev.get("action_id"),
+                             "reason": "record_date_after_ex_date"})
+            continue
+        sub_s, sub_e = (_iso_day(ev.get("subscription_start")),
+                        _iso_day(ev.get("subscription_end")))
+        if (ev.get("subscription_start") is not None
+                and sub_s is None) or            (ev.get("subscription_end") is not None and sub_e is None):
+            excluded.append({"action_id": ev.get("action_id"),
+                             "reason": "subscription_window_invalid"})
+            continue
+        if sub_s is not None and sub_e is not None and sub_s > sub_e:
+            excluded.append({"action_id": ev.get("action_id"),
+                             "reason": "subscription_window_invalid"})
+            continue
+        rec["record_date"] = str(rd) if rd else None
+        rec["payment_date"] = str(pd_) if pd_ else None
+        if sub_s is not None:
+            rec["subscription_window"] = [str(sub_s), str(sub_e)]
+            # ex-date must fall inside the subscription window
+            if exd is not None and not (sub_s <= exd <= (sub_e or exd)):
+                excluded.append({"action_id": ev.get("action_id"),
+                                 "reason":
+                                 "ex_date_outside_subscription_window"})
+                continue
 
         if typ == "trading_suspension":
             sd = str(ev.get("start_date", ""))[:10]
@@ -154,7 +220,12 @@ def apply_corporate_actions(*, positions, cash, events,
             # bonus: factor = new shares per held share (1.0 -> 1:1)
             # split: factor = share multiple (2.0 -> 2:1)
             mult = (Decimal(1) + f) if typ == "bonus" else f
-            new_qty_d = Decimal(p["qty"]) * mult
+            # entitlement accrues on SETTLED (record-date eligible)
+            # shares only; pending shares carry no entitlement
+            ent = _entitlement_base(p)
+            pend = int(p.get("pending_qty") or 0)
+            rec["entitled_qty"] = ent
+            new_qty_d = Decimal(ent) * mult
             whole = _floor_int(new_qty_d)
             frac = new_qty_d - whole
             cil = _cil(frac) if frac > 0 else Decimal(0)
@@ -164,7 +235,8 @@ def apply_corporate_actions(*, positions, cash, events,
                                  "fractional_entitlement_unpriced"})
                 continue
             old_qty = p["qty"]
-            p["qty"] = whole
+            p["qty"] = whole + pend
+            p["settled_qty"] = whole
             if cil:
                 cash_d += cil
                 flows.append({"type": "cash_in_lieu", "symbol": sym,
@@ -182,7 +254,10 @@ def apply_corporate_actions(*, positions, cash, events,
                 excluded.append({"action_id": ev.get("action_id"),
                                  "reason": "reverse_split_factor_invalid"})
                 continue
-            new_qty_d = Decimal(p["qty"]) / f
+            ent = _entitlement_base(p)
+            pend = int(p.get("pending_qty") or 0)
+            rec["entitled_qty"] = ent
+            new_qty_d = Decimal(ent) / f
             whole = _floor_int(new_qty_d)
             frac = new_qty_d - whole
             cil = _cil(frac) if frac > 0 else Decimal(0)
@@ -192,17 +267,26 @@ def apply_corporate_actions(*, positions, cash, events,
                                  "fractional_entitlement_unpriced"})
                 continue
             old_qty = p["qty"]
-            p["qty"] = whole
-            # cost basis of kept shares preserved pro-rata; the
-            # fractional slice's basis is realized via cash-in-lieu
-            if old_qty:
-                p["cost"] = p["cost"] * Decimal(whole) / Decimal(old_qty)
+            old_ent = ent
+            p["qty"] = whole + pend
+            p["settled_qty"] = whole
+            # cost basis of kept shares preserved pro-rata over the
+            # ENTITLED base; pending shares keep their basis
+            if old_ent:
+                total = Decimal(old_ent + pend)
+                ent_cost = (p["cost"] * Decimal(old_ent) / total
+                            if total else Decimal(0))
+                pending_cost = p["cost"] - ent_cost
+                kept = (ent_cost * Decimal(whole) / Decimal(old_ent)
+                        if old_ent else Decimal(0))
+                # pending shares keep their full basis untouched
+                p["cost"] = kept + pending_cost
             if cil:
                 cash_d += cil
                 flows.append({"type": "cash_in_lieu", "symbol": sym,
                               "amount": _s(cil), "ex_date": ex})
             rec["price_adjustment_factor"] = _s(f)
-            rec["qty_before"], rec["qty_after"] = old_qty, whole
+            rec["qty_before"], rec["qty_after"] = old_qty, whole + pend
             applied.append({**rec, "status": "applied",
                             "effect": "reverse_split",
                             "fractional_cash_in_lieu": _s(cil)})
@@ -213,7 +297,9 @@ def apply_corporate_actions(*, positions, cash, events,
                 excluded.append({"action_id": ev.get("action_id"),
                                  "reason": "dividend_amount_invalid"})
                 continue
-            amount = Decimal(p["qty"]) * cps
+            ent = _entitlement_base(p)
+            rec["entitled_qty"] = ent
+            amount = Decimal(ent) * cps
             cash_d += amount
             flows.append({"type": "cash_dividend", "symbol": sym,
                           "amount": str(amount), "ex_date": ex})
@@ -231,7 +317,10 @@ def apply_corporate_actions(*, positions, cash, events,
                 excluded.append({"action_id": ev.get("action_id"),
                                  "reason": "rights_terms_invalid"})
                 continue
-            extra_d = Decimal(p["qty"]) * f
+            ent = _entitlement_base(p)
+            pend = int(p.get("pending_qty") or 0)
+            rec["entitled_qty"] = ent
+            extra_d = Decimal(ent) * f
             extra = _floor_int(extra_d)
             frac = extra_d - extra
             cil = _cil(frac) if frac > 0 else Decimal(0)
@@ -248,6 +337,7 @@ def apply_corporate_actions(*, positions, cash, events,
                 continue
             cash_d -= cost_add
             p["qty"] += extra
+            p["settled_qty"] = ent + extra
             p["cost"] += cost_add
             if cil:
                 cash_d += cil
@@ -269,7 +359,11 @@ def apply_corporate_actions(*, positions, cash, events,
                 excluded.append({"action_id": ev.get("action_id"),
                                  "reason": "merger_terms_invalid"})
                 continue
-            new_qty_d = Decimal(p["qty"]) * f
+            ent = _entitlement_base(p)
+            pend = int(p.get("pending_qty") or 0)
+            rec["entitled_qty"] = ent
+            rec["pending_qty_carried"] = pend
+            new_qty_d = Decimal(ent) * f
             whole = _floor_int(new_qty_d)
             frac = new_qty_d - whole
             # cash-in-lieu priced on the OLD symbol's ex mark

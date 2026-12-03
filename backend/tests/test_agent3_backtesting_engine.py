@@ -790,3 +790,197 @@ class TestRound5Acceptance(unittest.TestCase):
             [{"net_return_pct": "5"}],
             equity_curve=[100, None, 110], minimum_sample=1)
         self.assertEqual(m["equity_completeness"], "incomplete")
+
+
+class TestDA3SettlementReporting(unittest.TestCase):
+    """D-A3-02 / T02 — five distinct settlement measures, verified
+    session calendars, holidays/weekends, T+2, simultaneous
+    settlements, end-of-simulation unsettled proceeds, incomplete
+    calendar, open positions, insufficient cash. All expectations
+    computed independently of the implementation."""
+
+    S = SESSIONS  # 2026-01-05..2026-01-16, Mon-Fri sessions
+
+    def _marks(self, through=None):
+        ds = self.S if through is None else self.S[:through]
+        return {d: {"AAA": "550", "BBB": "100"} for d in ds}
+
+    def test_tplus2_skips_weekend(self):
+        # sell Thu 01-08 (idx3) -> T+1 Fri 01-09, T+2 Mon 01-12.
+        # Weekend is never a settlement date.
+        orders = [_order("b1", "BUY", 100, "500", "2026-01-05"),
+                  _order("s1", "SELL", 50, "550", "2026-01-08")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=self.S, settlement_sessions=2,
+            mark_prices=self._marks())
+        ev = {e["order_id"]: e for e in led["events"]}
+        self.assertEqual(ev["s1"]["status"], "accepted")
+        self.assertEqual(ev["s1"]["settle_date"], "2026-01-12")
+        # independent: proceeds 50*550 = 27500
+        self.assertEqual(ev["s1"].get("proceeds"), "27500")
+        by_date = {o["date"]: o for o in led["equity_curve"]}
+        # Fri 01-09: still unsettled; Mon 01-12: settled
+        self.assertEqual(by_date["2026-01-09"]["buckets"]
+                         ["unsettled_proceeds"], "27500")
+        self.assertEqual(by_date["2026-01-09"]["buckets"]
+                         ["settled_cash"], "50000")
+        self.assertEqual(by_date["2026-01-12"]["buckets"]
+                         ["settled_cash"], "77500")
+        self.assertEqual(by_date["2026-01-12"]["buckets"]
+                         ["unsettled_proceeds"], "0")
+
+    def test_holiday_is_not_a_session(self):
+        # remove Fri 01-09 as a holiday: sell Wed 01-07 (idx2) ->
+        # T+1 Thu? sessions w/o 01-09: idx2=01-07, idx3=01-08,
+        # idx4=01-12 -> settle 01-12? T+2 sessions after 01-07 are
+        # 01-08 (T+1) and 01-12 (T+2).
+        s = [d for d in self.S if d != "2026-01-09"]
+        orders = [_order("b1", "BUY", 100, "500", "2026-01-05"),
+                  _order("s1", "SELL", 50, "550", "2026-01-07")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=s, settlement_sessions=2,
+            mark_prices=self._marks())
+        ev = {e["order_id"]: e for e in led["events"]}
+        self.assertEqual(ev["s1"]["settle_date"], "2026-01-12")
+
+    def test_multiple_simultaneous_settlements(self):
+        # two sells same date -> identical settle_date, both move
+        # together; settled cash increases by the SUM.
+        orders = [
+            _order("b1", "BUY", 100, "500", "2026-01-05"),
+            _order("s1", "SELL", 20, "550", "2026-01-08"),
+            _order("s2", "SELL", 30, "560", "2026-01-08")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=self.S, settlement_sessions=2,
+            mark_prices=self._marks())
+        ev = {e["order_id"]: e for e in led["events"]}
+        self.assertEqual(ev["s1"]["settle_date"], "2026-01-12")
+        self.assertEqual(ev["s2"]["settle_date"], "2026-01-12")
+        # independent proceeds: 20*550 + 30*560 = 11000 + 16800
+        self.assertEqual(ev["s1"]["proceeds"], "11000")
+        self.assertEqual(ev["s2"]["proceeds"], "16800")
+        by_date = {o["date"]: o for o in led["equity_curve"]}
+        # before settle: settled 50000, unsettled 27800
+        self.assertEqual(by_date["2026-01-09"]["buckets"]
+                         ["unsettled_proceeds"], "27800")
+        # on settle date both land: 50000 + 27800 = 77800
+        self.assertEqual(by_date["2026-01-12"]["buckets"]
+                         ["settled_cash"], "77800")
+        self.assertEqual(by_date["2026-01-12"]["buckets"]
+                         ["unsettled_proceeds"], "0")
+
+    def test_settlement_after_last_valuation(self):
+        # marks end 01-14 but sell settles 01-15: proceeds remain
+        # UNSETTLED at simulation end. last_valuation is the 01-14
+        # snapshot; final_settled_cash excludes the receivable while
+        # final_equity includes it.
+        orders = [_order("b1", "BUY", 100, "500", "2026-01-05"),
+                  _order("s1", "SELL", 50, "550", "2026-01-13")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=self.S, settlement_sessions=2,
+            mark_prices=self._marks(through=8))  # through 01-14
+        lv = led["last_valuation"]
+        self.assertEqual(lv["date"], "2026-01-14")
+        self.assertEqual(lv["unsettled_proceeds"], "27500")
+        self.assertEqual(lv["settled_cash"], "50000")
+        # unsettled receivable still reported at end
+        self.assertEqual(len(led["unsettled_proceeds"]), 1)
+        up = led["unsettled_proceeds"][0]
+        self.assertEqual(up["order_id"], "s1")
+        self.assertEqual(up["settle_date"], "2026-01-15")
+        self.assertEqual(up["amount"], "27500")
+        # independent final equity: settled 50000 + receivable 27500
+        # + open 50 sh @550 = 27500 -> 105000
+        self.assertEqual(led["final_settled_cash"], "50000")
+        self.assertEqual(led["available_trading_cash"], "50000")
+        self.assertEqual(led["settled_cash"], "50000")
+        self.assertEqual(led["final_equity"], "105000")
+        # open position coexists with unsettled proceeds
+        self.assertEqual(led["positions"]["AAA"]["qty"], 50)
+        # five measures present and distinct fields
+        for k in ("settled_cash", "available_trading_cash",
+                  "unsettled_proceeds", "last_valuation",
+                  "final_equity"):
+            self.assertIn(k, led)
+        # independent reconciliation residual must be zero
+        self.assertEqual(led["reconciliation_residual"], "0")
+
+    def test_incomplete_calendar_rejects_settle_beyond(self):
+        # sell too close to end of session calendar -> rejected,
+        # never fabricated settlement
+        orders = [_order("b1", "BUY", 100, "500", "2026-01-05"),
+                  _order("s1", "SELL", 50, "550", "2026-01-15")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=self.S, settlement_sessions=2,
+            mark_prices=self._marks())
+        ev = {e["order_id"]: e for e in led["events"]}
+        self.assertEqual(ev["s1"]["status"], "rejected")
+        self.assertIn("settlement_beyond_calendar",
+                         ev["s1"]["reasons"])
+        # rejected sell changes nothing: qty stays 100, no proceeds
+        self.assertEqual(led["positions"]["AAA"]["qty"], 100)
+        self.assertEqual(led["unsettled_proceeds"], [])
+
+    def test_unsettled_cannot_fund_new_buy(self):
+        # capital 60000: buy 100@500 = 50000 -> settled 10000.
+        # sell 100@550 on 01-08 -> proceeds 55000 settle 01-12.
+        # buy 200@500 on 01-09 needs 100000 but settled is only 10000
+        # -> rejected; the 55000 receivable does NOT fund it.
+        orders = [
+            _order("b1", "BUY", 100, "500", "2026-01-05"),
+            _order("s1", "SELL", 100, "550", "2026-01-08"),
+            _order("b2", "BUY", 200, "500", "2026-01-09")]
+        led = be.portfolio_ledger(
+            initial_capital="60000", orders=orders,
+            session_dates=self.S, settlement_sessions=2,
+            mark_prices=self._marks())
+        ev = {e["order_id"]: e for e in led["events"]}
+        self.assertEqual(ev["b2"]["status"], "rejected")
+        self.assertIn("insufficient_settled_cash",
+                         ev["b2"]["reasons"])
+        # independent: settled cash at 01-09 = 60000 - 50000 = 10000
+        by_date = {o["date"]: o for o in led["equity_curve"]}
+        self.assertEqual(by_date["2026-01-09"]["buckets"]
+                         ["settled_cash"], "10000")
+        self.assertEqual(by_date["2026-01-09"]["buckets"]
+                         ["unsettled_proceeds"], "55000")
+
+    def test_open_position_and_unsettled_coexist(self):
+        # hold 50 AAA while 27500 receivable pending: equity =
+        # settled + unsettled + position value at every mark.
+        orders = [_order("b1", "BUY", 100, "500", "2026-01-05"),
+                  _order("s1", "SELL", 50, "550", "2026-01-13")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=self.S, settlement_sessions=2,
+            mark_prices=self._marks(through=8))
+        obs = led["equity_curve"][-1]
+        b = obs["buckets"]
+        # independent: 50000 + 27500 + 50*550(27500) = 105000
+        self.assertEqual(obs["equity"], "105000")
+        self.assertEqual(b["settled_cash"], "50000")
+        self.assertEqual(b["unsettled_proceeds"], "27500")
+        self.assertEqual(b["position_value"], "27500")
+        self.assertEqual(obs["mark_evidence_certified"], True)
+        self.assertEqual(obs["reconciliation_residual"], "0")
+
+    def test_final_equity_independent_recompute(self):
+        # CASE A fees: settled 104790 with zero open positions.
+        orders = [_order("a1", "BUY", 100, "500", "2026-01-05",
+                         fee="100"),
+                  _order("a2", "SELL", 100, "550", "2026-01-08",
+                         fee="110")]
+        led = be.portfolio_ledger(
+            initial_capital="100000", orders=orders,
+            session_dates=self.S, settlement_sessions=2,
+            mark_prices=self._marks())
+        # independent: 100000 - 50000 - 100 + 55000 - 110 = 104790
+        self.assertEqual(led["final_settled_cash"], "104790")
+        self.assertEqual(led["final_equity"], "104790")
+        self.assertEqual(led["unsettled_proceeds"], [])
+        self.assertEqual(led["reconciliation_residual"], "0")

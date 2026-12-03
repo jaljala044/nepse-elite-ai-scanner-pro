@@ -48,3 +48,15 @@ External blockers: certified canonical OHLCV manifests (all agents), primary NEP
 3. TASK03 cross-agent V/C/M/R/A/D/N adversarial runs — NOT_STARTED (heads need fetching).
 4. TASK04 end-to-end consumer acceptance — PARTIAL (Agent 9 scope + independent retest pending).
 5. Human release authorization — production BUY remains disabled.
+
+## Update 2026-12-03b — Agent 8 canonical security acceptance
+
+| Agent | Area | Impl SHA | QA SHA | Result | Status |
+|---|---|---|---|---|---|
+| 8 | A32–A76 canonical security | fd58c7da (local head, unpushed) | cb931a98 (agent11/a8-qa) | 83 own tests PASS; plaintext approval independently rejected (5 attestation errors); 29/29 REVIEW_READY evidence hashes resolve+reproduce; 10 packages DEFER-default admitted=0; 148+1 request accounting exact | SYNTHETIC_TEST_PASS + INTEGRATION_PASS |
+
+Note: Agent 8 head `fd58c7da` is local-only on `agent8/admission-readiness` (not yet pushed); dirty worktree in md-agent8-release left untouched — QA ran in isolated `md-a8-qa-wt`.
+
+TASK02 cross-agent (A1 H80-84, A2 V54-68, A4 C48-65, A5 broker, A6 M70-98, A7 R52-76, A10 N01-26): NOT_STARTED — heads identified (agent1/p328-p332@28c020db, agent10@2ca56c90, agent6 integration@d73d5807 moved) but adversarial runs not executed this session.
+TASK03 BT01-62 + consolidation PRs #548/#554: PARTIAL (v5 core verified; D-A3-02 open).
+TASK04 end-to-end app: NOT_STARTED.

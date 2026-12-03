@@ -45,6 +45,13 @@ _VALUE_BINDING_OK = {"PRIMARY_VALUE_MATCH"}
 _REPLACEMENT_VERIFIED_OK = {"VERIFIED_BYTES"}
 EXCLUDED_GEOMETRY_BLOCKER = \
     "agent10_excluded_invalid_geometry_experiment"
+# Canonical Agent-10 excluded-21 artifact digest
+# (agent10_l5_excluded_21_keys_2026-12-03.json @3fad0e9c,
+# sha256 published in AGENT10_FREEZE_HANDOFF_2026-12-03.md)
+AGENT10_EXCLUDED21_SHA256 = (
+    "84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643"
+    "fe919a2430a")
+EXCLUDED_DISPOSITIONS = {"REJECT_INVALID_GEOMETRY"}
 
 
 def _s(d):
@@ -130,15 +137,29 @@ def load_excluded_geometry_keys(path, expected_sha256=None):
     keys = doc.get("keys") if isinstance(doc, dict) else None
     if not isinstance(keys, list):
         return set(), "excluded_keys_malformed"
+    # strict schema: declared count must equal actual, every entry a
+    # dict with valid identity/date/field/disposition, keys unique
+    declared_count = doc.get("count")
+    if isinstance(declared_count, int) \
+            and declared_count != len(keys):
+        return set(), ("excluded_keys_count_mismatch:"
+                       f"declared={declared_count}:"
+                       f"actual={len(keys)}")
     out = set()
     for k in keys:
         if not isinstance(k, dict):
-            continue
+            return set(), "excluded_keys_malformed"
         sym = str(k.get("symbol", "")).strip().upper()
         day = str(k.get("trade_date", "")).strip()
         field = str(k.get("affected_field", "")).strip().lower()
-        if sym and _valid_date(day) and field:
-            out.add((sym, day, field))
+        disp = str(k.get("disposition", "")).strip()
+        if not sym or not _valid_date(day) or not field \
+                or (disp and disp not in EXCLUDED_DISPOSITIONS):
+            return set(), "excluded_keys_malformed"
+        cell = (sym, day, field)
+        if cell in out:
+            return set(), "excluded_keys_duplicate"
+        out.add(cell)
     return out, None
 
 
@@ -369,15 +390,24 @@ def _record_replay_ok(r):
 
 
 def load_staged_corrections(ledger_path, excluded_keys_path,
-                            expected_excluded_sha256=None):
+                            expected_excluded_sha256=
+                            AGENT10_EXCLUDED21_SHA256):
     """Staged-only replay population (Agent-10's 1,397 owner-package
-    scope). REQUIRES a valid hash-bound exclusion artifact: missing,
-    unreadable, malformed or sha-mismatched excluded-key evidence
-    blocks the mode entirely — the 21 invalid-geometry experiments
-    can never leak into staged replay."""
+    scope). REQUIRES a valid hash-bound exclusion artifact verified
+    against the canonical digest — the digest is MANDATORY (defaults
+    to AGENT10_EXCLUDED21_SHA256; pass a different value only for
+    non-Agent-10 artifacts). Missing, unreadable, malformed,
+    count-mismatched, duplicate-keyed or sha-mismatched excluded-key
+    evidence blocks the mode entirely — the 21 invalid-geometry
+    experiments can never leak into staged replay."""
     if not excluded_keys_path:
         return {"status": "BLOCKED",
                 "reason": "excluded_keys_artifact_required",
+                "records": [], "key_set": set(),
+                "admitted_records": 0}
+    if not expected_excluded_sha256:
+        return {"status": "BLOCKED",
+                "reason": "excluded_digest_required",
                 "records": [], "key_set": set(),
                 "admitted_records": 0}
     _, excl_err = load_excluded_geometry_keys(
@@ -402,8 +432,13 @@ def load_staged_corrections(ledger_path, excluded_keys_path,
             "label": "staged_corrections_research_only"}
 
 
-def replay_with_corrections(bars, records):
+def replay_with_corrections(bars, records,
+                            staged_key_set=None):
     """Return corrected COPIES of bars for research replay.
+
+    ``staged_key_set``, when provided, restricts replay to the
+    hash-bound staged population returned by
+    ``load_staged_corrections`` — records outside it are skipped.
 
     bars: list of dicts with symbol/date/field keys. Only exact
     (symbol, trade_date, field) matches are replaced, and only when:
@@ -419,6 +454,8 @@ def replay_with_corrections(bars, records):
         if not _record_replay_ok(r):
             continue
         k = (r["symbol"], r["trade_date"], r["field"])
+        if staged_key_set is not None and k not in staged_key_set:
+            continue  # outside the hash-bound staged population
         ent = idx.setdefault(k, {"proposed": r["proposed_value"],
                                  "originals": set()})
         if ent["proposed"] != r["proposed_value"]:

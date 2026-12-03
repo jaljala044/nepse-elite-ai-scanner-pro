@@ -434,3 +434,77 @@ class TestStagedOnlyMode(unittest.TestCase):
         self.assertEqual(len(staged), 1397)
         self.assertEqual(len(pkg_keys), 1397)
         self.assertEqual(staged, pkg_keys)
+
+
+class TestFinalTrustBoundary(unittest.TestCase):
+    """Final trust-boundary closure: mandatory digest, strict
+    exclusion schema, staged-population replay binding."""
+
+    def _excl_json(self, doc):
+        t = tempfile.NamedTemporaryFile("w", suffix=".json",
+                                        delete=False)
+        json.dump(doc, t)
+        t.close()
+        return t.name
+
+    def _key(self, **over):
+        k = {"symbol": "AHPC", "trade_date": "2015-12-06",
+             "affected_field": "close",
+             "disposition": "REJECT_INVALID_GEOMETRY"}
+        k.update(over)
+        return k
+
+    def test_exclusion_count_mismatch_rejected(self):
+        p = self._excl_json({"count": 5, "keys": [self._key()]})
+        keys, err = ci.load_excluded_geometry_keys(p)
+        self.assertEqual(keys, set())
+        self.assertIn("count_mismatch", err)
+
+    def test_exclusion_duplicate_keys_rejected(self):
+        p = self._excl_json({"count": 2,
+                             "keys": [self._key(), self._key()]})
+        keys, err = ci.load_excluded_geometry_keys(p)
+        self.assertEqual(keys, set())
+        self.assertIn("duplicate", err)
+
+    def test_exclusion_bad_disposition_rejected(self):
+        p = self._excl_json({"count": 1, "keys": [
+            self._key(disposition="MAYBE_BAD") ]})
+        keys, err = ci.load_excluded_geometry_keys(p)
+        self.assertEqual(keys, set())
+        self.assertIn("malformed", err)
+
+    def test_staged_mode_requires_digest(self):
+        p = self._excl_json({"count": 1, "keys": [self._key()]})
+        out = ci.load_staged_corrections(
+            _write_rows([ROW]), excluded_keys_path=p,
+            expected_excluded_sha256=None)
+        # None falls back to canonical Agent-10 digest -> fixture
+        # sha mismatches -> BLOCKED (digest is mandatory)
+        self.assertEqual(out["status"], "BLOCKED")
+
+    def test_replay_outside_staged_population_skipped(self):
+        inside = _rec(symbol="AAA", trade_date="2026-01-05",
+                      field="open")
+        outside = _rec(symbol="BBB", trade_date="2026-01-06",
+                       field="open", original_value="50",
+                       proposed_value="49")
+        bars = [{"symbol": "AAA", "date": "2026-01-05",
+                 "open": "100"},
+                {"symbol": "BBB", "date": "2026-01-06",
+                 "open": "50"}]
+        staged = {("AAA", "2026-01-05", "open")}
+        rep = ci.replay_with_corrections(bars, [inside, outside],
+                                         staged_key_set=staged)
+        self.assertEqual(rep["bars_corrected"], 1)
+        self.assertEqual(rep["bars"][0]["open"], "98")
+        self.assertEqual(rep["bars"][1]["open"], "50")
+        self.assertNotIn("correction_applied", rep["bars"][1])
+
+    def test_replay_without_staged_set_unrestricted_by_population(self):
+        # staged_key_set=None preserves prior behaviour for
+        # non-staged research replay (records still fully revalidated)
+        rep = ci.replay_with_corrections(
+            [{"symbol": "AAA", "date": "2026-01-05", "open": "100"}],
+            [_rec()])
+        self.assertEqual(rep["bars_corrected"], 1)

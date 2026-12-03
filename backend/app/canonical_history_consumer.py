@@ -175,8 +175,11 @@ def verify_release_gate_approval(approval_path: str | Path,
     Returns {ok, reasons, payload}."""
     reasons: list[str] = []
     try:
-        doc = json.loads(Path(approval_path).read_text())
-    except (OSError, json.JSONDecodeError) as exc:
+        # single read: the same bytes feed JSON parsing AND the
+        # revocation file-sha check — no verify-then-reread race
+        appr_raw = Path(approval_path).read_bytes()
+        doc = json.loads(appr_raw)
+    except (OSError, ValueError) as exc:
         return {"ok": False, "reasons": [f"approval_unreadable:{exc}"],
                 "payload": None}
     if not isinstance(doc, dict):
@@ -305,8 +308,7 @@ def verify_release_gate_approval(approval_path: str | Path,
             if malformed:
                 reasons.append("revocations_malformed")
             else:
-                appr_sha = hashlib.sha256(
-                    appr_file.read_bytes()).hexdigest()
+                appr_sha = hashlib.sha256(appr_raw).hexdigest()
                 # producer payload digest: json.dumps(payload,
                 # sort_keys=True) — NOT the attestation canonical form
                 payload_sha = hashlib.sha256(json.dumps(
@@ -390,6 +392,50 @@ def inspect_release_bundle(bundle_json: str | Path,
                 verified_files += 1
     else:
         reasons.append("payload_sha256_empty")
+
+    # S03/F02 (Agent-8 @54900e68, ported): undeclared payload
+    # rejection — every file physically present inside a payload
+    # namespace must be declared in payload_sha256. manifest.json is
+    # bound separately via release_manifest_sha256. Scans the bundle
+    # dir and each declared payload root; the repo root itself is
+    # never a payload space.
+    payload_prefixes = ("canonical/", "datasets/", "held/",
+                        "archive_pre2011/", "certification/")
+    declared = set(payload_sha256)
+    scan_dirs = []
+    if bundle_dir.resolve() != root.resolve():
+        scan_dirs.append(bundle_dir)
+    for root_s in payload_roots.values():
+        rs = str(root_s)
+        if rs.startswith("/") or ".." in Path(rs).parts:
+            continue
+        cand = root / rs
+        if cand.is_dir() and cand.resolve() != root.resolve():
+            scan_dirs.append(cand)
+    undeclared: set[str] = set()
+    for sd in scan_dirs:
+        try:
+            sd_r = sd.resolve()
+        except OSError:
+            continue
+        for fp in sd_r.rglob("*"):
+            if not fp.is_file():
+                continue
+            try:
+                rel = fp.relative_to(sd_r).as_posix()
+            except ValueError:
+                continue
+            if not rel.startswith(payload_prefixes):
+                continue
+            if rel in declared or rel == "manifest.json":
+                continue
+            undeclared.add(f"{sd.name}:{rel}")
+            if len(undeclared) >= 5:
+                break
+        if len(undeclared) >= 5:
+            break
+    for u in sorted(undeclared):
+        reasons.append(f"undeclared_payload:{u}")
 
     elig = env.get("record_eligibility")
     if not isinstance(elig, dict):

@@ -1,6 +1,6 @@
 {
  "artifact": "p158_insert_ledger",
- "note": "Cumulative record of insert_p158_observations.py runs against fundamentals_store.duckdb. p158_store_summary.json holds only the most recent run. Rebuilt store 2026-12-03: all four insert runs replayed post-populate.",
+ "note": "Cumulative record of insert_p158_observations.py runs against fundamentals_store.duckdb. p158_store_summary.json holds only the most recent run. Rebuilt store 2026-12-03: all four insert runs replayed post-populate. Store rebuilt 2026-12-04: all five insert runs replayed; total store 530 records (284 fund obs + 246 valuation).",
  "runs": [
   {
    "extractions": "extracted/p158_financial_extractions_actionable.jsonl",
@@ -34,8 +34,16 @@
    "skipped": null,
    "errors": 0,
    "commit": "pending-F02-increment"
+  },
+  {
+   "extractions": "extracted/p158_ocr_agent4_738.jsonl (batch4, 21 docs)",
+   "priors": "extracted/p158_ocr_738d_priors.jsonl",
+   "p158_observations_stored": 2,
+   "skipped": null,
+   "errors": 0,
+   "commit": "pending-F10"
   }
  ],
- "total_p158_observations_in_store": 22,
+ "total_p158_observations_in_store": 24,
  "admitted_records": 0
 }

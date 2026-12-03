@@ -149,3 +149,64 @@ used; no inferred-liquidity-as-order-book anywhere in this branch.
 
 Freeze: implementation frozen pending independent acceptance and new Agent 4
 evidence. No merges, admissions, or production activation.
+
+---
+
+## F10–F14 Addendum (2026-12-04, head pending)
+
+### F10 — Incremental ingestion: DONE
+- Agent 4 register: done=320 unique payloads (unchanged since last check);
+  working tree yielded **21 additional completed p158 docs** → consumed
+  (12 extracted / 6 no_metrics / 3 ocr_empty) → **2 new NABIL priors**
+  (Q4 2078/79, Q1 2079/80 — older periods, preserved as evidence).
+- Artifact now **324 capture_ids** processed; summary corrected (was stale
+  "215"), coverage note reconciles reference vs unique-payload counts
+  (738 register docs → 720 unique payloads → 320 done; 3 AGM/dispute docs
+  in sibling capture root are not financial statements — out of scope).
+- Store rebuilt: **530 records** (284 fundamental_observation = 260 SS +
+  24 P158; 246 valuation). Merged priors 6,848 / 31 conflicts.
+  Reviews unchanged: 196/64/0.
+
+### F11 — Agent 3 integration: DONE (artifact verified)
+- PR #564 head `06fc76f2` (bt-wt): `backend/tests/test_strategy_ablation_level5.py`
+  — **7/7 tests PASS** locally: component removal reduces coverage, never
+  neutral-fills, cluster-dedup score independently verified, unverified
+  components withhold, score=100 → RESEARCH_ONLY_NO_TRADE, risk gates
+  unaffected, coverage threshold withholds.
+- Financial-input compatibility: `scanner_strategy_lab.py` technical
+  strategies (trend_momentum, idpat_smart_money, broker_footprint,
+  smc_ict_liquidity, hybrid_consensus) contain **zero fundamental
+  components**; fundamentals enter only via the explicitly separate
+  `fundamental_investment` research strategy (`production_enabled=False`).
+  Separation requirement satisfied without authorization change.
+- Scoring weights unchanged (verified in STRATEGIES dict).
+
+### F12 — Agent 7 integration: DONE (verified, no code change needed)
+- Consumed master-data ledger @ `d9eb6c06` (methodology 2.6.0; successor
+  2.6.1 instrument-type-unknown restriction noted, stricter — compatible).
+- **Zero overlap** between my 260-symbol universe and the 125
+  non-equity/unknown-restricted symbols (NCDs like NABILD2089, mutual
+  funds like GSY). 259/260 verified `instrument_type=Equity`.
+- KRBL (suspended, absent from ledger) already gated:
+  `security_identity_status=identity_not_listing_eligible` → withheld.
+- 1-minute candles: not consumed anywhere in this branch's financial path
+  (`bars_1m` references are the unrelated Ankit HF dataset schema);
+  SESSION/5m/15m/30m/60m contract verification remains Agent 7's scope.
+
+### F13 — Financial dashboard: CONTRACT DELIVERED
+- `docs/AGENT2_FINANCIAL_DASHBOARD_CONTRACT_2026-12-04.md` — data sources,
+  live `POST /v1/research/investment-review` contract (verified EBL 200),
+  required field mappings for statements/growth/valuation/provenance/
+  quality/quarantine/review classifications, hard UI rules.
+- No frontend code written (Agent 9 owns implementation, PR #566).
+
+### F14 — Acceptance package
+- This document + `extracted/artifact_manifest_f01.json` (16 SHA-256
+  digests) + `p158_insert_ledger.json` (5 insert runs, 24 P158 obs).
+- Test command: `cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m
+  unittest discover -s tests` → 2,250 OK (unchanged; data-only commits).
+- Live API evidence: EBL investment-review 200/review_candidate/
+  production_eligible=false @ rebuilt store.
+- CI: pending on head; prior heads 4/4 SUCCESS.
+- Blockers: ~395 remaining Agent-4 OCR docs (in-flight); Agent 7 candle
+  contracts; Agent 9 statement-level panels; Agent 11 independent review.

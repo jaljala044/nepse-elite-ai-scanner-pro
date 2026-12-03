@@ -100,3 +100,14 @@ Session totals: Agent 8 VERIFIED (146/146), Agent 4/6 spot-verified, Agent 3 con
 | 2 | scanner/valuation @b3a6c05a | b3a6c05a (agent2/final-authentication) | 58 valuation + 25 scoring tests PASS; my Q28 suite 12/12 PASS on new head (no regression) | SYNTHETIC_TEST_PASS (spot; V54-V68 enum PARTIAL) |
 
 D-A8-01 detail: `tools/human_review_server.py::do_POST` accepts unauthenticated cross-origin form POSTs and invokes owner signing; reproduced live with synthetic key (signed APPROVE written, then removed). Evidence: `agent11/a8-qa` evidence/agent11_a8_a77_a94_acceptance_2026-12-03.json @6033b1d4.
+
+## Update 2026-12-03f — D-A3-02 retest @25880264 (PR #556 head 0ce793b4)
+
+Agent 3 delivered repair `25880264`: portfolio_ledger now reports `final_settled_cash`, `available_trading_cash`, `unsettled_proceeds`, `last_valuation` snapshot, `final_equity` separately. 64/64 engine tests + 38/38 Agent-11 v3 suite PASS.
+
+**Retest verdict: PARTIALLY_FIXED — defect remains OPEN (MEDIUM).**
+Independent repro: BUY 100@500 sess[0], SELL 100@550 sess[5], settlement_sessions=2, verified session_dates through sess[14], marks ONLY through sess[5].
+- marks-all-sessions control: settled=105,000, unsettled=[] — correct.
+- marks-early: `final_settled_cash`=50,000, s1 proceeds still listed unsettled although verified settle_date sess[7] has passed with no mark and no trade.
+Root cause persists: `all_dates` = order dates ∪ mark dates only (engine L475); `_settle_through` is invoked per all_dates (L644-648), never iterating verified `session_dates`. The new labels honestly distinguish last-valuation vs final, but `final_settled_cash`/`available_trading_cash` still reflect settlement only through the last mark date — NOT "after ALL verified settlements through the last session" as documented. Mandatory case "last settlement session has no trade and no mark price" FAILS.
+Required repair: drive settlement through the verified session calendar (union of all_dates and session_dates, bounded by verified sessions), keeping mark-bounded equity observation. Owner: Agent 3. Latest head 0ce793b4 adds only `backtest_dashboard_export.py` — engine unchanged.

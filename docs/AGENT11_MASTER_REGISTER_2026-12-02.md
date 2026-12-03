@@ -77,3 +77,11 @@ TASK04 end-to-end app: NOT_STARTED.
 | 9 | heads moved | 8f77d6fe + 44946762 (pwa-release) | TASK04 not run | NOT_STARTED |
 
 Note: engine `compute_factor` uses float+round(10); authenticated wrapper recomputes via strict Decimal — consistent results on all 3 curated events.
+
+## Update 2026-12-03d — TASK04 smoke + session totals
+
+- Backend smoke (scanner-qa-wt, PR #549 head): FastAPI app imports, 43 routes; `/health` → `mode: research_only`; `/v1/market-health` → `insufficient_evidence` + `preserve_capital` (fail-closed, no fabricated data). POST research endpoints exist (405 on GET as expected). Full pipeline/browser/load-test acceptance: NOT_STARTED — requires Agent 9 integrated staging head (8f77d6fe/44946762).
+- Agent 6 @293f8ac1: 92/92 tests + independent breadth math verified.
+- Agent 4 @52e02cb6: 68/68 tests + independent Decimal factor recompute.
+
+Session totals: Agent 8 VERIFIED (146/146), Agent 4/6 spot-verified, Agent 3 consolidation single-engine verified, D-P322-01 FIX_VERIFIED, D-A3-02 open. BT01-62 enum PARTIAL; V/C/M/R/A/D/N full series PARTIAL; TASK04 PARTIAL(smoke); TASK05 register current.

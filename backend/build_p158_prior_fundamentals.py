@@ -92,13 +92,16 @@ def main() -> int:
 
     priors = []
     rejected = {"not_extracted": 0, "missing_period": 0,
-                "missing_growth_input": 0}
+                "missing_unit": 0, "missing_growth_input": 0}
     for line in Path(args.extractions).read_text().splitlines():
         if not line.strip():
             continue
         rec = json.loads(line)
         if rec.get("status") != "extracted":
             rejected["not_extracted"] += 1
+            continue
+        if rec.get("unit_multiplier") is None:
+            rejected["missing_unit"] += 1
             continue
         prior = to_prior(rec)
         if prior is None:

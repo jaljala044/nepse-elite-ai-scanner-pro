@@ -1,19 +1,8 @@
 {
- "p158_observations_stored": 47,
- "skipped_no_metrics_or_period": 442,
- "errors": [
-  {
-   "symbol": "SWMF",
-   "error": "duplicate_period_rejected",
-   "period": "Q4 2079/80"
-  },
-  {
-   "symbol": "SWMF",
-   "error": "duplicate_period_rejected",
-   "period": "Q4 2080/81"
-  }
- ],
- "error_count": 2,
+ "p158_observations_stored": 9,
+ "skipped_no_metrics_or_period": 22,
+ "errors": [],
+ "error_count": 0,
  "database": "evidence/sharesansar_fundamentals_2026-12-02/fundamentals_store.duckdb",
  "status": "stored_review_required",
  "admitted_records": 0

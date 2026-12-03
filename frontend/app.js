@@ -1,5 +1,33 @@
 "use strict";
 const byId = id => document.getElementById(id);
+// PWA: register the versioned shell service worker. The worker never caches
+// API responses; offline use shows the app's honest unavailable states.
+if ("serviceWorker" in navigator) {
+  addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+}
+// Offline/online status surfaced on the existing connection indicator.
+function netStatus(){
+  if (!navigator.onLine) set("connection","Offline — application shell loaded from cache; live market data is unavailable.");
+  else if (byId("api-status") && byId("api-status").textContent === "OFFLINE") set("connection","API unreachable. No live market data is displayed.");
+}
+addEventListener("offline", netStatus);
+addEventListener("online", () => { set("connection","Back online — refreshing…"); refresh(); });
+// Local UI preference persistence (non-sensitive view settings only).
+const PREFS = ["chart-frame", "strategy-mode", "broker-context-mode", "broker-filter"];
+function restorePrefs(){
+  try {
+    const p = JSON.parse(localStorage.getItem("nepse-ui-prefs") || "{}");
+    for (const id of PREFS) { const el = byId(id); if (el && typeof p[id] === "string" && el.tagName === "SELECT") el.value = p[id]; }
+  } catch (e) { /* storage unavailable — ignore */ }
+}
+function savePref(id){
+  try {
+    const p = JSON.parse(localStorage.getItem("nepse-ui-prefs") || "{}");
+    p[id] = byId(id).value; localStorage.setItem("nepse-ui-prefs", JSON.stringify(p));
+  } catch (e) { /* storage unavailable — ignore */ }
+}
+restorePrefs();
+for (const id of PREFS) { const el = byId(id); if (el) el.addEventListener("change", () => savePref(id)); }
 const labels = {market_structure:"Market structure",ipda:"IPDA 20 / 40 / 60",zone_lifecycle:"FVG and order blocks",multitimeframe:"Multi-timeframe SMC",broker_confluence:"Broker footprint confluence",combined_strategy:"Combined strategy"};
 let loadedSymbols = [];
 let generation=0;

@@ -1,3 +1,7 @@
+## P3-BT Research Backtesting Recon (Agent 3, 2026-12-02)
+
+Branch `agent3/historical-research-backtesting` created @ frozen `b9c93a73`. Recon: `backend/data/nepse-api.duckdb` daily_ohlcv = 1 row (2025-01-01, 1 symbol) — NO usable 2015+ OHLCV history in this repo. p01-recovery docs hold only scattered per-date CSVs, not a usable panel. Status: T01 PARTIAL (inventory done, usable coverage ~zero); T02-T05 BLOCKED_EXTERNAL pending Agent 8 certified/research-grade historical manifests. No fabricated results; engine freeze at b9c93a73 preserved.
+
 ## P3-BT — Implementation Freeze & Acceptance Handoff (Agent 3, 2026-12-02)
 
 FROZEN at `b9c93a73bdfedf47cc2743327fe01d1f0be1aecd` (PR #545, branch `agent3/quantitative-backtesting-engine`). All 4 CI runs green on exact head. No further code changes except independent-reproduction defect repairs (BT53-62).

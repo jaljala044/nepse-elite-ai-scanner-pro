@@ -341,6 +341,15 @@ jobs:
           hit malformed_post  POST /v1/scan '{"symbols":"notalist"}'
       - name: Resource usage snapshot (post-load)
         run: docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' nepse-app
+      - name: Preserve raw load artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-benchmark-raw-${{ github.sha }}
+          path: |
+            /tmp/ep_*.txt
+            /tmp/lat_*.txt
+          if-no-files-found: ignore
       - name: Cleanup
         if: always()
         run: docker rm -f nepse-app || true

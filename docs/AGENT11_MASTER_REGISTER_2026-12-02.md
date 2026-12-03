@@ -85,3 +85,16 @@ Note: engine `compute_factor` uses float+round(10); authenticated wrapper recomp
 - Agent 4 @52e02cb6: 68/68 tests + independent Decimal factor recompute.
 
 Session totals: Agent 8 VERIFIED (146/146), Agent 4/6 spot-verified, Agent 3 consolidation single-engine verified, D-P322-01 FIX_VERIFIED, D-A3-02 open. BT01-62 enum PARTIAL; V/C/M/R/A/D/N full series PARTIAL; TASK04 PARTIAL(smoke); TASK05 register current.
+
+## Update 2026-12-03e — continuation execution
+
+| Agent | Area | Impl SHA | Result | Status |
+|---|---|---|---|---|
+| 8 | A77–A94 owner-signing + review UI | 7291ce41 | 94/94 tests PASS; localhost bind enforced; HTML escaping OK; argv-safe subprocess; **HIGH defect D-A8-01: POST /decide has no Origin/CSRF check — live-verified forged signed APPROVE via cross-origin-style POST (synthetic key, artifact removed)** | SYNTHETIC_TEST_PASS; D-A8-01 OPEN-HIGH |
+| 9 | orchestrator D68–D76 | 44946762 (pwa-release) | 41/41 staging tests PASS; fail-closed flock+mkdir lock, rollback on verify failure, idempotent skip gated on DB integrity, skip-before-in_progress; bash syntax OK | SYNTHETIC_TEST_PASS (suite); browser/viewport/load NOT_STARTED |
+| 7 | contract-ID + candle audit | c13a6044 (PR #63) | t22 ledger: 2,405,047 recovered / 16,268 CONFLICT exclusions across 32 dates; t21 audit: 207 pairs claimed 0 mismatch — independent re-derivation RUNNING (~30/207 OK so far); 59 t12-t14 tests PASS | IN_PROGRESS |
+| 1 | H-series @edca9e11 | edca9e11 (p338-p342) | 80 tests PASS (ingest 15 + p314-318 suites); evidence p330-p341 present | SYNTHETIC_TEST_PASS (suite); H85-H100 enum PARTIAL |
+| 10 | N-series @3f5ea72f | 3f5ea72f (final-authenticated-correction-integration) | 33/33 tests PASS (authenticated gate, correction gates, session filter) | SYNTHETIC_TEST_PASS (spot; N01-N26 enum PARTIAL) |
+| 5 | broker intelligence @fe652de9 | fe652de9 | 74/74 tests PASS; independent dup_group_class: IDENTICAL→KEEP_FIRST_EXCLUDE_REST, CONFLICT(seller diff)→QUARANTINED with field-diff evidence | SYNTHETIC_TEST_PASS (spot) |
+
+D-A8-01 detail: `tools/human_review_server.py::do_POST` accepts unauthenticated cross-origin form POSTs and invokes owner signing; reproduced live with synthetic key (signed APPROVE written, then removed). Evidence: `agent11/a8-qa` evidence/agent11_a8_a77_a94_acceptance_2026-12-03.json @6033b1d4.

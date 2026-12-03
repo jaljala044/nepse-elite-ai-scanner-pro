@@ -1,16 +1,16 @@
-## Agent 3 — Final Backtesting & Security Integration @ 39086bee (PR #564, 2026-12-04)
+## Agent 3 — QA-A3 Confirmed Defect Patch @ 8c0bb3fb (PR #564, 2026-12-04)
 
-Branch `agent3/l5-historical-portfolio-validation` @ `39086beecf26cc6a4fdcb7a041a6082c1bbd2476` — rebased onto maintainer acceptance commits (3531701f..15e55c65: strict YYYY-MM-DD dates, JSON root fixes, bar-date alias rejection). Status: READY_FOR_INDEPENDENT_REVIEW.
+Branch @ `8c0bb3fbec2ce671e9258f0641f15b081ddefb76`. Status: READY_FOR_INDEPENDENT_REVIEW — QA-A3-01/02 closed pending Agent-11 re-acceptance; QA-A3-03 documented INFO.
 
-- 1/3 Revocation + trust boundary: canonical_history_consumer now verifies evidence/release_gate_revocations.json consumer-side (Agent-10 C03) — approval-file sha256, payload sha256 (producer encoding), request_sha256, item-form revocations; unreadable fails closed. correction_impact: replay requires replay_eligible=True (missing=ineligible), mandatory source hashes, strict status enums, EXPLICIT CA restrictions (missing blocks replay).
-- 4 Excluded-21: load_excluded_geometry_keys() consumes agent10_l5_excluded_21_keys @3fad0e9c. Real v5 ledger: 1,489 -> 1,423 accepted = 1,397 replay-eligible (== owner package exactly) + 26 inventory-only (5 pre-2015 + 21 invalid-geometry) + 66 rejected.
-- 5 Agent-8 bundle rel-2026-12-02n_2026-12-03w @c3e68300 consumed: BLOCKED — eligible_records=0, unsigned approval, PLUS payload_sha256 mismatches: payload_roots binds canonical/* to releases/generations/rel-2026-12-02n but expected hashes match rel-2026-12-03w bytes — manifest binding discrepancy reported to Agent-8.
-- 6 Agent-7 @d9eb6c06 instrument restrictions: adopted by construction (upstream t13 ledger -> certification dimensions; no instrument_type column in cert schema; eligible=0 regardless).
-- 7 Ablation: +3 cluster-interaction tests (co-cluster removal drops cluster once at cap 15, partial removal keeps own weight, 4-horizon determinism). Agent-2 awaiting-deliverable now satisfied @39086bee.
-- 8 Four-horizon costs/liquidity/settlement: L4 robustness suite verified — 4 horizons x 15 scenarios, cost/slippage monotonicity, OOS isolation, walk-forward purge+embargo, T+2 settlement-aware ledger.
-- 9 Agent-4 CA @e1c55a9a: NEW agent4_ca_evidence.py adapter — VERIFIED-status + required-dates gate; real artifact 983 entries -> 0 usable events (all UNVERIFIED_OCR_REVIEW), all excluded with reasons. +8 tests.
-- 10 Agent-9: all changes additive/backward-compatible; consumer revocation check fires only when revocations file exists. Re-vendor needed for byte-identity (Agent-10 recorded consumer heads; scanner PR #563 c73ef4bc, this PR #564).
-- 11 This entry + head SHA = Agent-11 submission. Full suite: 1,764 tests, 1 unrelated pre-existing TZ failure (test_broker_batch_manifest, fails on clean baseline too).
+- QA-A3-01 CLOSED: replay_with_corrections revalidates everything at the boundary (_record_replay_ok): status enum, field, strict date, numeric compatible values, provenance hashes, all restriction dimensions, exclusion marker. Caller flag never sufficient — Agent-11's forged-record bypass now applies nowhere.
+- Exact enums: lifecycle={in_scope_2015plus}, calendar={VERIFIED_OPEN}, value_binding={PRIMARY_VALUE_MATCH}; CA restrictions explicit {none,none_known}.
+- Staged-only mode: load_staged_corrections requires valid hash-bound exclusion artifact (expected_sha256 verified); missing/malformed/substituted -> BLOCKED.
+- Exact equality VERIFIED LIVE: staged key_set == Agent-10 owner package — 1,397==1,397 zero diff (excluded21 sha256 84375d9e...c2430a).
+- Revocations: strict schema (64-hex lists, dict/list forms; malformed rejected) + trusted location (regular file under evidence/, symlink rejected).
+- Agent-11 adversarial suite vendored (test_agent11_a3_adversarial_regression.py): 11/11 with secure expectations; original run flipped exactly the 6 defect-documenting assertions.
+- TZ defect resolved: broker_daily_history SET TimeZone='UTC' — deterministic TIMESTAMPTZ rendering; 28 broker tests green (was the 1 unrelated suite failure).
+- Agent-9 handoff: consumer implementation @8c0bb3fb is additive/backward-compatible; re-vendor needed for byte-identity.
+- QA-A3-03 documented: hashes presence-only by design; binding strength bounded by Agent-10 upstream verification.
 
-BACKTEST_BLOCKED_DATA retained — real certified backtesting still blocked. No scoring-weight changes, no merges, no activation, $0 spend. Production AI recommendations DISABLED.
+137 targeted tests green. No scoring changes, merges, activation, \$0. Production AI recommendations DISABLED. Frozen pending independent defect closure.
 

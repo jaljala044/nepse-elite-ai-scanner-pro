@@ -66,7 +66,8 @@ TASK04 end-to-end app: NOT_STARTED.
 | Agent | Area | Impl SHA | Result | Status |
 |---|---|---|---|---|
 | 4 | CA adjustment engine C26–C57 | 52e02cb6 (md-p163) | 61/61 own tests PASS; independent Decimal recompute: BONUS 3%→0.9708737864, RIGHTS DORDI→0.5834724541, BNHC→0.5950209046 all exact vs formulas | SYNTHETIC_TEST_PASS (spot; C48–C65 full enum PARTIAL) |
-| 8 | head moved | ce766ce1 pushed `agent8/admission-readiness` | successor of tested fd58c7da — retest pending | IN_PROGRESS |
+| 4 | head check | 52e02cb6 = latest `p163/pre-2015-data-quarantine`; C48–C65 closure claimed in commit msg — full enum not run | PARTIAL |
+| 8 | A32–A76 retest @ce766ce1 | ce766ce1 | 0a56cbeb (agent11/a8-qa) | 83 tests PASS; plaintext still rejected; **146/146 REVIEW_READY verified (411 files re-hashed, 0 fail)**; byte recovery T02-T05 confirmed real | SYNTHETIC_TEST_PASS + INTEGRATION_PASS |
 | 1 | newest | d5328ac9 `agent1/p333-p337-final-data-reconciliation` | H80–H84 not run | NOT_STARTED |
 | 3 | consolidation | fdb6e293 `agent3/backtest-consolidation` (scanner repo) | single-engine check + BT01–62 + D-A3-02 retest pending | NOT_STARTED |
 | 6 | heads moved | 293f8ac1 (master-data), 98841376 (scanner) | M70–M98 not run | NOT_STARTED |

@@ -1,3 +1,15 @@
+## Agent 3 — Level 5 F01–F02 Final Handoff @ 34a8eab8 (PR #564, 2026-12-03)
+
+Branch `agent3/l5-historical-portfolio-validation` @ `34a8eab8b880e16e2faf843a7a17bda004490899`. Status: READY_FOR_INDEPENDENT_REVIEW.
+
+- F01 correction reconciliation: docs/F01_CORRECTION_POPULATION_RECONCILIATION_2026-12-03.md. Record-level set comparison vs Agent-10 PR #77 @0fd0d7b0 — ledger v5 1,489 rows = Agent-3 1,423 accepted + 66 rejected (60 turnover-field: canonical schema carries no turnover dimension; 6 empty original_value AHPC fail72 rows). Owner review cohort 1,397 ⊂ proposals; +26 = FAIL-72 verified-field + REBIND_SINGLE_SOURCE candidates outside owner cohort; +5 SKBBL 2014-09-18 pre-2015 cells out of impact-sim scope; impact staged 1,418 ⊂ proposals. PROPOSED status alone proven insufficient — turnover rows carry valid PROPOSED status yet rejected (2 new regression tests).
+- F02 portfolio risk: portfolio_simulation aggregate open risk now FAILS CLOSED — any OPEN position missing valid stop makes aggregate unverifiable (AGGREGATE_OPEN_RISK_UNVERIFIABLE); negative computed risk cannot offset positive exposure. +6 adversarial tests: stops above entry, trailing stops, partial execution scaling, missing stops, negative-risk non-offset, overlapping horizons via horizon_exposure. Proposed limits remain research config — NOT promoted to production.
+- F03 Agent-9 compat: correction_impact/market_regime_feed/signal_tracking are additive modules; API label allowlist unchanged; unavailable historical metrics stay explicitly unavailable.
+- F04: PR #564 description update blocked — no GitHub token in environment; this register entry + head SHA is the Agent-11 submission. Artifact: F01 doc + test files in commit.
+- F05: implementation frozen. Resume only for acceptance defects, certified datasets, verified CA evidence, consumer integration failures.
+
+Tests: 310 targeted green. No merges, no activation, $0 spend. Certified history BLOCKED_EXTERNAL; CA manifests pending Agents 4/8/10; Agent-11 acceptance external. Production AI recommendations DISABLED.
+
 ## P3-BT Level-5 Completion — T07/T09/T12/T14/T16 (Agent 3, 2026-12-03)
 
 Branch `agent3/l5-historical-portfolio-validation` @ `c2695417e44833748dc4b32a95cc7af63f977b21` (PR #564 draft). Exact-head CI on c2695417: 4/4 check runs SUCCESS.

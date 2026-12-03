@@ -23,7 +23,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from app.valuation_producer import compute_valuation_metrics, pit_price
+from app.valuation_producer import (
+    _period_key, compute_valuation_metrics, pit_price)
 
 
 def load_prices(ohlcv_dir: Path, symbol: str
@@ -51,6 +52,10 @@ def main() -> int:
                     help="P167 security-reference handoffs JSON; symbols "
                          "absent or lacking listing eligibility are "
                          "marked and cannot authorize signals")
+    ap.add_argument("--priors", default=None,
+                    help="JSONL of prior-period fundamentals "
+                         "(build_p158_prior_fundamentals output); "
+                         "matched by symbol + same quarter, prior FY")
     args = ap.parse_args()
 
     cutoff = datetime.fromisoformat(args.as_of.replace("Z", "+00:00"))
@@ -63,6 +68,19 @@ def main() -> int:
         for rec in (hrefs.get("agent1_ohlcv_identity_refs", {})
                     .get("records") or []):
             identity_refs[rec.get("symbol")] = rec
+
+    # Prior-period fundamentals keyed (symbol, fy_start, quarter) for
+    # YoY growth — same quarter index, strictly earlier fiscal year.
+    priors = {}
+    if args.priors:
+        for line in Path(args.priors).read_text().splitlines():
+            if not line.strip():
+                continue
+            p = json.loads(line)
+            key = _period_key(p.get("reporting_period")
+                              or p.get("reporting_period_label"))
+            if key and p.get("symbol"):
+                priors[(p["symbol"], key[0], key[1])] = p
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -128,9 +146,12 @@ def main() -> int:
             priced += 1
         obs_with_price = dict(obs)
         obs_with_price["price_source_sha256"] = price_sha
+        cur_key = _period_key(obs.get("reporting_period"))
+        prior = priors.get((symbol, cur_key[0] - 1, cur_key[1])) \
+            if cur_key else None
         result = compute_valuation_metrics(
             obs_with_price, price=price, price_date=price_date,
-            as_of=args.as_of)
+            prior_fundamentals=prior, as_of=args.as_of)
         result["symbol"] = symbol
         result["sector"] = obs.get("sector")
         result["reporting_period"] = obs.get("reporting_period")

@@ -2512,3 +2512,12 @@ Build and validate the effective-dated security identity and corporate-action re
 - Added `backend/app/backtest_robustness.py` — 15 stress scenarios incl. costs, slippage, liquidity, delayed entries/exits, corrections, sideways, distribution, consecutive losses, parameter sensitivity, OOS, walk-forward, small-sample flags, deterministic bootstrap CIs.
 - Added `backend/tests/fixtures/backtest_synthetic.py` (deterministic seeded fixtures, `source="synthetic"`) and `backend/tests/test_backtest_qa_b06_b10.py` — **37 tests, all passing** via `python -m unittest`.
 - **Disposition:** software implementation + synthetic acceptance tests complete. Real-market backtesting remains blocked pending certified data (B01–B05 certification chain). No canonical dataset modification, no BUY activation, no self-approval.
+
+## Agent 9 — Final application acceptance D21–D67 (2026-12-03, branch agent9/final-application-integration, PR #546)
+
+- Release consumer hardened through D53: authenticated expected digests, producer `dataset_sha256` recomputed from verified payload bytes, mandatory certification summary, typed schemas (VARCHAR security_id, DECIMAL(38,9) prices, BIGINT volume), live-view/state verification, integrity-gated rollback, TOCTOU re-hash. 41/41 adversarial tests; real Agent-8 `rel-2026-12-02n` revision-q import verified (23 files, 20 tables, 549,804 rows, VERIFY-OK, real generation switch + rollback + tamper rejection). Evidence: `deploy/staging/evidence/agent9_release_integration_2026-12-02q.json`.
+- Refresh orchestrator hardened through D67: committed-only checkpoints, integrity-gated idempotent skips, certified-calendar freshness (`UNKNOWN` → production blocked), HTTP readback gate, rollback on readback failure, flock concurrency, freshness-before-commit, `--expected-state-digest`. Cases A–K verified live.
+- Browser acceptance: `e2e/staging-sections.spec.mjs` — 12 sections × 3 viewports (1440×900, 768×1024, 390×844); browser-acceptance CI green on `79843ef1`.
+- Load acceptance: 11 endpoints × 10/50/100 users with per-endpoint p50/p95/p99/max, error rates, docker stats; load-test CI green on `79843ef1`.
+- Cross-agent merges: PR #542 `336fcff4`, PR #547 `86a3c6f2`, PR #545 `b9c93a73` (conflicts resolved; canonical segment gate kept; Agent-3 fixtures rebuilt with hash-bound evidence — 64/64 tests).
+- Full matrix: `docs/AGENT9_D21_D67_ACCEPTANCE_MATRIX_2026-12-03.md`. All items INTEGRATION_PASS / PENDING_INDEPENDENT_ACCEPTANCE. No production activation; production AI recommendations remain OFF.

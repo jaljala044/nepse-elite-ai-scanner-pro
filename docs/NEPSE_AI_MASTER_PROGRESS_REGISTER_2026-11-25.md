@@ -2521,3 +2521,15 @@ Build and validate the effective-dated security identity and corporate-action re
 - Load acceptance: 11 endpoints × 10/50/100 users with per-endpoint p50/p95/p99/max, error rates, docker stats; load-test CI green on `79843ef1`.
 - Cross-agent merges: PR #542 `336fcff4`, PR #547 `86a3c6f2`, PR #545 `b9c93a73` (conflicts resolved; canonical segment gate kept; Agent-3 fixtures rebuilt with hash-bound evidence — 64/64 tests).
 - Full matrix: `docs/AGENT9_D21_D67_ACCEPTANCE_MATRIX_2026-12-03.md`. All items INTEGRATION_PASS / PENDING_INDEPENDENT_ACCEPTANCE. No production activation; production AI recommendations remain OFF.
+
+## Agent 9 — Final PWA release readiness (2026-12-03, branch agent9/final-pwa-release-readiness, draft PR #557)
+
+- D68–D76 scheduler findings A–I reproduced and fixed in `scripts/staging_refresh_orchestrator.sh` (`44946762`): fail-closed mkdir-lock fallback, argv-safe paths, missing-DB integrity failure, app health/readback identity gate with rollback, freshness-write rollback, completed-session freshness, malformed-calendar → UNKNOWN+BLOCKED, idempotent-skip marker cleanup. D21–D67 regressions preserved.
+- Cross-agent consolidation: merged agent6 PR #555 `98841376`, freshness/healthcheck `373f21d4`, portfolio DOM contract `a8c9447b`, agent3/backtest-consolidation `25880264` (authoritative engine + QA layer), agent2/final-authentication `b3a6c05a` (P158 OCR + ~6.9k announcement priors), Agent 11 QA evidence (90 tests pass), PR #533 CLI, PR #551 capture-workflow fix, PR #552 ops doc. PRs #554/#548/#469 evaluated and excluded (competing older-base backtest track / oversized research cohort).
+- Zero-cost PWA verified: manifest, 3 valid PNG icons, versioned service worker (shell-only, API never cached), offline fallback, honest API-failure states, UI-pref persistence, `pwa-contract.test.cjs` added to `npm run check` (passes in CI). Physical-device acceptance not performed — emulation/contract only.
+- Real defect fixed: `signal_store.py` shared-connection refactor eliminated concurrent DuckDB 500s under load.
+- Load acceptance: 11 endpoints × 10/50/100 users, all 200s, zero 5xx; expected 404/422 client errors distinguished; cpu 0.10–0.12%, mem ~55MiB. Full numbers in `docs/AGENT9_PWA_RELEASE_READINESS_2026-12-03.md`.
+- Browser acceptance: `staging-sections.spec.mjs` wired into CI — 43/43 Playwright tests pass on exact head (12 sections × 3 viewports + failure states). Fixed unreachable `#unified-coverage` section (added nav link).
+- Dependency lock: `backend/requirements-lock.txt` (uv-compiled, python 3.12 matching Dockerfile) + CI-pinned `nepse-shared-validation` git package; local suite 2526 tests green.
+- Exact-head CI: staging-deployment acceptance 8/8 SUCCESS on `c304e196` (run 47080756039); all other workflows green. Final doc-only head follows.
+- Status: READY_FOR_INDEPENDENT_REVIEW. Production AI recommendations DISABLED; nonzero admissions blocked pending owner authorization; no production merge/activation.

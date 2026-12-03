@@ -218,17 +218,29 @@ Status: **INTEGRATION_PASS** (hosted run 47077645487, head `86635429`).
 
 ## CI evidence
 
-- Branch `agent9/final-pwa-release-readiness`, PR #557 (draft →
-  `agent9/final-application-integration`).
-- Run 47077645487 (staging-deployment acceptance) on `86635429`:
-  **8/8 jobs SUCCESS** — compose-config, caddy-validate,
+- Branch `agent9/final-pwa-release-readiness`, draft PR #557 →
+  `agent9/final-application-integration`.
+- **Exact-head `c304e196`: staging-deployment acceptance run
+  47080756039 — 8/8 jobs SUCCESS** (compose-config, caddy-validate,
   image-build-and-smoke, live-caddy-security, backup-restore,
-  monitoring-acceptance, load-test, browser-acceptance.
-- `86635429` also: backend-tests, backend-contract-tests,
+  monitoring-acceptance, load-test, browser-acceptance).
+- Browser-acceptance job 144163751774: **43/43 Playwright tests pass** —
+  `staging.spec.mjs` (13) + `staging-sections.spec.mjs` (30 = 10 tests ×
+  3 viewports covering all 12 nav sections, V3.1 engine cards,
+  agent-6 market intelligence, honest API-failure states).
+- Load-test job 144163751372 on `c304e196`: all endpoints 60/60×200 at
+  10/50/100 users, zero 5xx; invalid_symbol 404×60 and malformed_post
+  422×60 are expected client errors; post-load `cpu=0.12% mem=55.23MiB`.
+  Numbers consistent with the `86635429` run tabulated above.
+- Other workflows on `c304e196`: backend-tests, backend-contract-tests,
   frontend-build, portfolio-slice-A, docker-persistence,
-  integrated-evidence-audit — all SUCCESS.
-- `capture-nepse-price-volume-daily` failures on this branch are a
-  scheduled live-capture workflow unrelated to these changes (fails
-  identically on prior heads; live NEPSE endpoint availability).
-- Head `1007e248` adds the full-section browser spec to CI and the
-  unified-coverage nav fix — final exact-head results pending.
+  integrated-evidence-audit, historical-data-integrity — all SUCCESS.
+- `capture-nepse-price-volume-daily` push failures resolved by merging
+  PR #551 (workflow now references the existing
+  `capture_nepse_daily_security_prices.py`).
+- Additional merges on this branch: agent3/backtest-consolidation
+  `25880264` (+QA layer, 37 tests), agent2/final-authentication
+  `b3a6c05a` (P158 OCR + announcement priors, 53 tests), Agent 11 QA
+  evidence suite (90 tests pass), PR #533 scoped-review CLI (6 tests),
+  PR #552 ops doc. PRs #554/#548/#469 evaluated and NOT merged
+  (competing/older-base or oversized research branches — documented).

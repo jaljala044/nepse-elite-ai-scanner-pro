@@ -249,7 +249,7 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:18000
           NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
-        run: npx playwright test e2e/staging.spec.mjs --reporter=line
+        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs --reporter=line
       - name: Upload screenshots/traces on failure
         if: failure()
         uses: actions/upload-artifact@v4

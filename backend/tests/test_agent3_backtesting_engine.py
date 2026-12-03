@@ -3,6 +3,8 @@
 All results are SYNTHETIC and labelled; they validate mechanics
 (gates, math, accounting), never real NEPSE performance.
 """
+import base64
+import hashlib
 import json
 import math
 import sys
@@ -38,6 +40,26 @@ def uptrend(n=30, start="2026-01-05"):
             i += 1
         d += dt.timedelta(days=1)
     return out
+
+
+def _pe(tag, *, claims=None, status=None,
+        available_at="2026-01-01T10:00:00+05:45",
+        retrieved_at="2026-01-01T10:30:00+05:45"):
+    """Synthetic primary-evidence fixture satisfying the canonical
+    historical_segment_eligibility contract (hash-bound payload)."""
+    payload = (tag + "|" + json.dumps(claims or {}, sort_keys=True)).encode()
+    digest = hashlib.sha256(payload).hexdigest()
+    ev = {"source_id": "nepalstock", "source_record_ref": tag,
+          "source_url": "https://www.nepalstock.com/api/evidence/" + tag,
+          "evidence_sha256": digest, "payload_sha256": digest,
+          "payload_base64": base64.b64encode(payload).decode(),
+          "rights_status": "approved",
+          "available_at": available_at, "retrieved_at": retrieved_at}
+    if claims is not None:
+        ev["claims"] = claims
+    if status is not None:
+        ev["status"] = status
+    return ev
 
 
 # ------------------------------------------------------------ BT01/02/03 --
@@ -102,29 +124,50 @@ class TestInstrumentEligibility(unittest.TestCase):
              "merger_or_successor_boundary": False,
              "adjustment_basis": "raw",
              "effective_from": "2026-01-01", "effective_to": None,
-             "minimum_warmup_sessions": 1}
+             "minimum_warmup_sessions": 1,
+             "identity_evidence": _pe(
+                 "id-test", claims={"symbol": "TEST", "security_id": "1"}),
+             "lifecycle_evidence": _pe(
+                 "lc-test",
+                 claims={"symbol": "TEST", "security_id": "1",
+                         "effective_from": "2026-01-01",
+                         "effective_to": None,
+                         "boundary_reviewed": True,
+                         "suspension_overlap": False,
+                         "merger_or_successor_boundary": False})}
         s.update(kw)
         return s
 
+    def _bar_evidence(self, day):
+        return _pe("bar-" + day,
+                   available_at=day + "T16:00:00+05:45",
+                   retrieved_at=day + "T16:30:00+05:45")
+
     def _args(self, seg):
+        days = ["2026-01-05", "2026-01-06"]
+        records = []
+        for i, day in enumerate(days):
+            ev = self._bar_evidence(day)
+            records.append(
+                {"session_date": day, "symbol": "TEST",
+                 "security_id": "1",
+                 "open": 100 + i * 0.5, "high": 101 + i,
+                 "low": 99 + i * 0.5, "close": 100.5 + i,
+                 "volume": 1000,
+                 "adjustment_basis": "raw",
+                 "rights_status": "approved",
+                 "evidence_sha256": ev["evidence_sha256"],
+                 "source_evidence": ev,
+                 "available_at": ev["available_at"]})
         return dict(segment=seg,
-                    expected_sessions=["2026-01-05", "2026-01-06"],
-                    session_statuses={"2026-01-05":"traded","2026-01-06":"traded"},
-                    records=[
-                        {"session_date": "2026-01-05", "symbol": "TEST",
-                         "security_id": "1", "open": 100, "high": 101,
-                         "low": 99, "close": 100.5, "volume": 1000,
-                         "adjustment_basis": "raw",
-                         "rights_status": "approved",
-                         "evidence_sha256": "a" * 64,
-                         "available_at": "2026-01-05T16:00:00+05:45"},
-                        {"session_date": "2026-01-06", "symbol": "TEST",
-                         "security_id": "1", "open": 100.5, "high": 102,
-                         "low": 100, "close": 101.5, "volume": 1000,
-                         "adjustment_basis": "raw",
-                         "rights_status": "approved",
-                         "evidence_sha256": "b" * 64,
-                         "available_at": "2026-01-06T16:00:00+05:45"}],
+                    expected_sessions=days,
+                    session_statuses={d: "traded" for d in days},
+                    session_evidence={
+                        d: _pe("sess-" + d, status="traded",
+                               available_at=d + "T17:00:00+05:45",
+                               retrieved_at=d + "T17:30:00+05:45")
+                        for d in days},
+                    records=records,
                     required_sessions=2, available_warmup_sessions=1,
                     decision_cutoff="2026-01-07T00:00:00+05:45")
 

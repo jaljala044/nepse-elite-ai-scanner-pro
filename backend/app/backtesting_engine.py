@@ -115,7 +115,7 @@ def evaluate_instrument_eligibility(*, segment, expected_sessions,
                                     session_statuses, records,
                                     required_sessions,
                                     available_warmup_sessions,
-                                    decision_cutoff):
+                                    decision_cutoff, session_evidence=None):
     """BT01/BT08 — delegate to the real historical-segment gate.
     Identity-only or lifecycle-unverified segments are rejected."""
     return hse.evaluate_historical_segment(
@@ -123,7 +123,7 @@ def evaluate_instrument_eligibility(*, segment, expected_sessions,
         session_statuses=session_statuses, records=records,
         required_sessions=required_sessions,
         available_warmup_sessions=available_warmup_sessions,
-        decision_cutoff=decision_cutoff)
+        decision_cutoff=decision_cutoff, session_evidence=session_evidence)
 
 
 def authenticate_cost_evidence(schedule):

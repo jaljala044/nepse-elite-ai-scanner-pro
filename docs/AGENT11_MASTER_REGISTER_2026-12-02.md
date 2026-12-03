@@ -193,3 +193,15 @@ Branch `agent9/l3-final-application-qualification`; draft PR #566 (base PR #563 
 - T16 E2E bound: docs/L3_FINAL_E2E_2026-12-03.md — Leg A real zero-admission + Leg B synthetic certified.
 - T17 handoff: docs/AGENT9_L3_ACCEPTANCE_HANDOFF_2026-12-03.md — full acceptance matrix, SHAs, evidence, financial declaration ($0).
 Pending: Agent 11 independent qualification; owner physical-device acceptance; exact-head CI on PR #566.
+
+## Update 2026-12-04a — AGENT 9 FINAL APPLICATION CONSOLIDATION (F01-F07)
+
+Branch agent9/l3-final-application-qualification (PR #566), head b3655109+.
+- F01 merges: agent11 ca677472 (L5 OPS 143->156 rows), agent3 06fc76f2 (L5 portfolio validation), agent2 5d26e1d6 (F01-F09 auth+OCR), agent8 32b455bc (L4 release-status, conflicts resolved).
+- F02 canonical w-bundle rel-2026-12-02n_2026-12-03w (producer c3e68300) consumed: 21 tables/633,338 typed rows, VERIFY-OK, idempotent, s->w switch, w->s + s->w rollbacks; turnover sidecar typed-verified 83,534 rows; session_date compatible; 549,804-vs-549,805 reconciled (summary JSON rows=1 not a table). Evidence f02_canonical_bundle_w_2026-12-04.json.
+- F03 single release-status service: unified nepse-release-status/1 merging agent8 nested + agent9 flat; /v1/release-status canonical + /v1/research/release-status alias; 8/8 tests; hardcoded warning stat removed.
+- F04 dataflow retest: 9 DATA_BEARING / 24 RESTRICTED / 0 err post-merge.
+- F05 owner staging access doc (read-only, zero-cost, no public deploy).
+- F06 fresh benchmark 1,980 reqs 0 errors @83310d0f (load_f06/); p99 101-vs-121ms still UNRESOLVED.
+- F07 freeze doc FINAL_CONSOLIDATION_2026-12-04.md; admitted=0; prod AI DISABLED; $0.
+Pending: Agent 11 final qualification on frozen head; owner physical-device acceptance; exact-head CI on PR #566.

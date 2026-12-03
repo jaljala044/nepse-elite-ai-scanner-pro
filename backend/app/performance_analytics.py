@@ -54,6 +54,67 @@ def max_drawdown_mtm(equity_curve):
     return mdd
 
 
+def drawdown_profile(equity_curve):
+    """ISA-BT018 — drawdown duration/recovery metrics over an equity
+    curve (list of numeric equity values, chronological).
+
+    Returns None-safe dict:
+      max_drawdown_pct       deepest peak-to-trough fraction *100
+      max_drawdown_duration  longest consecutive sessions below peak
+      time_underwater_pct    share of observations below running peak
+      current_drawdown_pct   drawdown at the final observation
+      unrecovered_drawdown   True when final equity < running peak
+      longest_recovery       longest sessions from trough to new peak
+      recovery_factor        (final/peak - 1) / max_drawdown, or None
+    """
+    vals = [v for v in (_f(x) for x in (equity_curve or []))
+            if v is not None]
+    if len(vals) < 2:
+        return {"max_drawdown_pct": None, "max_drawdown_duration": 0,
+                "time_underwater_pct": None, "current_drawdown_pct": None,
+                "unrecovered_drawdown": None,
+                "longest_recovery": None, "recovery_factor": None,
+                "sample_size": len(vals)}
+    peak = vals[0]
+    mdd = 0.0
+    max_dd_dur = dd_dur = 0
+    underwater = 0
+    longest_recovery = 0
+    in_dd = False
+    trough_idx = None
+    for i, v in enumerate(vals):
+        if v >= peak:
+            if in_dd and trough_idx is not None:
+                longest_recovery = max(longest_recovery,
+                                       i - trough_idx)
+            peak = v
+            dd_dur = 0
+            in_dd = False
+            trough_idx = None
+            continue
+        underwater += 1
+        dd_dur += 1
+        in_dd = True
+        if trough_idx is None or v < vals[trough_idx]:
+            trough_idx = i
+        max_dd_dur = max(max_dd_dur, dd_dur)
+        if peak:
+            mdd = max(mdd, (peak - v) / peak)
+    current_dd = ((peak - vals[-1]) / peak * 100) if peak else 0.0
+    total_ret = (vals[-1] / vals[0] - 1) if vals[0] else 0.0
+    rf = (total_ret / mdd) if mdd > 0 else None
+    return {
+        "max_drawdown_pct": mdd * 100,
+        "max_drawdown_duration": max_dd_dur,
+        "time_underwater_pct": underwater / len(vals) * 100,
+        "current_drawdown_pct": float(current_dd),
+        "unrecovered_drawdown": bool(vals[-1] < peak),
+        "longest_recovery": longest_recovery if longest_recovery else None,
+        "recovery_factor": float(rf) if rf is not None else None,
+        "sample_size": len(vals),
+    }
+
+
 def _ratio(returns, periods_per_year, downside_only=False,
            risk_free=0.0):
     """Annualized ratio. The dispersion term is the std-dev of the
@@ -284,6 +345,7 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
                 if vals else None}
 
     insufficient = n < minimum_sample or len(frac) < minimum_sample
+    _mdd = max_drawdown_mtm(equity_curve)
     out = {
         "methodology_version": METHODOLOGY_VERSION,
         "sample_size": n,
@@ -303,8 +365,7 @@ def evaluate_trades(trades, *, equity_curve=None, returns=None,
         "profit_factor": profit_factor,
         "expectancy_pct": (expectancy * 100)
         if expectancy is not None else None,
-        "max_drawdown_pct": (max_drawdown_mtm(equity_curve) * 100)
-        if equity_curve else None,
+        "max_drawdown_pct": (_mdd * 100) if _mdd is not None else None,
         "cagr": _clean(_cagr_report(
             equity_curve, periods_per_year=periods_per_year,
             start_date=start_date, end_date=end_date))

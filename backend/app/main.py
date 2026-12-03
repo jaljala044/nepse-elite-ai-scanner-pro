@@ -27,6 +27,7 @@ from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
 from .idpat_scanner_integration import build_idpat_scanner_bundle, persist_idpat_bundle
 from .idpat_deployment_readiness import load_deployment_idpat_gate_readiness
+from .backtest_dashboard_export import build_dashboard_payload
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
@@ -182,6 +183,15 @@ def broker_ledger_research(request: BrokerLedgerRequest):
         raise HTTPException(422, "Invalid ledger evidence") from exc
     except OSError as exc:
         raise HTTPException(503, "Ledger evidence unavailable") from exc
+
+
+class BacktestDashboardRequest(BaseModel):
+    ledger: dict
+    trades: list[dict] = Field(default_factory=list)
+    result_label: str = "RESEARCH_ONLY"
+    benchmark_label: str | None = None
+    periods_per_year: int | None = None
+    market_regime_of: dict | None = None
 
 class EarlySignalRequest(BaseModel):
     as_of_date: date
@@ -386,6 +396,25 @@ def broker_dashboard(request: BrokerDashboardRequest):
             candidates=request.candidates,
         )
     except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/backtest-dashboard")
+def backtest_dashboard(request: BacktestDashboardRequest):
+    """Read-only backtest dashboard payload from authoritative engine
+    outputs. Results are always labelled RESEARCH_ONLY-class and never
+    produce production recommendations."""
+    if request.result_label not in (
+            "RESEARCH_ONLY", "BACKTEST_BLOCKED_DATA",
+            "SYNTHETIC_TEST_PASS", "HISTORICAL_RESEARCH"):
+        raise HTTPException(422, "unsupported result_label")
+    try:
+        return build_dashboard_payload(
+            ledger=request.ledger, trades=request.trades,
+            result_label=request.result_label,
+            benchmark_label=request.benchmark_label,
+            periods_per_year=request.periods_per_year,
+            market_regime_of=request.market_regime_of)
+    except (ValueError, TypeError, KeyError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
 @app.post("/v1/research/early-signals")

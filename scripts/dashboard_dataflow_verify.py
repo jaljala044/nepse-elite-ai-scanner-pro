@@ -102,7 +102,8 @@ def classify(status: int, raw: bytes) -> dict:
         return bool(v) if isinstance(v, (list, dict, str)) else v is not None
     bearing = any(nonempty(payload.get(k)) for k in
                   ("rows", "results", "data", "records", "symbols", "items", "profiles",
-                   "positions", "transactions", "watchlist", "imports", "portfolios"))
+                   "positions", "transactions", "watchlist", "imports", "portfolios",
+                   "fundamentals", "valuation", "review"))
     blob = json.dumps(payload).lower()
     honest_markers = ("unavailable", "insufficient", "research_only", "disabled",
                       "not_authorized", "unknown", "no_data", "missing", "withheld",
@@ -233,6 +234,11 @@ def main() -> int:
         probe("strategy_modes", "GET", "/v1/research/strategy-modes")
         probe("readiness", "GET", "/v1/research/readiness")
         probe("release_status", "GET", "/v1/release-status")
+        probe("financial_symbols", "GET", "/v1/research/financial-symbols",
+              expect="DATA_BEARING")
+        probe("financial_overview", "GET",
+              "/v1/research/financial-overview?symbol=EBL",
+              expect="DATA_BEARING")
         # release-status is a live status panel: its honest markers
         # (research_only, UNKNOWN fields) trip the generic classifier, so
         # reclassify it explicitly from its own schema contract.

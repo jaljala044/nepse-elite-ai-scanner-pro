@@ -1115,6 +1115,23 @@ def release_status():
     return _rs.release_status()
 
 
+@app.get("/v1/research/financial-symbols")
+def financial_symbols():
+    """P03: read-only financial dashboard symbol list (Agent-2 contract).
+    Research-only; production_eligible=false."""
+    from . import financial_dashboard as _fd
+    return _fd.financial_symbols()
+
+
+@app.get("/v1/research/financial-overview")
+def financial_overview(symbol: str = ""):
+    """P03: per-symbol financial dashboard payload — statement metrics,
+    growth, valuation multiples with unavailable reasons, provenance,
+    quality, quarantine and review classification. Read-only."""
+    from . import financial_dashboard as _fd
+    return _fd.financial_overview(symbol)
+
+
 # Mount only the built public frontend, never the repository or raw data.
 from fastapi.staticfiles import StaticFiles
 import os

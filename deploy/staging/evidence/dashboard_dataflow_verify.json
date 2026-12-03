@@ -1,9 +1,9 @@
 {
   "schema": "agent9_dashboard_dataflow/1",
-  "generated_at": "2026-12-03T20:54:07Z",
+  "generated_at": "2026-12-03T21:22:37Z",
   "app": "uvicorn app.main:app (temp NEPSE_API_DATABASE, synthetic ingest only)",
   "counts": {
-    "DATA_BEARING": 9,
+    "DATA_BEARING": 11,
     "RESTRICTED": 24
   },
   "errors": {},
@@ -681,7 +681,7 @@
       ],
       "http": 200,
       "payload_preview": {
-        "portfolios": "<list len=6>"
+        "portfolios": "<list len=8>"
       }
     },
     "portfolio_create_auth": {
@@ -695,10 +695,10 @@
       ],
       "http": 201,
       "payload_preview": {
-        "id": "8e8769a4-5b3c-4adc-b381-f041face3235",
+        "id": "f21c23a3-edfb-48e0-9f9a-5f577fc91ee9",
         "name": "agent9-verify",
-        "created_at": "2026-12-03T20:54:06.873072+00:00",
-        "updated_at": "2026-12-03T20:54:06.873072+00:00"
+        "created_at": "2026-12-03T21:22:36.292401+00:00",
+        "updated_at": "2026-12-03T21:22:36.292401+00:00"
       }
     },
     "backtesting_signals": {
@@ -872,6 +872,56 @@
         "blockers": null,
         "owner_decisions": "<dict len=2>",
         "app_latest_ingest_session": "2026-11-10"
+      }
+    },
+    "financial_symbols": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "generated_from",
+        "production_eligible",
+        "research_only",
+        "schema",
+        "symbol_count",
+        "symbols"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "schema": "nepse-financial-symbols/1",
+        "generated_from": "fundamentals_store.duckdb + reviews.jsonl + quarantine artifacts (read-only)",
+        "research_only": true,
+        "production_eligible": false,
+        "symbol_count": 260,
+        "symbols": "<list len=260>"
+      }
+    },
+    "financial_overview": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "action",
+        "fundamentals",
+        "generated_from",
+        "production_eligible",
+        "quarantine",
+        "research_only",
+        "review",
+        "schema",
+        "symbol",
+        "valuation"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "schema": "nepse-financial-overview/1",
+        "symbol": "EBL",
+        "research_only": true,
+        "production_eligible": false,
+        "action": "RESEARCH_REVIEW_ONLY",
+        "generated_from": "fundamentals_store.duckdb (read-only) + reviews.jsonl + quarantine artifacts",
+        "fundamentals": "<dict len=17>",
+        "valuation": "<dict len=17>",
+        "review": "<dict len=6>",
+        "quarantine": "<dict len=4>"
       }
     },
     "symbols": {

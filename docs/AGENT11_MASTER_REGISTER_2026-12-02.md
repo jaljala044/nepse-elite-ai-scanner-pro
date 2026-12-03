@@ -20,3 +20,31 @@
 | 10 | Anomaly register | 3581034 | — | N01-10 | — | not run | NOT_STARTED | — |
 
 External blockers: certified canonical OHLCV manifests (all agents), primary NEPSE evidence, human release authorization for production.
+
+## Update 2026-12-03 (continuation)
+
+| Agent | Area | Impl SHA | QA SHA | Defect/Case | Expected | Actual | Status | Blocker |
+|---|---|---|---|---|---|---|---|---|
+| 1 | P322 ingestion path security | a9b92220→21bcfb3d | 2621bab1 (agent11/p322-qa) | D-P322-01 traversal/symlink/abs escape | reject/contain | wrote outside raw/ → FIXED | FIX_VERIFIED | — |
+| 1 | P322 adversarial A–J | 21bcfb3d | same | C–J cases | dispositions, dry-run purity, calendar | 19/19 pass | SYNTHETIC_TEST_PASS | — |
+| 1 | Real payload evidence | 21bcfb3d | same | sha256+bytes, txn recount, manifest | match evidence | 8/8 artifacts MATCH; 178,438 EXACT; verify_stored 0 problems | INTEGRATION_PASS | — |
+| 1 | Per-contract dispositions | 21bcfb3d | same | all txns dispositioned | reconcile | 178,438 all ACCEPTED, 0 conflicts/malformed | INTEGRATION_PASS | — |
+| 1 | P327 app integration | 21bcfb3d | — | orchestrator runs | Agent1-executed evidence | documented; independent consumer retest pending | PARTIAL | consumer retest |
+| 3 | Engine v5 accounting | b9c93a73 | 27013884 | settled_cash 104,790, analytics refs | exact | all pass (40/40) | SYNTHETIC_TEST_PASS | certified data |
+| 3 | settled_cash label | b9c93a73 | same | final settled vs last-obs | unambiguous | stale beyond last mark date | FAILED→reported D-A3-02 MEDIUM | Agent3 fix |
+| 3 | BT01–BT62 full enum | b9c93a73 | same | all cases | — | core refs verified; full matrix not enumerated | PARTIAL | — |
+| 2 | V54–V68 | latest? | — | — | — | not run | NOT_STARTED | head fetch pending |
+| 4 | C48–C65 | latest? | — | — | — | not run | NOT_STARTED | — |
+| 5 | Broker B-series | latest? | — | — | — | not run | NOT_STARTED | latest head unknown |
+| 6 | M70–M88 | latest? | — | — | — | not run | NOT_STARTED | — |
+| 7 | R52–R68 | latest? | — | — | — | not run | NOT_STARTED | — |
+| 8 | A32–A69 | latest? | — | — | — | not run | NOT_STARTED | — |
+| 9 | D47–D67 | 6c85524f (per p327) | — | — | — | not run | PARTIAL | Agent9 owns browser |
+| 10 | N01–N18 | latest? | — | — | — | not run | NOT_STARTED | — |
+
+### Release blockers (measurable)
+1. Certified canonical OHLCV manifests — BLOCKS all real backtesting (all agents agree).
+2. D-A3-02 settled_cash ambiguity — open with Agent 3 (MEDIUM, reporting only).
+3. TASK03 cross-agent V/C/M/R/A/D/N adversarial runs — NOT_STARTED (heads need fetching).
+4. TASK04 end-to-end consumer acceptance — PARTIAL (Agent 9 scope + independent retest pending).
+5. Human release authorization — production BUY remains disabled.

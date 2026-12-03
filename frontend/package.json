@@ -4,7 +4,7 @@
   "scripts": {
     "vendor": "node vendor.mjs",
     "build": "node build.mjs",
-    "check": "node --check phase1-shell.js && node --check app.js && node --check chart.js && node --check lightweight.js && node --check actual-profile.js && node --check build.mjs && node --check scanner.js && node --check broker-strategy.js && node --check reliability.js && node --check unified-coverage.js && node --check broker-context.js && node --check portfolio-format.js && node --check portfolio-allocation.js && node --check portfolio.js && node --check v31-research.js && node --check agent6-market.js && node --check sw.js && node portfolio-format.test.cjs && node portfolio-allocation.test.cjs && node portfolio.test.cjs && node chart-primary-scope.test.cjs && node dashboard-contract.test.cjs && node pwa-contract.test.cjs"
+    "check": "node --check phase1-shell.js && node --check app.js && node --check chart.js && node --check lightweight.js && node --check actual-profile.js && node --check build.mjs && node --check scanner.js && node --check broker-strategy.js && node --check reliability.js && node --check unified-coverage.js && node --check broker-context.js && node --check portfolio-format.js && node --check portfolio-allocation.js && node --check portfolio.js && node --check v31-research.js && node --check agent6-market.js && node --check release-status.js && node --check sw.js && node portfolio-format.test.cjs && node portfolio-allocation.test.cjs && node portfolio.test.cjs && node chart-primary-scope.test.cjs && node dashboard-contract.test.cjs && node pwa-contract.test.cjs"
   },
   "dependencies": {
     "lightweight-charts": "5.0.0"

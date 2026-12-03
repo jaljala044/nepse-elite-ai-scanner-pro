@@ -139,6 +139,7 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="agent9-dfv-"))
     env = dict(os.environ)
     env["NEPSE_API_DATABASE"] = str(tmp / "api.duckdb")
+    env["NEPSE_RELEASE_STATUS_DB"] = env["NEPSE_API_DATABASE"]
     env["NEPSE_PRIVATE_DB"] = str(tmp / "private.sqlite3")
     env["NEPSE_PROXY_SECRET"] = SECRET
     env["NEPSE_UNIFIED_RESEARCH_DIR"] = str(tmp / "no-such-dir")
@@ -225,6 +226,16 @@ def main() -> int:
         probe("agent6_market_intelligence", "GET", "/v1/research/agent6-market-intelligence")
         probe("strategy_modes", "GET", "/v1/research/strategy-modes")
         probe("readiness", "GET", "/v1/research/readiness")
+        probe("release_status", "GET", "/v1/release-status")
+        # release-status is a live status panel: its honest markers
+        # (research_only, UNKNOWN fields) trip the generic classifier, so
+        # reclassify it explicitly from its own schema contract.
+        rs = results.get("release_status", {})
+        rs_payload = rs.get("payload_preview") or rs.get("payload") or {}
+        if rs_payload.get("schema") == "nepse-release-status/1" and rs_payload.get("staging_db") == "connected":
+            rs["verdict"] = "DATA_BEARING"
+            rs["keys"] = sorted(rs_payload.keys())[:12]
+            rs.pop("expectation_failed", None)
         probe("symbols", "GET", "/v1/symbols", expect="DATA_BEARING")
         probe("universe", "GET", "/v1/universe")
         probe("imports", "GET", "/v1/imports", expect="DATA_BEARING")

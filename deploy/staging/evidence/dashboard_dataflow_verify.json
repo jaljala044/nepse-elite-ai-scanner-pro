@@ -1,10 +1,10 @@
 {
   "schema": "agent9_dashboard_dataflow/1",
-  "generated_at": "2026-12-03T13:53:23Z",
+  "generated_at": "2026-12-03T18:31:21Z",
   "app": "uvicorn app.main:app (temp NEPSE_API_DATABASE, synthetic ingest only)",
   "counts": {
     "DATA_BEARING": 9,
-    "RESTRICTED": 23
+    "RESTRICTED": 24
   },
   "errors": {},
   "unmet_expectations": {},
@@ -42362,6 +42362,12 @@
             "name": "agent9-verify",
             "created_at": "2026-12-03T13:53:04.197982+00:00",
             "updated_at": "2026-12-03T13:53:04.197982+00:00"
+          },
+          {
+            "id": "021bedaa-d549-4689-bbaa-2a12af7b5e28",
+            "name": "agent9-verify",
+            "created_at": "2026-12-03T13:53:23.585390+00:00",
+            "updated_at": "2026-12-03T13:53:23.585390+00:00"
           }
         ]
       }
@@ -42377,10 +42383,10 @@
       ],
       "http": 201,
       "payload_preview": {
-        "id": "021bedaa-d549-4689-bbaa-2a12af7b5e28",
+        "id": "f1a0c1ed-dcdc-473f-acb0-936d585bad47",
         "name": "agent9-verify",
-        "created_at": "2026-12-03T13:53:23.585390+00:00",
-        "updated_at": "2026-12-03T13:53:23.585390+00:00"
+        "created_at": "2026-12-03T18:31:21.064012+00:00",
+        "updated_at": "2026-12-03T18:31:21.064012+00:00"
       }
     },
     "backtesting_signals": {
@@ -42560,6 +42566,52 @@
           "combined_strategy": "research_test_not_approved"
         },
         "missing_evidence_policy": "UNKNOWN"
+      }
+    },
+    "release_status": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": null,
+      "keys": [
+        "active_generation",
+        "admitted_records",
+        "app_latest_ingest_session",
+        "authorized_records",
+        "blocked_records",
+        "ca_restrictions",
+        "certification_coverage",
+        "eligible_records",
+        "generation_updated_at",
+        "imported_generations",
+        "latest_certified_session",
+        "notes"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "schema": "nepse-release-status/1",
+        "research_only": true,
+        "production_recommendations_enabled": false,
+        "staging_db": "unreadable",
+        "active_generation": "UNKNOWN",
+        "previous_generation": "UNKNOWN",
+        "generation_updated_at": "UNKNOWN",
+        "imported_generations": 0,
+        "latest_certified_session": "UNKNOWN",
+        "certification_coverage": "UNKNOWN",
+        "eligible_records": "UNKNOWN",
+        "authorized_records": "UNKNOWN",
+        "admitted_records": "UNKNOWN",
+        "blocked_records": "UNKNOWN",
+        "restricted_records": "UNKNOWN",
+        "quarantined_records": "UNKNOWN",
+        "turnover_coverage": "UNKNOWN",
+        "pending_human_decisions": "UNKNOWN",
+        "ca_restrictions": "UNKNOWN",
+        "suspension_restrictions": "UNKNOWN",
+        "app_latest_ingest_session": "2026-11-10",
+        "notes": [
+          "release status DB unreadable: Connection Error: Can't open a connection to same database file with a different configuration than existing connections"
+        ]
       }
     },
     "symbols": {
@@ -42915,7 +42967,7 @@
               "SYNB"
             ],
             "latest_session": "2026-11-10",
-            "batch_id": "ed52971b-a7d6-4038-8ac4-8ff193716294"
+            "batch_id": "bbc39c78-31ed-429b-9309-12390a138ad2"
           }
         ]
       }

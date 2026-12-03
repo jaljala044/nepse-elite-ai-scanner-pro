@@ -677,6 +677,14 @@ def sector_confluence_research(request: SectorConfluenceRequest):
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
+@app.get("/v1/release-status")
+def release_status():
+    """T10: actual release-status read model. All values API-backed;
+    unconnected sources report UNKNOWN, never assumed."""
+    from .release_status import build_release_status
+    return build_release_status()
+
+
 @app.get("/v1/research/readiness")
 def research_readiness():
     """Read-only UI contract. Never exposes uploaded data or authorizes recommendations."""

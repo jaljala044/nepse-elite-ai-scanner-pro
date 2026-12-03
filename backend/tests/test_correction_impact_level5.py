@@ -287,3 +287,13 @@ class TestAcceptanceDefectsLevel5(unittest.TestCase):
         self.assertEqual(out["records"], [])
         self.assertEqual(out["rejected"][0]["reason"], "identity_or_field")
 
+    def test_replay_does_not_truncate_malformed_bar_date(self):
+        rec = {"symbol": "AAA", "trade_date": "2026-01-05",
+               "field": "close", "original_value": "100",
+               "proposed_value": "98", "replay_eligible": True}
+        bar = {"symbol": "AAA", "date": "2026-01-05garbage",
+               "open": "100", "high": "110", "low": "90",
+               "close": "100", "volume": "10"}
+        rep = ci.replay_with_corrections([bar], [rec])
+        self.assertEqual(rep["bars"][0]["close"], "100")
+        self.assertNotIn("correction_applied", rep["bars"][0])

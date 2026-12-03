@@ -195,7 +195,13 @@ asserts two identical ledger runs produce identical JSON serialization.
 Status: SYNTHETIC_TEST_PASS.
 
 ## Summary
-- PASS: ISA-BT001–005, 007, 009–017, 019–024, 026, 027 (22 items)
-- PARTIAL: ISA-BT006 (producer-side adjustment), ISA-BT018 (recovery metric)
-- FAILED (open defect): ISA-BT008 (D-A3-02 residual — settlement window)
-- NOT_IMPLEMENTED: ISA-BT025 (regime sensitivity — no contract exists)
+- PASS (23): ISA-BT001, 002, 003, 004, 005, 007, 009, 010, 011, 012, 013,
+  014, 015, 016, 017, 019, 020, 021, 022, 023, 024, 026, 027
+- PARTIAL (2): ISA-BT006 (producer-side adjustment verified; engine
+  unadjusted-bar guard absent), ISA-BT018 (drawdown verified; recovery
+  metric absent)
+- FAILED (1): ISA-BT008 (D-A3-02 residual — settlement window
+  mark-bounded; persists at 5a419d8e and is codified as expected in
+  Agent 3 test_settlement_after_last_valuation)
+- NOT_IMPLEMENTED (1): ISA-BT025 (regime sensitivity — no contract exists)
+Total: 23+2+1+1 = 27 requirements.

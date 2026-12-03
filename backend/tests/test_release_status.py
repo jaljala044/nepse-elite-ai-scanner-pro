@@ -1,10 +1,13 @@
-"""T10 — release-status read model tests.
+"""Release-status tests — unified F03 schema ``nepse-release-status/1``.
 
-Verifies /v1/release-status reports only actual API-backed values:
-unset/missing/unreadable DB -> honest UNKNOWN/not_connected; a real
-staging DB -> live generation, certification and restriction counts.
-Nothing is hardcoded; production flags stay disabled.
+Verifies /v1/release-status (and the /v1/research/release-status alias)
+report only actual API-backed values: unset/missing/unreadable DB ->
+honest UNKNOWN/UNAVAILABLE; a real staging DB -> live generation,
+certification, turnover and restriction values; producer evidence dir ->
+pending decisions, certification layers and blockers. Nothing is
+hardcoded; admitted_records stays 0; production flags stay disabled.
 """
+import json
 import os
 import sys
 import tempfile
@@ -13,10 +16,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.release_status import build_release_status, UNKNOWN  # noqa: E402
+from app.release_status import build_release_status, release_status, UNKNOWN  # noqa: E402
+
+ENV_KEYS = ("NEPSE_STAGING_DB", "NEPSE_RELEASE_STATUS_DB",
+            "NEPSE_RELEASE_EVIDENCE_DIR")
 
 
 def _make_staging_db(path: Path) -> None:
+    """View-discovery fixture (no manifest views): live values must be
+    read from duckdb_views() when manifest_json carries no views."""
     import duckdb
     con = duckdb.connect(str(path))
     con.execute("CREATE TABLE staging_release_state "
@@ -52,22 +60,86 @@ def _make_staging_db(path: Path) -> None:
     con.close()
 
 
+def _make_manifest_db(path: Path, active="staging_bundle_rel-2026-01-05a_2026-01-05e",
+                      previous=None, eligible=1, total=2):
+    """Manifest-driven fixture (Agent-8 shape): generation tables +
+    manifest_json views map; live values resolved via the manifest."""
+    import duckdb
+    con = duckdb.connect(str(path))
+    con.execute("CREATE TABLE staging_release_state (id INTEGER PRIMARY KEY,"
+                " active_bundle VARCHAR, previous_bundle VARCHAR,"
+                " updated_at VARCHAR)")
+    con.execute("INSERT INTO staging_release_state VALUES (1,?,?,?)",
+                [active, previous, "2026-12-03T00:00:00+00:00"])
+    manifest = {"views": {
+        "ohlcv_2015": {"table": "gen_ohlcv",
+                       "columns": {"trade_date": "DATE"},
+                       "digest": {"count": 2}},
+        "canonical_record_certification_x": {
+            "table": "gen_ledger",
+            "columns": {"eligible": "VARCHAR"},
+            "digest": {"count": total}},
+        "canonical_record_turnover_x": {
+            "table": "gen_to",
+            "columns": {"turnover": "DECIMAL"},
+            "digest": {"count": total}},
+        "corroboration_p341": {
+            "table": "gen_corr",
+            "columns": {"verdict": "VARCHAR"},
+            "digest": {"count": 8947}},
+    }}
+    con.execute("CREATE TABLE staging_release_generations "
+                "(bundle_id VARCHAR PRIMARY KEY, gen_id VARCHAR, "
+                "aggregate_sha256 VARCHAR, manifest_json VARCHAR, "
+                "created_at VARCHAR)")
+    con.execute("INSERT INTO staging_release_generations VALUES (?,?,?,?,?)",
+                [active, "gen_x", "0" * 64, json.dumps(manifest),
+                 "2026-12-03T00:00:00+00:00"])
+    con.execute("CREATE TABLE gen_ohlcv (trade_date DATE, close DOUBLE)")
+    con.execute("INSERT INTO gen_ohlcv VALUES ('2015-01-01',1.0),"
+                "('2015-01-02',2.0)")
+    con.execute("CREATE TABLE gen_ledger (eligible VARCHAR)")
+    for i in range(total):
+        con.execute("INSERT INTO gen_ledger VALUES (?)",
+                    ["ELIGIBLE" if i < eligible else "BLOCKED"])
+    con.execute("CREATE TABLE gen_to (turnover DOUBLE)")
+    con.execute("INSERT INTO gen_to VALUES (1.0)")
+    con.execute("CREATE TABLE gen_corr (verdict VARCHAR)")
+    for i in range(8947):
+        con.execute("INSERT INTO gen_corr VALUES ('EXACT_AGREE')")
+    con.close()
+
+
+def _write_evidence(root: Path) -> None:
+    root.mkdir(exist_ok=True)
+    (root / "owner_decision_package_unsigned_2026-12-03.json"
+     ).write_text(json.dumps({"decisions": [
+         {"decision_status": "UNSIGNED_PENDING_OWNER_REVIEW"}
+     ] * 148}))
+    (root / "t08_p349_p350_crosswalk_2026-12-03.json"
+     ).write_text(json.dumps({"layer_counts": {
+         "factual_completeness": {"COMPLETE": 7574},
+         "mandatory_certification":
+             {"BLOCKED_MISSING_MANDATORY_EVIDENCE": 11743}}}))
+
+
 class ReleaseStatusTest(unittest.TestCase):
     def setUp(self):
-        self._old = os.environ.pop("NEPSE_RELEASE_STATUS_DB", None)
+        self._old = {k: os.environ.pop(k, None) for k in ENV_KEYS}
 
     def tearDown(self):
-        if self._old is not None:
-            os.environ["NEPSE_RELEASE_STATUS_DB"] = self._old
-        else:
-            os.environ.pop("NEPSE_RELEASE_STATUS_DB", None)
+        for k, v in self._old.items():
+            if v is not None:
+                os.environ[k] = v
 
     def test_unset_db_reports_not_connected(self):
         d = build_release_status()
         self.assertEqual(d["staging_db"], "not_connected")
         self.assertEqual(d["active_generation"], UNKNOWN)
         self.assertEqual(d["eligible_records"], UNKNOWN)
+        self.assertEqual(d["admitted_records"], 0)
         self.assertFalse(d["production_recommendations_enabled"])
+        self.assertEqual(d["production_recommendations"], "DISABLED")
         self.assertTrue(d["research_only"])
 
     def test_missing_db_reports_missing(self):
@@ -79,7 +151,6 @@ class ReleaseStatusTest(unittest.TestCase):
         self.assertEqual(d["active_generation"], UNKNOWN)
 
     def test_connected_db_reports_live_values(self):
-        import duckdb  # noqa: F401  (ensures backend dep present)
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "staging.duckdb"
             _make_staging_db(db)
@@ -91,15 +162,81 @@ class ReleaseStatusTest(unittest.TestCase):
         self.assertEqual(d["imported_generations"], 2)
         self.assertEqual(d["eligible_records"], 1)
         self.assertEqual(d["blocked_records"], 2)
+        self.assertEqual(d["certification"]["ledger_rows"], 3)
         self.assertEqual(d["latest_certified_session"], "2026-11-27")
         self.assertEqual(d["restricted_records"], 3)
         self.assertEqual(d["quarantined_records"], 1)
-        self.assertEqual(d["turnover_coverage"], 2)
-        self.assertEqual(d["pending_human_decisions"], 3)
+        self.assertEqual(d["turnover_coverage"]["sidecar_rows"], 2)
+        self.assertEqual(d["pending_human_decisions"]["held_records"], 3)
         self.assertEqual(d["ca_restrictions"], 1)
         self.assertEqual(d["suspension_restrictions"], 1)
         self.assertIn("certified rows", d["certification_coverage"])
         self.assertFalse(d["production_recommendations_enabled"])
+
+    def test_manifest_db_reports_generation_detail(self):
+        """Agent-8 manifest-driven shape: per-generation digests, ledger
+        via manifest views, turnover sidecar + corroboration, ohlcv
+        session fallback."""
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "staging.duckdb"
+            _make_manifest_db(db)
+            ev = Path(td) / "evidence"
+            _write_evidence(ev)
+            os.environ["NEPSE_STAGING_DB"] = str(db)
+            os.environ["NEPSE_RELEASE_EVIDENCE_DIR"] = str(ev)
+            d = build_release_status()
+        self.assertEqual(d["staging_db"], "connected")
+        self.assertEqual(
+            d["active_generation"],
+            "staging_bundle_rel-2026-01-05a_2026-01-05e")
+        self.assertEqual(d["latest_certified_session"], "2015-01-02")
+        self.assertEqual(d["certification"]["eligible_records"], 1)
+        self.assertEqual(d["certification"]["blocked_or_unverified"], 1)
+        self.assertEqual(d["turnover_coverage"]["sidecar_rows"], 1)
+        self.assertEqual(
+            d["turnover_coverage"]["corroboration_exact_agree"], 8947)
+        self.assertEqual(d["generations"][
+            "staging_bundle_rel-2026-01-05a_2026-01-05e"]["tables"], 4)
+        phd = d["pending_human_decisions"]
+        self.assertEqual(phd["owner_decisions_pending"], 148)
+        self.assertEqual(
+            d["certification_layers"]["factual_completeness"]["COMPLETE"],
+            7574)
+        self.assertEqual(d["admitted_records"], 0)
+        self.assertEqual(d["authorized_records"], UNKNOWN)
+
+    def test_evidence_dir_absent_is_unavailable_not_fabricated(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "staging.duckdb"
+            _make_staging_db(db)
+            os.environ["NEPSE_STAGING_DB"] = str(db)
+            os.environ["NEPSE_RELEASE_EVIDENCE_DIR"] = str(
+                Path(td) / "missing")
+            d = build_release_status()
+        self.assertEqual(d["staging_db"], "connected")
+        self.assertEqual(d["certification_layers"]["status"],
+                         "UNAVAILABLE")
+        self.assertIsNone(d["blockers"])
+
+    def test_alias_route_returns_identical_payload(self):
+        d1 = build_release_status()
+        d2 = release_status()
+        self.assertEqual(d1, d2)
+
+    def test_api_routes(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+        with TestClient(app) as client:
+            for path in ("/v1/release-status",
+                         "/v1/research/release-status"):
+                r = client.get(path)
+                self.assertEqual(r.status_code, 200, path)
+                d = r.json()
+                self.assertEqual(d["schema"], "nepse-release-status/1")
+                self.assertIn("active_generation", d)
+                self.assertEqual(d["production_recommendations"],
+                                 "DISABLED")
+                self.assertTrue(d["research_only"])
 
     def test_corrupt_db_reports_unreadable(self):
         with tempfile.TemporaryDirectory() as td:

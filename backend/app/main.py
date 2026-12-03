@@ -1105,6 +1105,16 @@ def unified_coverage():
     except (OSError,ValueError,TypeError,KeyError):
         return dict(unavailable,reason="research_artifact_missing_or_invalid")
 
+@app.get("/v1/research/release-status")
+def release_status():
+    """Legacy alias for the canonical release status (F03: single
+    authoritative service). Returns the identical unified
+    ``nepse-release-status/1`` payload as ``/v1/release-status``;
+    read-only, fail-closed."""
+    from . import release_status as _rs
+    return _rs.release_status()
+
+
 # Mount only the built public frontend, never the repository or raw data.
 from fastapi.staticfiles import StaticFiles
 import os

@@ -1,0 +1,141 @@
+# Agent 2 — Financial Evidence Final Qualification (F01–F09)
+
+Branch: `agent2/final-authentication` · PR: #558 (base `feat/v31-core-engines`)
+Baseline checkpoint: `30169faba7fd852d55b1a6371ea501015cb99d7d`
+Status: **READY_FOR_INDEPENDENT_REVIEW** — `admitted=0`, production BUY DISABLED, $0 spend.
+
+## F01 — Delivery integrity: COMPLETE
+
+Reconciled counts (all verified against committed artifacts):
+
+| Metric | Count | Source |
+|---|---|---|
+| Metrics reassessed | 471 | `extracted/p158_financial_extractions.jsonl` |
+| Literal-verified (actionable) | 422 | `extracted/p158_financial_extractions_actionable.jsonl` |
+| Quarantined | 49 | `verification_quarantined_metrics` per record |
+| Merged priors | 6,851 | `extracted/p158_and_ss_merged_priors.jsonl` |
+| Quarantined prior conflicts | 28 | `extracted/prior_conflicts_quarantine.jsonl` |
+| Store records | 522 | `fundamentals_store.duckdb` → `normalized_evidence_records` |
+| — fundamental_observation | 276 (260 SS + 16 P158) | |
+| — valuation | 246 | |
+| Valuation records produced | 260 | `extracted/valuation_observations.jsonl` |
+| — computed | 246 | |
+| — insufficient_inputs | 13 | |
+| — rejected_timing | 1 | |
+| earnings_growth observations | 194 | valuation `metrics.earnings_growth` |
+| revenue_growth observations | 0 | honest unavailable |
+
+**"49 insufficient valuations" investigation:** the earlier report's "49" was the
+pre-quarantine count of *computed* valuations that failed review sufficiency
+(coverage out of range / missing recognized multiple / not verified). Precise
+current staging: 13 `insufficient_inputs` + 1 `rejected_timing` at production;
+64 withheld at review (50 valuation-driven + 14 `missing_valuation`). The
+figures are different denominators of the same funnel, now reconciled exactly.
+
+**Durable paths + digests:** all extraction summaries now carry
+`output_committed` (repo-relative) + `output_sha256`; ephemeral `/tmp` paths are
+labelled `output_ephemeral`. Full manifest: `extracted/artifact_manifest_f01.json`
+(14 SHA-256 digests incl. store, reviews, merged priors, quarantine, OCR batches).
+
+## F02 — Incremental Agent 4 OCR: COMPLETE for available work
+
+- Latest register `p_agent4_ocr_progress_register_2026-12-03.json` (md-ocr
+  worktree): 738 register docs → 720 unique payloads; `done=250`,
+  `pending_documents=486`, `failed=0`, `page_count_mismatch=0`.
+- Consumed **all** p158-prefixed done payloads in
+  `p_agent4_ocr_738_2026-12-03`: 215 docs processed (208 + 7 late-finishing
+  docs, adapted `page-NNN.txt/.conf/.tsv` → cache layout with
+  `ocr_result.json` provenance `tesseract-5.3.4-nep+eng-psm4`).
+- Result: 161 extracted / 44 no_metrics_found / 10 ocr_empty →
+  `extracted/p158_ocr_agent4_738.jsonl`.
+- Prior yield: **7 priors / 2 symbols** from the 208 batch (units+certified
+  periods required); the 7 late docs yielded **0 priors** (missing declared
+  units — honest rejection, no magnitude inference). 6 stored as observations;
+  1 rejected `duplicate_period_rejected` (EBL Q1 2080/81).
+- Earlier Agent-4 Tesseract handoff (91 docs): 43 extracted, **0 prior-eligible**.
+- Agent 4's remaining pending docs are their in-flight batch — no duplicate OCR
+  run; consumption is resumable via the same adapter.
+
+## F03 — Financial growth qualification: PARTIAL (honest)
+
+- earnings_growth: 194/260 valuations — YoY comparable-period only
+  (Q1 2083/84 vs Q1 2082/83); cumulative-YTD vs quarterly mixing prevented by
+  `figures_basis`/`period_kind` checks in producer + merge.
+- revenue_growth: **0** — no authenticated prior-period operating revenue for
+  the obs universe (announcement titles carry profit only; OCR docs lack
+  certified units/periods). Reported unavailable, never fabricated.
+- ROE/ROA/margins/cash-flow: available only where stored metrics support them;
+  P158 obs contribute text-extraction metrics (quarantine-filtered).
+- Restatement availability gated by publication/fetched ≤ decision timestamp;
+  `is_restatement` flagged.
+
+## F04 — Adversarial financial evidence: PASS (tests)
+
+2,250 tests OK incl. 7 adversarial cases in `backend/tests/test_p158_extraction.py`:
+signed-token confusion (negatives require `-`/`()` markers), partial-number
+fragments (full-page token spans — real bug fixed in 30169fab), wrong-page
+references (`page_evidence`), wrong labels/columns, unit conflicts,
+nonfinite rejection, precision-bound edges, missing values.
+Matching token alone never certifies a metric — metric+period+column+sign+
+unit+basis verified together.
+
+## F05 — Valuation qualification: PARTIAL
+
+- 260-symbol universe reassessed; 246 computed / 13 insufficient / 1 timing.
+- Sector field carried (`sector` in valuation records); bank/financial
+  methodology substitution NOT performed without evidence — industrial
+  operating-revenue definitions not applied to banks.
+- No fair values, price targets or probabilities fabricated
+  (`probability: null`, `production_eligible: false` everywhere).
+- Denominator dates = latest authenticated price bar ≤ as_of; share-capital
+  changes not adjusted beyond recorded paid_up_capital evidence — flagged as
+  residual gap for corporate-action adjustments (Agent master-data CA work
+  is the authoritative source; not yet consumed here).
+
+## F06 — Scanner component integration: BLOCKED_EXTERNAL (Agent 3)
+
+PR #564 @ `c2695417` component-ablation evidence not yet consumed — no
+successor checkpoint inspected this round. Scoring weights untouched; financial
+analysis remains separate from the 8-component technical baseline (no code path
+mixes them). Awaiting Agent 3 deliverable.
+
+## F07 — Intraday SMC/ICT: BLOCKED_EXTERNAL (Agent 7)
+
+PR #79 candle-contract verification pending Agent 7 delivery. No 1m candles
+used; no inferred-liquidity-as-order-book anywhere in this branch.
+
+## F08 — Agent 9 PWA/API: BLOCKED_EXTERNAL
+
+Backend consumer path verified earlier (`POST /v1/research/investment-review`
+→ `review_candidate`, `production_eligible:false`). Browser/mobile/tablet
+rendering is Agent 9's scope — awaiting Level-3 successor.
+
+## F09 — Acceptance package: THIS DOCUMENT
+
+- V79–V87 matrix: implemented in `30169fab` (signed tokens, Decimal compare,
+  page-evidence, precedence, precision bounds, effective-dated identity,
+  statement basis, nonfinite, fragment fix, restatement gating).
+- Quarantine inventory: 49 metrics in `verification_quarantined_metrics`;
+  originals immutable in `p158_financial_extractions.jsonl`.
+- Reconciliation: table above; insert ledger `p158_insert_ledger.json`
+  (16 P158 obs total: 8 text + 2 vision-Q1 + 6 Agent-4-738).
+- Producer/consumer SHAs + artifact hashes: `extracted/artifact_manifest_f01.json`.
+- Test command: `cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m
+  unittest discover -s tests` → **2,250 OK**.
+- Hosted CI: 4/4 SUCCESS at `30169fab`; this commit's CI pending at push.
+
+## Blockers & owners
+
+| Blocker | Owner |
+|---|---|
+| ~486 pending OCR docs (738-doc register) | Agent 4 (in-flight, resumable) |
+| revenue_growth=0 (needs certified prior operating revenue) | Agent 4 OCR + XBRR sources |
+| 13 insufficient + 1 timing-rejected valuations (missing ROE/ROA/debt evidence) | Agent 4 annual-report OCR |
+| Component-ablation acceptance | Agent 3 (PR #564) |
+| SMC/ICT candle contracts | Agent 7 (PR #79) |
+| PWA rendering verification | Agent 9 |
+| Independent acceptance V63–V87 | Agent 11 |
+| Share-count/corporate-action adjustment in valuations | master-data CA lineage |
+
+Freeze: implementation frozen pending independent acceptance and new Agent 4
+evidence. No merges, admissions, or production activation.

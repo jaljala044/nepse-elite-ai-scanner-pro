@@ -6,5 +6,7 @@
   "no_metrics_found": 26
  },
  "with_metrics": 43,
- "output": "/tmp/p158_ocr_agent4.jsonl"
+ "output_ephemeral": "/tmp/p158_ocr_agent4.jsonl",
+ "output_committed": "p158_ocr_agent4_tesseract.jsonl",
+ "output_sha256": "0466415d06373d85e8428485d031ba06d3ec978616d26c5903c07f9afe4a1bf9"
 }

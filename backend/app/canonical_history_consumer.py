@@ -703,3 +703,22 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
         "verdict": verdict,
         "policy": verdict["policy"],
     }
+
+
+def bars_by_symbol(result: Mapping[str, Any]) -> dict[str, list[dict]]:
+    """Group a LOADED ``load_certified_ohlcv_bars`` result into the
+    ``bars_by_symbol`` shape consumed by ``run_strategy_horizons`` /
+    ``replay_strategy_horizon``. Bars are passed through unmodified —
+    no field is invented; consumers must keep the result's
+    ``result_label`` / ``production_promotion_allowed`` semantics.
+    Returns {} for any non-LOADED result (fail-closed)."""
+    if not isinstance(result, Mapping) or result.get("status") != "LOADED":
+        return {}
+    out: dict[str, list[dict]] = {}
+    for b in result.get("bars") or []:
+        sym = str(b.get("symbol", "")).strip().upper()
+        if sym:
+            out.setdefault(sym, []).append(dict(b))
+    for v in out.values():
+        v.sort(key=lambda r: str(r.get("date", "")))
+    return out

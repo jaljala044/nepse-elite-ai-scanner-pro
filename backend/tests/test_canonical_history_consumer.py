@@ -531,3 +531,27 @@ class TestRevocationFileLevel5(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestIncrementalBarsBySymbol(unittest.TestCase):
+    """Item-2 readiness: LOADED consumer output groups into the
+    bars_by_symbol contract the horizon engine consumes, sorted by
+    date, unmodified, and fails closed on non-LOADED results."""
+
+    def test_grouping_sorted_and_unmodified(self):
+        res = {"status": "LOADED", "bars": [
+            {"symbol": "bbb", "date": "2026-01-06", "close": "10"},
+            {"symbol": "AAA", "date": "2026-01-05", "close": "9"},
+            {"symbol": "AAA", "date": "2026-01-06", "close": "11"},
+        ]}
+        g = chc.bars_by_symbol(res)
+        self.assertEqual(sorted(g), ["AAA", "BBB"])
+        self.assertEqual([b["date"] for b in g["AAA"]],
+                         ["2026-01-05", "2026-01-06"])
+        self.assertEqual(g["AAA"][0]["close"], "9")
+
+    def test_blocked_result_yields_empty(self):
+        self.assertEqual(chc.bars_by_symbol(
+            {"status": "BLOCKED", "bars": [{"symbol": "X"}]}), {})
+        self.assertEqual(chc.bars_by_symbol(None), {})
+        self.assertEqual(chc.bars_by_symbol({"status": "LOADED"}), {})

@@ -1,69 +1,167 @@
 {
  "kind": "nepse_v31_independent_release_decision",
+ "version": "3.0-level4",
  "generated_by": "agent11-independent-qa",
  "date_utc": "2026-12-03",
- "register_head": "pending-commit",
+ "branch": "agent11/final-release-qualification",
+ "matrix": "evidence/nepse_v31_acceptance_matrix.csv (144 requirement rows, 16 domains)",
+ "loadtest_reconciliation": {
+  "agent9_committed_doc": "worst p99 = 101ms, endpoint=scan_post, users=100, 60-req cell, run 47080756039 on c304e196",
+  "claimed_121ms": "NOT FOUND in any committed artifact on any accessible branch; CI job logs require admin rights (403); likely from earlier run 79843ef1 (per D37 matrix row) whose numbers were never committed, or a different measurement basis",
+  "qa_matrix_value": "101ms (copied from committed doc \u2014 not independently measured)",
+  "resolution": "UNRESOLVED \u2014 both figures traceable only to docs, not raw logs; independent load reproduction still pending; no silent selection made"
+ },
  "decisions": {
   "A_research_only_application": {
    "decision": "CONDITIONAL",
-   "evidence": [
-    "fail-closed scoring/gates verified (34+12 tests)",
-    "orchestrator 41 tests",
-    "backend smoke 43 routes research_only/insufficient_evidence"
+   "engineering_readiness": "MOSTLY_READY \u2014 fail-closed gates, scoring/RS math, API smoke, rehearsal import/readback all verified",
+   "passed": [
+    "scoring model 34/34",
+    "RS model 12/12",
+    "ISA-BT 23 PASS",
+    "API smoke fail-closed",
+    "rehearsal 24/24 (producer 7291ce41)",
+    "sector rotation independently verified (11 tests, classification boundaries exact)"
    ],
-   "conditions": [
-    "complete D21-D77 enumeration",
-    "sector rotation coverage",
-    "Agent 9 physical-device checklist is owner-side not blocking research mode"
-   ]
+   "failed": [
+    "D-A3-02 settlement window (backtesting only, not blocking research UI)"
+   ],
+   "untested": [
+    "full D21-D77 enum",
+    "V/C/M/R/N-series completion",
+    "OPS-01/02/05/06/08/12/14/16/17/18/19"
+   ],
+   "external_blockers": [
+    "certified canonical manifests=0",
+    "physical device acceptance owner-side"
+   ],
+   "restrictions": [
+    "research_only mode; production_recommendation BLOCKED; admitted_records=0"
+   ],
+   "release_candidate": "agent9/final-pwa-release-readiness @b55f08e2 + scanner PR #549 @c556752a",
+   "owner_actions": [
+    "physical-device checklist",
+    "authorize any production use"
+   ],
+   "recommendation": "CONDITIONAL \u2014 acceptable for research-only use once owner acknowledges restrictions"
   },
   "B_read_only_market_dashboard": {
    "decision": "CONDITIONAL",
-   "evidence": [
-    "browser-acceptance CI 43/43 on c304e196 (emulation only)",
-    "API fail-closed verified"
+   "engineering_readiness": "READY pending physical acceptance",
+   "passed": [
+    "browser emulation 43/43 (12 sections x3 viewports)",
+    "API endpoints fail-closed",
+    "load-test artifacts (p99<=101ms documented)"
    ],
+   "failed": [],
+   "untested": [
+    "physical Android/iPhone",
+    "independent load reproduction",
+    "OPS-17/18/19"
+   ],
+   "external_blockers": [
+    "owner hardware testing",
+    "CI log access for raw load numbers"
+   ],
+   "restrictions": [
+    "read-only; no recommendations surfaced as current when stale"
+   ],
+   "release_candidate": "same as A",
+   "owner_actions": [
+    "execute physical-device checklist in Agent 9 TASK04"
+   ],
+   "recommendation": "CONDITIONAL \u2014 browser emulation passed; physical acceptance + ops resilience + independent load repro outstanding",
    "conditions": [
-    "physical-device acceptance on Android+iPhone PENDING owner execution",
-    "independent load-test reproduction pending"
+    "physical testing is NOT the sole gate: OPS-01..20 dedicated failure-injection (13 pending) and independent load-test reproduction also incomplete",
+    "physical-device acceptance on Android+iPhone PENDING owner execution"
    ]
   },
   "C_paper_trading_simulation": {
    "decision": "CONDITIONAL",
-   "evidence": [
-    "engine v5 141 tests green",
-    "ISA-BT 22 PASS",
-    "deterministic reproduction verified"
+   "engineering_readiness": "READY pending real-data blocker only",
+   "passed": [
+    "D-A3-02 FIX_VERIFIED @c60df885 (settled 105,000 exact; accounting_cutoff distinct)",
+    "ISA-BT 26 PASS/1 PARTIAL",
+    "engine+consumer suites green @c60df885",
+    "drawdown_profile + regime gate verified"
    ],
-   "conditions": [
-    "D-A3-02 settlement-window defect must be repaired and retested",
-    "real certified manifests still absent (synthetic only)"
-   ]
+   "failed": [],
+   "untested": [
+    "real certified historical manifests (BLOCKED_EXTERNAL)"
+   ],
+   "external_blockers": [
+    "no certified canonical data for real runs",
+    "physical device acceptance owner-side"
+   ],
+   "restrictions": [
+    "synthetic/zero-cost labelled only; no performance claims"
+   ],
+   "release_candidate": "agent3/backtest-consolidation @c60df88558423229172f83cb852fc99b8ee04989",
+   "owner_actions": [
+    "supply certified manifests for real-history runs"
+   ],
+   "recommendation": "CONDITIONAL \u2014 defect closed; only certified-data blocker remains for real runs"
   },
   "D_authenticated_canonical_data_release": {
    "decision": "HOLD",
-   "evidence": [
-    "Agent 8 chain verified incl. D-A8-01 FIX_VERIFIED",
+   "engineering_readiness": "READY for owner ceremony",
+   "passed": [
+    "A8 chain A32-A95 verified incl. D-A8-01 FIX_VERIFIED",
     "turnover sidecar independently verified 83,534/0 bad",
-    "rehearsal 24/24 synthetic"
+    "146/146 review-ready evidence hashes",
+    "rehearsal 24/24 synthetic with real HMAC signing"
    ],
+   "failed": [],
+   "untested": [
+    "rehearsal vs post-A88-A94 producer head 59c0902b",
+    "real owner signing"
+   ],
+   "external_blockers": [
+    "0 owner approvals (by design fail-closed)",
+    "owner must perform signing ceremony"
+   ],
+   "restrictions": [
+    "no self-approval; admitted_records=0 until genuine signature"
+   ],
+   "release_candidate": "master-data agent8/final-owner-security-acceptance @59c0902b",
+   "owner_actions": [
+    "generate operator keyring outside repo",
+    "execute owner signing via hardened review UI",
+    "re-run Agent 9 rehearsal vs 59c0902b"
+   ],
+   "recommendation": "HOLD \u2014 owner ceremony required AND factual eligibility/positive-path integration incomplete",
    "conditions": [
-    "genuine owner-signed approvals required (0 exist; eligible=0 by design)",
+    "owner authorization is NOT the sole blocker: factual eligibility (0 certified manifests) and positive-path consumer integration must also complete",
     "rehearsal should be re-run against post-A88-A94 producer head 59c0902b"
    ]
   },
   "E_production_ai_recommendations": {
    "decision": "FAILED",
-   "evidence": [
-    "production BUY disabled by design",
-    "ranking_eligible=False / NOT_RATED in research pipeline",
+   "engineering_readiness": "NOT READY",
+   "passed": [
+    "all restriction gates verified fail-closed"
+   ],
+   "failed": [
+    "D-A3-02",
     "canonical admission=0",
     "physical acceptance pending",
-    "D-A3-02 open"
+    "sector rotation unverified",
+    "several series enums incomplete"
    ],
-   "conditions": [
-    "ALL mandatory gates must pass AND owner explicitly authorizes; not currently authorized"
-   ]
+   "untested": [
+    "live production path (correctly disabled)"
+   ],
+   "external_blockers": [
+    "all of the above + explicit owner authorization absent"
+   ],
+   "restrictions": [
+    "PRODUCTION BUY DISABLED \u2014 mandatory"
+   ],
+   "release_candidate": "none",
+   "owner_actions": [
+    "all gates + explicit written authorization"
+   ],
+   "recommendation": "FAILED \u2014 remains disabled; no path to activation on current evidence"
   }
  },
  "financial_declaration": {
@@ -72,5 +170,12 @@
   "paid_services": "NONE",
   "production_ai_recommendations": "DISABLED"
  },
- "note": "A release recommendation is not authorization to deploy."
+ "note": "Engineering readiness is separated from owner authorization. No deployment or activation performed by Agent 11.",
+ "matrix_validation": {
+  "rows": 143,
+  "unique_ids": 143,
+  "controlled_statuses": true,
+  "per_domain_breakdown": "see matrix CSV",
+  "duplicate_ids_fixed": "ISA-BT006 deduplicated"
+ }
 }

@@ -303,7 +303,7 @@ jobs:
               d += dt.timedelta(days=1)
           PY
           curl -fsS -X POST -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
-            -H 'x-nepse-subject: ci-reviewer' -H 'x-source-label: ci-load-fixture' \
+            -H 'x-nepse-subject: ci-admin' -H 'x-source-label: ci-load-fixture' \
             -F 'file=@/tmp/seed.csv;type=text/csv' http://127.0.0.1:18000/v1/ingest/csv
       - name: Per-endpoint application load — 10/50/100 users
         run: |

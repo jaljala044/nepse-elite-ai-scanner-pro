@@ -161,14 +161,31 @@ class PortfolioSim:
                                         "symbol": symbol, "risk": risk})
                 return False
             if cfg.max_aggregate_open_risk_pct is not None and eq:
-                # hypothetical aggregate after this open
+                # hypothetical aggregate after this open. Any OPEN
+                # position lacking a valid stop makes aggregate risk
+                # UNVERIFIABLE — fail closed rather than let unknown
+                # risk slip past the cap (negative/zero computed risk
+                # can never offset positive exposure either: only
+                # entry>stop positions contribute).
+                if self.open_risk_unstopped_count() > 0:
+                    self.violations.append(
+                        {"type": "AGGREGATE_OPEN_RISK_UNVERIFIABLE",
+                         "symbol": symbol})
+                    return False
                 proj = self._open_risk() + risk
-                if self.open_risk_unstopped_count() == 0 and \
-                        proj > eq * cfg.max_aggregate_open_risk_pct / 100:
+                if proj > eq * cfg.max_aggregate_open_risk_pct / 100:
                     self.violations.append(
                         {"type": "AGGREGATE_OPEN_RISK_EXCEEDED",
                          "risk": proj})
                     return False
+        elif cfg.max_aggregate_open_risk_pct is not None and eq:
+            # new position carries no stop -> its risk is unknown;
+            # aggregate open risk cannot be certified -> fail closed
+            self.violations.append(
+                {"type": "AGGREGATE_OPEN_RISK_UNVERIFIABLE",
+                 "symbol": symbol,
+                 "reason": "new_position_missing_stop"})
+            return False
         if (cfg.max_horizon_exposure_pct is not None and eq and horizon):
             hz_val = sum(p.market_value for p in self.positions.values()
                          if p.status == "OPEN" and p.horizon == horizon)

@@ -106,3 +106,38 @@ class TestCorrectionImpact(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _write_rows(rows, suffix=".csv"):
+    t = tempfile.NamedTemporaryFile("w", suffix=suffix,
+                                    delete=False, newline="")
+    if suffix == ".csv":
+        w = csv.DictWriter(t, fieldnames=list(ROW))
+        w.writeheader()
+        for r in rows:
+            w.writerow(r)
+    else:
+        json.dump({"requests": rows}, t)
+    t.close()
+    return t.name
+
+
+class TestF01ReconciliationLevel5(unittest.TestCase):
+    """F01 — PROPOSED status alone cannot bypass field validation."""
+
+    def test_turnover_field_rejected_despite_proposed(self):
+        # Agent-10 v5 ledger contains turnover-field proposals with
+        # valid PROPOSED status — canonical schema carries no
+        # turnover, so they must be rejected, not replayed
+        row = dict(ROW, affected_field="turnover",
+                   original_value="", proposed_value="758090")
+        path = _write_rows([row])
+        out = ci.load_correction_ledger(path)
+        self.assertEqual(out["records"], [])
+        self.assertTrue(out["rejected"])
+
+    def test_empty_original_value_rejected(self):
+        row = dict(ROW, original_value="")
+        path = _write_rows([row])
+        out = ci.load_correction_ledger(path)
+        self.assertEqual(out["records"], [])

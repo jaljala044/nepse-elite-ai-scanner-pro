@@ -183,3 +183,81 @@ class TestPortfolioRiskMatrix(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAggregateRiskFailClosedLevel5F02(unittest.TestCase):
+    """F02 — aggregate open risk cannot be bypassed by missing or
+    manipulated stops; negative computed risk never offsets."""
+
+    def test_missing_stop_blocks_capped_opens(self):
+        # PROPOSED aggregate cap 5%: an existing position WITHOUT a
+        # stop makes aggregate risk unverifiable -> all further
+        # stop-carrying opens rejected too (fail closed)
+        # open the unstopped position BEFORE the cap is configured
+        sim = _sim()
+        sim.open_position("U", "SEC", 10, 100, "2026-01-05")
+        sim.config.max_aggregate_open_risk_pct = 5.0  # cap engaged
+        ok = sim.open_position("V", "SEC", 10, 100, "2026-01-05",
+                               stop_price=90)
+        self.assertFalse(ok)
+        self.assertTrue(any(v["type"] ==
+                            "AGGREGATE_OPEN_RISK_UNVERIFIABLE"
+                            for v in sim.violations))
+
+    def test_new_position_without_stop_rejected_under_cap(self):
+        sim = _sim(max_aggregate_open_risk_pct=5.0)
+        self.assertTrue(sim.open_position("A", "SEC", 10, 100,
+                                          "2026-01-05",
+                                          stop_price=90))
+        # second position has NO stop -> unverifiable -> rejected
+        self.assertFalse(sim.open_position("B", "SEC", 10, 100,
+                                           "2026-01-05"))
+        self.assertTrue(any(v.get("reason") ==
+                            "new_position_missing_stop"
+                            for v in sim.violations))
+
+    def test_negative_risk_never_offsets(self):
+        # _open_risk only counts entry>stop positions; a hypothetical
+        # negative contribution cannot reduce the aggregate — verify
+        # two normal positions sum correctly and a third oversized
+        # one is rejected on the SUM, not netted
+        sim = _sim(max_aggregate_open_risk_pct=5.0)
+        # each risk = 100*(100-90)=1000; cap=5000 -> 5 positions max
+        for i in range(5):
+            self.assertTrue(sim.open_position(
+                f"P{i}", "SEC", 100, 100, "2026-01-05",
+                stop_price=90))
+        self.assertEqual(sim.report()["aggregate_open_risk"], 5000.0)
+        self.assertFalse(sim.open_position("PX", "SEC", 100, 100,
+                                           "2026-01-05",
+                                           stop_price=90))
+        # and _open_risk never goes negative even if data weird:
+        # only OPEN positions with entry>stop contribute
+        self.assertGreaterEqual(sim._open_risk(), 0)
+
+    def test_stop_above_entry_rejected(self):
+        sim = _sim(max_aggregate_open_risk_pct=5.0)
+        self.assertFalse(sim.open_position("A", "SEC", 10, 100,
+                                           "2026-01-05",
+                                           stop_price=110))
+        self.assertTrue(any(v["type"] == "INVALID_STOP"
+                            for v in sim.violations))
+
+    def test_trailing_stop_update_recomputes(self):
+        # trailing stop = caller updates stop_price; risk recomputes
+        sim = _sim(max_aggregate_open_risk_pct=5.0)
+        sim.open_position("A", "SEC", 100, 100, "2026-01-05",
+                          stop_price=90)
+        self.assertEqual(sim.report()["aggregate_open_risk"], 1000.0)
+        sim.positions["A"].stop_price = 95  # trail up
+        self.assertEqual(sim.report()["aggregate_open_risk"], 500.0)
+
+    def test_partial_execution_risk_scales(self):
+        # partial fill: fewer shares -> proportionally less risk;
+        # cap check uses ACTUAL filled quantity
+        sim = _sim(max_aggregate_open_risk_pct=5.0)
+        # full 100sh risk=1000 ok; a "partial" 60sh risk=600 also ok
+        self.assertTrue(sim.open_position("A", "SEC", 60, 100,
+                                          "2026-01-05",
+                                          stop_price=90))
+        self.assertEqual(sim.report()["aggregate_open_risk"], 600.0)

@@ -308,7 +308,7 @@ jobs:
           codes={}; times=[]
           for c,t in v: codes[c]=codes.get(c,0)+1; times.append(float(t))
           times.sort(); n=len(times)
-          ok=sum(c for c,_ in codes.items() if c.startswith('2'))
+          ok=sum(v for k,v in codes.items() if k.startswith('2'))
           print(f'{sys.argv[2]:34s} users={sys.argv[3]:3s} n={n} ok={ok} err={n-ok} codes={codes} p50={times[n//2]*1000:.0f}ms p95={times[int(n*.95)]*1000:.0f}ms p99={times[int(n*.99)]*1000:.0f}ms max={times[-1]*1000:.0f}ms')" /tmp/ep_${name}_$users.txt $name $users
             done
           }

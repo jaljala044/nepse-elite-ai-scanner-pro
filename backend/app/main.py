@@ -437,6 +437,50 @@ def risk_gates(request: RiskGateRequest):
         raise HTTPException(422, str(exc)) from exc
 
 
+_AGENT6_STORE = None
+
+
+def _agent6_store():
+    """Lazily resolve the Agent-6 artifact store (fail-closed)."""
+    global _AGENT6_STORE
+    if _AGENT6_STORE is None:
+        from .agent6_market_intelligence import Agent6MarketIntelligenceStore
+        _AGENT6_STORE = Agent6MarketIntelligenceStore()
+    return _AGENT6_STORE
+
+
+@app.get("/v1/research/agent6-market-intelligence")
+def agent6_market_intelligence_status():
+    """Status of the frozen Agent-6 market-intelligence artifact feed.
+
+    Research-only: artifacts carry admitted_records=0 and Tier-A lineage.
+    Missing or invalid artifacts report unavailable/partial, never
+    fabricated values.
+    """
+    return _agent6_store().status()
+
+
+@app.get("/v1/research/agent6-market-intelligence/snapshot")
+def agent6_market_intelligence_snapshot(decision_date: str | None = None,
+                                        as_of: str | None = None):
+    """Point-in-time Agent-6 market snapshot for a decision date.
+
+    Only rows on or before the cutoff are returned; future-dated rows are
+    never visible. Research classifications only — this endpoint cannot
+    authorize trading.
+    """
+    if decision_date is not None and as_of is not None:
+        raise HTTPException(422, "provide decision_date or as_of, not both")
+    try:
+        result = _agent6_store().snapshot(decision_date=decision_date,
+                                          as_of=as_of)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result.get("status") == "withheld" and not result.get("summary"):
+        raise HTTPException(422, result.get("reason", "snapshot_withheld"))
+    return result
+
+
 @app.post("/v1/research/horizon-screen")
 def horizon_screen(request: HorizonScreenRequest):
     """End-to-end V3.1 per-horizon research screen with Top-20/10/5 views."""

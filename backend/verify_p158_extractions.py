@@ -47,13 +47,24 @@ def num_variants(v: float) -> list[str]:
         i = int(v)
         outs.add(f"{i:,}")
         outs.add(str(i))
-        # parenthesised negative
         if i < 0:
             outs.add(f"({abs(i):,})")
+            outs.add(f"-{abs(i):,}")
+            outs.add(f"-{abs(i)}")
     else:
         outs.add(f"{v:,.2f}".rstrip("0").rstrip("."))
         outs.add(f"{v:,.4f}".rstrip("0").rstrip("."))
     return sorted(outs, key=len, reverse=True)
+
+
+def _token_re(variant: str) -> "re.Pattern[str]":
+    """Exact numeric-token match: the variant must not be embedded in
+    a longer digit/comma sequence (V70 — '1,234' must not match inside
+    '11,234' or '1,2345'). A trailing run of zeros after a decimal
+    point ('121,000,000.00') denotes the same value and is allowed;
+    nonzero decimals ('1,234.56') are rejected."""
+    esc = re.escape(variant)
+    return re.compile(rf"(?<![\d.,]){esc}(?:\.0+)?(?![\d.,])")
 
 
 def label_patterns_for(name: str) -> list[str]:
@@ -87,18 +98,19 @@ def verify_record(rec: dict) -> dict:
         if not isinstance(reported, (int, float)):
             continue
         variants = num_variants(float(reported))
+        token_res = [(var, _token_re(var)) for var in variants]
         literal_pages = set()
         near_label_pages = set()
         pats = label_patterns_for(name)
         for pno, text in pages:
-            for var in variants:
-                if var in text:
+            for var, rx in token_res:
+                if rx.search(text):
                     literal_pages.add(pno)
             for pat in pats:
                 for m in re.finditer(pat, text, re.I):
                     window = "\n".join(
                         text[m.end():m.end() + 300].split("\n")[:3])
-                    if any(var in window for var in variants):
+                    if any(rx.search(window) for _, rx in token_res):
                         near_label_pages.add(pno)
         claimed = set()
         p = prov.get(name) or {}
@@ -119,7 +131,7 @@ def verify_record(rec: dict) -> dict:
                 1900 <= abs(reported) <= 2100 and \
                 float(reported).is_integer():
             flags.append(f"year_range_value:{name}={reported}")
-    unit_pat, unit_mult = detect_unit(full)
+    unit_pat, unit_mult, _unit_conflict = detect_unit(full)
     verdict["unit_detected"] = unit_pat
     verdict["unit_multiplier_detected"] = unit_mult
     verdict["unit_matches_record"] = (

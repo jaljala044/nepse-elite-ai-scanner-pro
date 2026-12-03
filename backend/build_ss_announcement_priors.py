@@ -75,6 +75,10 @@ def parse_announcements(raw_dir: Path) -> list[dict]:
             "bs_fiscal_year": fy,
             "net_profit_000": round(value_000, 4),
             "publication_date": row.get("published_date"),
+            "announcement_slug": row.get("slug"),
+            "announcement_url": (
+                "https://www.sharesansar.com/announcementdetail/"
+                + row["slug"] if row.get("slug") else None),
             "title": title.strip(),
         })
     return out
@@ -126,6 +130,8 @@ def main() -> int:
                         "basis_note": "ytd_cumulative_as_reported",
                         "precision": "2dp_in_stated_unit",
                         "title": r["title"],
+                        "announcement_slug": r.get("announcement_slug"),
+                        "announcement_url": r.get("announcement_url"),
                     },
                 },
                 "publication_dates": [r["publication_date"]]

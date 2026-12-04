@@ -10,3 +10,7 @@ Working branch: agent9/l3-final-application-qualification. Prior browser checkpo
 - No real runtime deployment or payload transfer performed. 04a Git tree includes 3 certification payloads; 24 other payloads not committed at expected generation paths. Operator host data access required for actual mounting.
 - Next: independent adversarial runtime review, candidate chart/UI wiring, producer P346/Agent6/7 payload integration, current daily ingestion, OCR/CA, acceptance matrix.
 - Budget $0 additional spend; no production activation, no protected branch merges. CI for this new commit must be checked before acceptance.
+
+## Runtime checkpoint result
+- 4142828867abc5b6e3766b64a4342a0818abecac: 7/7 hosted workflows SUCCESS, backend 2906 tests (3 skipped), staging 43/43 browser tests, run 47330288164. All four runtime unit tests passed.
+- Follow-up company hub replaces nonfunctional recursive controller, keeps actual profile and candidate chart separate, prevents stale symbol responses, uses correct financial contract, never substitutes LTP for missing open. Synthetic browser tests are now included in staging CI. Verify new head before acceptance.

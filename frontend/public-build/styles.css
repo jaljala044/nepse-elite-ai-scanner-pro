@@ -133,3 +133,7 @@
 main{padding-bottom:70px}
 }
 @media (min-width:769px){.mobile-nav{display:none}}
+
+.stock-details-section[hidden],.sd-tab-content[hidden]{display:none!important}
+#sd-chart-container svg{display:block;width:100%;height:auto;background:#0b111b;border:1px solid var(--border);border-radius:8px}
+#sd-chart-container:not(:empty){margin:10px 0}

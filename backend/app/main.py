@@ -1361,9 +1361,12 @@ def candidate_history(symbol: str, request: Request):
     symbol = symbol.upper()
     # Security ID is server-owned, not taken from the request.
     import csv
-    with _UNIVERSE_PATH.open(newline="", encoding="utf-8-sig") as fh:
-        ids = {r["security_id"] for r in csv.DictReader(fh)
-               if r.get("symbol") == symbol and r.get("security_id")}
+    try:
+        with _UNIVERSE_PATH.open(newline="", encoding="utf-8-sig") as fh:
+            ids = {r["security_id"] for r in csv.DictReader(fh)
+                   if r.get("symbol") == symbol and r.get("security_id")}
+    except (OSError, ValueError, KeyError, csv.Error) as exc:
+        raise HTTPException(503, "Candidate identity source unavailable") from exc
     if len(ids) != 1:
         raise HTTPException(404, "Candidate identity unavailable")
     response = _canonical_runtime.research_history(symbol, next(iter(ids)))

@@ -5,6 +5,8 @@
   const el = id => document.getElementById(id);
   let timer = null;
   let universeCache = null;
+  let profileGeneration = 0, quoteGeneration = 0, floorsheetGeneration = 0;
+  let activeSymbol = "";
 
   const fmt = (v, d = 2) => (typeof v === "number" && isFinite(v))
     ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
@@ -181,41 +183,39 @@
     const host = el("company-profile");
     if (!host) return;
     symbol = (symbol || "").trim().toUpperCase();
+    const current = ++profileGeneration;
     if (!symbol) { host.hidden = true; host.innerHTML = ""; return; }
-    const ue = await universeEntry(symbol).catch(() => null);
-    const [quoteRes, finRes, scanRes] = await Promise.allSettled([
+    host.hidden = false;
+    host.textContent = symbol + " — Loading research profile…";
+    const [universeRes, quoteRes, finRes, scanRes] = await Promise.allSettled([
+      universeEntry(symbol),
       j("/v1/live/quote/" + encodeURIComponent(symbol)),
       j("/v1/research/financial-overview?symbol=" + encodeURIComponent(symbol)),
       post("/v1/scan", { symbols: [symbol], as_of: null })
     ]);
-    const q = quoteRes.status === "fulfilled" ? quoteRes.value : null;
+    if (current !== profileGeneration) return;
+    const ue = universeRes.status === "fulfilled" ? universeRes.value : null;
+    const q = quoteRes.status === "fulfilled" && quoteRes.value?.symbol === symbol ? quoteRes.value : null;
     const it = q?.intraday && q.intraday.status !== "unavailable" ? q.intraday : null;
-    const fin = finRes.status === "fulfilled" ? finRes.value : null;
+    const fin = finRes.status === "fulfilled" && finRes.value?.symbol === symbol ? finRes.value : null;
     const horizons = {};
     if (scanRes.status === "fulfilled") {
-      const r = (scanRes.value.results || [])[0] || {};
+      const r = (scanRes.value.results || []).find(row => row.symbol === symbol) || {};
       Object.assign(horizons, r.horizon_actions || {});
       horizons._status = r.data_status || r.status || "unknown";
     }
     // Financial metrics with human labels; unavailable stays unavailable.
     const finHtml = (() => {
-      if (!fin) return "";
-      const secs = fin.sections || fin;
-      const find = (obj, keys) => {
-        if (!obj || typeof obj !== "object") return null;
-        for (const k of keys) {
-          const v = obj[k];
-          if (v != null && typeof v !== "object") return v;
-          if (v && typeof v === "object" && v.value != null) return v.value;
+      const sections=[fin?.valuation,fin?.fundamentals].filter(s=>s?.status==="OK");
+      const find=keys=>{
+        for(const section of sections)for(const k of keys){
+          const raw=section.metrics?.[k]; const v=raw&&typeof raw==="object"?raw.value:raw;
+          if(v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v)))return Number(v);
         }
         return null;
       };
-      const eps = find(secs, ["eps", "earning_per_share"]);
-      const pe = find(secs, ["pe_ratio", "price_earnings", "price_to_earnings"]);
-      const pb = find(secs, ["pb_ratio", "price_book", "price_to_book"]);
-      const bv = find(secs, ["book_value"]);
-      const cell = (label, v) => `<div class="cp-metric"><small>${label}</small><strong>${v == null ? "unavailable" : fmt(v)}</strong></div>`;
-      return `<div class="cp-fin">${cell("EPS", eps)}${cell("P/E", pe)}${cell("P/B", pb)}${cell("Book value", bv)}</div>`;
+      const cell=(label,v)=>`<div class="cp-metric"><small>${label}</small><strong>${v==null?"unavailable":fmt(v)}</strong></div>`;
+      return `<div class="cp-fin">${cell("EPS",find(["eps","earning_per_share","earnings_per_share"]))}${cell("P/E",find(["pe","pe_ratio","price_earnings","price_to_earnings"]))}${cell("P/B",find(["pb","pb_ratio","price_book","price_to_book"]))}${cell("Book value",find(["book_value","book_value_per_share"]))}</div>`;
     })();
     const hz = ["t_plus_2", "swing", "positional", "investment"]
       .map(k => `${k.replace("t_plus_2", "T+2")}: ${horizons[k] || "UNKNOWN"}`).join(" · ");
@@ -229,7 +229,7 @@
       `</div>` +
       (it ? `<div class="cp-quote"><strong>LTP ${fmt(it.ltp)}</strong> ` +
         `<span class="${(it.change || 0) > 0 ? "up" : (it.change || 0) < 0 ? "down" : ""}">${(it.change || 0) > 0 ? "+" : ""}${fmt(it.change)} (${pct(it.percent_change)})</span> · ` +
-        `O ${fmt(it.open ?? it.ltp)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
+        `O ${fmt(it.open)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
         `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · Prev ${fmt(it.previous_close)}</div>` :
         `<div class="cp-quote unavailable">No live quote${it ? "" : " — symbol not in today's feed"}${fs ? ` · last floorsheet ${esc(fs.session)} close ${fmt(fs.close)}` : ""}</div>`) +
       (q?.freshness ? `<div class="cp-meta"><small>Quote as of ${esc(q.freshness.last_updated || "unknown")}${q.freshness.age_seconds != null ? ` · ${Math.round(q.freshness.age_seconds / 60)}m old` : ""}${q.freshness.stale ? " · STALE" : ""} · provisional</small></div>` : "") +
@@ -239,14 +239,16 @@
 
   /* ---------- floorsheet ---------- */
   function fsSymbolValue() {
-    return (el("chart-symbol")?.value || el("live-fs-symbol")?.value || "").trim().toUpperCase();
+    return (el("live-fs-symbol")?.value || el("chart-symbol")?.value || "").trim().toUpperCase();
   }
 
   async function loadFloorsheet() {
     const sym = fsSymbolValue();
     const host = el("live-fs-results");
     const status = el("live-fs-status");
+    const current = ++floorsheetGeneration;
     if (!host) return;
+    host.replaceChildren();
     if (!sym) { if (status) status.textContent = "Enter a symbol."; return; }
     const date = el("live-fs-date")?.value || "";
     if (status) status.textContent = "Loading floorsheet…";
@@ -254,7 +256,8 @@
       const q = new URLSearchParams();
       if (date) q.set("date", date);
       const d = await j("/v1/live/floorsheet/" + encodeURIComponent(sym) + (q.size ? "?" + q : ""));
-      if (d.status !== "ok") {
+      if (current !== floorsheetGeneration) return;
+      if (d.status !== "ok" || d.symbol !== sym) {
         host.innerHTML = "";
         if (status) status.textContent = "UNAVAILABLE — " + (d.reason || d.status) +
           (d.available_sessions?.length ? " Sessions: " + d.available_sessions.join(", ") : "");
@@ -270,12 +273,13 @@
       if (d.top_sellers?.length) html += "<h4>Top sellers</h4><table class='live-table'><tbody>" +
         d.top_sellers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       html += "<h4>Transactions (latest first)</h4><div class='live-fs-scroll'><table class='live-table'><thead><tr><th>Time</th><th>Contract</th><th>Buyer</th><th>Seller</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>" +
-        (d.transactions || []).map(t => `<tr><td>${esc(t.time)}</td><td>${t.contract_id}</td><td>${esc(t.buyer.name)}</td><td>${esc(t.seller.name)}</td><td>${fmt(t.qty, 0)}</td><td>${fmt(t.rate)}</td><td>${fmt(t.amount, 0)}</td></tr>`).join("") +
+        (d.transactions || []).map(t => `<tr><td>${esc(t.time)}</td><td>${esc(t.contract_id)}</td><td>${esc(t.buyer.name)}</td><td>${esc(t.seller.name)}</td><td>${fmt(t.qty, 0)}</td><td>${fmt(t.rate)}</td><td>${fmt(t.amount, 0)}</td></tr>`).join("") +
         "</tbody></table></div>" + (d.transactions_truncated ? "<p><small>Showing first 2000 of " + fmt(st.trades, 0) + " trades.</small></p>" : "");
       host.innerHTML = html;
       if (status) status.textContent = `${st.trades} contracts · session ${d.session}` +
         (v.rejected ? ` · ${v.rejected} rejected` : "");
     } catch (e) {
+      if (current !== floorsheetGeneration) return;
       host.innerHTML = "";
       if (status) status.textContent = "UNAVAILABLE — " + e.message;
     }
@@ -287,10 +291,10 @@
     if (!symbol) return;
     for (const id of ["live-fs-symbol", "broker-symbol", "financial-symbol"]) {
       const n = el(id);
-      if (n && !n.value.trim()) n.value = symbol;
+      if (n) n.value = symbol;
     }
     const scan = el("scan-symbols");
-    if (scan && !scan.value.trim()) scan.value = symbol;
+    if (scan) scan.value = symbol;
   }
 
   /* Open a company profile for ANY candidate symbol — loaded or
@@ -299,19 +303,23 @@
    * render their own unavailable state instead of blocking the profile. */
   async function openSymbol(symbol) {
     symbol = (symbol || "").trim().toUpperCase();
-    if (!symbol) return false;
+    if (!/^[A-Z0-9._-]{1,20}$/.test(symbol)) return false;
+    activeSymbol = symbol;
     for (const id of ["chart-symbol", "broker-symbol", "live-fs-symbol",
                       "financial-symbol", "scan-symbols"]) {
       const n = el(id);
       if (n) n.value = symbol;
     }
+    document.dispatchEvent(new CustomEvent("nepse:symbol-open", {detail:{symbol}}));
     renderProfile(symbol);
     renderQuote(symbol);
     loadFloorsheet();
     // Profile renders async — scroll once it is visible.
     setTimeout(() => {
+      if (activeSymbol !== symbol) return;
+      const detail = el("stock-details");
       const p = el("company-profile");
-      const target = (p && !p.hidden) ? p : document.querySelector("main");
+      const target = detail && !detail.hidden ? detail : (p && !p.hidden) ? p : document.querySelector("main");
       if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 120);
     return true;
@@ -336,7 +344,10 @@
     const chartSym = el("chart-symbol");
     const onSymbol = () => {
       const v = (chartSym?.value || "").trim().toUpperCase();
+      if (v === activeSymbol) return;
+      activeSymbol = v;
       propagateSymbol(v);
+      if (v) document.dispatchEvent(new CustomEvent("nepse:symbol-open", {detail:{symbol:v}}));
       renderProfile(v);
       renderQuote(v);
       loadFloorsheet();
@@ -359,8 +370,12 @@
     const host = el("live-quote-strip");
     if (!host) return;
     symbol = (symbol || "").trim().toUpperCase();
+    const current = ++quoteGeneration;
     if (!symbol) { host.innerHTML = '<span class="unavailable">Select a symbol to see its provisional live quote.</span>'; return; }
+    host.textContent = "Loading "+symbol+" provisional quote…";
     j("/v1/live/quote/" + encodeURIComponent(symbol)).then(q => {
+      if (current !== quoteGeneration) return;
+      if (q?.symbol !== symbol) throw Error("quote symbol mismatch");
       const it = q?.intraday;
       const fs = q?.floorsheet_session;
       if (!it || it.status === "unavailable") {
@@ -373,12 +388,13 @@
       host.innerHTML =
         `<strong>LTP ${fmt(it.ltp)}</strong> ` +
         `<span class="${chgCls}">${(it.change || 0) > 0 ? "+" : ""}${fmt(it.change)} (${pct(it.percent_change)})</span> · ` +
-        `O ${fmt(it.open ?? it.ltp)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
+        `O ${fmt(it.open)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
         `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · ` +
         `Prev close ${fmt(it.previous_close)}` +
         (f.last_updated ? ` · <small>as of ${esc(f.last_updated)}${f.age_seconds != null ? ` (${Math.round(f.age_seconds / 60)}m)` : ""}${f.stale ? " STALE" : ""}</small>` : "") +
         (fs ? ` <br><small>Last floorsheet ${esc(fs.session)}: O ${fmt(fs.open)} H ${fmt(fs.high)} L ${fmt(fs.low)} C ${fmt(fs.close)} · ${fmt(fs.volume, 0)} sh · ${fmt(fs.amount, 0)} Rs · ${fmt(fs.trades, 0)} trades</small>` : "");
     }).catch(e => {
+      if (current !== quoteGeneration) return;
       host.innerHTML = `<span class="unavailable">Live quote unavailable — ${esc(e.message)}</span>`;
     });
   }

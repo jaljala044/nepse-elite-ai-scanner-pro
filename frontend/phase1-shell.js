@@ -114,7 +114,7 @@
       const why = (entry.held_reasons && entry.held_reasons.length)
         ? ` Held reasons: ${entry.held_reasons.join(", ")}.`
         : "";
-      message(`${symbol}${entry.name ? " (" + entry.name + ")" : ""} is a candidate equity without verified price history — company profile opened with provisional live data where the source provides it; certified chart history stays unavailable.${why}`);
+      message(`${symbol}${entry.name ? " (" + entry.name + ")" : ""} is a candidate equity without verified price history — company profile opened with provisional live data where the source provides it; certified history remains unavailable; candidate observations are checked separately.${why}`);
       return;
     }
     const brokerInput = document.getElementById("broker-symbol");
@@ -122,8 +122,6 @@
     if (chartInput) chartInput.value = symbol;
     if (brokerInput) brokerInput.value = symbol;
     if (scanInput) scanInput.value = symbol;
-    const chart = document.getElementById("chart");
-    if (chart) chart.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",block:"start"});
     const load = document.getElementById("chart-load");
     if (load) load.click();
     // Connect available broker evidence automatically for the same symbol.
@@ -139,7 +137,7 @@
       }
       brokerLoad.click();
     }
-    message(symbol + " selected — company profile opened; certified chart history loads where verified data exists.");
+    message(symbol + " selected — company profile opened; observed-price chart loads where data exists; certification remains separate.");
   });
 
   // Auto-load chart/broker when a symbol is entered directly in their fields.

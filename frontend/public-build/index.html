@@ -7,55 +7,25 @@
 <nav aria-label="Mobile navigation" class="mobile-nav"><a href="#overview"><span>🏠</span> Home</a><a href="#live"><span>📊</span> Market</a><a href="#portfolio"><span>💼</span> Portfolio</a><a href="#scanner"><span>🔍</span> AI Scan</a><a href="#chart"><span>📈</span> Chart</a></nav>
 <main><div id="company-profile" class="company-profile" hidden></div>
 <section id="stock-details" class="stock-details-section" hidden>
-  <div class="stock-details-header">
-    <h2 id="sd-symbol">—</h2>
-    <p id="sd-name">Select a symbol to view detailed analysis</p>
+  <div class="stock-details-header"><h2 id="sd-symbol">—</h2><p id="sd-name">Research profile · no production recommendations</p></div>
+  <div class="stock-details-tabs" role="tablist" aria-label="Company detail views">
+    <button type="button" id="sd-button-overview" class="sd-tab active" data-tab="overview" role="tab" aria-selected="true" aria-controls="sd-tab-overview">Overview</button>
+    <button type="button" id="sd-button-chart" class="sd-tab" data-tab="chart" role="tab" aria-selected="false" aria-controls="sd-tab-chart" tabindex="-1">Chart</button>
+    <button type="button" id="sd-button-scanner" class="sd-tab" data-tab="scanner" role="tab" aria-selected="false" aria-controls="sd-tab-scanner" tabindex="-1">AI Scanner</button>
+    <button type="button" id="sd-button-financials" class="sd-tab" data-tab="financials" role="tab" aria-selected="false" aria-controls="sd-tab-financials" tabindex="-1">Financials</button>
+    <button type="button" id="sd-button-broker" class="sd-tab" data-tab="broker" role="tab" aria-selected="false" aria-controls="sd-tab-broker" tabindex="-1">Broker Activity</button>
+    <button type="button" id="sd-button-floorsheet" class="sd-tab" data-tab="floorsheet" role="tab" aria-selected="false" aria-controls="sd-tab-floorsheet" tabindex="-1">Floorsheet</button>
   </div>
-  <div class="stock-details-tabs">
-    <button class="sd-tab active" data-tab="overview">Overview</button>
-    <button class="sd-tab" data-tab="chart">Chart</button>
-    <button class="sd-tab" data-tab="scanner">AI Scanner</button>
-    <button class="sd-tab" data-tab="financials">Financials</button>
-    <button class="sd-tab" data-tab="broker">Broker Activity</button>
-    <button class="sd-tab" data-tab="floorsheet">Floorsheet</button>
+  <div id="sd-tab-overview" class="sd-tab-content active" role="tabpanel" aria-labelledby="sd-button-overview"><div id="sd-profile-content"></div><p id="sd-candidate-summary" role="status">Candidate history not loaded.</p></div>
+  <div id="sd-tab-chart" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-chart" hidden>
+    <h3>Candidate historical observations — research only</h3><p>Raw observed prices in a separate series. Gaps are not filled; incomplete lifecycle and corporate-action clearance prohibit certified replay.</p>
+    <p id="sd-chart-status" role="status">Candidate history not loaded.</p><div id="sd-chart-container"></div>
+    <button type="button" data-jump="chart" data-run="chart-load">Open full observed-price chart</button>
   </div>
-  <div class="stock-details-content">
-    <div id="sd-tab-overview" class="sd-tab-content active">
-      <div class="sd-grid">
-        <div class="sd-card sd-profile-card">
-          <h3>Company Profile</h3>
-          <div id="sd-profile-content">Loading…</div>
-        </div>
-        <div class="sd-card sd-stats-card">
-          <h3>Trading Statistics</h3>
-          <div id="sd-stats-content">Loading…</div>
-        </div>
-        <div class="sd-card sd-quote-card">
-          <h3>Live Quote</h3>
-          <div id="sd-quote-content">Loading…</div>
-        </div>
-        <div class="sd-card sd-horizons-card">
-          <h3>Four-Horizon AI Assessment</h3>
-          <div id="sd-horizons-content">Loading…</div>
-        </div>
-      </div>
-    </div>
-    <div id="sd-tab-chart" class="sd-tab-content">
-      <div id="sd-chart-container"></div>
-    </div>
-    <div id="sd-tab-scanner" class="sd-tab-content">
-      <div id="sd-scanner-content"></div>
-    </div>
-    <div id="sd-tab-financials" class="sd-tab-content">
-      <div id="sd-financials-content"></div>
-    </div>
-    <div id="sd-tab-broker" class="sd-tab-content">
-      <div id="sd-broker-content"></div>
-    </div>
-    <div id="sd-tab-floorsheet" class="sd-tab-content">
-      <div id="sd-floorsheet-content"></div>
-    </div>
-  </div>
+  <div id="sd-tab-scanner" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-scanner" hidden><p>Review evidence and all four horizon actions in the scanner. Candidate observations never authorize a recommendation.</p><button type="button" data-jump="scanner" data-run="scan-run">Open research scanner for symbol</button></div>
+  <div id="sd-tab-financials" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-financials" hidden><p>View reporting periods, provenance, fundamentals, valuation and unavailable reasons.</p><button type="button" data-jump="financials" data-run="financial-run">Open financial evidence for symbol</button></div>
+  <div id="sd-tab-broker" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-broker" hidden><p>Open broker transaction evidence. Broker codes identify execution channels, not ownership.</p><button type="button" data-jump="broker" data-run="broker-load">Open broker analytics for symbol</button></div>
+  <div id="sd-tab-floorsheet" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-floorsheet" hidden><p>Open the provisional floorsheet and available executed contracts.</p><button type="button" data-jump="live" data-run="live-fs-run">Open floorsheet for symbol</button></div>
 </section>
 <section id="overview"><div class="heading"><div><p class="eyebrow">MARKET INTELLIGENCE</p><h1>Research dashboard</h1><p>Evidence-first analytics. No automated trade recommendations.</p></div><button id="refresh">Refresh data</button></div>
 <p id="connection" role="status" aria-live="polite">Connecting to research API…</p>

@@ -95,6 +95,14 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(status.json()["declared_eligible_records"], 0)
             self.assertIn("no_eligible_records", status.json()["reasons"])
             self.assertEqual(client.get("/v1/research/candidate-history/NABIL").status_code, 401)
+            universe = self.root / "candidate.csv"
+            universe.write_text("symbol,security_id\nNABIL,131\n")
+            with patch("app.main._UNIVERSE_PATH", universe):
+                h = client.get("/v1/research/candidate-history/NABIL", headers=self.auth)
+                self.assertEqual(h.status_code, 200)
+                self.assertEqual(h.json()["rows"][0]["close"], "105")
+                self.assertFalse(h.json()["certified"])
+                self.assertEqual(client.get("/v1/research/candidate-history/UNKNOWN", headers=self.auth).status_code, 404)
 
     def test_no_bundle_no_data(self):
         with patch.dict(os.environ, {"NEPSE_CANONICAL_BUNDLE_ROOT": ""}):

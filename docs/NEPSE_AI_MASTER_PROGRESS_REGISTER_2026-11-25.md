@@ -1,3 +1,15 @@
+## Agent 3 — Final Integration Handoff @ 203717ff (PR #564, 2026-12-04)
+
+Branch @ `203717ff` (successor of `c8e51dc2`). Status: READY_FOR_INDEPENDENT_REVIEW — QA-A3-05 closure submitted for Agent-11 acceptance.
+
+- Staged membership bound to TRUSTED DIGEST (not count alone): AGENT10_STAGED_MEMBERSHIP_SHA256 = sha256 over sorted [symbol,date,field,original_value,proposed_value] of all 1,397 replay-eligible records (ledger v5 CSV @3fad0e9c sha 28c301c8 + excluded-21 @84375d9e). Count==1397 AND digest must both match — substituted ledger with equal count/different values BLOCKs (staged_membership_digest_mismatch).
+- Staged replay cannot omit membership restriction: loader marks records staged_member=True; replay_with_corrections refuses staged members without staged_key_set membership (None -> fail closed). +5 regression tests.
+- Agent-9 delivery: re-vendor head 203717ff — consumer (revocation verification, bars_by_symbol), correction_impact (canonical digests, staged binding), suspension enforcement across replay/run_strategy_horizons/run_integrated_pipeline/simulate_order, portfolio execution, historical_backtest_runner.
+- Real historical backtest runner prepared for Agent-8 successor: app/historical_backtest_runner.py — consumer -> bars_by_symbol -> 4-horizon out_of_sample replay; consumer BLOCK -> BLOCKED_EXTERNAL with exact reasons; RESEARCH_COMPLETE only on LOADED certified bars; production_promotion_allowed=False, admitted_records=0 throughout. 4 tests (blocked/missing-cutoff/missing-signals/admitted-synthetic).
+- QA-A3-05 closure evidence: this entry + head SHA + 200 targeted tests green (incl. live 1,397==1,397 + digest match on real Agent-10 artifacts).
+
+Scoring weights frozen. No merges, activation, $0. Production AI recommendations DISABLED. Available for confirmed defect fixes only.
+
 ## Agent 3 — QA-A3-05 Closure + Security/Realism Final @ c8e51dc2 (PR #564, 2026-12-04)
 
 Branch @ `c8e51dc2` (successor of `a3f044eb`). Status: READY_FOR_INDEPENDENT_REVIEW — awaiting Agent-11 confirmation.

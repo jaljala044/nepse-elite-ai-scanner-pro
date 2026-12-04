@@ -29,7 +29,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -38,14 +40,6 @@ SUPPORTED_TYPES = {"fundamental_observation", "valuation"}
 
 _MANIFEST_NAME = "artifact_manifest_f01.json"
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _parse_ts(value: Any) -> datetime | None:
@@ -140,24 +134,38 @@ class FinancialDataService:
                                                      self.database_path)
         self._last_verification: dict | None = None
 
-    def verify_manifest(self) -> dict:
-        """Verify store bytes against the manifest digest. Fail-closed.
+    def _verified_store_bytes(self) -> tuple[bytes, dict]:
+        """Read the store once, verify its digest, return the bytes.
 
-        Re-hashes the store on every call — callers must not assume a
-        previously verified state persists across store mutations.
+        The returned bytes are the EXACT bytes that were hashed —
+        callers must query a snapshot of these bytes, never re-open
+        the store path, so a file replaced between verification and
+        query cannot be served.
         """
         manifest = _load_and_validate_manifest(self._manifest_file)
         digests = manifest["artifact_sha256"]
         key = _manifest_key_for(digests, self.database_path,
                                 self._manifest_file.parent)
-        actual = _sha256_file(self.database_path)
+        try:
+            data = self.database_path.read_bytes()
+        except OSError as exc:
+            raise FinancialDataServiceError("store_unreadable") from exc
+        actual = hashlib.sha256(data).hexdigest()
         if actual != digests[key]:
             raise FinancialDataServiceError("store_hash_mismatch")
         info = {"manifest": str(self._manifest_file), "store_key": key,
                 "store_sha256": actual,
                 "integrity_only_not_authentication": True}
         self._last_verification = info
-        return info
+        return data, info
+
+    def verify_manifest(self) -> dict:
+        """Verify store bytes against the manifest digest. Fail-closed.
+
+        Re-hashes the store on every call — callers must not assume a
+        previously verified state persists across store mutations.
+        """
+        return self._verified_store_bytes()[1]
 
     @property
     def manifest_verified(self) -> bool:
@@ -177,24 +185,39 @@ class FinancialDataService:
             raise FinancialDataServiceError("invalid_as_of")
         if record_type is not None and record_type not in SUPPORTED_TYPES:
             raise FinancialDataServiceError("unsupported_record_type")
-        verification = self.verify_manifest()
+        store_bytes, verification = self._verified_store_bytes()
 
+        # TOCTOU guard: query a private snapshot of the exact verified
+        # bytes. If the store file is replaced after verification, the
+        # replacement is never opened — results always reflect the
+        # manifest-verified content.
         import duckdb  # local import: service is optional dependency
-        con = duckdb.connect(str(self.database_path), read_only=True)
+        fd, tmp_name = tempfile.mkstemp(prefix="finsvc_", suffix=".duckdb")
         try:
-            clauses = ["available_at <= ?"]
-            params: list[Any] = [cutoff]
-            if record_type:
-                clauses.append("record_type = ?")
-                params.append(record_type)
-            rows = con.execute(
-                "SELECT record_id, record_type, record_json, available_at,"
-                " source_validation_status, finality_status "
-                "FROM normalized_evidence_records WHERE " +
-                " AND ".join(clauses) +
-                " ORDER BY available_at, record_id", params).fetchall()
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(store_bytes)
+            con = duckdb.connect(tmp_name, read_only=True)
+            try:
+                clauses = ["record_type IN (?, ?)",
+                           "available_at <= ?"]
+                params: list[Any] = [*sorted(SUPPORTED_TYPES), cutoff]
+                if record_type:
+                    clauses.append("record_type = ?")
+                    params.append(record_type)
+                rows = con.execute(
+                    "SELECT record_id, record_type, record_json,"
+                    " available_at, source_validation_status,"
+                    " finality_status FROM normalized_evidence_records"
+                    " WHERE " + " AND ".join(clauses) +
+                    " ORDER BY available_at, record_id",
+                    params).fetchall()
+            finally:
+                con.close()
         finally:
-            con.close()
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
 
         out = []
         for (record_id, rtype, record_json, available_at,
@@ -203,8 +226,13 @@ class FinancialDataService:
                 rec = json.loads(record_json)
             except (TypeError, ValueError):
                 continue  # corrupt row: skip, never serve partial JSON
-            payload = rec.get("payload") if isinstance(rec, dict) else None
-            sym = (payload or {}).get("symbol") or rec.get("symbol")
+            if not isinstance(rec, dict):
+                continue  # malformed record root: never serve
+            payload = rec.get("payload")
+            if payload is not None and not isinstance(payload, dict):
+                continue  # malformed payload schema: never serve
+            payload = payload or {}
+            sym = payload.get("symbol") or rec.get("symbol")
             if symbol and sym != symbol:
                 continue
             out.append({

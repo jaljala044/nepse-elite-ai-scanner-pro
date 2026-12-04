@@ -94,15 +94,21 @@ class TestRealStore(unittest.TestCase):
                              "quarantined metric leaked into metrics")
 
     def test_unavailable_reasons_preserved(self):
-        res = _service().query(as_of=AS_OF, record_type="valuation",
-                               symbol="EBL")
-        val = [r for r in res["records"]
-               if (r["payload"] or {}).get("status") == "verified"]
-        self.assertTrue(val)
-        vd = val[0]["payload"].get("valuation_detail") or {}
-        unavail = vd.get("unavailable") or {}
-        # revenue_growth is honestly unavailable across the universe.
-        self.assertIn("revenue_growth", unavail)
+        res = _service().query(as_of=AS_OF, record_type="valuation")
+        vals = [(r["symbol"], r["payload"]) for r in res["records"]
+                if (r["payload"] or {}).get("status") == "verified"]
+        self.assertTrue(vals)
+        # Every unavailable entry must carry a machine-readable reason.
+        for sym, payload in vals:
+            vd = payload.get("valuation_detail") or {}
+            for metric, reason in (vd.get("unavailable") or {}).items():
+                self.assertIsInstance(reason, str, (sym, metric))
+                self.assertTrue(reason, (sym, metric))
+        # EBL is the single symbol with certified YoY income evidence;
+        # its revenue_growth must be numeric, never a placeholder.
+        ebl = [p for s, p in vals if s == "EBL"]
+        self.assertTrue(ebl)
+        self.assertIn("revenue_growth", ebl[0].get("metrics") or {})
 
     def test_corrupt_manifest_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
@@ -179,6 +185,98 @@ class TestRealStore(unittest.TestCase):
     def test_missing_store_fails_closed(self):
         with self.assertRaises(FinancialDataServiceError):
             FinancialDataService("/nonexistent/store.duckdb")
+
+
+def _synthetic_store(td: Path) -> tuple[Path, Path]:
+    """Build a tiny manifest-bound store with adversarial rows."""
+    import hashlib
+    import duckdb
+    db = Path(td) / "synth.duckdb"
+    con = duckdb.connect(str(db))
+    con.execute("""
+        CREATE TABLE normalized_evidence_records(
+            record_id VARCHAR PRIMARY KEY,
+            fetch_id VARCHAR,
+            source_id VARCHAR,
+            payload_sha256 VARCHAR,
+            source_row_number BIGINT,
+            record_type VARCHAR,
+            session_date DATE,
+            available_at TIMESTAMP WITH TIME ZONE,
+            source_validation_status VARCHAR,
+            finality_status VARCHAR,
+            parser_version VARCHAR,
+            record_json VARCHAR)""")
+    from datetime import datetime, timezone
+    past = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    future = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    good = json.dumps({"symbol": "GOOD",
+                       "payload": {"symbol": "GOOD", "metrics": {"x": 1}},
+                       "available_at": "2026-01-01T00:00:00+00:00"})
+    rows = [
+        ("r1", "fundamental_observation", good, past),
+        ("r2", "fundamental_observation", "[1,2,3]", past),
+        ("r3", "fundamental_observation", '"scalar"', past),
+        ("r4", "fundamental_observation",
+         json.dumps({"symbol": "BADP", "payload": "not-a-dict"}), past),
+        ("r5", "order_flow_tick",
+         json.dumps({"symbol": "TICK", "payload": {"x": 1}}), past),
+        ("r6", "fundamental_observation",
+         json.dumps({"symbol": "FUT", "payload": {"symbol": "FUT"}}),
+         future),
+        ("r7", "fundamental_observation", "{corrupt", past),
+    ]
+    for i, (rid, rt, rj, avail) in enumerate(rows):
+        con.execute(
+            "INSERT INTO normalized_evidence_records VALUES "
+            "(?,?,?,?,?,?,?,?,?,?,?,?)",
+            [rid, f"f{i}", "src", "0" * 64, i, rt, None, avail,
+             "review_required", "provisional", "test", rj])
+    con.close()
+    digest = hashlib.sha256(db.read_bytes()).hexdigest()
+    mp = Path(td) / "artifact_manifest_f01.json"
+    mp.write_text(json.dumps(
+        {"artifact_sha256": {"synth.duckdb": digest}}))
+    return db, mp
+
+
+@unittest.skipUnless(DB.exists(), "evidence store not present")
+class TestAdversarialRecords(unittest.TestCase):
+    """Malformed record roots, payload schemas, unsupported types,
+    and snapshot isolation — synthetic manifest-bound store."""
+
+    def test_malformed_and_unsupported_rows_never_served(self):
+        with tempfile.TemporaryDirectory() as td:
+            db, mp = _synthetic_store(Path(td))
+            svc = FinancialDataService(db, manifest_path=mp)
+            res = svc.query(as_of="2026-06-01T00:00:00+00:00")
+            self.assertEqual(res["record_count"], 1)
+            self.assertEqual(res["records"][0]["symbol"], "GOOD")
+            # Unfiltered query still cannot surface other record types.
+            self.assertEqual(res["record_types"],
+                             ["fundamental_observation"])
+
+    def test_query_uses_verified_snapshot_not_store_path(self):
+        # The query must run against a private snapshot of the
+        # verified bytes — never re-open the (replaceable) store path.
+        import duckdb
+        from unittest.mock import patch
+        seen = []
+        real_connect = duckdb.connect
+
+        def spy(*a, **kw):
+            seen.append(str(a[0]) if a else "")
+            return real_connect(*a, **kw)
+
+        with tempfile.TemporaryDirectory() as td:
+            db, mp = _synthetic_store(Path(td))
+            svc = FinancialDataService(db, manifest_path=mp)
+            with patch("duckdb.connect", side_effect=spy):
+                res = svc.query(as_of="2026-06-01T00:00:00+00:00")
+            self.assertEqual(res["record_count"], 1)
+            self.assertTrue(seen)
+            for path in seen:
+                self.assertNotEqual(Path(path).resolve(), db.resolve())
 
 
 @unittest.skipUnless(DB.exists(), "evidence store not present")

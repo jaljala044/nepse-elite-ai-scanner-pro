@@ -179,6 +179,59 @@ def main() -> int:
             "publication_dates": c.get("publication_dates"),
             "capture_id": c.get("capture_id"),
         } for c in cands]
+        # Per-metric union: candidates that agree on net_profit within
+        # precision may still carry additional verified metrics (EPS,
+        # operating income, equity...). Adopt each extra metric from
+        # the highest-ranked candidate that provides it, but only when
+        # every provider agrees on the value AND shares the winner's
+        # normalized unit — otherwise the metric is dropped and
+        # recorded, never silently mixed.
+        cm = dict(best.get("canonical_metrics") or {})
+        prov = dict(best.get("metric_provenance") or {})
+        metric_sources = {k: best.get("source") for k in cm}
+        dropped = []
+        all_keys = sorted({
+            k for c in cands
+            for k in (c.get("canonical_metrics") or {})
+            if k != "net_profit"})
+        for mk in all_keys:
+            providers = []
+            for c in sorted(cands, key=lambda c: SOURCE_RANK.get(
+                    c.get("source", ""), 9)):
+                v = (c.get("canonical_metrics") or {}).get(mk)
+                if not isinstance(v, (int, float)) \
+                        or isinstance(v, bool):
+                    continue
+                if c.get("unit") != best.get("unit") or \
+                        c.get("unit_normalization_factor") != \
+                        best.get("unit_normalization_factor"):
+                    continue  # unit-incomparable: cannot merge
+                providers.append((c, _dec(v)))
+            if not providers:
+                continue
+            vals = {d for _, d in providers if d is not None}
+            if len(vals) != 1:
+                dropped.append({"metric": mk,
+                                "reason": "conflicting_metric_values",
+                                "values": sorted(str(v) for v in vals)})
+                cm.pop(mk, None)
+                prov.pop(mk, None)
+                metric_sources.pop(mk, None)
+                continue
+            if mk in cm:
+                continue  # winner already carries the agreed value
+            top = providers[0][0]
+            cm[mk] = (top.get("canonical_metrics") or {})[mk]
+            tp = (top.get("metric_provenance") or {}).get(mk)
+            if tp:
+                prov[mk] = tp
+            metric_sources[mk] = top.get("source")
+        if dropped:
+            best["dropped_conflicting_metrics"] = dropped
+        if metric_sources:
+            best["canonical_metrics_sources"] = metric_sources
+        best["canonical_metrics"] = cm
+        best["metric_provenance"] = prov
         merged.append(best)
 
     for path, rows in ((args.out, merged), (args.conflicts, conflicts)):

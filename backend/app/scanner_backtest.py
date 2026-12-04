@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from app.scanner_strategy_lab import HORIZONS, STRATEGIES
+from app.corporate_action_ledger import is_suspended
 
 HOLDING_SESSIONS = {"t_plus_2": 5, "swing": 20, "positional": 60, "investment": 120}
 
@@ -52,7 +53,7 @@ def _net_return(entry, exit_price, total_cost_pct, total_slippage_pct):
 
 def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, partition,
     round_trip_cost_pct, round_trip_slippage_pct, sellable_after_sessions=2,
-    initial_equity=Decimal("100000")):
+    initial_equity=Decimal("100000"), suspensions=None):
     if strategy_id not in STRATEGIES: raise ValueError("unsupported_strategy")
     if horizon not in HOLDING_SESSIONS: raise ValueError("unsupported_horizon")
     if partition not in {"train", "validation", "out_of_sample"}: raise ValueError("explicit_partition_required")
@@ -85,13 +86,24 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
         next_indices = [i for i, b in enumerate(bars) if b["_date"] > decision_day]
         if not next_indices:
             rejected.append({"symbol": symbol, "reason": "next_session_bar_unavailable"}); continue
-        entry_i = next_indices[0]; entry = bars[entry_i]["_prices"]["open"]
+        entry_i = next_indices[0]
+        if suspensions and is_suspended(
+                symbol, bars[entry_i]["_date"].isoformat(), suspensions):
+            rejected.append({"symbol": symbol,
+                "reason": "entry_session_suspended"})
+            continue
+        entry = bars[entry_i]["_prices"]["open"]
         if stop >= entry or target <= entry:
             rejected.append({"symbol": symbol, "reason": "long_stop_entry_target_structure_invalid"}); continue
         sellable_i = entry_i + sellable_after_sessions
         last_i = min(len(bars)-1, entry_i + HOLDING_SESSIONS[horizon]-1)
         exit_i = exit_price = reason = None; stop_pending = False
         for i in range(entry_i, last_i+1):
+            # suspended sessions are untradeable: no exit evaluation
+            # (stale marks cannot trigger stops/targets or fills)
+            if suspensions and is_suspended(
+                    symbol, bars[i]["_date"].isoformat(), suspensions):
+                continue
             p = bars[i]["_prices"]
             if stop_pending and i >= sellable_i:
                 exit_i, exit_price, reason = i, p["open"], "stop_exit_after_settlement_lock"; break
@@ -108,7 +120,21 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
                     "reason": "holding_window_ended_before_sellable_session",
                     "last_observed_date": bars[last_i]["_date"].isoformat(),
                     "stop_triggered_while_locked": stop_pending}); continue
-            exit_i, exit_price, reason = last_i, bars[last_i]["_prices"]["close"], "time_exit_close"
+            # time exit at the last TRADEABLE session in the window —
+            # never at a suspended stale mark
+            ti = last_i
+            while ti >= entry_i and suspensions and is_suspended(
+                    symbol, bars[ti]["_date"].isoformat(), suspensions):
+                ti -= 1
+            if ti < entry_i or ti < sellable_i:
+                pending.append({"symbol": symbol,
+                    "decision_date": decision_day.isoformat(),
+                    "reason": "no_tradeable_exit_session",
+                    "last_observed_date":
+                        bars[last_i]["_date"].isoformat(),
+                    "stop_triggered_while_locked": stop_pending})
+                continue
+            exit_i, exit_price, reason = ti, bars[ti]["_prices"]["close"], "time_exit_close"
         gross = exit_price / entry - 1
         net = _net_return(entry, exit_price, costs, slip)
         trades.append({"symbol": symbol, "decision_date": decision_day.isoformat(),

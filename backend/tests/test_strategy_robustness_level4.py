@@ -179,3 +179,58 @@ class TestFourHorizonRobustness(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHorizonAwarePartitionsLevel5(unittest.TestCase):
+    """T10 — purge/embargo sized to overlapping label windows."""
+
+    def test_purge_embargo_equal_horizon_max(self):
+        from app import backtesting_engine as be
+        cases = {"t_plus_2": (3, 5, 5, 5), "swing": (5, 20, 20, 20),
+                 "positional": (21, 126, 126, 126),
+                 "investment": (126, 504, 504, 504)}
+        for h, (hmin, hmax, p, e) in cases.items():
+            r = be.horizon_partition_params(h)
+            self.assertEqual(r["purge_sessions"], p, h)
+            self.assertEqual(r["embargo_sessions"], e, h)
+            self.assertEqual(r["horizon_min_sessions"], hmin)
+            self.assertEqual(r["horizon_max_sessions"], hmax)
+        with self.assertRaises(ValueError):
+            be.horizon_partition_params("bogus")
+
+    def test_extra_purge_only_adds(self):
+        from app import backtesting_engine as be
+        r = be.horizon_partition_params("swing", extra_purge=5,
+                                       extra_embargo=3)
+        self.assertEqual(r["purge_sessions"], 25)
+        self.assertEqual(r["embargo_sessions"], 23)
+
+    def test_investment_horizon_folds_disjoint_with_full_window(self):
+        # 1300 synthetic sessions; investment horizon needs
+        # purge=embargo=504 -> folds must keep train/val/oos disjoint
+        # AND separated by the full label window.
+        from datetime import date, timedelta
+        from app import backtesting_engine as be
+        d0 = date(2020, 1, 1)
+        dates = [(d0 + timedelta(days=i)).isoformat()
+                 for i in range(1300)]
+        hp = be.horizon_partition_params("investment")
+        folds = be.walk_forward_partitions(
+            dates, n_folds=2, min_train=100, min_val=30, min_oos=30,
+            purge_sessions=hp["purge_sessions"],
+            embargo_sessions=hp["embargo_sessions"])
+        self.assertTrue(folds)
+        for f in folds:
+            tr, va, oo = (set(f[k]) for k in
+                          ("train", "validation", "out_of_sample"))
+            self.assertFalse(tr & va or tr & oo or va & oo)
+            all_ds = sorted(dates)
+            vi = all_ds.index(f["validation"][0])
+            # no train session within purge window of validation
+            gap = all_ds[max(0, vi - hp["purge_sessions"]):vi]
+            self.assertFalse(set(gap) & tr)
+            oi = all_ds.index(f["out_of_sample"][0])
+            vj = all_ds.index(f["validation"][-1])
+            gap2 = all_ds[vj + 1:oi]
+            self.assertGreaterEqual(len(gap2),
+                                    hp["embargo_sessions"] - 1)

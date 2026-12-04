@@ -208,3 +208,116 @@ class TestCorporateActionSimulation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCorporateActionLevel5(unittest.TestCase):
+    """T06 — record dates, payment dates, pending vs settled."""
+
+    def test_dividend_record_and_payment_dates(self):
+        out = cal.apply_corporate_actions(
+            positions=_pos(100, "50000"), cash="0",
+            events=[_ev("d1", "cash_dividend", cash_per_share="5",
+                        record_date="2026-02-25",
+                        payment_date="2026-03-20")],
+            decision_time=DT)
+        a = out["applied_events"][0]
+        self.assertEqual(a["record_date"], "2026-02-25")
+        self.assertEqual(a["payment_date"], "2026-03-20")
+        self.assertEqual(out["cash"], "500")
+
+    def test_invalid_record_payment_dates_rejected(self):
+        for kw, reason in (
+                ({"record_date": "not-a-date"}, "record_date_invalid"),
+                ({"payment_date": "2026-13-40"}, "payment_date_invalid"),
+                ({"record_date": "2026-03-05"},
+                 "record_date_after_ex_date")):
+            out = cal.apply_corporate_actions(
+                positions=_pos(10, "5000"), cash="0",
+                events=[_ev("d2", "cash_dividend",
+                            cash_per_share="1", **kw)],
+                decision_time=DT)
+            self.assertEqual(out["applied_events"], [], kw)
+            self.assertEqual(out["excluded_events"][0]["reason"],
+                             reason, kw)
+
+    def test_pending_shares_no_entitlement(self):
+        # 100 total: 60 settled + 40 pending (unsettled T+2 buy).
+        # 1:1 bonus entitles only the 60 settled -> 120 total.
+        pos = {"AAA": {"qty": 100, "cost": "50000",
+                       "settled_qty": 60, "pending_qty": 40}}
+        out = cal.apply_corporate_actions(
+            positions=pos, cash="0",
+            events=[_ev("b1", "bonus", factor="1.0")],
+            decision_time=DT, marks={"AAA": {EX: "250"}})
+        p = out["positions"]["AAA"]
+        self.assertEqual(p["qty"], 160)   # 60*2 settled + 40 pending
+        self.assertEqual(p["settled_qty"], 120)
+        self.assertEqual(out["applied_events"][0]["entitled_qty"], 60)
+
+    def test_pending_shares_no_dividend(self):
+        pos = {"AAA": {"qty": 100, "cost": "50000",
+                       "settled_qty": 60, "pending_qty": 40}}
+        out = cal.apply_corporate_actions(
+            positions=pos, cash="0",
+            events=[_ev("d3", "cash_dividend", cash_per_share="5")],
+            decision_time=DT)
+        # dividend on 60 settled only -> 300, not 500
+        self.assertEqual(out["cash"], "300")
+        self.assertEqual(out["applied_events"][0]["entitled_qty"], 60)
+
+    def test_total_return_dividend_no_double_count(self):
+        # Total-return check: 100 sh bought at 500 (cost 50000).
+        # Ex-div mark drops 500 -> 495 (dividend 5). Cash +500.
+        # Equity = cash + qty*ex_mark = 500 + 49500 = 50000 = cost.
+        # The dividend must appear ONCE as cash — never also inside
+        # the mark (marks are raw/ex prices).
+        pos = _pos(100, "50000")
+        out = cal.apply_corporate_actions(
+            positions=pos, cash="0",
+            events=[_ev("d4", "cash_dividend", cash_per_share="5")],
+            decision_time=DT)
+        cash = Decimal(out["cash"])
+        ex_mark = Decimal("495")
+        equity = cash + Decimal(out["positions"]["AAA"]["qty"]) * ex_mark
+        self.assertEqual(equity, Decimal("50000"))
+        # and the raw mark was NOT adjusted — no factor emitted
+        self.assertIsNone(out["applied_events"][0]
+                          ["price_adjustment_factor"])
+
+    def test_rights_subscription_window_enforced(self):
+        # ex_date 2026-03-02 inside window -> applied
+        ok = cal.apply_corporate_actions(
+            positions=_pos(100, "50000"), cash="20000",
+            events=[_ev("r1", "rights", factor="0.5",
+                        subscription_price="200",
+                        subscription_start="2026-02-25",
+                        subscription_end="2026-03-10")],
+            decision_time=DT)
+        self.assertEqual(len(ok["applied_events"]), 1)
+        # ex outside window -> excluded
+        bad = cal.apply_corporate_actions(
+            positions=_pos(100, "50000"), cash="20000",
+            events=[_ev("r2", "rights", factor="0.5",
+                        subscription_price="200",
+                        subscription_start="2026-03-05",
+                        subscription_end="2026-03-10")],
+            decision_time=DT)
+        self.assertEqual(bad["applied_events"], [])
+        self.assertEqual(bad["excluded_events"][0]["reason"],
+                         "ex_date_outside_subscription_window")
+
+    def test_reverse_split_pending_basis_conserved(self):
+        # 10 total (6 settled + 4 pending), cost 5000, 1-for-2 ->
+        # entitled 6 -> 3 kept; pending 4 untouched.
+        # ent_cost = 5000*6/10 = 3000; kept = 3000*3/6 = 1500;
+        # pending_cost = 2000 -> total 3500.
+        pos = {"AAA": {"qty": 10, "cost": "5000",
+                       "settled_qty": 6, "pending_qty": 4}}
+        out = cal.apply_corporate_actions(
+            positions=pos, cash="0",
+            events=[_ev("rs1", "reverse_split", factor="2.0")],
+            decision_time=DT, marks={"AAA": {EX: "900"}})
+        p = out["positions"]["AAA"]
+        self.assertEqual(p["qty"], 7)      # 3 kept + 4 pending
+        self.assertEqual(p["settled_qty"], 3)
+        self.assertEqual(p["cost"], 3500)

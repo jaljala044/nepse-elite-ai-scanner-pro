@@ -24,6 +24,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import canonical_data_admission as cda
+from . import corporate_action_ledger as cal
 from . import execution_cost_model as ecm
 from . import historical_segment_eligibility as hse
 from . import performance_analytics as pa
@@ -157,6 +158,7 @@ def simulate_order(*, side, signal_date, bars, quantity=None,
                    target_price=None, cost_schedule=None,
                    participation_cap_pct=None, liquidity_bar_field="volume",
                    circuit_band_pct=None, settlement_sessions=SETTLEMENT_SESSIONS,
+                   suspensions=None, symbol=None,
                    evidence=None):
     """BT04-BT07 — single-order execution simulation.
 
@@ -170,7 +172,7 @@ def simulate_order(*, side, signal_date, bars, quantity=None,
     """
     out = {"methodology_version": METHODOLOGY_VERSION,
            "side": side, "status": "rejected", "reasons": [],
-           "admitted_records": 0}
+           "symbol": symbol, "admitted_records": 0}
     if side not in ("BUY", "SELL", "HOLD"):
         out["reasons"].append("invalid_side")
         return out
@@ -218,6 +220,19 @@ def simulate_order(*, side, signal_date, bars, quantity=None,
             if not (lo <= entry_px <= hi):
                 out["reasons"].append("circuit_band_blocked")
                 return out
+
+    # suspension gate: when suspension evidence is supplied, the entry
+    # session must be tradeable. Missing symbol -> fail closed.
+    if suspensions:
+        if not symbol:
+            out["status"] = "unfilled"
+            out["reasons"].append("suspension_symbol_required")
+            return out
+        if cal.is_suspended(symbol, str(entry_bar.get("date"))[:10],
+                            suspensions):
+            out["status"] = "unfilled"
+            out["reasons"].append("entry_session_suspended")
+            return out
 
     # sizing: risk-based or fixed capital fraction
     qty = None
@@ -519,6 +534,13 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
             rej("duplicate_order_id")
             return
         seen_ids.add(oid)
+        # T08 — explicitly cancelled orders are recorded, never
+        # applied; they consume no cash, shares or settlement slot
+        if str(o.get("status", "")).lower() == "cancelled":
+            ev["status"] = "cancelled"
+            ev["reasons"] = ["order_cancelled_before_execution"]
+            events.append(ev)
+            return
         if side not in ("BUY", "SELL"):
             rej("invalid_side")
             return
@@ -753,7 +775,8 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
 def orders_from_simulations(*, simulations, symbol, order_id_prefix,
                             session_dates=None,
                             settlement_sessions=SETTLEMENT_SESSIONS,
-                            synthetic_zero_fee=False):
+                            synthetic_zero_fee=False,
+                            suspensions=None):
     """BT30/BT31/BT41 — bridge simulate_order outputs into ledger
     orders. Only status=='filled' simulations produce orders. Actual
     execution fees transfer via sim['fee'] — never hardcoded. Zero
@@ -773,6 +796,19 @@ def orders_from_simulations(*, simulations, symbol, order_id_prefix,
         qty = sim.get("quantity") or sim.get("filled_quantity")
         px = sim.get("entry_price") or sim.get("exit_price")
         td = sim.get("entry_date") or sim.get("exit_date")
+        # suspension re-check at the ledger boundary: a sim claiming
+        # a fill dated inside a suspension window is rejected even
+        # if it bypassed the execution-layer gate. Per-sim symbol
+        # wins over the batch fallback.
+        sim_sym = str(sim.get("symbol") or symbol)
+        if suspensions and td and cal.is_suspended(
+                sim_sym, str(td)[:10], suspensions):
+            rejected_events.append({
+                "order_id": oid, "symbol": sim_sym, "side": "SIM",
+                "status": "rejected",
+                "reasons": ["simulation_not_filled",
+                            "fill_dated_during_suspension"]})
+            continue
         if qty is None or px is None or td is None:
             rejected_events.append({
                 "order_id": oid, "symbol": symbol, "side": "SIM",
@@ -789,7 +825,7 @@ def orders_from_simulations(*, simulations, symbol, order_id_prefix,
                     "status": "rejected",
                     "reasons": ["execution_fee_missing"]})
                 continue
-        orders.append({"order_id": oid, "symbol": symbol,
+        orders.append({"order_id": oid, "symbol": sim_sym,
                        "side": "BUY" if sim.get("side") == "BUY"
                        else "SELL",
                        "quantity": qty, "price": px,
@@ -859,6 +895,28 @@ def independent_reconciliation(ledger):
 
 # ------------------------------------------------------------ T05/T08 ----
 
+def horizon_partition_params(horizon, *, extra_purge=0,
+                             extra_embargo=0):
+    """T10 — purge/embargo sized to the horizon's label-overlap
+    window. Overlapping outcome windows leak information across the
+    train/validation boundary, so purge must cover the FULL maximum
+    holding window of the horizon; embargo covers the same window
+    after validation before out-of-sample. Extra sessions may be
+    added for slower-moving features but never reduced below the
+    horizon maximum."""
+    if horizon not in HORIZONS:
+        raise ValueError("unsupported_horizon")
+    hmin, hmax = HORIZONS[horizon]
+    purge = max(0, int(extra_purge)) + hmax
+    embargo = max(0, int(extra_embargo)) + hmax
+    return {"horizon": horizon, "horizon_min_sessions": hmin,
+            "horizon_max_sessions": hmax,
+            "purge_sessions": purge, "embargo_sessions": embargo,
+            "note": ("purge/embargo sized to full horizon window; "
+                     "overlapping labels never cross partition "
+                     "boundaries")}
+
+
 def walk_forward_partitions(dates, *, n_folds=3, min_train=60,
                             min_val=20, min_oos=20,
                             purge_sessions=0, embargo_sessions=0):
@@ -896,7 +954,7 @@ def walk_forward_partitions(dates, *, n_folds=3, min_train=60,
 def run_strategy_horizons(*, strategy_id, signals, bars_by_symbol,
                           partitions=None, cost_pct=None,
                           slippage_pct=None, sellable_after_sessions=2,
-                          initial_equity=None):
+                          initial_equity=None, suspensions=None):
     """T05 — four-horizon replay; zero-cost runs labelled."""
     if partitions is None:
         partitions = ["train", "validation", "out_of_sample"]
@@ -910,7 +968,8 @@ def run_strategy_horizons(*, strategy_id, signals, bars_by_symbol,
                       else Decimal("0"),
                       round_trip_slippage_pct=slippage_pct
                       if slippage_pct is not None else Decimal("0"),
-                      sellable_after_sessions=sellable_after_sessions)
+                      sellable_after_sessions=sellable_after_sessions,
+                      suspensions=suspensions)
             if initial_equity is not None:
                 kw["initial_equity"] = initial_equity
             res = sb.replay_strategy_horizon(**kw)
@@ -1026,7 +1085,8 @@ def run_integrated_pipeline(*, dataset_manifest, raw_path,
                             bars_by_symbol, mark_prices,
                             sector_of=None, max_sector_pct=None,
                             max_position_pct=None,
-                            periods_per_year=None, synthetic_zero_fee=True):
+                            periods_per_year=None, synthetic_zero_fee=True,
+                            suspensions=None):
     """BT52 — ONE authoritative end-to-end pipeline. Every stage
     consumes the actual output of the preceding stage:
 
@@ -1069,7 +1129,7 @@ def run_integrated_pipeline(*, dataset_manifest, raw_path,
     horizon_results = run_strategy_horizons(
         strategy_id=strategy_id, signals=signals,
         bars_by_symbol=bars_by_symbol,
-        partitions=["out_of_sample"])
+        partitions=["out_of_sample"], suspensions=suspensions)
     stages["signals"] = {"horizons": len(
         horizon_results.get("horizon_results", []))}
     # 6-8 execution simulation per horizon result trade
@@ -1083,6 +1143,8 @@ def run_integrated_pipeline(*, dataset_manifest, raw_path,
                                    tr.get("signal_date")),
                 bars=bars, quantity=tr.get("quantity"),
                 stop_price=tr.get("stop_price"),
+                suspensions=suspensions,
+                symbol=tr.get("symbol"),
                 cost_schedule=tr.get("cost_schedule")))
     stages["execution"] = {"simulated": len(sims),
                            "filled": sum(1 for s in sims
@@ -1090,7 +1152,8 @@ def run_integrated_pipeline(*, dataset_manifest, raw_path,
     # 9 sim->ledger conversion (real fees or explicit synthetic zero)
     bridge = orders_from_simulations(
         simulations=sims, symbol="*", order_id_prefix="pipe",
-        synthetic_zero_fee=synthetic_zero_fee)
+        synthetic_zero_fee=synthetic_zero_fee,
+        suspensions=suspensions)
     stages["ledger_orders"] = {"orders": len(bridge["orders"]),
                                "rejected": len(
                                    bridge["rejected_events"])}

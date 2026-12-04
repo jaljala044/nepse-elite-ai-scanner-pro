@@ -11,13 +11,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install backend test deps
+      - name: Install backend dependencies
         working-directory: backend
-        run: pip install -r requirements-dev.txt 2>/dev/null || pip install fastapi httpx pydantic
+        run: python -m pip install -r requirements.txt
       - name: Startup + execution-safety regression
         working-directory: backend
-        env:
-          PYTHONPATH: "${{ github.workspace }}/../nepse-smc-data"
         run: |
           python -m unittest tests.test_p0_startup_execution_safety -v
           python -c "import app.main; print('app.main import ok')"

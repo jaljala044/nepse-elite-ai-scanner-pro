@@ -74,6 +74,16 @@ def persist_generation(result: dict) -> dict:
     release_id = result.get("release_id", "unknown")
     generation_id = result.get("generation_id", "unknown")
 
+    # Parse records into OHLCV format for DATA integration
+    parsed = {}
+    for record in records:
+        symbol = record.get("security_id", "").upper()
+        if not symbol:
+            continue
+        # Extract OHLCV from record (format depends on Agent 8 schema)
+        # For now, store as JSON for audit; real parsing requires Agent 8 schema
+        parsed.setdefault(symbol, []).append(record)
+
     # Atomic: write to temp table, then swap
     con = connect()
     try:
@@ -114,12 +124,15 @@ def persist_generation(result: dict) -> dict:
             VALUES (?, ?, ?, ?, ?, ?)
         """, [batch_id, release_id, generation_id, len(records), datetime.now(timezone.utc), payload_hash])
 
-        # Insert OHLCV records (in real implementation, parse records into OHLCV format)
-        # For now, store as JSON blob for audit
-        con.execute("""
-            INSERT INTO generation_ohlcv (symbol, trading_date, open, high, low, close, volume, release_id, generation_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, ["__GENERATION_PAYLOAD__", datetime.now(timezone.utc).date(), 0, 0, 0, 0, 0, release_id, generation_id])
+        # Insert parsed OHLCV records if available
+        for symbol, rows in parsed.items():
+            for row in rows:
+                # Placeholder: real implementation requires Agent 8 OHLCV schema
+                con.execute("""
+                    INSERT INTO generation_ohlcv (symbol, trading_date, open, high, low, close, volume, release_id, generation_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (symbol, trading_date, release_id, generation_id) DO NOTHING
+                """, [symbol, datetime.now(timezone.utc).date(), 0, 0, 0, 0, 0, release_id, generation_id])
 
         con.commit()
         return {"batch_id": batch_id, "release_id": release_id, "generation_id": generation_id}
@@ -139,6 +152,87 @@ def generation_summary() -> dict:
         return {
             "generation_imports": row[0] if row else 0,
             "latest_import": row[1].isoformat() if row and row[1] else None,
+        }
+    finally:
+        con.close()
+
+
+def activate_generation(release_id: str, generation_id: str) -> dict:
+    """Activate a generation by merging its OHLCV into main DATA.
+
+    This is the atomic activation boundary. Research-only; never promotes
+    to certified data or enables production recommendations.
+    """
+    from .database import connect
+    global DATA
+
+    con = connect()
+    try:
+        # Read generation OHLCV
+        rows = con.execute("""
+            SELECT symbol, trading_date, open, high, low, close, volume
+            FROM generation_ohlcv
+            WHERE release_id = ? AND generation_id = ?
+            ORDER BY symbol, trading_date
+        """, [release_id, generation_id]).fetchall()
+
+        if not rows:
+            return {"status": "no_data", "release_id": release_id, "generation_id": generation_id}
+
+        # Parse into DATA format
+        parsed = {}
+        for symbol, d, o, h, l, c, v in rows:
+            parsed.setdefault(symbol, []).append({
+                "date": d, "open": o, "high": h, "low": l, "close": c, "volume": v
+            })
+
+        # Atomic merge into DATA (research-only, separate from certified)
+        for symbol, values in parsed.items():
+            merged = {r["date"]: r for r in DATA.get(symbol, [])}
+            for row in values:
+                merged[row["date"]] = row
+            DATA[symbol] = sorted(merged.values(), key=lambda x: x["date"])
+
+        return {
+            "status": "activated",
+            "release_id": release_id,
+            "generation_id": generation_id,
+            "symbols": len(parsed),
+            "records": len(rows),
+            "research_only": True,
+            "admitted_records": 0,
+        }
+    finally:
+        con.close()
+
+
+def rollback_generation(release_id: str, generation_id: str) -> dict:
+    """Rollback a generation activation by removing its records from DATA."""
+    from .database import connect
+    global DATA
+
+    con = connect()
+    try:
+        rows = con.execute("""
+            SELECT symbol, trading_date
+            FROM generation_ohlcv
+            WHERE release_id = ? AND generation_id = ?
+        """, [release_id, generation_id]).fetchall()
+
+        removed = 0
+        for symbol, d in rows:
+            if symbol in DATA:
+                before = len(DATA[symbol])
+                DATA[symbol] = [r for r in DATA[symbol] if r["date"] != d]
+                removed += before - len(DATA[symbol])
+                if not DATA[symbol]:
+                    del DATA[symbol]
+
+        return {
+            "status": "rolled_back",
+            "release_id": release_id,
+            "generation_id": generation_id,
+            "records_removed": removed,
         }
     finally:
         con.close()

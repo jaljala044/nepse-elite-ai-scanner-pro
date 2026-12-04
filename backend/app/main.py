@@ -379,6 +379,51 @@ def consumer_status():
         "admitted_records": 0,
     }
 
+
+class GenerationActivateRequest(BaseModel):
+    release_id: str
+    generation_id: str
+
+
+@app.post("/v1/research/consumer/activate")
+def activate_generation_endpoint(request: GenerationActivateRequest, authorization: str = Header(default="")):
+    """Activate a generation by merging its OHLCV into DATA.
+
+    Requires operator authorization. Atomic; research-only.
+    """
+    from .research_trust import verify_operator_token
+    from .storage import activate_generation
+
+    if not verify_operator_token(authorization):
+        raise HTTPException(401, "Invalid operator authorization")
+
+    try:
+        result = activate_generation(request.release_id, request.generation_id)
+    except Exception as exc:
+        raise HTTPException(500, f"Activation failed: {exc}") from exc
+
+    return result
+
+
+@app.post("/v1/research/consumer/rollback")
+def rollback_generation_endpoint(request: GenerationActivateRequest, authorization: str = Header(default="")):
+    """Rollback a generation activation.
+
+    Requires operator authorization. Removes generation records from DATA.
+    """
+    from .research_trust import verify_operator_token
+    from .storage import rollback_generation
+
+    if not verify_operator_token(authorization):
+        raise HTTPException(401, "Invalid operator authorization")
+
+    try:
+        result = rollback_generation(request.release_id, request.generation_id)
+    except Exception as exc:
+        raise HTTPException(500, f"Rollback failed: {exc}") from exc
+
+    return result
+
 @app.get("/v1/market-health")
 def market_health():
     """Live research market-health read model.

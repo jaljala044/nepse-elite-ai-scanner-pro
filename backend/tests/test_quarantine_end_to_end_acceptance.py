@@ -41,9 +41,9 @@ class QuarantineEndToEndAcceptanceTests(unittest.TestCase):
 
     def test_walk_forward_accepts_unaffected_lineage(self):
         rows = [
-            {"observation_date":"2026-01-01","actual":1,"probability":0.8,
+            {"observation_date":"2026-01-01","outcome_available_date":"2026-01-01","actual":1,"probability":0.8,
              "symbol":"AAA","constituent_sessions":["2026-01-01"]},
-            {"observation_date":"2026-01-02","actual":0,"probability":0.2,
+            {"observation_date":"2026-01-02","outcome_available_date":"2026-01-02","actual":0,"probability":0.2,
              "symbol":"BBB","constituent_sessions":["2026-01-02"]},
         ]
         with patch("app.walk_forward_report.runtime_quarantine_keys", return_value=frozenset()):

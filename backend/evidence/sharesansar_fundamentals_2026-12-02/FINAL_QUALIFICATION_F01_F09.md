@@ -240,3 +240,52 @@ evidence. No merges, admissions, or production activation.
 9. **Agent 11:** this addendum + manifest + tests = submission package.
 
 Tests: **2,264 OK** (14 new). Store unchanged this round (data-only).
+
+---
+
+## Final Financial Intelligence Integration addendum (2026-12-04, head ecce7f2a)
+
+1. **Agent 9 integration DONE:** merged agent2 head into
+   `agent9/l3-final-application-qualification` → `ca541ca6` (pushed).
+   `financial_dashboard._records` now delegates to
+   `FinancialDataService` — per-query store SHA-256 re-verification,
+   immutable snapshot queries (TOCTOU-safe), fail-closed integrity
+   errors surfaced as `evidence_integrity_<reason>` UNAVAILABLE.
+   JSONL retained as hash-pinnable export only. Verified live:
+   EBL overview → fundamentals OK / valuation OK /
+   revenue_growth=0.111535 / production_eligible=false; invalid as_of
+   → UNAVAILABLE (was fail-open before); as_of=2020 → no records.
+2. **TOCTOU + malformed-input hardening:** service queries a private
+   temp snapshot of the exact verified bytes; malformed record roots
+   and non-dict payloads skipped; `record` field added for full
+   fidelity consumers.
+3. **Incremental ingestion:** register now 637 done / 3 duplicate_of;
+   all consumed except 2 NON_FINANCIAL_NOTICE docs (correctly out of
+   OCR scope — they have text layers and no statement hints).
+   `p158_ocr_agent4_738.jsonl` = 637 capture_ids.
+4. **37 prior conflicts investigated:**
+   `docs/AGENT2_PRIOR_CONFLICT_INVESTIGATION_2026-12-04.md` — all
+   net_profit same-period conflicts; 14 intra-source pairs consistent
+   with cumulative-vs-standalone mislabeling (MHNL/NYADI/SBI/HEI
+   patterns); none feed growth metrics; quarantine preserved.
+5. **Revenue growth recovered where evidence supports it:** merged
+   priors now carry same-period income metrics → **EBL
+   revenue_growth=0.111535** (only symbol with certified Q1-2082/83
+   income prior — NABIL/SBI/NFS priors cover other quarters/FYs;
+   verified honest maximum, not a pipeline gap).
+6. **Metric glossary delivered:**
+   `docs/AGENT2_FINANCIAL_METRIC_GLOSSARY_2026-12-04.md` — human-readable
+   names, units, formulas, unavailable-reason strings, historical
+   comparison rules, quarantine surfaces, integrity binding.
+7. **Counts reconciled:** store 546 records (300 fundamental_observation
+   + 246 valuation); merged priors 6,842 / 37 conflicts; manifest
+   19 SHA-256 entries all verified; reviews 196/64/0 unchanged.
+8. **CI:** agent2 head `89c2f7da` all 8 checks SUCCESS; `ecce7f2a`
+   7/8 SUCCESS at submission (tests-and-inventory pending→see PR).
+   Agent-9 integration head `ca541ca6` CI pending.
+9. **Tests:** 2,269 OK locally (service suite 19 + dashboard suite 7
+   on integrated tree).
+
+Blockers unchanged: Agent 4 remaining payloads, Agent 7 candle
+contracts, Agent 9 physical-device acceptance, Agent 11 review.
+`admitted=0`, production BUY DISABLED, $0 spent.

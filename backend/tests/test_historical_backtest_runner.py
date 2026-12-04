@@ -144,3 +144,54 @@ class TestRunnerSuspensionPassthrough(unittest.TestCase):
         self.assertTrue(any(
             r.get("reason") == "entry_session_suspended"
             for r in swing["rejected_signals"]))
+
+
+class TestRunnerRejectsUnqualifiedGenerations(unittest.TestCase):
+    """Final freeze: runner must reject unsigned, empty and
+    unqualified successor generations — never partial admission."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.repo = base / "repo"
+        self.ext = base / "keys"
+        _write_keyring(self.ext)
+        self.kr = self.ext / "operator_keyring.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run(self, bp):
+        return hbr.run_certified_historical_backtest(
+            bundle_json=bp, signals=[_signal("2026-01-05", "swing")],
+            decision_cutoff=CUTOFF, keyring_path=self.kr)
+
+    def test_unsigned_plaintext_approval_rejected(self):
+        # legacy plaintext approval (no p166.v1 attestation) — the
+        # exact failure mode of Agent-8's 03x bundle
+        from test_canonical_history_consumer import _write_approval
+        bp = build_bundle(self.repo, eligible=6, approval=False)
+        _write_approval(self.repo, attested=False)
+        out = self._run(bp)
+        self.assertEqual(out["status"], "BLOCKED_EXTERNAL")
+        self.assertTrue(any("approval" in r or "gate" in r
+                            for r in out["reasons"]))
+
+    def test_missing_approval_rejected(self):
+        bp = build_bundle(self.repo, eligible=6, approval=False)
+        out = self._run(bp)
+        self.assertEqual(out["status"], "BLOCKED_EXTERNAL")
+
+    def test_empty_generation_rejected(self):
+        bp = build_bundle(self.repo, eligible=0)
+        out = self._run(bp)
+        self.assertEqual(out["status"], "BLOCKED_EXTERNAL")
+        self.assertIn("no_eligible_records", out["reasons"])
+
+    def test_tampered_payload_rejected(self):
+        def _tamper(env):
+            k = next(iter(env["payload_sha256"]))
+            env["payload_sha256"][k] = "0" * 64
+        bp = build_bundle(self.repo, eligible=6, mutate=_tamper)
+        out = self._run(bp)
+        self.assertEqual(out["status"], "BLOCKED_EXTERNAL")

@@ -1,0 +1,10 @@
+{
+ "generated_at": "2026-12-02T19:51:44.961715+04:00",
+ "as_of": "2026-12-02T10:30:00+00:00",
+ "valuation_records": 260,
+ "computed": 243,
+ "priced_symbols": 260,
+ "unpriced_symbols": 0,
+ "growth_metrics": "unavailable_until_multi_period_fundamentals",
+ "note": "Actual computed records only; unsupported inputs are reported under 'unavailable', never fabricated."
+}

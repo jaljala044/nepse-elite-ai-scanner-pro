@@ -1,3 +1,10 @@
+## December 1, 2026 — APP-UX-002 staging acceptance
+
+- PR #532 review state contained no submitted reviews, review threads or comments when checked. The local review found duplicate in-flight scan submissions and incomplete malformed-response handling. Follow-up cancels superseded requests, exposes a busy state and keeps unavailable readiness counts and symbol inventories visibly unknown.
+- Browser verification passed at 1440, 768 and 390 pixels. It covered scanner, Pro Chart, broker intelligence and portfolio navigation, slow and superseded scans, empty results, malformed JSON, service errors, keyboard and focus behavior, and axe-core WCAG A/AA checks scoped to overview and scanner. The local backend regression suite passed 1,923 tests.
+- PR #522 head `200e56ae7b46633349cb6826166a916eda0dc5b6` conflicts in shared HTML/CSS. A disposable combined checkout retained both patches and added the missing `portfolio-entry` wrapper required by #522. The unpatched checkout throws when updating `hidden` on the absent element. With the wrapper present, both #522 frontend tests, the combined browser checks, and a real local FastAPI run using a synthetic gateway passed. The local gateway test covered authenticated create/read, tenant isolation, no-store and expired-session clearing. No changes were made to #522.
+- Staging remains blocked because no staging origin or authenticated test gateway session was available. Local synthetic gateway results do not close that gate. Rankings, recommendations and production eligibility remain disabled. Exact-head workflows are recorded in the #532 Checks view.
+
 ## November 30, 2026 integration checkpoint (second pass)
 
 Continuation of the morning checkpoint after dependency integration. All merges are squash merges on exact reviewed head SHAs with green required checks; no self-approval of own changes.
@@ -2494,3 +2501,23 @@ Investigate official NEPSE `securityDailyTradeStat` historical date support and 
 ### P4.25 next
 
 Build and validate the effective-dated security identity and corporate-action registry using the existing 36-record historical identity evidence set, six typed lifecycle events and 281-row lifecycle coverage input. Preserve the current coverage: 44 secondary dated-start records, 237 undated, zero primary dated-start evidence; historical stable security IDs remain unresolved for the predecessor set. For BENH, preserve the ShareSansar listing notice, official per-security 14-Oct zero / 15-Oct first-positive rows and secondary first-trade archive match, while obtaining and pinning the underlying NEPSE listing PDF and contract-level floorsheet. Validate symbol/ID changes, mergers, delistings, bonus/rights, splits and instrument-class transitions before historical joins or scanner admission.
+
+## B06–B10 — Backtesting QA and Performance Validation (2026-11-30, branch b06-b10-backtest-qa-validation)
+
+- Base: `agent9/final-application-integration` (includes PR #542 V3.1 core engines; PR #544 causal-label fix intentionally excluded — B01–B05 scope owned by Main ChatGPT).
+- Added `backend/app/backtest_qa_bias.py` — 14-check machine-readable dataset audit (look-ahead, survivorship, corporate-action leakage, delisted/merged, missing sessions, duplicates, stale prices, OHLCV geometry, suspension, unverified broker/sector, quarantine, execution assumptions, post-signal availability, train/test contamination).
+- Added `backend/app/horizon_performance.py` — per-horizon report layer (T+2 3–5 sessions, SWING 1–4w, POSITIONAL 1–6m, INVESTMENT 6–24m) with sample size, completed/unresolved, win rate, avg gain/loss, net return, profit factor, expectancy, max drawdown, reward/risk, target/stop hit rates, costs, eligibility/confidence; unresolved never counted as win/loss; horizons never aggregated.
+- Added `backend/app/portfolio_simulation.py` — capital allocation, sizing, concurrency, sector/security concentration, T+2 settlement lag, exposure/liquidity limits, MTM equity, portfolio drawdown, consecutive losses, capital exhaustion, risk violations; unresolved positions reserve capital and cannot silently release.
+- Added `backend/app/signal_evaluation.py` — BUY/SELL/HOLD/WAIT evaluation, entry-zone accuracy, T1/T2/T3-style target/stop outcomes, censored observations, preserved timestamps/methodology/evidence refs.
+- Added `backend/app/backtest_robustness.py` — 15 stress scenarios incl. costs, slippage, liquidity, delayed entries/exits, corrections, sideways, distribution, consecutive losses, parameter sensitivity, OOS, walk-forward, small-sample flags, deterministic bootstrap CIs.
+- Added `backend/tests/fixtures/backtest_synthetic.py` (deterministic seeded fixtures, `source="synthetic"`) and `backend/tests/test_backtest_qa_b06_b10.py` — **37 tests, all passing** via `python -m unittest`.
+- **Disposition:** software implementation + synthetic acceptance tests complete. Real-market backtesting remains blocked pending certified data (B01–B05 certification chain). No canonical dataset modification, no BUY activation, no self-approval.
+
+## Agent 9 — Final application acceptance D21–D67 (2026-12-03, branch agent9/final-application-integration, PR #546)
+
+- Release consumer hardened through D53: authenticated expected digests, producer `dataset_sha256` recomputed from verified payload bytes, mandatory certification summary, typed schemas (VARCHAR security_id, DECIMAL(38,9) prices, BIGINT volume), live-view/state verification, integrity-gated rollback, TOCTOU re-hash. 41/41 adversarial tests; real Agent-8 `rel-2026-12-02n` revision-q import verified (23 files, 20 tables, 549,804 rows, VERIFY-OK, real generation switch + rollback + tamper rejection). Evidence: `deploy/staging/evidence/agent9_release_integration_2026-12-02q.json`.
+- Refresh orchestrator hardened through D67: committed-only checkpoints, integrity-gated idempotent skips, certified-calendar freshness (`UNKNOWN` → production blocked), HTTP readback gate, rollback on readback failure, flock concurrency, freshness-before-commit, `--expected-state-digest`. Cases A–K verified live.
+- Browser acceptance: `e2e/staging-sections.spec.mjs` — 12 sections × 3 viewports (1440×900, 768×1024, 390×844); browser-acceptance CI green on `79843ef1`.
+- Load acceptance: 11 endpoints × 10/50/100 users with per-endpoint p50/p95/p99/max, error rates, docker stats; load-test CI green on `79843ef1`.
+- Cross-agent merges: PR #542 `336fcff4`, PR #547 `86a3c6f2`, PR #545 `b9c93a73` (conflicts resolved; canonical segment gate kept; Agent-3 fixtures rebuilt with hash-bound evidence — 64/64 tests).
+- Full matrix: `docs/AGENT9_D21_D67_ACCEPTANCE_MATRIX_2026-12-03.md`. All items INTEGRATION_PASS / PENDING_INDEPENDENT_ACCEPTANCE. No production activation; production AI recommendations remain OFF.

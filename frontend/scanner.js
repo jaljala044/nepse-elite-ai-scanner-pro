@@ -1,21 +1,199 @@
 "use strict";
+
 (() => {
-const el=id=>document.getElementById(id);
-let results=[], generation=0;
-const status=t=>el("scan-status").textContent=t;
-function describe(r){
- const host=el("scan-detail");host.replaceChildren();
- const title=document.createElement("h3");title.textContent=r.symbol+" — evidence details";host.append(title);
- const entries={"Evidence status":r.data_status||r.status||"UNKNOWN","Rating":"NOT RATED","Eligibility":r.eligibility?.eligible===true?"Reviewed for research":"Not verified","Reasons":(r.eligibility?.reasons||[]).join("; ")||"None reported","Structure":r.market_structure?.status||"Unavailable","Bias":r.market_structure?.bias||"Unavailable","IDPAT":r.idpat_v3?.status||"Unavailable","SMC confluence":r.smc_confluence?.status||"Unavailable","Weekly bias":r.structure_timeframes?.weekly_bias||"Unavailable"};
- const dl=document.createElement("dl");for(const [k,v] of Object.entries(entries)){const dt=document.createElement("dt"),dd=document.createElement("dd");dt.textContent=k;dd.textContent=String(v);dl.append(dt,dd);}host.append(dl);
- const events=Array.isArray(r.market_structure?.events)&&r.eligibility?.eligible===true?r.market_structure.events.filter(e=>Array.isArray(e.evidence)&&e.evidence.length):[];
- const heading=document.createElement("h4");heading.textContent="Recent reviewed structural events";host.append(heading);
- const list=document.createElement("ul");for(const e of events.slice(-15).reverse()){const li=document.createElement("li");li.textContent=[e.date,e.type,e.direction||e.side||"",e.level??""].join(" ");list.append(li);}host.append(list);
- if(!events.length){const p=document.createElement("p");p.textContent="No reviewed events available. Missing evidence does not imply no trading.";host.append(p);}
-}
-function render(){const filter=el("scan-filter").value,host=el("scan-results");host.replaceChildren();el("scan-detail").replaceChildren();const table=document.createElement("table"),head=document.createElement("tr");for(const v of ["Symbol","Evidence","Structure","Rating","Details"]){const th=document.createElement("th");th.textContent=v;head.append(th);}table.append(head);
- for(const r of results.filter(r=>filter==="all"||r.result_bucket===filter)){const tr=document.createElement("tr");for(const v of [r.symbol,r.data_status||r.status||"UNKNOWN",r.market_structure?.bias||"Unavailable","NOT RATED"]){const td=document.createElement("td");td.textContent=String(v);tr.append(td);}const td=document.createElement("td"),b=document.createElement("button");b.textContent="Inspect";b.addEventListener("click",()=>describe(r));td.append(b);tr.append(td);table.append(tr);}host.append(table);}
-el("scan-filter").addEventListener("change",render);
-for(const key of ["scan-symbols","scan-date"])el(key).addEventListener("input",()=>{generation++;results=[];render();status("Inputs changed. Run scan again.");});
-el("scan-run").addEventListener("click",async()=>{const id=++generation;results=[];render();const symbols=[...new Set(el("scan-symbols").value.split(",").map(s=>s.trim().toUpperCase()).filter(Boolean))];if(symbols.some(s=>!/^[A-Z0-9]{1,20}$/.test(s))||symbols.length>300){status("Invalid symbols or too many symbols.");return;}const body={symbols:symbols.length?symbols:null,as_of:el("scan-date").value||null};status("Checking research evidence…");try{const response=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store",signal:AbortSignal.timeout(60000)});if(!response.ok)throw Error("HTTP "+response.status);const data=await response.json();if(id!==generation)return;if(data.mode!=="research_only"||!Array.isArray(data.results))throw Error("Unexpected scanner response");results=data.results;render();status(results.length+" results · "+results.filter(r=>r.result_bucket==="unknown_results").length+" unknown · rankings and recommendations disabled.");}catch(e){if(id===generation)status("Scan unavailable — "+e.message);}});
+  const element = id => document.getElementById(id);
+  const setStatus = message => { element("scan-status").textContent = message; };
+  const bucketLabels = {
+    research_only: "Research only",
+    unknown_results: "Unknown evidence",
+    out_of_scope: "Out of scope",
+    universe_unavailable: "Universe unavailable"
+  };
+
+  let results = null;
+  let generation = 0;
+  let activeScan;
+
+  function node(tag, label) {
+    const item = document.createElement(tag);
+    if (label !== undefined) item.textContent = String(label);
+    return item;
+  }
+
+  function renderDetail(result) {
+    const host = element("scan-detail");
+    const title = node("h3", result.symbol + " evidence");
+    title.tabIndex = -1;
+    const reasons = Array.isArray(result.eligibility?.reasons) ? result.eligibility.reasons : [];
+    const entries = {
+      "Evidence status": result.data_status || result.status || "Unknown",
+      "Eligibility": result.eligibility?.eligible === true ? "Reviewed for research" : "Not verified",
+      "Reasons": reasons.join("; ") || "None reported",
+      "Structure": result.market_structure?.status || "Unavailable",
+      "Bias": result.market_structure?.bias || "Unavailable",
+      "IDPAT": result.idpat_v3?.status || "Unavailable",
+      "SMC confluence": result.smc_confluence?.status || "Unavailable",
+      "Weekly bias": result.structure_timeframes?.weekly_bias || "Unavailable"
+    };
+    const details = node("dl");
+    for (const [key, value] of Object.entries(entries)) {
+      details.append(node("dt", key), node("dd", value));
+    }
+    host.replaceChildren(title, details, node("h4", "Recent reviewed structural events"));
+    const events = result.eligibility?.eligible === true && Array.isArray(result.market_structure?.events)
+      ? result.market_structure.events.filter(event => Array.isArray(event?.evidence) && event.evidence.length)
+      : [];
+    if (events.length) {
+      const list = node("ul");
+      for (const event of events.slice(-15).reverse()) {
+        list.append(node("li", [event.date, event.type, event.direction || event.side, event.level].filter(value => value != null).join(" ")));
+      }
+      host.append(list);
+    } else {
+      host.append(node("p", "No reviewed structural events available."));
+    }
+    title.focus();
+  }
+
+  function renderResults() {
+    const host = element("scan-results");
+    host.replaceChildren();
+    element("scan-detail").replaceChildren();
+    if (results === null) return;
+
+    const counts = new Map(Object.keys(bucketLabels).map(key => [key, 0]));
+    for (const row of results) {
+      if (counts.has(row.result_bucket)) counts.set(row.result_bucket, counts.get(row.result_bucket) + 1);
+    }
+    const summary = node("dl");
+    summary.className = "scan-summary";
+    for (const [key, label] of Object.entries(bucketLabels)) {
+      const card = node("div");
+      card.append(node("dt", label), node("dd", counts.get(key)));
+      summary.append(card);
+    }
+    const classifiedCount = [...counts.values()].reduce((total, count) => total + count, 0);
+    if (results.length > classifiedCount) {
+      const card = node("div");
+      card.append(node("dt", "Unclassified"), node("dd", results.length - classifiedCount));
+      summary.append(card);
+    }
+    host.append(summary);
+
+    const filter = element("scan-filter").value;
+    const visibleRows = filter === "all" ? results : results.filter(row => row.result_bucket === filter);
+    if (!visibleRows.length) {
+      host.append(node("p", results.length ? "No results in this category." : "No symbols were returned for this scan."));
+      return;
+    }
+
+    const table = node("table");
+    table.className = "scan-table";
+    table.createCaption().textContent = visibleRows.length + " of " + results.length + " symbols";
+    const head = table.createTHead().insertRow();
+    for (const label of ["Symbol", "Category", "Evidence", "Structure", "Details"]) {
+      const header = node("th", label);
+      header.scope = "col";
+      head.append(header);
+    }
+    const body = table.createTBody();
+    for (const result of visibleRows) {
+      const row = body.insertRow();
+      const symbol = node("th", result.symbol);
+      symbol.scope = "row";
+      row.append(symbol);
+      row.append(
+        node("td", Object.hasOwn(bucketLabels, result.result_bucket) ? bucketLabels[result.result_bucket] : "Unclassified"),
+        node("td", result.data_status || result.status || "Unknown"),
+        node("td", result.market_structure?.bias || "Unavailable")
+      );
+      const details = node("td");
+      const inspect = node("button", "Inspect");
+      inspect.type = "button";
+      inspect.setAttribute("aria-label", "Inspect " + result.symbol + " evidence");
+      inspect.addEventListener("click", () => renderDetail(result));
+      details.append(inspect);
+      row.append(details);
+    }
+    host.append(table);
+  }
+
+  function setBusy(busy) {
+    element("scan-results").setAttribute("aria-busy", String(busy));
+    element("scan-run").disabled = busy;
+  }
+
+  function invalidate() {
+    activeScan?.abort();
+    activeScan = undefined;
+    setBusy(false);
+    generation++;
+    results = null;
+    renderResults();
+    setStatus("Inputs changed. Run scan again.");
+  }
+
+  async function scan() {
+    if (element("scan-run").disabled) return;
+    const current = ++generation;
+    results = null;
+    renderResults();
+    const symbols = [...new Set(element("scan-symbols").value.split(",").map(s => s.trim().toUpperCase()).filter(Boolean))];
+    if (symbols.length > 300 || symbols.some(symbol => !/^[A-Z0-9]{1,20}$/.test(symbol))) {
+      setStatus("Enter up to 300 comma-separated symbols using letters and numbers.");
+      return;
+    }
+    const controller = new AbortController();
+    activeScan = controller;
+    setBusy(true);
+    setStatus("Checking research evidence…");
+    try {
+      const response = await fetch("/v1/scan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbols: symbols.length ? symbols : null, as_of: element("scan-date").value || null }),
+        cache: "no-store",
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)])
+      });
+      if (!response.ok) throw Error("HTTP " + response.status);
+      let data;
+      try {
+        data = await response.json();
+      } catch (error) {
+        if (error instanceof SyntaxError) throw Error("Unexpected scanner response");
+        throw error;
+      }
+      if (current !== generation) return;
+      if (data?.mode !== "research_only" || !Array.isArray(data.results) ||
+          data.results.some(row => typeof row?.symbol !== "string" || !/^[A-Z0-9]{1,20}$/.test(row.symbol))) {
+        throw Error("Unexpected scanner response");
+      }
+      results = data.results;
+      element("scan-filter").value = "all";
+      renderResults();
+      setStatus("Scan complete. Rankings and recommendations are disabled.");
+    } catch (error) {
+      if (current !== generation) return;
+      results = null;
+      renderResults();
+      setStatus(error.name === "TimeoutError"
+        ? "Scan timed out. Run scan again."
+        : "Scan unavailable. " + error.message);
+    } finally {
+      if (current === generation) {
+        activeScan = undefined;
+        setBusy(false);
+      }
+    }
+  }
+
+  element("scan-filter").addEventListener("change", renderResults);
+  for (const id of ["scan-symbols", "scan-date"]) element(id).addEventListener("input", invalidate);
+  element("scan-symbols").addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.isComposing && !event.repeat) {
+      event.preventDefault();
+      scan();
+    }
+  });
+  element("scan-run").addEventListener("click", scan);
 })();

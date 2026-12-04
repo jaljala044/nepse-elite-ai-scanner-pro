@@ -1,0 +1,15 @@
+[
+  {
+    "action_id": "CA-EXAMPLE-0001",
+    "security_id": "SEC-EXAMPLE-0001",
+    "action_type": "bonus",
+    "ex_date": "2026-06-01",
+    "announced_at": "2026-05-20T00:00:00+00:00",
+    "available_at": "2026-05-21T00:00:00+00:00",
+    "factor": 0.5,
+    "evidence_id": "<primary-source-evidence-id>",
+    "evidence_tier": "primary_nepse_notice",
+    "verification_status": "verified_primary",
+    "adjustment_factor_verified": true
+  }
+]

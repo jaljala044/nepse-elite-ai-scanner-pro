@@ -8,6 +8,52 @@ from .session_calendar import schedule_candidate
 OPEN = {"verified_open", "verified_exceptional_open"}
 CLOSED = {"verified_closed", "verified_exceptional_closed"}
 ARCHIVE_START = date(2015, 1, 1)
+# Owner-directed market-data scope: 2011-01-01..2014-12-31 observations are
+# excluded from every analytical consumer; pre-2011 records are preserved
+# separately and 2015+ is the primary analytical history. Lifecycle,
+# identity, provenance and audit evidence are unaffected — this predicate
+# applies to market observations (session/trade dates) only.
+EXCLUDED_SCOPE_START = date(2011, 1, 1)
+EXCLUDED_SCOPE_END = date(2014, 12, 31)
+PRE_ARCHIVE_END = date(2010, 12, 31)
+
+
+def _scope_day(value):
+    """Normalize a date/datetime or ISO value to a date; None when
+    unparseable. Naive or aware datetimes resolve to their own date —
+    callers that need timezone interpretation normalize upstream."""
+    if type(value) is date:
+        return value
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value.strip()[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def is_excluded_market_date(value) -> bool:
+    """True when a market-observation date falls inside the excluded
+    2011-2014 window. Unparseable values return False — callers keep their
+    own invalid-date handling."""
+    day = _scope_day(value)
+    return day is not None and EXCLUDED_SCOPE_START <= day <= EXCLUDED_SCOPE_END
+
+
+def market_scope_status(value) -> str:
+    """Classify a market-observation date for coverage reporting:
+    ``excluded_2011_2014``, ``pre_2011_archive`` or ``analytical_2015_plus``.
+    Returns ``unparseable`` for invalid input."""
+    day = _scope_day(value)
+    if day is None:
+        return "unparseable"
+    if day <= PRE_ARCHIVE_END:
+        return "pre_2011_archive"
+    if day <= EXCLUDED_SCOPE_END:
+        return "excluded_2011_2014"
+    return "analytical_2015_plus"
 
 
 def rolling_start(end: date, years: int) -> date:

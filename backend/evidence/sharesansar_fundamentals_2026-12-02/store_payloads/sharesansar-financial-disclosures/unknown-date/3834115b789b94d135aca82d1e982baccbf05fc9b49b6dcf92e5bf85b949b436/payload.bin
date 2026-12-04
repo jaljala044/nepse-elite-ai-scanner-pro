@@ -1,0 +1,430 @@
+<ul class="nav nav-tabs">
+    <li class="active"><a data-toggle="tab" href="#balance">BALANCE SHEET</a></li>
+    <li><a data-toggle="tab" href="#profitloss">PROFIT & LOSS ACCOUNT</a></li>
+    <li><a data-toggle="tab" href="#ratioanalysis">RATIO ANALYSIS</a></li>
+    <li><a data-toggle="tab" href="#keyratios">KEY RATIOS</a></li>
+    <li><a data-toggle="tab" href="#others">OTHERS</a></li>
+</ul>
+<div class="tab-content">
+    <div id="balance" class="tab-pane fade in active">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Assets</td>
+                    </tr>
+                    <tr>
+                        <td>Goodwill & Intangible Assets</td>
+                        <td>3,359.29</td>
+                    </tr>
+                    <tr>
+                        <td>Property and Equipment</td>
+                        <td>403,645.76</td>
+                    </tr>
+                    <tr>
+                        <td>Investment Properties</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred Tax Assets</td>
+                        <td>199,666.83</td>
+                    </tr>
+                    <tr>
+                        <td>Investment in Subsidiaries</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Investment in Associates</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Investments</td>
+                        <td>5,342,118.73</td>
+                    </tr>
+                    <tr>
+                        <td>Loans</td>
+                        <td>10,850.00</td>
+                    </tr>
+                    <tr>
+                        <td>Reinsurance Assets</td>
+                        <td>1,743,711.24</td>
+                    </tr>
+                    <tr>
+                        <td>Current Tax Assets</td>
+                        <td>116,656.03</td>
+                    </tr>
+                    <tr>
+                        <td>Insurance Receivables</td>
+                        <td>97,896.23</td>
+                    </tr>
+                    <tr>
+                        <td>Other Assets</td>
+                        <td>137,984.72</td>
+                    </tr>
+                    <tr>
+                        <td>Other Financial Assets</td>
+                        <td>176,987.20</td>
+                    </tr>
+                    <tr>
+                        <td>Cash and Cash Equivalent</td>
+                        <td>144,183.99</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Assets</td>
+                        <td class="text-bold">8,377,060.01</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Equity</td>
+                    </tr>
+                    <tr>
+                        <td>Share Capital</td>
+                        <td>2,548,575.01</td>
+                    </tr>
+                    <tr>
+                        <td>Share Application Money Pending Allotment</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Share Premium</td>
+                        <td>81,481.51</td>
+                    </tr>
+                    <tr>
+                        <td>Special Reserve</td>
+                        <td>1,579,933.96</td>
+                    </tr>
+                    <tr>
+                        <td>Catastrophe Reserve</td>
+                        <td>118,534.96</td>
+                    </tr>
+                    <tr>
+                        <td>Retained Earnings</td>
+                        <td>-147,351.99</td>
+                    </tr>
+                    <tr>
+                        <td>Other Equity</td>
+                        <td>74,838.94</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity</td>
+                        <td class="text-bold">4,256,012.38</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td>Provisions</td>
+                        <td>253,605.80</td>
+                    </tr>
+                    <tr>
+                        <td>Gross Insurance Contract Liabilities</td>
+                        <td>3,413,190.88</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred Tax Liabilities</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Insurance Payable</td>
+                        <td>95,063.59</td>
+                    </tr>
+                    <tr>
+                        <td>Current Tax Liabilities</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Borrowings</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Liabilities</td>
+                        <td>216,008.20</td>
+                    </tr>
+                    <tr>
+                        <td>Other Financial Liabilities</td>
+                        <td>143,179.16</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Liabilities</td>
+                        <td class="text-bold">4,121,047.63</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity and Liabilities</td>
+                        <td class="text-bold">8,377,060.01</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="profitloss" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Income</td>
+                    </tr>
+                    <tr>
+                        <td>Gross Earned Premiums</td>
+                        <td>698,226.14</td>
+                    </tr>
+                    <tr>
+                        <td>Premium Ceded</td>
+                        <td>-515,725.28</td>
+                    </tr>
+                    <tr>
+                        <td>Net Earned Premiums</td>
+                        <td>182,500.86</td>
+                    </tr>
+                    <tr>
+                        <td>Commission Income</td>
+                        <td>45,832.57</td>
+                    </tr>
+                    <tr>
+                        <td>Other Direct Income</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Income from Investments and Loans</td>
+                        <td>61,102.54</td>
+                    </tr>
+                    <tr>
+                        <td>Net Gain/(Loss) of Fair Value Changes</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Net Realized Gains/(Losses)</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Income</td>
+                        <td>174.97</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Income</td>
+                        <td class="text-bold">289,610.94</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Expenses</td>
+                    </tr>
+                    <tr>
+                        <td>Gross Claims Paid</td>
+                        <td>228,974.82</td>
+                    </tr>
+                    <tr>
+                        <td>Claims Ceded</td>
+                        <td>-67,572.11</td>
+                    </tr>
+                    <tr>
+                        <td>Gross Change in Contract Liabilities</td>
+                        <td>1,571,559.34</td>
+                    </tr>
+                    <tr>
+                        <td>Change in Contract Liabilities Ceded to Reinsurers</td>
+                        <td>-1,289,085.53</td>
+                    </tr>
+                    <tr>
+                        <td>Net Benefits and Claims Paid</td>
+                        <td>443,876.52</td>
+                    </tr>
+                    <tr>
+                        <td>Commission Expenses</td>
+                        <td>6,390.80</td>
+                    </tr>
+                    <tr>
+                        <td>Service Fees</td>
+                        <td>2,312.92</td>
+                    </tr>
+                    <tr>
+                        <td>Other Direct Expenses</td>
+                        <td>1,113.91</td>
+                    </tr>
+                    <tr>
+                        <td>Employee Benefits Expenses</td>
+                        <td>64,663.14</td>
+                    </tr>
+                    <tr>
+                        <td>Depreciation and Amortization Expenses</td>
+                        <td>9,715.84</td>
+                    </tr>
+                    <tr>
+                        <td>Impairment Losses</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Operating Expenses</td>
+                        <td>33,055.76</td>
+                    </tr>
+                    <tr>
+                        <td>Finance Cost</td>
+                        <td>1,613.84</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Expenses</td>
+                        <td class="text-bold">562,742.72</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net Profit/ (Loss) Before Share of Net Profits of Associates</td>
+                        <td class="text-bold">-273,131.79</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Share of Net Profit of Associates</td>
+                        <td class="text-bold">0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Profit Before Tax</td>
+                        <td class="text-bold">-273,131.79</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Income Tax Expenses</td>
+                        <td class="text-bold">-68,429.07</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net Profit/(Loss) for The Year</td>
+                        <td class="text-bold">-204,702.72</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Other Comprehensive Income</td>
+                        <td class="text-bold">-21,448.49</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Comprehensive Income</td>
+                        <td class="text-bold">-226,151.21</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="ratioanalysis" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Net Premium To Gross Premium (in %)</td>
+                        <td>26.14</td>
+                    </tr>
+                    <tr>
+                        <td>Net Profit To Gross Premium (in %)</td>
+                        <td>-29.32</td>
+                    </tr>
+                    <tr>
+                        <td>Gross Premium To Total Assets (Annualized) (in %)</td>
+                        <td>33.34</td>
+                    </tr>
+                    <tr>
+                        <td>Agent Commission To Gross Premium (in %)</td>
+                        <td>0.92</td>
+                    </tr>
+                    <tr>
+                        <td>No. of Unpaid Claims To No. of Policies (in %)</td>
+                        <td>11.29</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="keyratios" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Earning Per Share (EPS)</td>
+                        <td>-8.03</td>
+                    </tr>
+                    <tr>
+                        <td>Price Earning Ratio (PE ratio)</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Networth per share (Rs.)</td>
+                        <td>167.00</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Book Ratio</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Equity (ROE %)</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Assets (ROA %)</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Solvency Ratio</td>
+                        <td>4.28</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="others" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Total Issue Policy</td>
+                        <td>56,551.00</td>
+                    </tr>
+                    <tr>
+                        <td>Total Renewed Policy</td>
+                        <td>12,764.00</td>
+                    </tr>
+                    <tr>
+                        <td>Total Claims Paid Count</td>
+                        <td>2,192.00</td>
+                    </tr>
+                    <tr>
+                        <td>Gross Written Premium ('000')</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Outstanding Claims Count</td>
+                        <td>6,384.00</td>
+                    </tr>
+                    <tr>
+                        <td>Long Term Investments ('000')</td>
+                        <td>1,813,835.11</td>
+                    </tr>
+                    <tr>
+                        <td>Short Term Investments ('000')</td>
+                        <td>3,528,283.62</td>
+                    </tr>
+                    <tr>
+                        <td>Total Assets per Share</td>
+                        <td>328.70</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

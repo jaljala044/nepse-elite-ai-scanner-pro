@@ -1,0 +1,405 @@
+<ul class="nav nav-tabs">
+    <li class="active"><a data-toggle="tab" href="#balance">BALANCE SHEET</a></li>
+    <li><a data-toggle="tab" href="#profitloss">PROFIT & LOSS ACCOUNT</a></li>
+    <li><a data-toggle="tab" href="#keymetrics">KEY METRICS</a></li>
+</ul>
+<div class="tab-content">
+    <div id="balance" class="tab-pane fade in active">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Cash and cash equivalent</td>
+                        <td>17,846,568.29</td>
+                    </tr>
+                    <tr>
+                        <td>Due from Nepal Rastra Bank</td>
+                        <td>13,206,299.61</td>
+                    </tr>
+                    <tr>
+                        <td>Placement with Bank and Financial Institutions</td>
+                        <td>12,303,484.99</td>
+                    </tr>
+                    <tr>
+                        <td>Derivative financial instruments</td>
+                        <td>245,638.04</td>
+                    </tr>
+                    <tr>
+                        <td>Other trading assets</td>
+                        <td>619,620.02</td>
+                    </tr>
+                    <tr>
+                        <td>Loan and advances to B/FIs</td>
+                        <td>8,062,951.99</td>
+                    </tr>
+                    <tr>
+                        <td>Loans and advances to customers</td>
+                        <td>199,366,998.43</td>
+                    </tr>
+                    <tr>
+                        <td>Investment securities</td>
+                        <td>40,022,856.52</td>
+                    </tr>
+                    <tr>
+                        <td>Current tax assets</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Investment in subsidiaries</td>
+                        <td>450,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Investment in associates</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Investment property</td>
+                        <td>1,316,865.41</td>
+                    </tr>
+                    <tr>
+                        <td>Property and equipment</td>
+                        <td>1,303,374.61</td>
+                    </tr>
+                    <tr>
+                        <td>Goodwill and Intangible assets</td>
+                        <td>186,827.16</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred tax assets</td>
+                        <td>218,982.49</td>
+                    </tr>
+                    <tr>
+                        <td>Other assets</td>
+                        <td>2,808,901.78</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Assets</td>
+                        <td class="text-bold">297,959,369.31</td>
+                    </tr>
+                    <tr>
+                        <td>Due to Bank and Financial Institutions</td>
+                        <td>3,271,658.01</td>
+                    </tr>
+                    <tr>
+                        <td>Due to Nepal Rastra Bank</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Derivative financial instruments</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Deposits from customers</td>
+                        <td>254,109,867.39</td>
+                    </tr>
+                    <tr>
+                        <td> Borrowing</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Current Tax Liabilities</td>
+                        <td>380,789.15</td>
+                    </tr>
+                    <tr>
+                        <td>Provisions</td>
+                        <td>68,491.18</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred tax liabilities</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other liabilities</td>
+                        <td>3,542,638.36</td>
+                    </tr>
+                    <tr>
+                        <td>Debt securities issued</td>
+                        <td>9,386,178.50</td>
+                    </tr>
+                    <tr>
+                        <td>Subordinated Liabilities</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total liabilities</td>
+                        <td class="text-bold">270,759,622.59</td>
+                    </tr>
+                    <tr>
+                        <td>Share capital</td>
+                        <td>15,581,525.41</td>
+                    </tr>
+                    <tr>
+                        <td>Share premium</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Retained earnings</td>
+                        <td>2,036,399.61</td>
+                    </tr>
+                    <tr>
+                        <td>Reserves</td>
+                        <td>9,580,821.70</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total equity</td>
+                        <td class="text-bold">27,198,746.73</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total liabilities and equity</td>
+                        <td class="text-bold">297,958,369.32</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="profitloss" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Interest income</td>
+                        <td>4,059,783.02</td>
+                    </tr>
+                    <tr>
+                        <td>Interest expense</td>
+                        <td>2,212,207.88</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net interest income</td>
+                        <td class="text-bold">1,847,575.14</td>
+                    </tr>
+                    <tr>
+                        <td>Fees and commission income</td>
+                        <td>483,471.88</td>
+                    </tr>
+                    <tr>
+                        <td>Fees and commission expense</td>
+                        <td>35,638.84</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net fee and commission income</td>
+                        <td class="text-bold">447,833.04
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net interest, fee and commission income</td>
+                        <td class="text-bold">
+                            2,295,408.19</td>
+                    </tr>
+                    <tr>
+                        <td>Net trading income</td>
+                        <td>360,930.07</td>
+                    </tr>
+                    <tr>
+                        <td>Other operating income</td>
+                        <td>393,827.16</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total operating income</td>
+                        <td class="text-bold">3,050,165.41</td>
+                    </tr>
+                    <tr>
+                        <td>Impairment charge/(reversal) for loan and other losses</td>
+                        <td>330,976.20</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net operating income</td>
+                        <td class="text-bold">2,719,189.21</td>
+                    </tr>
+                    <tr>
+                        <td>Personnel expense</td>
+                        <td>613,050.45</td>
+                    </tr>
+                    <tr>
+                        <td>Other operating expense</td>
+                        <td>300,568.01</td>
+                    </tr>
+                    <tr>
+                        <td>Depreciation & Amortisation</td>
+                        <td>60,010.56</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Operating Profit</td>
+                        <td class="text-bold">1,745,560.20</td>
+                    </tr>
+                    <tr>
+                        <td>Non operating income</td>
+                        <td>655.73</td>
+                    </tr>
+                    <tr>
+                        <td>Non operating expense</td>
+                        <td>255,701.43</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Profit before income tax</td>
+                        <td class="text-bold">1,490,514.51</td>
+                    </tr>
+                    <tr>
+                        <td>Current Tax</td>
+                        <td>439,046.10</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred Tax</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Profit for the period</td>
+                        <td class="text-bold">1,051,468.41</td>
+                    </tr>
+                    <tr>
+                        <td>Gains/(losses) from investments in equity instruments measured at fair
+                            value</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td> Gains/(losses) on revalution</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Actuarial gains/(losses) on defined benefit plans</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Income tax relating to above items</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net other comprehsive income that will not be reclassified to
+                            profit or loss</td>
+                        <td class="text-bold">0.00
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Gains/(losses) on cash flow hedge</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Exchange gains/(losses) (arising from translating financial assets of
+                            foreign
+                            operation)</td>
+                        <td class="text-bold">0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Income tax relating to above items</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net other comprehsive income that are or may be
+                            reclassified to profit or loss</td>
+                        <td class="text-bold">
+                            0.00
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Other Comprehensive Income For The Period, Net Of Income Tax</td>
+                        <td class="text-bold">-35,483.71
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Comprehensive Income For The Period</td>
+                        <td class="text-bold">1,015,984.69
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="keymetrics" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Basic Earnings Per Share(Annualized EPS)</td>
+                        <td>26.11</td>
+                    </tr>
+                    <tr>
+                        <td>Diluted Earnings Per Share</td>
+                        <td>26.11</td>
+                    </tr>
+                    <tr>
+                        <td>Capital fund to RWA</td>
+                        <td>12.37</td>
+                    </tr>
+                    <tr>
+                        <td>Tier I Capital to RWA</td>
+                        <td>9.70</td>
+                    </tr>
+                    <tr>
+                        <td>CET I Capital to RWA</td>
+                        <td>8.88</td>
+                    </tr>
+                    <tr>
+                        <td>Non-Performing loan(NPL) to Total Loan</td>
+                        <td>2.86</td>
+                    </tr>
+                    <tr>
+                        <td>Total Loan loss provision to Total NPL</td>
+                        <td>136.71</td>
+                    </tr>
+                    <tr>
+                        <td>Cost of Funds</td>
+                        <td>3.35</td>
+                    </tr>
+                    <tr>
+                        <td>Credit to Deposit Ratio</td>
+                        <td>78.65</td>
+                    </tr>
+                    <tr>
+                        <td>Base Rate</td>
+                        <td>4.60</td>
+                    </tr>
+                    <tr>
+                        <td>Interest Spread Rate</td>
+                        <td>3.17</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Shareholder's Equity (in Rs '000')</td>
+                        <td class="text-bold">27,198,746.73</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">No. of Outstanding Shares</td>
+                        <td class="text-bold">135,815,254.14</td>
+                    </tr>
+                    <tr>
+                        <td>Net Worth Per Share</td>
+                        <td>185.54</td>
+                    </tr>
+                    <tr>
+                        <td>P/E Ratio</td>
+                        <td>15.05</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Book (P/B) Ratio</td>
+                        <td>2.12</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Equity</td>
+                        <td>14.07</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Assets</td>
+                        <td>1.41</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

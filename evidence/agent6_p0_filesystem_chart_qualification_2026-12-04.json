@@ -1,0 +1,61 @@
+{
+ "artifact": "agent6_p0_filesystem_chart_qualification",
+ "generated": "2026-12-04",
+ "admitted_records": 0,
+ "production_activation": false,
+ "base": "agent9/l3-final-application-qualification @ 263bcf79 (PR #566)",
+ "qa_a9_01_fix": {
+  "defect": "consume_scanner_reference_bundle.py output_dir.mkdir uncaught NotADirectoryError (Agent-11 reproduced live)",
+  "fix": "_prepare_output_dir() early validation: regular-file target/parent -> controlled exit 2; missing parents created; PermissionError/FileExistsError/OSError -> controlled messages; --report collision with emitted artifacts rejected; atomic writes unchanged (tmp+os.replace, no partial state)",
+  "regression_tests": 7,
+  "tests": "backend/tests/test_consume_scanner_reference_bundle.py 21/21 OK"
+ },
+ "t02_chart_consumer": {
+  "runtime": "app/agent6_history_runtime.py pinned sha256 artifacts (history 168fd766, provenance 70080b51, calendar 3d9f7a12, master b494ce27 = g12 @05eeadee); HISTORY_COMMIT=756f4b80",
+  "verified": {
+   "NABIL": "RESEARCH_ONLY 1,672 rows 2019-07-02..2026-11-27 sorted; withheld 1 calendar_not_open + 4 invalid_ohlcv (phantom/non-session bars excluded, not synthesized)",
+   "ADBL": "RESEARCH_ONLY 2,629 rows 2015-01-01..2026-11-27; withheld 74 invalid_ohlcv + 6 calendar",
+   "BHPL/GHL/HPPL/SHINE": "UNAVAILABLE no_supported_candidate_bars \u2014 certified-universe symbols absent from 77-symbol research cohort; canonical bundle path empty -> fail-closed, nothing synthesized",
+   "lifecycle_unverified": "77-symbol cohort = the lifecycle-unverified set; instrument_class=EQUITY + snapshot_active_status=A + listing_date gates enforced",
+   "unknown_symbols": "XXXX/NABILX/SDLBSL/PCBLP -> not in universe manifest -> endpoint 404 / report None; no identity synthesis",
+   "wrong_security_id": "agent6_security_id_mismatch withheld"
+  },
+  "labels": "research_only=True, certified=False, data_class=research_candidate, production_promotion_allowed=False, admitted_records=0 on every response"
+ },
+ "t03_candle_contract": {
+  "runtime": "app/agent7_candle_runtime.py, Agent-7 @035db3c1 T17/T24",
+  "intervals": {
+   "SESSION": "supported (withheld when ambiguous ties)",
+   "5m": "supported",
+   "15m": "supported",
+   "30m": "supported",
+   "60m": "supported",
+   "1m": "unsupported_interval UNAVAILABLE \u2014 correctly never served"
+  },
+  "verified_cases": {
+   "ADBL 2026-11-27 15m": "RESEARCH_ONLY 11 rows, 5 ambiguous buckets withheld (restricted observations excluded, never filled)",
+   "NABIL 2026-11-27 SESSION": "UNAVAILABLE ambiguous_timestamp_sequencing \u2014 conservative tie exclusion",
+   "hf/mazinod13 2026-11-27": "session_source_not_in_manifest \u2014 manifest-scoped",
+   "future/malformed date": "agent7_artifact_rejected",
+   "bad source": "unsupported_source",
+   "wrong sid/unknown": "security_not_t13_verified_oc"
+  },
+  "integrity": "per-bucket arithmetic reconciled vs SESSION totals; sha256-pinned manifest+checkpoint+payloads; T13_VERIFIED evidence only; no synthetic gap fill"
+ },
+ "t04_agent8_bundle": {
+  "delivered": "rel-2026-12-04a @8889ca95 \u2014 d04 partition 8,467 rows/77 symbols/112 dates sha256 f298b40d VERIFIED vs manifest; lifecycle_status=unverified + RESEARCH_ONLY_HISTORY_NOT_ADMITTED preserved per row",
+  "pending": "full 159,442-row deep histories + 35,287 floorsheet rows + qualification artifacts \u2014 awaiting A8 next generation; dedup rule documented (8,467 byte-identical overlaps)"
+ },
+ "blockers": [
+  "QA-A9-04 CRITICAL app.main ImportError @263bcf79 \u2014 Agent-9 scope, not modified per directive",
+  "Agent-8 next successor generation for pending populations",
+  "Agent-11 retest of QA-A9-01 fix"
+ ],
+ "financial": {
+  "dev_usd": 0,
+  "monthly_usd": 0,
+  "paid_services": "NONE",
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED"
+ }
+}

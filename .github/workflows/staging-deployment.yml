@@ -8,6 +8,7 @@ on:
       - "compose*.yaml"
       - "backend/**"
       - "frontend/**"
+      - "e2e/**"
       - "requirements*.txt"
       - "package.json"
       - "package-lock.json"

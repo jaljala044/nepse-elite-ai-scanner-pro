@@ -940,7 +940,7 @@ def walk_forward_partitions(dates, *, n_folds=3, min_train=60,
 def run_strategy_horizons(*, strategy_id, signals, bars_by_symbol,
                           partitions=None, cost_pct=None,
                           slippage_pct=None, sellable_after_sessions=2,
-                          initial_equity=None):
+                          initial_equity=None, suspensions=None):
     """T05 — four-horizon replay; zero-cost runs labelled."""
     if partitions is None:
         partitions = ["train", "validation", "out_of_sample"]
@@ -954,7 +954,8 @@ def run_strategy_horizons(*, strategy_id, signals, bars_by_symbol,
                       else Decimal("0"),
                       round_trip_slippage_pct=slippage_pct
                       if slippage_pct is not None else Decimal("0"),
-                      sellable_after_sessions=sellable_after_sessions)
+                      sellable_after_sessions=sellable_after_sessions,
+                      suspensions=suspensions)
             if initial_equity is not None:
                 kw["initial_equity"] = initial_equity
             res = sb.replay_strategy_horizon(**kw)
@@ -1070,7 +1071,8 @@ def run_integrated_pipeline(*, dataset_manifest, raw_path,
                             bars_by_symbol, mark_prices,
                             sector_of=None, max_sector_pct=None,
                             max_position_pct=None,
-                            periods_per_year=None, synthetic_zero_fee=True):
+                            periods_per_year=None, synthetic_zero_fee=True,
+                            suspensions=None):
     """BT52 — ONE authoritative end-to-end pipeline. Every stage
     consumes the actual output of the preceding stage:
 
@@ -1113,7 +1115,7 @@ def run_integrated_pipeline(*, dataset_manifest, raw_path,
     horizon_results = run_strategy_horizons(
         strategy_id=strategy_id, signals=signals,
         bars_by_symbol=bars_by_symbol,
-        partitions=["out_of_sample"])
+        partitions=["out_of_sample"], suspensions=suspensions)
     stages["signals"] = {"horizons": len(
         horizon_results.get("horizon_results", []))}
     # 6-8 execution simulation per horizon result trade
@@ -1127,6 +1129,8 @@ def run_integrated_pipeline(*, dataset_manifest, raw_path,
                                    tr.get("signal_date")),
                 bars=bars, quantity=tr.get("quantity"),
                 stop_price=tr.get("stop_price"),
+                suspensions=suspensions,
+                symbol=tr.get("symbol"),
                 cost_schedule=tr.get("cost_schedule")))
     stages["execution"] = {"simulated": len(sims),
                            "filled": sum(1 for s in sims

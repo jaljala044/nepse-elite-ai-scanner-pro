@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import backtesting_engine as be  # noqa: E402
 from app import canonical_history_consumer as chc  # noqa: E402
+from app import performance_analytics as pa  # noqa: E402
 from app import scanner_backtest as sbt  # noqa: E402
 
 BARS = [
@@ -111,6 +112,14 @@ class TestCorrelatedDrawdownStress(unittest.TestCase):
         self.assertEqual(eq, [30000.0, 36000.0, 24000.0])
         self.assertAlmostEqual(
             (max(eq[:2]) - min(eq)) / max(eq[:2]), 1 / 3, places=6)
+        # peak equity (36000) is tracked separately from starting
+        # capital (30000): drawdown is measured peak-to-trough, so
+        # the same trough is -33.3% from peak but only -20% from
+        # initial capital — the metrics must never conflate them
+        self.assertAlmostEqual(
+            pa.max_drawdown_mtm(eq), 1 / 3, places=6)
+        self.assertAlmostEqual(
+            (30000.0 - 24000.0) / 30000.0, 0.20, places=6)
 
 
 class TestBridgeMetadataPreservation(unittest.TestCase):
@@ -151,3 +160,72 @@ class TestBridgeMetadataPreservation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSuspensionWiredThroughAllPaths(unittest.TestCase):
+    """Suspension restrictions must be enforced on every applicable
+    execution path, not merely supported as optional params."""
+
+    def _signal(self):
+        lvl = {"evidence_status": "verified", "source_id": "LEVEL",
+               "evidence_id": "LVL-1",
+               "available_at": "2026-01-05T14:00:00+05:45"}
+        return [{"strategy_id": "trend_momentum", "horizon": "swing",
+                 "symbol": "AAA", "decision_date": "2026-01-05",
+                 "decision_time": "2026-01-05T10:00:00+00:00",
+                 "stop": {"price": "95", **lvl},
+                 "target": {"price": "130", **lvl},
+                 "sample_partition": "out_of_sample"}]
+
+    def _bars(self):
+        return [{"date": d, "open": "100", "high": "110",
+                 "low": "95", "close": "105", "volume": "1000",
+                 "evidence_status": "verified", "source_id": "OHLCV",
+                 "evidence_id": f"BAR-{d}",
+                 "available_at": d + "T16:00:00+05:45"}
+                for d in ("2026-01-05", "2026-01-06", "2026-01-07",
+                          "2026-01-08", "2026-01-09", "2026-01-12")]
+
+    def test_replay_rejects_suspended_entry(self):
+        # suspends 01-06 (entry session for 01-05 signal)
+        susp = [{"symbol": "AAA", "start_date": "2026-01-06",
+                 "end_date": "2026-01-06"}]
+        rep = sbt.replay_strategy_horizon(
+            strategy_id="trend_momentum", horizon="swing",
+            signals=self._signal(),
+            bars_by_symbol={"AAA": self._bars()},
+            partition="out_of_sample",
+            round_trip_cost_pct="0.4",
+            round_trip_slippage_pct="0.2",
+            sellable_after_sessions=2, suspensions=susp)
+        self.assertEqual(rep["metrics"]["sample_size"], 0)
+        self.assertTrue(any(
+            r.get("reason") == "entry_session_suspended"
+            for r in rep["rejected_signals"]))
+
+    def test_replay_fills_when_not_suspended(self):
+        rep = sbt.replay_strategy_horizon(
+            strategy_id="trend_momentum", horizon="swing",
+            signals=self._signal(),
+            bars_by_symbol={"AAA": self._bars()},
+            partition="out_of_sample",
+            round_trip_cost_pct="0.4",
+            round_trip_slippage_pct="0.2",
+            sellable_after_sessions=2,
+            suspensions=[{"symbol": "ZZZ", "start_date": "2026-01-06",
+                          "end_date": "2026-01-06"}])
+        self.assertEqual(rep["metrics"]["sample_size"], 1)
+
+    def test_run_strategy_horizons_passes_suspensions(self):
+        susp = [{"symbol": "AAA", "start_date": "2026-01-06",
+                 "end_date": "2026-01-12"}]
+        out = be.run_strategy_horizons(
+            strategy_id="trend_momentum", signals=self._signal(),
+            bars_by_symbol={"AAA": self._bars()},
+            partitions=["out_of_sample"], suspensions=susp)
+        swing = [h for h in out["horizon_results"]
+                 if h["horizon"] == "swing"][0]
+        self.assertEqual(swing["metrics"]["sample_size"], 0)
+        self.assertTrue(any(
+            r.get("reason") == "entry_session_suspended"
+            for r in swing["rejected_signals"]))

@@ -45,12 +45,17 @@ _VALUE_BINDING_OK = {"PRIMARY_VALUE_MATCH"}
 _REPLACEMENT_VERIFIED_OK = {"VERIFIED_BYTES"}
 EXCLUDED_GEOMETRY_BLOCKER = \
     "agent10_excluded_invalid_geometry_experiment"
+EXCLUDED_KEYS_UNVERIFIED = "excluded_keys_unverified"
 # Canonical Agent-10 excluded-21 artifact digest
 # (agent10_l5_excluded_21_keys_2026-12-03.json @3fad0e9c,
 # sha256 published in AGENT10_FREEZE_HANDOFF_2026-12-03.md)
 AGENT10_EXCLUDED21_SHA256 = (
     "84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643"
     "fe919a2430a")
+# Canonical staged-replay population size (Agent-10 owner package
+# 1,397 keys @3fad0e9c). Staged mode fails closed on any other
+# count — the population is pinned, not caller-declared.
+AGENT10_STAGED_POPULATION_COUNT = 1397
 EXCLUDED_DISPOSITIONS = {"REJECT_INVALID_GEOMETRY"}
 
 
@@ -163,8 +168,7 @@ def load_excluded_geometry_keys(path, expected_sha256=None):
     return out, None
 
 
-def load_correction_ledger(path, excluded_keys_path=None,
-                           expected_excluded_sha256=None):
+def load_correction_ledger(path, excluded_keys_path=None):
     """Load a correction-request ledger (CSV or JSON). Returns
     {records, rejected, summary}. Fail-closed on unreadable input.
 
@@ -181,9 +185,11 @@ def load_correction_ledger(path, excluded_keys_path=None,
     """
     excluded, excl_err = (set(), None)
     if excluded_keys_path:
+        # QA-A3-05: the exclusion artifact is ALWAYS verified against
+        # the canonical Agent-10 digest — no caller-controlled digest.
         excluded, excl_err = load_excluded_geometry_keys(
             excluded_keys_path,
-            expected_sha256=expected_excluded_sha256)
+            expected_sha256=AGENT10_EXCLUDED21_SHA256)
     p = str(path)
     rows = []
     try:
@@ -243,6 +249,11 @@ def load_correction_ledger(path, excluded_keys_path=None,
                              "reason": "missing_provenance"})
             continue
         blockers = _restriction_blockers(r, field)
+        if excl_err:
+            # fail closed: unverifiable exclusion evidence means the
+            # invalid-geometry population cannot be separated — no
+            # record is replay-eligible under this load.
+            blockers.append(EXCLUDED_KEYS_UNVERIFIED)
         if (sym, day, field) in excluded:
             blockers.append(EXCLUDED_GEOMETRY_BLOCKER)
         records.append({
@@ -363,7 +374,9 @@ def _record_replay_ok(r):
         return False
     if r.get("replay_eligible") is not True:
         return False
-    if EXCLUDED_GEOMETRY_BLOCKER in (r.get("blockers") or []):
+    _bl = r.get("blockers") or []
+    if EXCLUDED_GEOMETRY_BLOCKER in _bl \
+            or EXCLUDED_KEYS_UNVERIFIED in _bl:
         return False
     field = str(r.get("field", "")).strip().lower()
     if field not in REPLAY_FIELDS:
@@ -389,42 +402,45 @@ def _record_replay_ok(r):
     return True
 
 
-def load_staged_corrections(ledger_path, excluded_keys_path,
-                            expected_excluded_sha256=
-                            AGENT10_EXCLUDED21_SHA256):
+def load_staged_corrections(ledger_path, excluded_keys_path):
     """Staged-only replay population (Agent-10's 1,397 owner-package
-    scope). REQUIRES a valid hash-bound exclusion artifact verified
-    against the canonical digest — the digest is MANDATORY (defaults
-    to AGENT10_EXCLUDED21_SHA256; pass a different value only for
-    non-Agent-10 artifacts). Missing, unreadable, malformed,
-    count-mismatched, duplicate-keyed or sha-mismatched excluded-key
-    evidence blocks the mode entirely — the 21 invalid-geometry
-    experiments can never leak into staged replay."""
+    scope). REQUIRES the canonical Agent-10 exclusion artifact —
+    bytes are verified against the hard-coded
+    AGENT10_EXCLUDED21_SHA256 digest; callers CANNOT supply or
+    substitute a digest (QA-A3-05). Missing, unreadable, malformed,
+    count-mismatched, duplicate-keyed, sha-mismatched or
+    wrong-population excluded-key evidence blocks the mode entirely,
+    and the resulting staged key set must equal exactly
+    AGENT10_STAGED_POPULATION_COUNT (1,397) members — the 21
+    invalid-geometry experiments can never leak into staged replay."""
     if not excluded_keys_path:
         return {"status": "BLOCKED",
                 "reason": "excluded_keys_artifact_required",
                 "records": [], "key_set": set(),
                 "admitted_records": 0}
-    if not expected_excluded_sha256:
-        return {"status": "BLOCKED",
-                "reason": "excluded_digest_required",
-                "records": [], "key_set": set(),
-                "admitted_records": 0}
     _, excl_err = load_excluded_geometry_keys(
         excluded_keys_path,
-        expected_sha256=expected_excluded_sha256)
+        expected_sha256=AGENT10_EXCLUDED21_SHA256)
     if excl_err:
         return {"status": "BLOCKED", "reason": excl_err,
                 "records": [], "key_set": set(),
                 "admitted_records": 0}
     out = load_correction_ledger(
-        ledger_path, excluded_keys_path=excluded_keys_path,
-        expected_excluded_sha256=expected_excluded_sha256)
+        ledger_path, excluded_keys_path=excluded_keys_path)
     staged = [r for r in out["replay_eligible"]]
+    key_set = {(r["symbol"], r["trade_date"], r["field"])
+               for r in staged}
+    if len(key_set) != AGENT10_STAGED_POPULATION_COUNT:
+        return {"status": "BLOCKED",
+                "reason": ("staged_population_count_mismatch:"
+                           f"expected={AGENT10_STAGED_POPULATION_COUNT}:"
+                           f"actual={len(key_set)}"),
+                "records": [], "key_set": set(),
+                "admitted_records": 0,
+                "summary": out["summary"]}
     return {"status": "OK",
             "records": staged,
-            "key_set": {(r["symbol"], r["trade_date"], r["field"])
-                        for r in staged},
+            "key_set": key_set,
             "excluded_invalid_geometry":
                 out.get("excluded_invalid_geometry", 0),
             "summary": out["summary"],

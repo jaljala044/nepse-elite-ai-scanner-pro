@@ -505,6 +505,26 @@ def investment_review(request: InvestmentReviewRequest):
         raise HTTPException(422, str(exc)) from exc
 
 
+@app.get("/v1/research/financial-evidence")
+def financial_evidence(as_of: str, symbol: str | None = None,
+                       record_type: str | None = None):
+    """Read-only, manifest-bound, point-in-time financial evidence.
+
+    Serves fundamental_observation and valuation records whose
+    authoritative available_at <= as_of. Fails closed on store or
+    manifest hash mismatch. Research-only; never promotes records.
+    """
+    from . import evidence_store
+    from .financial_data_service import (FinancialDataService,
+                                         FinancialDataServiceError)
+    try:
+        svc = FinancialDataService(evidence_store._database_path(None))
+        return svc.query(as_of=as_of, symbol=symbol,
+                         record_type=record_type)
+    except FinancialDataServiceError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @app.post("/v1/research/broker-patterns")
 def broker_patterns(request: BrokerPatternRequest):
     """Point-in-time accumulation/distribution candidates, never trading instructions."""

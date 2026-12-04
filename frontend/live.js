@@ -1,41 +1,72 @@
-/* Provisional live-market panel — uncertified research data only.
+/* Provisional live-market panel + unified company profile.
  * Polls /v1/live/* every 45s; never displays data as certified. */
 "use strict";
 (() => {
   const el = id => document.getElementById(id);
-  const NPT = "Asia/Kathmandu";
   let timer = null;
-  let fsSymbol = "";
-  let fsDate = "";
+  let universeCache = null;
 
   const fmt = (v, d = 2) => (typeof v === "number" && isFinite(v))
     ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const pct = v => (typeof v === "number" && isFinite(v)) ? (v > 0 ? "+" : "") + fmt(v) + "%" : "—";
 
-  async function j(url) {
-    const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+  async function j(url, opts) {
+    const r = await fetch(url, opts ? { ...opts, cache: "no-store", signal: AbortSignal.timeout(25000) } : { cache: "no-store", signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   }
+  const post = (url, body) => j(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
+  /* ---------- status ---------- */
   function renderStatus(s) {
     const host = el("live-status");
     if (!host || !s) return;
     const m = s.market || {};
     const delay = s.data_delay_seconds;
     const delayTxt = delay == null ? "unknown" : delay < 60 ? delay + "s" : Math.round(delay / 60) + "m";
-    // Trust the computed Sun–Thu 10:15–15:15 NPT schedule for open/closed;
-    // the upstream status file can be stale after the session ends.
     const open = m.scheduled_session === "OPEN";
-    const srcNote = s.source_is_open === true && !open ? " (source last reported open — feed may be stale)" : "";
+    const phaseTxt = { PRE_OPEN: "pre-open", CONTINUOUS_TRADING: "continuous trading",
+      CLOSING_SESSION: "closing session", AFTER_CLOSE: "after close",
+      HOLIDAY_OR_NON_SESSION: "holiday / non-session" }[m.phase] || m.phase || "";
     host.innerHTML =
-      `<span class="live-badge ${open ? "open" : "closed"}">${open ? "MARKET OPEN" : "MARKET CLOSED"}</span>` + srcNote +
+      `<span class="live-badge ${open ? "open" : "closed"}">${open ? "MARKET OPEN" : "MARKET CLOSED"}</span>` +
       ` <strong>Nepal time:</strong> ${esc(m.npt_datetime || "—")} (${esc(m.weekday || "")})` +
-      ` · <strong>Computed session:</strong> ${esc(m.scheduled_session || "UNKNOWN")}` +
+      ` · <strong>Phase:</strong> ${esc(phaseTxt)}` +
+      ` · <strong>Session basis:</strong> ${esc((m.session_basis || "?").replaceAll("_", " "))}${m.calendar_evidence_status ? " (" + esc(m.calendar_evidence_status) + ")" : ""}` +
       ` · <strong>Latest quote:</strong> ${esc(s.latest_quote_timestamp || "none")}` +
       ` · <strong>Delay:</strong> ${delayTxt}` +
       ` · <strong>Symbols quoting:</strong> ${s.symbols_quoting ?? "—"}` +
       (s.stale ? ` · <span class="live-stale">STALE — ${esc(s.stale_reason || "data delayed")}</span>` : "");
+  }
+
+  /* ---------- market ---------- */
+  function provenanceNote(m, keys) {
+    const p = m.provenance || {};
+    const times = keys.map(k => p[k]?.retrieved_at_utc).filter(Boolean).sort();
+    return times.length ? `<p><small>Source retrieved: ${esc(times[times.length - 1])} UTC · payload SHA-256 recorded per file.</small></p>` : "";
+  }
+
+  function barChart(title, items, valueKey, labelKey, color) {
+    // items: [{label, value}] — horizontal bars, honest scale.
+    const vals = items.map(i => i.value).filter(v => typeof v === "number" && isFinite(v));
+    if (!vals.length) return "";
+    const max = Math.max(...vals.map(Math.abs), 1e-9);
+    const w = 560, rowH = 22, pad = 4;
+    const h = items.length * rowH + 8;
+    let rects = "";
+    items.forEach((it, i) => {
+      const v = it.value;
+      if (typeof v !== "number" || !isFinite(v)) return;
+      const bw = Math.max(2, Math.abs(v) / max * (w / 2 - 60));
+      const x = v >= 0 ? w / 2 : w / 2 - bw;
+      const y = i * rowH + 2;
+      rects += `<text x="4" y="${y + 15}" class="lc-label">${esc(String(it.label).slice(0, 18))}</text>` +
+        `<rect x="${w / 2}" y="${y}" width="1" height="16" fill="#3a4a5c"/>` +
+        `<rect x="${x}" y="${y}" width="${bw}" height="16" fill="${v >= 0 ? color : "#e08a8a"}" rx="2"/>` +
+        `<text x="${v >= 0 ? x + bw + 4 : x - 4}" y="${y + 13}" class="lc-val" text-anchor="${v >= 0 ? "start" : "end"}">${fmt(v)}</text>`;
+    });
+    return `<h4>${esc(title)}</h4><svg viewBox="0 0 ${w} ${h}" class="live-chart" role="img" aria-label="${esc(title)}">${rects}</svg>`;
   }
 
   function renderMarket(m) {
@@ -45,10 +76,17 @@
         `<div class="live-stat"><small>${esc(x.detail)}</small><strong>${fmt(x.value, 0)}</strong></div>`).join("");
     } else if (sum) sum.innerHTML = '<p class="unavailable">Market summary unavailable.</p>';
 
+    const fr = el("live-freshness");
+    if (fr && m.freshness?.status === "computed") {
+      const f = m.freshness;
+      fr.innerHTML = `Feed freshness: newest ${Math.round(f.newest_age_seconds / 60)}m · median ${Math.round(f.median_age_seconds / 60)}m · oldest ${Math.round(f.oldest_age_seconds / 60)}m ago · ${f.stale_symbols_gt_15min}/${f.symbols_with_timestamp} symbols older than 15 min`;
+    }
+
     const idx = el("live-indices");
     if (idx && m.indices?.status === "ok" && Array.isArray(m.indices.data)) {
-      idx.innerHTML = "<table class='live-table'><thead><tr><th>Index</th><th>Close</th><th>Change</th><th>Chg %</th><th>High</th><th>Low</th><th>Prev close</th></tr></thead><tbody>" +
-        m.indices.data.map(i => `<tr><td>${esc(i.index)}</td><td>${fmt(i.close)}</td><td>${fmt(i.change)}</td><td>${fmt(i.perChange)}%</td><td>${fmt(i.high)}</td><td>${fmt(i.low)}</td><td>${fmt(i.previousClose)}</td></tr>`).join("") +
+      idx.innerHTML = provenanceNote(m, ["market/indices.json"]) +
+        "<table class='live-table'><thead><tr><th>Index</th><th>Value</th><th>Change</th><th>Chg %</th><th>High</th><th>Low</th><th>Prev close</th><th>Check</th><th>As of</th></tr></thead><tbody>" +
+        m.indices.data.map(i => `<tr><td>${esc(i.index)}</td><td>${fmt(i.currentValue ?? i.close)}</td><td>${fmt(i.change)}</td><td>${pct(i.perChange)}</td><td>${fmt(i.high)}</td><td>${fmt(i.low)}</td><td>${fmt(i.previousClose)}</td><td class="${i.arithmetic_check === "consistent" ? "up" : "down"}">${esc(i.arithmetic_check || "?")}</td><td>${esc((i.generatedTime || "").slice(0, 16).replace("T", " "))}</td></tr>`).join("") +
         "</tbody></table>";
     }
 
@@ -64,18 +102,37 @@
         ? `<h4>${title}</h4><table class="live-table"><thead><tr>${cols.map(c => `<th>${c[0]}</th>`).join("")}</tr></thead><tbody>` +
           rows.slice(0, 10).map(r => `<tr>${cols.map(c => `<td>${esc(String(c[1](r) ?? "—"))}</td>`).join("")}</tr>`).join("") + "</tbody></table>"
         : "";
+      // Graphical movers: % change for top gainers and losers.
+      const gainItems = (t.top_gainer || []).slice(0, 10).map(r => ({ label: r.symbol, value: r.percentageChange }));
+      const lossItems = (t.top_loser || []).slice(0, 10).map(r => ({ label: r.symbol, value: r.percentageChange }));
       tops.innerHTML =
-        block("Top gainers", t.top_gainer, [["Symbol", r => r.symbol], ["LTP", r => fmt(r.ltp)], ["Chg %", r => fmt(r.percentageChange) + "%"], ["Name", r => r.securityName]]) +
-        block("Top losers", t.top_loser, [["Symbol", r => r.symbol], ["LTP", r => fmt(r.ltp)], ["Chg %", r => fmt(r.percentageChange) + "%"], ["Name", r => r.securityName]]) +
+        barChart("Top gainers — % change", gainItems, null, null, "#45d6c5") +
+        barChart("Top losers — % change", lossItems, null, null, "#45d6c5") +
+        block("Top gainers", t.top_gainer, [["Symbol", r => r.symbol], ["LTP", r => fmt(r.ltp)], ["Chg %", r => pct(r.percentageChange)], ["Name", r => r.securityName]]) +
+        block("Top losers", t.top_loser, [["Symbol", r => r.symbol], ["LTP", r => fmt(r.ltp)], ["Chg %", r => pct(r.percentageChange)], ["Name", r => r.securityName]]) +
         block("Top turnover", t.top_turnover, [["Symbol", r => r.symbol], ["Turnover", r => fmt(r.turnover, 0)], ["Close", r => fmt(r.closingPrice)], ["Name", r => r.securityName]]) +
-        block("Most traded", t.top_trade, [["Symbol", r => r.symbol], ["Shares", r => fmt(r.shareTraded, 0)], ["Close", r => fmt(r.closingPrice)], ["Name", r => r.securityName]]);
+        block("Most traded", t.top_trade, [["Symbol", r => r.symbol], ["Shares", r => fmt(r.shareTraded, 0)], ["Close", r => fmt(r.closingPrice)], ["Name", r => r.securityName]]) +
+        provenanceNote(m, ["market/top_stocks.json"]);
     }
 
     const sec = el("live-sectors");
-    if (sec && m.sector_indices?.status === "ok" && Array.isArray(m.sector_indices.data)) {
-      sec.innerHTML = "<table class='live-table'><thead><tr><th>Sector index</th><th>Value</th><th>Change</th><th>Chg %</th></tr></thead><tbody>" +
-        m.sector_indices.data.map(s => `<tr><td>${esc(s.indexName || s.indexCode)}</td><td>${fmt(s.value ?? s.close)}</td><td>${fmt(s.change ?? s.pointChange)}</td><td>${fmt(s.percentageChange ?? s.perChange)}%</td></tr>`).join("") +
-        "</tbody></table>";
+    if (sec) {
+      const sv = Array.isArray(m.sector_values) ? m.sector_values : [];
+      if (sv.length) {
+        const chgItems = sv.filter(s => typeof s.previous_value === "number" && s.value)
+          .map(s => ({ label: s.indexName || s.indexCode,
+            value: (s.value - s.previous_value) / s.previous_value * 100 }));
+        sec.innerHTML =
+          barChart("Sector indices — % change vs previous session", chgItems, null, null, "#45d6c5") +
+          "<table class='live-table'><thead><tr><th>Sector index</th><th>Value</th><th>Prev</th><th>Chg %</th><th>Turnover</th><th>Volume</th><th>Trades</th><th>As of</th></tr></thead><tbody>" +
+          sv.map(s => {
+            const chg = (typeof s.value === "number" && typeof s.previous_value === "number" && s.previous_value)
+              ? pct((s.value - s.previous_value) / s.previous_value * 100) : "forming";
+            return `<tr><td>${esc(s.indexName || s.indexCode)}${s.intraday_forming ? " <small>(forming)</small>" : ""}</td><td>${fmt(s.value)}</td><td>${fmt(s.previous_value)}</td><td>${chg}</td><td>${fmt(s.turnover, 0)}</td><td>${fmt(s.volume, 0)}</td><td>${fmt(s.trades, 0)}</td><td>${esc(s.as_of || "—")}</td></tr>`;
+          }).join("") + "</tbody></table>" + provenanceNote(m, ["market/sector_indices.json"]);
+      } else {
+        sec.innerHTML = '<p class="unavailable">Sector index values unavailable — source returned metadata only.</p>';
+      }
     }
   }
 
@@ -92,41 +149,94 @@
     }
   }
 
-  function renderQuote(q) {
-    const host = el("live-quote-strip");
-    if (!host) return;
-    const it = q?.intraday;
-    const fs = q?.floorsheet_session;
-    if (!it || it.status === "unavailable") {
-      host.innerHTML = `<span class="unavailable">No live quote for this symbol${it?.reason ? " — " + esc(it.reason) : ""}.</span>` +
-        (fs ? ` <span>Last floorsheet session ${esc(fs.session)}: close ${fmt(fs.close)} · ${fmt(fs.volume, 0)} sh · ${fmt(fs.trades, 0)} trades (provisional)</span>` : "");
-      return;
+  /* ---------- company profile ---------- */
+  const FIN_LABELS = {
+    eps: "EPS", pe_ratio: "P/E", pb_ratio: "P/B", price_to_book: "P/B",
+    price_to_earnings: "P/E", roe: "ROE", return_on_equity: "ROE",
+    revenue: "Revenue", net_income: "Net income", total_revenue: "Revenue",
+    book_value: "Book value", dividend: "Dividend", market_cap: "Market cap",
+    earning_per_share: "EPS", price_earnings: "P/E", price_book: "P/B"
+  };
+  const finVal = (metrics, unavailable, names) => {
+    for (const n of names) {
+      if (metrics && metrics[n] != null) return metrics[n];
     }
-    const chgCls = (it.change || 0) > 0 ? "up" : (it.change || 0) < 0 ? "down" : "";
-    host.innerHTML =
-      `<strong>LTP ${fmt(it.ltp)}</strong> ` +
-      `<span class="${chgCls}">${(it.change || 0) > 0 ? "+" : ""}${fmt(it.change)} (${fmt(it.percent_change)}%)</span> · ` +
-      `O ${fmt(it.high === undefined ? it.ltp : it.open ?? it.ltp)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
-      `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · ` +
-      `Prev close ${fmt(it.previous_close)} · <small>as of ${esc(it.last_updated || "?")} (provisional)</small>` +
-      (fs ? ` <br><small>Last floorsheet ${esc(fs.session)}: O ${fmt(fs.open)} H ${fmt(fs.high)} L ${fmt(fs.low)} C ${fmt(fs.close)} · ${fmt(fs.volume, 0)} sh · ${fmt(fs.amount, 0)} Rs · ${fmt(fs.trades, 0)} trades</small>` : "");
+    return null;
+  };
+
+  async function universeEntry(symbol) {
+    if (!universeCache) {
+      try {
+        const d = await j("/v1/universe/symbols");
+        universeCache = new Map((d.symbols || []).map(s => [s.symbol, s]));
+      } catch (_) { universeCache = new Map(); }
+    }
+    return universeCache.get(symbol) || null;
   }
 
-  async function loadQuote(symbol) {
+  async function renderProfile(symbol) {
+    const host = el("company-profile");
+    if (!host) return;
     symbol = (symbol || "").trim().toUpperCase();
-    const host = el("live-quote-strip");
-    if (!host) return;
-    if (!symbol) { host.innerHTML = '<span class="unavailable">Select a symbol to see its provisional live quote.</span>'; return; }
-    try {
-      renderQuote(await j("/v1/live/quote/" + encodeURIComponent(symbol)));
-    } catch (e) {
-      host.innerHTML = `<span class="unavailable">Live quote unavailable — ${esc(e.message)}</span>`;
+    if (!symbol) { host.hidden = true; host.innerHTML = ""; return; }
+    const ue = await universeEntry(symbol).catch(() => null);
+    const [quoteRes, finRes, scanRes] = await Promise.allSettled([
+      j("/v1/live/quote/" + encodeURIComponent(symbol)),
+      j("/v1/research/financial-overview?symbol=" + encodeURIComponent(symbol)),
+      post("/v1/scan", { symbols: [symbol], as_of: null })
+    ]);
+    const q = quoteRes.status === "fulfilled" ? quoteRes.value : null;
+    const it = q?.intraday && q.intraday.status !== "unavailable" ? q.intraday : null;
+    const fin = finRes.status === "fulfilled" ? finRes.value : null;
+    const horizons = {};
+    if (scanRes.status === "fulfilled") {
+      const r = (scanRes.value.results || [])[0] || {};
+      Object.assign(horizons, r.horizon_actions || {});
+      horizons._status = r.data_status || r.status || "unknown";
     }
+    // Financial metrics with human labels; unavailable stays unavailable.
+    const finHtml = (() => {
+      if (!fin) return "";
+      const secs = fin.sections || fin;
+      const find = (obj, keys) => {
+        if (!obj || typeof obj !== "object") return null;
+        for (const k of keys) {
+          const v = obj[k];
+          if (v != null && typeof v !== "object") return v;
+          if (v && typeof v === "object" && v.value != null) return v.value;
+        }
+        return null;
+      };
+      const eps = find(secs, ["eps", "earning_per_share"]);
+      const pe = find(secs, ["pe_ratio", "price_earnings", "price_to_earnings"]);
+      const pb = find(secs, ["pb_ratio", "price_book", "price_to_book"]);
+      const bv = find(secs, ["book_value"]);
+      const cell = (label, v) => `<div class="cp-metric"><small>${label}</small><strong>${v == null ? "unavailable" : fmt(v)}</strong></div>`;
+      return `<div class="cp-fin">${cell("EPS", eps)}${cell("P/E", pe)}${cell("P/B", pb)}${cell("Book value", bv)}</div>`;
+    })();
+    const hz = ["t_plus_2", "swing", "positional", "investment"]
+      .map(k => `${k.replace("t_plus_2", "T+2")}: ${horizons[k] || "UNKNOWN"}`).join(" · ");
+    const fs = q?.floorsheet_session;
+    host.hidden = false;
+    host.innerHTML =
+      `<div class="cp-head"><strong>${esc(symbol)}</strong>` +
+      (ue?.name ? ` <span>${esc(ue.name)}</span>` : "") +
+      (ue?.sector ? ` <small>· ${esc(ue.sector)}</small>` : "") +
+      (ue && ue.price_history !== "loaded" ? ` <small class="live-stale">· candidate only — no certified price history</small>` : "") +
+      `</div>` +
+      (it ? `<div class="cp-quote"><strong>LTP ${fmt(it.ltp)}</strong> ` +
+        `<span class="${(it.change || 0) > 0 ? "up" : (it.change || 0) < 0 ? "down" : ""}">${(it.change || 0) > 0 ? "+" : ""}${fmt(it.change)} (${pct(it.percent_change)})</span> · ` +
+        `O ${fmt(it.open ?? it.ltp)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
+        `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · Prev ${fmt(it.previous_close)}</div>` :
+        `<div class="cp-quote unavailable">No live quote${it ? "" : " — symbol not in today's feed"}${fs ? ` · last floorsheet ${esc(fs.session)} close ${fmt(fs.close)}` : ""}</div>`) +
+      (q?.freshness ? `<div class="cp-meta"><small>Quote as of ${esc(q.freshness.last_updated || "unknown")}${q.freshness.age_seconds != null ? ` · ${Math.round(q.freshness.age_seconds / 60)}m old` : ""}${q.freshness.stale ? " · STALE" : ""} · provisional</small></div>` : "") +
+      finHtml +
+      `<div class="cp-horizons"><small>Four-horizon research (auto-scan, research-only): ${esc(hz)}</small></div>`;
   }
 
+  /* ---------- floorsheet ---------- */
   function fsSymbolValue() {
-    const v = el("live-fs-symbol")?.value || el("chart-symbol")?.value || "";
-    return v.trim().toUpperCase();
+    return (el("live-fs-symbol")?.value || el("chart-symbol")?.value || "").trim().toUpperCase();
   }
 
   async function loadFloorsheet() {
@@ -135,11 +245,11 @@
     const status = el("live-fs-status");
     if (!host) return;
     if (!sym) { if (status) status.textContent = "Enter a symbol."; return; }
-    fsSymbol = sym; fsDate = el("live-fs-date")?.value || "";
+    const date = el("live-fs-date")?.value || "";
     if (status) status.textContent = "Loading floorsheet…";
     try {
       const q = new URLSearchParams();
-      if (fsDate) q.set("date", fsDate);
+      if (date) q.set("date", date);
       const d = await j("/v1/live/floorsheet/" + encodeURIComponent(sym) + (q.size ? "?" + q : ""));
       if (d.status !== "ok") {
         host.innerHTML = "";
@@ -148,8 +258,10 @@
         return;
       }
       const st = d.symbol_totals || {};
+      const v = d.validation || {};
       let html = `<p><strong>${esc(d.symbol)}</strong> · session ${esc(d.session)} · ` +
-        `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(st.trades, 0)} trades · provisional</p>`;
+        `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(st.trades, 0)} trades · provisional` +
+        (v.rejected ? ` · <span class="live-stale">${v.rejected} rows rejected by validation</span>` : "") + `</p>`;
       if (d.top_buyers?.length) html += "<h4>Top buyers (broker channels — not ownership)</h4><table class='live-table'><tbody>" +
         d.top_buyers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       if (d.top_sellers?.length) html += "<h4>Top sellers</h4><table class='live-table'><tbody>" +
@@ -158,14 +270,26 @@
         (d.transactions || []).map(t => `<tr><td>${esc(t.time)}</td><td>${t.contract_id}</td><td>${esc(t.buyer.name)}</td><td>${esc(t.seller.name)}</td><td>${fmt(t.qty, 0)}</td><td>${fmt(t.rate)}</td><td>${fmt(t.amount, 0)}</td></tr>`).join("") +
         "</tbody></table></div>" + (d.transactions_truncated ? "<p><small>Showing first 2000 of " + fmt(st.trades, 0) + " trades.</small></p>" : "");
       host.innerHTML = html;
-      if (status) status.textContent = d.status === "ok" ? `${st.trades} contracts · session ${d.session}` : "No contracts.";
+      if (status) status.textContent = `${st.trades} contracts · session ${d.session}` +
+        (v.rejected ? ` · ${v.rejected} rejected` : "");
     } catch (e) {
       host.innerHTML = "";
       if (status) status.textContent = "UNAVAILABLE — " + e.message;
     }
   }
 
-  // Wire up on DOMContentLoaded (scripts load deferred at end of body).
+  /* ---------- symbol context sync ---------- */
+  function propagateSymbol(symbol) {
+    symbol = (symbol || "").trim().toUpperCase();
+    if (!symbol) return;
+    for (const id of ["live-fs-symbol", "broker-symbol", "financial-symbol"]) {
+      const n = el(id);
+      if (n && !n.value.trim()) n.value = symbol;
+    }
+    const scan = el("scan-symbols");
+    if (scan && !scan.value.trim()) scan.value = symbol;
+  }
+
   function init() {
     if (!el("live-status")) return;
     poll();
@@ -181,19 +305,55 @@
     if (run) run.addEventListener("click", loadFloorsheet);
     const sym = el("live-fs-symbol");
     if (sym) sym.addEventListener("keydown", e => { if (e.key === "Enter") loadFloorsheet(); });
-    // Track the chart symbol for the quote strip.
     const chartSym = el("chart-symbol");
-    if (chartSym) chartSym.addEventListener("change", () => loadQuote(chartSym.value));
-    const chartLoad = el("chart-load");
-    if (chartLoad) chartLoad.addEventListener("click", () => loadQuote(el("chart-symbol")?.value));
-    // Seed floorsheet symbol from chart field when empty.
-    const fsSymEl = el("live-fs-symbol");
-    if (fsSymEl && chartSym && !fsSymEl.value) {
-      const sync = () => { if (!fsSymEl.value && chartSym.value) fsSymEl.value = chartSym.value; };
-      chartSym.addEventListener("change", sync);
-      chartLoad?.addEventListener("click", sync);
+    const onSymbol = () => {
+      const v = (chartSym?.value || "").trim().toUpperCase();
+      propagateSymbol(v);
+      renderProfile(v);
+      renderQuote(v);
+    };
+    if (chartSym) {
+      chartSym.addEventListener("change", onSymbol);
+      chartSym.addEventListener("input", () => { /* profile updates on change/blur only */ });
     }
+    const chartLoad = el("chart-load");
+    if (chartLoad) chartLoad.addEventListener("click", onSymbol);
+    // Broker symbol changes also drive the profile.
+    const brokerSym = el("broker-symbol");
+    if (brokerSym) brokerSym.addEventListener("change", () => {
+      const v = brokerSym.value.trim().toUpperCase();
+      if (v && !(chartSym?.value || "").trim()) { if (chartSym) chartSym.value = v; onSymbol(); }
+    });
   }
+
+  function renderQuote(symbol) {
+    const host = el("live-quote-strip");
+    if (!host) return;
+    symbol = (symbol || "").trim().toUpperCase();
+    if (!symbol) { host.innerHTML = '<span class="unavailable">Select a symbol to see its provisional live quote.</span>'; return; }
+    j("/v1/live/quote/" + encodeURIComponent(symbol)).then(q => {
+      const it = q?.intraday;
+      const fs = q?.floorsheet_session;
+      if (!it || it.status === "unavailable") {
+        host.innerHTML = `<span class="unavailable">No live quote for this symbol${it?.reason ? " — " + esc(it.reason) : ""}.</span>` +
+          (fs ? ` <span>Last floorsheet session ${esc(fs.session)}: close ${fmt(fs.close)} · ${fmt(fs.volume, 0)} sh · ${fmt(fs.trades, 0)} trades (provisional)</span>` : "");
+        return;
+      }
+      const chgCls = (it.change || 0) > 0 ? "up" : (it.change || 0) < 0 ? "down" : "";
+      const f = q.freshness || {};
+      host.innerHTML =
+        `<strong>LTP ${fmt(it.ltp)}</strong> ` +
+        `<span class="${chgCls}">${(it.change || 0) > 0 ? "+" : ""}${fmt(it.change)} (${pct(it.percent_change)})</span> · ` +
+        `O ${fmt(it.open ?? it.ltp)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
+        `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · ` +
+        `Prev close ${fmt(it.previous_close)}` +
+        (f.last_updated ? ` · <small>as of ${esc(f.last_updated)}${f.age_seconds != null ? ` (${Math.round(f.age_seconds / 60)}m)` : ""}${f.stale ? " STALE" : ""}</small>` : "") +
+        (fs ? ` <br><small>Last floorsheet ${esc(fs.session)}: O ${fmt(fs.open)} H ${fmt(fs.high)} L ${fmt(fs.low)} C ${fmt(fs.close)} · ${fmt(fs.volume, 0)} sh · ${fmt(fs.amount, 0)} Rs · ${fmt(fs.trades, 0)} trades</small>` : "");
+    }).catch(e => {
+      host.innerHTML = `<span class="unavailable">Live quote unavailable — ${esc(e.message)}</span>`;
+    });
+  }
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

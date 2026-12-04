@@ -38,7 +38,11 @@
     const dl = document.createElement("dl");
     const names = new Set([...Object.keys(metrics || {}), ...Object.keys(unavailable || {})]);
     for (const name of [...names].sort()) {
-      const dt = document.createElement("dt"); dt.textContent = name + (kind && kind[name] ? ` (${kind[name]})` : "");
+      const dt = document.createElement("dt");
+      const pretty = String(name).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const unit = /(^| )(eps|earning per share|book value|revenue|income|profit|debt|asset|equity|cash|reserve)/i.test(name) ? " (NPR)"
+        : /ratio|pe|pb|roe|margin|growth|yield|percent/i.test(name) ? (/%|percent/i.test(name) ? " (%)" : " (x)") : "";
+      dt.textContent = pretty + unit + (kind && kind[name] ? ` (${kind[name]})` : "");
       const dd = document.createElement("dd");
       if (metrics && metrics[name] !== undefined && metrics[name] !== null) {
         dd.textContent = fmtNum(metrics[name]);

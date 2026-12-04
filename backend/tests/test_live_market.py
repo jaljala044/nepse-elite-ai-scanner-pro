@@ -14,7 +14,8 @@ class LiveMarketCoreTests(unittest.TestCase):
         sched = lm.market_schedule()
         self.assertIn("npt_date", sched)
         self.assertIn(sched["scheduled_session"], ("OPEN", "CLOSED"))
-        self.assertEqual(sched["session_hours_npt"], "10:15–15:15 Sun–Thu")
+        self.assertIn("continuous", sched["session_hours_npt"])
+        self.assertIn("phase", sched)
 
     def test_status_marks_provisional_and_disabled(self):
         with mock.patch.object(lm, "_get", return_value=(
@@ -68,7 +69,7 @@ class LiveMarketCoreTests(unittest.TestCase):
             h = lm.live_history("AAA", certified)
         self.assertEqual(len(h["certified_rows"]), 1)
         self.assertEqual(h["certified_rows"][0]["data_class"],
-                         "certified_historical")
+                         "historical_research")
         self.assertEqual(len(h["provisional_rows"]), 1)
         self.assertEqual(h["provisional_rows"][0]["data_class"],
                          "live_provisional")

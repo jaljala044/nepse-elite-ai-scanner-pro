@@ -16,10 +16,11 @@ continues to come from the verified generation store only.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 BASE = "https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data"
@@ -32,9 +33,13 @@ MARKET_FILES = [
 LOOKUP_FILES = ["floor_sheet/lookups/stocks.json",
                 "floor_sheet/lookups/brokers.json"]
 
-# NEPSE continuous trading: Sun–Thu 10:15–15:15 NPT.
-_OPEN_DAYS = {6, 0, 1, 2, 3}  # Python weekday: Sun=6, Mon=0..Thu=3
-_OPEN_MIN, _CLOSE_MIN = 10 * 60 + 15, 15 * 60 + 15
+# Effective-dated NEPSE session rules live in app/session_calendar.py
+# (REGIMES) plus data/reference/nepse_session_calendar.csv evidence rows.
+# Intraday phases (schedule-derived): PRE_OPEN <10:15, CONTINUOUS
+# 10:15–15:00, CLOSING 15:00–15:15 NPT on a verified/candidate session.
+_PRE_OPEN_END = 10 * 60 + 15
+_CLOSE_AUCTION_START = 15 * 60
+_SESSION_END = 15 * 60 + 15
 
 MARKET_TTL = 45.0        # seconds between upstream refetches (rate-limit safe)
 FLOOR_TTL = 60.0         # today's floorsheet may still be updating
@@ -43,8 +48,42 @@ MIN_REFRESH_INTERVAL = 30.0
 
 _cache: dict[str, tuple[float, object]] = {}
 _errors: dict[str, str] = {}
+_provenance: dict[str, dict] = {}
 _last_refresh_attempt = 0.0
 _disk_dir = Path(__file__).resolve().parents[1] / "data" / "live"
+_CALENDAR_PATH = (Path(__file__).resolve().parents[2]
+                  / "data" / "reference" / "nepse_session_calendar.csv")
+_calendar_cache: dict | None = None
+
+
+def _calendar() -> dict:
+    """Effective-dated session evidence (verified/closed/holidays)."""
+    global _calendar_cache
+    if _calendar_cache is not None:
+        return _calendar_cache
+    try:
+        from .session_calendar import load_calendar
+        _calendar_cache = load_calendar(_CALENDAR_PATH)
+    except Exception:  # noqa: BLE001 - degrade to schedule candidates only
+        _calendar_cache = {}
+    return _calendar_cache
+
+
+def _session_day(day: date) -> dict:
+    """Classify one date: holiday/closed evidence wins, else regime candidate."""
+    from .session_calendar import schedule_candidate
+    ev = _calendar().get(day)
+    if ev:
+        status = ev["status"]
+        trading = status in {"verified_open", "verified_exceptional_open",
+                             "project_accepted_open"}
+        return {"date": day.isoformat(), "trading_day": trading,
+                "basis": "calendar_evidence", "evidence_status": status,
+                "reason": ev.get("notes", "")}
+    candidate, note = schedule_candidate(day)
+    return {"date": day.isoformat(), "trading_day": candidate,
+            "basis": "schedule_candidate", "evidence_status": None,
+            "reason": note}
 
 
 def _get(path: str, ttl: float) -> tuple[object | None, str | None, float]:
@@ -65,8 +104,14 @@ def _get(path: str, ttl: float) -> tuple[object | None, str | None, float]:
         if proc.returncode != 0:
             raise RuntimeError(
                 (proc.stderr or b"").decode()[:160] or f"curl rc={proc.returncode}")
-        payload = json.loads(proc.stdout.decode("utf-8"))
+        raw = proc.stdout
+        payload = json.loads(raw.decode("utf-8"))
         _cache[path] = (now, payload)
+        _provenance[path] = {
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "retrieved_at_utc": datetime.now(timezone.utc)
+            .isoformat(timespec="seconds"),
+            "bytes": len(raw)}
         _errors.pop(path, None)
         return payload, None, 0.0
     except Exception as exc:  # noqa: BLE001 - report, keep serving cache
@@ -104,19 +149,36 @@ def _npt_now() -> datetime:
 
 
 def market_schedule() -> dict:
-    """Computed NEPSE session state from the NPT clock (Sun–Thu)."""
+    """Effective-dated session state: calendar evidence > regime candidate,
+    then intraday phase (pre-open / continuous / closing / closed)."""
     now = _npt_now()
     mins = now.hour * 60 + now.minute
-    weekday = now.weekday()  # Mon=0..Sun=6; Sun=6 is a trading day
-    is_trading_day = weekday in _OPEN_DAYS
-    scheduled_open = is_trading_day and _OPEN_MIN <= mins < _CLOSE_MIN
+    day = _session_day(now.date())
+    if not day["trading_day"]:
+        phase = "HOLIDAY_OR_NON_SESSION"
+        session = "CLOSED"
+    elif mins < _PRE_OPEN_END:
+        phase, session = "PRE_OPEN", "PRE_OPEN"
+    elif mins < _CLOSE_AUCTION_START:
+        phase, session = "CONTINUOUS_TRADING", "OPEN"
+    elif mins < _SESSION_END:
+        phase, session = "CLOSING_SESSION", "CLOSING"
+    else:
+        phase, session = "AFTER_CLOSE", "CLOSED"
     return {
         "npt_datetime": now.isoformat(timespec="seconds"),
         "npt_date": now.date().isoformat(),
         "weekday": now.strftime("%A"),
-        "trading_day": is_trading_day,
-        "scheduled_session": "OPEN" if scheduled_open else "CLOSED",
-        "session_hours_npt": "10:15–15:15 Sun–Thu",
+        "trading_day": day["trading_day"],
+        "session_basis": day["basis"],
+        "calendar_evidence_status": day["evidence_status"],
+        "calendar_reason": day["reason"],
+        "phase": phase,
+        "scheduled_session": session,
+        "session_hours_npt": "pre-open <10:15 · continuous 10:15–15:00 · "
+                            "closing 15:00–15:15 NPT",
+        "phase_note": "Phase boundaries are schedule-derived; exchange "
+                      "circulars may adjust them for special sessions.",
     }
 
 
@@ -150,8 +212,8 @@ def live_status() -> dict:
     errors = {k: v for k, v in _errors.items() if v}
     # Post-close quotes legitimately stop updating; staleness only applies
     # while a session is scheduled open, on fetch errors, or empty feeds.
-    market_open = sched["scheduled_session"] == "OPEN"
-    stale = bool(errors) or not rows or (market_open and delay_s is not None
+    market_active = sched["phase"] in ("CONTINUOUS_TRADING", "CLOSING_SESSION")
+    stale = bool(errors) or not rows or (market_active and delay_s is not None
                                          and delay_s > 900)
     return {
         "schema": "nepse-live-status/1",
@@ -170,11 +232,90 @@ def live_status() -> dict:
         "stale_reason": ("upstream fetch errors: " + ", ".join(errors)
                          if errors else
                          "no live quotes returned" if not rows else
-                         f"latest quote {delay_s}s old during open session"
+                         f"latest quote {delay_s}s old during active session"
                          if stale and delay_s else None),
+        "provenance": {k: _provenance.get(k) for k in
+                       ("market/status.json", "market/live.json")},
         "upstream": BASE,
         "generated_at_npt": _npt_now().isoformat(timespec="seconds"),
     }
+
+
+def _feed_freshness(rows: list) -> dict:
+    """Per-symbol freshness across the live feed (not just newest)."""
+    ages = []
+    for r in rows:
+        ts = r.get("last_updated") if isinstance(r, dict) else None
+        if not ts:
+            continue
+        try:
+            t = datetime.fromisoformat(str(ts))
+            if t.tzinfo is None:
+                t = t.replace(tzinfo=NPT)
+            ages.append(max(0, int((_npt_now() - t.astimezone(NPT)).total_seconds())))
+        except ValueError:
+            continue
+    if not ages:
+        return {"symbols_with_timestamp": 0, "status": "unavailable"}
+    ages.sort()
+    return {"symbols_with_timestamp": len(ages),
+            "newest_age_seconds": ages[0],
+            "oldest_age_seconds": ages[-1],
+            "median_age_seconds": ages[len(ages) // 2],
+            "stale_symbols_gt_15min": sum(1 for a in ages if a > 900),
+            "status": "computed"}
+
+
+def _index_arithmetic(row: dict) -> str:
+    """Validate close/previousClose/change/perChange arithmetic."""
+    try:
+        prev = float(row.get("previousClose"))
+        cur = row.get("currentValue", row.get("close"))
+        change = float(row.get("change"))
+        per = row.get("perChange")
+        if prev <= 0 or cur is None:
+            return "unverifiable"
+        exp_change = float(cur) - prev
+        ok_change = abs(change - exp_change) <= max(0.05, abs(exp_change) * 0.01)
+        ok_per = True
+        if per is not None:
+            exp_per = exp_change / prev * 100
+            ok_per = abs(float(per) - exp_per) <= max(0.05, abs(exp_per) * 0.01)
+        return "consistent" if (ok_change and ok_per) else "inconsistent"
+    except (TypeError, ValueError):
+        return "unverifiable"
+
+
+def _monthly_indices() -> dict | None:
+    month = _npt_now().strftime("%Y-%m")
+    data, _err, _age = _get(f"indices/monthly/{month}.json", 300.0)
+    return data if isinstance(data, dict) else None
+
+
+def _sector_values(sector_payload: dict, monthly: dict | None) -> list:
+    """Merge sector-index metadata with latest monthly series values."""
+    series = (monthly or {}).get("series") or {}
+    dates = (monthly or {}).get("dates") or []
+    out = []
+    meta = sector_payload.get("data") if sector_payload.get("status") == "ok" else []
+    for row in meta if isinstance(meta, list) else []:
+        code = row.get("indexCode")
+        entry = {"indexCode": code, "indexName": row.get("indexName"),
+                 "sector": (row.get("sectorMaster") or {}).get("sectorDescription")}
+        s = series.get(code)
+        if s and dates:
+            last = s[-1]
+            # columns: dateIndex, close, open, high, low, turnover, volume, trades
+            if isinstance(last, list) and len(last) >= 8:
+                close = last[1] or None  # 0 means still forming today
+                entry.update({
+                    "value": close, "open": last[2], "high": last[3],
+                    "low": last[4], "turnover": last[5], "volume": last[6],
+                    "trades": last[7], "as_of": dates[min(last[0], len(dates) - 1)],
+                    "intraday_forming": close is None,
+                    "previous_value": s[-2][1] if len(s) > 1 else None})
+        out.append(entry)
+    return out
 
 
 def live_market() -> dict:
@@ -185,6 +326,13 @@ def live_market() -> dict:
     tops = _payload("top_stocks.json")
     live = _payload("live.json")
     supply = _payload("supply_demand.json")
+    monthly = _monthly_indices()
+
+    # Validate index arithmetic on every returned row.
+    if indices.get("status") == "ok" and isinstance(indices.get("data"), list):
+        indices = {**indices, "data": [
+            {**r, "arithmetic_check": _index_arithmetic(r)}
+            for r in indices["data"]]}
 
     breadth = {"advancing": None, "declining": None, "unchanged": None,
                "status": "unavailable"}
@@ -219,6 +367,18 @@ def live_market() -> dict:
         "research_only": True,
         "production_recommendations_enabled": False,
         "breadth": breadth,
+        "sector_values": _sector_values(sectors, monthly),
+        "indices_monthly": ({"status": "ok", "data": monthly,
+                             "source": f"{BASE}/indices/monthly/"
+                                       f"{_npt_now().strftime('%Y-%m')}.json"}
+                            if monthly else
+                            {"status": "unavailable",
+                             "reason": "monthly_indices_fetch_failed"}),
+        "provenance": {k: _provenance.get(k) for k in
+                       ("market/summary.json", "market/indices.json",
+                        "market/sector_indices.json", "market/top_stocks.json",
+                        "market/live.json", "market/supply_demand.json")},
+        "freshness": _feed_freshness(rows if isinstance(rows, list) else []),
         "summary": trim(summary),
         "indices": trim(indices),
         "sector_indices": trim(sectors),
@@ -287,7 +447,9 @@ def ensure_floorsheet(date_str: str) -> dict | None:
     try:
         _disk_dir.mkdir(parents=True, exist_ok=True)
         path = _disk_floor_path(date_str)
-        if not path.exists():
+        # Only completed sessions are persisted; intraday files keep
+        # updating upstream and must be refetched each time.
+        if date_str < _npt_now().date().isoformat() and not path.exists():
             path.write_text(json.dumps(payload))
     except OSError:
         pass
@@ -295,9 +457,10 @@ def ensure_floorsheet(date_str: str) -> dict | None:
 
 
 def _floor_for_date(date_str: str):
-    """Prefer disk copy, else fetch."""
+    """Prefer disk copy for completed sessions; today's file is still
+    updating intraday so it is always refetched (never permanently cached)."""
     path = _disk_floor_path(date_str)
-    if path.exists():
+    if path.exists() and date_str < _npt_now().date().isoformat():
         try:
             return json.loads(path.read_text()), None
         except (OSError, ValueError):
@@ -306,36 +469,93 @@ def _floor_for_date(date_str: str):
     return payload, err
 
 
+_TIME_RE = None  # compiled lazily
+
+
+def _valid_transactions(payload: dict) -> tuple[list[dict], dict]:
+    """Validate floorsheet rows before any aggregation.
+
+    Checks contract id, broker ids, positive integer qty, positive rate,
+    amount ≈ qty*rate, HH:MM:SS time, duplicate contract ids, and
+    chronological ordering sanity. Returns (rows, stats)."""
+    import re
+    global _TIME_RE
+    if _TIME_RE is None:
+        _TIME_RE = re.compile(r"^\d{2}:\d{2}:\d{2}$")
+    rows, rejected = [], {"total": 0, "reasons": {}}
+    seen_ids: set[int] = set()
+    prev_key = None
+    out_of_order = 0
+    for t in payload.get("transactions") or []:
+        try:
+            cid, sid, buyer, seller, qty, rate, amount, tm = t
+            cid_i, sid_i = int(cid), int(sid)
+            buyer_i, seller_i = int(buyer), int(seller)
+            qty_i = int(qty)
+            rate_f, amount_f = float(rate), float(amount or 0)
+            tm_s = str(tm)
+        except (TypeError, ValueError, IndexError):
+            rejected["total"] += 1
+            rejected["reasons"]["malformed_row"] = \
+                rejected["reasons"].get("malformed_row", 0) + 1
+            continue
+        reason = None
+        if cid_i <= 0 or cid_i in seen_ids:
+            reason = "invalid_or_duplicate_contract_id"
+        elif sid_i <= 0 or buyer_i <= 0 or seller_i <= 0:
+            reason = "invalid_ids"
+        elif qty_i <= 0:
+            reason = "nonpositive_qty"
+        elif not (rate_f > 0) or rate_f != rate_f:
+            reason = "invalid_rate"
+        elif amount_f < 0 or abs(amount_f - qty_i * rate_f) > max(1.0, 0.01 * qty_i * rate_f):
+            reason = "amount_mismatch"
+        elif not _TIME_RE.match(tm_s):
+            reason = "invalid_time"
+        if reason:
+            rejected["total"] += 1
+            rejected["reasons"][reason] = rejected["reasons"].get(reason, 0) + 1
+            continue
+        seen_ids.add(cid_i)
+        key = (tm_s, cid_i)
+        if prev_key is not None and key < prev_key:
+            out_of_order += 1
+        prev_key = key if prev_key is None or key > prev_key else prev_key
+        rows.append({"contract_id": cid_i, "stock_id": sid_i,
+                     "buyer_id": buyer_i, "seller_id": seller_i,
+                     "qty": qty_i, "rate": rate_f, "amount": amount_f,
+                     "time": tm_s})
+    if out_of_order:
+        rejected["out_of_order_rows"] = out_of_order
+    rejected["accepted"] = len(rows)
+    return rows, rejected
+
+
 def session_bars(date_str: str) -> dict[str, dict]:
     """Derive provisional OHLCV bars per symbol from a floorsheet date."""
     payload, err = _floor_for_date(date_str)
     if not isinstance(payload, dict) or not payload.get("transactions"):
         return {}
     _, id2sym = _symbol_maps()
+    valid, _stats = _valid_transactions(payload)
     bars: dict[str, dict] = {}
     # contractId embeds sequence; sort by time then contractId for OHLC.
-    txs = sorted(payload["transactions"],
-                 key=lambda t: (str(t[7]), int(t[0])))
-    for t in txs:
-        try:
-            _cid, stock_id, _buyer, _seller, qty, rate, amount, _tm = t
-            info = id2sym.get(int(stock_id))
-            if not info:
-                continue
-            sym = info["symbol"]
-            rate = float(rate)
-            b = bars.setdefault(sym, {
-                "symbol": sym, "name": info.get("name"),
-                "open": rate, "high": rate, "low": rate, "close": rate,
-                "volume": 0, "amount": 0.0, "trades": 0})
-            b["high"] = max(b["high"], rate)
-            b["low"] = min(b["low"], rate)
-            b["close"] = rate
-            b["volume"] += int(qty)
-            b["amount"] += float(amount or 0)
-            b["trades"] += 1
-        except (TypeError, ValueError, IndexError):
+    for t in sorted(valid, key=lambda r: (r["time"], r["contract_id"])):
+        info = id2sym.get(t["stock_id"])
+        if not info:
             continue
+        sym = info["symbol"]
+        rate = t["rate"]
+        b = bars.setdefault(sym, {
+            "symbol": sym, "name": info.get("name"),
+            "open": rate, "high": rate, "low": rate, "close": rate,
+            "volume": 0, "amount": 0.0, "trades": 0})
+        b["high"] = max(b["high"], rate)
+        b["low"] = min(b["low"], rate)
+        b["close"] = rate
+        b["volume"] += t["qty"]
+        b["amount"] += t["amount"]
+        b["trades"] += 1
     return bars
 
 
@@ -363,6 +583,23 @@ def live_quote(symbol: str) -> dict:
                       **{k: b[k] for k in
                          ("open", "high", "low", "close", "volume",
                           "amount", "trades", "name")}}
+    freshness = None
+    if isinstance(quote, dict) and quote.get("last_updated"):
+        try:
+            qts = datetime.fromisoformat(str(quote["last_updated"]))
+            if qts.tzinfo is None:
+                qts = qts.replace(tzinfo=NPT)
+            age = max(0, int((_npt_now() - qts.astimezone(NPT)).total_seconds()))
+            freshness = {"last_updated": quote["last_updated"],
+                         "age_seconds": age,
+                         "stale": age > 900}
+        except ValueError:
+            freshness = {"last_updated": quote.get("last_updated"),
+                         "age_seconds": None, "stale": True}
+    elif live.get("status") == "ok":
+        freshness = {"last_updated": None, "age_seconds": None,
+                     "stale": True,
+                     "reason": "symbol_not_in_live_feed"}
     return {
         "schema": "nepse-live-quote/1",
         "symbol": symbol,
@@ -371,6 +608,7 @@ def live_quote(symbol: str) -> dict:
             "status": "unavailable",
             "reason": "symbol_not_in_live_feed" if live.get("status") == "ok"
                       else (live.get("reason") or "live_feed_unavailable")},
+        "freshness": freshness,
         "floorsheet_session": fs_agg,
         "latest_floorsheet_date": latest_date,
         "data_class": "live_provisional",
@@ -418,30 +656,26 @@ def live_floorsheet(symbol: str, date_str: str | None = None) -> dict:
                 "research_only": True,
                 "production_recommendations_enabled": False}
     brokers = _broker_names()
+    valid, vstats = _valid_transactions(payload)
     rows = []
     totals = {"qty": 0, "amount": 0.0}
     buyer_qty: dict[int, int] = {}
     seller_qty: dict[int, int] = {}
-    for t in payload["transactions"]:
-        try:
-            cid, sid, buyer, seller, qty, rate, amount, tm = t
-            if int(sid) != int(stock_id):
-                continue
-            qty_i = int(qty)
-            rows.append({
-                "contract_id": cid, "time": tm, "qty": qty_i,
-                "rate": float(rate), "amount": float(amount or 0),
-                "buyer": {"id": int(buyer),
-                          "name": brokers.get(int(buyer), f"broker_{buyer}")},
-                "seller": {"id": int(seller),
-                           "name": brokers.get(int(seller), f"broker_{seller}")},
-            })
-            totals["qty"] += qty_i
-            totals["amount"] += float(amount or 0)
-            buyer_qty[int(buyer)] = buyer_qty.get(int(buyer), 0) + qty_i
-            seller_qty[int(seller)] = seller_qty.get(int(seller), 0) + qty_i
-        except (TypeError, ValueError, IndexError):
+    for t in valid:
+        if t["stock_id"] != int(stock_id):
             continue
+        rows.append({
+            "contract_id": t["contract_id"], "time": t["time"],
+            "qty": t["qty"], "rate": t["rate"], "amount": t["amount"],
+            "buyer": {"id": t["buyer_id"],
+                      "name": brokers.get(t["buyer_id"], f"broker_{t['buyer_id']}")},
+            "seller": {"id": t["seller_id"],
+                       "name": brokers.get(t["seller_id"], f"broker_{t['seller_id']}")},
+        })
+        totals["qty"] += t["qty"]
+        totals["amount"] += t["amount"]
+        buyer_qty[t["buyer_id"]] = buyer_qty.get(t["buyer_id"], 0) + t["qty"]
+        seller_qty[t["seller_id"]] = seller_qty.get(t["seller_id"], 0) + t["qty"]
     rows.sort(key=lambda r: (r["time"], r["contract_id"]), reverse=True)
     return {
         "schema": "nepse-live-floorsheet/1",
@@ -454,6 +688,7 @@ def live_floorsheet(symbol: str, date_str: str | None = None) -> dict:
             "market_trades": payload.get("totalTrades")},
         "symbol_totals": {"qty": totals["qty"], "amount": round(totals["amount"], 2),
                           "trades": len(rows)},
+        "validation": vstats,
         "top_buyers": sorted(
             ({"broker_id": b, "name": brokers.get(b, f"broker_{b}"), "qty": q}
              for b, q in buyer_qty.items()),
@@ -491,15 +726,34 @@ def live_history(symbol: str, certified_rows: list[dict]) -> dict:
                 "volume": b["volume"], "amount": b["amount"],
                 "trades": b["trades"], "data_class": "live_provisional"})
     prov.sort(key=lambda r: r["date"])
+    # Today's intraday quote becomes a provisional bar when the symbol is
+    # in the live feed (open may be unknown pre-first-print — kept null,
+    # never back-filled from previous close).
+    intraday_bar = None
+    live = _payload("live.json")
+    if live.get("status") == "ok" and isinstance(live.get("data"), list):
+        for r in live["data"]:
+            if isinstance(r, dict) and str(r.get("symbol", "")).upper() == symbol \
+                    and r.get("ltp") is not None:
+                intraday_bar = {
+                    "date": _npt_now().date().isoformat(),
+                    "open": None, "high": r.get("high"), "low": r.get("low"),
+                    "close": r.get("ltp"), "volume": r.get("volume"),
+                    "amount": r.get("turnover"), "trades": r.get("trades"),
+                    "previous_close": r.get("previous_close"),
+                    "last_updated": r.get("last_updated"),
+                    "data_class": "live_intraday"}
+                break
     return {
         "schema": "nepse-live-history/1",
         "symbol": symbol,
-        "certified_rows": [{**r, "data_class": "certified_historical"}
+        "certified_rows": [{**r, "data_class": "historical_research"}
                            for r in certified_rows],
         "provisional_rows": prov,
         "latest_certified_session": max(certified_dates) if certified_dates else None,
         "latest_provisional_session": prov[-1]["date"] if prov else None,
-        "data_class": "mixed_certified_plus_live_provisional",
+        "intraday_bar": intraday_bar,
+        "data_class": "mixed_historical_research_plus_live_provisional",
         "certified": False,
         "research_only": True,
         "production_recommendations_enabled": False,

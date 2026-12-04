@@ -1,3 +1,15 @@
+## Agent 3 — Backtest Realism & Portfolio Stress Validation @ a3f044eb (PR #564, 2026-12-04)
+
+Branch @ `a3f044eb` (successor of `42280f3d`; security impl frozen). Status: READY_FOR_INDEPENDENT_REVIEW.
+
+Coverage audit executed — most required scenarios already had passing tests (price circuits, partial fills, slippage, liquidity caps, T+2 settlement/cash, sector/concentration caps, loss streaks, liquidity deterioration, walk-forward isolation, look-ahead, independent drawdown/expectancy/profit-factor fixtures). Only genuine gaps executed:
+
+- NEW execution constraint: suspension gate in `simulate_order` — optional `suspensions`+`symbol` params; entry on suspended session -> `unfilled`/`entry_session_suspended`; suspensions without symbol -> fail closed; unfilled sims rejected at `orders_from_simulations` bridge (never reach ledger).
+- NEW portfolio stress: correlated multi-symbol gap-down through `portfolio_ledger` — independent equity (30000->24000) and drawdown (1/3) math verified.
+- NEW bridge check: `bars_by_symbol` preserves evidence_status/evidence_id/available_at; replay output retains `performance_claimed=False`/`production_enabled=False`/limitations.
+
+9 new tests; 254 targeted tests green. No scoring changes, no fabricated results, synthetic-only fixtures, admitted_records=0. Agent-9 re-vendor head now `a3f044eb`.
+
 ## Agent 3 — Historical Backtest Readiness @ 42280f3d (PR #564, 2026-12-04)
 
 Branch @ `42280f3d` (successor of `cebf2c8c`; security implementation frozen — this commit adds only readiness bridge + tests). Status: READY_FOR_INDEPENDENT_REVIEW.

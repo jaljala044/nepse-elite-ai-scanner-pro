@@ -168,8 +168,8 @@
     if (end && end.value && start && start.value) load.click();
   });
 
-  const links = [...nav.querySelectorAll('a[href^="#"]')];
-  const sections = links.map(link => document.querySelector(link.getAttribute("href"))).filter(Boolean);
+  const links = [...document.querySelectorAll('nav[aria-label="Dashboard navigation"] a[href^="#"], nav[aria-label="Mobile navigation"] a[href^="#"]')];
+  const sections = [...new Set(links.map(link => document.querySelector(link.getAttribute("href"))).filter(Boolean))];
   function activate(id) {
     links.forEach(link => {
       const active = link.getAttribute("href") === "#" + id;

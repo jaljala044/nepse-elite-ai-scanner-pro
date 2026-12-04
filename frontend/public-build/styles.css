@@ -126,7 +126,6 @@
 .sd-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px}
 .sd-card h3{font-size:14px;margin:0 0 12px;color:var(--muted);letter-spacing:.05em}
 @media (max-width:768px){.sd-grid{grid-template-columns:1fr}.stock-details-tabs{gap:4px}.sd-tab{padding:8px 12px;font-size:13px}
-.desktop-nav{display:none}
 .mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--panel);border-top:1px solid var(--border);padding:8px 0;z-index:100;justify-content:space-around}
 .mobile-nav a{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--muted);padding:6px}
 .mobile-nav a span{font-size:18px}

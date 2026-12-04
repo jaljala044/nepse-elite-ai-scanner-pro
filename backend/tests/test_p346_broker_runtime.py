@@ -39,6 +39,10 @@ class P346ResearchTest(unittest.TestCase):
 
     def test_packaged_d04_real_subset(self):
         env={k:v for k,v in os.environ.items() if not k.startswith("NEPSE_CANONICAL_BUNDLE_")}
+        env.update({
+            "NEPSE_CANONICAL_BUNDLE_ROOT":str(Path(cr.__file__).resolve().parents[2] / "data/reference/canonical-research-04a"),
+            "NEPSE_CANONICAL_BUNDLE_MANIFEST":"evidence/staging_bundle_rel-2026-12-04a_2026-12-04a.json",
+            "NEPSE_CANONICAL_BUNDLE_SHA256":"c8d998740163b2c9e49d9c0cab474576f56572440e5eec3418b1fb4e8d97e327"})
         with patch.dict(os.environ,env,clear=True):
             for sym,sid in [("NABIL","131"),("ADBL","397")]:
                 out=cr.research_history(sym,sid)

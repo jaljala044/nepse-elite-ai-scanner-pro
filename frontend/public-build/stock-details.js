@@ -108,8 +108,9 @@
       }).sort((a,b)=>a.date.localeCompare(b.date));
       const missing=Array.isArray(d.missing_partitions)&&d.missing_partitions.length ? " · missing partitions: "+d.missing_partitions.join(", ") : "";
       const conflicts=Array.isArray(d.conflicting_dates_withheld)?d.conflicting_dates_withheld.length:0;
+      const withheld=Number.isInteger(d.invalid_rows)&&d.invalid_rows>0?" · "+d.invalid_rows+" source rows withheld":"";
       const text=sym+" · "+rows.length+" candidate observations · "+rows[0].date+" to "+rows.at(-1).date+
-        " · RESEARCH ONLY / UNCERTIFIED · "+conflicts+" conflicting dates withheld"+missing;
+        " · RESEARCH ONLY / UNCERTIFIED · "+conflicts+" conflicting dates withheld"+withheld+missing;
       summary.textContent=text;status.textContent=text+" · showing last "+Math.min(rows.length,120)+" observed candles; no certified session spacing.";
       render(rows);
     } catch(e) {

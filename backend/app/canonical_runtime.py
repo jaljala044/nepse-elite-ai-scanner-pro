@@ -262,6 +262,15 @@ def research_history(symbol, security_id):
            "certified": False, "data_class": "research_candidate",
            "verification_scope": "requested_payloads_only"}
     try:
+        # The longer frozen Agent-6 source is a separate chart-only
+        # view. Explicit operator configuration always supersedes it.
+        if not any(name in os.environ for name in (
+                "NEPSE_CANONICAL_BUNDLE_ROOT", "NEPSE_CANONICAL_BUNDLE_MANIFEST",
+                "NEPSE_CANONICAL_BUNDLE_SHA256")):
+            from . import agent6_history_runtime
+            result = agent6_history_runtime.report(symbol, security_id)
+            if result is not None:
+                return result
         ctx = _context()
         doc = ctx[3]
         cutoff_day = datetime.now(timezone.utc).date()

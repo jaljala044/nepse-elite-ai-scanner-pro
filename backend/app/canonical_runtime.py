@@ -88,6 +88,16 @@ def _context():
     base = os.getenv("NEPSE_CANONICAL_BUNDLE_ROOT", "").strip()
     relative = os.getenv("NEPSE_CANONICAL_BUNDLE_MANIFEST", "").strip()
     expected = os.getenv("NEPSE_CANONICAL_BUNDLE_SHA256", "").strip()
+    # A small byte-identical D04 subset is packaged with the research image.
+    # Explicit configuration is all-or-nothing; never silently fall back
+    # after a deployment pin is supplied but invalid.
+    names = ("NEPSE_CANONICAL_BUNDLE_ROOT", "NEPSE_CANONICAL_BUNDLE_MANIFEST",
+             "NEPSE_CANONICAL_BUNDLE_SHA256")
+    if not any(name in os.environ for name in names):
+        base = str(Path(__file__).resolve().parents[2] /
+                   "data/reference/canonical-research-04a")
+        relative = "evidence/staging_bundle_rel-2026-12-04a_2026-12-04a.json"
+        expected = "c8d998740163b2c9e49d9c0cab474576f56572440e5eec3418b1fb4e8d97e327"
     if not base or not relative or not expected:
         _fail("canonical_bundle_not_configured")
     root = Path(base).expanduser().resolve()

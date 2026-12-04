@@ -1347,6 +1347,16 @@ def financial_overview(symbol: str = "", as_of: str = ""):
 # paths or release approval. Candidate observations never enter DATA.
 from . import canonical_runtime as _canonical_runtime
 
+@app.get("/v1/research/broker-windows")
+def recovered_broker_windows(request: Request, window: str = "1M"):
+    principal(request)
+    from .p346_broker_runtime import WINDOWS, window_report
+    from fastapi.responses import JSONResponse
+    if window not in WINDOWS:
+        raise HTTPException(422, "Unsupported broker window")
+    return JSONResponse(window_report(window), headers={"Cache-Control": "private, no-store"})
+
+
 @app.get("/v1/research/canonical-history/status")
 def canonical_history_status(request: Request):
     principal(request)

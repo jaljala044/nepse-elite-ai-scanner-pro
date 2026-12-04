@@ -14,3 +14,8 @@ Working branch: agent9/l3-final-application-qualification. Prior browser checkpo
 ## Runtime checkpoint result
 - 4142828867abc5b6e3766b64a4342a0818abecac: 7/7 hosted workflows SUCCESS, backend 2906 tests (3 skipped), staging 43/43 browser tests, run 47330288164. All four runtime unit tests passed.
 - Follow-up company hub replaces nonfunctional recursive controller, keeps actual profile and candidate chart separate, prevents stale symbol responses, uses correct financial contract, never substitutes LTP for missing open. Synthetic browser tests are now included in staging CI. Verify new head before acceptance.
+
+## Packaged research data
+- P346 source f3ef4208f2bc63b28dc9ddab003671373ffc6d98: vendored exact window CSV, restriction matrix, validation JSON; SHA-256 pins independently recomputed and matched handoff. Market-wide only; full broker-symbol archive remains external. 2Y participation is 99.8502%, not normalized. Inactive lists can be truncated by producer, missing counts preserved. No score or identity clearance.
+- Agent8 8889ca95319b1226aeca6d69badb1fb07c2cbddd: packaged exact D04 lifecycle_unverified_history payload (8467 rows, 77 symbols, NABIL/ADBL 112 each) and exact original 04a manifest; both byte digests independently recomputed. This is ONE payload subset of 27, not a full generation or new admission. Explicit operator configuration supersedes package; incomplete explicit config fails closed. Other payloads unavailable unless mounted.
+- Remaining: full 159442 Agent6 population (non-session bars need calendar handling), P346 per-symbol archive, latest sessions, immutable unified generation, independent acceptance. CI for new head pending.

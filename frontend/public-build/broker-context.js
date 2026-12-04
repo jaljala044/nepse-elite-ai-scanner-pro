@@ -44,6 +44,21 @@ async function run(){
  const id=++generation;host.replaceChildren();status.textContent="Checking supplied research evidence…";
  try{
  const mode=el("broker-context-mode").value;
+ if(mode==="p346"){
+   const w=el("p346-window").value;
+   const response=await fetch("/v1/research/broker-windows?window="+encodeURIComponent(w),{cache:"no-store",signal:AbortSignal.timeout(15000)});
+   if(!response.ok)throw Error("Historical broker windows unavailable");
+   const d=await response.json();if(id!==generation)return;
+   if(d.production_eligible!==false||d.signals_enabled!==false||d.footprint_score!==null||d.admitted_records!==0)throw Error("Unexpected broker safety contract");
+   if(d.status!=="RESEARCH_ONLY"||!Array.isArray(d.rows)){status.textContent="UNAVAILABLE — "+(d.reason||"historical broker data unavailable");return;}
+   status.textContent="RESEARCH ONLY · "+d.window+" · anchor "+d.anchor_date+" · "+d.broker_count+" broker codes · score unavailable (identity unverified)";
+   const note=document.createElement("p");
+   note.textContent="Market-wide historical windows, not company-level activity. Participation total "+d.participation_total_pct+"%. Missing source dates: "+(d.window_restrictions?.unresolved_missing_dates_in_window||[]).join(", ")+"; partial rebuilt dates: "+(d.window_restrictions?.partial_rebuilt_dates_in_window||[]).join(", ")+". "+(d.coverage_note||"");
+   host.append(note);
+   const filter=el("broker-context-symbol").value.trim();
+   table(["Broker code","Net NPR","Gross sides NPR","Participation %","Active / expected","Missing sessions","Completeness","Source gaps"],d.rows.filter(r=>!filter||r.broker_code===filter).map(r=>[r.broker_code,r.net_turnover,r.gross_turnover,r.participation_pct,r.active_days+" / "+r.expected_sessions,r.missing_sessions,r.completeness,(r.missing_source_dates||[]).join(", ")]));
+   return;
+ }
  let body;
  if(mode==="ledger"){
  const day=el("broker-ledger-date").value;

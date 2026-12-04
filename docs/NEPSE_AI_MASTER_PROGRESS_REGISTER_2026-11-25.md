@@ -1,3 +1,15 @@
+## Agent 3 — P0 Post-Freeze Verification @ cb9b06ff (PR #564, 2026-12-04)
+
+Branch @ `cb9b06ff` (successor of `203717ff`). Status: READY_FOR_INDEPENDENT_REVIEW.
+
+- Task 1 suspension enforcement VERIFIED + gaps closed: forged 'filled' sims dated inside suspension now rejected at orders_from_simulations (per-sim symbol, fill_dated_during_suspension); replay exits can no longer trigger on suspended bars (stop/target skipped, time-exit -> last TRADEABLE bar, full-window -> pending/no_tradeable_exit_session); suspensions wired through run_integrated_pipeline AND historical_backtest_runner; settlement during suspension verified correct (T+2 proceeds still settle).
+- Task 2 membership integrity adversarial: per-record membership_row_sha256 re-verified at replay (post-load mutation fails); staged replay now requires COMPLETE canonical 1,397 membership + digest — subsets/supersets/mutations/forged staged_member all fail closed; unmarked records never admitted under staged key set. Verified against REAL Agent-10 artifacts: removed row -> count_mismatch, inserted row -> BLOCKED, modified proposed_value -> staged_membership_digest_mismatch.
+- Task 3: Agent-11 reproduction commands — `cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m unittest tests.test_postfreeze_verification tests.test_correction_impact_level5` with env AGENT10_LEDGER_V5/AGENT10_EXCLUDED21/AGENT10_OWNER_PACKAGE pointing at Agent-10 @3fad0e9c artifacts. Agent-9 integration head: cb9b06ff.
+- Task 4: docs/A3_HISTORICAL_BACKTEST_READINESS_2026-12-04.md — preconditions, execution commands, acceptance criteria; gated on eligible_records>0 + authenticated approval + verified generation.
+- Task 5: this entry + head SHA + 1,837 full-suite tests green.
+
+Verification evidence in tests/test_postfreeze_verification.py (15 tests). Scoring weights frozen, admitted_records=0, $0, production AI DISABLED.
+
 ## Agent 3 — Final Integration Handoff @ 203717ff (PR #564, 2026-12-04)
 
 Branch @ `203717ff` (successor of `c8e51dc2`). Status: READY_FOR_INDEPENDENT_REVIEW — QA-A3-05 closure submitted for Agent-11 acceptance.

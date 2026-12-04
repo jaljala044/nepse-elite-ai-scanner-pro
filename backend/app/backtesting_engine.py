@@ -24,6 +24,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from . import canonical_data_admission as cda
+from . import corporate_action_ledger as cal
 from . import execution_cost_model as ecm
 from . import historical_segment_eligibility as hse
 from . import performance_analytics as pa
@@ -157,6 +158,7 @@ def simulate_order(*, side, signal_date, bars, quantity=None,
                    target_price=None, cost_schedule=None,
                    participation_cap_pct=None, liquidity_bar_field="volume",
                    circuit_band_pct=None, settlement_sessions=SETTLEMENT_SESSIONS,
+                   suspensions=None, symbol=None,
                    evidence=None):
     """BT04-BT07 — single-order execution simulation.
 
@@ -218,6 +220,19 @@ def simulate_order(*, side, signal_date, bars, quantity=None,
             if not (lo <= entry_px <= hi):
                 out["reasons"].append("circuit_band_blocked")
                 return out
+
+    # suspension gate: when suspension evidence is supplied, the entry
+    # session must be tradeable. Missing symbol -> fail closed.
+    if suspensions:
+        if not symbol:
+            out["status"] = "unfilled"
+            out["reasons"].append("suspension_symbol_required")
+            return out
+        if cal.is_suspended(symbol, str(entry_bar.get("date"))[:10],
+                            suspensions):
+            out["status"] = "unfilled"
+            out["reasons"].append("entry_session_suspended")
+            return out
 
     # sizing: risk-based or fixed capital fraction
     qty = None

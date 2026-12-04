@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """Agent 10 — P0 runtime security audit of Agent 9 PR #566
-(@263bcf79): POST /v1/research/consumer/import and
-GET /v1/research/consumer/status.
+successor @bd7eb792 (superset of @263bcf79):
+POST /v1/research/consumer/import,
+GET  /v1/research/consumer/status,
+POST /v1/research/consumer/activate,
+POST /v1/research/consumer/rollback.
 
-Defect-demonstration tests: each test named ``test_defect_*``
-asserts that a defect EXISTS at the audited head. When Agent 9
-remediates, these must be inverted to assert the secure behavior.
-Positive controls assert the bundle-verification layer DOES hold
-its guarantees (they must keep passing after remediation).
+Defect-demonstration tests: each ``test_defect_*`` asserts that a
+defect EXISTS at the audited head. When Agent 9 remediates, these
+must be inverted to assert the secure behavior. Positive controls
+assert bundle-verification guarantees that DO hold.
 
-Head audited: 263bcf79b9ec9ae7cf90e05e6d3728a08db848e6
+Head audited: bd7eb79264f3123382c0cd566da11702345c8ccd
 """
 import hashlib
-import hmac
 import importlib
-import inspect
 import json
 import os
 import sys
@@ -30,21 +30,15 @@ TRUST = "app.research_trust"
 MAIN = "app.main"
 
 
-def _canonical(obj) -> bytes:
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
-                      ensure_ascii=True).encode()
-
-
 def _import_fresh(name):
     sys.modules.pop(name, None)
     return importlib.import_module(name)
 
 
 class DefectMainModuleImport(unittest.TestCase):
-    """D1 (CRITICAL): backend/app/main.py cannot be imported at the
-    audited head — consume_release_bundle,
-    GenerationEligibilityError and GenerationIntegrityError are not
-    defined anywhere in the repository."""
+    """D1 (CRITICAL): backend/app/main.py cannot be imported —
+    consume_release_bundle, GenerationEligibilityError and
+    GenerationIntegrityError are not defined anywhere."""
 
     def test_defect_main_module_fails_to_import(self):
         try:
@@ -52,8 +46,7 @@ class DefectMainModuleImport(unittest.TestCase):
         except ImportError as exc:
             self.assertIn("consume_release_bundle", str(exc))
             return
-        self.fail("app.main imported successfully — defect remediated; "
-                  "invert this test to assert import success")
+        self.fail("app.main imported — defect remediated; invert test")
 
     def test_defect_consume_release_bundle_absent(self):
         chc = _import_fresh(CHC)
@@ -67,61 +60,171 @@ class DefectMainModuleImport(unittest.TestCase):
 
 
 class DefectEndpointDesign(unittest.TestCase):
-    """Static checks on the endpoint source (main.py is unimportable,
-    so source inspection is the only runtime-free option)."""
+    """Static checks on endpoint source (main.py unimportable)."""
 
     SRC = (BACKEND / "app/main.py").read_text()
 
+    @staticmethod
+    def _func(name):
+        """Extract one top-level function's source (decorator to
+        next top-level def/class)."""
+        src = DefectEndpointDesign.SRC
+        i = src.index(f"def {name}(")
+        j = src.find("\n@app.", i)
+        k = src.find("\nclass ", i)
+        end = min(x for x in (j, k, len(src)) if x > i)
+        return src[i:end]
+
     def test_defect_status_endpoint_has_no_authentication(self):
-        start = self.SRC.index("def consumer_status")
-        body = self.SRC[start:start + 700]
+        body = self._func("consumer_status")
         self.assertNotIn("authorization", body.lower())
         self.assertNotIn("verify_operator", body)
 
+    def test_defect_mutating_endpoints_share_missing_auth(self):
+        for fn in ("import_generation",
+                   "activate_generation_endpoint",
+                   "rollback_generation_endpoint"):
+            body = self._func(fn)
+            self.assertIn("verify_operator_token", body,
+                          f"{fn} lost its auth call")
+        # and the verifier itself does not exist (D2)
+        trust = _import_fresh(TRUST)
+        self.assertFalse(hasattr(trust, "verify_operator_token"))
+
     def test_defect_import_accepts_arbitrary_bundle_dir(self):
-        # Path(request.bundle_dir).expanduser().resolve() with no
-        # allowlist / repo confinement check.
-        self.assertIn("Path(request.bundle_dir).expanduser().resolve()",
-                      self.SRC)
+        self.assertIn(
+            "Path(request.bundle_dir).expanduser().resolve()",
+            self.SRC)
         seg = self.SRC[self.SRC.index("def import_generation"):
                        self.SRC.index("def consumer_status")]
         self.assertNotIn("allowlist", seg.lower())
         self.assertNotIn("relative_to", seg)
 
     def test_defect_exception_details_disclosed(self):
-        self.assertIn('f"Import failed: {exc}"', self.SRC)
-        self.assertIn('f"Persistence failed: {exc}"', self.SRC)
+        for frag in ('f"Import failed: {exc}"',
+                     'f"Persistence failed: {exc}"',
+                     'f"Activation failed: {exc}"',
+                     'f"Rollback failed: {exc}"'):
+            self.assertIn(frag, self.SRC)
 
 
 class DefectPersistence(unittest.TestCase):
-    """D-persist: persist_generation writes a single dummy row and
-    never persists the validated records."""
+    """D-persist: persist_generation never writes real OHLCV —
+    only placeholder zero rows (or nothing when records lack
+    security_id)."""
 
-    def test_defect_persist_generation_stores_no_records(self):
+    def setUp(self):
+        self._old = os.environ.get("NEPSE_API_DATABASE")
         os.environ["NEPSE_API_DATABASE"] = str(
             Path(tempfile.mkdtemp()) / "audit.duckdb")
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        if self._old is None:
+            os.environ.pop("NEPSE_API_DATABASE", None)
+        else:
+            os.environ["NEPSE_API_DATABASE"] = self._old
+
+    def test_defect_persist_generation_stores_no_real_records(self):
         storage = _import_fresh("app.storage")
-        result = storage.persist_generation({
-            "records": [{"symbol": "AAA", "close": "104"},
-                        {"symbol": "BBB", "close": "51"}],
+        storage.persist_generation({
+            "records": [
+                {"security_id": "AAA", "open": "100",
+                 "high": "105", "low": "99", "close": "104",
+                 "volume": "1000", "trading_date": "2026-01-05"},
+                {"security_id": "BBB", "open": "50",
+                 "high": "52", "low": "49", "close": "51",
+                 "volume": "500", "trading_date": "2026-01-05"}],
             "release_id": "rel-audit", "generation_id": "gen-audit"})
         import duckdb
         con = duckdb.connect(os.environ["NEPSE_API_DATABASE"])
         try:
             rows = con.execute(
-                "SELECT symbol, open, close FROM generation_ohlcv"
-            ).fetchall()
+                "SELECT symbol, open, close, trading_date "
+                "FROM generation_ohlcv").fetchall()
         finally:
             con.close()
-        # defect present iff ONLY the dummy payload row exists
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0][0], "__GENERATION_PAYLOAD__")
-        self.assertEqual(float(rows[0][1]), 0.0)
+        # defect holds iff submitted VALUES were not persisted:
+        # rows may carry the symbol but always zero OHLCV and
+        # datetime.now() as trading_date — never the bundle data
+        for r in rows:
+            self.assertEqual(float(r[1]), 0.0)   # open
+            self.assertEqual(float(r[2]), 0.0)   # close
+            self.assertNotEqual(str(r[3]), "2026-01-05")
+
+
+class DefectActivationRollback(unittest.TestCase):
+    """D-activate/D-rollback: activation merges whatever sits in
+    generation_ohlcv into the LIVE DATA store with no integrity,
+    approval or eligibility re-check; rollback deletes same
+    symbol+date rows it did not add."""
+
+    def setUp(self):
+        self._old = os.environ.get("NEPSE_API_DATABASE")
+        os.environ["NEPSE_API_DATABASE"] = str(
+            Path(tempfile.mkdtemp()) / "audit.duckdb")
+        self.storage = _import_fresh("app.storage")
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        if self._old is None:
+            os.environ.pop("NEPSE_API_DATABASE", None)
+        else:
+            os.environ["NEPSE_API_DATABASE"] = self._old
+
+    def _seed_generation(self, rows):
+        import duckdb
+        from datetime import date
+        con = duckdb.connect(os.environ["NEPSE_API_DATABASE"])
+        try:
+            con.execute("""
+                CREATE TABLE IF NOT EXISTS generation_ohlcv (
+                    symbol VARCHAR, trading_date DATE,
+                    open DOUBLE, high DOUBLE, low DOUBLE,
+                    close DOUBLE, volume BIGINT,
+                    release_id VARCHAR, generation_id VARCHAR)""")
+            for sym, d, o, h, l, c, v in rows:
+                con.execute(
+                    "INSERT INTO generation_ohlcv VALUES "
+                    "(?,?,?,?,?,?,?,?,?)",
+                    [sym, d, o, h, l, c, v, "rel-x", "gen-x"])
+            con.commit()
+        finally:
+            con.close()
+
+    def test_defect_activate_merges_unverified_rows_into_data(self):
+        # a generation row with IMPOSSIBLE geometry (open=0) and a
+        # far-future date activates without any check
+        self._seed_generation([("ZZZ", "2099-01-01", 0.0, 0.0,
+                                0.0, 0.0, 0)])
+        self.storage.DATA = {}
+        res = self.storage.activate_generation("rel-x", "gen-x")
+        self.assertEqual(res["status"], "activated")
+        # defect: invalid row now lives in the live DATA store
+        self.assertIn("ZZZ", self.storage.DATA)
+        row = self.storage.DATA["ZZZ"][0]
+        self.assertEqual(float(row["open"]), 0.0)
+        self.assertEqual(str(row["date"]), "2099-01-01")
+
+    def test_defect_rollback_deletes_rows_it_did_not_add(self):
+        from datetime import date
+        # pre-existing legitimate row in DATA (e.g. CSV import)
+        self.storage.DATA = {"AAA": [{
+            "date": date(2026, 1, 5), "open": 100.0,
+            "high": 105.0, "low": 99.0, "close": 104.0,
+            "volume": 1000}]}
+        self._seed_generation([("AAA", "2026-01-05", 1.0, 2.0,
+                                0.5, 1.5, 10)])
+        res = self.storage.activate_generation("rel-x", "gen-x")
+        self.assertEqual(res["status"], "activated")
+        res = self.storage.rollback_generation("rel-x", "gen-x")
+        # defect: rollback removed the ORIGINAL row too — DATA rows
+        # carry no generation provenance to distinguish origin
+        self.assertNotIn("AAA", self.storage.DATA)
 
 
 # ------------------------------------------------------------------
-# Positive controls — bundle-verification layer guarantees that DO
-# hold at the audited head (must keep passing post-remediation).
+# Positive controls — bundle-verification guarantees that DO hold.
 # ------------------------------------------------------------------
 
 import tests.test_canonical_history_consumer as t  # noqa: E402
@@ -152,7 +255,6 @@ class BundleLayerControls(unittest.TestCase):
 
     def test_control_unsigned_approval_rejected(self):
         bp = t.build_bundle(self.root, approval=False)
-        # remove approval file entirely -> unsigned/missing gate
         appr = self.root / "evidence/release_gate_approval.json"
         if appr.exists():
             appr.unlink()
@@ -166,26 +268,20 @@ class BundleLayerControls(unittest.TestCase):
         self.assertEqual(v["status"], "BLOCKED")
 
     def test_defect_approval_not_bound_to_bundle(self):
-        """D-binding: the p166.v1 approval payload carries a
-        request_sha256 that is never reconciled with THIS bundle's
-        dataset/release identity — the same signed approval admits
-        two different bundles (cross-release replay)."""
-        chc = _import_fresh(CHC)
+        """D-binding: p166.v1 approval request_sha256 is never
+        reconciled with THIS bundle's dataset/release identity —
+        the same signed approval admits different bundles."""
         bp1 = t.build_bundle(self.root, keyring_dir=self.krdir)
-        v1 = self._inspect(bp1, decision_cutoff="2026-02-01T00:00:00Z")
-        # mutate bundle: different ohlcv content -> different
-        # dataset_sha256, same approval file still verifies
-        bp2_root = self.root
+        v1 = self._inspect(bp1,
+                           decision_cutoff="2026-02-01T00:00:00Z")
         ohlcv2 = t.OHLCV.replace("104,1000", "105,1000")
         bp2 = t.build_bundle(
-            bp2_root, ohlcv=ohlcv2, keyring_dir=self.krdir,
+            self.root, ohlcv=ohlcv2, keyring_dir=self.krdir,
             mutate=lambda e: e.update({
                 "bundle_id": "staging_bundle_rel-test_y",
                 "release_id": "rel-test-2"}))
-        # build_bundle rewrites approval+keyring identically; the
-        # point: approval payload has no bundle binding at all.
-        v2 = self._inspect(bp2, decision_cutoff="2026-02-01T00:00:00Z")
-        # defect present iff BOTH admit with gate authenticated
+        v2 = self._inspect(bp2,
+                           decision_cutoff="2026-02-01T00:00:00Z")
         self.assertTrue(v1["gate_approval_authenticated"])
         self.assertTrue(v2["gate_approval_authenticated"])
 

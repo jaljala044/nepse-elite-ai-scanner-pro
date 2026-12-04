@@ -172,7 +172,7 @@ def simulate_order(*, side, signal_date, bars, quantity=None,
     """
     out = {"methodology_version": METHODOLOGY_VERSION,
            "side": side, "status": "rejected", "reasons": [],
-           "admitted_records": 0}
+           "symbol": symbol, "admitted_records": 0}
     if side not in ("BUY", "SELL", "HOLD"):
         out["reasons"].append("invalid_side")
         return out
@@ -775,7 +775,8 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
 def orders_from_simulations(*, simulations, symbol, order_id_prefix,
                             session_dates=None,
                             settlement_sessions=SETTLEMENT_SESSIONS,
-                            synthetic_zero_fee=False):
+                            synthetic_zero_fee=False,
+                            suspensions=None):
     """BT30/BT31/BT41 — bridge simulate_order outputs into ledger
     orders. Only status=='filled' simulations produce orders. Actual
     execution fees transfer via sim['fee'] — never hardcoded. Zero
@@ -795,6 +796,19 @@ def orders_from_simulations(*, simulations, symbol, order_id_prefix,
         qty = sim.get("quantity") or sim.get("filled_quantity")
         px = sim.get("entry_price") or sim.get("exit_price")
         td = sim.get("entry_date") or sim.get("exit_date")
+        # suspension re-check at the ledger boundary: a sim claiming
+        # a fill dated inside a suspension window is rejected even
+        # if it bypassed the execution-layer gate. Per-sim symbol
+        # wins over the batch fallback.
+        sim_sym = str(sim.get("symbol") or symbol)
+        if suspensions and td and cal.is_suspended(
+                sim_sym, str(td)[:10], suspensions):
+            rejected_events.append({
+                "order_id": oid, "symbol": sim_sym, "side": "SIM",
+                "status": "rejected",
+                "reasons": ["simulation_not_filled",
+                            "fill_dated_during_suspension"]})
+            continue
         if qty is None or px is None or td is None:
             rejected_events.append({
                 "order_id": oid, "symbol": symbol, "side": "SIM",
@@ -811,7 +825,7 @@ def orders_from_simulations(*, simulations, symbol, order_id_prefix,
                     "status": "rejected",
                     "reasons": ["execution_fee_missing"]})
                 continue
-        orders.append({"order_id": oid, "symbol": symbol,
+        orders.append({"order_id": oid, "symbol": sim_sym,
                        "side": "BUY" if sim.get("side") == "BUY"
                        else "SELL",
                        "quantity": qty, "price": px,
@@ -1138,7 +1152,8 @@ def run_integrated_pipeline(*, dataset_manifest, raw_path,
     # 9 sim->ledger conversion (real fees or explicit synthetic zero)
     bridge = orders_from_simulations(
         simulations=sims, symbol="*", order_id_prefix="pipe",
-        synthetic_zero_fee=synthetic_zero_fee)
+        synthetic_zero_fee=synthetic_zero_fee,
+        suspensions=suspensions)
     stages["ledger_orders"] = {"orders": len(bridge["orders"]),
                                "rejected": len(
                                    bridge["rejected_events"])}

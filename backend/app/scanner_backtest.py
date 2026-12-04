@@ -99,6 +99,11 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
         last_i = min(len(bars)-1, entry_i + HOLDING_SESSIONS[horizon]-1)
         exit_i = exit_price = reason = None; stop_pending = False
         for i in range(entry_i, last_i+1):
+            # suspended sessions are untradeable: no exit evaluation
+            # (stale marks cannot trigger stops/targets or fills)
+            if suspensions and is_suspended(
+                    symbol, bars[i]["_date"].isoformat(), suspensions):
+                continue
             p = bars[i]["_prices"]
             if stop_pending and i >= sellable_i:
                 exit_i, exit_price, reason = i, p["open"], "stop_exit_after_settlement_lock"; break
@@ -115,7 +120,21 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
                     "reason": "holding_window_ended_before_sellable_session",
                     "last_observed_date": bars[last_i]["_date"].isoformat(),
                     "stop_triggered_while_locked": stop_pending}); continue
-            exit_i, exit_price, reason = last_i, bars[last_i]["_prices"]["close"], "time_exit_close"
+            # time exit at the last TRADEABLE session in the window —
+            # never at a suspended stale mark
+            ti = last_i
+            while ti >= entry_i and suspensions and is_suspended(
+                    symbol, bars[ti]["_date"].isoformat(), suspensions):
+                ti -= 1
+            if ti < entry_i or ti < sellable_i:
+                pending.append({"symbol": symbol,
+                    "decision_date": decision_day.isoformat(),
+                    "reason": "no_tradeable_exit_session",
+                    "last_observed_date":
+                        bars[last_i]["_date"].isoformat(),
+                    "stop_triggered_while_locked": stop_pending})
+                continue
+            exit_i, exit_price, reason = ti, bars[ti]["_prices"]["close"], "time_exit_close"
         gross = exit_price / entry - 1
         net = _net_return(entry, exit_price, costs, slip)
         trades.append({"symbol": symbol, "decision_date": decision_day.isoformat(),

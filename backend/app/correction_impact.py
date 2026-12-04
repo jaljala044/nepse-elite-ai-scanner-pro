@@ -410,6 +410,15 @@ def _record_replay_ok(r):
     if (field in PRICE_FIELDS and pv <= 0) or \
             (field == "volume" and pv < 0):
         return False
+    if r.get("staged_member") is True:
+        # replay-time tamper evidence: the record's membership row
+        # hash must match its current field values exactly
+        row = [sym, day, field, str(ov), str(pv)]
+        expect = hashlib.sha256(
+            json.dumps(row, separators=(",", ":")).encode()
+        ).hexdigest()
+        if r.get("membership_row_sha256") != expect:
+            return False
     return True
 
 
@@ -466,6 +475,14 @@ def load_staged_corrections(ledger_path, excluded_keys_path):
                 "summary": out["summary"]}
     for r in staged:
         r["staged_member"] = True
+        # per-record tamper evidence: sha256 over the canonical
+        # membership row — replay re-verifies so post-load mutation
+        # of symbol/date/field/values fails closed
+        row = [r["symbol"], r["trade_date"], r["field"],
+               r["original_value"], r["proposed_value"]]
+        r["membership_row_sha256"] = hashlib.sha256(
+            json.dumps(row, separators=(",", ":")).encode()
+        ).hexdigest()
     return {"status": "OK",
             "records": staged,
             "key_set": key_set,
@@ -497,6 +514,28 @@ def replay_with_corrections(bars, records,
     Originals are never mutated. Conflicting proposals for the same
     cell are NOT applied and reported.
     """
+    # Replay-time tamper evidence: when a staged key set is bound,
+    # the COMPLETE canonical staged membership must be present and
+    # hash to the trusted digest. A subset, superset, mutated row or
+    # forged staged_member record changes the digest -> every staged
+    # record is skipped (fail closed). Unmarked records are never
+    # admitted under a staged key set.
+    staged_ok = False
+    if staged_key_set is not None:
+        staged_rows = []
+        for r in records or []:
+            if isinstance(r, dict) and r.get("staged_member") is True:
+                row = [r.get("symbol"), r.get("trade_date"),
+                       r.get("field"), r.get("original_value"),
+                       r.get("proposed_value")]
+                if all(v is not None for v in row):
+                    staged_rows.append(row)
+        if len(staged_rows) == AGENT10_STAGED_POPULATION_COUNT:
+            sha = hashlib.sha256(json.dumps(
+                sorted(staged_rows), separators=(",", ":"))
+                .encode()).hexdigest()
+            staged_ok = (sha == AGENT10_STAGED_MEMBERSHIP_SHA256)
+
     idx, conflicts = {}, set()
     for r in records or []:
         if not _record_replay_ok(r):
@@ -504,12 +543,15 @@ def replay_with_corrections(bars, records,
         k = (r["symbol"], r["trade_date"], r["field"])
         if r.get("staged_member") is True:
             # staged records can NEVER replay without their verified
-            # membership restriction — omitting staged_key_set fails
-            # closed rather than silently unbounding the population
-            if staged_key_set is None or k not in staged_key_set:
+            # membership restriction — omitting staged_key_set or
+            # tampering with membership fails closed
+            if not staged_ok or k not in staged_key_set:
                 continue
-        elif staged_key_set is not None and k not in staged_key_set:
-            continue  # outside the hash-bound staged population
+        elif staged_key_set is not None:
+            # staged mode accepts ONLY loader-marked staged members —
+            # an unmarked forged record inside the key set cannot
+            # inject a substitute correction
+            continue
         ent = idx.setdefault(k, {"proposed": r["proposed_value"],
                                  "originals": set()})
         if ent["proposed"] != r["proposed_value"]:

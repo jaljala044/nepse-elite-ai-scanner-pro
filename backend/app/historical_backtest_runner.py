@@ -31,7 +31,8 @@ def run_certified_historical_backtest(
         strategy_id="trend_momentum",
         round_trip_cost_pct="0.4", round_trip_slippage_pct="0.2",
         sellable_after_sessions=2, symbols=None,
-        start_date=None, end_date=None) -> dict[str, Any]:
+        start_date=None, end_date=None, suspensions=None
+        ) -> dict[str, Any]:
     """Run the four-horizon research replay on certified bars.
 
     ``signals`` must already carry verified PIT provenance (the
@@ -74,7 +75,8 @@ def run_certified_historical_backtest(
                 partition=part,
                 round_trip_cost_pct=round_trip_cost_pct,
                 round_trip_slippage_pct=round_trip_slippage_pct,
-                sellable_after_sessions=sellable_after_sessions)
+                sellable_after_sessions=sellable_after_sessions,
+                suspensions=suspensions)
             res["bars_source"] = {
                 "bundle": str(bundle_json),
                 "consumer_status": loaded["status"],

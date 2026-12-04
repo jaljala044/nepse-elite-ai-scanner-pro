@@ -1,9 +1,11 @@
 """T14 — correction impact research-replay tests."""
 import csv
+import hashlib
 import json
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -44,6 +46,19 @@ def _rec(**over):
          "proposed_value": "98"}
     r.update(REC)
     r.update(over)
+    return r
+
+
+def _staged(**over):
+    """Record stamped exactly as load_staged_corrections emits:
+    staged_member flag + per-record membership row sha256."""
+    r = _rec(**over)
+    r["staged_member"] = True
+    row = [r["symbol"], r["trade_date"], r["field"],
+           str(Decimal(r["original_value"])),
+           str(Decimal(r["proposed_value"]))]
+    r["membership_row_sha256"] = hashlib.sha256(
+        json.dumps(row, separators=(",", ":")).encode()).hexdigest()
     return r
 
 
@@ -516,22 +531,18 @@ class TestFinalTrustBoundary(unittest.TestCase):
         self.assertIn("sha256_mismatch", out["reason"])
 
     def test_replay_outside_staged_population_skipped(self):
-        inside = _rec(symbol="AAA", trade_date="2026-01-05",
-                      field="open")
-        outside = _rec(symbol="BBB", trade_date="2026-01-06",
-                       field="open", original_value="50",
-                       proposed_value="49")
+        # strict staged semantics: a staged_key_set bound to a
+        # SUBSET of the canonical membership fails closed — staged
+        # replay requires the complete verified 1,397-record set
+        inside = _staged(symbol="AAA", trade_date="2026-01-05",
+                         field="open")
         bars = [{"symbol": "AAA", "date": "2026-01-05",
-                 "open": "100"},
-                {"symbol": "BBB", "date": "2026-01-06",
-                 "open": "50"}]
+                 "open": "100"}]
         staged = {("AAA", "2026-01-05", "open")}
-        rep = ci.replay_with_corrections(bars, [inside, outside],
+        rep = ci.replay_with_corrections(bars, [inside],
                                          staged_key_set=staged)
-        self.assertEqual(rep["bars_corrected"], 1)
-        self.assertEqual(rep["bars"][0]["open"], "98")
-        self.assertEqual(rep["bars"][1]["open"], "50")
-        self.assertNotIn("correction_applied", rep["bars"][1])
+        self.assertEqual(rep["bars_corrected"], 0)
+        self.assertEqual(rep["bars"][0]["open"], "100")
 
     def test_replay_without_staged_set_unrestricted_by_population(self):
         # staged_key_set=None preserves prior behaviour for
@@ -559,14 +570,14 @@ class TestStagedMembershipDigestBinding(unittest.TestCase):
                             for r in out["records"]))
 
     def test_staged_member_cannot_replay_without_key_set(self):
-        rec = _rec(staged_member=True)
+        rec = _staged()
         bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
         rep = ci.replay_with_corrections([bar], [rec])
         self.assertEqual(rep["bars_corrected"], 0)
         self.assertEqual(rep["bars"][0]["open"], "100")
 
     def test_staged_member_outside_key_set_skipped(self):
-        rec = _rec(staged_member=True)
+        rec = _staged()
         bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
         rep = ci.replay_with_corrections(
             [bar], [rec], staged_key_set={
@@ -574,13 +585,27 @@ class TestStagedMembershipDigestBinding(unittest.TestCase):
         self.assertEqual(rep["bars_corrected"], 0)
 
     def test_staged_member_inside_key_set_applies(self):
-        rec = _rec(staged_member=True)
-        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        # full canonical membership required — verified end-to-end
+        # against real Agent-10 artifacts (env-gated)
+        import os
+        led = os.environ.get("AGENT10_LEDGER_V5")
+        excl = os.environ.get("AGENT10_EXCLUDED21")
+        if not (led and excl and Path(led).exists()
+                and Path(excl).exists()):
+            self.skipTest("agent10 artifacts not present")
+        out = ci.load_staged_corrections(led,
+                                         excluded_keys_path=excl)
+        self.assertEqual(out["status"], "OK")
+        # fabricate a bar matching the first staged cell: existing
+        # value must equal the ledger original_value
+        r = out["records"][0]
+        bar = {"symbol": r["symbol"], "date": r["trade_date"],
+               r["field"]: r["original_value"]}
         rep = ci.replay_with_corrections(
-            [bar], [rec],
-            staged_key_set={("AAA", "2026-01-05", "open")})
+            [bar], out["records"], staged_key_set=out["key_set"])
         self.assertEqual(rep["bars_corrected"], 1)
-        self.assertEqual(rep["bars"][0]["open"], "98")
+        self.assertEqual(rep["bars"][0][r["field"]],
+                         r["proposed_value"])
 
     def test_nonmember_still_restricted_by_key_set(self):
         # unmarked records keep prior semantics: a provided key set

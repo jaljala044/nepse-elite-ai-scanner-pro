@@ -111,3 +111,36 @@ class TestHistoricalBacktestRunner(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRunnerSuspensionPassthrough(unittest.TestCase):
+    """Suspension enforcement verified inside the real runner path,
+    not just the underlying replay."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.repo = base / "repo"
+        self.ext = base / "keys"
+        _write_keyring(self.ext)
+        self.kr = self.ext / "operator_keyring.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_suspensions_reach_replay(self):
+        ohlcv = OHLCV
+        bp = build_bundle(self.repo, ohlcv=ohlcv, eligible=2)
+        susp = [{"symbol": "AAA",
+                 "start_date": "2026-01-06", "end_date": "2026-01-30"}]
+        sig = _signal("2026-01-05", "swing")
+        out = hbr.run_certified_historical_backtest(
+            bundle_json=bp, signals=[sig],
+            decision_cutoff=CUTOFF, keyring_path=self.kr,
+            suspensions=susp)
+        self.assertEqual(out["status"], "RESEARCH_COMPLETE")
+        swing = [h for h in out["horizon_results"]
+                 if h["horizon"] == "swing"][0]
+        self.assertTrue(any(
+            r.get("reason") == "entry_session_suspended"
+            for r in swing["rejected_signals"]))

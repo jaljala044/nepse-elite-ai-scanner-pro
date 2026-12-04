@@ -28,6 +28,8 @@ from .sector_intelligence_confluence import build_sector_intelligence_confluence
 from .idpat_scanner_integration import build_idpat_scanner_bundle, persist_idpat_bundle
 from .idpat_deployment_readiness import load_deployment_idpat_gate_readiness
 from .backtest_dashboard_export import build_dashboard_payload
+from .canonical_history_consumer import inspect_release_bundle
+from .runtime_generation import artifact_authorized, generation_status as gen_status
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
@@ -304,6 +306,122 @@ class SectorConfluenceRequest(BaseModel):
 @app.get("/health")
 def health():
     return {"status": "ok", "version": app.version, "mode": "research_only"}
+
+
+class GenerationImportRequest(BaseModel):
+    bundle_json: str
+    release_id: str | None = None
+    decision_cutoff: str | None = None
+
+
+@app.post("/v1/research/consumer/import")
+def import_generation(request: GenerationImportRequest, authorization: str = Header(default="")):
+    """Authenticated Agent-8 bundle import with atomic activation.
+
+    Requires ``X-Operator-Authorization`` header with a valid operator token.
+    Verifies bundle integrity, approval, and eligibility before persisting.
+    Research-only; never activates production recommendations.
+    """
+    from .research_trust import verify_operator_token
+    from .storage import persist_generation
+    import os
+    from pathlib import Path
+
+    if not verify_operator_token(authorization):
+        raise HTTPException(401, "Invalid operator authorization")
+
+    bundle_path = Path(request.bundle_json).expanduser().resolve()
+    if not bundle_path.is_file():
+        raise HTTPException(422, f"Bundle file not found: {bundle_path}")
+
+    keyring_path = os.environ.get("NEPSE_OPERATOR_KEYRING")
+    try:
+        result = inspect_release_bundle(
+            bundle_path,
+            approval_path=os.environ.get("NEPSE_RELEASE_GATE_APPROVAL"),
+            keyring_path=keyring_path,
+            decision_cutoff=request.decision_cutoff,
+        )
+    except Exception as exc:
+        raise HTTPException(500, f"Import inspection failed: {exc}") from exc
+
+    if result.get("status") != "VERIFIED":
+        raise HTTPException(422, f"Bundle verification failed: {result.get('reasons', [])}")
+
+    # Persist to DuckDB with atomic activation
+    try:
+        persisted = persist_generation(result)
+    except Exception as exc:
+        raise HTTPException(500, f"Persistence failed: {exc}") from exc
+
+    return {
+        "status": "imported",
+        "release_id": result.get("release_id"),
+        "generation_id": result.get("generation_id"),
+        "records": len(result.get("records", [])),
+        "batch_id": persisted.get("batch_id"),
+        "research_only": True,
+        "production_activation": False,
+        "admitted_records": 0,
+    }
+
+
+@app.get("/v1/research/consumer/status")
+def consumer_status():
+    """Report canonical consumer and generation state."""
+    from .storage import generation_summary
+    return {
+        "consumer": "canonical_history_consumer",
+        "runtime_generation": gen_status(),
+        "database": generation_summary(),
+        "research_only": True,
+        "admitted_records": 0,
+    }
+
+
+class GenerationActivateRequest(BaseModel):
+    release_id: str
+    generation_id: str
+
+
+@app.post("/v1/research/consumer/activate")
+def activate_generation_endpoint(request: GenerationActivateRequest, authorization: str = Header(default="")):
+    """Activate a generation by merging its OHLCV into DATA.
+
+    Requires operator authorization. Atomic; research-only.
+    """
+    from .research_trust import verify_operator_token
+    from .storage import activate_generation
+
+    if not verify_operator_token(authorization):
+        raise HTTPException(401, "Invalid operator authorization")
+
+    try:
+        result = activate_generation(request.release_id, request.generation_id)
+    except Exception as exc:
+        raise HTTPException(500, f"Activation failed: {exc}") from exc
+
+    return result
+
+
+@app.post("/v1/research/consumer/rollback")
+def rollback_generation_endpoint(request: GenerationActivateRequest, authorization: str = Header(default="")):
+    """Rollback a generation activation.
+
+    Requires operator authorization. Removes generation records from DATA.
+    """
+    from .research_trust import verify_operator_token
+    from .storage import rollback_generation
+
+    if not verify_operator_token(authorization):
+        raise HTTPException(401, "Invalid operator authorization")
+
+    try:
+        result = rollback_generation(request.release_id, request.generation_id)
+    except Exception as exc:
+        raise HTTPException(500, f"Rollback failed: {exc}") from exc
+
+    return result
 
 @app.get("/v1/market-health")
 def market_health():

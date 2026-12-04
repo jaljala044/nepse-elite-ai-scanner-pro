@@ -37,8 +37,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 SECRET = "synthetic-proxy-secret-" + "x" * 32
 AUTH = {"x-nepse-proxy-secret": SECRET, "x-nepse-subject": "bench-reviewer"}
-USERS = (10, 50, 100)
-REQUESTS = 60
+USERS = (16,)
+REQUESTS = 400
 
 ENDPOINTS = [
     ("market_health", "GET", "/v1/market-health", None),

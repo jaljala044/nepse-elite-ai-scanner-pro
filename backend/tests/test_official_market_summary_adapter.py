@@ -101,6 +101,38 @@ class OfficialMarketSummaryAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(MarketSummaryCaptureError, "duplicate_market_summary_date"):
             self.load()
 
+    def bind_raw(self, raw):
+        (self.root / "body.bin").write_bytes(raw)
+        self.report["response_sha256"] = hashlib.sha256(raw).hexdigest()
+        self.report["response_bytes"] = len(raw)
+        self.write_report()
+
+    def test_count_fields_require_whole_numbers_without_rounding(self):
+        for field, value, label in (
+            ("totalTradedShares", "100", "total_traded_shares"),
+            ("totalTransactions", "10", "total_transactions"),
+            ("tradedScrips", "5", "traded_scrips"),
+        ):
+            with self.subTest(field=field):
+                token = f'"{field}": {value}'.encode()
+                self.bind_raw(self.raw.replace(token, token + b".000000000000000001", 1))
+                with self.assertRaisesRegex(MarketSummaryCaptureError, f"{label}_must_be_integral"):
+                    self.load()
+
+    def test_turnover_must_be_representable_in_normalized_rows(self):
+        for value in (b'"1e1000"', b'"1e-1000"'):
+            with self.subTest(value=value):
+                self.bind_raw(self.raw.replace(b'"totalTurnover": 1000', b'"totalTurnover": ' + value))
+                with self.assertRaisesRegex(MarketSummaryCaptureError, "total_turnover_must_be_finite_and_positive"):
+                    self.load()
+
+    def test_malformed_capture_raises_domain_error(self):
+        for body in (b'[', b"\xff"):
+            with self.subTest(body=body):
+                self.bind_raw(body)
+                with self.assertRaisesRegex(MarketSummaryCaptureError, "market_summary_payload_invalid_json"):
+                    self.load()
+
     def test_zero_turnover_is_not_promoted_as_trading_session(self):
         invalid = json.loads(self.raw)
         invalid[0]["totalTurnover"] = 0

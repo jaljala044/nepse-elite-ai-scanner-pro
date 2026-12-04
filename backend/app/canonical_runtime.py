@@ -85,6 +85,14 @@ def _pinned_json(path, expected, cap):
 
 
 def _context():
+    """Cached bundle context. The key binds the resolved root, the
+    manifest relative path, the trusted byte pin and the manifest's
+    stat signature — any manifest or payload change under the root
+    misses via the callers' tree signatures, and a manifest swap
+    misses here via its own stat signature before the pin is even
+    checked. The verified parse is reused across requests (P0-02/03).
+    """
+    from . import runtime_cache as rc
     base = os.getenv("NEPSE_CANONICAL_BUNDLE_ROOT", "").strip()
     relative = os.getenv("NEPSE_CANONICAL_BUNDLE_MANIFEST", "").strip()
     expected = os.getenv("NEPSE_CANONICAL_BUNDLE_SHA256", "").strip()
@@ -101,6 +109,14 @@ def _context():
     if not base or not relative or not expected:
         _fail("canonical_bundle_not_configured")
     root = Path(base).expanduser().resolve()
+    cand = root.joinpath(*[seg for seg in relative.split("/") if seg])
+    key = ("ctx", str(root), relative, expected,
+           rc.stat_signature(cand))
+    return rc.get_or_compute(
+        key, lambda: _context_verified(root, relative, expected))
+
+
+def _context_verified(root, relative, expected):
     mp = _path(root, relative)
     raw, doc = _pinned_json(mp, expected, 2 * 1024 * 1024)
     if (doc.get("schema") != "nepse-release-manifest/2"
@@ -220,35 +236,44 @@ def _blocked(exc):
 
 
 def status():
-    """Read-only diagnostic; gate inspection does not admit or load bars."""
-    if not _LOCK.acquire(blocking=False):
-        return _base("BUSY", ["canonical_runtime_busy"])
+    """Read-only diagnostic; gate inspection does not admit or load bars.
+    Result is cached briefly and concurrent identical calls coalesce;
+    the manifest pin and artifact stat signatures are rechecked on
+    every request, so tampering always misses the cache."""
+    from . import runtime_cache as rc
     try:
         ctx = _context()
         root, mp, raw, doc, _ = ctx
-        cutoff = _cutoff(None)
         kr = _keyring(root)
-        verdict = chc.inspect_release_bundle(mp, root, keyring_path=kr,
-                                            decision_cutoff=cutoff)
-        approval = chc.verify_release_gate_approval(
-            root / "evidence/release_gate_approval.json",
-            chc._load_keyring(kr, root), decision_cutoff=cutoff)
-        reasons = list(verdict.get("reasons") or [])
-        if not _binding(approval, doc):
-            reasons.append("signed_bundle_dataset_binding_required")
-        if _sha(_read(mp, len(raw))) != _sha(raw):
-            _fail("manifest_changed_during_inspection")
-        return {**_base("BLOCKED" if reasons else "GATE_CHECK_PASSED", reasons),
-                "bundle_id": doc["bundle_id"], "dataset_sha256": doc["dataset_sha256"],
-                "declared_eligible_records": doc["record_eligibility"]["eligible_records"],
-                "verified_payload_files": verdict.get("verified_payload_files", 0),
-                "declared_payload_files": len(ctx[4]),
-                "gate_approval_authenticated": verdict.get("gate_approval_authenticated", False),
-                "certified_bars_loaded": False}
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
+        key = ("crs", doc.get("bundle_id"), doc.get("dataset_sha256"),
+               rc.stat_signature(mp), rc.tree_signature(root), kr or "")
+        return rc.get_or_compute(
+            key, lambda: _status_compute(ctx, doc, kr), ttl=30.0)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError,
+            RuntimeError) as exc:
         return _blocked(exc)
-    finally:
-        _LOCK.release()
+
+
+def _status_compute(ctx, doc, kr):
+    root, mp, raw, doc_, entries = ctx
+    cutoff = _cutoff(None)
+    verdict = chc.inspect_release_bundle(mp, root, keyring_path=kr,
+                                        decision_cutoff=cutoff)
+    approval = chc.verify_release_gate_approval(
+        root / "evidence/release_gate_approval.json",
+        chc._load_keyring(kr, root), decision_cutoff=cutoff)
+    reasons = list(verdict.get("reasons") or [])
+    if not _binding(approval, doc):
+        reasons.append("signed_bundle_dataset_binding_required")
+    if _sha(_read(mp, len(raw))) != _sha(raw):
+        _fail("manifest_changed_during_inspection")
+    return {**_base("BLOCKED" if reasons else "GATE_CHECK_PASSED", reasons),
+            "bundle_id": doc["bundle_id"], "dataset_sha256": doc["dataset_sha256"],
+            "declared_eligible_records": doc["record_eligibility"]["eligible_records"],
+            "verified_payload_files": verdict.get("verified_payload_files", 0),
+            "declared_payload_files": len(entries),
+            "gate_approval_authenticated": verdict.get("gate_approval_authenticated", False),
+            "certified_bars_loaded": False}
 
 
 def research_history(symbol, security_id):
@@ -257,7 +282,12 @@ def research_history(symbol, security_id):
     This is a subset read, NOT verification of the whole generation.
     All candidate rows remain unadmitted, even if geometry is valid.
     Conflicting duplicates are withheld, never source-selected.
-    """
+
+    The verified result is cached by bundle identity plus stat
+    signatures of every file under the bundle root, so any payload or
+    manifest change misses and re-verifies. Failures are never cached;
+    concurrent identical calls coalesce onto one computation."""
+    from . import runtime_cache as rc
     out = {**_base("UNAVAILABLE", []), "symbol": symbol, "rows": [],
            "certified": False, "data_class": "research_candidate",
            "verification_scope": "requested_payloads_only"}
@@ -272,68 +302,78 @@ def research_history(symbol, security_id):
             if result is not None:
                 return result
         ctx = _context()
-        doc = ctx[3]
+        root, mp, raw, doc, _ = ctx
         cutoff_day = datetime.now(timezone.utc).date()
-        rows, conflicts, loaded, missing = {}, set(), [], []
-        invalid = 0
-        for ds in DATASETS:
-            rel = f"datasets/{ds}/{ds}.csv"
-            if doc["dataset_admission_states"].get(ds) != "RESEARCH_ONLY" or rel not in ctx[4]:
-                continue
-            try:
-                _, raw = _payload(ctx, rel)
-            except RuntimeBlocked as exc:
-                if str(exc).startswith("payload_missing_or_ambiguous:"):
-                    missing.append(ds)
-                    continue
-                raise
-            reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
-            required = {"symbol", "security_id", "trade_date", "open", "high", "low", "close", "volume"}
-            if not required <= set(reader.fieldnames or []):
-                _fail("research_payload_schema_invalid:" + ds)
-            count = 0
-            for r in reader:
-                count += 1
-                if r["symbol"].strip().upper() != symbol:
-                    continue
-                try:
-                    day = date.fromisoformat(r["trade_date"])
-                    if (not security_id or r["security_id"].strip() != str(security_id)
-                            or day < date(2015, 1, 1) or day > cutoff_day):
-                        raise ValueError()
-                    o, h, l, c, v = [Decimal(r[k]) for k in ("open", "high", "low", "close", "volume")]
-                    if (not all(x.is_finite() for x in (o, h, l, c, v))
-                            or not Decimal(0) < l <= min(o, c) <= max(o, c) <= h
-                            or v < 0 or v != v.to_integral_value()):
-                        raise ValueError()
-                except (ValueError, TypeError, InvalidOperation):
-                    invalid += 1
-                    continue
-                key = day.isoformat()
-                values = (o, h, l, c, v)
-                if key in rows and rows[key][0] != values:
-                    conflicts.add(key)
-                elif key not in rows:
-                    rows[key] = (values, ds, r.get("source_id"), r.get("provenance_ref"))
-            if count != ctx[4][rel]["rows"]:
-                _fail("research_payload_row_count_mismatch:" + ds)
-            loaded.append(ds)
-        output = []
-        for day, (vals, ds, source, provenance) in sorted(rows.items()):
-            if day not in conflicts:
-                output.append({"date": day, "open": str(vals[0]), "high": str(vals[1]),
-                               "low": str(vals[2]), "close": str(vals[3]), "volume": str(int(vals[4])),
-                               "dataset": ds, "source_id": source, "provenance_ref": provenance})
-        if _sha(_read(ctx[1], len(ctx[2]))) != _sha(ctx[2]):
-            _fail("manifest_changed_during_read")
-        return {**out, "status": "RESEARCH_ONLY" if output else "UNAVAILABLE",
-                "bundle_id": doc["bundle_id"], "rows": output,
-                "verified_partitions": loaded, "missing_partitions": missing,
-                "invalid_rows": invalid, "conflicting_dates_withheld": sorted(conflicts),
-                "reasons": [] if output else ["no_supported_candidate_bars"],
-                "note": "Candidate observations only; identity, lifecycle, CA and PIT certification may be incomplete. Not usable for certified replay or scoring."}
+        key = ("crh", doc.get("bundle_id"), doc.get("dataset_sha256"),
+               rc.stat_signature(mp), rc.tree_signature(root),
+               symbol, str(security_id), cutoff_day.isoformat())
+        return rc.get_or_compute(
+            key, lambda: _research_history_compute(
+                ctx, symbol, security_id, cutoff_day, out))
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as exc:
         return {**out, "reasons": _blocked(exc)["reasons"]}
+
+
+def _research_history_compute(ctx, symbol, security_id, cutoff_day, out):
+    root, mp, raw, doc, entries = ctx
+    rows, conflicts, loaded, missing = {}, set(), [], []
+    invalid = 0
+    for ds in DATASETS:
+        rel = f"datasets/{ds}/{ds}.csv"
+        if doc["dataset_admission_states"].get(ds) != "RESEARCH_ONLY" or rel not in ctx[4]:
+            continue
+        try:
+            _, raw = _payload(ctx, rel)
+        except RuntimeBlocked as exc:
+            if str(exc).startswith("payload_missing_or_ambiguous:"):
+                missing.append(ds)
+                continue
+            raise
+        reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
+        required = {"symbol", "security_id", "trade_date", "open", "high", "low", "close", "volume"}
+        if not required <= set(reader.fieldnames or []):
+            _fail("research_payload_schema_invalid:" + ds)
+        count = 0
+        for r in reader:
+            count += 1
+            if r["symbol"].strip().upper() != symbol:
+                continue
+            try:
+                day = date.fromisoformat(r["trade_date"])
+                if (not security_id or r["security_id"].strip() != str(security_id)
+                        or day < date(2015, 1, 1) or day > cutoff_day):
+                    raise ValueError()
+                o, h, l, c, v = [Decimal(r[k]) for k in ("open", "high", "low", "close", "volume")]
+                if (not all(x.is_finite() for x in (o, h, l, c, v))
+                        or not Decimal(0) < l <= min(o, c) <= max(o, c) <= h
+                        or v < 0 or v != v.to_integral_value()):
+                    raise ValueError()
+            except (ValueError, TypeError, InvalidOperation):
+                invalid += 1
+                continue
+            key = day.isoformat()
+            values = (o, h, l, c, v)
+            if key in rows and rows[key][0] != values:
+                conflicts.add(key)
+            elif key not in rows:
+                rows[key] = (values, ds, r.get("source_id"), r.get("provenance_ref"))
+        if count != ctx[4][rel]["rows"]:
+            _fail("research_payload_row_count_mismatch:" + ds)
+        loaded.append(ds)
+    output = []
+    for day, (vals, ds, source, provenance) in sorted(rows.items()):
+        if day not in conflicts:
+            output.append({"date": day, "open": str(vals[0]), "high": str(vals[1]),
+                           "low": str(vals[2]), "close": str(vals[3]), "volume": str(int(vals[4])),
+                           "dataset": ds, "source_id": source, "provenance_ref": provenance})
+    if _sha(_read(ctx[1], len(ctx[2]))) != _sha(ctx[2]):
+        _fail("manifest_changed_during_read")
+    return {**out, "status": "RESEARCH_ONLY" if output else "UNAVAILABLE",
+            "bundle_id": doc["bundle_id"], "rows": output,
+            "verified_partitions": loaded, "missing_partitions": missing,
+            "invalid_rows": invalid, "conflicting_dates_withheld": sorted(conflicts),
+            "reasons": [] if output else ["no_supported_candidate_bars"],
+            "note": "Candidate observations only; identity, lifecycle, CA and PIT certification may be incomplete. Not usable for certified replay or scoring."}
 
 
 @contextmanager

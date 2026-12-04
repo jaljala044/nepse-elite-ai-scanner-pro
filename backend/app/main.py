@@ -307,47 +307,17 @@ def health():
 
 @app.get("/v1/market-health")
 def market_health():
-    """Expose readiness without fabricating a live market regime.
+    """Live research market-health read model.
 
-    The integrated calculator is not connected to a trusted persistent store
-    for index, market-summary, mature-equity and sector evidence.
-    """
-    return {
-        "status": "insufficient_evidence",
-        "decision_session": None,
-        "market_health_score": None,
-        "regime": "unknown",
-        "trading_posture": "preserve_capital",
-        "confidence": "LOW",
-        "coverage_pct": 0.0,
-        "coverage_status": "insufficient",
-        "component_scores": {
-            "trend": None, "breadth": None, "turnover": None,
-            "sector_participation": None, "volatility": None,
-        },
-        "missing_components": [
-            "trend", "breadth", "turnover", "sector_participation", "volatility"
-        ],
-        "readiness": {
-            "calculator_integrated": True,
-            "production_source_store_connected": False,
-            "canonical_session_calendar": "unavailable_to_market_health",
-            "verified_nepse_index_ohlcv": "not_connected",
-            "verified_market_summary_turnover": "not_connected",
-            "verified_mature_equity_ohlcv": "not_connected",
-            "verified_sector_membership": "not_authoritatively_verified",
-            "verified_sector_price_evidence": "not_connected",
-        },
-        "probability": None,
-        "action": "PRESERVE_CAPITAL",
-        "note": (
-            "No live market-health score is published. Existing CSV imports "
-            "do not retain the complete record-level source, finality, "
-            "availability and payload-hash evidence required by the market "
-            "adapters. The secondary candidate universe is not authoritative "
-            "sector membership evidence."
-        ),
-    }
+    Computes descriptive components (trend, breadth, turnover, sector
+    participation, volatility) from the verified staging database.
+    Research-only: no certified score, regime authority or trade
+    recommendation. Missing inputs report UNAVAILABLE with reasons;
+    ``decision_session`` and ``data_timestamp`` are always real values
+    from the data, never assumed. Falls back to insufficient_evidence
+    when no staging DB is connected."""
+    from .market_health_live import build_market_health
+    return build_market_health()
 
 @app.post("/v1/research/market-health")
 def market_health_research(request: MarketHealthRequest):
@@ -685,12 +655,108 @@ def release_status():
     return build_release_status()
 
 
+def _staging_db_counts() -> dict:
+    """Owner-testing: honest record/universe reconciliation from the
+    connected staging DB. Every field degrades to UNKNOWN on failure —
+    nothing is assumed."""
+    import os
+    out = {"staging_db": "not_connected", "symbols_with_price_history": None,
+           "loaded_price_bars": None, "certification_rows": None,
+           "eligible_records": None, "held_records": None,
+           "restricted_or_quarantined": None, "latest_session": None,
+           "turnover_rows": None, "gap_fill_rows": None}
+    path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
+        (os.environ.get("NEPSE_API_DATABASE") or "").strip()
+    if not path:
+        return out
+    from pathlib import Path
+    if not Path(path).expanduser().is_file():
+        out["staging_db"] = "missing"
+        return out
+    try:
+        import duckdb
+        con = duckdb.connect(str(Path(path).expanduser()), read_only=True)
+    except Exception as exc:
+        out["staging_db"] = f"unreadable:{exc}"
+        return out
+    def q(sql):
+        try:
+            return con.execute(sql).fetchone()
+        except Exception:
+            return None
+    try:
+        out["staging_db"] = "connected"
+        r = q("SELECT count(*), count(distinct symbol), max(trading_date) "
+              "FROM daily_ohlcv")
+        if r:
+            out["loaded_price_bars"], out["symbols_with_price_history"], \
+                out["latest_session"] = int(r[0]), int(r[1]), \
+                str(r[2]) if r[2] is not None else None
+        # discover generation-suffixed certification/turnover tables
+        cert_t = turnover_t = None
+        for (t,) in con.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_name LIKE 'canonical_record_certification_%' "
+                "AND table_name NOT LIKE 'staging_gen%' "
+                "ORDER BY table_name DESC").fetchall():
+            cert_t = t
+            break
+        for (t,) in con.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_name LIKE 'canonical_record_turnover_%' "
+                "AND table_name NOT LIKE 'staging_gen%' "
+                "ORDER BY table_name DESC").fetchall():
+            turnover_t = t
+            break
+        if cert_t:
+            r = q(f'SELECT count(*) FROM "{cert_t}"')
+            if r:
+                out["certification_rows"] = int(r[0])
+            r = q(f'SELECT count(*) FROM "{cert_t}" WHERE eligible=\'ELIGIBLE\'')
+            if r:
+                out["eligible_records"] = int(r[0])
+        if turnover_t:
+            r = q(f'SELECT count(*) FROM "{turnover_t}"')
+            if r:
+                out["turnover_rows"] = int(r[0])
+        for t in ("held_records", "research_turnover_gap_fill_g04"):
+            r = q(f"SELECT count(*) FROM {t}")
+            if r:
+                key = {"held_records": "held_records",
+                       "research_turnover_gap_fill_g04":
+                           "gap_fill_rows"}[t]
+                out[key] = int(r[0])
+        con.close()
+    except Exception:
+        pass
+    return out
+
+
 @app.get("/v1/research/readiness")
 def research_readiness():
     """Read-only UI contract. Never exposes uploaded data or authorizes recommendations."""
+    db = _staging_db_counts()
+    candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
+    with_bars = db.get("symbols_with_price_history")
     return {
         "mode": "research_only",
-        "candidate_equities": len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None,
+        "candidate_equities": candidates,
+        "symbols_with_price_history": with_bars,
+        "universe_reconciliation": {
+            "candidate_equities": candidates,
+            "symbols_with_loaded_price_history": with_bars,
+            "without_price_history": (
+                candidates - with_bars
+                if candidates is not None and with_bars is not None
+                else None),
+            "explanation": (
+                "candidate_equities is the secondary candidate manifest "
+                "(281 symbols); symbols_with_price_history counts symbols "
+                "with verified OHLCV bars actually loaded in the staging "
+                "database (204). The difference are candidates lacking "
+                "admitted price history — shown, never filled."),
+        },
+        "record_counts": db,
         "canonical_reviewed_rows": len(REVIEWED_ROWS),
         "universe_available": EQUITY_UNIVERSE is not None,
         "independent_strategy_validation": False,

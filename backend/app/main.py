@@ -1101,6 +1101,48 @@ def scan(request: ScanRequest):
         "disclaimer": "Rule-based observations only; not investment advice or a guaranteed signal.",
     }
 
+@app.get("/v1/live/status")
+def live_status():
+    """Provisional live-market freshness — uncertified, research-only."""
+    from . import live_market
+    return live_market.live_status()
+
+
+@app.get("/v1/live/refresh")
+def live_refresh():
+    """Rate-limited upstream refresh (>=30s). Read-only safe."""
+    from . import live_market
+    return live_market.refresh(force=False)
+
+
+@app.get("/v1/live/market")
+def live_market_payload():
+    from . import live_market
+    return live_market.live_market()
+
+
+@app.get("/v1/live/quote/{symbol}")
+def live_quote(symbol: str):
+    from . import live_market
+    return live_market.live_quote(symbol)
+
+
+@app.get("/v1/live/floorsheet/{symbol}")
+def live_floorsheet(symbol: str, date: str | None = None):
+    from . import live_market
+    return live_market.live_floorsheet(symbol, date)
+
+
+@app.get("/v1/live/history/{symbol}")
+def live_history(symbol: str):
+    """Certified bars + provisional floorsheet-derived bars, separate."""
+    from . import live_market
+    rows = DATA.get(symbol.upper())
+    if rows is None:
+        raise HTTPException(404, "Symbol not found")
+    return live_market.live_history(symbol, rows)
+
+
 @app.get("/v1/data/{symbol}")
 def history(symbol: str):
     rows = DATA.get(symbol.upper())

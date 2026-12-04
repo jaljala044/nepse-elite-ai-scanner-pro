@@ -10,6 +10,10 @@ from app import p346_broker_runtime as br
 
 
 class P346ResearchTest(unittest.TestCase):
+    def setUp(self):
+        from app import runtime_cache as rc
+        rc._store.clear(); rc._store_order.clear(); rc._inflight.clear()
+
     def test_exact_market_window_contract(self):
         for window in br.WINDOWS:
             d=br.window_report(window)

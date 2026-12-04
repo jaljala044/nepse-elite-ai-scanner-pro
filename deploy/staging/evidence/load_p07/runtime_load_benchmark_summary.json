@@ -1,0 +1,64 @@
+{
+ "kind": "agent9_runtime_load_benchmark",
+ "git_head": "6573a51cf253dc3c0e3d14a55df86c226c1cb999",
+ "requests": 400,
+ "workers": 50,
+ "wall_seconds": 4.916,
+ "endpoints": {
+  "broker_win": {
+   "requests": 80,
+   "p50_ms": 595.3,
+   "p95_ms": 642.6,
+   "p99_ms": 733.2,
+   "max_ms": 733.2,
+   "codes": {
+    "0": 0,
+    "200": 80
+   }
+  },
+  "cand_ahl": {
+   "requests": 80,
+   "p50_ms": 639.9,
+   "p95_ms": 877.6,
+   "p99_ms": 880.6,
+   "max_ms": 880.6,
+   "codes": {
+    "0": 0,
+    "200": 80
+   }
+  },
+  "cand_nabil": {
+   "requests": 80,
+   "p50_ms": 453.0,
+   "p95_ms": 685.5,
+   "p99_ms": 717.1,
+   "max_ms": 717.1,
+   "codes": {
+    "0": 0,
+    "200": 80
+   }
+  },
+  "canon_status": {
+   "requests": 80,
+   "p50_ms": 602.5,
+   "p95_ms": 712.6,
+   "p99_ms": 714.5,
+   "max_ms": 714.5,
+   "codes": {
+    "0": 0,
+    "200": 80
+   }
+  },
+  "intraday": {
+   "requests": 80,
+   "p50_ms": 692.4,
+   "p95_ms": 736.4,
+   "p99_ms": 791.6,
+   "max_ms": 791.6,
+   "codes": {
+    "0": 0,
+    "200": 80
+   }
+  }
+ }
+}

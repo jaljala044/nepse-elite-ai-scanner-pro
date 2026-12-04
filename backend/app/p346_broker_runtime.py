@@ -48,6 +48,16 @@ def _dates(value):
 
 
 def window_report(window="1M"):
+    """Cached wrapper: key binds pin digests and stat signatures of all
+    three payloads, so any change misses and re-verifies. Failures are
+    never cached; concurrent identical calls coalesce."""
+    from . import runtime_cache as rc
+    key = ("p346", SOURCE_COMMIT, window,
+           tuple(sorted(PINS.items())), rc.tree_signature(ROOT))
+    return rc.get_or_compute(key, lambda: _window_report_uncached(window))
+
+
+def _window_report_uncached(window="1M"):
     base = {"status": "UNAVAILABLE", "window": window, "rows": [],
             "production_eligible": False, "signals_enabled": False,
             "footprint_score": None, "footprint_reason": "insufficient_identity_coverage",

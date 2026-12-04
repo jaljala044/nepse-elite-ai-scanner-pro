@@ -324,27 +324,40 @@ class TestExcluded21Separation(unittest.TestCase):
         return t.name
 
     def test_excluded_cells_demoted_to_inventory(self):
-        rows = [dict(ROW, symbol="AHPC", trade_date="2015-12-06",
-                     affected_field="close", original_value="270",
-                     proposed_value="270"),
-                dict(ROW)]
+        # QA-A3-05: exclusion artifacts are verified against the
+        # canonical Agent-10 digest — fixture substitutes are
+        # rejected, so demotion is verified against the REAL v5
+        # ledger + excluded-21 artifact (env-gated; skipped absent).
+        import os
+        led = os.environ.get("AGENT10_LEDGER_V5")
+        excl = os.environ.get("AGENT10_EXCLUDED21")
+        if not (led and excl and Path(led).exists()
+                and Path(excl).exists()):
+            self.skipTest("agent10 artifacts not present")
         out = ci.load_correction_ledger(
-            _write_rows(rows),
-            excluded_keys_path=self._excluded_fixture())
-        self.assertEqual(out["summary"]["replay_eligible"], 1)
+            led, excluded_keys_path=excl)
+        self.assertEqual(out["summary"]["replay_eligible"], 1397)
         self.assertEqual(out["summary"]["excluded_invalid_geometry"],
-                         1)
-        ahpc = [r for r in out["records"]
-                if r["symbol"] == "AHPC"][0]
-        self.assertFalse(ahpc["replay_eligible"])
-        self.assertIn("agent10_excluded_invalid_geometry_experiment",
-                      ahpc["blockers"])
+                         21)
+        bad = [r for r in out["records"]
+               if "agent10_excluded_invalid_geometry_experiment"
+               in r["blockers"]]
+        self.assertEqual(len(bad), 21)
+        for r in bad:
+            self.assertFalse(r["replay_eligible"])
 
     def test_unreadable_excluded_keys_surfaced(self):
         out = ci.load_correction_ledger(
             _write_rows([ROW]),
             excluded_keys_path="/nonexistent/keys.json")
         self.assertIsNotNone(out["excluded_keys_error"])
+        # fail closed: unverifiable exclusion evidence makes every
+        # record ineligible — the invalid-geometry population cannot
+        # be silently separated
+        self.assertEqual(out["summary"]["replay_eligible"], 0)
+        self.assertTrue(all(
+            "excluded_keys_unverified" in r["blockers"]
+            for r in out["records"]))
 
     def test_explicit_ca_restriction_required(self):
         # missing corporate_action_restrictions -> blocker (explicit
@@ -370,6 +383,13 @@ class TestStagedOnlyMode(unittest.TestCase):
         t.close()
         return t.name
 
+    def _excl_json(self, doc):
+        t = tempfile.NamedTemporaryFile("w", suffix=".json",
+                                        delete=False)
+        json.dump(doc, t)
+        t.close()
+        return t.name
+
     def test_missing_exclusion_artifact_blocks(self):
         out = ci.load_staged_corrections(
             _write_rows([ROW]), excluded_keys_path=None)
@@ -386,29 +406,42 @@ class TestStagedOnlyMode(unittest.TestCase):
         self.assertEqual(out["status"], "BLOCKED")
 
     def test_substituted_exclusion_artifact_blocks(self):
-        import hashlib
+        # QA-A3-05: canonical digest is hard-coded — ANY artifact
+        # whose bytes are not the Agent-10 excluded-21 file is
+        # rejected, regardless of what the caller might claim.
         p = self._excl()
-        wrong = "0" * 64
         out = ci.load_staged_corrections(
-            _write_rows([ROW]), excluded_keys_path=p,
-            expected_excluded_sha256=wrong)
+            _write_rows([ROW]), excluded_keys_path=p)
         self.assertEqual(out["status"], "BLOCKED")
         self.assertIn("sha256_mismatch", out["reason"])
 
-    def test_valid_hash_bound_artifact_allows_staged(self):
-        import hashlib
-        p = self._excl()
-        sha = hashlib.sha256(open(p, "rb").read()).hexdigest()
+    def test_forged_empty_exclusions_blocked(self):
+        # QA-A3-05 regression: an empty-but-wellformed exclusion
+        # artifact must not satisfy staged mode.
+        p = self._excl_json({"count": 0, "keys": []})
         out = ci.load_staged_corrections(
-            _write_rows([ROW]), excluded_keys_path=p,
-            expected_excluded_sha256=sha)
-        self.assertEqual(out["status"], "OK")
-        self.assertEqual(len(out["records"]), 1)
-        self.assertEqual(out["admitted_records"], 0)
+            _write_rows([ROW]), excluded_keys_path=p)
+        self.assertEqual(out["status"], "BLOCKED")
+        self.assertIn("sha256_mismatch", out["reason"])
+
+    def test_caller_cannot_substitute_digest(self):
+        # QA-A3-05: the digest parameter no longer exists — a caller
+        # attempting to inject one gets TypeError, not a bypass.
+        p = self._excl()
+        with self.assertRaises(TypeError):
+            ci.load_staged_corrections(
+                _write_rows([ROW]), excluded_keys_path=p,
+                expected_excluded_sha256="0" * 64)
+        with self.assertRaises(TypeError):
+            ci.load_correction_ledger(
+                _write_rows([ROW]), excluded_keys_path=p,
+                expected_excluded_sha256="0" * 64)
 
     def test_staged_key_set_equals_owner_package_1397(self):
         # exact equality with Agent-10's 1,397 staged keys — real
-        # artifacts via env (skipped when absent)
+        # canonical artifacts via env (skipped when absent). Only
+        # the real excluded-21 bytes (canonical sha256) can satisfy
+        # staged mode; substitutes are blocked above.
         import os
         led = os.environ.get("AGENT10_LEDGER_V5")
         excl = os.environ.get("AGENT10_EXCLUDED21")
@@ -421,8 +454,7 @@ class TestStagedOnlyMode(unittest.TestCase):
                 not all(Path(x).exists() for x in (led, excl, pkg)):
             self.skipTest("agent10 artifacts not present")
         out = ci.load_staged_corrections(
-            led, excluded_keys_path=excl,
-            expected_excluded_sha256=sha)
+            led, excluded_keys_path=excl)
         self.assertEqual(out["status"], "OK")
         staged = out["key_set"]
         pkg_keys = set()
@@ -474,14 +506,14 @@ class TestFinalTrustBoundary(unittest.TestCase):
         self.assertEqual(keys, set())
         self.assertIn("malformed", err)
 
-    def test_staged_mode_requires_digest(self):
+    def test_staged_mode_rejects_noncanonical_artifact(self):
         p = self._excl_json({"count": 1, "keys": [self._key()]})
         out = ci.load_staged_corrections(
-            _write_rows([ROW]), excluded_keys_path=p,
-            expected_excluded_sha256=None)
-        # None falls back to canonical Agent-10 digest -> fixture
-        # sha mismatches -> BLOCKED (digest is mandatory)
+            _write_rows([ROW]), excluded_keys_path=p)
+        # canonical digest is mandatory and hard-coded; fixture
+        # artifact sha mismatches -> BLOCKED
         self.assertEqual(out["status"], "BLOCKED")
+        self.assertIn("sha256_mismatch", out["reason"])
 
     def test_replay_outside_staged_population_skipped(self):
         inside = _rec(symbol="AAA", trade_date="2026-01-05",
@@ -508,3 +540,55 @@ class TestFinalTrustBoundary(unittest.TestCase):
             [{"symbol": "AAA", "date": "2026-01-05", "open": "100"}],
             [_rec()])
         self.assertEqual(rep["bars_corrected"], 1)
+
+
+class TestStagedMembershipDigestBinding(unittest.TestCase):
+    """Final handoff: staged membership bound to trusted digest;
+    staged replay cannot omit its verified membership restriction."""
+
+    def test_staged_records_carry_member_marker(self):
+        import os
+        led = os.environ.get("AGENT10_LEDGER_V5")
+        excl = os.environ.get("AGENT10_EXCLUDED21")
+        if not (led and excl and Path(led).exists()
+                and Path(excl).exists()):
+            self.skipTest("agent10 artifacts not present")
+        out = ci.load_staged_corrections(led, excluded_keys_path=excl)
+        self.assertEqual(out["status"], "OK")
+        self.assertTrue(all(r.get("staged_member") is True
+                            for r in out["records"]))
+
+    def test_staged_member_cannot_replay_without_key_set(self):
+        rec = _rec(staged_member=True)
+        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        rep = ci.replay_with_corrections([bar], [rec])
+        self.assertEqual(rep["bars_corrected"], 0)
+        self.assertEqual(rep["bars"][0]["open"], "100")
+
+    def test_staged_member_outside_key_set_skipped(self):
+        rec = _rec(staged_member=True)
+        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        rep = ci.replay_with_corrections(
+            [bar], [rec], staged_key_set={
+                ("AAA", "2026-01-05", "close")})
+        self.assertEqual(rep["bars_corrected"], 0)
+
+    def test_staged_member_inside_key_set_applies(self):
+        rec = _rec(staged_member=True)
+        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        rep = ci.replay_with_corrections(
+            [bar], [rec],
+            staged_key_set={("AAA", "2026-01-05", "open")})
+        self.assertEqual(rep["bars_corrected"], 1)
+        self.assertEqual(rep["bars"][0]["open"], "98")
+
+    def test_nonmember_still_restricted_by_key_set(self):
+        # unmarked records keep prior semantics: a provided key set
+        # still bounds them; None leaves them unrestricted
+        rec = _rec()
+        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        rep = ci.replay_with_corrections(
+            [bar], [rec], staged_key_set=set())
+        self.assertEqual(rep["bars_corrected"], 0)
+        rep2 = ci.replay_with_corrections([bar], [rec])
+        self.assertEqual(rep2["bars_corrected"], 1)

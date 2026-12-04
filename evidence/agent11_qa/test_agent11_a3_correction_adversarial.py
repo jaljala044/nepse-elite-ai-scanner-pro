@@ -214,8 +214,7 @@ class TestKeySetEquivalence(unittest.TestCase):
                "2026-12-03.csv")
         if not Path(LED).exists() or not self.art_sha:
             self.skipTest("A10 artifacts not present")
-        out = ci.load_staged_corrections(
-            LED, self.ART, expected_excluded_sha256=self.art_sha)
+        out = ci.load_staged_corrections(LED, self.ART)
         self.assertEqual(out["status"], "OK")
         ks = set(out["key_set"])
         self.assertEqual(len(ks), 1397)
@@ -232,13 +231,21 @@ class TestKeySetEquivalence(unittest.TestCase):
                "2026-12-03.csv")
         if not Path(LED).exists() or not self.art_sha:
             self.skipTest("A10 artifacts not present")
-        bad = ci.load_staged_corrections(
-            LED, self.ART, expected_excluded_sha256="0" * 64)
+        # QA-A3-05 FIXED @203717ff: substitute digests are impossible —
+        # the kwarg no longer exists (TypeError); canonical digest is
+        # hard-coded. Forged artifacts fail the pinned sha.
+        with self.assertRaises(TypeError):
+            ci.load_staged_corrections(
+                LED, self.ART, expected_excluded_sha256="0" * 64)
+        # forged empty exclusion artifact -> pinned-sha mismatch
+        import json as _json
+        forged = self.tmp_forge = Path(tempfile.mkstemp(
+            suffix=".json")[1])
+        forged.write_text(_json.dumps({"count": 0, "keys": []}))
+        bad = ci.load_staged_corrections(LED, str(forged))
         self.assertEqual(bad["status"], "BLOCKED")
         self.assertIn("sha256_mismatch", bad["reason"])
-        missing = ci.load_staged_corrections(
-            LED, "/nonexistent/keys.json",
-            expected_excluded_sha256=self.art_sha)
+        missing = ci.load_staged_corrections(LED, "/nonexistent/keys.json")
         self.assertEqual(missing["status"], "BLOCKED")
 
 

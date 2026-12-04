@@ -1,0 +1,43 @@
+{
+  "kind": "agent9_release_consumer_real_integration_evidence",
+  "consumer": {
+    "repo": "jaljala044/nepse-elite-ai-scanner-pro",
+    "branch": "agent9/final-application-integration",
+    "commit": "14f297af579f3cdb0d92e9ac4c5699021c63f9d4",
+    "script": "scripts/staging_release_refresh.py",
+    "script_sha256_at_test": "see git blob at commit"
+  },
+  "producer": {
+    "repo": "jaljala044/Nepse-master-data",
+    "worktree_head": "085ac02640fd79c1653315c0c085a99524278080",
+    "manifest": "evidence/staging_bundle_rel-2026-12-02n_2026-12-02q.json",
+    "dataset_sha256": "29e8a57b77aeb87733a2ceebdaf207cf45524582c2e16ecc96815ef82bcd3ed0",
+    "payload_dir": "releases/generations/rel-2026-12-02n",
+    "files": 23, "imported_tables": 20, "rows": 549804,
+    "access": "authorized local payload package on Agent 8 worktree (same host)"
+  },
+  "executed": [
+    {"step": "certified import q", "command": "--import-db /tmp/agent9_research_q.duckdb --expected-digest 29e8a57b...",
+     "result": "IMPORTED+ACTIVATED 20 tables, previous=None, obsolete_views_dropped=0"},
+    {"step": "post-import verification", "command": "--verify-db",
+     "result": "VERIFY-OK: 20 tables match stored schema+digests"},
+    {"step": "row-count readback", "result": "549,804 view rows; per-file counts match manifest (e.g. ohlcv_2026=34,795)"},
+    {"step": "cross-consumer parity", "result": "NIMB 2026-01-04 close=191.8 via stable view == Agent 8 recorded value"},
+    {"step": "generation switch (derived fixture)", "note": "q manifest with alternate bundle_id _2026-12-02r, identical payloads — disclosed synthetic variant exercising switch on real data",
+     "result": "IMPORTED+ACTIVATED _r: 20 tables, previous=_q; both generations' tables coexist; views serve _r"},
+    {"step": "rollback", "command": "--rollback",
+     "result": "active=_q restored; ohlcv_2026 view re-pointed to staging_gen_..._q table from stored manifest; 34,795 rows"},
+    {"step": "idempotent resubmit", "result": "re-import of identical q manifest -> IDEMPOTENT, no changes"},
+    {"step": "tamper detection", "note": "on DB copy /tmp/agent9_tamper.duckdb",
+     "result": "single-row UPDATE close+1 -> --verify-db REJECT digest mismatch on ohlcv_2026"},
+    {"step": "strict rejection of superseded manifests",
+     "result": "12-02p manifest rejected (payload_sha256 coverage incomplete vs files[]); 12-02k rejected (missing record_eligibility); 12-02m rejected (missing dataset_sha256)"}
+  ],
+  "restrictions": ["research_only", "admitted_records=0", "production_activation=false", "no production path"],
+  "statuses": {
+    "real_payload_import": "INTEGRATION_PASS",
+    "generation_switch_rollback": "INTEGRATION_PASS",
+    "tamper_detection": "INTEGRATION_PASS",
+    "scanner_backtest_restriction": "PARTIAL (gates verified by Agent 8 @3cd7bcb9/74cc692c; app-level rerun pending)"
+  }
+}

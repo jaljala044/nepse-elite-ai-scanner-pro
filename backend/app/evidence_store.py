@@ -22,6 +22,7 @@ RECORD_TYPES = {
     "ohlcv", "index_ohlcv", "market_summary", "floorsheet",
     "sector_membership", "sector_price", "corporate_action",
     "broker_observation", "broker",
+    "fundamental_observation", "valuation",
 }
 
 
@@ -240,6 +241,29 @@ def persist_evidence_batch(
     }
 
 
+def load_evidence_record(*, record_id: str, database_path: str | Path | None = None) -> dict[str, Any] | None:
+    """Fetch a single normalized record by primary key without scanning the store."""
+    if not isinstance(record_id, str) or not record_id.strip():
+        raise ValueError("record_id must be a non-empty string")
+    con = _connect(database_path)
+    try:
+        row = con.execute(
+            "SELECT record_json, source_validation_status, finality_status "
+            "FROM normalized_evidence_records WHERE record_id = ?",
+            [record_id.strip()],
+        ).fetchone()
+    finally:
+        con.close()
+    if row is None:
+        return None
+    record = json.loads(row[0])
+    # The primary-key column is authoritative over any embedded claim.
+    record["record_id"] = record_id.strip()
+    record["source_validation_status"] = row[1]
+    record["finality_status"] = row[2]
+    return record
+
+
 def load_evidence_records(
     *, database_path: str | Path | None = None,
     record_type: str | None = None,
@@ -259,10 +283,19 @@ def load_evidence_records(
             clauses.append("source_validation_status = 'verified' AND finality_status = 'final'")
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         rows = con.execute(
-            "SELECT record_json FROM normalized_evidence_records" + where +
+            "SELECT record_id, record_json, source_validation_status, finality_status "
+            "FROM normalized_evidence_records" + where +
             " ORDER BY session_date, source_id, source_row_number",
             params,
         ).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        records = []
+        for record_id, payload, validation_status, finality_status in rows:
+            record = json.loads(payload)
+            # Column values are authoritative; embedded JSON claims are not.
+            record["record_id"] = record_id
+            record["source_validation_status"] = validation_status
+            record["finality_status"] = finality_status
+            records.append(record)
+        return records
     finally:
         con.close()

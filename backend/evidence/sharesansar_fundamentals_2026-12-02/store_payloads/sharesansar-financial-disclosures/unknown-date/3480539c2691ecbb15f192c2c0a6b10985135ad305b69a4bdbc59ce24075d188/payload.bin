@@ -1,0 +1,324 @@
+<ul class="nav nav-tabs">
+    <li class="active"><a data-toggle="tab" href="#balance">BALANCE SHEET</a></li>
+    <li><a data-toggle="tab" href="#profitloss">PROFIT & LOSS ACCOUNT</a></li>
+    <li><a data-toggle="tab" href="#ratioanalysis">RATIO ANALYSIS</a></li>
+    <li><a data-toggle="tab" href="#keyratios">KEY RATIOS</a></li>
+</ul>
+<div class="tab-content">
+    <div id="balance" class="tab-pane fade in active">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Assets</td>
+                    </tr>
+                    <tr>
+                        <td>Plant, Property and Equipment</td>
+                        <td>10,758.30</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred Tax</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Intangible Assets</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Non-Current Assets</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Non Current Assets</td>
+                        <td class="text-bold">10,758.30</td>
+                    </tr>
+                    <tr>
+                        <td>Investment in Associates Measured at Cost</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Financial Assets at Fair Value Through PL</td>
+                        <td>323,891.81</td>
+                    </tr>
+                    <tr>
+                        <td>Financial Assets at Fair Value Through OCI</td>
+                        <td>2,012,732.76</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Financial Assets</td>
+                        <td class="text-bold">2,336,624.57</td>
+                    </tr>
+                    <tr>
+                        <td>Cash and Cash Equivalents</td>
+                        <td>262,561.67</td>
+                    </tr>
+                    <tr>
+                        <td>Financial Assets at Amortised Cost</td>
+                        <td>950,000.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Financial Assets</td>
+                        <td>7,690.44</td>
+                    </tr>
+                    <tr>
+                        <td>Investment in Fixed Deposit</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Current Assets</td>
+                        <td>5,659.41</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Current Assets</td>
+                        <td class="text-bold">1,225,911.52</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Assets</td>
+                        <td class="text-bold">3,573,294.39</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Non Current Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred Tax Liability</td>
+                        <td>333,208.98</td>
+                    </tr>
+
+                    <tr>
+                        <td>Provisions</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Borrowings</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Non Current Liabilities</td>
+                        <td>2,432.49</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Non Current Liabilities</td>
+                        <td class="text-bold">335,641.47</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Current Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td>Provisions</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Borrowings</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Financial Liabilities</td>
+                        <td>6,430.92</td>
+                    </tr>
+                    <tr>
+                        <td>Income Tax Liability</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Current Liabilities</td>
+                        <td>1,159.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Current Liabilities</td>
+                        <td class="text-bold">7,589.92</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Liabilities</td>
+                        <td class="text-bold">343,231.39</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Equity</td>
+                    </tr>
+                    <tr>
+                        <td>Equity Share Capital</td>
+                        <td>1,798,121.20</td>
+                    </tr>
+                    <tr>
+                        <td>Less:Share Issue Cost Net Of Tax</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Retained Earnings</td>
+                        <td>710,346.63</td>
+                    </tr>
+                    <tr>
+                        <td>Investment Revaluation Reserve</td>
+                        <td>721,595.19</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity</td>
+                        <td class="text-bold">3,230,063.02</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity and Liabilities</td>
+                        <td class="text-bold">3,573,294.41</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="profitloss" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Revenue</td>
+                    </tr>
+                    <tr>
+                        <td>Investment Income</td>
+                        <td>-8,145.48</td>
+                    </tr>
+                    <tr>
+                        <td>Finance Income</td>
+                        <td>6,851.60</td>
+                    </tr>
+                    <tr>
+                        <td>Other Income</td>
+                        <td>15.26</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Revenue</td>
+                        <td class="text-bold">-1,278.62</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Expenses</td>
+                    </tr>
+                    <tr>
+                        <td>Employee Benefit Expenses</td>
+                        <td>3,736.52</td>
+                    </tr>
+                    <tr>
+                        <td>Administrative and Expenses</td>
+                        <td>2,372.52</td>
+                    </tr>
+                    <tr>
+                        <td>Depreciation and Amortisation</td>
+                        <td>902.66</td>
+                    </tr>
+                    <tr>
+                        <td>Other Operating Expenses</td>
+                        <td>82.53</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Expenses</td>
+                        <td class="text-bold">7,094.23</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Profit from Operations</td>
+                        <td class="text-bold">-8,372.85</td>
+                    </tr>
+                    <tr>
+                        <td>Securities Listing Expenses</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Profit (Loss) on Derecognition of Financial Asset at Fair Value Through PL</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Profit (Loss) on Fair Value Changes of Financial Assets Recorded at Fair Value
+                            Through PL</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Profit Before Tax</td>
+                        <td class="text-bold">-8,372.85</td>
+                    </tr>
+                    <tr>
+                        <td>Current Tax</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred Tax</td>
+                        <td>-3,917.66</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net Profit</td>
+                        <td class="text-bold">-4,455.19</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="ratioanalysis" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Operating Profit Margin</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Net Profit Margin</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Current Ratio</td>
+                        <td>161.52</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="keyratios" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Networth per Share (Rs.)</td>
+                        <td>179.64</td>
+                    </tr>
+                    <tr>
+                        <td>Earning Per Share annualized(Rs.)</td>
+                        <td>-0.25</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Earning Ratio (times)</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Book ratio(times)</td>
+                        <td>7.63</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Equity (%)</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Asset (%)</td>
+                        <td>0.00</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

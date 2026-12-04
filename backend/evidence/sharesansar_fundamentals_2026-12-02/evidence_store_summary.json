@@ -1,0 +1,8 @@
+{
+ "fundamental_records_stored": 260,
+ "errors": [],
+ "error_count": 0,
+ "database": "evidence/sharesansar_fundamentals_2026-12-02/fundamentals_store.duckdb",
+ "status": "stored_review_required",
+ "admitted_records": 0
+}

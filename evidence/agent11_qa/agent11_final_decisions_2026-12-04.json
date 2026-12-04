@@ -45,7 +45,7 @@
   "QA-A9-03": "PARTIAL \u2014 consumer wired, correction_impact unwired; head broken",
   "P313": "owner-blocked",
   "physical_devices": "owner-dependent",
-  "QA-A9-04": "OPEN CRITICAL @263bcf79 \u2014 app fails to import; blocks ALL A9 runtime acceptance"
+  "QA-A9-04": "OPEN CRITICAL @770fb311 \u2014 still ImportError; activate/rollback endpoints added on broken base"
  },
  "decisions": {
   "A": "CONDITIONAL",
@@ -53,7 +53,7 @@
   "C": "CONDITIONAL",
   "D": "HOLD",
   "E": "FAILED/DISABLED",
-  "rationale": "L6: A1/A2/A10/A8 retests PASS; A9 latest head 263bcf79 CRITICAL regression (QA-A9-04 app ImportError) \u2014 consumer runtime integration NOT qualified; last-good 8156ef95 PARTIAL (QA-A9-01/02 open, browser tests tooling-blocked); owner approvals + physical devices still external"
+  "rationale": "L7: A9 head regressed further (QA-A9-04 unfixed @770fb311); two runtime requirements downgraded to PARTIAL; all other producer deltas verified PASS; decisions unchanged pending A9 fix"
  },
  "restrictions": "admitted_records=0; production AI recommendations DISABLED; no merges/activations; $0 spent",
  "l6_update": {
@@ -84,5 +84,13 @@
   "t06_a8": "PASS @8889ca95 (27/27 payload hashes, dataset_sha256 exact, eligible=0, unsigned stays BLOCKED)",
   "t07": "41 rows registered (15 PARTIAL + 26 BLOCKED_EXTERNAL) in agent11_l6_t07_blocker_register_2026-12-04.json",
   "t05_browser": "BLOCKED tooling \u2014 playwright driver broken; rendered offline/SW/reconnect unexecuted"
+ },
+ "l7_update": {
+  "date": "2026-12-04",
+  "a9_head": "770fb311",
+  "QA-A9-04": "OPEN CRITICAL @770fb311 \u2014 activate/rollback commit did NOT fix ImportError; app cannot start; all runtime unreachable",
+  "matrix": "API-SMOKE + DB-IMPORT-READBACK INTEGRATION_PASS->PARTIAL (runtime unreachable at head); counts now 162 rows: SYNTHETIC 88, VERIFIED 17, INTEGRATION 14, PARTIAL 17, BLOCKED_EXTERNAL 26, NOT_STARTED 0",
+  "producer_deltas": "A2 77d06701 docs-only PASS; A3 9bd1f1da 70/70 tests + tamper-evidence hardening PASS; A4 5ee68cc8 inspected (data-heavy, tools deterministic); A6 1fc525ce odd-lot census PASS; A7 4deac474 PASS + t33 consumer wiring now exists in A9 (agent7_candle_runtime); A8 unchanged 8889ca95",
+  "pending": "QA-A9-01 awaits Agent 6 patch; QA-A9-02 awaits Agent 5 perf; browser tests tooling-blocked; A10/A4 runtime security findings to consume when delivered"
  }
 }

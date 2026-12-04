@@ -107,18 +107,67 @@ class TestRealStore(unittest.TestCase):
     def test_corrupt_manifest_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
             bad = Path(td) / "artifact_manifest_f01.json"
-            bad.write_text(json.dumps(
-                {"artifact_sha256": {"fundamentals_store.duckdb": "0" * 64}}))
+            bad.write_text("{not valid json!!!")
             svc = FinancialDataService(DB, manifest_path=bad)
             with self.assertRaises(FinancialDataServiceError):
                 svc.query(as_of=AS_OF)
 
-    def test_missing_manifest_fails_closed(self):
+    def test_manifest_wrong_schema_fails_closed(self):
         with tempfile.TemporaryDirectory() as td:
-            svc = FinancialDataService(DB,
-                                       manifest_path=Path(td) / "none.json")
+            for payload in (
+                    json.dumps({"artifact_sha256": "nope"}),
+                    json.dumps({"artifact_sha256": {"fundamentals_store.duckdb": "zz"}}),
+                    json.dumps({"other": {}})):
+                bad = Path(td) / "m.json"
+                bad.write_text(payload)
+                svc = FinancialDataService(DB, manifest_path=bad)
+                with self.assertRaises(FinancialDataServiceError, msg=payload):
+                    svc.query(as_of=AS_OF)
+
+    def test_suffix_key_not_accepted(self):
+        # A manifest key that merely ends with the store filename but
+        # does not resolve to the store path must be rejected.
+        import hashlib as _hl
+        with tempfile.TemporaryDirectory() as td:
+            store_copy = Path(td) / "fundamentals_store.duckdb"
+            import shutil
+            shutil.copy(DB, store_copy)
+            digest = _hl.sha256(store_copy.read_bytes()).hexdigest()
+            manifest = {"artifact_sha256": {
+                "evil/fundamentals_store.duckdb": digest}}
+            mpath = Path(td) / "artifact_manifest_f01.json"
+            mpath.write_text(json.dumps(manifest))
+            svc = FinancialDataService(store_copy, manifest_path=mpath)
             with self.assertRaises(FinancialDataServiceError):
                 svc.query(as_of=AS_OF)
+
+    def test_store_mutation_detected_on_next_query(self):
+        # Verification is per-query: bytes changed after a successful
+        # query must fail the next one.
+        import shutil
+        with tempfile.TemporaryDirectory() as td:
+            store_copy = Path(td) / "fundamentals_store.duckdb"
+            shutil.copy(DB, store_copy)
+            edir = Path(td) / "extracted"
+            edir.mkdir()
+            manifest = json.loads(MANIFEST.read_text())
+            manifest["artifact_sha256"]["fundamentals_store.duckdb"] = \
+                __import__("hashlib").sha256(store_copy.read_bytes()).hexdigest()
+            (edir / "artifact_manifest_f01.json").write_text(
+                json.dumps(manifest))
+            svc = FinancialDataService(store_copy)
+            res = svc.query(as_of=AS_OF, symbol="EBL")
+            self.assertGreater(res["record_count"], 0)
+            with open(store_copy, "ab") as f:
+                f.write(b"\x00")
+            with self.assertRaises(FinancialDataServiceError):
+                svc.query(as_of=AS_OF, symbol="EBL")
+
+    def test_missing_manifest_fails_closed(self):
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(FinancialDataServiceError):
+                FinancialDataService(DB,
+                                     manifest_path=Path(td) / "none.json")
 
     def test_invalid_inputs_fail_closed(self):
         svc = _service()
@@ -137,7 +186,15 @@ class TestEndpoint(unittest.TestCase):
 
     def setUp(self):
         import os
-        os.environ["NEPSE_EVIDENCE_DATABASE"] = str(DB)
+        from unittest.mock import patch
+        # Restore the environment after each test — a leaked
+        # NEPSE_EVIDENCE_DATABASE would redirect unrelated suites to the
+        # committed store (CI regression: diagnostics endpoint read the
+        # v69-format DB under duckdb 1.5.x and reported not-ready).
+        self._env = patch.dict(os.environ,
+                               {"NEPSE_EVIDENCE_DATABASE": str(DB)})
+        self._env.start()
+        self.addCleanup(self._env.stop)
         from fastapi.testclient import TestClient
         from app.main import app
         self.client = TestClient(app)

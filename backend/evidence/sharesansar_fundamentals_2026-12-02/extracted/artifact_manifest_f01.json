@@ -14,7 +14,7 @@
   "extracted/p158_ocr_738d_priors.jsonl": "0ac7ea22b1df149c61f8e9a4b690ab046ad367232f1b5ab7bd03d1627cd1fa2e",
   "extracted/valuation_observations.jsonl": "1209e87d7a87c0502c41622194eaa9e48a825b294cb97e0dfda8ea376514afae",
   "reviews.jsonl": "5f1b229958d42989174e6abb136c4e9862a3fb7871d820e5fffbfeb9a2ffa03c",
-  "fundamentals_store.duckdb": "b5aa18027a64f00023629ace9b002aff59bdbb6e96d9f000254b2b745b578330",
+  "fundamentals_store.duckdb": "282006bd56880f02f78cd56aafab1f312dde4c6314b19c9fae13787ab3c68142",
   "p158_insert_ledger.json": "fd5355665cb152068034dda61ab5907ce53836aaf08553ebb50bb0b23288d55e"
  },
  "generated_for": "F01/F09/F14 delivery integrity"

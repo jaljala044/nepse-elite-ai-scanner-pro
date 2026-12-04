@@ -6,19 +6,30 @@ records from the NEPSE evidence DuckDB store for the research dashboard
 
 Guarantees:
 - Read-only: opens DuckDB with read_only=True; no writes, no promotion.
-- Manifest-bound: when a manifest path is supplied, the store file's
-  SHA-256 must match the recorded digest before any record is served.
-  Mismatch or missing manifest entry fails closed.
+- Manifest-bound: the store file's SHA-256 is re-verified against
+  ``artifact_sha256`` in the manifest on EVERY query — a changed store
+  is detected immediately. The manifest key must resolve exactly to the
+  database path (exact filename key or manifest-relative path); suffix
+  matching is not accepted.
+- Fail-closed: malformed manifest JSON, wrong schema, missing entries,
+  hash mismatch, missing store or invalid inputs all raise
+  FinancialDataServiceError — nothing is served.
 - Point-in-time: records are only returned when their authoritative
   ``available_at`` column is <= the requested ``as_of`` timestamp.
 - Quarantine-preserving: payloads are returned verbatim, including
   ``quarantined_metrics`` and ``unavailable`` reason maps. Quarantined
   values are never merged into ``metrics``.
+
+Honesty note: a matching store/manifest digest demonstrates INTEGRITY
+against the committed manifest — it is not independent authentication
+of the underlying evidence. Authenticated admission remains a separate,
+human-gated process (admitted=0).
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -26,6 +37,7 @@ from typing import Any
 SUPPORTED_TYPES = {"fundamental_observation", "valuation"}
 
 _MANIFEST_NAME = "artifact_manifest_f01.json"
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _sha256_file(path: Path) -> str:
@@ -52,79 +64,120 @@ class FinancialDataServiceError(RuntimeError):
     pass
 
 
+def _resolve_manifest_path(manifest_path: str | Path | None,
+                           database_path: Path) -> Path:
+    if manifest_path is not None:
+        p = Path(manifest_path)
+        if not p.exists():
+            raise FinancialDataServiceError("manifest_not_found")
+        return p
+    for candidate in (database_path.parent / "extracted" / _MANIFEST_NAME,
+                      database_path.parent / _MANIFEST_NAME):
+        if candidate.exists():
+            return candidate
+    raise FinancialDataServiceError("manifest_not_found")
+
+
+def _load_and_validate_manifest(path: Path) -> dict:
+    """Parse + strictly validate the manifest schema. Fail-closed."""
+    try:
+        raw = path.read_text()
+    except OSError as exc:
+        raise FinancialDataServiceError("manifest_unreadable") from exc
+    try:
+        manifest = json.loads(raw)
+    except ValueError as exc:
+        raise FinancialDataServiceError("manifest_malformed_json") from exc
+    if not isinstance(manifest, dict):
+        raise FinancialDataServiceError("manifest_schema_invalid")
+    digests = manifest.get("artifact_sha256")
+    if not isinstance(digests, dict) or not digests:
+        raise FinancialDataServiceError("manifest_schema_invalid")
+    for key, digest in digests.items():
+        if not isinstance(key, str) or not key.strip():
+            raise FinancialDataServiceError("manifest_schema_invalid")
+        if not isinstance(digest, str) or not _HEX64.match(digest):
+            raise FinancialDataServiceError("manifest_schema_invalid")
+    return manifest
+
+
+def _manifest_key_for(digests: dict, database_path: Path,
+                      manifest_dir: Path) -> str:
+    """Resolve the exact manifest key bound to this store.
+
+    Accepts only: (a) a key exactly equal to the database filename, or
+    (b) a key that resolves — relative to the manifest directory — to
+    the same absolute path as the database. Suffix matching rejected.
+    """
+    name = database_path.name
+    exact = [k for k in digests if k == name]
+    if len(exact) == 1:
+        return exact[0]
+    resolved = []
+    for k in digests:
+        if k == name:
+            continue
+        try:
+            cand = (manifest_dir / k).resolve()
+        except (OSError, ValueError):
+            continue
+        if cand == database_path.resolve():
+            resolved.append(k)
+    if len(resolved) == 1:
+        return resolved[0]
+    raise FinancialDataServiceError("store_not_in_manifest")
+
+
 class FinancialDataService:
     """Read-only PIT query service over the fundamentals evidence store."""
 
     def __init__(self, database_path: str | Path,
                  manifest_path: str | Path | None = None):
-        self.database_path = Path(database_path)
+        self.database_path = Path(database_path).expanduser().resolve()
         if not self.database_path.exists():
             raise FinancialDataServiceError("store_not_found")
-        self.manifest_path = (Path(manifest_path) if manifest_path
-                              else self._default_manifest())
-        self._manifest: dict | None = None
-
-    @staticmethod
-    def _default_manifest() -> Path | None:
-        # backend/app/financial_data_service.py -> evidence dir is a
-        # sibling of backend/, i.e. repo_root/backend/../? The store
-        # lives under backend/evidence/<dir>/; locate the manifest next
-        # to the database file instead — handled in verify_manifest.
-        return None
+        self._manifest_file = _resolve_manifest_path(manifest_path,
+                                                     self.database_path)
+        self._last_verification: dict | None = None
 
     def verify_manifest(self) -> dict:
-        """Verify the store file digest against the artifact manifest.
+        """Verify store bytes against the manifest digest. Fail-closed.
 
-        Returns the manifest entry; raises FinancialDataServiceError on
-        any mismatch, missing file or absent entry (fail-closed).
+        Re-hashes the store on every call — callers must not assume a
+        previously verified state persists across store mutations.
         """
-        manifest_file = self.manifest_path
-        if manifest_file is None:
-            # Default: manifest lives in <evidence_dir>/extracted/ next to
-            # the database file's parent directory.
-            for candidate in (self.database_path.parent / "extracted" / _MANIFEST_NAME,
-                              self.database_path.parent / _MANIFEST_NAME):
-                if candidate.exists():
-                    manifest_file = candidate
-                    break
-            else:
-                manifest_file = None
-        if manifest_file is None or not Path(manifest_file).exists():
-            raise FinancialDataServiceError("manifest_not_found")
-        manifest = json.loads(Path(manifest_file).read_text())
-        digests = manifest.get("artifact_sha256") or {}
-        # Manifest keys are repo-relative; match by basename fallback.
-        key = next((k for k in digests
-                    if k.endswith(self.database_path.name)), None)
-        if key is None:
-            raise FinancialDataServiceError("store_not_in_manifest")
+        manifest = _load_and_validate_manifest(self._manifest_file)
+        digests = manifest["artifact_sha256"]
+        key = _manifest_key_for(digests, self.database_path,
+                                self._manifest_file.parent)
         actual = _sha256_file(self.database_path)
         if actual != digests[key]:
             raise FinancialDataServiceError("store_hash_mismatch")
-        self._manifest = manifest
-        return {"manifest": str(manifest_file), "store_key": key,
-                "store_sha256": actual}
+        info = {"manifest": str(self._manifest_file), "store_key": key,
+                "store_sha256": actual,
+                "integrity_only_not_authentication": True}
+        self._last_verification = info
+        return info
 
     @property
     def manifest_verified(self) -> bool:
-        return self._manifest is not None
+        return self._last_verification is not None
 
     def query(self, *, as_of: str,
               record_type: str | None = None,
-              symbol: str | None = None,
-              require_manifest: bool = True) -> dict:
+              symbol: str | None = None) -> dict:
         """Return PIT-filtered records. Read-only; fail-closed.
 
         ``as_of`` is an ISO-8601 timestamp; only records whose
-        authoritative ``available_at`` <= as_of are returned.
+        authoritative ``available_at`` <= as_of are returned. The store
+        digest is re-verified on every call.
         """
         cutoff = _parse_ts(as_of)
         if cutoff is None:
             raise FinancialDataServiceError("invalid_as_of")
         if record_type is not None and record_type not in SUPPORTED_TYPES:
             raise FinancialDataServiceError("unsupported_record_type")
-        if require_manifest and not self.manifest_verified:
-            self.verify_manifest()
+        verification = self.verify_manifest()
 
         import duckdb  # local import: service is optional dependency
         con = duckdb.connect(str(self.database_path), read_only=True)
@@ -169,7 +222,8 @@ class FinancialDataService:
             "record_count": len(out),
             "record_types": sorted({r["record_type"] for r in out}),
             "records": out,
-            "manifest_verified": self.manifest_verified,
+            "manifest_verified": True,
+            "manifest_verification": verification,
             "production_eligible": False,
             "research_only": True,
         }

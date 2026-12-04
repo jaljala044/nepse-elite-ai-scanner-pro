@@ -785,6 +785,81 @@ def symbols():
         "universe_status": "secondary_candidate_manifest_validated" if EQUITY_UNIVERSE else "unavailable",
     }
 
+@app.get("/v1/universe/symbols")
+def universe_symbols():
+    """Owner-testing: searchable candidate universe with per-symbol
+    price-history status and company names.
+
+    Names/sectors come from the committed secondary candidate manifest;
+    ``price_history`` reflects symbols with verified bars actually
+    loaded in the API data store; ``held_reasons`` reports staging-DB
+    hold/quarantine reasons when connected. Candidates without admitted
+    price history are labelled ``candidate_only`` — never estimated."""
+    import csv as _csv
+    import os as _os
+    from pathlib import Path as _P
+    loaded = set(DATA.keys())
+    if EQUITY_UNIVERSE:
+        loaded &= set(EQUITY_UNIVERSE["symbols"])
+    held_reasons: dict[str, list[str]] = {}
+    try:
+        import duckdb as _dd
+        p = (_os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
+            (_os.environ.get("NEPSE_API_DATABASE") or "").strip()
+        if p and _P(p).expanduser().is_file():
+            con = _dd.connect(str(_P(p).expanduser()), read_only=True)
+            try:
+                for sym, reason, n in con.execute(
+                        "SELECT symbol, reason, count(*) FROM held_records "
+                        "GROUP BY symbol, reason").fetchall():
+                    held_reasons.setdefault(str(sym), []).append(
+                        f"{reason}×{n}")
+            finally:
+                con.close()
+    except Exception:
+        pass
+    mpath = _P(__file__).resolve().parents[2] / \
+        "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
+    rows = []
+    if mpath.is_file():
+        with mpath.open(newline="", encoding="utf-8-sig") as fh:
+            rows = list(_csv.DictReader(fh))
+    manifest_syms = {r["symbol"] for r in rows}
+    entries = []
+    for r in rows:
+        sym = r["symbol"]
+        has = sym in loaded
+        entries.append({
+            "symbol": sym,
+            "name": r.get("security_name"),
+            "sector": r.get("sector"),
+            "security_id": r.get("security_id"),
+            "price_history": "loaded" if has else "candidate_only",
+            "held_reasons": held_reasons.get(sym, []),
+            "note": None if has else
+                    "no_admitted_price_history_in_active_generation",
+        })
+    for sym in sorted(set(DATA.keys()) - manifest_syms):
+        entries.append({
+            "symbol": sym, "name": None, "sector": None,
+            "security_id": None, "price_history": "loaded",
+            "held_reasons": held_reasons.get(sym, []),
+            "note": "loaded_but_not_in_candidate_manifest",
+        })
+    entries.sort(key=lambda e: e["symbol"])
+    return {
+        "schema": "nepse-universe-symbols/1",
+        "research_only": True,
+        "production_eligible": False,
+        "count": len(entries),
+        "loaded_count": sum(1 for e in entries
+                            if e["price_history"] == "loaded"),
+        "candidate_only_count": sum(1 for e in entries
+                                    if e["price_history"] == "candidate_only"),
+        "symbols": entries,
+    }
+
+
 @app.get("/v1/universe")
 def universe():
     if EQUITY_UNIVERSE is None:

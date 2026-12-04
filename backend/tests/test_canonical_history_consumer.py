@@ -502,7 +502,56 @@ class TestRevocationFileLevel5(unittest.TestCase):
         self.assertFalse(v["admission_allowed"])
         self.assertTrue(any("revocations_unreadable" in r
                             for r in v["reasons"]))
+    def test_malformed_revocations_schema_rejected(self):
+        for bad in ({"revoked_payload_sha256": "not-a-list"},
+                    {"revoked_payload_sha256": ["zz" * 32]},
+                    {"revocations": "not-a-list"},
+                    {"revocations": [{"approval_sha256": 123}]},
+                    '"just-a-string"'):
+            bp = build_bundle(self.root)
+            self._write_revocations(bad)
+            v = self._inspect(bp)
+            self.assertFalse(v["admission_allowed"], bad)
+            self.assertTrue(any("revocations_malformed" in r
+                                for r in v["reasons"]), bad)
+
+    def test_symlink_revocations_rejected(self):
+        bp = build_bundle(self.root)
+        target = self.root / "evidence" / "real_revocations.json"
+        target.write_text(json.dumps(
+            {"revoked_payload_sha256": ["00" * 32]}))
+        link = self.root / "evidence" / "release_gate_revocations.json"
+        link.symlink_to(target)
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("revocations_untrusted_location" in r
+                            for r in v["reasons"]))
+
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestIncrementalBarsBySymbol(unittest.TestCase):
+    """Item-2 readiness: LOADED consumer output groups into the
+    bars_by_symbol contract the horizon engine consumes, sorted by
+    date, unmodified, and fails closed on non-LOADED results."""
+
+    def test_grouping_sorted_and_unmodified(self):
+        res = {"status": "LOADED", "bars": [
+            {"symbol": "bbb", "date": "2026-01-06", "close": "10"},
+            {"symbol": "AAA", "date": "2026-01-05", "close": "9"},
+            {"symbol": "AAA", "date": "2026-01-06", "close": "11"},
+        ]}
+        g = chc.bars_by_symbol(res)
+        self.assertEqual(sorted(g), ["AAA", "BBB"])
+        self.assertEqual([b["date"] for b in g["AAA"]],
+                         ["2026-01-05", "2026-01-06"])
+        self.assertEqual(g["AAA"][0]["close"], "9")
+
+    def test_blocked_result_yields_empty(self):
+        self.assertEqual(chc.bars_by_symbol(
+            {"status": "BLOCKED", "bars": [{"symbol": "X"}]}), {})
+        self.assertEqual(chc.bars_by_symbol(None), {})
+        self.assertEqual(chc.bars_by_symbol({"status": "LOADED"}), {})

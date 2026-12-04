@@ -393,11 +393,12 @@ def inspect_release_bundle(bundle_json: str | Path,
     else:
         reasons.append("payload_sha256_empty")
 
-    # S03/F02: undeclared payload rejection — every file physically
-    # present inside a payload namespace must be declared in
-    # payload_sha256. manifest.json is bound separately via
-    # release_manifest_sha256. Scans the bundle dir and each declared
-    # payload root; the repo root itself is never a payload space.
+    # S03/F02 (Agent-8 @54900e68, ported): undeclared payload
+    # rejection — every file physically present inside a payload
+    # namespace must be declared in payload_sha256. manifest.json is
+    # bound separately via release_manifest_sha256. Scans the bundle
+    # dir and each declared payload root; the repo root itself is
+    # never a payload space.
     payload_prefixes = ("canonical/", "datasets/", "held/",
                         "archive_pre2011/", "certification/")
     declared = set(payload_sha256)

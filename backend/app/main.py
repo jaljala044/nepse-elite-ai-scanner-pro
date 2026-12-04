@@ -1342,6 +1342,44 @@ def financial_overview(symbol: str = "", as_of: str = ""):
     return _fd.financial_overview(symbol, as_of or None)
 
 
+
+# Server-owned immutable history connection. No arbitrary client-supplied
+# paths or release approval. Candidate observations never enter DATA.
+from . import canonical_runtime as _canonical_runtime
+
+@app.get("/v1/research/canonical-history/status")
+def canonical_history_status(request: Request):
+    principal(request)
+    response = _canonical_runtime.status()
+    from fastapi.responses import JSONResponse
+    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+
+@app.get("/v1/research/candidate-history/{symbol}")
+def candidate_history(symbol: str, request: Request):
+    principal(request)
+    from fastapi.responses import JSONResponse
+    symbol = symbol.upper()
+    # Security ID is server-owned, not taken from the request.
+    import csv
+    with _UNIVERSE_PATH.open(newline="", encoding="utf-8-sig") as fh:
+        ids = {r["security_id"] for r in csv.DictReader(fh)
+               if r.get("symbol") == symbol and r.get("security_id")}
+    if len(ids) != 1:
+        raise HTTPException(404, "Candidate identity unavailable")
+    response = _canonical_runtime.research_history(symbol, next(iter(ids)))
+    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+
+@app.post("/v1/research/canonical-history/backtest")
+def canonical_history_backtest(request: Request, decision_cutoff: str | None = None):
+    import os
+    from fastapi.responses import JSONResponse
+    owner = principal(request)
+    admins = {s.strip() for s in os.getenv("NEPSE_ADMIN_SUBJECTS", "").split(",") if s.strip()}
+    if owner not in admins:
+        raise HTTPException(403, "Administrator required")
+    response = _canonical_runtime.run_backtest(decision_cutoff)
+    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+
 # Mount only the built public frontend, never the repository or raw data.
 from fastapi.staticfiles import StaticFiles
 import os

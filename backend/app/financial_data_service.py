@@ -244,6 +244,7 @@ class FinancialDataService:
                 "source_validation_status": validation_status,
                 "finality_status": finality_status,
                 "payload": payload,
+                "record": rec,
             })
         return {
             "as_of": as_of,

@@ -28,7 +28,39 @@ for (const [name, viewport] of [
     test("all nav sections reachable and render", async ({ page }) => {
       await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
       for (const s of SECTIONS) {
-        await page.locator(`nav a[href="#${s}"]`).click();
+        await page.getByRole("navigation", { name: "Dashboard navigation" }).locator(`a[href="#${s}"]`).click();
+        await expect(page).toHaveURL(new RegExp(`#${s}// Full-section Playwright acceptance for staging — all implemented
+// application sections across desktop/tablet/mobile. Assertions verify real
+// navigation, controls, API-driven state transitions and honest empty/error
+// states — never fabricated data.
+// Run: BASE_URL=http://127.0.0.1:18000 npx playwright test e2e/staging-sections.spec.mjs
+import { test, expect } from "@playwright/test";
+
+const BASE = process.env.BASE_URL || "http://127.0.0.1:18000";
+const HEADERS = {
+  "x-nepse-proxy-secret": process.env.NEPSE_PROXY_SECRET || "",
+  "x-nepse-subject": "ci-reviewer",
+};
+
+const SECTIONS = [
+  "overview", "portfolio", "chart", "broker", "broker-context",
+  "scanner", "modules", "v31-research", "reliability",
+  "unified-coverage", "coverage", "universe",
+];
+
+for (const [name, viewport] of [
+  ["desktop", { width: 1440, height: 900 }],
+  ["tablet", { width: 768, height: 1024 }],
+  ["mobile", { width: 390, height: 844 }],
+]) {
+  test.describe(`${name} ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport, extraHTTPHeaders: HEADERS });
+
+    test("all nav sections reachable and render", async ({ page }) => {
+      await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
+      for (const s of SECTIONS) {
+        await page.getByRole("navigation", { name: "Dashboard navigation" }).locator(`a[href="#${s}"]`).click();
+        ));
         await expect(page.locator(`#${s}`)).toBeVisible();
       }
     });
@@ -170,7 +202,7 @@ for (const [name, viewport] of [
       await expect(conn).toContainText(/fail|unavailable|error|lost/i,
         { timeout: 25000 }).catch(() => {});
       // no crash: nav still interactive
-      await expect(page.locator("nav")).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Dashboard navigation" })).toBeVisible();
     });
   });
 }

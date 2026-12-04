@@ -1382,6 +1382,25 @@ def candidate_history(symbol: str, request: Request):
     response = _canonical_runtime.research_history(symbol, next(iter(ids)))
     return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
 
+@app.get("/v1/research/intraday/{symbol}")
+def candidate_intraday(symbol: str, request: Request, session_date: str = "2026-11-27", interval: str = "5m", source: str = "yonepse_tail"):
+    principal(request)
+    from fastapi.responses import JSONResponse
+    symbol = symbol.upper()
+    # Security ID is server-owned, not taken from the request.
+    import csv
+    try:
+        with _UNIVERSE_PATH.open(newline="", encoding="utf-8-sig") as fh:
+            ids = {r["security_id"] for r in csv.DictReader(fh)
+                   if r.get("symbol") == symbol and r.get("security_id")}
+    except (OSError, ValueError, KeyError, csv.Error) as exc:
+        raise HTTPException(503, "Candidate identity source unavailable") from exc
+    if len(ids) != 1:
+        raise HTTPException(404, "Candidate identity unavailable")
+    from . import agent7_candle_runtime
+    response = agent7_candle_runtime.report(symbol, next(iter(ids)), session_date, interval, source)
+    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+
 @app.post("/v1/research/canonical-history/backtest")
 def canonical_history_backtest(request: Request, decision_cutoff: str | None = None):
     import os

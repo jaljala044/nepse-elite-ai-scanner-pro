@@ -87,6 +87,30 @@ certificate warning once, log in as `owner`.
   needed — none authorized; reported as the residual external dependency.
 - `previous_generation` shows the w bundle; x is active per P02.
 
+## Owner-testing redeploy (2026-12-04, head `6492517f`)
+
+Corrected staging live at the same URL. Changes verified through the
+proxy:
+
+- `/v1/market-health` now returns `research_computed` — 5/5 components
+  OK from verified staging tables (trend, breadth, turnover, sector
+  participation, volatility); `decision_session=2026-11-27`,
+  `data_timestamp` real; production score stays null,
+  `action=PRESERVE_CAPITAL`.
+- `/v1/research/readiness` now carries `universe_reconciliation`
+  (281 candidates / 204 with verified price history / 77 awaiting
+  admitted evidence) and `record_counts` (211,311 bars, 211,311
+  certification rows, 0 eligible, 37,714 held, 83,534 turnover,
+  1,426 research gap-fill, latest session 2026-11-27).
+- Agent-6 market intelligence auto-loads on dashboard open
+  (`AGENT6_MARKET_INTELLIGENCE_DIR=/private/tmp/agent6-wt/evidence`;
+  snapshot status ok, decision 2026-12-03, freshness CURRENT).
+- Dashboard renders the reconciliation/record lines; empty result
+  containers are hidden; shell cache bumped to `nepse-shell-v5`.
+- A stale DuckDB write lock that made release-status report
+  `staging_db=unreadable` was cleared; release-status now reads
+  `connected` with active generation `..._2026-12-03x`.
+
 ## Restart procedure (staging host)
 
 ```bash

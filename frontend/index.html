@@ -21,6 +21,15 @@
     <h3>Candidate historical observations — research only</h3><p>Raw observed prices in a separate series. Gaps are not filled; incomplete lifecycle and corporate-action clearance prohibit certified replay.</p>
     <p id="sd-chart-status" role="status">Candidate history not loaded.</p><div id="sd-chart-container"></div>
     <button type="button" data-jump="chart" data-run="chart-load">Open full observed-price chart</button>
+    <h3>Timestamp-qualified intraday observations — research only</h3>
+    <p>Archived executed-price candles, not live prices. The packaged session is 27 November 2026. Other manifested pairs require the producer evidence mount. Ambiguous timestamp buckets and unsupported intervals are withheld.</p>
+    <div class="sd-intraday-controls">
+      <label>Session date <input type="date" id="sd-intraday-date" value="2026-11-27" max="2026-11-27" min="2025-11-27"></label>
+      <label>Interval <select id="sd-intraday-interval"><option value="5m">5 minutes</option><option value="15m">15 minutes</option><option value="30m">30 minutes</option><option value="60m">60 minutes</option><option value="SESSION">Session</option><option value="1m">1 minute (unsupported)</option></select></label>
+      <label>Source <select id="sd-intraday-source"><option value="yonepse_tail">Yonepse archive</option><option value="hf">HF archive</option><option value="mazinod13">Mazinod13 archive</option></select></label>
+      <button type="button" id="sd-intraday-load">Load intraday evidence</button>
+    </div>
+    <p id="sd-intraday-status" role="status">Select a historical session.</p><div id="sd-intraday-chart"></div>
   </div>
   <div id="sd-tab-scanner" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-scanner" hidden><p>Review evidence and all four horizon actions in the scanner. Candidate observations never authorize a recommendation.</p><button type="button" data-jump="scanner" data-run="scan-run">Open research scanner for symbol</button></div>
   <div id="sd-tab-financials" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-financials" hidden><p>View reporting periods, provenance, fundamentals, valuation and unavailable reasons.</p><button type="button" data-jump="financials" data-run="financial-run">Open financial evidence for symbol</button></div>

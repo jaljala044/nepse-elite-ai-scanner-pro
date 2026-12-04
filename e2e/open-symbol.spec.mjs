@@ -52,6 +52,18 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await page.getByRole("tab",{name:"Financials",exact:true}).click();
       await expect(page.getByRole("button",{name:"Open financial evidence for symbol"})).toBeVisible();
     });
+    test("actual archived candle endpoint renders and refuses 1m",async ({page})=>{
+      await open(page,"NABIL");
+      await page.getByRole("tab",{name:"Chart",exact:true}).click();
+      await page.locator("#sd-intraday-load").click();
+      await expect(page.locator("#sd-intraday-status")).toContainText("RESEARCH ONLY / UNCERTIFIED",{timeout:20000});
+      await expect(page.locator("#sd-intraday-chart svg")).toBeVisible();
+      await expect(page.locator("#sd-intraday-status")).toContainText("2026-11-27");
+      await page.locator("#sd-intraday-interval").selectOption("1m");
+      await page.locator("#sd-intraday-load").click();
+      await expect(page.locator("#sd-intraday-status")).toContainText("unsupported_interval");
+      await expect(page.locator("#sd-intraday-chart svg")).toHaveCount(0);
+    });
     test("rapid symbol switch cannot display previous chart",async ({page})=>{
       await open(page,"NABIL");
       await open(page,"ADBL");

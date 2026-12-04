@@ -7,7 +7,7 @@
   const tabs = [...section.querySelectorAll("[role=tab]")];
   const panels = [...section.querySelectorAll("[role=tabpanel]")];
   let symbol = "", generation = 0;
-  let pending = null;
+  let pending = null, intradayPending = null;
   const NS = "http://www.w3.org/2000/svg";
 
   function select(tab, focus = false) {
@@ -43,13 +43,13 @@
     if (text !== undefined) n.textContent = text;
     parent.append(n); return n;
   }
-  function render(rows) {
-    const host = el("sd-chart-container");
+  function render(rows, hostId = "sd-chart-container", label = "research-only candidate candlesticks; observations only") {
+    const host = el(hostId);
     host.replaceChildren();
     const data = rows.slice(-120);
     if (!data.length) return;
     const svg = make(host, "svg", {viewBox:"0 0 960 340", role:"img",
-      "aria-label": symbol + " research-only candidate candlesticks; observations only"});
+      "aria-label": symbol + " " + label});
     const lo = Math.min(...data.map(b => b.low)), hi = Math.max(...data.map(b => b.high));
     const span = hi-lo || Math.max(hi*.01,1), y = p => 255-(p-lo)/span*230;
     const step = 860/data.length, vmax = Math.max(1,...data.map(b=>b.volume));
@@ -120,9 +120,73 @@
     } finally {clearTimeout(timeout);if(pending===request)pending=null;}
   }
 
+  async function loadIntraday() {
+    if (!symbol) return;
+    const sym=symbol, id=generation, session=el("sd-intraday-date").value,
+          interval=el("sd-intraday-interval").value, source=el("sd-intraday-source").value,
+          status=el("sd-intraday-status"), host=el("sd-intraday-chart");
+    if(intradayPending) intradayPending.abort();
+    host.replaceChildren();
+    if(!session){status.textContent="Select a historical session.";return;}
+    const request=new AbortController(); intradayPending=request;
+    const timeout=setTimeout(()=>request.abort(),12000);
+    status.textContent="Loading "+sym+" timestamp-qualified evidence…";
+    try {
+      const q=new URLSearchParams({session_date:session,interval,source});
+      const response=await fetch("/v1/research/intraday/"+encodeURIComponent(sym)+"?"+q,
+        {cache:"no-store",signal:request.signal});
+      if(!response.ok)throw Error("HTTP "+response.status);
+      const d=await response.json();
+      if(id!==generation || intradayPending!==request)return;
+      if(d.symbol!==sym || d.session_date!==session || d.interval!==interval || d.source!==source ||
+          d.data_class!=="research_candidate_intraday" || d.research_only!==true || d.certified!==false ||
+          d.admitted_records!==0 || d.production_promotion_allowed!==false ||
+          d.status!=="RESEARCH_ONLY" || !Array.isArray(d.rows) || !d.rows.length){
+        status.textContent="UNAVAILABLE — "+sym+" · "+(Array.isArray(d.reasons)?d.reasons.join("; "):"no supported candles");
+        return;
+      }
+      const seen=new Set(), rows=d.rows.map(b=>{
+        if(!b || b.interval!==interval || b.ambiguous_ties!==0 || !Number.isInteger(b.bucket_min) ||
+            b.bucket_min<0 || b.bucket_min>=1440 || seen.has(b.bucket_min) ||
+            typeof b.first_time!=="string" || !/^\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(b.first_time))
+          throw Error("invalid candle identity or chronology");
+        seen.add(b.bucket_min);
+        const x={date:interval==="SESSION"?session:b.first_time.slice(0,8),bucket:b.bucket_min};
+        for(const k of ["open","high","low","close","volume"]){
+          if(b[k]===null || b[k]===undefined || String(b[k]).trim()==="")throw Error("missing price");
+          x[k]=Number(b[k]);
+          if(!Number.isFinite(x[k]))throw Error("nonfinite price");
+        }
+        if(x.low<=0||x.high<Math.max(x.open,x.close)||x.low>Math.min(x.open,x.close)||
+            x.volume<=0||!Number.isInteger(x.volume))throw Error("invalid candle geometry");
+        return x;
+      }).sort((a,b)=>a.bucket-b.bucket);
+      render(rows,"sd-intraday-chart","research-only intraday observed candles; no inferred buckets");
+      status.textContent=sym+" · "+session+" · "+interval+" · "+source+" · "+rows.length+
+        " supported observations · "+d.withheld_ambiguous_buckets+
+        " ambiguous buckets withheld · RESEARCH ONLY / UNCERTIFIED · observed order, not continuous spacing";
+    }catch(e){
+      if(id===generation && intradayPending===request){
+        host.replaceChildren();status.textContent="UNAVAILABLE — "+sym+" intraday: "+e.message;
+      }
+    }finally{clearTimeout(timeout);if(intradayPending===request)intradayPending=null;}
+  }
+  el("sd-intraday-load").addEventListener("click",loadIntraday);
+  ["sd-intraday-date","sd-intraday-interval","sd-intraday-source"].forEach(id=>
+    el(id).addEventListener("change",()=>{
+      if(intradayPending)intradayPending.abort();
+      intradayPending=null;
+      el("sd-intraday-chart").replaceChildren();
+      el("sd-intraday-status").textContent="Selection changed. Load selected historical evidence.";
+    }));
+
   document.addEventListener("nepse:symbol-open", event=>{
     const sym=String(event.detail?.symbol||"").trim().toUpperCase();
     if(!/^[A-Z0-9._-]{1,20}$/.test(sym))return;
+    if(intradayPending)intradayPending.abort();
+    intradayPending=null;
+    el("sd-intraday-chart").replaceChildren();
+    el("sd-intraday-status").textContent="Select session and interval for "+sym+".";
     symbol=sym;section.hidden=false;el("sd-symbol").textContent=sym;
     const profile=el("company-profile");
     if(profile)el("sd-profile-content").append(profile);

@@ -18,9 +18,29 @@
 | Prior conflicts | `.../extracted/prior_conflicts_quarantine.jsonl` | 31 same-period conflicts |
 | Artifact hashes | `.../extracted/artifact_manifest_f01.json` | SHA-256 of every artifact |
 
-## 2. Existing API contract (already live)
+## 2. API contracts (live)
 
-`POST /v1/research/investment-review`
+### 2a. `GET /v1/research/financial-evidence` (added for dashboard)
+Query params: `as_of` (required ISO-8601), `symbol` (optional),
+`record_type` (optional: `fundamental_observation` | `valuation`).
+Read-only, manifest-bound (store SHA-256 vs `artifact_manifest_f01.json`),
+point-in-time (`available_at <= as_of`). Fails closed: 422 on bad as_of,
+unsupported type, missing/corrupt/mismatched manifest or store.
+
+Response:
+```json
+{"as_of":"...","record_count":N,"record_types":[...],
+ "records":[{"record_id","record_type","symbol","reporting_period",
+   "available_at","source_validation_status","finality_status","payload"}],
+ "manifest_verified":true,"production_eligible":false,"research_only":true}
+```
+Payload is verbatim store content: fundamentals carry `metrics`,
+`quarantined_metrics`, `metric_provenance`; valuations carry `metrics`,
+`valuation_detail.{inputs,unavailable,completeness,timestamps,basis}`,
+`authentication` checks. Requires `NEPSE_EVIDENCE_DATABASE` pointing at the
+committed store (or default `backend/data/evidence.duckdb`).
+
+### 2b. `POST /v1/research/investment-review`
 
 Request (`InvestmentReviewRequest`, app/main.py:226):
 ```json

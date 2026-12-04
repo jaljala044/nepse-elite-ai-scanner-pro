@@ -5,12 +5,14 @@ Implements the Agent-2 committed contract
 committed evidence artifacts under
 ``backend/evidence/sharesansar_fundamentals_2026-12-02/``:
 
-- ``normalized_evidence_records.jsonl`` → deterministic JSONL export of
-  ``normalized_evidence_records`` (``fundamental_observation`` /
-  ``valuation``). JSONL is the canonical read path: it is byte-stable,
-  version-proof across DuckDB storage versions, and hash-verifiable.
-  ``fundamentals_store.duckdb`` is retained for provenance only and is
-  never opened by this module (its storage version is writer-dependent).
+- Record reads go through ``financial_data_service.FinancialDataService``:
+  ``fundamentals_store.duckdb`` SHA-256 is re-verified against
+  ``extracted/artifact_manifest_f01.json`` on every call and queries
+  run on an immutable snapshot of the verified bytes (TOCTOU-safe).
+  ``normalized_evidence_records.jsonl`` is retained as the
+  deterministic, hash-pinnable export (its digest is exposed in
+  ``manifest_verification.record_export``) but is no longer the read
+  path.
 - ``extracted/artifact_manifest_f01.json`` → trusted manifest: every
   read artifact is SHA-256 verified against it before use; mismatches
   are reported, never silently trusted.
@@ -38,6 +40,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .financial_data_service import FinancialDataServiceError
+
 EVIDENCE_DIR = (Path(__file__).resolve().parent.parent
                 / "evidence" / "sharesansar_fundamentals_2026-12-02")
 STORE_DB = EVIDENCE_DIR / "fundamentals_store.duckdb"
@@ -57,7 +61,7 @@ def _unavailable(reason: str) -> dict[str, Any]:
 
 
 def _store_available() -> bool:
-    return STORE_JSONL.is_file()
+    return STORE_DB.is_file()
 
 
 def _sha256_file(path: Path) -> str:
@@ -120,51 +124,27 @@ def _manifest_verification() -> dict[str, Any]:
     return out
 
 
+_ALL_RECORDS_AS_OF = "9999-12-31T23:59:59+00:00"
+
+
 def _records(record_type: str, as_of: str | None = None):
-    """Yield parsed record_json dicts for a record_type from the
-    deterministic JSONL export. Point-in-time: when ``as_of`` (ISO-8601)
-    is given, records whose ``available_at`` is later than ``as_of`` are
-    excluded — future-dated evidence can never leak into a past view."""
-    cutoff = None
-    if as_of:
-        try:
-            cutoff = datetime.fromisoformat(
-                str(as_of).replace("Z", "+00:00"))
-            if cutoff.tzinfo is None:
-                cutoff = cutoff.replace(tzinfo=timezone.utc)
-        except ValueError:
-            cutoff = None
-    try:
-        fh = STORE_JSONL.open()
-    except OSError:
-        return
-    with fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if row.get("record_type") != record_type:
-                continue
-            try:
-                rec = json.loads(row.get("record_json") or "")
-            except json.JSONDecodeError:
-                continue
-            if cutoff is not None:
-                avail = rec.get("available_at")
-                if avail:
-                    try:
-                        av = datetime.fromisoformat(
-                            str(avail).replace("Z", "+00:00"))
-                        if av.tzinfo is None:
-                            av = av.replace(tzinfo=timezone.utc)
-                        if av > cutoff:
-                            continue
-                    except ValueError:
-                        pass
+    """Yield verified record dicts via the manifest-bound PIT service.
+
+    Delegates to ``financial_data_service.FinancialDataService``: the
+    store SHA-256 is re-verified on every call and queries run against
+    an immutable snapshot of the verified bytes (TOCTOU-safe). Records
+    whose ``available_at`` is later than ``as_of`` are excluded —
+    future-dated evidence can never leak into a past view. When
+    ``as_of`` is omitted all currently-available records are served.
+    Raises ``FinancialDataServiceError`` on integrity or input
+    failures — callers must surface it, never silently serve."""
+    from .financial_data_service import FinancialDataService
+    svc = FinancialDataService(STORE_DB)
+    res = svc.query(as_of=as_of or _ALL_RECORDS_AS_OF,
+                    record_type=record_type)
+    for row in res["records"]:
+        rec = row.get("record")
+        if isinstance(rec, dict):
             yield rec
 
 
@@ -335,11 +315,17 @@ def financial_symbols() -> dict[str, Any]:
     reviews = _load_reviews()
     q, c, _ = _quarantine_counts()
     syms = set()
-    for rt in ("fundamental_observation", "valuation"):
-        for rec in _records(rt):
-            s = _rec_symbol(rec)
-            if s:
-                syms.add(s)
+    try:
+        for rt in ("fundamental_observation", "valuation"):
+            for rec in _records(rt):
+                s = _rec_symbol(rec)
+                if s:
+                    syms.add(s)
+    except FinancialDataServiceError as exc:
+        return {"schema": "nepse-financial-symbols/1",
+                "research_only": True, "production_eligible": False,
+                "symbols": _unavailable(f"evidence_integrity_{exc}"),
+                "manifest_verification": _manifest_verification()}
     out = []
     for s in sorted(syms):
         rev = reviews.get(s) or _unavailable("no_review_record")
@@ -352,9 +338,9 @@ def financial_symbols() -> dict[str, Any]:
         })
     return {
         "schema": "nepse-financial-symbols/1",
-        "generated_from": "normalized_evidence_records.jsonl + "
-                          "reviews.jsonl + quarantine artifacts "
-                          "(manifest-verified, read-only)",
+        "generated_from": "financial_data_service (manifest-bound "
+                          "duckdb snapshot) + reviews.jsonl + "
+                          "quarantine artifacts (read-only)",
         "manifest_verification": _manifest_verification(),
         "research_only": True,
         "production_eligible": False,
@@ -379,9 +365,9 @@ def financial_overview(symbol: str, as_of: str | None = None
         "research_only": True,
         "production_eligible": False,
         "action": "RESEARCH_REVIEW_ONLY",
-        "generated_from": "normalized_evidence_records.jsonl (read-only, "
-                          "manifest-verified) + reviews.jsonl + "
-                          "quarantine artifacts",
+        "generated_from": "financial_data_service (manifest-bound "
+                          "PIT-filtered duckdb snapshot) + reviews.jsonl "
+                          "+ quarantine artifacts",
     }
     if not sym:
         base["error"] = "symbol_required"
@@ -393,10 +379,18 @@ def financial_overview(symbol: str, as_of: str | None = None
             "review": _unavailable("reviews_file_missing"),
         })
         return base
-    fund_rec = _latest(r for r in _records("fundamental_observation", as_of)
-                       if _rec_symbol(r) == sym)
-    val_rec = _latest(r for r in _records("valuation", as_of)
-                      if _rec_symbol(r) == sym)
+    try:
+        fund_rec = _latest(r for r in _records("fundamental_observation",
+                                               as_of)
+                           if _rec_symbol(r) == sym)
+        val_rec = _latest(r for r in _records("valuation", as_of)
+                          if _rec_symbol(r) == sym)
+    except FinancialDataServiceError as exc:
+        base["fundamentals"] = _unavailable(f"evidence_integrity_{exc}")
+        base["valuation"] = _unavailable(f"evidence_integrity_{exc}")
+        base["review"] = _unavailable("not_evaluated")
+        base["manifest_verification"] = _manifest_verification()
+        return base
     reviews = _load_reviews()
     q, c, qsummary = _quarantine_counts()
     base.update({

@@ -1,3 +1,15 @@
+## Agent 3 — QA-A3-05 Closure + Security/Realism Final @ c8e51dc2 (PR #564, 2026-12-04)
+
+Branch @ `c8e51dc2` (successor of `a3f044eb`). Status: READY_FOR_INDEPENDENT_REVIEW — awaiting Agent-11 confirmation.
+
+- QA-A3-05 CLOSED: caller-controlled exclusion digests eliminated — canonical Agent-10 excluded-21 sha256 (84375d9e...c2430a) hard-coded in load_staged_corrections AND load_correction_ledger; substitute-digest kwargs -> TypeError. Staged mode now requires EXACTLY 1,397 keys (AGENT10_STAGED_POPULATION_COUNT). Fail-open fixed: unverifiable exclusion evidence marks ALL records excluded_keys_unverified (previously empty exclusion set could silently leave invalid-geometry cells eligible). Regressions: forged empty exclusions, substituted artifacts, digest-injection; live verification 1,397==1,397 + 21 demotions.
+- Suspension enforcement WIRED THROUGH ALL PATHS: replay_strategy_horizon(suspensions=...) rejects suspended entry sessions; run_strategy_horizons + run_integrated_pipeline pass through to replay AND simulate_order (previously optional-param-only).
+- Correlated drawdown: peak equity vs starting capital verified separately — mdd = peak-to-trough (1/3), never conflated with capital return (-20%).
+- Negative-performance investigation: docs/A3_NEGATIVE_PERFORMANCE_REGIME_INVESTIGATION_2026-12-04.md — synthetic regime sweep: price_gap sole negative regime (-8.55% all horizons via stop-gap fills); ~linear cost drag erodes thin t+2 edge (~breakeven at ~1.4% round-trip cost+slippage). SYNTHETIC_ONLY; no certified claims; no parameter changes.
+- Agent-9 re-vendor head: c8e51dc2.
+
+1,812 full-suite tests green (incl. env-gated real Agent-10 artifact tests). No scoring changes, merges, activation, $0. Production AI recommendations DISABLED.
+
 ## Agent 3 — Backtest Realism & Portfolio Stress Validation @ a3f044eb (PR #564, 2026-12-04)
 
 Branch @ `a3f044eb` (successor of `42280f3d`; security impl frozen). Status: READY_FOR_INDEPENDENT_REVIEW.

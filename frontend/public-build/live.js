@@ -77,9 +77,12 @@
     } else if (sum) sum.innerHTML = '<p class="unavailable">Market summary unavailable.</p>';
 
     const fr = el("live-freshness");
-    if (fr && m.freshness?.status === "computed") {
+    const lfn = el("live-freshness-note");
+    if (m.freshness?.status === "computed") {
       const f = m.freshness;
-      fr.innerHTML = `Feed freshness: newest ${Math.round(f.newest_age_seconds / 60)}m · median ${Math.round(f.median_age_seconds / 60)}m · oldest ${Math.round(f.oldest_age_seconds / 60)}m ago · ${f.stale_symbols_gt_15min}/${f.symbols_with_timestamp} symbols older than 15 min`;
+      const txt = `Live feed freshness (provisional, uncertified — separate from certified history): newest quote ${Math.round(f.newest_age_seconds / 60)}m · median ${Math.round(f.median_age_seconds / 60)}m · oldest ${Math.round(f.oldest_age_seconds / 60)}m ago · ${f.stale_symbols_gt_15min}/${f.symbols_with_timestamp} symbols older than 15 min`;
+      if (fr) fr.textContent = txt;
+      if (lfn) lfn.textContent = txt;
     }
 
     const idx = el("live-indices");
@@ -236,7 +239,7 @@
 
   /* ---------- floorsheet ---------- */
   function fsSymbolValue() {
-    return (el("live-fs-symbol")?.value || el("chart-symbol")?.value || "").trim().toUpperCase();
+    return (el("chart-symbol")?.value || el("live-fs-symbol")?.value || "").trim().toUpperCase();
   }
 
   async function loadFloorsheet() {
@@ -290,6 +293,31 @@
     if (scan && !scan.value.trim()) scan.value = symbol;
   }
 
+  /* Open a company profile for ANY candidate symbol — loaded or
+   * candidate-only. Certified history, live quote, floorsheet,
+   * fundamentals and scan each load independently; unsupported pieces
+   * render their own unavailable state instead of blocking the profile. */
+  async function openSymbol(symbol) {
+    symbol = (symbol || "").trim().toUpperCase();
+    if (!symbol) return false;
+    for (const id of ["chart-symbol", "broker-symbol", "live-fs-symbol",
+                      "financial-symbol", "scan-symbols"]) {
+      const n = el(id);
+      if (n) n.value = symbol;
+    }
+    renderProfile(symbol);
+    renderQuote(symbol);
+    loadFloorsheet();
+    // Profile renders async — scroll once it is visible.
+    setTimeout(() => {
+      const p = el("company-profile");
+      const target = (p && !p.hidden) ? p : document.querySelector("main");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return true;
+  }
+  window.__nepseOpenSymbol = openSymbol;
+
   function init() {
     if (!el("live-status")) return;
     poll();
@@ -311,6 +339,7 @@
       propagateSymbol(v);
       renderProfile(v);
       renderQuote(v);
+      loadFloorsheet();
     };
     if (chartSym) {
       chartSym.addEventListener("change", onSymbol);

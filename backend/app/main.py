@@ -1139,7 +1139,13 @@ def live_history(symbol: str):
     from . import live_market
     rows = DATA.get(symbol.upper())
     if rows is None:
-        raise HTTPException(404, "Symbol not found")
+        # Candidate equities without admitted price history still get a
+        # profile: provisional floorsheet/intraday rows only, certified
+        # array stays empty. Unknown symbols remain 404.
+        cand = set(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else set()
+        if symbol.upper() not in cand:
+            raise HTTPException(404, "Symbol not found")
+        rows = []
     return live_market.live_history(symbol, rows)
 
 

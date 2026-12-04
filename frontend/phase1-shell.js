@@ -100,18 +100,23 @@
       return;
     }
     const entry = universe.get(symbol);
-    if (entry && entry.price_history !== "loaded") {
-      const why = (entry.held_reasons && entry.held_reasons.length)
-        ? ` Held reasons: ${entry.held_reasons.join(", ")}.`
-        : "";
-      message(`${symbol}${entry.name ? " (" + entry.name + ")" : ""} is a candidate equity without verified price history in the active data generation — no chart or price is assumed.${why}`);
-      return;
-    }
-    if (!symbols.has(symbol)) {
+    const candidateOnly = !!(entry && entry.price_history !== "loaded");
+    if (!symbols.has(symbol) && !candidateOnly) {
       message("Symbol not found in the currently loaded API symbol list. No price or chart has been assumed.");
       return;
     }
+    // Unified company profile opens for every candidate equity — certified
+    // history is not a prerequisite. Live quote, floorsheet, fundamentals
+    // and scan load independently inside the profile.
+    if (window.__nepseOpenSymbol) window.__nepseOpenSymbol(symbol);
     const chartInput = document.getElementById("chart-symbol");
+    if (candidateOnly) {
+      const why = (entry.held_reasons && entry.held_reasons.length)
+        ? ` Held reasons: ${entry.held_reasons.join(", ")}.`
+        : "";
+      message(`${symbol}${entry.name ? " (" + entry.name + ")" : ""} is a candidate equity without verified price history — company profile opened with provisional live data where the source provides it; certified chart history stays unavailable.${why}`);
+      return;
+    }
     const brokerInput = document.getElementById("broker-symbol");
     const scanInput = document.getElementById("scan-symbols");
     if (chartInput) chartInput.value = symbol;
@@ -134,7 +139,7 @@
       }
       brokerLoad.click();
     }
-    message(symbol + " selected. Historical data will load only if the API provides it.");
+    message(symbol + " selected — company profile opened; certified chart history loads where verified data exists.");
   });
 
   // Auto-load chart/broker when a symbol is entered directly in their fields.

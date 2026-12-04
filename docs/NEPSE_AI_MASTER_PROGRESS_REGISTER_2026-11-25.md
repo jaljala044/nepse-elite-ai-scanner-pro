@@ -1,3 +1,17 @@
+## Agent 3 — FINAL FREEZE CANDIDATE @ 9bd1f1da (PR #564, 2026-12-04)
+
+Branch @ `9bd1f1da7de73469cb825c4295c0671bf9cfe1b5` (successor of `cb9b06ff`; tests-only addition). **Exact-head hosted CI: 4/4 SUCCESS** (unit-tests, backend-unit-tests x2, tests-and-inventory — verified via GitHub check-runs API on the exact SHA).
+
+- Suspension defects submitted to Agent-11 with before/after evidence:
+  - DEFECT A (pre-patch): forged sim `status=filled` dated inside a suspension window passed orders_from_simulations -> ledger order. AFTER @cb9b06ff: rejected `fill_dated_during_suspension` (tests/test_postfreeze_verification.py::test_forged_filled_sim_during_suspension_rejected, test_per_sim_symbol_used_over_batch_fallback).
+  - DEFECT B (pre-patch): replay_strategy_horizon exit loop evaluated stop/target/time-exit on suspended bars -> fills at stale marks. AFTER: suspended sessions skipped for exit evaluation; time-exit -> last tradeable bar; full-window -> pending/no_tradeable_exit_session (test_stop_exit_deferred_past_suspension, test_fully_suspended_window_pending_not_stale_exit, test_exit_never_lands_on_suspended_session).
+- Agent-9 / Agent-8 notification: integration head = `9bd1f1da` (consumer + suspension enforcement + membership binding + historical_backtest_runner with suspensions passthrough).
+- Runner rejection verified for unqualified generations: unsigned plaintext approval (Agent-8 03x failure mode), missing approval, eligible_records=0, tampered payload hashes — all BLOCKED_EXTERNAL (tests/test_historical_backtest_runner.py::TestRunnerRejectsUnqualifiedGenerations, 4 tests).
+- Readiness doc preserved: docs/A3_HISTORICAL_BACKTEST_READINESS_2026-12-04.md (preconditions, commands, acceptance criteria).
+- Reproduction: `cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m unittest tests.test_postfreeze_verification tests.test_historical_backtest_runner tests.test_correction_impact_level5` (env-gated Agent-10 artifact tests need AGENT10_LEDGER_V5/AGENT10_EXCLUDED21/AGENT10_OWNER_PACKAGE).
+
+Freeze maintained. Resume only for: Agent-8 qualified generation (eligible_records>0 + authenticated approval), Agent-9 integration defects, Agent-11 confirmed defects, newly certified eligibility evidence. Scoring weights frozen, admitted_records=0, production AI+BUY DISABLED, no merges, $0.
+
 ## Agent 3 — P0 Post-Freeze Verification @ cb9b06ff (PR #564, 2026-12-04)
 
 Branch @ `cb9b06ff` (successor of `203717ff`). Status: READY_FOR_INDEPENDENT_REVIEW.

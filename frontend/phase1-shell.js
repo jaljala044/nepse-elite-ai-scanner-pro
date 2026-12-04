@@ -18,9 +18,12 @@
   let universe = new Map(); // symbol -> {name, sector, price_history, note, held_reasons}
   let nameIndex = new Map(); // lowercase name -> symbol
 
-  function message(text) {
+  let msgTimer = null;
+  function message(text, sticky) {
     status.textContent = text;
     status.hidden = false;
+    clearTimeout(msgTimer);
+    if (!sticky) msgTimer = setTimeout(clearMessage, 9000);
   }
   function clearMessage() {
     status.textContent = "";
@@ -118,7 +121,46 @@
     if (chart) chart.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",block:"start"});
     const load = document.getElementById("chart-load");
     if (load) load.click();
+    // Connect available broker evidence automatically for the same symbol.
+    const brokerLoad = document.getElementById("broker-load");
+    const brokerStart = document.getElementById("broker-start");
+    const brokerEnd = document.getElementById("broker-end");
+    if (brokerLoad && brokerInput && brokerInput.value.trim().toUpperCase() === symbol) {
+      const today = new Date().toISOString().slice(0, 10);
+      if (brokerEnd && !brokerEnd.value) brokerEnd.value = today;
+      if (brokerStart && !brokerStart.value) {
+        const d = new Date(); d.setDate(d.getDate() - 120);
+        brokerStart.value = d.toISOString().slice(0, 10);
+      }
+      brokerLoad.click();
+    }
     message(symbol + " selected. Historical data will load only if the API provides it.");
+  });
+
+  // Auto-load chart/broker when a symbol is entered directly in their fields.
+  const chartSym = document.getElementById("chart-symbol");
+  if (chartSym) chartSym.addEventListener("change", () => {
+    const v = chartSym.value.trim().toUpperCase();
+    if (symbols.has(v) || universe.has(v)) {
+      const e = universe.get(v);
+      if (!e || e.price_history === "loaded") {
+        const load = document.getElementById("chart-load");
+        if (load) load.click();
+      }
+    }
+  });
+  const brokerSym = document.getElementById("broker-symbol");
+  if (brokerSym) brokerSym.addEventListener("change", () => {
+    const v = brokerSym.value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{1,20}$/.test(v)) return;
+    const end = document.getElementById("broker-end");
+    const start = document.getElementById("broker-start");
+    const load = document.getElementById("broker-load");
+    if (!load) return;
+    const today = new Date().toISOString().slice(0, 10);
+    if (end && !end.value) end.value = today;
+    if (start && !start.value) { const d = new Date(); d.setDate(d.getDate() - 120); start.value = d.toISOString().slice(0, 10); }
+    if (end && end.value && start && start.value) load.click();
   });
 
   const links = [...nav.querySelectorAll('a[href^="#"]')];

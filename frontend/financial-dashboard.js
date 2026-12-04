@@ -150,16 +150,91 @@
         cap.className = "eyebrow";
         cap.textContent = `${d.symbol_count} symbols with fundamentals/valuation evidence (read-only)`;
         list.append(cap);
-        const grid = document.createElement("div");
-        grid.className = "symbols";
-        for (const s of d.symbols.slice(0, 300)) {
-          const b = document.createElement("button");
-          b.type = "button"; b.textContent = s.symbol;
-          b.title = `review=${s.review_status || "none"} quarantined=${s.quarantined_metrics}`;
-          b.addEventListener("click", () => { if (symInput) symInput.value = s.symbol; load(); });
-          grid.append(b);
+
+        const search = document.createElement("input");
+        search.type = "search";
+        search.id = "financial-symbol-filter";
+        search.placeholder = "Filter symbols…";
+        search.setAttribute("aria-label", "Filter financial symbols");
+        search.className = "financial-symbol-filter";
+        list.append(search);
+
+        const countNote = document.createElement("p");
+        countNote.className = "eyebrow";
+        countNote.id = "financial-symbol-count";
+        list.append(countNote);
+
+        const wrap = document.createElement("div");
+        wrap.className = "financial-symbol-table-wrap";
+        const table = document.createElement("table");
+        table.className = "financial-symbol-table";
+        const thead = table.createTHead();
+        const hrow = thead.insertRow();
+        const cols = [
+          ["symbol", "Symbol"],
+          ["review_status", "Review status"],
+          ["quarantined_metrics", "Quarantined"],
+          ["prior_conflicts", "Prior conflicts"]
+        ];
+        for (const [key, label] of cols) {
+          const th = document.createElement("th");
+          th.scope = "col";
+          th.dataset.sort = key;
+          th.textContent = label + " ⇅";
+          th.style.cursor = "pointer";
+          hrow.append(th);
         }
-        list.append(grid);
+        const tbody = table.createTBody();
+        wrap.append(table);
+        list.append(wrap);
+
+        const rows = d.symbols.slice(0, 300).map(s => ({
+          symbol: s.symbol || "",
+          review_status: s.review_status || "none",
+          quarantined_metrics: s.quarantined_metrics ?? 0,
+          prior_conflicts: s.prior_conflicts ?? 0
+        }));
+        let sortKey = "symbol", sortDir = 1;
+        const render = () => {
+          const q = (search.value || "").trim().toUpperCase();
+          const view = rows
+            .filter(r => !q || r.symbol.includes(q) || String(r.review_status).toUpperCase().includes(q))
+            .sort((a, b) => {
+              const av = a[sortKey], bv = b[sortKey];
+              const c = typeof av === "number" ? av - bv : String(av).localeCompare(String(bv));
+              return c * sortDir;
+            });
+          countNote.textContent = `Showing ${view.length} of ${rows.length} symbols — click a column to sort.`;
+          tbody.replaceChildren();
+          for (const r of view) {
+            const tr = document.createElement("tr");
+            const tdSym = document.createElement("td");
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "financial-symbol-link";
+            btn.textContent = r.symbol;
+            btn.title = `review=${r.review_status} quarantined=${r.quarantined_metrics} prior_conflicts=${r.prior_conflicts}`;
+            btn.addEventListener("click", () => { if (symInput) symInput.value = r.symbol; load(); });
+            tdSym.append(btn);
+            tr.append(tdSym);
+            for (const key of ["review_status", "quarantined_metrics", "prior_conflicts"]) {
+              const td = document.createElement("td");
+              td.textContent = r[key];
+              if (key !== "review_status") td.className = "num";
+              tr.append(td);
+            }
+            tbody.append(tr);
+          }
+        };
+        for (const th of hrow.children) {
+          th.addEventListener("click", () => {
+            const key = th.dataset.sort;
+            if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = key === "symbol" ? 1 : -1; }
+            render();
+          });
+        }
+        search.addEventListener("input", render);
+        render();
       }
     }
   } catch (e) { /* symbol list is optional enhancement */ }

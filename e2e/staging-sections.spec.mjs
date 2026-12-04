@@ -106,6 +106,8 @@ for (const [name, viewport] of [
 
     test("v31 research engines: all cards + controls present", async ({ page }) => {
       await page.goto(`${BASE}/terminal#v31-research`, { waitUntil: "domcontentloaded" });
+      // manual evidence engines live under collapsed developer tools
+      await page.locator("#v31-advanced").evaluate(d => { d.open = true; });
       for (const id of ["v31-hs-run", "v31-mh-run", "v31-ir-run", "v31-sr-run",
                         "v31-rg-run", "v31-tp-run", "v31-sg-run", "a6-run"]) {
         await expect(page.locator(`#${id}`)).toBeVisible();

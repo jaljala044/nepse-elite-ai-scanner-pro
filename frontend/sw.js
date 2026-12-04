@@ -12,7 +12,7 @@
  *   presented as current market signals.
  */
 "use strict";
-const CACHE = "nepse-shell-v5";
+const CACHE = "nepse-shell-v6";
 const SHELL = [
   "./",
   "index.html",

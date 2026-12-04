@@ -1,0 +1,23 @@
+name: p0-startup-smoke
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  startup-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend test deps
+        working-directory: backend
+        run: pip install -r requirements-dev.txt 2>/dev/null || pip install fastapi httpx pydantic
+      - name: Startup + execution-safety regression
+        working-directory: backend
+        env:
+          PYTHONPATH: "${{ github.workspace }}/../nepse-smc-data"
+        run: |
+          python -m unittest tests.test_p0_startup_execution_safety -v
+          python -c "import app.main; print('app.main import ok')"

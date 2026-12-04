@@ -124,9 +124,6 @@ def _manifest_verification() -> dict[str, Any]:
     return out
 
 
-_ALL_RECORDS_AS_OF = "9999-12-31T23:59:59+00:00"
-
-
 def _records(record_type: str, as_of: str | None = None):
     """Yield verified record dicts via the manifest-bound PIT service.
 
@@ -135,13 +132,14 @@ def _records(record_type: str, as_of: str | None = None):
     an immutable snapshot of the verified bytes (TOCTOU-safe). Records
     whose ``available_at`` is later than ``as_of`` are excluded —
     future-dated evidence can never leak into a past view. When
-    ``as_of`` is omitted all currently-available records are served.
+    ``as_of`` is omitted the cutoff defaults to the current UTC
+    instant, so only evidence already available "now" is served.
     Raises ``FinancialDataServiceError`` on integrity or input
     failures — callers must surface it, never silently serve."""
     from .financial_data_service import FinancialDataService
     svc = FinancialDataService(STORE_DB)
-    res = svc.query(as_of=as_of or _ALL_RECORDS_AS_OF,
-                    record_type=record_type)
+    cutoff = as_of or datetime.now(timezone.utc).isoformat()
+    res = svc.query(as_of=cutoff, record_type=record_type)
     for row in res["records"]:
         rec = row.get("record")
         if isinstance(rec, dict):

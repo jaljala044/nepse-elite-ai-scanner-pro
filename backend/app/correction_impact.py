@@ -25,6 +25,7 @@ Hard rules:
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from datetime import date
 from decimal import Decimal
@@ -56,6 +57,16 @@ AGENT10_EXCLUDED21_SHA256 = (
 # 1,397 keys @3fad0e9c). Staged mode fails closed on any other
 # count — the population is pinned, not caller-declared.
 AGENT10_STAGED_POPULATION_COUNT = 1397
+# Canonical digest of the exact staged membership: sha256 over the
+# sorted JSON list of [symbol, trade_date, field, original_value,
+# proposed_value] for all 1,397 replay-eligible records derived from
+# agent10_correction_request_ledger_v5_2026-12-03.csv @3fad0e9c +
+# the canonical excluded-21 artifact. Binds membership AND the
+# proposed correction values — a substituted ledger with the same
+# count but different cells/values cannot pass (final handoff item 1).
+AGENT10_STAGED_MEMBERSHIP_SHA256 = (
+    "61010c5c38345de20fe23e0233233441d8ac47e849c15919277d8c6048e7"
+    "bb07")
 EXCLUDED_DISPOSITIONS = {"REJECT_INVALID_GEOMETRY"}
 
 
@@ -438,6 +449,23 @@ def load_staged_corrections(ledger_path, excluded_keys_path):
                 "records": [], "key_set": set(),
                 "admitted_records": 0,
                 "summary": out["summary"]}
+    # trusted-digest binding: exact staged membership AND correction
+    # values must hash to the canonical Agent-10 digest
+    membership_rows = sorted(
+        [r["symbol"], r["trade_date"], r["field"],
+         r["original_value"], r["proposed_value"]]
+        for r in staged)
+    membership_sha = hashlib.sha256(
+        json.dumps(membership_rows, separators=(",", ":"))
+        .encode()).hexdigest()
+    if membership_sha != AGENT10_STAGED_MEMBERSHIP_SHA256:
+        return {"status": "BLOCKED",
+                "reason": "staged_membership_digest_mismatch",
+                "records": [], "key_set": set(),
+                "admitted_records": 0,
+                "summary": out["summary"]}
+    for r in staged:
+        r["staged_member"] = True
     return {"status": "OK",
             "records": staged,
             "key_set": key_set,
@@ -455,6 +483,10 @@ def replay_with_corrections(bars, records,
     ``staged_key_set``, when provided, restricts replay to the
     hash-bound staged population returned by
     ``load_staged_corrections`` — records outside it are skipped.
+    Records marked ``staged_member`` by the staged loader can NEVER
+    replay without ``staged_key_set`` membership: omitting the
+    restriction fails closed (item: staged replay cannot omit its
+    verified membership restriction).
 
     bars: list of dicts with symbol/date/field keys. Only exact
     (symbol, trade_date, field) matches are replaced, and only when:
@@ -470,7 +502,13 @@ def replay_with_corrections(bars, records,
         if not _record_replay_ok(r):
             continue
         k = (r["symbol"], r["trade_date"], r["field"])
-        if staged_key_set is not None and k not in staged_key_set:
+        if r.get("staged_member") is True:
+            # staged records can NEVER replay without their verified
+            # membership restriction — omitting staged_key_set fails
+            # closed rather than silently unbounding the population
+            if staged_key_set is None or k not in staged_key_set:
+                continue
+        elif staged_key_set is not None and k not in staged_key_set:
             continue  # outside the hash-bound staged population
         ent = idx.setdefault(k, {"proposed": r["proposed_value"],
                                  "originals": set()})

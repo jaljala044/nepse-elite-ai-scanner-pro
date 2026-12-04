@@ -540,3 +540,55 @@ class TestFinalTrustBoundary(unittest.TestCase):
             [{"symbol": "AAA", "date": "2026-01-05", "open": "100"}],
             [_rec()])
         self.assertEqual(rep["bars_corrected"], 1)
+
+
+class TestStagedMembershipDigestBinding(unittest.TestCase):
+    """Final handoff: staged membership bound to trusted digest;
+    staged replay cannot omit its verified membership restriction."""
+
+    def test_staged_records_carry_member_marker(self):
+        import os
+        led = os.environ.get("AGENT10_LEDGER_V5")
+        excl = os.environ.get("AGENT10_EXCLUDED21")
+        if not (led and excl and Path(led).exists()
+                and Path(excl).exists()):
+            self.skipTest("agent10 artifacts not present")
+        out = ci.load_staged_corrections(led, excluded_keys_path=excl)
+        self.assertEqual(out["status"], "OK")
+        self.assertTrue(all(r.get("staged_member") is True
+                            for r in out["records"]))
+
+    def test_staged_member_cannot_replay_without_key_set(self):
+        rec = _rec(staged_member=True)
+        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        rep = ci.replay_with_corrections([bar], [rec])
+        self.assertEqual(rep["bars_corrected"], 0)
+        self.assertEqual(rep["bars"][0]["open"], "100")
+
+    def test_staged_member_outside_key_set_skipped(self):
+        rec = _rec(staged_member=True)
+        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        rep = ci.replay_with_corrections(
+            [bar], [rec], staged_key_set={
+                ("AAA", "2026-01-05", "close")})
+        self.assertEqual(rep["bars_corrected"], 0)
+
+    def test_staged_member_inside_key_set_applies(self):
+        rec = _rec(staged_member=True)
+        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        rep = ci.replay_with_corrections(
+            [bar], [rec],
+            staged_key_set={("AAA", "2026-01-05", "open")})
+        self.assertEqual(rep["bars_corrected"], 1)
+        self.assertEqual(rep["bars"][0]["open"], "98")
+
+    def test_nonmember_still_restricted_by_key_set(self):
+        # unmarked records keep prior semantics: a provided key set
+        # still bounds them; None leaves them unrestricted
+        rec = _rec()
+        bar = {"symbol": "AAA", "date": "2026-01-05", "open": "100"}
+        rep = ci.replay_with_corrections(
+            [bar], [rec], staged_key_set=set())
+        self.assertEqual(rep["bars_corrected"], 0)
+        rep2 = ci.replay_with_corrections([bar], [rec])
+        self.assertEqual(rep2["bars_corrected"], 1)

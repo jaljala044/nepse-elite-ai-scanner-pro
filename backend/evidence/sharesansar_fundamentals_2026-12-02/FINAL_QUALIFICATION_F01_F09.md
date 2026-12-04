@@ -325,3 +325,62 @@ data-only ingestion + docs per standing responsibilities.
 Hosted CI: agent2 `89c2f7da` 8/8 SUCCESS; agent9 integrated heads
 `ca541ca6` 17/17 SUCCESS; `1aad9ca0` pending at submission.
 `admitted=0`, production BUY DISABLED, $0 spent.
+
+---
+
+## P0 Final Integrity & Freeze addendum (2026-12-04, head bb9c57a7)
+
+### P0.1 — Incremental ingestion (post-checkpoint 64fbc818)
+- Agent-4 register: done=654 (was 643 at checkpoint). 11 newly done;
+  **8 in-scope consumed** (JFL, HDL, HEI, ICFC, HLBSL×4 incl. 1
+  DUPLICATE): batch `738i`, adapted Tesseract caches, per-page
+  provenance preserved.
+- Outcome: 8/8 `extracted` metrics BUT **0 certified quarterly
+  periods** — all are annual reports; prior builder rejected all
+  (missing_period 4 / missing_unit 3 / missing_growth_input 1).
+  Ambiguous annual-vs-quarterly observations rejected per policy.
+  **0 new priors, 0 new observations, store unchanged (546 records).**
+- 3 NON_FINANCIAL_NOTICE + remaining in-flight docs excluded.
+- New capture_ids: p158-30bf088dc4c29962, p158-7206210c80146fb3,
+  p158-8e53bd96d3a6684c, p158-be03b63c6c5a3a39, p158-d51c5d804aa288af,
+  p158-da7cbdfffcffc681, p158-dcdbc0c464ed3162, p158-bfde8261171510c5.
+- Artifact: 646 capture_ids (429 extracted / 176 no_metrics /
+  41 ocr_empty). Manifest rehashed — 19/19 SHA-256 verified.
+
+### P0.2 — Quarantined conflicts: 37 preserved
+- New page-level evidence checked: HEI doc (conf 56.89, FY2021-22 ≈
+  conflict period 2078/79) OCR text does NOT legibly contain the
+  disputed figures (147,960 vs 70,550 '000); JFL/ICFC docs cover
+  different fiscal years than their conflicts. **Zero conflicts
+  resolvable — all 37 remain quarantined** with originals + provenance
+  intact in `prior_conflicts_quarantine.jsonl`.
+
+### P0.3 — Runtime PIT integrity: CONFIRMED
+- Agent 9 successor head `8156ef95` (8 commits past `1aad9ca0`)
+  retains `cutoff = as_of or datetime.now(timezone.utc)` — current-UTC
+  default preserved; explicit as_of path unchanged.
+- Verified metrics unchanged: EBL revenue_growth=0.111535 still
+  served; 260 symbols; production_eligible=false.
+- Agent 9.1 owns `agent9.1/p0-browser-acceptance-regression` —
+  browser-acceptance failure on agent9 head predates my PIT commit
+  (failed at 584ee5a3, passed at ca541ca6); not duplicated here.
+
+### P0.4 — Freeze compliance
+- Only verified incremental ingestion + docs committed since freeze.
+- No scoring/canonical/admission changes. `admitted=0`, production
+  BUY DISABLED, AI DISABLED, $0 spent.
+
+### P0.5 — Agent 11 handoff
+- Repo: jaljala044/nepse-elite-ai-scanner-pro · branch
+  `agent2/final-authentication` · head `bb9c57a7` (PR #558).
+- Agent 9 integration: `agent9/l3-final-application-qualification`
+  @ `8156ef95` (contains merges ca541ca6 + PIT fix 1aad9ca0).
+- Hosted CI: agent2 heads through `5c38e02d` 7/7 SUCCESS; `bb9c57a7`
+  pending at submission; agent9 `ca541ca6` 17/17 SUCCESS.
+- Tests: `cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m
+  unittest discover -s tests` → 2,269 OK.
+- Artifact hashes: `extracted/artifact_manifest_f01.json` — 19
+  SHA-256 entries, all verified post-ingestion.
+- Outstanding blockers: Agent 4 in-flight payloads; 37 quarantined
+  conflicts awaiting page-level evidence; Agent 9.1 browser-acceptance
+  regression; Agent 11 independent review.

@@ -1,0 +1,9 @@
+{
+ "documents_processed": 3,
+ "status_counts": {
+  "extracted": 1,
+  "no_metrics_found": 2
+ },
+ "with_metrics": 1,
+ "output": "/tmp/p158_ocr_738j.jsonl"
+}

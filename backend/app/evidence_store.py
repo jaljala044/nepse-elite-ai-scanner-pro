@@ -41,9 +41,13 @@ def _utc(value: object, field: str) -> str:
 def _database_path(path: str | Path | None) -> Path:
     if path is not None:
         return Path(path).expanduser()
+    # Default to fundamentals store for financial evidence, not trading catalog
+    # Path: backend/app/evidence_store.py -> backend/app -> backend -> backend/evidence/sharesansar_fundamentals_2026-12-02/fundamentals_store.duckdb
+    backend_root = Path(__file__).resolve().parents[1]
+    default_db = backend_root / "evidence" / "sharesansar_fundamentals_2026-12-02" / "fundamentals_store.duckdb"
     return Path(os.getenv(
         "NEPSE_EVIDENCE_DATABASE",
-        str(Path(__file__).resolve().parents[1] / "data" / "evidence.duckdb"),
+        str(default_db),
     )).expanduser()
 
 

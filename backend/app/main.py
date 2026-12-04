@@ -28,7 +28,7 @@ from .sector_intelligence_confluence import build_sector_intelligence_confluence
 from .idpat_scanner_integration import build_idpat_scanner_bundle, persist_idpat_bundle
 from .idpat_deployment_readiness import load_deployment_idpat_gate_readiness
 from .backtest_dashboard_export import build_dashboard_payload
-from .canonical_history_consumer import consume_release_bundle, GenerationEligibilityError, GenerationIntegrityError
+from .canonical_history_consumer import inspect_release_bundle
 from .runtime_generation import artifact_authorized, generation_status as gen_status
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
@@ -309,7 +309,7 @@ def health():
 
 
 class GenerationImportRequest(BaseModel):
-    bundle_dir: str
+    bundle_json: str
     release_id: str | None = None
     decision_cutoff: str | None = None
 
@@ -330,24 +330,23 @@ def import_generation(request: GenerationImportRequest, authorization: str = Hea
     if not verify_operator_token(authorization):
         raise HTTPException(401, "Invalid operator authorization")
 
-    bundle_path = Path(request.bundle_dir).expanduser().resolve()
-    if not bundle_path.is_dir():
-        raise HTTPException(422, f"Bundle directory not found: {bundle_path}")
+    bundle_path = Path(request.bundle_json).expanduser().resolve()
+    if not bundle_path.is_file():
+        raise HTTPException(422, f"Bundle file not found: {bundle_path}")
 
     keyring_path = os.environ.get("NEPSE_OPERATOR_KEYRING")
     try:
-        result = consume_release_bundle(
+        result = inspect_release_bundle(
             bundle_path,
+            approval_path=os.environ.get("NEPSE_RELEASE_GATE_APPROVAL"),
             keyring_path=keyring_path,
-            release_id=request.release_id,
             decision_cutoff=request.decision_cutoff,
         )
-    except GenerationIntegrityError as exc:
-        raise HTTPException(422, f"Bundle integrity failure: {exc}") from exc
-    except GenerationEligibilityError as exc:
-        raise HTTPException(422, f"Bundle eligibility failure: {exc}") from exc
     except Exception as exc:
-        raise HTTPException(500, f"Import failed: {exc}") from exc
+        raise HTTPException(500, f"Import inspection failed: {exc}") from exc
+
+    if result.get("status") != "VERIFIED":
+        raise HTTPException(422, f"Bundle verification failed: {result.get('reasons', [])}")
 
     # Persist to DuckDB with atomic activation
     try:

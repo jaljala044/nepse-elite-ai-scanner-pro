@@ -1,15 +1,15 @@
 {
- "documents_processed": 638,
+ "documents_processed": 646,
  "status_counts": {
-  "extracted": 421,
+  "extracted": 429,
   "no_metrics_found": 176,
   "ocr_empty": 41
  },
- "with_metrics": 421,
+ "with_metrics": 429,
  "output_ephemeral": "/tmp/p158_ocr_738*.jsonl (5 batches)",
  "output_committed": "p158_ocr_agent4_738.jsonl",
- "output_sha256": "3855ee07ba4f8148e5a88729ca4d8103b3242b0812836425e805b986ed6aca21",
- "note": "Agent-4 Tesseract OCR consumed via adapted cache through register done=641 (638 capture_ids); batches through 738h; remaining register docs pending on Agent 4 side.",
- "coverage_note": "All p158 done payloads consumed except 3 NON_FINANCIAL_NOTICE annual reports with text layers (EDBL/GBIME/HDL \u2014 out of OCR scope) and in-flight register docs.",
- "unique_capture_ids": 638
+ "output_sha256": "aac7ce55676fcdc419170a6d3deab525f07ca69c5a1661f9887efee022e37c8c",
+ "note": "Agent-4 Tesseract OCR consumed via adapted cache through register done=654 post-checkpoint 64fbc818 (646 capture_ids); batches through 738i; annual-report docs yield no certified quarterly periods.",
+ "coverage_note": "All in-scope p158 done payloads consumed; NON_FINANCIAL_NOTICE (EDBL/GBIME/HDL/HLBSL-9fc0/HLBSL-a383/ICFC-4461) and remaining in-flight docs excluded.",
+ "unique_capture_ids": 646
 }

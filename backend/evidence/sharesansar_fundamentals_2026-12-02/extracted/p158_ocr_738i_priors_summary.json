@@ -1,0 +1,12 @@
+{
+ "prior_records": 0,
+ "symbols": 0,
+ "rejected": {
+  "not_extracted": 0,
+  "missing_period": 4,
+  "missing_unit": 3,
+  "missing_growth_input": 1
+ },
+ "by_symbol_periods": {},
+ "output": "/tmp/p158_ocr_738i_priors.jsonl"
+}

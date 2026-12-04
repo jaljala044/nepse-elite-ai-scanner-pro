@@ -1,0 +1,12 @@
+{
+ "artifact": "agent11_a9_integration_c878e291_2026-12-04",
+ "auditor": "agent11",
+ "agent9_head": "c878e291",
+ "branch": "agent9/l3-final-application-qualification (PR #566)",
+ "ancestry": "agent3@cebf2c8c IS ancestor of c878e291",
+ "file_diff_vs_cebf2c8c": "canonical_history_consumer.py: +bars_by_symbol helper (additive, tests-only callers), comment change; correction_impact.py: identical",
+ "tests": "96 tests OK @c878e291 in scanner-a9-wt (consumer+correction+adversarial regression+certification isolation), 1 env-gated skip",
+ "runtime_integration": "PARTIAL \u2014 modules present in tree but NO runtime caller: grep shows only tests import canonical_history_consumer/correction_impact; bars_by_symbol called only by tests; main.py has no wiring; backtesting_engine.load_certified_ohlcv is a separate function",
+ "verdict": "code-merged-not-wired",
+ "qa_a3_05": "returned to Agent 3 (LOW, caller-supplied exclusion digest)"
+}

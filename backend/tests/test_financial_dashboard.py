@@ -71,6 +71,26 @@ class FinancialDashboardTest(unittest.TestCase):
         self.assertEqual(d["review"]["status"], "UNAVAILABLE")
         self.assertFalse(d["production_eligible"])
 
+    def test_manifest_verification_present_and_verified(self):
+        d = fd.financial_overview("EBL")
+        mv = d["manifest_verification"]
+        self.assertTrue(mv["all_consumed_verified"])
+        self.assertEqual(mv["mismatched"], [])
+        self.assertEqual(mv["missing"], [])
+        self.assertIn("record_export", mv)
+        self.assertEqual(len(mv["record_export"]["sha256"]), 64)
+
+    def test_point_in_time_excludes_future_records(self):
+        # All fixture evidence was acquired 2026-12; an as_of before
+        # that must yield UNAVAILABLE, never future-dated values.
+        d = fd.financial_overview("EBL", as_of="2020-01-01T00:00:00Z")
+        self.assertEqual(d["fundamentals"]["status"], "UNAVAILABLE")
+        self.assertEqual(d["valuation"]["status"], "UNAVAILABLE")
+        self.assertEqual(d["as_of"], "2020-01-01T00:00:00Z")
+        # And the unfiltered view still resolves real records.
+        d2 = fd.financial_overview("EBL")
+        self.assertEqual(d2["fundamentals"]["status"], "OK")
+
     def test_quarantine_counts_nonneg_and_labeled(self):
         q, c, summary = fd._quarantine_counts()
         self.assertGreaterEqual(summary["quarantined_metrics_total"], 0)

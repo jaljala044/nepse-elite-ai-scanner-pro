@@ -1124,12 +1124,13 @@ def financial_symbols():
 
 
 @app.get("/v1/research/financial-overview")
-def financial_overview(symbol: str = ""):
+def financial_overview(symbol: str = "", as_of: str = ""):
     """P03: per-symbol financial dashboard payload — statement metrics,
     growth, valuation multiples with unavailable reasons, provenance,
-    quality, quarantine and review classification. Read-only."""
+    quality, quarantine and review classification. Read-only.
+    ``as_of`` enforces point-in-time filtering (ISO-8601)."""
     from . import financial_dashboard as _fd
-    return _fd.financial_overview(symbol)
+    return _fd.financial_overview(symbol, as_of or None)
 
 
 # Mount only the built public frontend, never the repository or raw data.

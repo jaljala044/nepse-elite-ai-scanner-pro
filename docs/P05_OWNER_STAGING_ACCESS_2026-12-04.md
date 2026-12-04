@@ -8,8 +8,14 @@ services, read-only enforced at the proxy for every mutation endpoint.
 - **URL:** `https://192.168.1.200:8443/terminal/` (LAN only; self-signed
   certificate → browser shows a one-time "Not secure" warning; choose
   Advanced → Proceed. Do not proceed on any other network.)
-- **Deployed commit:** `32dc60df1907211eb7b77196ec7b7005ff82ea66`
-  (branch `agent9/l3-final-application-qualification`, PR #566)
+- **Certificate SHA-256 fingerprint:**
+  `6E:F7:B2:39:F9:9C:CF:A7:D4:5A:55:66:13:F8:26:1B:30:BA:5F:78:40:B9:7A:45:C8:E6:7E:18:24:7A:02:81`
+  (self-signed, CN=nepse-staging.local, valid 2026-12-03 → 2027-12-03).
+  Verify in browser cert viewer before trusting; fingerprint pins this
+  exact keypair — a different cert means impersonation.
+- **Deployed commit:** `e36fc6f4` + staging-closure commits (see git log;
+  code-under-test identical except financial_dashboard JSONL path,
+  agent3 `42280f3d` merge, and this doc set).
 - **Username:** `owner`
 - **Password:** delivered to the owner out-of-band (stored only in
   `/tmp/owner_staging/owner_password.txt` on the staging host; the proxy

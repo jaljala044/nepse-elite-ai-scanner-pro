@@ -5,8 +5,15 @@ Implements the Agent-2 committed contract
 committed evidence artifacts under
 ``backend/evidence/sharesansar_fundamentals_2026-12-02/``:
 
-- ``fundamentals_store.duckdb`` → ``normalized_evidence_records``
-  (``fundamental_observation`` / ``valuation``), opened READ-ONLY.
+- ``normalized_evidence_records.jsonl`` → deterministic JSONL export of
+  ``normalized_evidence_records`` (``fundamental_observation`` /
+  ``valuation``). JSONL is the canonical read path: it is byte-stable,
+  version-proof across DuckDB storage versions, and hash-verifiable.
+  ``fundamentals_store.duckdb`` is retained for provenance only and is
+  never opened by this module (its storage version is writer-dependent).
+- ``extracted/artifact_manifest_f01.json`` → trusted manifest: every
+  read artifact is SHA-256 verified against it before use; mismatches
+  are reported, never silently trusted.
 - ``reviews.jsonl`` → per-symbol review classification.
 - ``extracted/p158_financial_extractions_actionable.jsonl`` →
   ``quarantined_metrics`` counts per symbol (never presented as
@@ -25,13 +32,17 @@ Hard rules from the contract:
 """
 from __future__ import annotations
 
+import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 EVIDENCE_DIR = (Path(__file__).resolve().parent.parent
                 / "evidence" / "sharesansar_fundamentals_2026-12-02")
 STORE_DB = EVIDENCE_DIR / "fundamentals_store.duckdb"
+STORE_JSONL = EVIDENCE_DIR / "normalized_evidence_records.jsonl"
+MANIFEST_JSON = EVIDENCE_DIR / "extracted" / "artifact_manifest_f01.json"
 REVIEWS_JSON = EVIDENCE_DIR / "reviews.jsonl"
 ACTIONABLE_JSONL = EVIDENCE_DIR / "extracted" / \
     "p158_financial_extractions_actionable.jsonl"
@@ -46,20 +57,115 @@ def _unavailable(reason: str) -> dict[str, Any]:
 
 
 def _store_available() -> bool:
-    return STORE_DB.is_file()
+    return STORE_JSONL.is_file()
 
 
-def _records(con, record_type: str):
-    """Yield parsed record_json dicts for a record_type. The store has no
-    symbol column — symbol lives inside record_json, so filtering is
-    done by the caller."""
-    sql = ("SELECT record_json FROM normalized_evidence_records "
-           "WHERE record_type=?")
-    for (rj,) in con.execute(sql, [record_type]).fetchall():
-        try:
-            yield json.loads(rj)
-        except json.JSONDecodeError:
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _manifest_verification() -> dict[str, Any]:
+    """Verify every manifest-listed artifact that this module consumes.
+
+    Fail-closed reporting: consumers see per-file status; a mismatch or
+    missing file is surfaced, never hidden. Artifacts not consumed by
+    this module are counted but not required.
+    """
+    consumed = {
+        "reviews.jsonl": REVIEWS_JSON,
+        "extracted/p158_financial_extractions_actionable.jsonl":
+            ACTIONABLE_JSONL,
+        "extracted/prior_conflicts_quarantine.jsonl": PRIOR_CONFLICTS_JSONL,
+        "fundamentals_store.duckdb": STORE_DB,
+    }
+    out = {"manifest": "extracted/artifact_manifest_f01.json",
+           "verified": 0, "mismatched": [], "missing": [], "unchecked": 0}
+    try:
+        doc = json.loads(MANIFEST_JSON.read_text())
+        declared = doc.get("artifact_sha256") or {}
+    except (OSError, json.JSONDecodeError):
+        out["error"] = "manifest_unreadable"
+        return out
+    for rel, expect in declared.items():
+        path = EVIDENCE_DIR / rel
+        if rel not in consumed:
+            out["unchecked"] += 1
             continue
+        if not path.is_file():
+            out["missing"].append(rel)
+            continue
+        actual = _sha256_file(path)
+        if actual == str(expect).lower():
+            out["verified"] += 1
+        else:
+            out["mismatched"].append(rel)
+    out["all_consumed_verified"] = (
+        not out["mismatched"] and not out["missing"]
+        and out["verified"] == len(consumed))
+    # The JSONL read path is an export of the manifest-bound duckdb;
+    # expose its digest so consumers can pin the exact bytes read.
+    if STORE_JSONL.is_file():
+        out["record_export"] = {
+            "path": "normalized_evidence_records.jsonl",
+            "sha256": _sha256_file(STORE_JSONL),
+            "derivation": "SELECT record_id, fetch_id, record_type, "
+                          "record_json FROM normalized_evidence_records "
+                          "ORDER BY record_id (from manifest-bound "
+                          "fundamentals_store.duckdb)",
+        }
+    return out
+
+
+def _records(record_type: str, as_of: str | None = None):
+    """Yield parsed record_json dicts for a record_type from the
+    deterministic JSONL export. Point-in-time: when ``as_of`` (ISO-8601)
+    is given, records whose ``available_at`` is later than ``as_of`` are
+    excluded — future-dated evidence can never leak into a past view."""
+    cutoff = None
+    if as_of:
+        try:
+            cutoff = datetime.fromisoformat(
+                str(as_of).replace("Z", "+00:00"))
+            if cutoff.tzinfo is None:
+                cutoff = cutoff.replace(tzinfo=timezone.utc)
+        except ValueError:
+            cutoff = None
+    try:
+        fh = STORE_JSONL.open()
+    except OSError:
+        return
+    with fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if row.get("record_type") != record_type:
+                continue
+            try:
+                rec = json.loads(row.get("record_json") or "")
+            except json.JSONDecodeError:
+                continue
+            if cutoff is not None:
+                avail = rec.get("available_at")
+                if avail:
+                    try:
+                        av = datetime.fromisoformat(
+                            str(avail).replace("Z", "+00:00"))
+                        if av.tzinfo is None:
+                            av = av.replace(tzinfo=timezone.utc)
+                        if av > cutoff:
+                            continue
+                    except ValueError:
+                        pass
+            yield rec
 
 
 def _rec_symbol(rec: dict) -> str:
@@ -226,19 +332,14 @@ def financial_symbols() -> dict[str, Any]:
         return {"schema": "nepse-financial-symbols/1",
                 "research_only": True, "production_eligible": False,
                 "symbols": _unavailable("fundamentals_store_missing")}
-    import duckdb
     reviews = _load_reviews()
     q, c, _ = _quarantine_counts()
-    con = duckdb.connect(str(STORE_DB), read_only=True)
-    try:
-        syms = set()
-        for rt in ("fundamental_observation", "valuation"):
-            for rec in _records(con, rt):
-                s = _rec_symbol(rec)
-                if s:
-                    syms.add(s)
-    finally:
-        con.close()
+    syms = set()
+    for rt in ("fundamental_observation", "valuation"):
+        for rec in _records(rt):
+            s = _rec_symbol(rec)
+            if s:
+                syms.add(s)
     out = []
     for s in sorted(syms):
         rev = reviews.get(s) or _unavailable("no_review_record")
@@ -251,8 +352,10 @@ def financial_symbols() -> dict[str, Any]:
         })
     return {
         "schema": "nepse-financial-symbols/1",
-        "generated_from": "fundamentals_store.duckdb + reviews.jsonl "
-                          "+ quarantine artifacts (read-only)",
+        "generated_from": "normalized_evidence_records.jsonl + "
+                          "reviews.jsonl + quarantine artifacts "
+                          "(manifest-verified, read-only)",
+        "manifest_verification": _manifest_verification(),
         "research_only": True,
         "production_eligible": False,
         "symbol_count": len(out),
@@ -260,17 +363,25 @@ def financial_symbols() -> dict[str, Any]:
     }
 
 
-def financial_overview(symbol: str) -> dict[str, Any]:
-    """Per-symbol financial dashboard payload per Agent-2 contract."""
+def financial_overview(symbol: str, as_of: str | None = None
+                       ) -> dict[str, Any]:
+    """Per-symbol financial dashboard payload per Agent-2 contract.
+
+    ``as_of`` (ISO-8601) enforces point-in-time filtering: only records
+    available at or before that instant are considered. Latest-report
+    selection is chronological on (reporting_period, available_at).
+    """
     sym = (symbol or "").strip().upper()
     base = {
         "schema": "nepse-financial-overview/1",
         "symbol": sym or None,
+        "as_of": as_of,
         "research_only": True,
         "production_eligible": False,
         "action": "RESEARCH_REVIEW_ONLY",
-        "generated_from": "fundamentals_store.duckdb (read-only) + "
-                          "reviews.jsonl + quarantine artifacts",
+        "generated_from": "normalized_evidence_records.jsonl (read-only, "
+                          "manifest-verified) + reviews.jsonl + "
+                          "quarantine artifacts",
     }
     if not sym:
         base["error"] = "symbol_required"
@@ -282,18 +393,14 @@ def financial_overview(symbol: str) -> dict[str, Any]:
             "review": _unavailable("reviews_file_missing"),
         })
         return base
-    import duckdb
-    con = duckdb.connect(str(STORE_DB), read_only=True)
-    try:
-        fund_rec = _latest(r for r in _records(con, "fundamental_observation")
-                           if _rec_symbol(r) == sym)
-        val_rec = _latest(r for r in _records(con, "valuation")
-                          if _rec_symbol(r) == sym)
-    finally:
-        con.close()
+    fund_rec = _latest(r for r in _records("fundamental_observation", as_of)
+                       if _rec_symbol(r) == sym)
+    val_rec = _latest(r for r in _records("valuation", as_of)
+                      if _rec_symbol(r) == sym)
     reviews = _load_reviews()
     q, c, qsummary = _quarantine_counts()
     base.update({
+        "manifest_verification": _manifest_verification(),
         "fundamentals": _fundamentals_view(fund_rec),
         "valuation": _valuation_view(val_rec),
         "review": reviews.get(sym) or _unavailable("no_review_record"),

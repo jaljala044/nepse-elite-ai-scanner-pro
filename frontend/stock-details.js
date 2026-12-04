@@ -1,10 +1,14 @@
 /* Stock details tab controller */
 (() => {
   const el = id => document.getElementById(id);
-  const section = el("stock-details-section");
+  // Keep this ID aligned with frontend/index.html.
+  const section = el("stock-details");
   if (!section) return;
 
-  // Tab switching
+  // Capture the original profile opener before installing the public wrapper.
+  // Calling the wrapped function from openStockDetails would recurse forever.
+  const openProfile = window.__nepseOpenSymbol;
+
   const tabs = section.querySelectorAll(".sd-tab");
   const contents = section.querySelectorAll(".sd-tab-content");
 
@@ -19,73 +23,43 @@
     });
   });
 
-  // Expose function to open stock details for a symbol
-  window.openStockDetails = function(symbol) {
+  function copyContent(sourceId, targetId) {
+    const source = el(sourceId);
+    const target = el(targetId);
+    if (source && target) target.innerHTML = source.innerHTML;
+  }
+
+  // Public entry point: optionally invoke the original profile loader once,
+  // then mirror its current rendered panels into the stock-details workspace.
+  window.openStockDetails = function(symbol, invokeProfile = true) {
     symbol = (symbol || "").trim().toUpperCase();
     if (!symbol) return;
+    if (invokeProfile && typeof openProfile === "function") openProfile(symbol);
+
     section.hidden = false;
     el("sd-symbol").textContent = symbol;
-    el("sd-name").textContent = "Loading company profile…";
+    el("sd-name").textContent = "Company profile · provisional data shown only where available";
 
-    // Trigger profile render from live.js
-    if (window.__nepseOpenSymbol) window.__nepseOpenSymbol(symbol);
+    copyContent("company-profile", "sd-profile-content");
+    copyContent("live-quote-strip", "sd-quote-content");
+    copyContent("scan-detail", "sd-scanner-content");
+    copyContent("financial-results", "sd-financials-content");
+    copyContent("broker-results", "sd-broker-content");
+    copyContent("live-fs-results", "sd-floorsheet-content");
+    copyContent("cp-quote", "sd-stats-content");
+    copyContent("cp-horizons", "sd-horizons-content");
 
-    // Populate overview tab from existing components
-    const profile = el("company-profile");
-    const profileContent = el("sd-profile-content");
-    if (profile && profileContent) {
-      profileContent.innerHTML = profile.innerHTML;
-    }
-
-    // Quote strip
-    const quoteStrip = el("live-quote-strip");
-    const quoteContent = el("sd-quote-content");
-    if (quoteStrip && quoteContent) {
-      quoteContent.innerHTML = quoteStrip.innerHTML;
-    }
-
-    // Scanner results
-    const scanDetail = el("scan-detail");
-    const scannerContent = el("sd-scanner-content");
-    if (scanDetail && scannerContent) {
-      scannerContent.innerHTML = scanDetail.innerHTML;
-    }
-
-    // Financials
-    const finResults = el("financial-results");
-    const finContent = el("sd-financials-content");
-    if (finResults && finContent) {
-      finContent.innerHTML = finResults.innerHTML;
-    }
-
-    // Broker
-    const brokerResults = el("broker-results");
-    const brokerContent = el("sd-broker-content");
-    if (brokerResults && brokerContent) {
-      brokerContent.innerHTML = brokerResults.innerHTML;
-    }
-
-    // Floorsheet
-    const fsResults = el("live-fs-results");
-    const fsContent = el("sd-floorsheet-content");
-    if (fsResults && fsContent) {
-      fsContent.innerHTML = fsResults.innerHTML;
-    }
-
-    // Stats from live quote
-    el("sd-stats-content").innerHTML = el("cp-quote")?.innerHTML || "Loading…";
-
-    // Horizons from profile
-    el("sd-horizons-content").innerHTML = el("cp-horizons")?.innerHTML || "Loading…";
-
-    // Scroll to stock details
-    section.scrollIntoView({ behavior: "smooth", block: "start" });
+    section.scrollIntoView({
+      behavior: window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start"
+    });
   };
 
-  // Hook into phase1-shell to use stock details
-  const oldOpen = window.__nepseOpenSymbol;
+  // All existing callers keep using __nepseOpenSymbol. The original live
+  // profile loader runs once; the detail view is then synchronized without
+  // calling the wrapper recursively.
   window.__nepseOpenSymbol = function(symbol) {
-    if (oldOpen) oldOpen(symbol);
-    window.openStockDetails(symbol);
+    if (typeof openProfile === "function") openProfile(symbol);
+    window.openStockDetails(symbol, false);
   };
 })();

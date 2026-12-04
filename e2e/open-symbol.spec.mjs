@@ -37,6 +37,9 @@ test.describe("open symbol -> company profile", () => {
     const profile = page.locator("#company-profile");
     await expect(profile).toBeVisible({ timeout: 30000 });
     await expect(profile).toContainText(sym);
+    // The per-symbol workspace must open with the same selected symbol.
+    await expect(page.locator("#stock-details")).toBeVisible();
+    await expect(page.locator("#sd-symbol")).toHaveText(sym);
     // Profile must render an honest state, not a fabricated quote:
     // either a live quote or an explicit unavailable reason.
     await expect(profile).toContainText(/LTP|No live quote|unavailable/i);
@@ -51,6 +54,9 @@ test.describe("open symbol -> company profile", () => {
     const profile = page.locator("#company-profile");
     await expect(profile).toBeVisible({ timeout: 30000 });
     await expect(profile).toContainText(sym);
+    // The per-symbol workspace must open without a recursive symbol hook.
+    await expect(page.locator("#stock-details")).toBeVisible();
+    await expect(page.locator("#sd-symbol")).toHaveText(sym);
     // Certified chart path still attempted for loaded symbols.
     await expect(page.locator("#chart-symbol")).toHaveValue(sym);
   });

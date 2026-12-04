@@ -20,7 +20,7 @@ for (const [name, viewport] of [
       await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
       await expect(page).toHaveTitle(/NEPSE/i);
       await expect(page.locator(".pill")).toContainText("RESEARCH ONLY");
-      await expect(page.locator("nav")).toBeVisible();
+      await expect(page.locator("nav:visible").first()).toBeVisible();
     });
 
     test("overview section shows honest connection state", async ({ page }) => {

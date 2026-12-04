@@ -289,3 +289,39 @@ Tests: **2,264 OK** (14 new). Store unchanged this round (data-only).
 Blockers unchanged: Agent 4 remaining payloads, Agent 7 candle
 contracts, Agent 9 physical-device acceptance, Agent 11 review.
 `admitted=0`, production BUY DISABLED, $0 spent.
+
+---
+
+## Freeze-maintenance addendum (2026-12-04, agent2 head bdbafedb)
+
+Development freeze maintained at `b89a4b62`; subsequent commits are
+data-only ingestion + docs per standing responsibilities.
+
+1. **Dashboard PIT cutoff corrected (Agent 9 branch):**
+   `agent9/l3-final-application-qualification` @ `1aad9ca0` —
+   `financial_dashboard._records` default cutoff changed from a
+   year-9999 sentinel to the current UTC instant. Verified: 260
+   symbols still served, EBL revenue_growth=0.111535 intact,
+   26 dashboard/service tests OK. Successor of `9a67851a`/`584ee5a3`
+   confirmed to contain merge `ca541ca6`.
+2. **Incremental ingestion:** Agent-4 register done=641 → consumed
+   HLBSL annual report (150-page Tesseract cache adapted,
+   mean_conf 63.56): extracted=8 metrics, no certified period →
+   0 priors / 0 observations (honest). Artifact now 638 capture_ids
+   (421 extracted / 176 no_metrics / 41 ocr_empty). EDBL/GBIME/HDL
+   confirmed NON_FINANCIAL_NOTICE — out of OCR scope.
+3. **Quarantined conflicts:** unchanged at 37 — no new page-level
+   evidence bears on the cumulative-vs-standalone ambiguity; nothing
+   resolved without it (per policy).
+4. **Store/reviews:** unchanged — 546 records (300 obs + 246 val),
+   reviews 196/64/0, production_eligible=false everywhere.
+5. **Agent 11 submission:** this addendum + `docs/AGENT2_
+   PRIOR_CONFLICT_INVESTIGATION_2026-12-04.md` +
+   `docs/AGENT2_FINANCIAL_METRIC_GLOSSARY_2026-12-04.md` +
+   manifest (19 verified SHA-256) + test command
+   (`cd backend && PYTHONPATH="../../nepse-smc-data" python3 -m
+   unittest discover -s tests` → 2,269 OK).
+
+Hosted CI: agent2 `89c2f7da` 8/8 SUCCESS; agent9 integrated heads
+`ca541ca6` 17/17 SUCCESS; `1aad9ca0` pending at submission.
+`admitted=0`, production BUY DISABLED, $0 spent.

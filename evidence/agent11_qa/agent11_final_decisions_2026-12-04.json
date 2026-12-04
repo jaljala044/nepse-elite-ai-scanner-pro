@@ -1,0 +1,58 @@
+{
+ "artifact": "agent11_final_decisions_2026-12-04",
+ "auditor": "agent11",
+ "level": "5",
+ "budget_usd": 0,
+ "matrix": {
+  "rows": 162,
+  "unique_ids": 162,
+  "denominator_change": "156->162: +A8-D01..D06 documented",
+  "counts": {
+   "SYNTHETIC_TEST_PASS": 88,
+   "VERIFIED_COMPLETE": 17,
+   "INTEGRATION_PASS": 16,
+   "PARTIAL": 15,
+   "BLOCKED_EXTERNAL": 26,
+   "NOT_STARTED": 0
+  }
+ },
+ "producer_heads": {
+  "agent1": "c38e1982",
+  "agent2": "0cfdb711",
+  "agent3": "203717ff",
+  "agent4": "64fbc818",
+  "agent5": "f3ef4208",
+  "agent6": "756f4b80+f1daba64",
+  "agent7": "035db3c1",
+  "agent8": "8889ca95",
+  "agent9": "584ee5a3",
+  "agent10": "bab4c5bf"
+ },
+ "consumer_heads": {
+  "agent11_qa_scanner": "agent11/l5-operational-release-qualification",
+  "agent11_qa_md": [
+   "agent11/l5-masterdata-qa",
+   "agent11/p322-qa",
+   "agent11/l5-a7-qa"
+  ]
+ },
+ "open_defects": {
+  "QA-A3-05": "FIXED@203717ff",
+  "QA-A7-01/02": "FIXED@035db3c1",
+  "QA-A8-04/05": "FIXED@280ba7c6",
+  "QA-A9-01": "OPEN LOW",
+  "QA-A9-02": "OPEN MEDIUM",
+  "QA-A9-03": "OPEN INFO wiring",
+  "P313": "owner-blocked",
+  "physical_devices": "owner-dependent"
+ },
+ "decisions": {
+  "A": "CONDITIONAL",
+  "B": "CONDITIONAL",
+  "C": "CONDITIONAL",
+  "D": "HOLD",
+  "E": "FAILED/DISABLED",
+  "rationale": "all defect closures independently reproduced; remaining PARTIAL rows need browser-executed SW/PWA tests (tooling unavailable: playwright driver broken, browser_tab offline) and owner physical devices; BLOCKED_EXTERNAL = spec-unavailable BT IDs, CI logs, multi-day soak, owner approvals"
+ },
+ "restrictions": "admitted_records=0; production AI recommendations DISABLED; no merges/activations; $0 spent"
+}

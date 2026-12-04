@@ -1,0 +1,29 @@
+{
+ "artifact": "agent11_a9_defects_return_2026-12-04",
+ "auditor": "agent11",
+ "agent9_head": "584ee5a3",
+ "defects": [
+  {
+   "id": "QA-A9-01",
+   "severity": "LOW",
+   "status": "OPEN",
+   "detail": "consume_scanner_reference_bundle.main() output_dir.mkdir uncaught NotADirectoryError on unwritable path; no partial files but unclean exit"
+  },
+  {
+   "id": "QA-A9-02",
+   "severity": "MEDIUM",
+   "status": "OPEN",
+   "detail": "/v1/live/market concurrency: 16 threads x 5 req \u2014 p50 1817ms p95 3779ms max 12881ms (vs sequential p50 ~200ms). Endpoint effectively serialized/expensive under concurrent read; earlier run showed 1 timeout in 400. No errors otherwise; throughput ~6 rps. Recommend caching/batching or documenting single-flight behavior."
+  },
+  {
+   "id": "QA-A9-03",
+   "severity": "INFO",
+   "status": "OPEN",
+   "detail": "canonical_history_consconsumer/correction_impact merged but no runtime caller outside tests \u2014 wiring pending (verified @584ee5a3)"
+  }
+ ],
+ "verified_fixed": {
+  "NABIL_navigation": "/v1/live/history/NABIL -> 200 certified_rows=[] + provisional_rows labeled live_provisional; unknown symbol still 404 (commit 781d3360)"
+ },
+ "admitted_records": 0
+}

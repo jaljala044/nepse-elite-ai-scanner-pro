@@ -1,0 +1,113 @@
+{
+ "artifact": "agent11_l6_incremental_qualification",
+ "auditor": "agent11",
+ "date": "2026-12-04",
+ "heads": {
+  "A1_md": "05eeadee (PR#85)",
+  "A2_scanner": "5c38e02d (PR#558)",
+  "A3_scanner": "203717ff (PR#564)",
+  "A4_md": "c27f02ab",
+  "A5_md": "f3ef4208",
+  "A6_md": "756f4b80 (PR#86)",
+  "A7_md": "035db3c1 (T17/T24 pkg)",
+  "A8_md": "8889ca95",
+  "A10_md": "caf43aae (successor of b4f47a1b, PR#89)",
+  "A9_scanner": "263bcf79 (BROKEN HEAD \u2014 see QA-A9-04); last-good 8156ef95"
+ },
+ "T02_A1_retest": {
+  "g12_master": {
+   "rows": 942,
+   "sha256": "b494ce2795bec026a3922b0d4099c6ccb7b786be8ea7c82d4fe439efaa329daa",
+   "equity": 490,
+   "sfcl": "id256 instrument_class=EQUITY (verified)",
+   "note": "209 delisted/suspended equities reclassified: 281 LISTED_ACTIVE + 209 = 490 EQUITY consistent"
+  },
+  "g13": {
+   "assessed": 8014,
+   "verified_listed_observed": 8013,
+   "unverified": [
+    "BENH 2026-10-15 NONPOSITIVE_PRICE quarantine kept restricted"
+   ],
+   "traded_rows_verified": 8013,
+   "traded_rows_missing": 1,
+   "candidate_sha256_per_date": "present",
+   "suspension_clearance": "UNVERIFIED",
+   "ca_restrictions": 667,
+   "owner_authorization": "NOT_GRANTED",
+   "production_admission": "BLOCKED"
+  },
+  "g11_stale_hash": "INFO: g11 acceptance JSON g12_master block cites 1062 rows/hash aebf6e82 \u2014 superseded by 942/b494ce27 (corrections section documents the fix; hash-binding section not regenerated)",
+  "verdict": "PASS with INFO doc inconsistency"
+ },
+ "T03_A10_retest": {
+  "head": "caf43aae (contains b4f47a1b)",
+  "records": 667,
+  "sum_n_events": 901,
+  "record_decision": {
+   "VERIFIED_DISTRIBUTION_EVENT": 86,
+   "PARTIALLY_CORROBORATED_EVENT": 333,
+   "PENDING_OCR_EVENT": 200,
+   "ZERO_DISTRIBUTION_EVENT": 48
+  },
+  "match_class": {
+   "NONZERO_DISTRIBUTION_EVENT_IN_WINDOW": 619,
+   "ZERO_OR_NO_AMOUNT_EVENTS_IN_WINDOW": 48
+  },
+  "admitted_records": "0 for all 667",
+  "unit_tests": "test_agent10_ca_clearance.py 10/10 OK (percent/x100 normalization, zero-distribution semantics, missing->unverified not zero)",
+  "note": "directive expected 27 distribution records; current artifact has 86 VERIFIED + 333 PARTIAL nonzero-leaning tiers \u2014 tier definitions evolved; counts internally consistent",
+  "verdict": "PASS"
+ },
+ "T04_A2_retest": {
+  "head": "5c38e02d",
+  "tests": "test_financial_data_service 19/19 OK",
+  "pit": "available_at <= as_of enforced; invalid as_of rejected; quarantine preserved not merged (test_quarantine_preserved_not_merged)",
+  "conflicts": "37 prior net_profit conflicts investigated -> docs/AGENT2_PRIOR_CONFLICT_INVESTIGATION_2026-12-04.md; quarantine preserved; none feed growth metrics",
+  "manifest": "19 SHA-256 entries verified per F14 addendum",
+  "f14": "PIT cutoff fix + HLBSL ingestion (637 capture_ids) committed",
+  "verdict": "PASS"
+ },
+ "T05_A9_retest": {
+  "latest_head": "263bcf79",
+  "QA-A9-04": {
+   "severity": "CRITICAL",
+   "status": "OPEN",
+   "detail": "app.main ImportError: consume_release_bundle, GenerationEligibilityError, GenerationIntegrityError do not exist in canonical_history_consumer (exposes inspect_release_bundle/load_certified_ohlcv_bars/bars_by_symbol/verify_release_gate_approval). Entire application fails to start at 263bcf79. New /v1/research/consumer/import+status endpoints and persist_generation unreachable. Commit claims '33 canonical consumer tests pass' \u2014 module-level tests pass but app import path broken; no test imports app.main on this head."
+  },
+  "QA-A9-01": {
+   "status": "OPEN @263bcf79",
+   "detail": "consume_scanner_reference_bundle.py:624 output_dir.mkdir uncaught NotADirectoryError \u2014 reproduced live (file-identical to 8156ef95)"
+  },
+  "QA-A9-02": {
+   "status": "OPEN (improved) @8156ef95",
+   "detail": "live benchmark uvicorn: sequential p50 167ms/p95 4595ms; concurrent 8x5 p50 1479ms p95 1821ms max 1821ms, 40/40 ok, no timeouts \u2014 ~9x degradation, still effectively serialized vs prior p50 1817/p95 3779/max 12881 with timeouts"
+  },
+  "QA-A9-03": {
+   "status": "PARTIALLY_ADDRESSED",
+   "detail": "canonical_history_consumer wired via canonical_runtime endpoints at 8156ef95 (status/candidate-history/intraday auth-gated, verified live 'Authentication required'); 263bcf79 attempts consumer/import but breaks app. correction_impact/replay_with_corrections STILL has no non-test caller at 263bcf79"
+  },
+  "browser": "BLOCKED \u2014 playwright driver still fails (Connection closed reading driver, py3.15 libc++ mismatch); /usr/bin/python3=3.9 no playwright; no rendered offline/SW/reconnect tests executed",
+  "verdict": "FAIL at head 263bcf79 (QA-A9-04); last-good 8156ef95 PARTIAL"
+ },
+ "T06_A8_retest": {
+  "head": "8889ca95",
+  "generation": "rel-2026-12-04a",
+  "payload": "27/27 files sha256-verified against extracted payload (/private/tmp/payload_rel-2026-12-04a)",
+  "dataset_sha256": "recomputed == claimed 58c63f2a...",
+  "record_eligibility": {
+   "eligible_records": 0,
+   "rule": "all certification dims VERIFIED; turnover re-derived Decimal-exact"
+  },
+  "consumer": "inspect_release_bundle BLOCKED correctly (no_eligible_records, unsigned_approval) \u2014 verified previously, unchanged",
+  "admission_requirements": "human owner: signed release_gate_approval.json (p166.v1 HMAC attestation, operator keyring outside repo, decision_cutoff aware, non-revoked) + eligible_records>0 certification ledger; empty/unsigned generations stay BLOCKED",
+  "verdict": "PASS (release qualification correct; admission remains owner-gated)"
+ },
+ "constraints": {
+  "admitted_records": 0,
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED",
+  "budget_usd": 0,
+  "merges": "none",
+  "self_approval": "none"
+ }
+}

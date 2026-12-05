@@ -97,18 +97,19 @@
       if(placeholder)input.placeholder=placeholder;
       wrap.append(input); controls.append(wrap); return input;
     };
-    const cutoff=field("sd-history-cutoff","Decision cutoff (required)","datetime-local");
+    const cutoff=field("sd-history-cutoff","Decision cutoff (required)","date");
     const generation=field("sd-history-generation","Generation ID (required)","text","immutable generation");
     const release=field("sd-history-release","Release ID (required)","text","immutable release");
     const button=document.createElement("button");button.type="button";
     button.id="sd-history-load";button.textContent="Load generation-bound history";
     controls.append(button);
-    host.insertAdjacentElement("afterend",controls);
+    el("sd-chart-status").insertAdjacentElement("afterend",controls);
     button.addEventListener("click",()=>loadCandidates(symbol));
     return controls;
   }
 
-  async function loadCandidates(sym) {\n    const requestGeneration=window.__sdHistoryGeneration;
+  async function loadCandidates(sym) {
+    const requestGeneration=window.__sdHistoryGeneration;
     const status=el("sd-chart-status"), summary=el("sd-candidate-summary"), host=el("sd-chart-container");
     status.textContent=summary.textContent="Awaiting explicit cutoff and immutable generation/release selection.";
     host.replaceChildren();
@@ -120,7 +121,7 @@
       status.textContent=summary.textContent="UNAVAILABLE — enter decision cutoff, generation ID and release ID; no unbound cohort fallback.";
       return;
     }
-    const decisionCutoff=cutoff.replace("T","T")+":00Z";
+    const decisionCutoff=cutoff;
     if(pending)pending.abort();
     const request=new AbortController();pending=request;
     const timeout=setTimeout(()=>request.abort(),30000);

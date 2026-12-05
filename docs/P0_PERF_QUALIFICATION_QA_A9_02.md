@@ -181,4 +181,83 @@ clock was inflated. Not a code defect.
 Evidence: `evidence/perf_qualification_qa_a9_02_recovered/`
 (`summary.json`, `raw_timings.jsonl`, `recovery_probe_verified.json`).
 
+## Round 3 — accuracy closure + mandatory runtime benchmark (T09–T12)
+
+### T09/T10 — broker_api symbol-record validation rewritten
+
+Confirmed defect fixed: the previous validator required **all**
+numerics ≥ 0, which rejected legitimate net sellers. New contract
+(exact Decimal throughout, `schemas/broker-aggregates-v1` semantics):
+
+- Gross legs (`buy/sell_amount`, `buy/sell_quantity`,
+  `transaction_count`) must be nonnegative; quantities and txn count
+  must be integers.
+- Net legs (`net_amount`, `net_quantity`) are **signed** and must
+  equal `buy − sell` exactly.
+- `participation_ratio` bounded [0, 1]; all values must be finite.
+- `generation_id` must equal the bundle's `generation_id`
+  (release/generation binding); `schema_version` must be `1.0.0`;
+  `eligibility_status` must be `ELIGIBLE` (QUARANTINED/EXCLUDED
+  rejected, not served).
+- `source_provenance` required: `source_id`, 64-hex
+  `source_payload_sha256`, timezone-aware `retrieved_at_utc` not in
+  the future; `created_at_utc` must be timezone-aware and ≤ now (PIT).
+- Window dates valid ISO, `start ≤ end ≤ today`.
+- Dedup on schema `uniqueKeys` (security, broker, window_type,
+  window_end_date): identical replay dedupes, conflicting content is
+  rejected as `conflicting_duplicate_identity`.
+- Symbol→`security_id` uses the trusted equity manifest; symbols with
+  conflicting identity mappings fail closed
+  (`security_identity_conflict`).
+- **Every rejected record is reported** in `rejected_records` with an
+  explicit reason — never silently dropped or zero-filled.
+- `footprint_score` remains `null`.
+
+Tests: `test_broker_api.py` now 23 tests incl. legitimate net buyer +
+net seller, each rejection reason, dedup/conflict, blocked state.
+
+### T11 — warm-path root cause + correction
+
+Profile evidence: per-request cost was assembly (~5–15ms Python:
+breadth loop over ~480 quotes, sector merge, index arithmetic,
+freshness) + FastAPI `jsonable_encoder`+`JSONResponse` serialization
+of a ~1MB payload — all GIL-bound, so 16-way concurrency serialized
+to ~12 rps (matches committed c16 p50 1328ms).
+
+Correction (no freshness/accuracy weakening):
+
+- `_live_assembly` memo keyed on the tuple of constituent cache
+  `(path → fetch timestamp, error)` — the assembled payload can only
+  change when an upstream path refetches or an error state flips.
+  Freshness granularity is still per-path TTL; stale/degraded
+  transitions change the key and reassemble with honest labels.
+- `live_market_response()` serves the **pre-serialized JSON body**,
+  cached alongside the payload (single slot, bounded ~2MB), bypassing
+  per-request `jsonable_encoder`. Falls back to dict on
+  serialization failure (non-finite floats).
+- `generated_at_npt` is now the assembly timestamp of the memoized
+  payload; per-symbol data freshness remains in `freshness`.
+
+### T12 — mandatory runtime benchmark (full application)
+
+`app.main:app` via uvicorn (`full_app_server.py` — only
+`live_market.BASE` redirected; all middleware/routes/serialization are
+production code). Stub provider, warm cache, 3×400 requests @ c16:
+
+| Round | p50 | p95 | p99 | max | rps | errors |
+|---|---|---|---|---|---|---|
+| 1 | 88.0ms | 182.7ms | 237.9ms | 241.9ms | 155.5 | 0 |
+| 2 | 101.7ms | 232.4ms | 296.0ms | 329.6ms | 132.8 | 0 |
+| 3 | 83.3ms | 126.2ms | 189.7ms | 193.0ms | 177.5 | 0 |
+
+**Acceptance: PASS** — worst p95 232ms < 500ms; worst p99 296ms <
+1000ms; zero timeouts; zero unexpected HTTP errors. Provider calls
+per round ≈ 0 warm (TTL cache); assembly memo hit ~100%.
+
+Real-upstream smoke (default yonepse BASE, no stub): cold 2937ms,
+warm c16 n200 p50 40.9ms / p95 47.0ms / p99 51.1ms / 0 errors — stub
+and actual upstream separated as required.
+
+Evidence: `evidence/t12_full_app_benchmark/{summary,raw_timings}`.
+
 admitted_records=0 · research_only · production AI DISABLED · $0.

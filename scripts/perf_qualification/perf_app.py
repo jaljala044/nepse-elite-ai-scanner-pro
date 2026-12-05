@@ -34,7 +34,8 @@ app = FastAPI(title="perf-qualification-harness")
 
 @app.get("/v1/live/market")
 def live_market_payload():
-    return live_market.live_market()
+    # Same code path as production main.py route.
+    return live_market.live_market_response()
 
 
 @app.get("/v1/live/refresh")
@@ -58,6 +59,9 @@ def reset_cache():
     memo = getattr(live_market, "_freshness_memo", None)
     if memo is not None:
         memo.update({"rows": None, "ref": None, "value": None})
+    asm = getattr(live_market, "_live_assembly", None)
+    if asm is not None:
+        asm.update({"key": None, "payload": None, "body": None})
     return {"cleared": True}
 
 

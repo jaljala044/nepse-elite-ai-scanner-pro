@@ -18,7 +18,7 @@ import csv
 import io
 import json
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -265,21 +265,31 @@ def flows(window="1M", limit=25):
 
 
 def _security_map():
+    """symbol -> security_id from the trusted equity manifest.
+
+    Conflicting identities (same symbol, different security_id) are
+    recorded as conflicts and never silently resolved."""
     global _security_map_cache
     if _security_map_cache is not None:
         return _security_map_cache
-    mapping = {}
+    mapping: dict[str, str] = {}
+    conflicts: set[str] = set()
     try:
         with MANIFEST_PATH.open(newline="", encoding="utf-8-sig") as fh:
             for r in csv.DictReader(fh):
                 sym = str(r.get("symbol", "")).strip().upper()
                 sid = str(r.get("security_id", "")).strip()
-                if sym and sid:
+                if not sym or not sid:
+                    continue
+                if sym in mapping and mapping[sym] != sid:
+                    conflicts.add(sym)
+                    mapping.pop(sym, None)
+                elif sym not in conflicts:
                     mapping[sym] = sid
     except (OSError, ValueError, KeyError, csv.Error):
-        mapping = {}
-    _security_map_cache = mapping
-    return mapping
+        mapping, conflicts = {}, set()
+    _security_map_cache = {"map": mapping, "conflicts": conflicts}
+    return _security_map_cache
 
 
 _BROKER_SCHEMA_FIELDS = {
@@ -289,9 +299,6 @@ _BROKER_SCHEMA_FIELDS = {
     "participation_ratio", "generation_id", "schema_version",
     "source_provenance", "created_at_utc", "eligibility_status",
 }
-_BROKER_NUMERIC = ("buy_quantity", "sell_quantity", "buy_amount",
-                   "sell_amount", "net_quantity", "net_amount",
-                   "transaction_count", "participation_ratio")
 
 
 def symbol_report(symbol, window="1M"):
@@ -308,7 +315,10 @@ def symbol_report(symbol, window="1M"):
     sym = out["symbol"]
     if not sym:
         return {**out, "reason": "symbol_required"}
-    sid = _security_map().get(sym)
+    ident = _security_map()
+    if sym in ident["conflicts"]:
+        return {**out, "reason": "security_identity_conflict"}
+    sid = ident["map"].get(sym)
     if sid is None:
         return {**out, "reason": "security_identity_unmapped"}
     try:
@@ -341,63 +351,192 @@ def symbol_report(symbol, window="1M"):
             return {**out, "reason": "broker_aggregates_schema_invalid",
                     "dataset_admission_state": state}
         rows = []
-        seen = set()
+        rejected: list[dict] = []
+        seen: dict[tuple, str] = {}
+        bundle_generation = doc.get("generation_id")
+        today = date.today()
+        now_utc = datetime.now(timezone.utc)
+
+        def reject(r, reason):
+            rejected.append({"broker_id": str(r.get("broker_id", "")),
+                             "reason": reason})
+
         for r in reader:
             if str(r.get("security_id", "")).strip() != sid:
                 continue
             if str(r.get("window_type", "")).strip() != window:
                 continue
-            key = (sid, str(r.get("broker_id", "")).strip(), window)
+            broker_id = str(r.get("broker_id", "")).strip()
+            # uniqueKeys contract: security_id+broker_id+window_type+
+            # window_end_date — identical replay dedupes, conflicting
+            # content rejects the record explicitly.
+            key = (sid, broker_id, window,
+                   str(r.get("window_end_date", "")).strip())
+            row_fingerprint = "|".join(
+                str(r.get(f, "")) for f in sorted(_BROKER_SCHEMA_FIELDS))
             if key in seen:
-                return {**out,
-                        "reason": "broker_aggregates_duplicate_key"}
-            seen.add(key)
+                if seen[key] != row_fingerprint:
+                    reject(r, "conflicting_duplicate_identity")
+                continue
+            seen[key] = row_fingerprint
+
+            reason = None
             vals = {}
-            bad = False
-            for f in _BROKER_NUMERIC:
+            # --- numeric contract (exact Decimal) -------------------
+            # gross legs must be nonnegative integers/decimals;
+            # net legs are SIGNED (net sellers are legitimate).
+            gross_int = ("buy_quantity", "sell_quantity",
+                         "transaction_count")
+            gross_dec = ("buy_amount", "sell_amount")
+            signed_dec = ("net_amount", "net_quantity",
+                          "participation_ratio")
+            for f in gross_int:
                 try:
                     d = Decimal(str(r[f]))
                 except (InvalidOperation, TypeError, ValueError):
-                    bad = True
+                    reason = f"invalid_{f}"
                     break
-                if not d.is_finite() or d < 0:
-                    bad = True
+                if not d.is_finite() or d != d.to_integral_value() \
+                        or d < 0:
+                    reason = f"invalid_{f}"
                     break
-                vals[f] = str(d)
-            if bad:
+                vals[f] = d
+            if reason is None:
+                for f in gross_dec:
+                    try:
+                        d = Decimal(str(r[f]))
+                    except (InvalidOperation, TypeError, ValueError):
+                        reason = f"invalid_{f}"
+                        break
+                    if not d.is_finite() or d < 0:
+                        reason = (f"nonfinite_{f}" if not d.is_finite()
+                                  else f"invalid_{f}")
+                        break
+                    vals[f] = d
+                for f in signed_dec:
+                    if reason is not None:
+                        break
+                    try:
+                        d = Decimal(str(r[f]))
+                    except (InvalidOperation, TypeError, ValueError):
+                        reason = f"invalid_{f}"
+                        break
+                    if not d.is_finite():
+                        reason = f"nonfinite_{f}"
+                        break
+                    vals[f] = d
+            if reason is None:
+                # net legs must be exact buy - sell (Decimal, signed)
+                if (vals["buy_amount"] - vals["sell_amount"]
+                        != vals["net_amount"]):
+                    reason = "net_amount_mismatch"
+                elif (vals["buy_quantity"] - vals["sell_quantity"]
+                        != vals["net_quantity"]):
+                    reason = "net_quantity_mismatch"
+                elif not (0 <= vals["participation_ratio"] <= 1):
+                    reason = "participation_ratio_out_of_bounds"
+            # --- window + point-in-time validity --------------------
+            if reason is None:
+                try:
+                    ws = date.fromisoformat(
+                        str(r["window_start_date"]).strip())
+                    we = date.fromisoformat(
+                        str(r["window_end_date"]).strip())
+                except (TypeError, ValueError):
+                    reason = "invalid_window_dates"
+                else:
+                    if ws > we or we > today:
+                        reason = "window_dates_invalid_or_future"
+            # --- generation / release binding ------------------------
+            if reason is None:
+                if str(r.get("generation_id", "")).strip() \
+                        != str(bundle_generation or ""):
+                    reason = "generation_id_mismatch"
+                elif str(r.get("schema_version", "")).strip() \
+                        != "1.0.0":
+                    reason = "schema_version_unsupported"
+                elif str(r.get("eligibility_status", "")).strip() \
+                        not in ("ELIGIBLE",):
+                    reason = "record_not_eligible"
+            # --- provenance ------------------------------------------
+            if reason is None:
+                prov = r.get("source_provenance")
+                if isinstance(prov, str):
+                    try:
+                        prov = json.loads(prov)
+                    except ValueError:
+                        prov = None
+                if not isinstance(prov, dict):
+                    reason = "source_provenance_missing"
+                else:
+                    sha = str(prov.get("source_payload_sha256", ""))
+                    src = str((prov or {}).get("source_id", ""))
+                    rt = str((prov or {}).get("retrieved_at_utc", ""))
+                    if (not src.strip() or len(sha) != 64
+                            or any(c not in "0123456789abcdefABCDEF"
+                                   for c in sha)):
+                        reason = "source_provenance_invalid"
+                    else:
+                        try:
+                            ts = datetime.fromisoformat(
+                                rt.replace("Z", "+00:00"))
+                            if ts.tzinfo is None \
+                                    or ts > now_utc:
+                                reason = "provenance_timestamp_invalid"
+                        except ValueError:
+                            reason = "provenance_timestamp_invalid"
+            # --- created_at PIT ---------------------------------------
+            if reason is None:
+                try:
+                    ca = datetime.fromisoformat(
+                        str(r.get("created_at_utc", ""))
+                        .replace("Z", "+00:00"))
+                    if ca.tzinfo is None or ca > now_utc:
+                        reason = "created_at_invalid_or_future"
+                except ValueError:
+                    reason = "created_at_invalid_or_future"
+            if reason is not None:
+                reject(r, reason)
                 continue
-            # cross-check net = buy - sell on amounts and quantities
-            if (Decimal(vals["buy_amount"]) - Decimal(vals["sell_amount"])
-                    != Decimal(vals["net_amount"])):
-                return {**out,
-                        "reason": "broker_aggregates_net_mismatch"}
+            net_amount = vals["net_amount"]
             rows.append({
-                "broker_id": str(r["broker_id"]).strip(),
+                "broker_id": broker_id,
                 "window_type": window,
-                "window_start_date": r["window_start_date"],
-                "window_end_date": r["window_end_date"],
-                **vals,
-                "flow_label": ("net_accumulation"
-                               if Decimal(vals["net_amount"]) > 0 else
-                               "net_distribution"
-                               if Decimal(vals["net_amount"]) < 0 else
-                               "balanced"),
-                "generation_id": r.get("generation_id"),
-                "schema_version": r.get("schema_version"),
-                "eligibility_status": r.get("eligibility_status"),
+                "window_start_date": str(r["window_start_date"]).strip(),
+                "window_end_date": str(r["window_end_date"]).strip(),
+                "buy_quantity": str(vals["buy_quantity"]),
+                "sell_quantity": str(vals["sell_quantity"]),
+                "buy_amount": _dec_str(vals["buy_amount"]),
+                "sell_amount": _dec_str(vals["sell_amount"]),
+                "net_quantity": str(vals["net_quantity"]),
+                "net_amount": _dec_str(net_amount),
+                "transaction_count": str(vals["transaction_count"]),
+                "participation_ratio": _dec_str(
+                    vals["participation_ratio"]),
+                "flow_label": ("net_accumulation" if net_amount > 0
+                               else "net_distribution"
+                               if net_amount < 0 else "balanced"),
+                "generation_id": str(r["generation_id"]).strip(),
+                "schema_version": "1.0.0",
+                "eligibility_status": "ELIGIBLE",
                 "footprint_score": None,
             })
         rows.sort(key=lambda r: (r["broker_id"]))
         return {**out, "status": "RESEARCH_ONLY" if rows else "UNAVAILABLE",
                 "bundle_id": doc.get("bundle_id"),
+                "generation_id": bundle_generation,
                 "dataset_admission_state": state,
                 "rows": rows,
                 "row_count": len(rows),
+                "rejected_records": rejected,
+                "rejected_count": len(rejected),
                 "security_id": sid,
-                "reasons": [] if rows else ["no_broker_aggregate_rows"],
+                "reasons": ([] if rows else ["no_broker_aggregate_rows"]),
                 "note": ("Per-security broker-channel aggregates from "
                          "the admitted generation; descriptive only, "
-                         "broker identity unverified, score withheld.")}
+                         "broker identity unverified, score withheld. "
+                         "Rejected records are listed explicitly and "
+                         "never zero-filled.")}
     except (OSError, ValueError, TypeError, KeyError,
             InvalidOperation, csv.Error) as exc:
         return {**out, "reason": "broker_aggregates_parse_failed:"

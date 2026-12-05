@@ -74,12 +74,14 @@ def _write_keyring(directory: Path) -> Path:
 
 
 def _write_approval(root: Path, *, payload_over=None, sign_key=TEST_KEY,
-                    attested=True, kid=TEST_KEY_ID) -> Path:
+                    attested=True, kid=TEST_KEY_ID, binding=None) -> Path:
     payload = {
         "kind": "release_gate_approval", "decision": "APPROVED",
         "request_sha256": "ab" * 32, "reviewer": "Test Reviewer",
         "decided_at": "2026-01-01T00:00:00+00:00",
     }
+    if binding:
+        payload.update(binding)
     if payload_over:
         payload.update(payload_over)
     ap = root / "evidence" / "release_gate_approval.json"
@@ -147,7 +149,9 @@ def build_bundle(root: Path, *, eligible=2, authed_summary=True,
     bpath.parent.mkdir(parents=True, exist_ok=True)
     bpath.write_text(json.dumps(env))
     if approval:
-        _write_approval(root, payload_over=approval_over)
+        _write_approval(root, payload_over=approval_over,
+                        binding={"bundle_id": env.get("bundle_id"),
+                                 "dataset_sha256": env.get("dataset_sha256")})
     if write_keyring and keyring_dir is not None:
         _write_keyring(keyring_dir)
     return bpath
@@ -393,6 +397,16 @@ class TestBundleGate(unittest.TestCase):
         v = self._inspect(bp)
         self.assertFalse(v["admission_allowed"])
         self.assertTrue(any("expired" in r for r in v["reasons"]))
+
+    def test_approval_bound_to_other_bundle_rejected(self):
+        # p166.v1 approval minted for a different dataset must not admit
+        # this bundle (cross-release replay, Agent-10 D6).
+        bp = build_bundle(self.root, approval_over={
+            "bundle_id": "staging_bundle_OTHER", "dataset_sha256": "0" * 64})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_bundle_binding_mismatch" in r
+                            for r in v["reasons"]))
 
     def test_missing_keyring_rejected(self):
         bp = build_bundle(self.root, write_keyring=False)

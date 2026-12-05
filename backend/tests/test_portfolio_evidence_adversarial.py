@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -163,10 +164,16 @@ class QuarantineFailClosedTests(unittest.TestCase):
 
     def test_unconfigured_registry_blocks_verified_mark(self):
         # Default seam consults the runtime registry; with no pinned ledger
-        # configured the mark cannot be authorized.
+        # configured the mark cannot be authorized. Isolate the runtime
+        # quarantine env so the test is hermetic under configured ledgers.
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith("NEPSE_QUARANTINE")
+               and k != "NEPSE_REQUIRE_QUARANTINE_LEDGER"}
         provider = lambda eid: {"e1": _record()}.get(eid)
-        r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
-                                        security_master=_master())
+        with patch.dict(os.environ, env, clear=True):
+            r = evidence.resolve_price_mark(
+                "e1", "NABIL", record_provider=provider,
+                security_master=_master())
         self.assertEqual(r["status"], "unavailable")
         self.assertEqual(r["reason"], "quarantine_registry_unavailable")
 

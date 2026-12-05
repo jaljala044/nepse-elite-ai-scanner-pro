@@ -1,0 +1,24 @@
+name: Dependency governance
+on:
+  pull_request:
+    paths:
+      - 'tools/dependency_governance/**'
+      - 'docs/dependency-governance/**'
+      - '.github/workflows/dependency-governance.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Synthetic tests and deterministic SBOM
+        run: |
+          python3 -m unittest discover -s tools/dependency_governance -v
+          python3 tools/dependency_governance/generate_sbom.py > /tmp/sbom-a.json
+          python3 tools/dependency_governance/generate_sbom.py > /tmp/sbom-b.json
+          cmp /tmp/sbom-a.json /tmp/sbom-b.json
+          sha256sum /tmp/sbom-a.json
+      - name: Release gate (known unresolved defects must fail)
+        run: python3 tools/dependency_governance/verify_build.py

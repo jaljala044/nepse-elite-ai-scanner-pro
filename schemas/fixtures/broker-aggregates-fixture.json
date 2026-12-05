@@ -1,0 +1,26 @@
+{
+  "security_id": "NEPSE:ABC",
+  "broker_id": "BROKER001",
+  "window_type": "1M",
+  "window_start_date": "2026-11-03",
+  "window_end_date": "2026-12-03",
+  "buy_quantity": 100000,
+  "sell_quantity": 80000,
+  "buy_amount": 10400000.00,
+  "sell_amount": 8320000.00,
+  "net_quantity": 20000,
+  "net_amount": 2080000.00,
+  "transaction_count": 450,
+  "participation_ratio": 0.15,
+  "average_buy_price": 104.00,
+  "average_sell_price": 104.00,
+  "generation_id": "gen-2026-12-04a",
+  "schema_version": "1.0.0",
+  "source_provenance": {
+    "source_id": "nepse_broker_data",
+    "source_payload_sha256": "d4e5f6789012345678901234567890abcdef1234567890abcdef1234567890abcd",
+    "retrieved_at_utc": "2026-12-04T10:00:00Z"
+  },
+  "created_at_utc": "2026-12-04T10:00:00Z",
+  "eligibility_status": "ELIGIBLE"
+}

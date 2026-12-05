@@ -1,3 +1,10 @@
+## December 1, 2026 — APP-UX-002 staging acceptance
+
+- PR #532 review state contained no submitted reviews, review threads or comments when checked. The local review found duplicate in-flight scan submissions and incomplete malformed-response handling. Follow-up cancels superseded requests, exposes a busy state and keeps unavailable readiness counts and symbol inventories visibly unknown.
+- Browser verification passed at 1440, 768 and 390 pixels. It covered scanner, Pro Chart, broker intelligence and portfolio navigation, slow and superseded scans, empty results, malformed JSON, service errors, keyboard and focus behavior, and axe-core WCAG A/AA checks scoped to overview and scanner. The local backend regression suite passed 1,923 tests.
+- PR #522 head `200e56ae7b46633349cb6826166a916eda0dc5b6` conflicts in shared HTML/CSS. A disposable combined checkout retained both patches and added the missing `portfolio-entry` wrapper required by #522. The unpatched checkout throws when updating `hidden` on the absent element. With the wrapper present, both #522 frontend tests, the combined browser checks, and a real local FastAPI run using a synthetic gateway passed. The local gateway test covered authenticated create/read, tenant isolation, no-store and expired-session clearing. No changes were made to #522.
+- Staging remains blocked because no staging origin or authenticated test gateway session was available. Local synthetic gateway results do not close that gate. Rankings, recommendations and production eligibility remain disabled. Exact-head workflows are recorded in the #532 Checks view.
+
 ## November 30, 2026 integration checkpoint (second pass)
 
 Continuation of the morning checkpoint after dependency integration. All merges are squash merges on exact reviewed head SHAs with green required checks; no self-approval of own changes.
@@ -2494,3 +2501,56 @@ Investigate official NEPSE `securityDailyTradeStat` historical date support and 
 ### P4.25 next
 
 Build and validate the effective-dated security identity and corporate-action registry using the existing 36-record historical identity evidence set, six typed lifecycle events and 281-row lifecycle coverage input. Preserve the current coverage: 44 secondary dated-start records, 237 undated, zero primary dated-start evidence; historical stable security IDs remain unresolved for the predecessor set. For BENH, preserve the ShareSansar listing notice, official per-security 14-Oct zero / 15-Oct first-positive rows and secondary first-trade archive match, while obtaining and pinning the underlying NEPSE listing PDF and contract-level floorsheet. Validate symbol/ID changes, mergers, delistings, bonus/rights, splits and instrument-class transitions before historical joins or scanner admission.
+
+## B06–B10 — Backtesting QA and Performance Validation (2026-11-30, branch b06-b10-backtest-qa-validation)
+
+- Base: `agent9/final-application-integration` (includes PR #542 V3.1 core engines; PR #544 causal-label fix intentionally excluded — B01–B05 scope owned by Main ChatGPT).
+- Added `backend/app/backtest_qa_bias.py` — 14-check machine-readable dataset audit (look-ahead, survivorship, corporate-action leakage, delisted/merged, missing sessions, duplicates, stale prices, OHLCV geometry, suspension, unverified broker/sector, quarantine, execution assumptions, post-signal availability, train/test contamination).
+- Added `backend/app/horizon_performance.py` — per-horizon report layer (T+2 3–5 sessions, SWING 1–4w, POSITIONAL 1–6m, INVESTMENT 6–24m) with sample size, completed/unresolved, win rate, avg gain/loss, net return, profit factor, expectancy, max drawdown, reward/risk, target/stop hit rates, costs, eligibility/confidence; unresolved never counted as win/loss; horizons never aggregated.
+- Added `backend/app/portfolio_simulation.py` — capital allocation, sizing, concurrency, sector/security concentration, T+2 settlement lag, exposure/liquidity limits, MTM equity, portfolio drawdown, consecutive losses, capital exhaustion, risk violations; unresolved positions reserve capital and cannot silently release.
+- Added `backend/app/signal_evaluation.py` — BUY/SELL/HOLD/WAIT evaluation, entry-zone accuracy, T1/T2/T3-style target/stop outcomes, censored observations, preserved timestamps/methodology/evidence refs.
+- Added `backend/app/backtest_robustness.py` — 15 stress scenarios incl. costs, slippage, liquidity, delayed entries/exits, corrections, sideways, distribution, consecutive losses, parameter sensitivity, OOS, walk-forward, small-sample flags, deterministic bootstrap CIs.
+- Added `backend/tests/fixtures/backtest_synthetic.py` (deterministic seeded fixtures, `source="synthetic"`) and `backend/tests/test_backtest_qa_b06_b10.py` — **37 tests, all passing** via `python -m unittest`.
+- **Disposition:** software implementation + synthetic acceptance tests complete. Real-market backtesting remains blocked pending certified data (B01–B05 certification chain). No canonical dataset modification, no BUY activation, no self-approval.
+
+## Agent 9 — Final application acceptance D21–D67 (2026-12-03, branch agent9/final-application-integration, PR #546)
+
+- Release consumer hardened through D53: authenticated expected digests, producer `dataset_sha256` recomputed from verified payload bytes, mandatory certification summary, typed schemas (VARCHAR security_id, DECIMAL(38,9) prices, BIGINT volume), live-view/state verification, integrity-gated rollback, TOCTOU re-hash. 41/41 adversarial tests; real Agent-8 `rel-2026-12-02n` revision-q import verified (23 files, 20 tables, 549,804 rows, VERIFY-OK, real generation switch + rollback + tamper rejection). Evidence: `deploy/staging/evidence/agent9_release_integration_2026-12-02q.json`.
+- Refresh orchestrator hardened through D67: committed-only checkpoints, integrity-gated idempotent skips, certified-calendar freshness (`UNKNOWN` → production blocked), HTTP readback gate, rollback on readback failure, flock concurrency, freshness-before-commit, `--expected-state-digest`. Cases A–K verified live.
+- Browser acceptance: `e2e/staging-sections.spec.mjs` — 12 sections × 3 viewports (1440×900, 768×1024, 390×844); browser-acceptance CI green on `79843ef1`.
+- Load acceptance: 11 endpoints × 10/50/100 users with per-endpoint p50/p95/p99/max, error rates, docker stats; load-test CI green on `79843ef1`.
+- Cross-agent merges: PR #542 `336fcff4`, PR #547 `86a3c6f2`, PR #545 `b9c93a73` (conflicts resolved; canonical segment gate kept; Agent-3 fixtures rebuilt with hash-bound evidence — 64/64 tests).
+- Full matrix: `docs/AGENT9_D21_D67_ACCEPTANCE_MATRIX_2026-12-03.md`. All items INTEGRATION_PASS / PENDING_INDEPENDENT_ACCEPTANCE. No production activation; production AI recommendations remain OFF.
+
+## Agent 9 — Final PWA release readiness (2026-12-03, branch agent9/final-pwa-release-readiness, draft PR #557)
+
+- D68–D76 scheduler findings A–I reproduced and fixed in `scripts/staging_refresh_orchestrator.sh` (`44946762`): fail-closed mkdir-lock fallback, argv-safe paths, missing-DB integrity failure, app health/readback identity gate with rollback, freshness-write rollback, completed-session freshness, malformed-calendar → UNKNOWN+BLOCKED, idempotent-skip marker cleanup. D21–D67 regressions preserved.
+- Cross-agent consolidation: merged agent6 PR #555 `98841376`, freshness/healthcheck `373f21d4`, portfolio DOM contract `a8c9447b`, agent3/backtest-consolidation `25880264` (authoritative engine + QA layer), agent2/final-authentication `b3a6c05a` (P158 OCR + ~6.9k announcement priors), Agent 11 QA evidence (90 tests pass), PR #533 CLI, PR #551 capture-workflow fix, PR #552 ops doc. PRs #554/#548/#469 evaluated and excluded (competing older-base backtest track / oversized research cohort).
+- Zero-cost PWA verified: manifest, 3 valid PNG icons, versioned service worker (shell-only, API never cached), offline fallback, honest API-failure states, UI-pref persistence, `pwa-contract.test.cjs` added to `npm run check` (passes in CI). Physical-device acceptance not performed — emulation/contract only.
+- Real defect fixed: `signal_store.py` shared-connection refactor eliminated concurrent DuckDB 500s under load.
+- Load acceptance: 11 endpoints × 10/50/100 users, all 200s, zero 5xx; expected 404/422 client errors distinguished; cpu 0.10–0.12%, mem ~55MiB. Full numbers in `docs/AGENT9_PWA_RELEASE_READINESS_2026-12-03.md`.
+- Browser acceptance: `staging-sections.spec.mjs` wired into CI — 43/43 Playwright tests pass on exact head (12 sections × 3 viewports + failure states). Fixed unreachable `#unified-coverage` section (added nav link).
+- Dependency lock: `backend/requirements-lock.txt` (uv-compiled, python 3.12 matching Dockerfile) + CI-pinned `nepse-shared-validation` git package; local suite 2526 tests green.
+- Exact-head CI: staging-deployment acceptance 8/8 SUCCESS on `c304e196` (run 47080756039); all other workflows green. Final doc-only head follows.
+- Status: READY_FOR_INDEPENDENT_REVIEW. Production AI recommendations DISABLED; nonzero admissions blocked pending owner authorization; no production merge/activation.
+
+## Agent 9 — Final release acceptance (2026-12-03, branch agent9/final-pwa-release-readiness, draft PR #557)
+
+- TASK 01 dependency review: Agent 1 `edca9e11` (824 tests OK), Agent 8 `7291ce41` (52+31 OK), Agent 7 `c13a6044` (578 tests OK) verified producer-side in master-data worktrees; consumer release contract unchanged — no code changes required. Agent 2 PR #558 and Agent 3 D-A3-02 settlement repair not yet delivered.
+- TASK 02 authenticated release rehearsal: `scripts/release_rehearsal.py` — 24/24 steps PASS, continuous sign→admit→build→verify→certify→bundle→typed-import→verify-db→API-readback→PWA-shell→generation-switch→rollback→revocation→tamper-detection with identical hashes, `admitted_records=0`, ephemeral test keyring (no real approvals). Evidence: `deploy/staging/evidence/agent9_release_rehearsal_synthetic.json`; producer HEAD `7291ce41` recorded.
+- TASK 03 Agent 11 support package: `docs/AGENT9_FINAL_RELEASE_ACCEPTANCE_2026-12-03.md` — reproducible env (requirements-lock), 12 sections × 3 viewports (43/43 CI pass on `c304e196`), scanner missing-vs-negative semantics, 8 weights/4 horizons verified in code.
+- TASK 04 physical-device checklist: zero-cost owner checklist for Android Chrome + iPhone Safari install, offline, SW update, stale warnings — PENDING_INDEPENDENT_ACCEPTANCE, emulation not claimed as device testing.
+- TASK 05 freeze: single consolidated RC branch retained, dependency lock + immutable release/rollback artifacts preserved, external dependencies documented. No merge, no deployment, production AI recommendations DISABLED.
+- Status: READY_FOR_INDEPENDENT_REVIEW. Exact-head CI green (7/7 workflows on `0a4f0f29`).
+
+## Agent 8 — Level 4 canonical release integration (2026-12-03, branch agent8/l4-canonical-release-integration + agent8/l4-release-status-panel)
+
+- md repo PR #81 (draft) @48f7c831, CI green; scanner repo PR #565 (draft) @98b96bfb.
+- T08 P349/P350 certification crosswalk: 11,743 records, 4 layers separated; Agent-1 P354 authoritative superset (P355 +440 → 8,014 factual eligible per P359).
+- T09 P341 actual import: versioned `nepse-turnover-corroboration/1` packaging; 8,947 EXACT_AGREE rows imported typed via staging consumer + hash-verified via canonical-history consumer (ADMITTED_FOR_RESEARCH, 16/16 payload).
+- T10 Agent-10 ledger v5: 1,489 rows validated, 30/30 artifact hash spot-checks, all pending release gate.
+- T11 `nepse-turnover-reader/1` certified mode: authenticated sha256 required for sidecar AND ledger; Agent-6 @3cc0fe53 adoption recorded.
+- T12 owner interface qualified: 146 REVIEW_READY + 3 unresolved preserved, default DEFER.
+- T13 release-status API + PWA panel implemented (actual API values; browser test pending Agent-9/11).
+- T14 resilience executed: locks, generation switch, real rollback, tamper, invalid readback.
+- admitted_records=0 throughout; $0 budget; production AI DISABLED.

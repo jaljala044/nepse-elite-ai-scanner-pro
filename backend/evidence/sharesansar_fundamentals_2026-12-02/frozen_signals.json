@@ -1,0 +1,453 @@
+{
+ "decision_time": "2026-12-02T09:10:04.804606+00:00",
+ "methodology": "v31_investment_review_v1",
+ "frozen": 38,
+ "skipped_non_no_trade": 222,
+ "errors": [],
+ "signals": [
+  {
+   "symbol": "ALICL",
+   "signal_id": "7503f78755d44b67c5295874ec39d73346ff3d5c8a907acc39a2183f6a713973",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "BANDIPUR",
+   "signal_id": "873297921f256508e7d4bd890acb4208b766352f5c0504cf14190b51a92500b2",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "CGH",
+   "signal_id": "73251c3f1ef62f201ac0a2082a8011aad7b6ace04398571f2fdbd99b5e943a6b",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "CITY",
+   "signal_id": "2d100efd4db0ca4dcf90bb1d54be30b4d1db1364d103326b6dcd3a7ef3ef9110",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "CLI",
+   "signal_id": "672dbd2761ab80c5fecd9e90c4a25f0efce2a70ac31ba8ca249ec59e631f22e6",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "HEI",
+   "signal_id": "71502cd7a69f2941b9a04e802d708a9ea5147d14a0a8e87b4a5aff76a941f4b3",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "HFIN",
+   "signal_id": "24a2bd856b38d40333e029673eb4da182f75902c8d9231cc6e97d3f27fc734fe",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "HLI",
+   "signal_id": "36fe9ea484655dbffa8174d3b0e7c878df765fe75b288b2dfa973dd8f9e95531",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "HRL",
+   "signal_id": "2118d17aa121efbba60c4b069bdef688b82272e9bc6a75b1fb15c175faa8f0aa",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "IGI",
+   "signal_id": "1ce166b75c397a9bd9a85c2f6a3af30cd4ad8fecb0aca430f06c1c1726352e86",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "ILI",
+   "signal_id": "ed8195dc48c25ab52b8e4fb288eb7b584dfdf700c118463dc222ea5fc402491e",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "JFL",
+   "signal_id": "5ba62189aac03da0589fff80dec06e51ec7ed0390ab03a1e4403790da31a522f",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "KDL",
+   "signal_id": "1e7a06a4fdc5ed7ff1ef19c25652443308df4869ea93dd213252a5d3e93bb492",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "LICN",
+   "signal_id": "b7735694eb2c95582e8848386322bf729795c50550f154e7bca8612949792ec9",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "MCHL",
+   "signal_id": "5c249288edd3963b94ef7ffe2be2ae0a55229d126b504e09a75e1c5c5e0e18a1",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "NICL",
+   "signal_id": "9ca8bc9474614c26a73a4f320835898edd2d9e3aaf6470481b5da9733fdafdbc",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "NIL",
+   "signal_id": "3000f64698082d37ff9d4029b28a9ceee9ce32b9317d7d5008739c61defcc207",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "NLG",
+   "signal_id": "33a0bd4305e48c4cb20a79b9494391e9e669d0cbc97dba10effaf2325bf30a26",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "NLIC",
+   "signal_id": "ac61ffdbe33bba9f62646bff3974417bbb80d97a24a81fdfaf5a39592ab881f2",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "NLICL",
+   "signal_id": "fc82caead5f2fc4c319fb48580961e1f9de2e2b9b1f4b129d6e3304db97782ac",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "NRIC",
+   "signal_id": "ad952b6c0a33beba413e6d415db60bffb69f4c68913e39f45bdefa2602189969",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "NTC",
+   "signal_id": "2eee8f13ceea323f267d69250c5219d59c4f7c310f3c4ac52c87af464516d40e",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "OHL",
+   "signal_id": "9cfc83eb5e9385c9314442f2a86abd329c314be0333b7b26063f88f271b9d731",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "PMLI",
+   "signal_id": "016fc559e2a029639b19e9cb436c66d00fed331d89bdd56beed50cd1ac230aa8",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "PRIN",
+   "signal_id": "e557d8e4210e7d4259c1df90cafb0da7d2b63c1462028976dadc52458bd8d616",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "RBCL",
+   "signal_id": "486d67bc392dc068ea79a8844b484f703278d6aa6cb84ebf0202847dedb9be29",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "RNLI",
+   "signal_id": "3a3ba7b78dcfcae7d98ad7ea7b84797db47709cab5941951dd8e21f8c41f28fe",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SALICO",
+   "signal_id": "1191d9644b4d87b6d6c6965217035e180a9e4577364f219cba4bf7ad67b1face",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SARBTM",
+   "signal_id": "b3558b028f0766be818fe8c88d2792e450a6b9e40ea5c20d94d6a63cf419f0ba",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SGIC",
+   "signal_id": "7e373ded54344e97afc8150d42d512e1cebf639c69f83a515bcf8df719a5ec71",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SHL",
+   "signal_id": "ba3e21edf9ff6a93854d20a733fcb29b183095bdba8afd0d513f59780da59d6e",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SICL",
+   "signal_id": "92a73e4c070f9d762da1ccac373b974c494523cb86fb3c89bd88baf11f6dc5da",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SJLIC",
+   "signal_id": "4dec2f75923afeaba31f00a20bfd220e21642f09767671daaa6be3391b676110",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SNLI",
+   "signal_id": "4423529c9a2f789c4864c5df37c6b19f1ad585f40e87eebd30be6b158a505bdb",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SPIL",
+   "signal_id": "9482eb761a256883a31e6f0e1a89a2525ea711f1a91215e29d7f4f1c4810c5ef",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "SRLI",
+   "signal_id": "40c51e48f2d8077c20e317b88999ea66de6065bdb5588a0335ddf442615ba32d",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "TRH",
+   "signal_id": "52856c2714ca42280df9d399cfe6ef2a6870ddc2a8d659c0a4a791a156a0b862",
+   "store_status": "stored"
+  },
+  {
+   "symbol": "UAIL",
+   "signal_id": "c90f58c26a8c85161ecfd1abdd363afd10657c8b0adf05253143db6f4e55a39c",
+   "store_status": "stored"
+  }
+ ],
+ "skipped": [
+  {
+   "symbol": "ACLBSL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "ADBL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "AHL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "AHPC",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "AKJCL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "AKPL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "ALBSL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "ANLB",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "APHL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "API",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "AVYAN",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BARUN",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BEDC",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BFC",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BGWT",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BHCL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BHDC",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BHL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BHPL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BJHL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BNHC",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BPCL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "BUNGAL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "CBBL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "CFCL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "CHCL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "CHL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "CKHL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "CORBL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "CYCL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "CZBIL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "DDBL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "DHEL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "DHPL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "DLBS",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "DOLTI",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "DORDI",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "EBL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "EDBL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "EHPL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "FMDBL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "FOWAD",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "GBBL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "GBIME",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "GBLBS",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "GFCL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "GHL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "GILB",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "GLBSL",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  },
+  {
+   "symbol": "GLH",
+   "action": "RESEARCH_REVIEW_ONLY",
+   "reason": "non_NO_TRADE_actions_are_not_freezable_by_contract"
+  }
+ ],
+ "note": "NO_TRADE signals only; RESEARCH_REVIEW_ONLY candidates remain in investment_reviews.json. No outcomes recorded \u2014 forward returns require future sessions.",
+ "production_eligible": false
+}

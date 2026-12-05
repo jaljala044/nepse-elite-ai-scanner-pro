@@ -1,0 +1,14 @@
+[
+  {
+    "security_id": "SEC-EXAMPLE-0001",
+    "symbol": "EXAMPL",
+    "instrument_type": "equity",
+    "status": "active",
+    "valid_from": "2020-01-01",
+    "valid_to": null,
+    "evidence_id": "<primary-source-evidence-id>",
+    "evidence_tier": "primary_nepse_notice",
+    "stable_id_verified": true,
+    "effective_date_verified": true
+  }
+]

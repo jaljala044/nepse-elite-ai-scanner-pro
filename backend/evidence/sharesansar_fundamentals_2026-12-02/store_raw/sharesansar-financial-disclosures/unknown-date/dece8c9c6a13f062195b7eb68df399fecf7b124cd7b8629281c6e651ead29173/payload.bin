@@ -1,0 +1,298 @@
+<ul class="nav nav-tabs">
+    <li class="active"><a data-toggle="tab" href="#balance">BALANCE SHEET</a></li>
+    <li><a data-toggle="tab" href="#profitloss">PROFIT & LOSS ACCOUNT</a></li>
+    <li><a data-toggle="tab" href="#ratioanalysis">RATIO ANALYSIS</a></li>
+    <li><a data-toggle="tab" href="#keyratios">KEY RATIOS</a></li>
+</ul>
+<div class="tab-content">
+    <div id="balance" class="tab-pane fade in active">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td colspan="2" class="text-bold">Non Current Asset</td>
+                    </tr>
+                    <tr>
+                        <td>Property, Plant and Equipment</td>
+                        <td>1,079,754.55</td>
+                    </tr>
+                    <tr>
+                        <td>Capital Work in Progress</td>
+                        <td>44,709.80</td>
+                    </tr>
+                    <tr>
+                        <td>Intangible Assets</td>
+                        <td>2,421.22</td>
+                    </tr>
+                    <tr>
+                        <td>Financial Assets-Advance for investment in equity instruments</td>
+                        <td>143,700.00</td>
+                    </tr>
+                    <tr>
+                        <td>Other Non-Current Assets</td>
+                        <td>101,902.57</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Non-Current Assets</td>
+                        <td class="text-bold">1,372,488.14</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Current Asset</td>
+                    </tr>
+                    <tr>
+                        <td>Inventories</td>
+                        <td>764,260.28</td>
+                    </tr>
+                    <tr>
+                        <td>Trade & other Recievables</td>
+                        <td>1,421,869.13</td>
+                    </tr>
+                    <tr>
+                        <td>Cash & Bank Balance</td>
+                        <td>2,591,993.74</td>
+                    </tr>
+                    <tr>
+                        <td>Other Current Assets</td>
+                        <td>144,045.39</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Current Assets</td>
+                        <td class="text-bold">4,922,168.53</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Assets</td>
+                        <td class="text-bold">6,294,656.68</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Equity</td>
+                    </tr>
+                    <tr>
+                        <td>Share Capital</td>
+                        <td>3,688,082.18</td>
+                    </tr>
+                    <tr>
+                        <td>Other equity - Reserve and surplus</td>
+                        <td>1,751,361.31</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity</td>
+                        <td class="text-bold">5,439,443.48</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Non-Current Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td>Financial Liabilties - Borrowings</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Lease Payables</td>
+                        <td>42,644.77</td>
+                    </tr>
+                    <tr>
+                        <td>Deferred Tax Liabilities</td>
+                        <td>38,977.99</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Non-Current Liabilities</td>
+                        <td class="text-bold">81,622.76</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Current Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2" class="text-bold">Financial Liabilities</td>
+                    </tr>
+                    <tr>
+                        <td>Borrowings</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td>Trade Payables</td>
+                        <td>207,213.80</td>
+                    </tr>
+                    <tr>
+                        <td>Other financial Liabilities</td>
+                        <td>119,832.93</td>
+                    </tr>
+                    <tr>
+                        <td>Lease Payables</td>
+                        <td>10,271.29</td>
+                    </tr>
+                    <tr>
+                        <td>Other Current Liabilities</td>
+                        <td>343,042.62</td>
+                    </tr>
+                    <tr>
+                        <td>Current Tax Liabilities</td>
+                        <td>93,229.79</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Current Liabilities</td>
+                        <td class="text-bold">773,590.43</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Total Equity and Liabilites</td>
+                        <td class="text-bold">6,294,656.68</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="profitloss" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars (Rs. in '000)</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Revenue from Sale of Goods</td>
+                        <td>1,762,863.70</td>
+                    </tr>
+                    <tr>
+                        <td>Less: Cost of sales</td>
+                        <td>1,158,477.89</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Gross Profit</td>
+                        <td class="text-bold">604,385.81</td>
+                    </tr>
+                    <tr>
+                        <td>Other Income</td>
+                        <td>13,343.73</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Less: Expenses</td>
+                        <td class="text-bold">265,840.47</td>
+                    </tr>
+                    <tr>
+                        <td>Employee Benefit Expenses</td>
+                        <td>116,822.34</td>
+                    </tr>
+                    <tr>
+                        <td>Administrative Expenses</td>
+                        <td>63,885.66</td>
+                    </tr>
+                    <tr>
+                        <td>Selling and Distribution Expenses</td>
+                        <td>85,132.47</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Operating Profit</td>
+                        <td class="text-bold">351,889.08</td>
+                    </tr>
+                    <tr>
+                        <td>Depreciation</td>
+                        <td>29,311.56</td>
+                    </tr>
+                    <tr>
+                        <td>Finance Expenses</td>
+                        <td>1,215.56</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Profit Before Common Staff Expenses</td>
+                        <td class="text-bold">321,361.97</td>
+                    </tr>
+                    <tr>
+                        <td>Staff Bonus Expenses</td>
+                        <td>0.00</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Profit Before Tax</td>
+                        <td class="text-bold">321,361.97</td>
+                    </tr>
+                    <tr>
+                        <td>Income tax</td>
+                        <td>106,385.89</td>
+                    </tr>
+                    <tr>
+                        <td class="text-bold">Net Profit for the period</td>
+                        <td class="text-bold">214,976.08</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="ratioanalysis" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Debt-Equity (times)</td>
+                        <td>0.16</td>
+                    </tr>
+                    <tr>
+                        <td>Net Profit Margin (%)</td>
+                        <td>12.19</td>
+                    </tr>
+                    <tr>
+                        <td>Gross Profit Margin (%)</td>
+                        <td>34.28</td>
+                    </tr>
+                    <tr>
+                        <td>Inventory Turnover (times)</td>
+                        <td>1.52</td>
+                    </tr>
+                    <tr>
+                        <td>Current Ratio (times)</td>
+                        <td>6.36</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div id="keyratios" class="tab-pane fade">
+        <div class="table-responsive margin-bottom-20">
+            <table class="table table-hover table-striped table-bordered compact">
+                <thead class="bg-danger">
+                    <tr>
+                        <th>Particulars</th>
+                        <th>1st Quarter 2083/2084</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Net worth per share (Rs.)</td>
+                        <td>147.49</td>
+                    </tr>
+                    <tr>
+                        <td>Annualized Earning per share (Rs.)</td>
+                        <td>23.32</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Earning (PE) Ratio (Times)</td>
+                        <td>56.14</td>
+                    </tr>
+                    <tr>
+                        <td>Price to Book Value (PB) Ratio (Times)</td>
+                        <td>8.88</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Equity (%)</td>
+                        <td>15.81</td>
+                    </tr>
+                    <tr>
+                        <td>Return on Asset (%)</td>
+                        <td>13.66</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,1042 @@
+{
+  "schema": "agent9_dashboard_dataflow/1",
+  "generated_at": "2026-12-03T21:22:37Z",
+  "app": "uvicorn app.main:app (temp NEPSE_API_DATABASE, synthetic ingest only)",
+  "counts": {
+    "DATA_BEARING": 11,
+    "RESTRICTED": 24
+  },
+  "errors": {},
+  "unmet_expectations": {},
+  "results": {
+    "ingest_csv": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "batch_id",
+        "latest_session",
+        "rows_accepted",
+        "source",
+        "symbols"
+      ],
+      "http": 200
+    },
+    "market_health_get": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": "insufficient_evidence",
+      "keys": [
+        "action",
+        "component_scores",
+        "confidence",
+        "coverage_pct",
+        "coverage_status",
+        "decision_session",
+        "market_health_score",
+        "missing_components",
+        "note",
+        "probability",
+        "readiness",
+        "regime"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "status": "insufficient_evidence",
+        "decision_session": null,
+        "market_health_score": null,
+        "regime": "unknown",
+        "trading_posture": "preserve_capital",
+        "confidence": "LOW",
+        "coverage_pct": 0.0,
+        "coverage_status": "insufficient",
+        "component_scores": "<dict len=5>",
+        "missing_components": "<list len=5>",
+        "readiness": "<dict len=8>",
+        "probability": null,
+        "action": "PRESERVE_CAPITAL",
+        "note": "No live market-health score is published. Existing CSV imports do not retain the complete record-level source, finality, availability and payload-hash evidence required by the market adapters. The secondary candidate universe is not authoritative sector membership evidence."
+      }
+    },
+    "market_health_research": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "index_rows"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "equity_ohlcv_rows"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "market_summary_rows"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "session_dates"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "session_calendar_evidence"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "session_calendar_manifest"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "expected_symbols"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "equity_universe_provenance"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "sector_features"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "sector_universe_provenance"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "sector_price_evidence"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "decision_time"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=12>"
+      }
+    },
+    "sector_rotation": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "stock_rows"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "benchmark_rows"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "expected_sector_members"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "sector_membership"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "verified_session_dates"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "decision_time"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=6>"
+      }
+    },
+    "sector_confluence": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "market_rotation"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "broker_rotation"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "decision_time"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=3>"
+      }
+    },
+    "broker_intelligence_summary": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "start"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "end"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=2>"
+      }
+    },
+    "broker_context": {
+      "verdict": "RESTRICTED",
+      "status": 503,
+      "payload": {
+        "detail": "Research access not configured"
+      },
+      "http": 503,
+      "payload_preview": {
+        "detail": "Research access not configured"
+      }
+    },
+    "broker_dashboard": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "as_of_date"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "as_of_timestamp"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "rolling_profiles"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "source_manifest"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=4>"
+      }
+    },
+    "fundamentals_investment_review": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "as_of_date"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "as_of_timestamp"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "snapshot"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=3>"
+      }
+    },
+    "fundamentals_idpat": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "as_of_date"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "as_of_timestamp"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "snapshot"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=3>"
+      }
+    },
+    "historical_chart_data": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "historical_scope",
+        "rows",
+        "symbol"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "symbol": "NABIL",
+        "rows": "<list len=60>",
+        "historical_scope": "<dict len=3>"
+      }
+    },
+    "intraday_chart": {
+      "verdict": "RESTRICTED",
+      "status": 404,
+      "payload": {
+        "detail": "Not Found"
+      },
+      "http": 404,
+      "payload_preview": {
+        "detail": "Not Found"
+      }
+    },
+    "scanner_t2_swing_pos_inv": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "buy_candidates",
+        "disclaimer",
+        "mode",
+        "out_of_scope_results",
+        "ranked_results",
+        "research_only_results",
+        "results",
+        "unknown_results"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "mode": "research_only",
+        "results": "<list len=1>",
+        "unknown_results": "<list len=1>",
+        "ranked_results": "<list len=0>",
+        "buy_candidates": "<list len=0>",
+        "out_of_scope_results": "<list len=0>",
+        "research_only_results": "<list len=0>",
+        "disclaimer": "Rule-based observations only; not investment advice or a guaranteed signal."
+      }
+    },
+    "scanner_universe_scan": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "buy_candidates",
+        "disclaimer",
+        "mode",
+        "out_of_scope_results",
+        "ranked_results",
+        "research_only_results",
+        "results",
+        "unknown_results"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "mode": "research_only",
+        "results": "<list len=281>",
+        "unknown_results": "<list len=281>",
+        "ranked_results": "<list len=0>",
+        "buy_candidates": "<list len=0>",
+        "out_of_scope_results": "<list len=0>",
+        "research_only_results": "<list len=0>",
+        "disclaimer": "Rule-based observations only; not investment advice or a guaranteed signal."
+      }
+    },
+    "horizon_screen": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "decision_time"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "candidates"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=2>"
+      }
+    },
+    "backtest_dashboard": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "ledger"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=1>"
+      }
+    },
+    "signal_freeze": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "symbol"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "decision_time"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "horizon"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "action"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "methodology"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "evidence"
+            ],
+            "msg": "Field required",
+            "input": {}
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "details"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=7>"
+      }
+    },
+    "portfolio_watchlist_auth": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "keys": [
+        "symbols"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "symbols": "<list len=0>"
+      }
+    },
+    "portfolio_watchlist_noauth": {
+      "verdict": "RESTRICTED",
+      "status": 401,
+      "payload": {
+        "detail": "Authentication required"
+      },
+      "http": 401,
+      "payload_preview": {
+        "detail": "Authentication required"
+      }
+    },
+    "portfolio_list_auth": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "portfolios"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "portfolios": "<list len=8>"
+      }
+    },
+    "portfolio_create_auth": {
+      "verdict": "DATA_BEARING",
+      "status": 201,
+      "keys": [
+        "created_at",
+        "id",
+        "name",
+        "updated_at"
+      ],
+      "http": 201,
+      "payload_preview": {
+        "id": "f21c23a3-edfb-48e0-9f9a-5f577fc91ee9",
+        "name": "agent9-verify",
+        "created_at": "2026-12-03T21:22:36.292401+00:00",
+        "updated_at": "2026-12-03T21:22:36.292401+00:00"
+      }
+    },
+    "backtesting_signals": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": null,
+      "keys": [
+        "count",
+        "production_eligible",
+        "research_only",
+        "signals"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "signals": "<list len=0>",
+        "count": 0,
+        "research_only": true,
+        "production_eligible": false
+      }
+    },
+    "signal_reliability": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": "research_only",
+      "keys": [
+        "experiments",
+        "independent_validation",
+        "production_recommendations_enabled",
+        "status"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "status": "research_only",
+        "independent_validation": false,
+        "production_recommendations_enabled": false,
+        "experiments": "<list len=1>"
+      }
+    },
+    "unified_coverage": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": "unavailable",
+      "keys": [
+        "production_eligible",
+        "reason",
+        "rows",
+        "status"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "status": "unavailable",
+        "production_eligible": false,
+        "rows": "<list len=0>",
+        "reason": "research_artifact_missing_or_invalid"
+      }
+    },
+    "agent6_market_intelligence": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": "unavailable",
+      "keys": [
+        "reason",
+        "status"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "status": "unavailable",
+        "reason": "artifact_root_not_configured"
+      }
+    },
+    "strategy_modes": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": "research_only",
+      "keys": [
+        "minimum_reward_risk",
+        "modes",
+        "parameters_status",
+        "production_recommendations_enabled",
+        "short_selling_enabled",
+        "status"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "status": "research_only",
+        "production_recommendations_enabled": false,
+        "modes": "<dict len=2>",
+        "minimum_reward_risk": 2,
+        "short_selling_enabled": false,
+        "parameters_status": "research_policy_not_validated"
+      }
+    },
+    "readiness": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": null,
+      "keys": [
+        "ai_recommendations_enabled",
+        "candidate_equities",
+        "canonical_reviewed_rows",
+        "independent_strategy_validation",
+        "missing_evidence_policy",
+        "mode",
+        "modules",
+        "production_recommendations_enabled",
+        "ranking_enabled",
+        "universe_available"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "mode": "research_only",
+        "candidate_equities": 281,
+        "canonical_reviewed_rows": 0,
+        "universe_available": true,
+        "independent_strategy_validation": false,
+        "production_recommendations_enabled": false,
+        "ai_recommendations_enabled": false,
+        "ranking_enabled": false,
+        "modules": "<dict len=6>",
+        "missing_evidence_policy": "UNKNOWN"
+      }
+    },
+    "release_status": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": null,
+      "keys": [
+        "active_generation",
+        "admitted_reason",
+        "admitted_records",
+        "app_latest_ingest_session",
+        "authorized_reason",
+        "authorized_records",
+        "blocked_records",
+        "blockers",
+        "ca_restrictions",
+        "certification",
+        "certification_coverage",
+        "certification_layers"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "schema": "nepse-release-status/1",
+        "generated_by": "release_status.py (unified F03)",
+        "research_only": true,
+        "production_recommendations_enabled": false,
+        "production_recommendations": "DISABLED",
+        "staging_db": "unreadable",
+        "active_generation": "UNKNOWN",
+        "previous_generation": "UNKNOWN",
+        "generation_updated_at": "UNKNOWN",
+        "imported_generations": 0,
+        "generations": null,
+        "latest_certified_session": "UNKNOWN",
+        "certification_coverage": "UNKNOWN",
+        "certification": "<dict len=2>",
+        "eligible_records": "UNKNOWN",
+        "blocked_records": "UNKNOWN",
+        "authorized_records": "UNKNOWN",
+        "admitted_records": 0,
+        "restricted_records": "UNKNOWN",
+        "quarantined_records": "UNKNOWN",
+        "turnover_coverage": "<dict len=2>",
+        "pending_human_decisions": "UNKNOWN",
+        "ca_restrictions": "UNKNOWN",
+        "suspension_restrictions": "UNKNOWN",
+        "notes": "<list len=1>",
+        "authorized_reason": "no authenticated owner approvals exist (NEPSE_OPERATOR_KEYRING absent by design)",
+        "admitted_reason": "staging consumer contract rejects nonzero admissions; real admission requires owner-signed release gate",
+        "certification_layers": "<dict len=2>",
+        "blockers": null,
+        "owner_decisions": "<dict len=2>",
+        "app_latest_ingest_session": "2026-11-10"
+      }
+    },
+    "financial_symbols": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "generated_from",
+        "production_eligible",
+        "research_only",
+        "schema",
+        "symbol_count",
+        "symbols"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "schema": "nepse-financial-symbols/1",
+        "generated_from": "fundamentals_store.duckdb + reviews.jsonl + quarantine artifacts (read-only)",
+        "research_only": true,
+        "production_eligible": false,
+        "symbol_count": 260,
+        "symbols": "<list len=260>"
+      }
+    },
+    "financial_overview": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "action",
+        "fundamentals",
+        "generated_from",
+        "production_eligible",
+        "quarantine",
+        "research_only",
+        "review",
+        "schema",
+        "symbol",
+        "valuation"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "schema": "nepse-financial-overview/1",
+        "symbol": "EBL",
+        "research_only": true,
+        "production_eligible": false,
+        "action": "RESEARCH_REVIEW_ONLY",
+        "generated_from": "fundamentals_store.duckdb (read-only) + reviews.jsonl + quarantine artifacts",
+        "fundamentals": "<dict len=17>",
+        "valuation": "<dict len=17>",
+        "review": "<dict len=6>",
+        "quarantine": "<dict len=4>"
+      }
+    },
+    "symbols": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "candidate_universe_count",
+        "count",
+        "symbols",
+        "universe_status"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "symbols": "<list len=1>",
+        "count": 1,
+        "candidate_universe_count": 281,
+        "universe_status": "secondary_candidate_manifest_validated"
+      }
+    },
+    "universe": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "evidence_tier",
+        "instrument_type",
+        "manifest_structurally_validated",
+        "membership_authoritatively_verified",
+        "observed_on",
+        "policy",
+        "promotion_allowed",
+        "record_count",
+        "source",
+        "source_snapshot_sha256",
+        "status",
+        "symbols"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "record_count": 281,
+        "unique_symbol_count": 281,
+        "unique_security_id_count": 281,
+        "instrument_type": "Equity",
+        "status": "Active",
+        "observed_on": "2026-11-26",
+        "source": "NepseAlpha",
+        "source_snapshot_sha256": "342d322bf438f27e9fe779fabac00ce0d40e24fd80f2c13dbb2cbcf3577ca7f8",
+        "manifest_structurally_validated": true,
+        "membership_authoritatively_verified": false,
+        "promotion_allowed": false,
+        "evidence_tier": "secondary_provider_snapshot",
+        "policy": "equity_only_no_ticker_type_inference_no_secondary_source_promotion",
+        "symbols": "<list len=281>"
+      }
+    },
+    "imports": {
+      "verdict": "DATA_BEARING",
+      "status": 200,
+      "keys": [
+        "imports"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "imports": "<list len=1>"
+      }
+    },
+    "volume_profile": {
+      "verdict": "RESTRICTED",
+      "status": 422,
+      "payload": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "start"
+            ],
+            "msg": "Field required",
+            "input": null
+          },
+          {
+            "type": "missing",
+            "loc": [
+              "query",
+              "end"
+            ],
+            "msg": "Field required",
+            "input": null
+          }
+        ]
+      },
+      "http": 422,
+      "payload_preview": {
+        "detail": "<list len=2>"
+      }
+    },
+    "health": {
+      "verdict": "RESTRICTED",
+      "status": 200,
+      "status_field": "ok",
+      "keys": [
+        "mode",
+        "status",
+        "version"
+      ],
+      "http": 200,
+      "payload_preview": {
+        "status": "ok",
+        "version": "0.1.0",
+        "mode": "research_only"
+      }
+    }
+  },
+  "notes": [
+    "No intraday-chart endpoint exists; capability reported RESTRICTED/404, not fabricated.",
+    "Private portfolio endpoints verified with synthetic proxy auth headers; no-auth probe must be RESTRICTED.",
+    "admitted_records=0; no production recommendations; production_eligible=false enforced by unified-coverage contract."
+  ]
+}

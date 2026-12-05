@@ -1,0 +1,32 @@
+# Caddy reverse proxy for NEPSE staging.
+# - Terminates TLS (Caddy auto-HTTPS via Let's Encrypt for a real domain,
+#   or `tls internal` for a private staging domain).
+# - /health is PUBLIC (uptime checks); every other route requires basic
+#   auth, then identity headers are injected for the FastAPI private-mode
+#   middleware:
+#     x-nepse-proxy-secret  (must equal NEPSE_PROXY_SECRET in .env.staging)
+#     x-nepse-subject      (verified subject string)
+# NOTE: basic-auth + fixed subject is a STAGING simplification. Production
+# should terminate auth at a real IdP and map identities to subjects.
+
+{$NEPSE_STAGING_DOMAIN:staging.example.com} {
+	# Public liveness endpoint — no auth, no identity injection.
+	@health path /health
+	handle @health {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Everything else: authenticate, strip client identity headers, inject
+	# trusted values, proxy.
+	handle {
+		basic_auth {
+			{$NEPSE_STAGING_USER} {$NEPSE_STAGING_PASSWORD_HASH}
+		}
+		request_header -X-Nepse-Proxy-Secret
+		request_header -X-Nepse-Subject
+		reverse_proxy 127.0.0.1:8000 {
+			header_up X-Nepse-Proxy-Secret {$NEPSE_PROXY_SECRET}
+			header_up X-Nepse-Subject {$NEPSE_STAGING_SUBJECT:staging-reviewer}
+		}
+	}
+}

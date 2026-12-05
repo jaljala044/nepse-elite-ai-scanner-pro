@@ -27,9 +27,12 @@ MASTER = {"instrument_class": "EQUITY", "lifecycle_class": "ACTIVE",
 
 
 def bar(day, o="100", h="110", l="90", c="105", v="1000",
-        sid="100", prov=True):
+        sid="100", prov=True, avail="2024-01-01T00:00:00Z",
+        basis="raw", adjusted=False):
     r = {"trade_date": day.isoformat(), "open": o, "high": h,
-         "low": l, "close": c, "volume": v, "security_id": sid}
+         "low": l, "close": c, "volume": v, "security_id": sid,
+         "available_at": avail, "price_basis": basis,
+         "adjusted": adjusted}
     if prov:
         r["provenance"] = {"source_id": "test_src",
                            "sha256": "ab" * 32}
@@ -91,7 +94,7 @@ class AssembleIntegrityTests(unittest.TestCase):
         try:
             out = hr.assemble("TEST", "100", [fut], CAL, MASTER)
             self.assertEqual(out["row_count"], 0)
-            self.assertEqual(out["withheld_by_reason"]["future"], 1)
+            self.assertEqual(out["withheld_by_reason"]["future_observation"], 1)
         finally:
             del CAL[date.today() + timedelta(days=10)]
 
@@ -101,7 +104,7 @@ class AssembleIntegrityTests(unittest.TestCase):
         out = hr.assemble("TEST", "100", rows, CAL, MASTER)
         self.assertEqual(out["row_count"], 2)
         self.assertIn(DATES[1].isoformat(),
-                      out["missing_sessions_in_observed_span"])
+                      out["missing_sessions_in_range"])
         self.assertEqual(out["missing_session_count"], 1)
         self.assertNotIn(DATES[1].isoformat(),
                          [r["date"] for r in out["rows"]])
@@ -161,3 +164,197 @@ class ValidBarUnitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ConflictAndPitTests(unittest.TestCase):
+    """T09-T13 adversarial regressions."""
+
+    def test_conflicting_duplicates_withheld_both_orders(self):
+        a = bar(DATES[0], c="105")
+        b = bar(DATES[0], c="108")
+        for rows in ([a, b], [b, a]):
+            out = hr.assemble("TEST", "100", rows + self_ok(), CAL,
+                              MASTER)
+            self.assertEqual(out["row_count"], 3)
+            self.assertEqual(
+                out["withheld_by_reason"].get(
+                    "conflicting_observations"), 1)
+            # neither conflicting value survives
+            d0 = [r for r in out["rows"] if r["date"]
+                  == DATES[0].isoformat()]
+            self.assertEqual(d0, [])
+
+    def test_identical_duplicates_collapse_counted(self):
+        a = bar(DATES[0])
+        out = hr.assemble("TEST", "100", [a, dict(a)], CAL, MASTER)
+        self.assertEqual(out["row_count"], 1)
+        self.assertEqual(
+            out["withheld_by_reason"].get(
+                "exact_duplicate_collapsed"), 1)
+
+    def test_cutoff_withholds_late_availability(self):
+        late = bar(DATES[0], avail="2025-06-01T00:00:00Z")
+        out = hr.assemble("TEST", "100", [late], CAL, MASTER,
+                          cutoff="2024-12-31")
+        self.assertEqual(out["row_count"], 0)
+        self.assertEqual(
+            out["withheld_by_reason"]["available_after_cutoff"], 1)
+
+    def test_cutoff_withholds_future_observation_date(self):
+        fut = bar(DATES[3])
+        out = hr.assemble("TEST", "100", [fut], CAL, MASTER,
+                          cutoff=DATES[1].isoformat())
+        # DATES[3] > cutoff day -> withheld even though available_at ok
+        self.assertNotIn(DATES[3].isoformat(),
+                         [r["date"] for r in out["rows"]])
+
+    def test_no_cutoff_still_rejects_future(self):
+        fut = bar(date.today() + timedelta(days=30),
+                  avail="2020-01-01T00:00:00Z")
+        CAL[date.today() + timedelta(days=30)] = "verified_open"
+        try:
+            out = hr.assemble("TEST", "100", [fut], CAL, MASTER)
+            self.assertEqual(out["row_count"], 0)
+            self.assertEqual(
+                out["withheld_by_reason"]["future_observation"], 1)
+            self.assertFalse(out["pit_bounded"])
+        finally:
+            del CAL[date.today() + timedelta(days=30)]
+
+    def test_adjusted_basis_rejected_raw_kept(self):
+        adj = bar(DATES[0], basis="adjusted", adjusted=True)
+        raw = bar(DATES[1])
+        out = hr.assemble("TEST", "100", [adj, raw], CAL, MASTER)
+        self.assertEqual(out["row_count"], 1)
+        self.assertEqual(
+            out["withheld_by_reason"]["adjusted_price_basis"], 1)
+        self.assertEqual(out["rows"][0]["price_basis"], "raw")
+
+    def test_rejected_row_does_not_hide_missing_session(self):
+        # DATES[1] has only an invalid bar -> session must stay missing
+        bad = bar(DATES[1], o="999", h="100", l="90", c="95")
+        good = [bar(DATES[0]), bar(DATES[2])]
+        out = hr.assemble("TEST", "100", good + [bad], CAL, MASTER)
+        self.assertEqual(out["row_count"], 2)
+        self.assertIn(DATES[1].isoformat(),
+                      out["missing_sessions_in_range"])
+        self.assertEqual(out["rejected_observation_count"], 1)
+
+    def test_requested_range_drives_gap_accounting(self):
+        rows = [bar(DATES[0]), bar(DATES[2])]
+        out = hr.assemble("TEST", "100", rows, CAL, MASTER,
+                          start=DATES[0].isoformat(),
+                          end=DATES[4].isoformat())
+        # open days in [DATES0,DATES4]: DATES0..4 minus weekend days
+        expected_open = [d for d in DATES]
+        missing = set(out["missing_sessions_in_range"])
+        for d in expected_open:
+            if d not in (DATES[0], DATES[2]):
+                self.assertIn(d.isoformat(), missing)
+
+    def test_missing_availability_withheld(self):
+        r = bar(DATES[0]); del r["available_at"]
+        out = hr.assemble("TEST", "100", [r], CAL, MASTER)
+        self.assertEqual(out["row_count"], 0)
+        self.assertEqual(
+            out["withheld_by_reason"]["availability_unknown"], 1)
+
+    def test_corporate_action_flags_preserved(self):
+        r = bar(DATES[0])
+        r["restriction_flags"] = ["CORPORATE_ACTION_PENDING"]
+        out = hr.assemble("TEST", "100", [r], CAL, MASTER)
+        self.assertIn("CORPORATE_ACTION_PENDING",
+                      out["rows"][0]["restriction_flags"])
+        self.assertIn("pit_lifecycle_snapshot_only",
+                      out["restrictions"])
+
+
+def self_ok():
+    return [bar(DATES[i]) for i in range(1, 4)]
+
+
+class GenerationIsolationTests(unittest.TestCase):
+    """T09: generation binding behavior with absent/present store."""
+
+    def test_unknown_generation_explicit_unavailable(self):
+        out = hr.read_daily("NABIL", generation_id="gen-does-not-exist",
+                            release_id="rel-x")
+        self.assertEqual(out["status"], "UNAVAILABLE")
+        self.assertTrue(out["reasons"])
+        self.assertIn(out["reasons"][0].split(":")[0],
+                      {"unknown_generation",
+                       "generation_store_schema_absent",
+                       "generation_store_unavailable",
+                       "generation_binding_unreadable"})
+        self.assertEqual(out["row_count"], 0)
+
+    def test_generation_read_never_mixes_pinned(self):
+        # even for a pinned-cohort symbol, a generation-scoped read
+        # must not return pinned rows
+        out = hr.read_daily("NABIL", generation_id="gen-does-not-exist")
+        self.assertEqual(out.get("generation_scoped"), True)
+        self.assertEqual(out["rows"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class GenerationPositiveReadbackTests(unittest.TestCase):
+    """T09: positive typed readback + binding rejection on a real
+    temporary DuckDB store."""
+
+    def _mkdb(self, path):
+        import duckdb, json as _j
+        con = duckdb.connect(str(path))
+        con.execute("""CREATE TABLE generation_imports (
+            batch_id VARCHAR PRIMARY KEY, release_id VARCHAR NOT NULL,
+            generation_id VARCHAR NOT NULL, records_count BIGINT NOT NULL,
+            imported_at TIMESTAMPTZ NOT NULL, payload_hash VARCHAR NOT NULL,
+            schema_version VARCHAR NOT NULL)""")
+        con.execute("""CREATE TABLE gen_historical_ohlcv (
+            security_id VARCHAR NOT NULL, trading_date DATE NOT NULL,
+            open DECIMAL(18,2) NOT NULL, high DECIMAL(18,2) NOT NULL,
+            low DECIMAL(18,2) NOT NULL, close DECIMAL(18,2) NOT NULL,
+            volume BIGINT NOT NULL, adjusted_close DECIMAL(18,2),
+            turnover DECIMAL(18,2), trades_count BIGINT,
+            generation_id VARCHAR NOT NULL, schema_version VARCHAR NOT NULL,
+            source_provenance JSON NOT NULL, created_at_utc TIMESTAMPTZ NOT NULL,
+            eligibility_status VARCHAR NOT NULL, restriction_flags JSON,
+            PRIMARY KEY (security_id, trading_date, generation_id))""")
+        con.execute("INSERT INTO generation_imports VALUES "
+                    "('b1','rel-2026-12-04a','gen-a',1,now(),'h','1.0.0')")
+        con.execute("INSERT INTO gen_historical_ohlcv (security_id,"
+                    " trading_date, open, high, low, close, volume,"
+                    " generation_id, schema_version, source_provenance,"
+                    " created_at_utc, eligibility_status, restriction_flags)"
+                    " VALUES ('100','2024-01-02',100,110,90,105,1000,"
+                    "'gen-a','1.0.0',?,now(),'RESEARCH_ONLY',?)",
+                    [_j.dumps({"source_id":"t","source_payload_sha256":"ab"*32,
+                               "retrieved_at_utc":"2024-01-03T00:00:00Z"}),
+                     _j.dumps([])])
+        con.close()
+
+    def test_positive_typed_readback_and_binding(self):
+        import tempfile, os
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            db = os.path.join(td, "g.duckdb")
+            self._mkdb(db)
+            with patch.dict(os.environ,
+                            {"NEPSE_API_DATABASE": db}):
+                rows, err = hr._generation_rows(
+                    "NABIL", "100", "gen-a", "rel-2026-12-04a")
+                self.assertIsNone(err)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["trade_date"], "2024-01-02")
+                self.assertEqual(rows[0]["close"], "105.00")
+                # wrong release binding rejected
+                rows2, err2 = hr._generation_rows(
+                    "NABIL", "100", "gen-a", "rel-WRONG")
+                self.assertEqual(rows2, [])
+                self.assertEqual(err2, "release_generation_mismatch")
+                # unknown generation rejected
+                rows3, err3 = hr._generation_rows(
+                    "NABIL", "100", "gen-nope", None)
+                self.assertEqual(err3, "unknown_generation")

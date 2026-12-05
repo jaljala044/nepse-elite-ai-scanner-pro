@@ -315,20 +315,20 @@ class GenerationImportRequest(BaseModel):
 
 
 @app.post("/v1/research/consumer/import")
-def import_generation(request: GenerationImportRequest, authorization: str = Header(default="")):
+def import_generation(request: GenerationImportRequest, request_obj: Request):
     """Authenticated Agent-8 bundle import with atomic activation.
 
-    Requires ``X-Operator-Authorization`` header with a valid operator token.
+    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
     Verifies bundle integrity, approval, and eligibility before persisting.
     Research-only; never activates production recommendations.
     """
-    from .research_trust import verify_operator_token
+    from .private_accounts import principal
     from .storage import persist_generation
     import os
     from pathlib import Path
 
-    if not verify_operator_token(authorization):
-        raise HTTPException(401, "Invalid operator authorization")
+    # Authenticate using existing private_accounts principal
+    owner = principal(request_obj)
 
     bundle_path = Path(request.bundle_json).expanduser().resolve()
     if not bundle_path.is_file():
@@ -385,16 +385,17 @@ class GenerationActivateRequest(BaseModel):
 
 
 @app.post("/v1/research/consumer/activate")
-def activate_generation_endpoint(request: GenerationActivateRequest, authorization: str = Header(default="")):
-    """Activate a generation by merging its OHLCV into DATA.
+def activate_generation_endpoint(request: GenerationActivateRequest, request_obj: Request):
+    """Activate a generation by marking it active in generation_state.
 
-    Requires operator authorization. Atomic; research-only.
+    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
+    Atomic; research-only.
     """
-    from .research_trust import verify_operator_token
+    from .private_accounts import principal
     from .storage import activate_generation
 
-    if not verify_operator_token(authorization):
-        raise HTTPException(401, "Invalid operator authorization")
+    # Authenticate using existing private_accounts principal
+    owner = principal(request_obj)
 
     try:
         result = activate_generation(request.release_id, request.generation_id)
@@ -405,16 +406,17 @@ def activate_generation_endpoint(request: GenerationActivateRequest, authorizati
 
 
 @app.post("/v1/research/consumer/rollback")
-def rollback_generation_endpoint(request: GenerationActivateRequest, authorization: str = Header(default="")):
+def rollback_generation_endpoint(request: GenerationActivateRequest, request_obj: Request):
     """Rollback a generation activation.
 
-    Requires operator authorization. Removes generation records from DATA.
+    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
+    Removes generation records from generation_state.
     """
-    from .research_trust import verify_operator_token
+    from .private_accounts import principal
     from .storage import rollback_generation
 
-    if not verify_operator_token(authorization):
-        raise HTTPException(401, "Invalid operator authorization")
+    # Authenticate using existing private_accounts principal
+    owner = principal(request_obj)
 
     try:
         result = rollback_generation(request.release_id, request.generation_id)
@@ -425,17 +427,18 @@ def rollback_generation_endpoint(request: GenerationActivateRequest, authorizati
 
 
 @app.get("/v1/research/consumer/data/{generation_id}")
-def get_generation_data_endpoint(generation_id: str, symbol: str | None = None, authorization: str = Header(default="")):
+def get_generation_data_endpoint(generation_id: str, symbol: str | None = None, request_obj: Request = None):
     """Get generation-scoped research data.
 
-    Requires operator authorization. Returns generation-isolated data.
-    Never merges with certified DATA.
+    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
+    Returns generation-isolated data. Never merges with certified DATA.
     """
-    from .research_trust import verify_operator_token
+    from .private_accounts import principal
     from .storage import get_generation_data
 
-    if not verify_operator_token(authorization):
-        raise HTTPException(401, "Invalid operator authorization")
+    # Authenticate using existing private_accounts principal
+    if request_obj:
+        owner = principal(request_obj)
 
     try:
         result = get_generation_data(generation_id, symbol)

@@ -144,7 +144,7 @@
       }
       const seen=new Set();
       const rows=result.rows.map(r=>{
-        if(!r || typeof r.date!=="string" || !/^\d{4}-\\d{2}-\\d{2}$/.test(r.date) ||
+        if(!r || typeof r.date!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.date) ||
             seen.has(r.date) || r.data_class!=="research_candidate" ||
             r.eligibility_status!=="RESEARCH_ONLY" || r.price_basis!=="raw" || r.adjusted!==false)
           throw Error("invalid identity, duplicate date, eligibility or raw-price basis");
@@ -166,7 +166,7 @@
       status.textContent=text+" · showing last "+Math.min(rows.length,120)+" observed candles; no certified spacing.";
       render(rows);
     } catch(e) {
-      if(requestGeneration!==window.__sdHistoryGeneration)return;
+      if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
       host.replaceChildren();status.textContent=summary.textContent="UNAVAILABLE — "+sym+" generation history: "+e.message;
     } finally {clearTimeout(timeout);if(pending===request)pending=null;}
   }
@@ -242,7 +242,10 @@
     const profile=el("company-profile");
     if(profile)el("sd-profile-content").append(profile);
     select(tabs[0]);
-    window.__sdHistoryGeneration=++generation;\n    historyControls();\n    el("sd-chart-status").textContent="Enter an explicit decision cutoff and immutable generation/release IDs, then load history.";\n    el("sd-candidate-summary").textContent="No historical observations loaded.";
+    window.__sdHistoryGeneration=++generation;
+    historyControls();
+    el("sd-chart-status").textContent="Enter an explicit decision cutoff and immutable generation/release IDs, then load history.";
+    el("sd-candidate-summary").textContent="No historical observations loaded.";
   });
   section.querySelectorAll("[data-jump]").forEach(b=>b.addEventListener("click",()=>{
     if(!symbol)return;

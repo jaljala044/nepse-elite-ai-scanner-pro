@@ -101,13 +101,13 @@ def _ensure_generation_tables(con) -> None:
         CREATE TABLE IF NOT EXISTS gen_historical_ohlcv (
         security_id VARCHAR NOT NULL,
         trading_date DATE NOT NULL,
-        open DECIMAL(18,2) NOT NULL,
-        high DECIMAL(18,2) NOT NULL,
-        low DECIMAL(18,2) NOT NULL,
-        close DECIMAL(18,2) NOT NULL,
+        open DECIMAL(38,9) NOT NULL,
+        high DECIMAL(38,9) NOT NULL,
+        low DECIMAL(38,9) NOT NULL,
+        close DECIMAL(38,9) NOT NULL,
         volume BIGINT NOT NULL,
-        adjusted_close DECIMAL(18,2),
-        turnover DECIMAL(18,2),
+        adjusted_close DECIMAL(38,9),
+        turnover DECIMAL(38,9),
         trades_count BIGINT,
         generation_id VARCHAR NOT NULL,
         schema_version VARCHAR NOT NULL,
@@ -251,6 +251,105 @@ def _ensure_generation_tables(con) -> None:
     """)
 
 
+def _typed_generation_readback(con, *, release_id: str,
+                               generation_id: str, bundle_id: str,
+                               dataset_sha256: str, batch_id: str,
+                               payload_hash: str, bars: list) -> dict:
+    """Read every persisted OHLCV row and bundle binding back from DuckDB.
+
+    The source dataset digest is independently authenticated upstream by the
+    signed canonical-history consumer. Here it must match each persisted
+    provenance record; it is NOT mislabeled as a hash of typed DuckDB bytes.
+    The additional rows SHA-256 covers the actual typed readback values.
+    Failures raise before COMMIT on new imports (transaction rolls back), and
+    reject idempotent re-imports when previously stored rows were tampered.
+    """
+    from decimal import Decimal, InvalidOperation
+    import hashlib
+    import json
+
+    audit = con.execute("""
+        SELECT batch_id, release_id, generation_id, records_count, payload_hash
+        FROM generation_imports WHERE generation_id = ?
+    """, [generation_id]).fetchall()
+    if (len(audit) != 1 or
+            tuple(audit[0]) != (batch_id, release_id, generation_id,
+                                len(bars), payload_hash)):
+        raise ValueError("generation_import_audit_readback_mismatch")
+
+    rows = con.execute("""
+        SELECT security_id, trading_date, open, high, low, close, volume,
+               source_provenance, eligibility_status
+        FROM gen_historical_ohlcv WHERE generation_id = ?
+        ORDER BY security_id, trading_date
+    """, [generation_id]).fetchall()
+    if len(rows) != len(bars):
+        raise ValueError("generation_typed_readback_count_mismatch")
+
+    expected = {}
+    for bar in bars:
+        sid = str(bar.get("security_id") or "").strip()
+        symbol = str(bar.get("symbol") or "").strip().upper()
+        security_id = f"NEPSE:{symbol}:{sid}" if sid else f"NEPSE:{symbol}"
+        key = (security_id, str(bar["date"])[:10])
+        if key in expected:
+            raise ValueError("generation_duplicate_verified_bar")
+        try:
+            values = tuple(Decimal(str(bar[field])) for field in
+                           ("open", "high", "low", "close"))
+            if any(not v.is_finite() for v in values):
+                raise ValueError("generation_non_finite_bar")
+        except (InvalidOperation, TypeError) as exc:
+            raise ValueError("generation_invalid_numeric_bar") from exc
+        expected[key] = (values, int(bar["volume"]),
+                         sid or None, bar.get("evidence_id"),
+                         bar.get("available_at"))
+
+    serialized = []
+    for security_id, trading_date, o, h, l, close, volume, raw, status in rows:
+        key = (str(security_id), str(trading_date)[:10])
+        if key not in expected:
+            raise ValueError("generation_unexpected_typed_row")
+        values, expected_volume, sid, evidence_id, available_at = expected.pop(key)
+        persisted_values = tuple(Decimal(str(v)) for v in (o, h, l, close))
+        if (persisted_values != values or int(volume) != expected_volume
+                or status != "ELIGIBLE"):
+            raise ValueError("generation_typed_readback_value_mismatch")
+        try:
+            provenance = json.loads(raw) if isinstance(raw, str) else raw
+        except (ValueError, TypeError) as exc:
+            raise ValueError("generation_invalid_typed_provenance") from exc
+        if (not isinstance(provenance, dict)
+                or provenance.get("source_id") != "canonical_release_bundle"
+                or provenance.get("bundle_id") != bundle_id
+                or provenance.get("dataset_sha256") != dataset_sha256
+                or provenance.get("producer_security_id") != sid
+                or provenance.get("evidence_id") != evidence_id
+                or provenance.get("available_at") != available_at):
+            raise ValueError("generation_typed_readback_provenance_mismatch")
+        serialized.append({
+            "security_id": key[0], "trading_date": key[1],
+            "open": str(persisted_values[0]),
+            "high": str(persisted_values[1]),
+            "low": str(persisted_values[2]),
+            "close": str(persisted_values[3]),
+            "volume": int(volume),
+        })
+    if expected:
+        raise ValueError("generation_missing_typed_rows")
+    rows_sha256 = hashlib.sha256(json.dumps(
+        serialized, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {
+        "typed_readback_verified": True,
+        "readback_release_id": release_id,
+        "readback_generation_id": generation_id,
+        "readback_bundle_id": bundle_id,
+        "readback_count": len(rows),
+        "readback_payload_sha256": dataset_sha256,
+        "readback_rows_sha256": rows_sha256,
+    }
+
+
 def persist_generation(result: dict) -> dict:
     """Persist a LOADED certified-bars result into typed generation tables.
 
@@ -273,7 +372,6 @@ def persist_generation(result: dict) -> dict:
     generation_id = verdict.get("generation_id") or result.get("generation_id") or "unknown"
     bundle_id = result.get("bundle_id") or verdict.get("bundle_id")
     dataset_sha256 = result.get("dataset_sha256")
-
     now = datetime.now(timezone.utc)
     payload_hash = hashlib.sha256(
         json.dumps(bars, sort_keys=True).encode()).hexdigest()
@@ -281,10 +379,16 @@ def persist_generation(result: dict) -> dict:
     con = connect()
     try:
         _ensure_generation_tables(con)
-
+        # Preserve the empty-schema audit contract on rejected imports.
         if result.get("status") != "LOADED":
             return {"status": "rejected",
                     "reasons": result.get("reasons") or ["not_loaded"]}
+        if (not isinstance(bundle_id, str) or not bundle_id.strip()
+                or not isinstance(dataset_sha256, str)
+                or len(dataset_sha256) != 64
+                or any(ch not in "0123456789abcdef" for ch in dataset_sha256)):
+            return {"status": "rejected",
+                    "reasons": ["generation_source_identity_missing_or_invalid"]}
 
         # Idempotence: same generation + same payload -> no-op; different
         # payload for an imported generation -> reject (fail closed).
@@ -294,10 +398,18 @@ def persist_generation(result: dict) -> dict:
         """, [generation_id]).fetchone()
         if prior is not None:
             if prior[1] == payload_hash:
+                try:
+                    receipt = _typed_generation_readback(
+                        con, release_id=release_id, generation_id=generation_id,
+                        bundle_id=bundle_id, dataset_sha256=dataset_sha256,
+                        batch_id=prior[0], payload_hash=payload_hash, bars=bars)
+                except (ValueError, TypeError):
+                    return {"status": "rejected",
+                            "reasons": ["generation_typed_readback_mismatch"]}
                 return {"status": "already_imported", "idempotent": True,
                         "batch_id": prior[0], "release_id": release_id,
-                        "generation_id": generation_id,
-                        "records_count": len(bars)}
+                        "generation_id": generation_id, "bundle_id": bundle_id,
+                        "records_count": len(bars), **receipt}
             return {"status": "rejected",
                     "reasons": ["generation_payload_conflict"]}
 
@@ -376,6 +488,13 @@ def persist_generation(result: dict) -> dict:
             """, [generation_id, release_id,
                   len(result.get("symbols") or []), len(bars), now])
 
+            # An insertion/count receipt is insufficient: select every typed
+            # row back, compare values and authenticated bundle provenance,
+            # and abort the transaction on any mismatch or decimal rounding.
+            receipt = _typed_generation_readback(
+                con, release_id=release_id, generation_id=generation_id,
+                bundle_id=bundle_id, dataset_sha256=dataset_sha256,
+                batch_id=batch_id, payload_hash=payload_hash, bars=bars)
             con.execute("COMMIT")
         except Exception:
             con.execute("ROLLBACK")
@@ -389,7 +508,7 @@ def persist_generation(result: dict) -> dict:
                 "quarantined_rows": result.get("quarantined_rows", 0),
                 "result_label": "HISTORICAL_RESEARCH",
                 "admitted_records": 0,
-                "production_promotion_allowed": False}
+                "production_promotion_allowed": False, **receipt}
     finally:
         con.close()
 

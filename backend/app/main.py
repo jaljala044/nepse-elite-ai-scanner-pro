@@ -418,16 +418,41 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
                   "reasons": _sanitize_reasons(loaded.get("reasons"),
                                                bundle_path)})
 
+    verdict = loaded.get("verdict")
+    if not isinstance(verdict, dict):
+        raise HTTPException(422, "Verified bundle identity missing")
+    release_id = verdict.get("release_id")
+    generation_id = verdict.get("generation_id")
+    if (not isinstance(release_id, str) or not release_id.strip()
+            or not isinstance(generation_id, str) or not generation_id.strip()):
+        raise HTTPException(422, "Verified bundle identity missing")
+    if request.release_id is not None and request.release_id != release_id:
+        raise HTTPException(422, "Requested release does not match verified bundle")
+    bars = loaded.get("bars")
+    if not isinstance(bars, list) or not bars:
+        raise HTTPException(422, "No verified historical bars available")
+
     try:
         persisted = persist_generation(loaded)
     except Exception as exc:
         _sanitized_http_error(500, "Persistence failed", exc)
+
+    if not isinstance(persisted, dict):
+        raise HTTPException(500, "Invalid persistence result")
 
     if persisted.get("status") == "rejected":
         raise HTTPException(
             409, {"detail": "generation_payload_conflict",
                   "reasons": persisted.get("reasons", []),
                   "generation_id": persisted.get("generation_id")})
+
+    if persisted.get("status") not in ("imported", "already_imported"):
+        raise HTTPException(500, "Unexpected persistence status")
+    if (persisted.get("release_id") != release_id
+            or persisted.get("generation_id") != generation_id
+            or type(persisted.get("records_count")) is not int
+            or persisted["records_count"] != len(bars)):
+        raise HTTPException(500, "Persistence result does not match verified bundle")
 
     already = persisted.get("status") == "already_imported"
     return {

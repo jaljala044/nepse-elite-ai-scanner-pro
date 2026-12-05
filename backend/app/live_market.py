@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import threading
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -50,6 +51,25 @@ _cache: dict[str, tuple[float, object]] = {}
 _errors: dict[str, str] = {}
 _provenance: dict[str, dict] = {}
 _last_refresh_attempt = 0.0
+
+# Single-flight fetch coordination (QA-A9-02): concurrent callers on an
+# expired/missing path share ONE upstream fetch instead of stampeding
+# the provider. Per-path locks are created lazily; dict mutation is
+# guarded so lock creation itself is thread-safe.
+_fetch_locks: dict[str, threading.Lock] = {}
+_fetch_locks_guard = threading.Lock()
+
+# Short negative-cache backoff: when a fetch fails with no usable stale
+# payload, concurrent callers would otherwise each retry upstream in
+# turn. The marker only suppresses refetches for NEG_TTL seconds and
+# never masks a successful payload; forced refreshes (ttl<=0) bypass it.
+NEG_TTL = 2.0
+_neg_cache: dict[str, tuple[float, str]] = {}
+
+
+def _path_lock(path: str) -> threading.Lock:
+    with _fetch_locks_guard:
+        return _fetch_locks.setdefault(path, threading.Lock())
 _disk_dir = Path(__file__).resolve().parents[1] / "data" / "live"
 _CALENDAR_PATH = (Path(__file__).resolve().parents[2]
                   / "data" / "reference" / "nepse_session_calendar.csv")
@@ -86,47 +106,101 @@ def _session_day(day: date) -> dict:
             "reason": note}
 
 
-def _get(path: str, ttl: float) -> tuple[object | None, str | None, float]:
-    """Fetch with in-memory TTL cache. Returns (payload, error, age_s)."""
-    now = time.monotonic()
+def _fresh_hit(path: str, ttl: float, now: float):
     hit = _cache.get(path)
     if hit and now - hit[0] < ttl:
         return hit[1], _errors.get(path), now - hit[0]
-    try:
-        # curl matches repo convention: system certs work where urllib's
-        # certifi chain fails on some hosts (see tools/daily_collection.py).
-        proc = subprocess.run(
-            ["curl", "-gsS", "--max-time", "25",
-             "-H", "User-Agent: nepse-terminal-live/1.0",
-             "-H", "Accept: application/json",
-             f"{BASE}/{path}"],
-            capture_output=True, timeout=35)
-        if proc.returncode != 0:
-            raise RuntimeError(
-                (proc.stderr or b"").decode()[:160] or f"curl rc={proc.returncode}")
-        raw = proc.stdout
-        payload = json.loads(raw.decode("utf-8"))
-        _cache[path] = (now, payload)
-        _provenance[path] = {
-            "sha256": hashlib.sha256(raw).hexdigest(),
-            "retrieved_at_utc": datetime.now(timezone.utc)
-            .isoformat(timespec="seconds"),
-            "bytes": len(raw)}
-        _errors.pop(path, None)
-        return payload, None, 0.0
-    except Exception as exc:  # noqa: BLE001 - report, keep serving cache
-        _errors[path] = f"{type(exc).__name__}: {exc}"[:200]
-        if hit:
-            return hit[1], _errors[path], now - hit[0]
-        return None, _errors[path], -1.0
+    return None
+
+
+def _neg_hit(path: str, ttl: float, now: float):
+    """Negative-cache hit: last fetch failed < NEG_TTL ago. Serves the
+    same fallback a fresh failed fetch would — stale payload + error
+    when one exists, honest (None, err) otherwise. Returns None when
+    no backoff applies."""
+    if ttl <= 0:
+        return None
+    neg = _neg_cache.get(path)
+    if not neg or now - neg[0] >= NEG_TTL:
+        return None
+    stale = _cache.get(path)
+    if stale is not None:
+        return stale[1], neg[1], now - stale[0]
+    return None, neg[1], -1.0
+
+
+def _get(path: str, ttl: float) -> tuple[object | None, str | None, float]:
+    """Fetch with in-memory TTL cache. Returns (payload, error, age_s).
+
+    Single-flight: only one thread performs the upstream fetch per
+    path; waiters re-check the cache (or negative marker) after the
+    lock is released, so a cold start costs one fetch round, not N.
+    """
+    now = time.monotonic()
+    hit = _fresh_hit(path, ttl, now)
+    if hit is not None:
+        return hit
+    neg = _neg_hit(path, ttl, now)
+    if neg is not None:
+        return neg
+    with _path_lock(path):
+        now = time.monotonic()
+        hit = _fresh_hit(path, ttl, now)
+        if hit is not None:
+            return hit
+        neg = _neg_hit(path, ttl, now)
+        if neg is not None:
+            return neg
+        stale = _cache.get(path)
+        try:
+            # curl matches repo convention: system certs work where urllib's
+            # certifi chain fails on some hosts (see tools/daily_collection.py).
+            proc = subprocess.run(
+                ["curl", "-fgsS", "--max-time", "25",
+                 "-H", "User-Agent: nepse-terminal-live/1.0",
+                 "-H", "Accept: application/json",
+                 f"{BASE}/{path}"],
+                capture_output=True, timeout=35)
+            if proc.returncode != 0:
+                raise RuntimeError(
+                    (proc.stderr or b"").decode()[:160] or f"curl rc={proc.returncode}")
+            raw = proc.stdout
+            payload = json.loads(raw.decode("utf-8"))
+            _cache[path] = (now, payload)
+            _neg_cache.pop(path, None)
+            _provenance[path] = {
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "retrieved_at_utc": datetime.now(timezone.utc)
+                .isoformat(timespec="seconds"),
+                "bytes": len(raw)}
+            _errors.pop(path, None)
+            return payload, None, 0.0
+        except Exception as exc:  # noqa: BLE001 - report, keep serving cache
+            err = f"{type(exc).__name__}: {exc}"[:200]
+            _errors[path] = err
+            if ttl > 0:
+                _neg_cache[path] = (now, err)
+            if stale is not None:
+                return stale[1], err, now - stale[0]
+            return None, err, -1.0
 
 
 def _payload(name: str) -> dict:
-    """Return a market file payload or an honest unavailable marker."""
-    data, err, _ = _get(f"market/{name}", MARKET_TTL)
+    """Return a market file payload or an honest unavailable marker.
+
+    When the freshest fetch failed but a stale payload is being served,
+    the payload is explicitly labelled ``degraded``/``served_stale`` —
+    cached fallback data is never presented as fresh."""
+    data, err, _age = _get(f"market/{name}", MARKET_TTL)
     if data is None:
         return {"status": "unavailable", "reason": err or "fetch_failed"}
-    return {"status": "ok", "data": data, "source": f"{BASE}/market/{name}"}
+    out = {"status": "ok", "data": data,
+           "source": f"{BASE}/market/{name}"}
+    if err is not None:
+        out["degraded"] = True
+        out["served_stale"] = True
+        out["error"] = err
+    return out
 
 
 def refresh(force: bool = False) -> dict:
@@ -241,8 +315,22 @@ def live_status() -> dict:
     }
 
 
+_freshness_memo: dict = {"rows": None, "value": None}
+
+
 def _feed_freshness(rows: list) -> dict:
-    """Per-symbol freshness across the live feed (not just newest)."""
+    """Per-symbol freshness across the live feed (not just newest).
+
+    Memoized on the rows object identity: the TTL cache hands every
+    caller the same list instance until the next successful fetch, so
+    the O(n) timestamp parse runs once per upstream payload instead of
+    once per HTTP request. The memo holds a strong reference, so the
+    identity comparison can never alias a recycled object. A shallow
+    copy is returned so callers can never mutate the memoized value.
+    """
+    if _freshness_memo["rows"] is rows:
+        return dict(_freshness_memo["value"])
+    now = _npt_now()
     ages = []
     for r in rows:
         ts = r.get("last_updated") if isinstance(r, dict) else None
@@ -252,18 +340,22 @@ def _feed_freshness(rows: list) -> dict:
             t = datetime.fromisoformat(str(ts))
             if t.tzinfo is None:
                 t = t.replace(tzinfo=NPT)
-            ages.append(max(0, int((_npt_now() - t.astimezone(NPT)).total_seconds())))
+            ages.append(max(0, int((now - t.astimezone(NPT)).total_seconds())))
         except ValueError:
             continue
     if not ages:
-        return {"symbols_with_timestamp": 0, "status": "unavailable"}
-    ages.sort()
-    return {"symbols_with_timestamp": len(ages),
-            "newest_age_seconds": ages[0],
-            "oldest_age_seconds": ages[-1],
-            "median_age_seconds": ages[len(ages) // 2],
-            "stale_symbols_gt_15min": sum(1 for a in ages if a > 900),
-            "status": "computed"}
+        result = {"symbols_with_timestamp": 0, "status": "unavailable"}
+    else:
+        ages.sort()
+        result = {"symbols_with_timestamp": len(ages),
+                  "newest_age_seconds": ages[0],
+                  "oldest_age_seconds": ages[-1],
+                  "median_age_seconds": ages[len(ages) // 2],
+                  "stale_symbols_gt_15min": sum(1 for a in ages if a > 900),
+                  "status": "computed"}
+    _freshness_memo["rows"] = rows
+    _freshness_memo["value"] = result
+    return dict(result)
 
 
 def _index_arithmetic(row: dict) -> str:
@@ -318,6 +410,27 @@ def _sector_values(sector_payload: dict, monthly: dict | None) -> list:
     return out
 
 
+_ASSEMBLY_PATHS = (
+    "market/summary.json", "market/indices.json",
+    "market/sector_indices.json", "market/top_stocks.json",
+    "market/live.json", "market/supply_demand.json",
+)
+
+# Assembled-payload memo (QA-A9-02 T11): every input to live_market()
+# comes from the TTL cache, so the assembled dict can only change when
+# a constituent cache entry is refetched (timestamp moves) or an error
+# state appears/disappears. The key captures exactly that — freshness
+# granularity is unchanged (still per-path TTL). Single slot; the
+# payload is never mutated after assembly.
+_live_assembly: dict = {"key": None, "payload": None, "body": None}
+
+
+def _assembly_key() -> tuple:
+    monthly = f"indices/monthly/{_npt_now().strftime('%Y-%m')}.json"
+    return tuple((p, _cache.get(p, (0.0, None))[0], _errors.get(p))
+                 for p in _ASSEMBLY_PATHS + (monthly,))
+
+
 def live_market() -> dict:
     """Dashboard payload: summary, indices, sectors, breadth, top lists."""
     summary = _payload("summary.json")
@@ -327,6 +440,10 @@ def live_market() -> dict:
     live = _payload("live.json")
     supply = _payload("supply_demand.json")
     monthly = _monthly_indices()
+
+    key = _assembly_key()
+    if _live_assembly["key"] == key and _live_assembly["payload"] is not None:
+        return _live_assembly["payload"]
 
     # Validate index arithmetic on every returned row.
     if indices.get("status") == "ok" and isinstance(indices.get("data"), list):
@@ -360,7 +477,7 @@ def live_market() -> dict:
             payload = {**payload, "data": data[:limit]}
         return payload
 
-    return {
+    result = {
         "schema": "nepse-live-market/1",
         "data_class": "live_provisional",
         "certified": False,
@@ -384,8 +501,35 @@ def live_market() -> dict:
         "sector_indices": trim(sectors),
         "top_stocks": trim(tops),
         "supply_demand": trim(supply),
+        # Assembly timestamp of the memoized payload — data freshness
+        # itself is reported by the `freshness` block per symbol.
         "generated_at_npt": _npt_now().isoformat(timespec="seconds"),
     }
+    _live_assembly["key"] = key
+    _live_assembly["payload"] = result
+    _live_assembly["body"] = None
+    return result
+
+
+def live_market_response():
+    """Pre-serialized JSON response for /v1/live/market.
+
+    The assembled payload is memoized on constituent cache state, so
+    the JSON body is serialized once per upstream refresh instead of
+    once per request. Falls back to the plain dict if serialization
+    fails (e.g. non-finite upstream floats)."""
+    payload = live_market()
+    body = _live_assembly["body"]
+    if body is None:
+        try:
+            body = json.dumps(payload, ensure_ascii=False,
+                              allow_nan=False,
+                              separators=(",", ":")).encode("utf-8")
+        except (ValueError, TypeError, OverflowError):
+            return payload
+        _live_assembly["body"] = body
+    from fastapi.responses import Response
+    return Response(content=body, media_type="application/json")
 
 
 def _lookups() -> tuple[dict, dict]:

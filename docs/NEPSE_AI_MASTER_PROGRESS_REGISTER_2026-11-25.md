@@ -85,3 +85,16 @@ Branch @ `cebf2c8c4b1a55e80f088f9ce6c3b9519dea7a35`. Status: READY_FOR_INDEPENDE
 
 112 targeted tests green incl. live 1,397==1,397 owner-package key equality. No scoring changes, merges, activation, $0. Production AI recommendations DISABLED.
 
+
+## Agent 3 — P0 Startup/Quantitative Runtime (2026-12-05)
+
+Branches: `agent3/p0-startup-execution-regression` @ `07a375cf`+ (PR #572, base retargeted to agent3/l5-historical-portfolio-validation), `agent3/p0-quantitative-runtime` @ `99f361d8` (PR #577, base main), `agent3/p0-portfolio-evidence-test-isolation` (PR #578, base agent10/p0-runtime-security-audit).
+
+- T01: reproduced Agent-9 bb9fc358-class walk-forward failures under configured NEPSE_QUARANTINE_LEDGER* — 4 walk-forward + 2 scenario-validation tests failed on missing constituent-session lineage. Fixtures now carry valid synthetic lineage; stricter validation unchanged. Also found+fixed REAL defect: filter_quarantined_feature_rows crashed entire feature pipeline on unattributable market rows (designed unmapped broker rows) — ledger decision now correctly inapplicable, markers/downstream contracts still apply (+regression test).
+- Hosted CI defect: opentelemetry-api 1.46.0 (released 2026-12-04) breaks fastapi<=0.165.1 telemetry — every request 500s (fastapi/fastapi#16871). Pinned opentelemetry-api<1.46 in backend/requirements.txt on both branches.
+- T02/T03 verified on frozen L5 head 9bd1f1da: 118 tests green; D-A3-02 settlement-without-valuation-mark ALREADY CLOSED at c60df885 (settlement driven by verified session calendar union, five distinct cash measures, mark-free settle sessions covered).
+- T04: test_unconfigured_registry_blocks_verified_mark = test-isolation defect (inherited NEPSE_QUARANTINE_* env), NOT portfolio logic — hermetic fix on Agent-10-based branch; 31 tests green both env states.
+- T05-T10 audit (docs/A3_P0_QUANTITATIVE_RUNTIME_2026-12-05.md): scoring weights verbatim frozen (wyckoff25/trend25/rs15/broker10/volume10/liquidity5/sector5/smc5), missing components never neutral; market-health 5-component evidence-gated pipeline honest insufficient_evidence; signal journal content-addressed research_only; four-horizon outcomes complete, investment-horizon trade-plan GAP reported not invented; Agent-9 service contracts tabled.
+- broker_daily_history UTC pin ported to main (host-TZ flake fix).
+
+Scoring weights frozen, admitted_records=0, production AI+BUY DISABLED, no merges, $0 spend.

@@ -101,3 +101,14 @@ class CalendarReplayTests(unittest.TestCase):
         rows=list(self.calendar)
         rows[8]=dict(rows[8],status="verified_closed")
         self.assertEqual(self.evaluate(rows)["multitimeframe"]["reason"],"non_calendar_rows")
+
+    def test_agent6_research_rows_never_enter_replay(self):
+        rows, _ = fixture()
+        rows = [dict(row, data_class="research_candidate",
+                     eligibility_status="RESEARCH_ONLY", price_basis="raw",
+                     adjusted=False, restriction_flags=["CORPORATE_ACTION_PENDING"])
+                for row in rows]
+        result = replay("TEST", rows, reviewed={})
+        self.assertEqual(result["status"], "no_eligible_observations")
+        self.assertEqual(result["observations"], [])
+        self.assertIsNone(result["performance"])

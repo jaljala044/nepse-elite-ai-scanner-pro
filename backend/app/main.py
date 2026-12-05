@@ -455,6 +455,27 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
             or persisted["records_count"] != len(bars)):
         raise HTTPException(500, "Persistence result does not match verified bundle")
 
+    # These values are returned only after the storage layer has read the
+    # actual typed rows and provenance back from its transaction/connection.
+    # A metadata-only success is not proof that DuckDB persisted the bundle.
+    readback = {
+        "typed_readback_verified": persisted.get("typed_readback_verified"),
+        "readback_release_id": persisted.get("readback_release_id"),
+        "readback_generation_id": persisted.get("readback_generation_id"),
+        "readback_bundle_id": persisted.get("readback_bundle_id"),
+        "readback_count": persisted.get("readback_count"),
+        "readback_payload_sha256": persisted.get("readback_payload_sha256"),
+    }
+    if (readback["typed_readback_verified"] is not True
+            or readback["readback_release_id"] != release_id
+            or readback["readback_generation_id"] != generation_id
+            or readback["readback_bundle_id"] != loaded.get("bundle_id")
+            or type(readback["readback_count"]) is not int
+            or readback["readback_count"] != len(bars)
+            or not isinstance(loaded.get("dataset_sha256"), str)
+            or readback["readback_payload_sha256"] != loaded["dataset_sha256"]):
+        raise HTTPException(500, "Typed persistence readback did not verify")
+
     already = persisted.get("status") == "already_imported"
     return {
         "status": "ADMITTED_FOR_RESEARCH",
@@ -464,6 +485,8 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
         "bundle_id": persisted.get("bundle_id"),
         "records": persisted.get("records_count"),
         "batch_id": persisted.get("batch_id"),
+        **readback,
+        "readback_rows_sha256": persisted.get("readback_rows_sha256"),
         "quarantined_rows": persisted.get("quarantined_rows"),
         "result_label": "HISTORICAL_RESEARCH",
         "research_only": True,

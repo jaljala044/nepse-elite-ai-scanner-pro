@@ -97,7 +97,9 @@ def _verified_calendar_master():
             "instrument_class": r.get("instrument_class"),
             "lifecycle_class": r.get("lifecycle_class"),
             "snapshot_active_status": r.get("snapshot_active_status"),
-            "listing_date": r.get("listing_date")}
+            "listing_date": r.get("listing_date"),
+            "effective_from": r.get("effective_from"),
+            "effective_to": r.get("effective_to")}
     return cal, master
 
 
@@ -134,6 +136,16 @@ def assemble(symbol, security_id, rows, calendar, master_row,
         listing_d = date.fromisoformat(listing) if listing else None
     except ValueError:
         listing_d = None
+    try:
+        eff_from = date.fromisoformat(identity.get("effective_from")) \
+            if identity.get("effective_from") else None
+    except ValueError:
+        eff_from = None
+    try:
+        eff_to = date.fromisoformat(identity.get("effective_to")) \
+            if identity.get("effective_to") else None
+    except ValueError:
+        eff_to = None
     lifecycle = identity.get("lifecycle_class") or "UNRESOLVED"
     restrictions = ["pit_lifecycle_snapshot_only"]
     if lifecycle in ("SUSPENDED_SNAPSHOT", "DELISTED_SNAPSHOT",
@@ -168,6 +180,8 @@ def assemble(symbol, security_id, rows, calendar, master_row,
             wh("future_observation"); continue
         if day < MIN_DATE or (listing_d and day < listing_d):
             wh("pre_min_date"); continue
+        if (eff_from and day < eff_from) or (eff_to and day > eff_to):
+            wh("outside_effective_window"); continue
         if calendar.get(day) not in OPEN:
             wh("calendar_not_open"); continue
         if not valid_bar(r):
@@ -191,7 +205,17 @@ def assemble(symbol, security_id, rows, calendar, master_row,
         seen.add(day)
         r = group[0]
         prov = r.get("provenance") or {}
-        flags = list(r.get("restriction_flags") or [])
+        # Most restrictive wins across identical OHLCV peers:
+        # union of restriction flags; worst eligibility status.
+        flags = sorted({f for g in group
+                        for f in (g.get("restriction_flags") or [])})
+        elig_rank = {"EXCLUDED": 0, "QUARANTINED": 1,
+                     "PENDING_REVIEW": 2, "RESEARCH_ONLY": 3,
+                     "ELIGIBLE": 4}
+        worst = min(group,
+                    key=lambda g: elig_rank.get(
+                        g.get("eligibility_status", "RESEARCH_ONLY"), 2))
+        peer_elig = worst.get("eligibility_status", "RESEARCH_ONLY")
         accepted.append({
             "date": day.isoformat(),
             "open": str(_dec(r["open"])), "high": str(_dec(r["high"])),
@@ -211,7 +235,9 @@ def assemble(symbol, security_id, rows, calendar, master_row,
             "calendar_status": calendar.get(day),
             "restriction_flags": flags,
             "data_class": "research_candidate",
-            "eligibility_status": "RESEARCH_ONLY",
+            "eligibility_status": ("RESEARCH_ONLY"
+                                   if peer_elig in (None, "")
+                                   else peer_elig),
         })
 
     # Missing sessions over the REQUESTED verified-open range when a
@@ -366,7 +392,18 @@ def read_daily(symbol, security_id=None, start=None, end=None,
     symbol = symbol.upper()
     cal, master = _verified_calendar_master()
     m = master.get(symbol, {})
-    sid = str(security_id or m.get("security_id") or "")
+    master_sid = str(m.get("security_id") or "")
+    sid = str(security_id or master_sid)
+    if security_id and master_sid and sid != master_sid:
+        return {"symbol": symbol, "security_id": sid,
+                "status": "UNAVAILABLE", "data_class":
+                "research_candidate", "certified": False,
+                "admitted_records": 0,
+                "production_promotion_allowed": False,
+                "reasons": ["security_id_symbol_mismatch"],
+                "rows": [], "row_count": 0, "withheld_by_reason": {},
+                "missing_sessions_in_range": [],
+                "missing_session_count": 0}
     gen_error = None
     if generation_id:
         rows, gen_error = _generation_rows(symbol, sid, generation_id,

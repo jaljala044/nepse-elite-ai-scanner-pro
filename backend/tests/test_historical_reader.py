@@ -5,6 +5,8 @@ security IDs, future observations, calendar gaps, missing provenance
 and restricted instruments. No synthetic gap filling anywhere.
 """
 import unittest
+import os
+from unittest.mock import patch
 from datetime import date, timedelta
 
 from app import historical_reader as hr
@@ -358,3 +360,97 @@ class GenerationPositiveReadbackTests(unittest.TestCase):
                 rows3, err3 = hr._generation_rows(
                     "NABIL", "100", "gen-nope", None)
                 self.assertEqual(err3, "unknown_generation")
+
+
+class RouteContractTests(unittest.TestCase):
+    """GPT-P0-04: endpoint-level cutoff/generation enforcement."""
+
+    ENV = {"NEPSE_PROXY_SECRET": "x" * 40,
+           "NEPSE_ADMIN_SUBJECTS": "admin",
+           "NEPSE_DEPLOYMENT_MODE": "private"}
+    AUTH = {"x-nepse-proxy-secret": "x" * 40,
+            "x-nepse-subject": "admin"}
+
+    def _client(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+        return TestClient(app)
+
+    def test_missing_and_invalid_cutoff_rejected(self):
+        with patch.dict(os.environ, self.ENV):
+            c = self._client()
+            self.assertEqual(
+                c.get("/v1/research/historical/NABIL").status_code, 401)
+            self.assertEqual(
+                c.get("/v1/research/historical/NABIL",
+                      headers=self.AUTH).status_code, 422)
+            self.assertEqual(
+                c.get("/v1/research/historical/NABIL"
+                      "?decision_cutoff=not-a-date",
+                      headers=self.AUTH).status_code, 422)
+
+    def test_valid_cutoff_positive_and_pit_flag(self):
+        with patch.dict(os.environ, self.ENV):
+            c = self._client()
+            r = c.get("/v1/research/historical/NABIL"
+                      "?decision_cutoff=2026-12-04", headers=self.AUTH)
+            self.assertEqual(r.status_code, 200)
+            j = r.json()
+            self.assertEqual(j["status"], "RESEARCH_ONLY")
+            self.assertEqual(j["row_count"], 1672)
+            self.assertTrue(j["pit_bounded"])
+            self.assertEqual(j["decision_cutoff"], "2026-12-04")
+            self.assertEqual(j["admitted_records"], 0)
+
+    def test_cutoff_before_data_withholds_all(self):
+        with patch.dict(os.environ, self.ENV):
+            c = self._client()
+            r = c.get("/v1/research/historical/NABIL"
+                      "?decision_cutoff=2019-01-01", headers=self.AUTH)
+            j = r.json()
+            self.assertEqual(j["row_count"], 0)
+
+    def test_unknown_generation_route_unavailable(self):
+        with patch.dict(os.environ, self.ENV):
+            c = self._client()
+            r = c.get("/v1/research/historical/NABIL"
+                      "?decision_cutoff=2026-12-04"
+                      "&generation_id=gen-nope&release_id=rel-x",
+                      headers=self.AUTH)
+            self.assertEqual(r.status_code, 404)
+            self.assertEqual(r.json()["rows"], [])
+
+    def test_same_generation_positive_route(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            db = os.path.join(td, "g.duckdb")
+            g = GenerationPositiveReadbackTests()
+            g._mkdb(db)
+            # rebind fixture row to NABIL's authoritative SID 131
+            import duckdb, json as _j
+            con = duckdb.connect(db)
+            con.execute("UPDATE gen_historical_ohlcv SET security_id='131'")
+            con.execute("UPDATE generation_imports SET generation_id='gen-a',"
+                        " release_id='rel-2026-12-04a'")
+            con.close()
+            env = {**self.ENV, "NEPSE_API_DATABASE": db}
+            with patch.dict(os.environ, env):
+                c = self._client()
+                r = c.get("/v1/research/historical/NABIL"
+                          "?decision_cutoff=2024-12-31"
+                          "&generation_id=gen-a"
+                          "&release_id=rel-2026-12-04a",
+                          headers=self.AUTH)
+                j = r.json()
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual(j["row_count"], 1)
+                self.assertEqual(j["rows"][0]["close"], "105.00")
+                self.assertTrue(j["generation_scoped"])
+                # mismatched release rejected at route level
+                r2 = c.get("/v1/research/historical/NABIL"
+                           "?decision_cutoff=2024-12-31"
+                           "&generation_id=gen-a&release_id=rel-WRONG",
+                           headers=self.AUTH)
+                self.assertEqual(r2.status_code, 404)
+                self.assertIn("release_generation_mismatch",
+                              r2.json()["reasons"])

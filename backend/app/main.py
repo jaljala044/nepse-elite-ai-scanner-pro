@@ -314,25 +314,72 @@ class GenerationImportRequest(BaseModel):
     decision_cutoff: str | None = None
 
 
+def _operator_or_401(authorization: str, scope: str):
+    """Authenticate the operator bearer token for ``scope``; fail closed."""
+    from .research_trust import verify_operator_token
+    verdict = verify_operator_token(authorization, required_scope=scope)
+    if not verdict.get("ok"):
+        raise HTTPException(401, "Invalid operator authorization")
+    return verdict
+
+
+def _sanitized_http_error(status: int, prefix: str, exc: Exception):
+    """External error without internal paths, credentials or traces."""
+    raise HTTPException(status, f"{prefix}: {type(exc).__name__}") from exc
+
+
+def _sanitize_reasons(reasons, bundle_path=None) -> list:
+    """Strip absolute paths and oversized detail from consumer reasons.
+
+    Reasons are machine tokens (``kind:detail``); any detail containing an
+    absolute path, the bundle location, or control characters is replaced
+    with a generic marker. Capped at 20 entries.
+    """
+    import re
+    out = []
+    root_str = str(bundle_path.parent) if bundle_path else ""
+    for r in (reasons or [])[:20]:
+        s = str(r)
+        if root_str and root_str in s:
+            s = s.replace(root_str, "<bundle>")
+        # redact absolute-path-looking fragments and home dirs
+        s = re.sub(r"(/[^\s:]+){2,}", "<path>", s)
+        s = re.sub(r"~[/\\][^\s:]*", "<home>", s)
+        if len(s) > 200:
+            s = s[:200] + "…"
+        out.append(s)
+    return out
+
+
 @app.post("/v1/research/consumer/import")
-def import_generation(request: GenerationImportRequest, request_obj: Request):
+def import_generation(request: GenerationImportRequest, request_obj: Request,
+                      authorization: str = Header(default="")):
     """Authenticated Agent-8 bundle import with atomic activation.
 
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
-    Verifies bundle integrity, approval, and eligibility before persisting.
-    Research-only; never activates production recommendations.
+    Requires BOTH deployment-user authentication (proxy principal) AND
+    an operator bearer token with the ``consumer:import`` scope. The
+    bundle path must resolve inside the operator-configured trusted
+    root (``NEPSE_BUNDLE_ROOT``, mandatory byte pin
+    ``NEPSE_BUNDLE_SHA256``); arbitrary caller paths are rejected.
+    ``decision_cutoff`` is required so PIT-sensitive ingestion cannot
+    bypass point-in-time controls. Research-only; never activates
+    production recommendations.
     """
     from .private_accounts import principal
+    from .research_trust import (SCOPE_CONSUMER_IMPORT,
+                                 resolve_confined_bundle_path)
     from .storage import persist_generation
     import os
-    from pathlib import Path
 
-    # Authenticate using existing private_accounts principal
-    owner = principal(request_obj)
+    _operator_or_401(authorization, SCOPE_CONSUMER_IMPORT)
+    principal(request_obj)
 
-    bundle_path = Path(request.bundle_json).expanduser().resolve()
-    if not bundle_path.is_file():
-        raise HTTPException(422, f"Bundle file not found: {bundle_path}")
+    if not str(request.decision_cutoff or "").strip():
+        raise HTTPException(422, "decision_cutoff is required")
+
+    bundle_path, reason = resolve_confined_bundle_path(request.bundle_json)
+    if bundle_path is None:
+        raise HTTPException(422, f"Bundle rejected: {reason}")
 
     keyring_path = os.environ.get("NEPSE_OPERATOR_KEYRING")
     try:
@@ -343,16 +390,18 @@ def import_generation(request: GenerationImportRequest, request_obj: Request):
             decision_cutoff=request.decision_cutoff,
         )
     except Exception as exc:
-        raise HTTPException(500, f"Import inspection failed: {exc}") from exc
+        _sanitized_http_error(500, "Import inspection failed", exc)
 
-    if result.get("status") != "VERIFIED":
-        raise HTTPException(422, f"Bundle verification failed: {result.get('reasons', [])}")
+    if result.get("status") != "ADMITTED_FOR_RESEARCH":
+        safe_reasons = _sanitize_reasons(result.get("reasons"), bundle_path)
+        raise HTTPException(422, {"detail": "Bundle verification failed",
+                                  "reasons": safe_reasons})
 
     # Persist to DuckDB with atomic activation
     try:
         persisted = persist_generation(result)
     except Exception as exc:
-        raise HTTPException(500, f"Persistence failed: {exc}") from exc
+        _sanitized_http_error(500, "Persistence failed", exc)
 
     return {
         "status": "imported",
@@ -367,9 +416,15 @@ def import_generation(request: GenerationImportRequest, request_obj: Request):
 
 
 @app.get("/v1/research/consumer/status")
-def consumer_status():
-    """Report canonical consumer and generation state."""
+def consumer_status(authorization: str = Header(default="")):
+    """Report canonical consumer and generation state.
+
+    Requires an operator bearer token with the ``consumer:status`` scope —
+    generation internals are operator-sensitive diagnostics.
+    """
+    from .research_trust import SCOPE_CONSUMER_STATUS
     from .storage import generation_summary
+    _operator_or_401(authorization, SCOPE_CONSUMER_STATUS)
     return {
         "consumer": "canonical_history_consumer",
         "runtime_generation": gen_status(),
@@ -382,68 +437,85 @@ def consumer_status():
 class GenerationActivateRequest(BaseModel):
     release_id: str
     generation_id: str
+    decision_cutoff: str | None = None
 
 
 @app.post("/v1/research/consumer/activate")
-def activate_generation_endpoint(request: GenerationActivateRequest, request_obj: Request):
+def activate_generation_endpoint(request: GenerationActivateRequest,
+                                 request_obj: Request,
+                                 authorization: str = Header(default="")):
     """Activate a generation by marking it active in generation_state.
 
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
-    Atomic; research-only.
+    Requires BOTH deployment-user authentication (proxy principal) AND
+    an operator bearer token with the ``consumer:activate`` scope and an
+    effective ``decision_cutoff`` so future-dated records cannot bypass
+    PIT controls. Atomic; research-only.
     """
     from .private_accounts import principal
+    from .research_trust import SCOPE_CONSUMER_ACTIVATE
     from .storage import activate_generation
 
-    # Authenticate using existing private_accounts principal
-    owner = principal(request_obj)
+    _operator_or_401(authorization, SCOPE_CONSUMER_ACTIVATE)
+    principal(request_obj)
+    if not str(request.decision_cutoff or "").strip():
+        raise HTTPException(422, "decision_cutoff is required")
 
     try:
-        result = activate_generation(request.release_id, request.generation_id)
+        result = activate_generation(request.release_id, request.generation_id,
+                                     decision_cutoff=request.decision_cutoff)
     except Exception as exc:
-        raise HTTPException(500, f"Activation failed: {exc}") from exc
+        _sanitized_http_error(500, "Activation failed", exc)
 
     return result
 
 
 @app.post("/v1/research/consumer/rollback")
-def rollback_generation_endpoint(request: GenerationActivateRequest, request_obj: Request):
+def rollback_generation_endpoint(request: GenerationActivateRequest,
+                                 request_obj: Request,
+                                 authorization: str = Header(default="")):
     """Rollback a generation activation.
 
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
-    Removes generation records from generation_state.
+    Requires BOTH deployment-user authentication (proxy principal) AND
+    an operator bearer token with the ``consumer:rollback`` scope.
+    Preserves certified data and generation audit rows; research-only.
     """
     from .private_accounts import principal
+    from .research_trust import SCOPE_CONSUMER_ROLLBACK
     from .storage import rollback_generation
 
-    # Authenticate using existing private_accounts principal
-    owner = principal(request_obj)
+    _operator_or_401(authorization, SCOPE_CONSUMER_ROLLBACK)
+    principal(request_obj)
 
     try:
         result = rollback_generation(request.release_id, request.generation_id)
     except Exception as exc:
-        raise HTTPException(500, f"Rollback failed: {exc}") from exc
+        _sanitized_http_error(500, "Rollback failed", exc)
 
     return result
 
 
 @app.get("/v1/research/consumer/data/{generation_id}")
-def get_generation_data_endpoint(generation_id: str, symbol: str | None = None, request_obj: Request = None):
+def get_generation_data_endpoint(generation_id: str, symbol: str | None = None,
+                                 request_obj: Request = None,
+                                 authorization: str = Header(default="")):
     """Get generation-scoped research data.
 
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
+    Requires BOTH deployment-user authentication (proxy principal) AND
+    an operator bearer token with the ``consumer:status`` scope.
     Returns generation-isolated data. Never merges with certified DATA.
     """
     from .private_accounts import principal
+    from .research_trust import SCOPE_CONSUMER_STATUS
     from .storage import get_generation_data
 
-    # Authenticate using existing private_accounts principal
-    if request_obj:
-        owner = principal(request_obj)
+    _operator_or_401(authorization, SCOPE_CONSUMER_STATUS)
+    if request_obj is not None:
+        principal(request_obj)
 
     try:
         result = get_generation_data(generation_id, symbol)
     except Exception as exc:
-        raise HTTPException(500, f"Data retrieval failed: {exc}") from exc
+        _sanitized_http_error(500, "Data retrieval failed", exc)
 
     return result
 

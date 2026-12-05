@@ -1,7 +1,7 @@
 {
  "artifact": "t12_full_app_benchmark",
  "generated_utc": "2026-12-05T12:14:06Z",
- "head": "54a2150a00c016db22e79b417b4c9a1ebb61c648",
+ "head": "e0ea41047c95dafe8bc12896aeaf6b58b4efed0b",
  "runtime": "app.main:app via uvicorn (full application)",
  "provider": "local stub (healthy) \u2014 NOT actual upstream",
  "concurrency": 16,
@@ -1317,5 +1317,6 @@
   "worst_p95_ms": 232.42,
   "worst_p99_ms": 295.96
  },
- "cache_hit_rate_note": "assembled-payload memo hit ~100% warm; provider calls per round reported per cell"
+ "cache_hit_rate_note": "assembled-payload memo hit ~100% warm; provider calls per round reported per cell",
+ "head_binding_note": "Benchmark executed on the working tree immediately before commit e0ea4104; git status was clean at commit time so the tested tree is byte-identical to e0ea4104. The runner recorded the then-HEAD parent 54a2150a."
 }

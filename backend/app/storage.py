@@ -267,14 +267,10 @@ def persist_generation(result: dict) -> dict:
     import json
     from datetime import datetime, timezone
 
-    if result.get("status") != "LOADED":
-        return {"status": "rejected",
-                "reasons": result.get("reasons") or ["not_loaded"]}
-
-    bars = result.get("bars") or []
+    bars = result.get("bars") if result.get("status") == "LOADED" else []
     verdict = result.get("verdict") or {}
-    release_id = verdict.get("release_id") or "unknown"
-    generation_id = verdict.get("generation_id") or "unknown"
+    release_id = verdict.get("release_id") or result.get("release_id") or "unknown"
+    generation_id = verdict.get("generation_id") or result.get("generation_id") or "unknown"
     bundle_id = result.get("bundle_id") or verdict.get("bundle_id")
     dataset_sha256 = result.get("dataset_sha256")
 
@@ -285,6 +281,10 @@ def persist_generation(result: dict) -> dict:
     con = connect()
     try:
         _ensure_generation_tables(con)
+
+        if result.get("status") != "LOADED":
+            return {"status": "rejected",
+                    "reasons": result.get("reasons") or ["not_loaded"]}
 
         # Idempotence: same generation + same payload -> no-op; different
         # payload for an imported generation -> reject (fail closed).
@@ -464,8 +464,31 @@ _GENERATION_LOCK = threading.Lock()
 _GENERATION_ACTIVATION_LOCK = threading.Lock()
 
 
-def _load_generation_from_db(generation_id: str) -> dict:
-    """Load generation data from DuckDB into cache."""
+def _cutoff_day(decision_cutoff):
+    """Parse an ISO-8601 decision cutoff to a UTC calendar day.
+
+    Returns (day_str, error). Naive or malformed cutoffs are rejected —
+    PIT enforcement requires an effective, timezone-aware timestamp.
+    """
+    if decision_cutoff is None:
+        return None, None
+    try:
+        from datetime import datetime
+        dt = datetime.fromisoformat(
+            str(decision_cutoff).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None, "invalid_decision_cutoff"
+    if dt.tzinfo is None:
+        return None, "decision_cutoff_naive"
+    return dt.date().isoformat(), None
+
+
+def _load_generation_from_db(generation_id: str,
+                             cutoff_day: str | None = None) -> dict:
+    """Load generation data from DuckDB into cache.
+
+    When ``cutoff_day`` is given, rows dated after it are withheld
+    (PIT enforcement at the cache boundary)."""
     from .database import connect
     con = connect()
     try:
@@ -475,6 +498,12 @@ def _load_generation_from_db(generation_id: str) -> dict:
             WHERE generation_id = ?
             ORDER BY security_id, trading_date
         """, [generation_id]).fetchall()
+
+        withheld = 0
+        if cutoff_day is not None:
+            kept = [r for r in rows if str(r[1])[:10] <= cutoff_day]
+            withheld = len(rows) - len(kept)
+            rows = kept
 
         parsed = {}
         for security_id, d, o, h, l, c, v in rows:
@@ -488,21 +517,29 @@ def _load_generation_from_db(generation_id: str) -> dict:
             parsed.setdefault(symbol, []).append({
                 "date": d, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": int(v)
             })
-        return parsed
+        return {"data": parsed, "pit_withheld_rows": withheld}
     finally:
         con.close()
 
 
-def activate_generation(release_id: str, generation_id: str) -> dict:
+def activate_generation(release_id: str, generation_id: str,
+                        decision_cutoff: str | None = None) -> dict:
     """Activate a generation by marking it active in generation_state.
 
     Research-only; never promotes to certified data or enables production
     recommendations. Generation data is isolated from certified DATA.
     Uses typed gen_historical_ohlcv table and generation_state tracking.
-    Thread-safe with generation activation lock.
+    Thread-safe with generation activation lock. When ``decision_cutoff``
+    is supplied it must be a timezone-aware ISO-8601 timestamp; rows
+    dated after the cutoff are withheld from the research cache (PIT).
     """
     from .database import connect
     from datetime import datetime, timezone
+
+    cutoff_day, cutoff_err = _cutoff_day(decision_cutoff)
+    if cutoff_err:
+        return {"status": "blocked", "reason": cutoff_err,
+                "release_id": release_id, "generation_id": generation_id}
 
     # Acquire activation lock to prevent concurrent activations
     with _GENERATION_ACTIVATION_LOCK:
@@ -558,7 +595,9 @@ def activate_generation(release_id: str, generation_id: str) -> dict:
 
             # Load into cache for fast access (thread-safe)
             with _GENERATION_LOCK:
-                GENERATION_DATA[generation_id] = _load_generation_from_db(generation_id)
+                loaded = _load_generation_from_db(
+                    generation_id, cutoff_day=cutoff_day)
+                GENERATION_DATA[generation_id] = loaded["data"]
 
             return {
                 "status": "activated",
@@ -566,6 +605,7 @@ def activate_generation(release_id: str, generation_id: str) -> dict:
                 "generation_id": generation_id,
                 "symbols": stats[0],
                 "records": stats[1],
+                "pit_withheld_rows": loaded.get("pit_withheld_rows", 0),
                 "research_only": True,
                 "admitted_records": 0,
                 "isolation": "generation_scoped",
@@ -672,7 +712,8 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
 
         # Load from cache or DB
         if generation_id not in GENERATION_DATA:
-            GENERATION_DATA[generation_id] = _load_generation_from_db(generation_id)
+            GENERATION_DATA[generation_id] = _load_generation_from_db(
+                generation_id)["data"]
 
         gen_data = GENERATION_DATA[generation_id]
         if symbol:

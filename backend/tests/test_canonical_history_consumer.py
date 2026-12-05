@@ -69,7 +69,8 @@ def _write_keyring(directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     kr = directory / "operator_keyring.json"  # outside repo root
     kr.write_text(json.dumps({"keys": [
-        {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex()}]}))
+        {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+         "usage": "operator"}]}))
     return kr
 
 

@@ -1,6 +1,6 @@
-"""D2-D10 consumer endpoint acceptance: auth, path confinement, PIT
-cutoff, typed persistence, activation, readback and rollback — all
-against a synthetic release bundle and an isolated DuckDB.
+"""D2-D10 consumer endpoint acceptance: dual auth (proxy principal +
+operator bearer token), path confinement, PIT cutoff, typed persistence,
+activation, readback and rollback — synthetic bundle, isolated DuckDB.
 """
 import os
 import sys
@@ -13,13 +13,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_canonical_history_consumer import (  # noqa: E402
-    build_bundle, _write_keyring, OHLCV, LEDGER)
+    build_bundle, _write_keyring, TEST_KEY, TEST_KEY_ID)
+from app import research_trust as trust  # noqa: E402
 
 SECRET = "s" * 40
 SUBJECT = "agent9-test"
 CUTOFF = datetime.now(timezone.utc).isoformat()
 
-AUTH = {"x-nepse-proxy-secret": SECRET, "x-nepse-subject": SUBJECT}
+PROXY = {"x-nepse-proxy-secret": SECRET, "x-nepse-subject": SUBJECT}
+
+
+def _token(scope):
+    return trust.issue_operator_token(TEST_KEY, TEST_KEY_ID, scope,
+                                      ttl_seconds=600)
+
+
+def _headers(scope, proxy=True):
+    h = {"Authorization": f"Bearer {_token(scope)}"}
+    if proxy:
+        h.update(PROXY)
+    return h
 
 
 class TestGenerationConsumerAPI(unittest.TestCase):
@@ -28,64 +41,96 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         base = Path(self.tmp.name)
         self.db = base / "test_nepse_api.duckdb"
         self.repo = base / "repo"
+        self.repo.mkdir(parents=True, exist_ok=True)
         self.ext = base / "keys"
         self.kr = _write_keyring(self.ext)
         os.environ["NEPSE_API_DATABASE"] = str(self.db)
         os.environ["NEPSE_PROXY_SECRET"] = SECRET
         os.environ["NEPSE_OPERATOR_KEYRING"] = str(self.kr)
         os.environ.pop("NEPSE_RELEASE_GATE_APPROVAL", None)
-        os.environ["NEPSE_CONSUMER_BUNDLE_ROOT"] = str(self.repo)
-        # Fresh app import picks up env at request time; import once.
+        os.environ.pop("NEPSE_BUNDLE_SHA256", None)
+        os.environ["NEPSE_BUNDLE_ROOT"] = str(self.repo)
         from fastapi.testclient import TestClient
         from app.main import app
         self.client = TestClient(app)
 
     def tearDown(self):
         for k in ("NEPSE_API_DATABASE", "NEPSE_PROXY_SECRET",
-                  "NEPSE_OPERATOR_KEYRING", "NEPSE_CONSUMER_BUNDLE_ROOT"):
+                  "NEPSE_OPERATOR_KEYRING", "NEPSE_BUNDLE_ROOT",
+                  "NEPSE_BUNDLE_SHA256"):
             os.environ.pop(k, None)
         self.tmp.cleanup()
 
     def _bundle(self, **kw):
         return build_bundle(self.repo, **kw)
 
-    def _import(self, bundle_path, cutoff=CUTOFF, headers=AUTH):
+    def _import(self, bundle_path, cutoff=CUTOFF,
+                headers=None):
         return self.client.post(
             "/v1/research/consumer/import",
             json={"bundle_json": str(bundle_path),
                   "decision_cutoff": cutoff},
-            headers=headers)
+            headers=headers if headers is not None
+            else _headers("consumer:import"))
 
     # ---------- D2/D3 auth ----------
     def test_import_requires_auth(self):
         bp = self._bundle()
-        r = self._import(bp, headers={})
-        self.assertEqual(r.status_code, 401)
+        self.assertEqual(self._import(bp, headers={}).status_code, 401)
+        # token but no proxy principal -> 401
+        self.assertEqual(
+            self._import(bp, headers=_headers("consumer:import",
+                                              proxy=False)
+                         ).status_code, 401)
+        # proxy but no token -> 401
+        self.assertEqual(self._import(bp, headers=PROXY).status_code, 401)
+        # wrong scope -> 401
+        self.assertEqual(
+            self._import(bp, headers=_headers("consumer:status")
+                         ).status_code, 401)
 
-    def test_status_requires_auth(self):
+    def test_status_requires_operator_token(self):
         self.assertEqual(
             self.client.get("/v1/research/consumer/status").status_code, 401)
-        r = self.client.get("/v1/research/consumer/status", headers=AUTH)
-        self.assertEqual(r.status_code, 200)
+        r = self.client.get(
+            "/v1/research/consumer/status",
+            headers={"Authorization": "Bearer garbage"})
+        self.assertEqual(r.status_code, 401)
+        r = self.client.get(
+            "/v1/research/consumer/status",
+            headers=_headers("consumer:status", proxy=False))
+        self.assertEqual(r.status_code, 200, r.text)
         self.assertTrue(r.json()["research_only"])
 
-    def test_data_requires_auth(self):
-        r = self.client.get("/v1/research/consumer/data/anygen")
-        self.assertEqual(r.status_code, 401)
+    def test_data_requires_dual_auth(self):
+        self.assertEqual(
+            self.client.get("/v1/research/consumer/data/anygen"
+                            ).status_code, 401)
+        self.assertEqual(
+            self.client.get("/v1/research/consumer/data/anygen",
+                            headers=_headers("consumer:status",
+                                             proxy=False)
+                            ).status_code, 401)
 
     # ---------- D4 path confinement ----------
-    def test_import_rejects_unconfigured_allowlist(self):
-        os.environ.pop("NEPSE_CONSUMER_BUNDLE_ROOT")
+    def test_import_rejects_unconfigured_root(self):
+        os.environ.pop("NEPSE_BUNDLE_ROOT")
         bp = self._bundle()
         r = self._import(bp)
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("bundle_root_not_configured", r.text)
 
-    def test_import_rejects_path_outside_allowlist(self):
+    def test_import_rejects_path_outside_root(self):
         outside = Path(self.tmp.name) / "outside_repo"
         outside.mkdir()
         bp = build_bundle(outside)
         r = self._import(bp)
-        self.assertEqual(r.status_code, 403)
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("bundle_path_escape", r.text)
+
+    def test_import_rejects_traversal(self):
+        r = self._import("../../etc/passwd")
+        self.assertEqual(r.status_code, 422)
 
     def test_import_rejects_missing_bundle(self):
         r = self._import(self.repo / "evidence" / "nope.json")
@@ -96,8 +141,10 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         bp = self._bundle()
         r = self.client.post(
             "/v1/research/consumer/import",
-            json={"bundle_json": str(bp)}, headers=AUTH)
+            json={"bundle_json": str(bp)},
+            headers=_headers("consumer:import"))
         self.assertEqual(r.status_code, 422)
+        self.assertIn("decision_cutoff", r.text)
 
     def test_import_rejects_naive_cutoff(self):
         bp = self._bundle()
@@ -123,35 +170,40 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         self.assertGreater(body["records"], 0)
 
         # status readback shows the imported generation
-        s = self.client.get("/v1/research/consumer/status",
-                            headers=AUTH).json()
+        s = self.client.get(
+            "/v1/research/consumer/status",
+            headers=_headers("consumer:status", proxy=False)).json()
         states = {g["generation_id"]: g["status"]
                   for g in s["database"]["generation_states"]}
         self.assertEqual(states.get(gen), "imported")
 
         # data before activation -> not_activated
-        d = self.client.get(f"/v1/research/consumer/data/{gen}",
-                            headers=AUTH).json()
+        d = self.client.get(
+            f"/v1/research/consumer/data/{gen}",
+            headers=_headers("consumer:status")).json()
         self.assertEqual(d["status"], "not_activated")
 
-        # activate
-        a = self.client.post("/v1/research/consumer/activate",
-                             json={"release_id": rel,
-                                   "generation_id": gen},
-                             headers=AUTH)
+        # activate (PIT cutoff required)
+        a = self.client.post(
+            "/v1/research/consumer/activate",
+            json={"release_id": rel, "generation_id": gen,
+                  "decision_cutoff": CUTOFF},
+            headers=_headers("consumer:activate"))
         self.assertEqual(a.status_code, 200, a.text)
         self.assertEqual(a.json()["status"], "activated")
 
         # typed readback: per-symbol OHLCV rows
-        d = self.client.get(f"/v1/research/consumer/data/{gen}",
-                            headers=AUTH).json()
+        d = self.client.get(
+            f"/v1/research/consumer/data/{gen}",
+            headers=_headers("consumer:status")).json()
         self.assertEqual(d["status"], "ok")
         self.assertIn("AAA", d["symbols"])
         self.assertGreater(d["record_count"], 0)
 
         ds = self.client.get(
             f"/v1/research/consumer/data/{gen}",
-            params={"symbol": "AAA"}, headers=AUTH).json()
+            params={"symbol": "AAA"},
+            headers=_headers("consumer:status")).json()
         self.assertEqual(ds["status"], "ok")
         self.assertTrue(ds["rows"])
         row = ds["rows"][0]
@@ -159,21 +211,23 @@ class TestGenerationConsumerAPI(unittest.TestCase):
             self.assertIn(k, row)
 
         # idempotent re-activation
-        a2 = self.client.post("/v1/research/consumer/activate",
-                              json={"release_id": rel,
-                                    "generation_id": gen},
-                              headers=AUTH).json()
+        a2 = self.client.post(
+            "/v1/research/consumer/activate",
+            json={"release_id": rel, "generation_id": gen,
+                  "decision_cutoff": CUTOFF},
+            headers=_headers("consumer:activate")).json()
         self.assertEqual(a2["status"], "already_activated")
 
         # rollback -> data no longer served
-        rb = self.client.post("/v1/research/consumer/rollback",
-                              json={"release_id": rel,
-                                    "generation_id": gen},
-                              headers=AUTH)
+        rb = self.client.post(
+            "/v1/research/consumer/rollback",
+            json={"release_id": rel, "generation_id": gen},
+            headers=_headers("consumer:rollback"))
         self.assertEqual(rb.status_code, 200, rb.text)
         self.assertEqual(rb.json()["status"], "rolled_back")
-        d2 = self.client.get(f"/v1/research/consumer/data/{gen}",
-                             headers=AUTH).json()
+        d2 = self.client.get(
+            f"/v1/research/consumer/data/{gen}",
+            headers=_headers("consumer:status")).json()
         self.assertEqual(d2["status"], "not_activated")
 
         # persisted rows survive rollback (audit preserved)

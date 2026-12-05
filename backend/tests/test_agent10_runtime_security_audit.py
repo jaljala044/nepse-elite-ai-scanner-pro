@@ -622,14 +622,19 @@ class PersistenceContractAcceptance(unittest.TestCase):
         else:
             os.environ["NEPSE_API_DATABASE"] = self._old
 
-    def test_persist_is_audit_only_provisional(self):
+    def test_persist_rejects_unverified_placeholder_records(self):
+        """D5 updated contract: persist_generation only accepts a LOADED
+        result from load_certified_ohlcv_bars (verified bars). Raw
+        caller-supplied record dicts are rejected and write nothing —
+        placeholder rows are never fabricated."""
         storage = _import_fresh("app.storage")
-        storage.persist_generation({
+        res = storage.persist_generation({
             "records": [{"security_id": "AAA", "open": "100",
                          "high": "105", "low": "99", "close": "104",
                          "volume": "1000",
                          "trading_date": "2026-01-05"}],
             "release_id": "rel-audit", "generation_id": "gen-audit"})
+        self.assertEqual(res["status"], "rejected")
         import duckdb
         con = duckdb.connect(os.environ["NEPSE_API_DATABASE"])
         try:
@@ -640,14 +645,7 @@ class PersistenceContractAcceptance(unittest.TestCase):
                 "SELECT COUNT(*) FROM gen_historical_ohlcv").fetchone()[0]
         finally:
             con.close()
-        # nothing promoted: provisional/pending, zero admissions
-        self.assertTrue(cert)
-        for status, elig, admitted in cert:
-            self.assertEqual(status, "PROVISIONAL")
-            self.assertEqual(elig, "PENDING_REVIEW")
-            self.assertEqual(admitted, 0)
-        # typed OHLCV staging remains empty until Agent 8's typed
-        # loader lands — placeholder rows are never fabricated
+        self.assertEqual(cert, [])
         self.assertEqual(ohlcv, 0)
 
 

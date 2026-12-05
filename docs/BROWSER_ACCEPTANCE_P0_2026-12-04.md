@@ -26,19 +26,32 @@ This is an **application-level defect owned by Agent 9** — the missing
 consumer runtime implementation. Per scope, Agent 4 did not modify the
 core runtime consumer.
 
-## Second defect found (also application-level)
+## Second defect — FIXED on this branch (T05)
 
-**Service-worker registration returns 401 in `NEPSE_DEPLOYMENT_MODE=private`
+**Service-worker registration returned 401 in `NEPSE_DEPLOYMENT_MODE=private`
 direct-backend deployments.** Browsers cannot attach custom headers
 (`x-nepse-proxy-secret`, `x-nepse-subject`) to service-worker script or
-update requests, so `navigator.serviceWorker.register("sw.js")` fails
-with 401 whenever the auth middleware guards `/terminal/sw.js`. Verified:
-`GET /terminal/sw.js → 401` in private mode; `→ 200` in open mode.
-Staging behind Caddy is unaffected (proxy injects headers for all
-requests), but the CI `browser-acceptance` job runs the container
-directly — PWA/offline capability is dead in that topology. Fix options
-for Agent 9: exempt the static shell + `sw.js` from header auth, or
-serve the PWA shell through an authenticated-free static path.
+update requests, so `navigator.serviceWorker.register("sw.js")` failed
+with 401 whenever the auth middleware guarded `/terminal/sw.js`.
+
+**Fix (`backend/app/main.py`):** `_is_public_shell_asset()` exempts only
+GET/HEAD requests under `/terminal/` that resolve to a real file inside
+`NEPSE_PUBLIC_FRONTEND`. Verified live in private mode:
+
+- `GET /terminal/sw.js`, `/terminal/index.html`, `/terminal/app.js` → 200 unauthenticated
+- `GET /v1/research/readiness` → 401 unauthenticated / 200 with valid headers
+- `POST /terminal/x` → 401; `GET /terminal/../v1/...` traversal → 401
+- API auth, private-data `no-store`, and per-profile cache isolation unchanged
+- SW fetch handler never intercepts `/v1/*` (outside `/terminal/` scope) — no private data enters the shell cache
+
+**Result: 56/56 Playwright tests PASS in private mode** (51 existing +
+5 PWA resilience) on desktop/tablet/mobile — evidence in
+`evidence/p0_browser/` (screenshots + console/network log).
+
+Security review for Agent 10: the exemption exposes only the static
+public-build shell (JS/CSS/icons/manifest — no user data). If a stricter
+topology is required, alternative is serving the shell through the
+Caddy-fronted path only.
 
 ## Environment resolution (local, reproducible, $0)
 

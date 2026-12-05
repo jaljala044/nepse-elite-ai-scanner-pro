@@ -519,6 +519,13 @@ def portfolio_ledger(*, initial_capital, orders, session_dates=None,
             rej("duplicate_order_id")
             return
         seen_ids.add(oid)
+        # T08 — explicitly cancelled orders are recorded, never
+        # applied; they consume no cash, shares or settlement slot
+        if str(o.get("status", "")).lower() == "cancelled":
+            ev["status"] = "cancelled"
+            ev["reasons"] = ["order_cancelled_before_execution"]
+            events.append(ev)
+            return
         if side not in ("BUY", "SELL"):
             rej("invalid_side")
             return
@@ -858,6 +865,28 @@ def independent_reconciliation(ledger):
 
 
 # ------------------------------------------------------------ T05/T08 ----
+
+def horizon_partition_params(horizon, *, extra_purge=0,
+                             extra_embargo=0):
+    """T10 — purge/embargo sized to the horizon's label-overlap
+    window. Overlapping outcome windows leak information across the
+    train/validation boundary, so purge must cover the FULL maximum
+    holding window of the horizon; embargo covers the same window
+    after validation before out-of-sample. Extra sessions may be
+    added for slower-moving features but never reduced below the
+    horizon maximum."""
+    if horizon not in HORIZONS:
+        raise ValueError("unsupported_horizon")
+    hmin, hmax = HORIZONS[horizon]
+    purge = max(0, int(extra_purge)) + hmax
+    embargo = max(0, int(extra_embargo)) + hmax
+    return {"horizon": horizon, "horizon_min_sessions": hmin,
+            "horizon_max_sessions": hmax,
+            "purge_sessions": purge, "embargo_sessions": embargo,
+            "note": ("purge/embargo sized to full horizon window; "
+                     "overlapping labels never cross partition "
+                     "boundaries")}
+
 
 def walk_forward_partitions(dates, *, n_folds=3, min_train=60,
                             min_val=20, min_oos=20,

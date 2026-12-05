@@ -1,0 +1,17 @@
+{
+ "prior_records": 2,
+ "symbols": 1,
+ "rejected": {
+  "not_extracted": 9,
+  "missing_period": 2,
+  "missing_unit": 8,
+  "missing_growth_input": 0
+ },
+ "by_symbol_periods": {
+  "NABIL": [
+   "1st Quarter 2079/2080",
+   "4th Quarter 2078/2079"
+  ]
+ },
+ "output": "/tmp/p158_ocr_738d_priors.jsonl"
+}

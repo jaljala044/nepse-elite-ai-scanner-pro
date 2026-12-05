@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Certification and Eligibility Records v1",
+  "description": "Versioned schema contract for certification and eligibility records",
+  "type": "object",
+  "required": [
+    "record_id",
+    "entity_type",
+    "entity_id",
+    "certification_status",
+    "eligibility_status",
+    "restriction_flags",
+    "generation_id",
+    "schema_version",
+    "source_provenance",
+    "created_at_utc"
+  ],
+  "properties": {
+    "record_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique record identifier"
+    },
+    "entity_type": {
+      "enum": ["SECURITY", "OHLCV", "INTRADAY", "BROKER", "SECTOR", "INDEX", "CORPORATE_ACTION", "TURNOVER"],
+      "description": "Entity type being certified"
+    },
+    "entity_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Entity identifier (security_id, etc.)"
+    },
+    "certification_status": {
+      "enum": ["CERTIFIED", "PROVISIONAL", "QUARANTINED", "REJECTED"],
+      "description": "Certification status"
+    },
+    "eligibility_status": {
+      "enum": ["ELIGIBLE", "INELIGIBLE", "PENDING_REVIEW"],
+      "description": "Eligibility status for analytical consumers"
+    },
+    "restriction_flags": {
+      "type": "array",
+      "items": {
+        "enum": ["CORPORATE_ACTION_PENDING", "SOURCE_CONFLICT", "INSUFFICIENT_HISTORY", "QUARANTINE_LEDGER", "UNAUTHORIZED_ADMISSION", "PRODUCTION_DISABLED"]
+      },
+      "description": "Restriction flags for consumer gating"
+    },
+    "certification_dimensions": {
+      "type": "object",
+      "properties": {
+        "identity": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "lifecycle": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "session": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "source_bytes": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "source_provenance": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "point_in_time": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "admission_authority": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "ca_clearance": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "raw_price_eligible": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "raw_price_authenticated": { "enum": ["VERIFIED", "UNVERIFIED"] },
+        "adjusted_series_eligible": { "enum": ["VERIFIED", "UNVERIFIED"] }
+      },
+      "description": "Certification dimension verification status"
+    },
+    "decision_cutoff_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of certification decision"
+    },
+    "reviewer": {
+      "type": ["string", "null"],
+      "description": "Reviewer identifier"
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Generation identifier this record belongs to"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "source_provenance": {
+      "type": "object",
+      "required": ["source_id", "source_payload_sha256", "retrieved_at_utc"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "retrieved_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of record creation"
+    },
+    "admitted_records": {
+      "type": "integer",
+      "const": 0,
+      "description": "Must be 0 until authenticated approval"
+    }
+  },
+  "additionalProperties": false,
+  "uniqueKeys": {
+    "entity_cert": ["entity_type", "entity_id", "generation_id"]
+  }
+}

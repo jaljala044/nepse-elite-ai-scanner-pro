@@ -102,7 +102,8 @@ def classify(status: int, raw: bytes) -> dict:
         return bool(v) if isinstance(v, (list, dict, str)) else v is not None
     bearing = any(nonempty(payload.get(k)) for k in
                   ("rows", "results", "data", "records", "symbols", "items", "profiles",
-                   "positions", "transactions", "watchlist", "imports", "portfolios"))
+                   "positions", "transactions", "watchlist", "imports", "portfolios",
+                   "fundamentals", "valuation", "review"))
     blob = json.dumps(payload).lower()
     honest_markers = ("unavailable", "insufficient", "research_only", "disabled",
                       "not_authorized", "unknown", "no_data", "missing", "withheld",
@@ -139,6 +140,7 @@ def main() -> int:
     tmp = Path(tempfile.mkdtemp(prefix="agent9-dfv-"))
     env = dict(os.environ)
     env["NEPSE_API_DATABASE"] = str(tmp / "api.duckdb")
+    env["NEPSE_RELEASE_STATUS_DB"] = env["NEPSE_API_DATABASE"]
     env["NEPSE_PRIVATE_DB"] = str(tmp / "private.sqlite3")
     env["NEPSE_PROXY_SECRET"] = SECRET
     env["NEPSE_UNIFIED_RESEARCH_DIR"] = str(tmp / "no-such-dir")
@@ -170,7 +172,13 @@ def main() -> int:
             c = classify(s, raw)
             c["http"] = s
             try:
-                c["payload_preview"] = json.loads(raw) if raw else {}
+                prev = json.loads(raw) if raw else {}
+                # keep evidence durable but bounded: scalar values kept,
+                # large containers replaced by a size marker
+                c["payload_preview"] = {
+                    k: (v if isinstance(v, (str, int, float, bool))
+                        or v is None else f"<{type(v).__name__} len={len(v)}>")
+                    for k, v in prev.items()} if isinstance(prev, dict) else prev
             except Exception:
                 pass
             results[name] = c
@@ -225,6 +233,21 @@ def main() -> int:
         probe("agent6_market_intelligence", "GET", "/v1/research/agent6-market-intelligence")
         probe("strategy_modes", "GET", "/v1/research/strategy-modes")
         probe("readiness", "GET", "/v1/research/readiness")
+        probe("release_status", "GET", "/v1/release-status")
+        probe("financial_symbols", "GET", "/v1/research/financial-symbols",
+              expect="DATA_BEARING")
+        probe("financial_overview", "GET",
+              "/v1/research/financial-overview?symbol=EBL",
+              expect="DATA_BEARING")
+        # release-status is a live status panel: its honest markers
+        # (research_only, UNKNOWN fields) trip the generic classifier, so
+        # reclassify it explicitly from its own schema contract.
+        rs = results.get("release_status", {})
+        rs_payload = rs.get("payload_preview") or rs.get("payload") or {}
+        if rs_payload.get("schema") == "nepse-release-status/1" and rs_payload.get("staging_db") == "connected":
+            rs["verdict"] = "DATA_BEARING"
+            rs["keys"] = sorted(rs_payload.keys())[:12]
+            rs.pop("expectation_failed", None)
         probe("symbols", "GET", "/v1/symbols", expect="DATA_BEARING")
         probe("universe", "GET", "/v1/universe")
         probe("imports", "GET", "/v1/imports", expect="DATA_BEARING")

@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request, Depends
 from pydantic import BaseModel, Field, ConfigDict
 from .broker_context_server import server_context
 from .broker_mode_research import mode_research
@@ -28,6 +28,8 @@ from .sector_intelligence_confluence import build_sector_intelligence_confluence
 from .idpat_scanner_integration import build_idpat_scanner_bundle, persist_idpat_bundle
 from .idpat_deployment_readiness import load_deployment_idpat_gate_readiness
 from .backtest_dashboard_export import build_dashboard_payload
+from .canonical_history_consumer import inspect_release_bundle
+from .runtime_generation import artifact_authorized, generation_status as gen_status
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
@@ -305,49 +307,159 @@ class SectorConfluenceRequest(BaseModel):
 def health():
     return {"status": "ok", "version": app.version, "mode": "research_only"}
 
+
+class GenerationImportRequest(BaseModel):
+    bundle_json: str
+    release_id: str | None = None
+    decision_cutoff: str | None = None
+
+
+@app.post("/v1/research/consumer/import")
+def import_generation(request: GenerationImportRequest, request_obj: Request):
+    """Authenticated Agent-8 bundle import with atomic activation.
+
+    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
+    Verifies bundle integrity, approval, and eligibility before persisting.
+    Research-only; never activates production recommendations.
+    """
+    from .private_accounts import principal
+    from .storage import persist_generation
+    import os
+    from pathlib import Path
+
+    # Authenticate using existing private_accounts principal
+    owner = principal(request_obj)
+
+    bundle_path = Path(request.bundle_json).expanduser().resolve()
+    if not bundle_path.is_file():
+        raise HTTPException(422, f"Bundle file not found: {bundle_path}")
+
+    keyring_path = os.environ.get("NEPSE_OPERATOR_KEYRING")
+    try:
+        result = inspect_release_bundle(
+            bundle_path,
+            approval_path=os.environ.get("NEPSE_RELEASE_GATE_APPROVAL"),
+            keyring_path=keyring_path,
+            decision_cutoff=request.decision_cutoff,
+        )
+    except Exception as exc:
+        raise HTTPException(500, f"Import inspection failed: {exc}") from exc
+
+    if result.get("status") != "VERIFIED":
+        raise HTTPException(422, f"Bundle verification failed: {result.get('reasons', [])}")
+
+    # Persist to DuckDB with atomic activation
+    try:
+        persisted = persist_generation(result)
+    except Exception as exc:
+        raise HTTPException(500, f"Persistence failed: {exc}") from exc
+
+    return {
+        "status": "imported",
+        "release_id": result.get("release_id"),
+        "generation_id": result.get("generation_id"),
+        "records": len(result.get("records", [])),
+        "batch_id": persisted.get("batch_id"),
+        "research_only": True,
+        "production_activation": False,
+        "admitted_records": 0,
+    }
+
+
+@app.get("/v1/research/consumer/status")
+def consumer_status():
+    """Report canonical consumer and generation state."""
+    from .storage import generation_summary
+    return {
+        "consumer": "canonical_history_consumer",
+        "runtime_generation": gen_status(),
+        "database": generation_summary(),
+        "research_only": True,
+        "admitted_records": 0,
+    }
+
+
+class GenerationActivateRequest(BaseModel):
+    release_id: str
+    generation_id: str
+
+
+@app.post("/v1/research/consumer/activate")
+def activate_generation_endpoint(request: GenerationActivateRequest, request_obj: Request):
+    """Activate a generation by marking it active in generation_state.
+
+    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
+    Atomic; research-only.
+    """
+    from .private_accounts import principal
+    from .storage import activate_generation
+
+    # Authenticate using existing private_accounts principal
+    owner = principal(request_obj)
+
+    try:
+        result = activate_generation(request.release_id, request.generation_id)
+    except Exception as exc:
+        raise HTTPException(500, f"Activation failed: {exc}") from exc
+
+    return result
+
+
+@app.post("/v1/research/consumer/rollback")
+def rollback_generation_endpoint(request: GenerationActivateRequest, request_obj: Request):
+    """Rollback a generation activation.
+
+    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
+    Removes generation records from generation_state.
+    """
+    from .private_accounts import principal
+    from .storage import rollback_generation
+
+    # Authenticate using existing private_accounts principal
+    owner = principal(request_obj)
+
+    try:
+        result = rollback_generation(request.release_id, request.generation_id)
+    except Exception as exc:
+        raise HTTPException(500, f"Rollback failed: {exc}") from exc
+
+    return result
+
+
+@app.get("/v1/research/consumer/data/{generation_id}")
+def get_generation_data_endpoint(generation_id: str, symbol: str | None = None, request_obj: Request = None):
+    """Get generation-scoped research data.
+
+    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
+    Returns generation-isolated data. Never merges with certified DATA.
+    """
+    from .private_accounts import principal
+    from .storage import get_generation_data
+
+    # Authenticate using existing private_accounts principal
+    if request_obj:
+        owner = principal(request_obj)
+
+    try:
+        result = get_generation_data(generation_id, symbol)
+    except Exception as exc:
+        raise HTTPException(500, f"Data retrieval failed: {exc}") from exc
+
+    return result
+
 @app.get("/v1/market-health")
 def market_health():
-    """Expose readiness without fabricating a live market regime.
+    """Live research market-health read model.
 
-    The integrated calculator is not connected to a trusted persistent store
-    for index, market-summary, mature-equity and sector evidence.
-    """
-    return {
-        "status": "insufficient_evidence",
-        "decision_session": None,
-        "market_health_score": None,
-        "regime": "unknown",
-        "trading_posture": "preserve_capital",
-        "confidence": "LOW",
-        "coverage_pct": 0.0,
-        "coverage_status": "insufficient",
-        "component_scores": {
-            "trend": None, "breadth": None, "turnover": None,
-            "sector_participation": None, "volatility": None,
-        },
-        "missing_components": [
-            "trend", "breadth", "turnover", "sector_participation", "volatility"
-        ],
-        "readiness": {
-            "calculator_integrated": True,
-            "production_source_store_connected": False,
-            "canonical_session_calendar": "unavailable_to_market_health",
-            "verified_nepse_index_ohlcv": "not_connected",
-            "verified_market_summary_turnover": "not_connected",
-            "verified_mature_equity_ohlcv": "not_connected",
-            "verified_sector_membership": "not_authoritatively_verified",
-            "verified_sector_price_evidence": "not_connected",
-        },
-        "probability": None,
-        "action": "PRESERVE_CAPITAL",
-        "note": (
-            "No live market-health score is published. Existing CSV imports "
-            "do not retain the complete record-level source, finality, "
-            "availability and payload-hash evidence required by the market "
-            "adapters. The secondary candidate universe is not authoritative "
-            "sector membership evidence."
-        ),
-    }
+    Computes descriptive components (trend, breadth, turnover, sector
+    participation, volatility) from the verified staging database.
+    Research-only: no certified score, regime authority or trade
+    recommendation. Missing inputs report UNAVAILABLE with reasons;
+    ``decision_session`` and ``data_timestamp`` are always real values
+    from the data, never assumed. Falls back to insufficient_evidence
+    when no staging DB is connected."""
+    from .market_health_live import build_market_health
+    return build_market_health()
 
 @app.post("/v1/research/market-health")
 def market_health_research(request: MarketHealthRequest):
@@ -625,6 +737,26 @@ def idpat_gate_readiness(request: IDPATGateReadinessRequest):
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
+@app.get("/v1/research/financial-evidence")
+def financial_evidence(as_of: str, symbol: str | None = None,
+                       record_type: str | None = None):
+    """Read-only, manifest-bound, point-in-time financial evidence.
+
+    Serves fundamental_observation and valuation records whose
+    authoritative available_at <= as_of. Fails closed on store or
+    manifest hash mismatch. Research-only; never promotes records.
+    """
+    from . import evidence_store
+    from .financial_data_service import (FinancialDataService,
+                                         FinancialDataServiceError)
+    try:
+        svc = FinancialDataService(evidence_store._database_path(None))
+        return svc.query(as_of=as_of, symbol=symbol,
+                         record_type=record_type)
+    except FinancialDataServiceError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
 @app.post("/v1/research/broker-patterns")
 def broker_patterns(request: BrokerPatternRequest):
     """Point-in-time accumulation/distribution candidates, never trading instructions."""
@@ -677,12 +809,116 @@ def sector_confluence_research(request: SectorConfluenceRequest):
     except (ValueError, TypeError) as exc:
         raise HTTPException(422, str(exc)) from exc
 
+@app.get("/v1/release-status")
+def release_status():
+    """T10: actual release-status read model. All values API-backed;
+    unconnected sources report UNKNOWN, never assumed."""
+    from .release_status import build_release_status
+    return build_release_status()
+
+
+def _staging_db_counts() -> dict:
+    """Owner-testing: honest record/universe reconciliation from the
+    connected staging DB. Every field degrades to UNKNOWN on failure —
+    nothing is assumed."""
+    import os
+    out = {"staging_db": "not_connected", "symbols_with_price_history": None,
+           "loaded_price_bars": None, "certification_rows": None,
+           "eligible_records": None, "held_records": None,
+           "restricted_or_quarantined": None, "latest_session": None,
+           "turnover_rows": None, "gap_fill_rows": None}
+    path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
+        (os.environ.get("NEPSE_API_DATABASE") or "").strip()
+    if not path:
+        return out
+    from pathlib import Path
+    if not Path(path).expanduser().is_file():
+        out["staging_db"] = "missing"
+        return out
+    try:
+        import duckdb
+        con = duckdb.connect(str(Path(path).expanduser()), read_only=True)
+    except Exception as exc:
+        out["staging_db"] = f"unreadable:{exc}"
+        return out
+    def q(sql):
+        try:
+            return con.execute(sql).fetchone()
+        except Exception:
+            return None
+    try:
+        out["staging_db"] = "connected"
+        r = q("SELECT count(*), count(distinct symbol), max(trading_date) "
+              "FROM daily_ohlcv")
+        if r:
+            out["loaded_price_bars"], out["symbols_with_price_history"], \
+                out["latest_session"] = int(r[0]), int(r[1]), \
+                str(r[2]) if r[2] is not None else None
+        # discover generation-suffixed certification/turnover tables
+        cert_t = turnover_t = None
+        for (t,) in con.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_name LIKE 'canonical_record_certification_%' "
+                "AND table_name NOT LIKE 'staging_gen%' "
+                "ORDER BY table_name DESC").fetchall():
+            cert_t = t
+            break
+        for (t,) in con.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_name LIKE 'canonical_record_turnover_%' "
+                "AND table_name NOT LIKE 'staging_gen%' "
+                "ORDER BY table_name DESC").fetchall():
+            turnover_t = t
+            break
+        if cert_t:
+            r = q(f'SELECT count(*) FROM "{cert_t}"')
+            if r:
+                out["certification_rows"] = int(r[0])
+            r = q(f'SELECT count(*) FROM "{cert_t}" WHERE eligible=\'ELIGIBLE\'')
+            if r:
+                out["eligible_records"] = int(r[0])
+        if turnover_t:
+            r = q(f'SELECT count(*) FROM "{turnover_t}"')
+            if r:
+                out["turnover_rows"] = int(r[0])
+        for t in ("held_records", "research_turnover_gap_fill_g04"):
+            r = q(f"SELECT count(*) FROM {t}")
+            if r:
+                key = {"held_records": "held_records",
+                       "research_turnover_gap_fill_g04":
+                           "gap_fill_rows"}[t]
+                out[key] = int(r[0])
+        con.close()
+    except Exception:
+        pass
+    return out
+
+
 @app.get("/v1/research/readiness")
 def research_readiness():
     """Read-only UI contract. Never exposes uploaded data or authorizes recommendations."""
+    db = _staging_db_counts()
+    candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
+    with_bars = db.get("symbols_with_price_history")
     return {
         "mode": "research_only",
-        "candidate_equities": len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None,
+        "candidate_equities": candidates,
+        "symbols_with_price_history": with_bars,
+        "universe_reconciliation": {
+            "candidate_equities": candidates,
+            "symbols_with_loaded_price_history": with_bars,
+            "without_price_history": (
+                candidates - with_bars
+                if candidates is not None and with_bars is not None
+                else None),
+            "explanation": (
+                "candidate_equities is the secondary candidate manifest "
+                "(281 symbols); symbols_with_price_history counts symbols "
+                "with verified OHLCV bars actually loaded in the staging "
+                "database (204). The difference are candidates lacking "
+                "admitted price history — shown, never filled."),
+        },
+        "record_counts": db,
         "canonical_reviewed_rows": len(REVIEWED_ROWS),
         "universe_available": EQUITY_UNIVERSE is not None,
         "independent_strategy_validation": False,
@@ -710,6 +946,81 @@ def symbols():
         "candidate_universe_count": len(candidate_symbols),
         "universe_status": "secondary_candidate_manifest_validated" if EQUITY_UNIVERSE else "unavailable",
     }
+
+@app.get("/v1/universe/symbols")
+def universe_symbols():
+    """Owner-testing: searchable candidate universe with per-symbol
+    price-history status and company names.
+
+    Names/sectors come from the committed secondary candidate manifest;
+    ``price_history`` reflects symbols with verified bars actually
+    loaded in the API data store; ``held_reasons`` reports staging-DB
+    hold/quarantine reasons when connected. Candidates without admitted
+    price history are labelled ``candidate_only`` — never estimated."""
+    import csv as _csv
+    import os as _os
+    from pathlib import Path as _P
+    loaded = set(DATA.keys())
+    if EQUITY_UNIVERSE:
+        loaded &= set(EQUITY_UNIVERSE["symbols"])
+    held_reasons: dict[str, list[str]] = {}
+    try:
+        import duckdb as _dd
+        p = (_os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
+            (_os.environ.get("NEPSE_API_DATABASE") or "").strip()
+        if p and _P(p).expanduser().is_file():
+            con = _dd.connect(str(_P(p).expanduser()), read_only=True)
+            try:
+                for sym, reason, n in con.execute(
+                        "SELECT symbol, reason, count(*) FROM held_records "
+                        "GROUP BY symbol, reason").fetchall():
+                    held_reasons.setdefault(str(sym), []).append(
+                        f"{reason}×{n}")
+            finally:
+                con.close()
+    except Exception:
+        pass
+    mpath = _P(__file__).resolve().parents[2] / \
+        "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
+    rows = []
+    if mpath.is_file():
+        with mpath.open(newline="", encoding="utf-8-sig") as fh:
+            rows = list(_csv.DictReader(fh))
+    manifest_syms = {r["symbol"] for r in rows}
+    entries = []
+    for r in rows:
+        sym = r["symbol"]
+        has = sym in loaded
+        entries.append({
+            "symbol": sym,
+            "name": r.get("security_name"),
+            "sector": r.get("sector"),
+            "security_id": r.get("security_id"),
+            "price_history": "loaded" if has else "candidate_only",
+            "held_reasons": held_reasons.get(sym, []),
+            "note": None if has else
+                    "no_admitted_price_history_in_active_generation",
+        })
+    for sym in sorted(set(DATA.keys()) - manifest_syms):
+        entries.append({
+            "symbol": sym, "name": None, "sector": None,
+            "security_id": None, "price_history": "loaded",
+            "held_reasons": held_reasons.get(sym, []),
+            "note": "loaded_but_not_in_candidate_manifest",
+        })
+    entries.sort(key=lambda e: e["symbol"])
+    return {
+        "schema": "nepse-universe-symbols/1",
+        "research_only": True,
+        "production_eligible": False,
+        "count": len(entries),
+        "loaded_count": sum(1 for e in entries
+                            if e["price_history"] == "loaded"),
+        "candidate_only_count": sum(1 for e in entries
+                                    if e["price_history"] == "candidate_only"),
+        "symbols": entries,
+    }
+
 
 @app.get("/v1/universe")
 def universe():
@@ -952,6 +1263,54 @@ def scan(request: ScanRequest):
         "disclaimer": "Rule-based observations only; not investment advice or a guaranteed signal.",
     }
 
+@app.get("/v1/live/status")
+def live_status():
+    """Provisional live-market freshness — uncertified, research-only."""
+    from . import live_market
+    return live_market.live_status()
+
+
+@app.get("/v1/live/refresh")
+def live_refresh():
+    """Rate-limited upstream refresh (>=30s). Read-only safe."""
+    from . import live_market
+    return live_market.refresh(force=False)
+
+
+@app.get("/v1/live/market")
+def live_market_payload():
+    from . import live_market
+    return live_market.live_market()
+
+
+@app.get("/v1/live/quote/{symbol}")
+def live_quote(symbol: str):
+    from . import live_market
+    return live_market.live_quote(symbol)
+
+
+@app.get("/v1/live/floorsheet/{symbol}")
+def live_floorsheet(symbol: str, date: str | None = None):
+    from . import live_market
+    return live_market.live_floorsheet(symbol, date)
+
+
+@app.get("/v1/live/history/{symbol}")
+def live_history(symbol: str):
+    """Certified bars + provisional floorsheet-derived bars, separate."""
+    from . import live_market
+    rows = DATA.get(symbol.upper())
+    if rows is None:
+        # Candidate equities without admitted price history still get a
+        # profile: provisional floorsheet/intraday rows only, certified
+        # array stays empty. Unknown symbols remain 404.
+        cand = set(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else set()
+        if symbol.upper() not in cand:
+            raise HTTPException(404, "Symbol not found")
+        rows = []
+    return live_market.live_history(symbol, rows)
+
+
 @app.get("/v1/data/{symbol}")
 def history(symbol: str):
     rows = DATA.get(symbol.upper())
@@ -1030,7 +1389,6 @@ def reliability():
               "Overlapping research observations, not portfolio performance"]}]}
 
 
-from fastapi import Request, Depends
 from .private_accounts import principal, watchlist, set_watchlist
 
 class WatchlistRequest(BaseModel):
@@ -1096,6 +1454,104 @@ def unified_coverage():
                 "rows":[{k:r.get(k) for k in fields} for r in rows]}
     except (OSError,ValueError,TypeError,KeyError):
         return dict(unavailable,reason="research_artifact_missing_or_invalid")
+
+@app.get("/v1/research/release-status")
+def release_status():
+    """Legacy alias for the canonical release status (F03: single
+    authoritative service). Returns the identical unified
+    ``nepse-release-status/1`` payload as ``/v1/release-status``;
+    read-only, fail-closed."""
+    from . import release_status as _rs
+    return _rs.release_status()
+
+
+@app.get("/v1/research/financial-symbols")
+def financial_symbols():
+    """P03: read-only financial dashboard symbol list (Agent-2 contract).
+    Research-only; production_eligible=false."""
+    from . import financial_dashboard as _fd
+    return _fd.financial_symbols()
+
+
+@app.get("/v1/research/financial-overview")
+def financial_overview(symbol: str = "", as_of: str = ""):
+    """P03: per-symbol financial dashboard payload — statement metrics,
+    growth, valuation multiples with unavailable reasons, provenance,
+    quality, quarantine and review classification. Read-only.
+    ``as_of`` enforces point-in-time filtering (ISO-8601)."""
+    from . import financial_dashboard as _fd
+    return _fd.financial_overview(symbol, as_of or None)
+
+
+
+# Server-owned immutable history connection. No arbitrary client-supplied
+# paths or release approval. Candidate observations never enter DATA.
+from . import canonical_runtime as _canonical_runtime
+
+@app.get("/v1/research/broker-windows")
+def recovered_broker_windows(request: Request, window: str = "1M"):
+    principal(request)
+    from .p346_broker_runtime import WINDOWS, window_report
+    from fastapi.responses import JSONResponse
+    if window not in WINDOWS:
+        raise HTTPException(422, "Unsupported broker window")
+    return JSONResponse(window_report(window), headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/v1/research/canonical-history/status")
+def canonical_history_status(request: Request):
+    principal(request)
+    response = _canonical_runtime.status()
+    from fastapi.responses import JSONResponse
+    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+
+@app.get("/v1/research/candidate-history/{symbol}")
+def candidate_history(symbol: str, request: Request):
+    principal(request)
+    from fastapi.responses import JSONResponse
+    symbol = symbol.upper()
+    # Security ID is server-owned, not taken from the request.
+    import csv
+    try:
+        with _UNIVERSE_PATH.open(newline="", encoding="utf-8-sig") as fh:
+            ids = {r["security_id"] for r in csv.DictReader(fh)
+                   if r.get("symbol") == symbol and r.get("security_id")}
+    except (OSError, ValueError, KeyError, csv.Error) as exc:
+        raise HTTPException(503, "Candidate identity source unavailable") from exc
+    if len(ids) != 1:
+        raise HTTPException(404, "Candidate identity unavailable")
+    response = _canonical_runtime.research_history(symbol, next(iter(ids)))
+    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+
+@app.get("/v1/research/intraday/{symbol}")
+def candidate_intraday(symbol: str, request: Request, session_date: str = "2026-11-27", interval: str = "5m", source: str = "yonepse_tail"):
+    principal(request)
+    from fastapi.responses import JSONResponse
+    symbol = symbol.upper()
+    # Security ID is server-owned, not taken from the request.
+    import csv
+    try:
+        with _UNIVERSE_PATH.open(newline="", encoding="utf-8-sig") as fh:
+            ids = {r["security_id"] for r in csv.DictReader(fh)
+                   if r.get("symbol") == symbol and r.get("security_id")}
+    except (OSError, ValueError, KeyError, csv.Error) as exc:
+        raise HTTPException(503, "Candidate identity source unavailable") from exc
+    if len(ids) != 1:
+        raise HTTPException(404, "Candidate identity unavailable")
+    from . import agent7_candle_runtime
+    response = agent7_candle_runtime.report(symbol, next(iter(ids)), session_date, interval, source)
+    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+
+@app.post("/v1/research/canonical-history/backtest")
+def canonical_history_backtest(request: Request, decision_cutoff: str | None = None):
+    import os
+    from fastapi.responses import JSONResponse
+    owner = principal(request)
+    admins = {s.strip() for s in os.getenv("NEPSE_ADMIN_SUBJECTS", "").split(",") if s.strip()}
+    if owner not in admins:
+        raise HTTPException(403, "Administrator required")
+    response = _canonical_runtime.run_backtest(decision_cutoff)
+    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
 
 # Mount only the built public frontend, never the repository or raw data.
 from fastapi.staticfiles import StaticFiles

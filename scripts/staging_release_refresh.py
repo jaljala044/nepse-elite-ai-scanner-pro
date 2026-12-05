@@ -161,6 +161,21 @@ def main():
         if not match: fail(f"{label} {req_path} not in files[]")
         if match[0].get("sha256") != req_sha:
             fail(f"{label} sha256 binding mismatch")
+    # turnover sidecar binding (nepse-turnover-reader/1): when the manifest
+    # declares a generation-bound sidecar, the declared path must appear in
+    # files[] with exactly the declared sha256 — generic per-file hashing
+    # alone does not bind the sidecar to record_eligibility.
+    ts_path = rel.get("turnover_sidecar")
+    ts_sha = rel.get("turnover_sidecar_sha256")
+    if ts_path or ts_sha:
+        if not ts_path or not ts_sha:
+            fail("turnover sidecar declared incompletely "
+                 "(path and sha256 both required)")
+        match = [f for f in m["files"] if f.get("path") == ts_path]
+        if not match:
+            fail(f"turnover sidecar {ts_path} not in files[]")
+        if match[0].get("sha256") != ts_sha:
+            fail("turnover sidecar sha256 binding mismatch")
     elig = rel.get("eligible_records", 0)
     if elig and not args.allow_eligible_records:
         fail("eligible_records nonzero — record admission not authorized "
@@ -209,6 +224,33 @@ def main():
         rel_p = f.get("path")
         if psha.get(rel_p) != f.get("sha256"):
             fail(f"payload_sha256 binding mismatch: {rel_p}")
+
+    # S03/F02: undeclared payload rejection — every file physically
+    # present in the payload dir must be declared in files[] (or be
+    # the generation manifest.json, bound separately via
+    # release_manifest_sha256). Smuggled datasets or substituted
+    # certification evidence cannot ride along unverified.
+    declared = set(file_paths)
+    undeclared = []
+    for fp in sorted(pdir.rglob("*")):
+        if not fp.is_file():
+            continue
+        rel = fp.relative_to(pdir).as_posix()
+        if rel == "manifest.json":
+            continue
+        if rel not in declared:
+            undeclared.append(rel)
+    if undeclared:
+        fail(f"undeclared payload files present: {undeclared[:5]}")
+
+    # when the generation manifest is carried in the payload it must
+    # be byte-identical to the digest the bundle manifest binds —
+    # substituted generation manifests are rejected.
+    gmanifest = pdir / "manifest.json"
+    if gmanifest.is_file() and m.get("release_manifest_sha256") and \
+            sha256_file(gmanifest) != m["release_manifest_sha256"]:
+        fail("release_manifest_sha256 mismatch — generation manifest "
+             "substituted or altered")
 
     # pass 2: size + content hash verification (record ACTUAL hashes)
     verified = 0

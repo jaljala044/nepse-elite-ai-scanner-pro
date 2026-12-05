@@ -104,5 +104,9 @@ function render(st,sn){
 document.addEventListener("DOMContentLoaded",()=>{
   const btn=$("a6-run");if(btn)btn.addEventListener("click",loadAgent6);
   const dateEl=$("a6-date");if(dateEl)dateEl.addEventListener("change",loadAgent6);
+  // Owner-testing: connect Agent-6 market intelligence on dashboard load
+  // (was click-only, leaving the panel empty). Failures render the
+  // panel's own unavailable state; nothing is fabricated.
+  loadAgent6();
 });
 })();

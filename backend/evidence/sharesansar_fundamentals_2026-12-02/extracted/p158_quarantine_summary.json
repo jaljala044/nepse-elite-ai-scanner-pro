@@ -1,0 +1,7 @@
+{
+ "records": 491,
+ "metrics_kept_verified": 422,
+ "metrics_quarantined": 49,
+ "records_touched": 38,
+ "output": "evidence/sharesansar_fundamentals_2026-12-02/extracted/p158_financial_extractions_actionable.jsonl"
+}

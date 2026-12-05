@@ -411,5 +411,147 @@ class TestBundleGate(unittest.TestCase):
                             for r in out["reasons"]))
 
 
+class TestRevocationFileLevel5(unittest.TestCase):
+    """Consumer-side release_gate_revocations.json verification —
+    Agent-10 C03 finding: revocation was producer-side only."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.root = base / "repo"
+        self.ext = base / "keys"
+        self.kr = _write_keyring(self.ext)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _inspect(self, bp):
+        return chc.inspect_release_bundle(
+            bp, self.root,
+            keyring_path=self.kr,
+            decision_cutoff="2026-02-01T00:00:00+00:00")
+
+    def _approval_payload_sha(self):
+        # producer encoding: sha256(json.dumps(payload, sort_keys=True))
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        doc = json.loads(ap.read_text())
+        payload = doc["attestation"]["payload"]
+        return hashlib.sha256(json.dumps(
+            payload, sort_keys=True).encode()).hexdigest()
+
+    def _write_revocations(self, doc):
+        p = self.root / "evidence" / "release_gate_revocations.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(doc) if not isinstance(doc, str)
+                     else doc)
+        return p
+
+    def test_revoked_payload_sha_rejected(self):
+        bp = build_bundle(self.root)
+        self._write_revocations(
+            {"revoked_payload_sha256": [self._approval_payload_sha()]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(v["revocations_checked"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_revoked_approval_file_sha_rejected(self):
+        bp = build_bundle(self.root)
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        file_sha = hashlib.sha256(ap.read_bytes()).hexdigest()
+        self._write_revocations({"revoked_approval_sha256": [file_sha]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_revoked_request_sha_rejected(self):
+        bp = build_bundle(self.root)
+        # request_sha256 in fixture payload is "ab"*32
+        self._write_revocations({"revoked_request_sha256": ["ab" * 32]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_unrelated_revocation_still_admits(self):
+        bp = build_bundle(self.root)
+        self._write_revocations(
+            {"revoked_payload_sha256": ["00" * 32]})
+        v = self._inspect(bp)
+        self.assertTrue(v["admission_allowed"], v["reasons"])
+        self.assertTrue(v["revocations_checked"])
+
+    def test_revocations_item_form_rejected(self):
+        bp = build_bundle(self.root)
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        file_sha = hashlib.sha256(ap.read_bytes()).hexdigest()
+        self._write_revocations({"revocations": [
+            {"approval_sha256": file_sha, "revoked": True,
+             "reason": "owner_changed_mind"}]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_unreadable_revocations_fail_closed(self):
+        bp = build_bundle(self.root)
+        self._write_revocations("{not json")
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("revocations_unreadable" in r
+                            for r in v["reasons"]))
+    def test_malformed_revocations_schema_rejected(self):
+        for bad in ({"revoked_payload_sha256": "not-a-list"},
+                    {"revoked_payload_sha256": ["zz" * 32]},
+                    {"revocations": "not-a-list"},
+                    {"revocations": [{"approval_sha256": 123}]},
+                    '"just-a-string"'):
+            bp = build_bundle(self.root)
+            self._write_revocations(bad)
+            v = self._inspect(bp)
+            self.assertFalse(v["admission_allowed"], bad)
+            self.assertTrue(any("revocations_malformed" in r
+                                for r in v["reasons"]), bad)
+
+    def test_symlink_revocations_rejected(self):
+        bp = build_bundle(self.root)
+        target = self.root / "evidence" / "real_revocations.json"
+        target.write_text(json.dumps(
+            {"revoked_payload_sha256": ["00" * 32]}))
+        link = self.root / "evidence" / "release_gate_revocations.json"
+        link.symlink_to(target)
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("revocations_untrusted_location" in r
+                            for r in v["reasons"]))
+
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestIncrementalBarsBySymbol(unittest.TestCase):
+    """Item-2 readiness: LOADED consumer output groups into the
+    bars_by_symbol contract the horizon engine consumes, sorted by
+    date, unmodified, and fails closed on non-LOADED results."""
+
+    def test_grouping_sorted_and_unmodified(self):
+        res = {"status": "LOADED", "bars": [
+            {"symbol": "bbb", "date": "2026-01-06", "close": "10"},
+            {"symbol": "AAA", "date": "2026-01-05", "close": "9"},
+            {"symbol": "AAA", "date": "2026-01-06", "close": "11"},
+        ]}
+        g = chc.bars_by_symbol(res)
+        self.assertEqual(sorted(g), ["AAA", "BBB"])
+        self.assertEqual([b["date"] for b in g["AAA"]],
+                         ["2026-01-05", "2026-01-06"])
+        self.assertEqual(g["AAA"][0]["close"], "9")
+
+    def test_blocked_result_yields_empty(self):
+        self.assertEqual(chc.bars_by_symbol(
+            {"status": "BLOCKED", "bars": [{"symbol": "X"}]}), {})
+        self.assertEqual(chc.bars_by_symbol(None), {})
+        self.assertEqual(chc.bars_by_symbol({"status": "LOADED"}), {})

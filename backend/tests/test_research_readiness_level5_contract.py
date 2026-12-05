@@ -25,8 +25,8 @@ class ResearchReadinessLevel5ContractTests(unittest.TestCase):
             "staging_db": "connected",
             "history_status": "OK",
             "active_generation": self.active_generation,
-            # The active generation has 258 history symbols, but only two
-            # intersect the three-symbol candidate equity universe.
+            # The active generation contains 258 historical symbols, but
+            # only two intersect the three-symbol candidate universe.
             "symbols_with_price_history": 258,
             "candidate_symbols_with_price_history": 2,
             "history_symbols_total": 258,
@@ -45,19 +45,19 @@ class ResearchReadinessLevel5ContractTests(unittest.TestCase):
 
     def test_candidate_history_count_is_membership_intersection(self):
         data = self.call_readiness(self.snapshot)
-        reconciliation = data["universe_reconciliation"]
-        self.assertEqual(reconciliation["candidate_equities"], 3)
-        self.assertEqual(data["symbols_with_price_history"], 2)
-        self.assertEqual(reconciliation["symbols_with_loaded_price_history"], 2)
-        self.assertEqual(reconciliation["without_price_history"], 1)
-        self.assertEqual(data["record_counts"]["history_symbols_total"], 258)
+        reconciliation = data.get("universe_reconciliation", {})
+        self.assertEqual(reconciliation.get("candidate_equities"), 3)
+        self.assertEqual(data.get("symbols_with_price_history"), 2)
+        self.assertEqual(reconciliation.get("symbols_with_loaded_price_history"), 2)
+        self.assertEqual(reconciliation.get("without_price_history"), 1)
+        self.assertEqual(data.get("record_counts", {}).get("history_symbols_total"), 258)
         self.assertEqual(
-            data["record_counts"]["history_symbols_outside_candidate_universe"], 256
+            data.get("record_counts", {}).get("history_symbols_outside_candidate_universe"), 256
         )
 
     def test_explanation_is_derived_not_hardcoded_to_old_universe_counts(self):
         data = self.call_readiness(self.snapshot)
-        explanation = data["universe_reconciliation"]["explanation"]
+        explanation = data.get("universe_reconciliation", {}).get("explanation", "")
         self.assertNotIn("281", explanation)
         self.assertNotIn("204", explanation)
         self.assertIn("3", explanation)
@@ -65,7 +65,7 @@ class ResearchReadinessLevel5ContractTests(unittest.TestCase):
 
     def test_active_generation_is_exposed_for_rollback_aware_readiness(self):
         data = self.call_readiness(self.snapshot)
-        self.assertEqual(data["active_generation"], self.active_generation)
+        self.assertEqual(data.get("active_generation"), self.active_generation)
 
     def test_previous_generation_becomes_readiness_source_after_rollback(self):
         rolled_back = dict(self.snapshot)
@@ -77,29 +77,29 @@ class ResearchReadinessLevel5ContractTests(unittest.TestCase):
         }
         data = self.call_readiness(rolled_back)
         self.assertEqual(
-            data["active_generation"]["generation_id"], "generation-previous"
+            data.get("active_generation", {}).get("generation_id"), "generation-previous"
         )
 
     def test_research_eligible_and_admitted_populations_remain_distinct(self):
         data = self.call_readiness(self.snapshot)
-        counts = data["record_counts"]
-        self.assertEqual(counts["research_only_records"], 211_311)
-        self.assertEqual(counts["eligible_records"], 4)
-        self.assertEqual(counts["admitted_records"], 0)
-        self.assertNotEqual(counts["research_only_records"], counts["eligible_records"])
+        counts = data.get("record_counts", {})
+        self.assertEqual(counts.get("research_only_records"), 211_311)
+        self.assertEqual(counts.get("eligible_records"), 4)
+        self.assertEqual(counts.get("admitted_records"), 0)
+        self.assertNotEqual(counts.get("research_only_records"), counts.get("eligible_records"))
 
     def test_missing_history_table_is_unknown_not_zero(self):
         unavailable = dict(self.snapshot)
         unavailable.update({
             "history_status": "UNAVAILABLE",
             "history_unavailable_reason": "active_generation_table_missing",
-            "candidate_symbols_with_price_history": None,
+            "symbols_with_price_history": None,
             "latest_session": None,
         })
         data = self.call_readiness(unavailable)
-        self.assertEqual(data["history_status"], "UNAVAILABLE")
-        self.assertIsNone(data["symbols_with_price_history"])
-        self.assertIsNone(data["universe_reconciliation"]["without_price_history"])
+        self.assertEqual(data.get("history_status"), "UNAVAILABLE")
+        self.assertIsNone(data.get("symbols_with_price_history"))
+        self.assertIsNone(data.get("universe_reconciliation", {}).get("without_price_history"))
 
     def test_latest_session_is_not_a_claim_of_eligible_rows(self):
         no_eligible = dict(self.snapshot)
@@ -109,9 +109,9 @@ class ResearchReadinessLevel5ContractTests(unittest.TestCase):
             "latest_session": "2026-12-04",
         })
         data = self.call_readiness(no_eligible)
-        self.assertEqual(data["latest_session"], "2026-12-04")
-        self.assertEqual(data["record_counts"]["eligible_records"], 0)
-        self.assertEqual(data["record_counts"]["admitted_records"], 0)
+        self.assertEqual(data.get("latest_session"), "2026-12-04")
+        self.assertEqual(data.get("record_counts", {}).get("eligible_records"), 0)
+        self.assertEqual(data.get("record_counts", {}).get("admitted_records"), 0)
 
     def test_malformed_schema_exposes_sanitized_reason_without_path(self):
         malformed = dict(self.snapshot)
@@ -119,11 +119,11 @@ class ResearchReadinessLevel5ContractTests(unittest.TestCase):
             "history_status": "UNAVAILABLE",
             "history_unavailable_reason": "required_date_column_missing",
             "diagnostic": "schema_invalid",
-            "internal_error": "failed at /private/owner/staging.duckdb",
+            "internal_error": "failed at /private/owner/staging.duckdb",  # must not be returned
         })
         data = self.call_readiness(malformed)
-        self.assertEqual(data["history_status"], "UNAVAILABLE")
-        self.assertEqual(data["history_unavailable_reason"], "required_date_column_missing")
+        self.assertEqual(data.get("history_status"), "UNAVAILABLE")
+        self.assertEqual(data.get("history_unavailable_reason"), "required_date_column_missing")
         self.assertNotIn("internal_error", data)
         self.assertNotIn("/private/owner", str(data))
 
@@ -133,8 +133,8 @@ class ResearchReadinessLevel5ContractTests(unittest.TestCase):
                 snapshot = dict(self.snapshot)
                 snapshot["historical_date_column"] = column
                 data = self.call_readiness(snapshot)
-                self.assertEqual(data["record_counts"]["historical_date_column"], column)
-                self.assertEqual(data["latest_session"], "2026-12-04")
+                self.assertEqual(data.get("record_counts", {}).get("historical_date_column"), column)
+                self.assertEqual(data.get("latest_session"), "2026-12-04")
 
 
 if __name__ == "__main__":

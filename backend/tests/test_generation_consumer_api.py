@@ -241,6 +241,65 @@ class TestGenerationConsumerAPI(unittest.TestCase):
             con.close()
         self.assertEqual(n, body["records"])
 
+    def test_import_receipt_proves_typed_rows_and_bundle(self):
+        bp = self._bundle()
+        r = self._import(bp)
+        self.assertEqual(r.status_code, 200, r.text)
+        body = r.json()
+        from json import loads
+        source = loads(bp.read_text())
+        self.assertIs(body["typed_readback_verified"], True)
+        self.assertEqual(body["readback_release_id"], body["release_id"])
+        self.assertEqual(body["readback_generation_id"], body["generation_id"])
+        self.assertEqual(body["readback_bundle_id"], source["bundle_id"])
+        self.assertEqual(body["readback_count"], body["records"])
+        self.assertEqual(body["readback_payload_sha256"], source["dataset_sha256"])
+        self.assertRegex(body["readback_rows_sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(body["admitted_records"], 0)
+        self.assertFalse(body["production_activation"])
+        r2 = self._import(bp)
+        self.assertEqual(r2.status_code, 200, r2.text)
+        self.assertTrue(r2.json()["idempotent"])
+        self.assertEqual(r2.json()["readback_rows_sha256"],
+                         body["readback_rows_sha256"])
+
+    def test_idempotent_import_detects_typed_row_tampering(self):
+        bp = self._bundle()
+        imported = self._import(bp)
+        self.assertEqual(imported.status_code, 200, imported.text)
+        import duckdb
+        con = duckdb.connect(str(self.db))
+        try:
+            con.execute("""
+                UPDATE gen_historical_ohlcv SET close = close + 1
+                WHERE generation_id = ?
+            """, [imported.json()["generation_id"]])
+        finally:
+            con.close()
+        rejected = self._import(bp)
+        self.assertEqual(rejected.status_code, 409, rejected.text)
+        self.assertIn("generation_typed_readback_mismatch", rejected.text)
+
+    def test_failed_typed_readback_rolls_back_import(self):
+        from unittest.mock import patch
+        from app import storage
+        bp = self._bundle()
+        with patch.object(storage, "_typed_generation_readback",
+                          side_effect=ValueError("injected_readback_failure")):
+            r = self._import(bp)
+        self.assertEqual(r.status_code, 500, r.text)
+        import duckdb
+        con = duckdb.connect(str(self.db))
+        try:
+            imports = con.execute(
+                "SELECT count(*) FROM generation_imports").fetchone()[0]
+            bars = con.execute(
+                "SELECT count(*) FROM gen_historical_ohlcv").fetchone()[0]
+        finally:
+            con.close()
+        self.assertEqual(imports, 0)
+        self.assertEqual(bars, 0)
+
     def test_duplicate_import_is_idempotent(self):
         bp = self._bundle()
         r1 = self._import(bp)

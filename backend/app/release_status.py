@@ -98,6 +98,7 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
         "imported_generations": 0,
         "generations": None,
         "latest_certified_session": UNKNOWN,
+        "latest_eligible_session": UNKNOWN,
         "certification_coverage": UNKNOWN,
         "certification": _unavailable("no_db"),
         "eligible_records": UNKNOWN,
@@ -181,8 +182,8 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
             elig = counts.get("ELIGIBLE", 0)
             out["eligible_records"] = elig
             out["blocked_records"] = total - elig
-            out["certification_coverage"] = (
-                f"{total} certified rows" if total else "0")
+            # Ledger membership is not certification or owner approval.
+            out["certification_coverage"] = f"{total} certification ledger rows"
             out["certification"] = {
                 "status": "OK", "ledger": ledger,
                 "ledger_rows": total,
@@ -192,7 +193,14 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
             if "trade_date" in cols:
                 td = _scalar(con, f'SELECT max(trade_date) FROM "{ledger}"')
                 if td is not None:
+                    # Compatibility name: this is ledger freshness, not a
+                    # claim that the latest record was eligible or admitted.
                     out["latest_certified_session"] = str(td)
+                latest_eligible = _scalar(
+                    con, f'SELECT max(trade_date) FROM "{ledger}" '
+                         "WHERE eligible='ELIGIBLE'")
+                if latest_eligible is not None:
+                    out["latest_eligible_session"] = str(latest_eligible)
             if "ca_clearance" in cols:
                 out["ca_restrictions"] = _count(
                     con, f'SELECT count(*) FROM "{ledger}" WHERE '
@@ -259,10 +267,12 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
         if held and _table_exists(con, held):
             out["restricted_records"] = _count(
                 con, f'SELECT count(*) FROM "{held}"')
+            out["restricted_records_unit"] = "held_record_rows"
         dup = _find_view(con, "duplicate_groups")
         if dup and _table_exists(con, dup):
             out["quarantined_records"] = _count(
                 con, f'SELECT count(*) FROM "{dup}"')
+            out["quarantined_records_unit"] = "duplicate_groups"
         # pending human decisions: in-bundle held queue; owner decision
         # package counts are merged in by _evidence_status below
         if out["restricted_records"] != UNKNOWN:

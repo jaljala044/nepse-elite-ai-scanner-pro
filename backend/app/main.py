@@ -973,7 +973,13 @@ def _staging_db_counts() -> dict:
            "eligible_records": None, "held_records": None,
            "restricted_or_quarantined": None, "latest_session": None,
            "turnover_rows": None, "gap_fill_rows": None,
-           "active_generation": None, "generation_states": None}
+           "active_generation": None, "generation_states": None,
+           "history_status": "UNAVAILABLE",
+           "history_unavailable_reason": "history_not_verified",
+           "candidate_symbols_with_price_history": None,
+           "history_symbols_total": None,
+           "history_symbols_outside_candidate_universe": None,
+           "historical_date_column": None}
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
     if not path:
@@ -986,7 +992,7 @@ def _staging_db_counts() -> dict:
         import duckdb
         con = duckdb.connect(str(Path(path).expanduser()), read_only=True)
     except Exception as exc:
-        out["staging_db"] = f"unreadable:{exc}"
+        out["staging_db"] = "unreadable"
         return out
     def q(sql, params=None):
         try:
@@ -1044,6 +1050,35 @@ def _staging_db_counts() -> dict:
                 out["loaded_price_bars"], out["symbols_with_price_history"], \
                     out["latest_session"] = int(r[0]), int(r[1]), \
                     str(r[2]) if r[2] is not None else None
+        # Count membership from the same physical history source, not metadata.
+        table = "gen_historical_ohlcv" if active is not None else "daily_ohlcv"
+        if active is not None or not states:
+            columns = {r[0] for r in con.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = ?",
+                [table]).fetchall()}
+            date_col = next((c for c in ("trading_date", "trade_date") if c in columns), None)
+            symbol_expr = "split_part(security_id, ':', 2)" if active is not None else "symbol"
+            required = {"security_id", "generation_id"} if active is not None else {"symbol"}
+            if not columns:
+                out["history_unavailable_reason"] = "active_generation_table_missing"
+            elif date_col is None:
+                out["history_unavailable_reason"] = "required_date_column_missing"
+            elif required <= columns:
+                where = " WHERE generation_id = ?" if active is not None else ""
+                params = [active[0]] if active is not None else []
+                rows = con.execute(
+                    f"SELECT DISTINCT {symbol_expr} FROM {table}{where}", params).fetchall()
+                symbols = {r[0] for r in rows if r[0]}
+                counts = con.execute(
+                    f"SELECT count(*), max({date_col}) FROM {table}{where}", params).fetchone()
+                out.update(history_status="OK", history_unavailable_reason=None,
+                           historical_date_column=date_col, history_symbols_total=len(symbols),
+                           symbols_with_price_history=len(symbols), loaded_price_bars=int(counts[0]),
+                           latest_session=str(counts[1]) if counts[1] is not None else None)
+                if EQUITY_UNIVERSE is not None:
+                    candidates = set(EQUITY_UNIVERSE["symbols"])
+                    out["candidate_symbols_with_price_history"] = len(symbols & candidates)
+                    out["history_symbols_outside_candidate_universe"] = len(symbols - candidates)
         # discover generation-suffixed certification/turnover tables
         cert_t = turnover_t = None
         for (t,) in con.execute(
@@ -1078,9 +1113,10 @@ def _staging_db_counts() -> dict:
                        "research_turnover_gap_fill_g04":
                            "gap_fill_rows"}[t]
                 out[key] = int(r[0])
-        con.close()
     except Exception:
         pass
+    finally:
+        con.close()
     return out
 
 
@@ -1097,10 +1133,16 @@ def _table_exists(con, name: str) -> bool:
 def research_readiness():
     """Read-only UI contract. Never exposes uploaded data or authorizes recommendations."""
     db = _staging_db_counts()
+    db = {k: v for k, v in db.items() if k != "internal_error"}
     candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
-    with_bars = db.get("symbols_with_price_history")
+    with_bars = (db.get("candidate_symbols_with_price_history")
+                 if db.get("history_status") == "OK" else None)
     return {
         "mode": "research_only",
+        "active_generation": db.get("active_generation"),
+        "history_status": db.get("history_status", "UNAVAILABLE"),
+        "history_unavailable_reason": db.get("history_unavailable_reason"),
+        "latest_session": db.get("latest_session"),
         "candidate_equities": candidates,
         "symbols_with_price_history": with_bars,
         "universe_reconciliation": {
@@ -1111,13 +1153,8 @@ def research_readiness():
                 if candidates is not None and with_bars is not None
                 else None),
             "explanation": (
-                "candidate_equities is the secondary candidate manifest "
-                f"({candidates} symbols); symbols_with_price_history counts "
-                "symbols with verified OHLCV bars actually loaded in the "
-                "staging database for the active generation "
-                f"({db.get('active_generation') or 'none'}). The difference "
-                "are candidates lacking admitted price history — shown, "
-                "never filled."),
+                f"Candidate manifest: {candidates}; candidates with loaded "
+                f"price history: {with_bars}. History coverage is not admission."),
         },
         "record_counts": db,
         "canonical_reviewed_rows": len(REVIEWED_ROWS),

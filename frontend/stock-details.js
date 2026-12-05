@@ -161,7 +161,7 @@
       const withheld=Object.entries(result.withheld_by_reason||{}).map(([k,v])=>k+": "+v).join(", ");
       const text=sym+" · "+rows.length+" generation-bound observations · "+rows[0].date+" to "+
         rows.at(-1).date+" · "+generation+" / "+release+" · RESEARCH ONLY / UNCERTIFIED · "+
-        restrictions.join(", ")+(withheld?" · withheld: "+withheld:"");
+        restrictions.join(", ")+" · missing sessions: "+result.missing_session_count+(withheld?" · withheld: "+withheld:"");
       summary.textContent=text;
       status.textContent=text+" · showing last "+Math.min(rows.length,120)+" observed candles; no certified spacing.";
       render(rows);

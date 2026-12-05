@@ -345,15 +345,18 @@ def generation_summary() -> dict:
         con.close()
 
 
-def activate_generation(release_id: str, generation_id: str) -> dict:
-    """Activate a generation by merging its OHLCV into main DATA.
+# Generation-scoped research data (separate from certified DATA)
+GENERATION_DATA = {}  # generation_id -> {symbol -> [rows]}
 
-    This is the atomic activation boundary. Research-only; never promotes
-    to certified data or enables production recommendations.
+
+def activate_generation(release_id: str, generation_id: str) -> dict:
+    """Activate a generation by loading its OHLCV into generation-scoped storage.
+
+    Research-only; never promotes to certified data or enables production
+    recommendations. Generation data is isolated from certified DATA.
     Uses typed gen_historical_ohlcv table.
     """
     from .database import connect
-    global DATA
 
     con = connect()
     try:
@@ -368,7 +371,7 @@ def activate_generation(release_id: str, generation_id: str) -> dict:
         if not rows:
             return {"status": "no_data", "release_id": release_id, "generation_id": generation_id}
 
-        # Parse into DATA format
+        # Parse into generation-scoped format (NOT merged into DATA)
         parsed = {}
         for security_id, d, o, h, l, c, v in rows:
             symbol = security_id.split(":")[-1].upper() if ":" in security_id else security_id.upper()
@@ -376,12 +379,8 @@ def activate_generation(release_id: str, generation_id: str) -> dict:
                 "date": d, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": int(v)
             })
 
-        # Atomic merge into DATA (research-only, separate from certified)
-        for symbol, values in parsed.items():
-            merged = {r["date"]: r for r in DATA.get(symbol, [])}
-            for row in values:
-                merged[row["date"]] = row
-            DATA[symbol] = sorted(merged.values(), key=lambda x: x["date"])
+        # Store in generation-scoped storage (isolated from certified DATA)
+        GENERATION_DATA[generation_id] = parsed
 
         return {
             "status": "activated",
@@ -391,39 +390,61 @@ def activate_generation(release_id: str, generation_id: str) -> dict:
             "records": len(rows),
             "research_only": True,
             "admitted_records": 0,
+            "isolation": "generation_scoped",
         }
     finally:
         con.close()
 
 
 def rollback_generation(release_id: str, generation_id: str) -> dict:
-    """Rollback a generation activation by removing its records from DATA."""
-    from .database import connect
-    global DATA
+    """Rollback a generation activation by removing it from generation-scoped storage.
 
-    con = connect()
-    try:
-        rows = con.execute("""
-            SELECT security_id, trading_date
-            FROM gen_historical_ohlcv
-            WHERE generation_id = ?
-        """, [generation_id]).fetchall()
+    Only removes generation-scoped data; never touches certified DATA.
+    Preserves all preexisting records.
+    """
+    # Remove from generation-scoped storage
+    if generation_id in GENERATION_DATA:
+        removed_symbols = len(GENERATION_DATA[generation_id])
+        removed_records = sum(len(rows) for rows in GENERATION_DATA[generation_id].values())
+        del GENERATION_DATA[generation_id]
+    else:
+        removed_symbols = 0
+        removed_records = 0
 
-        removed = 0
-        for security_id, d in rows:
-            symbol = security_id.split(":")[-1].upper() if ":" in security_id else security_id.upper()
-            if symbol in DATA:
-                before = len(DATA[symbol])
-                DATA[symbol] = [r for r in DATA[symbol] if r["date"] != d]
-                removed += before - len(DATA[symbol])
-                if not DATA[symbol]:
-                    del DATA[symbol]
+    return {
+        "status": "rolled_back",
+        "release_id": release_id,
+        "generation_id": generation_id,
+        "symbols_removed": removed_symbols,
+        "records_removed": removed_records,
+        "certified_data_preserved": True,
+    }
 
+
+def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
+    """Get generation-scoped research data.
+
+    Returns generation-isolated data for research consumers.
+    Never merges with certified DATA.
+    """
+    if generation_id not in GENERATION_DATA:
+        return {"status": "not_found", "generation_id": generation_id}
+
+    gen_data = GENERATION_DATA[generation_id]
+    if symbol:
+        symbol = symbol.upper()
         return {
-            "status": "rolled_back",
-            "release_id": release_id,
+            "status": "ok",
             "generation_id": generation_id,
-            "records_removed": removed,
+            "symbol": symbol,
+            "rows": gen_data.get(symbol, []),
+            "research_only": True,
         }
-    finally:
-        con.close()
+
+    return {
+        "status": "ok",
+        "generation_id": generation_id,
+        "symbols": list(gen_data.keys()),
+        "record_count": sum(len(rows) for rows in gen_data.values()),
+        "research_only": True,
+    }

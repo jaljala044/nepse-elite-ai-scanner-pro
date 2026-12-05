@@ -423,6 +423,27 @@ def rollback_generation_endpoint(request: GenerationActivateRequest, authorizati
 
     return result
 
+
+@app.get("/v1/research/consumer/data/{generation_id}")
+def get_generation_data_endpoint(generation_id: str, symbol: str | None = None, authorization: str = Header(default="")):
+    """Get generation-scoped research data.
+
+    Requires operator authorization. Returns generation-isolated data.
+    Never merges with certified DATA.
+    """
+    from .research_trust import verify_operator_token
+    from .storage import get_generation_data
+
+    if not verify_operator_token(authorization):
+        raise HTTPException(401, "Invalid operator authorization")
+
+    try:
+        result = get_generation_data(generation_id, symbol)
+    except Exception as exc:
+        raise HTTPException(500, f"Data retrieval failed: {exc}") from exc
+
+    return result
+
 @app.get("/v1/market-health")
 def market_health():
     """Live research market-health read model.

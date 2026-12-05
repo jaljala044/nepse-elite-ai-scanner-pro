@@ -364,6 +364,97 @@ class MainTests(unittest.TestCase):
             self.assertEqual(prev.read_text(), '[{"previous": "valid"}]')
             self.assertTrue((out / "consumer_report.json").is_file())
 
+    def _argv(self, path, root, out, **extra):
+        argv = ["--bundle", str(path),
+                "--expected-sha256", _sha(path),
+                "--bundle-root", str(root),
+                "--output-dir", str(out)]
+        for k, v in extra.items():
+            argv += [f"--{k.replace('_', '-')}", str(v)]
+        return argv
+
+    def test_output_dir_is_regular_file_rejected(self):
+        """QA-A9-01: file supplied as --output-dir -> controlled exit 2,
+        never NotADirectoryError."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            blocker = root / "blocker"
+            blocker.write_text("not a directory")
+            self.assertEqual(main(self._argv(path, root, blocker)), 2)
+            self.assertEqual(blocker.read_text(), "not a directory")
+            self.assertFalse((root / "consumer_report.json").exists())
+
+    def test_output_dir_parent_is_regular_file_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            blocker = root / "blocker"
+            blocker.write_text("x")
+            self.assertEqual(
+                main(self._argv(path, root, blocker / "nested" / "out")),
+                2)
+
+    def test_output_dir_missing_parents_created(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            out = root / "a" / "b" / "out"
+            self.assertEqual(main(self._argv(path, root, out)), 0)
+            self.assertTrue(
+                (out / "security_master.review-only.json").is_file())
+
+    def test_output_dir_unwritable_fails_controlled(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            out = root / "out"
+            out.mkdir()
+            out.chmod(0o555)
+            try:
+                rc = main(self._argv(path, root, out))
+            finally:
+                out.chmod(0o755)
+            self.assertIn(rc, (1, 2))
+            # no partial artifacts may remain
+            self.assertFalse(
+                (out / "security_master.review-only.json").exists())
+
+    def test_output_file_name_collision_is_controlled(self):
+        """A directory squatting on an emitted filename must fail
+        cleanly, not traceback."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            out = root / "out"
+            out.mkdir()
+            (out / "security_master.review-only.json").mkdir()
+            self.assertEqual(main(self._argv(path, root, out)), 1)
+
+    def test_report_path_collides_with_emitted_artifact(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            out = root / "out"
+            report = out / "consumer_report.json"
+            self.assertEqual(
+                main(self._argv(path, root, out, report=report)), 2)
+            self.assertFalse(out.exists()
+                             and any(out.iterdir()))
+
+    def test_failed_write_leaves_no_tmp_files(self):
+        """Interrupted/failed atomic writes clean up .tmp-* siblings."""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            out = root / "out"
+            out.mkdir()
+            (out / "security_master.review-only.json").mkdir()
+            self.assertEqual(main(self._argv(path, root, out)), 1)
+            leftovers = [p.name for p in out.iterdir()
+                         if ".tmp-" in p.name]
+            self.assertEqual(leftovers, [])
+
 
 if __name__ == "__main__":
     unittest.main()

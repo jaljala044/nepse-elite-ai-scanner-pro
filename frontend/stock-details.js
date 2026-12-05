@@ -72,7 +72,7 @@
     make(svg,"text",{x:872,y:331,fill:"#98a8bc","font-size":12,"text-anchor":"end"},data.at(-1).date);
   }
 
-  let historyModulePromise = null;
+  let historyModulePromise = null, historyRequestGeneration = 0;
   function ensureHistoryModule() {
     if (window.Agent6History) return Promise.resolve(window.Agent6History);
     if (!historyModulePromise) historyModulePromise = new Promise((resolve,reject) => {
@@ -110,6 +110,8 @@
 
   async function loadCandidates(sym) {
     const requestGeneration=window.__sdHistoryGeneration;
+    const loadGeneration=++historyRequestGeneration;
+    if(pending)pending.abort(); pending=null;
     const status=el("sd-chart-status"), summary=el("sd-candidate-summary"), host=el("sd-chart-container");
     status.textContent=summary.textContent="Awaiting explicit cutoff and immutable generation/release selection.";
     host.replaceChildren();
@@ -128,7 +130,7 @@
     status.textContent=summary.textContent="Loading generation-bound typed history…";
     try {
       const api=await ensureHistoryModule();
-      if(requestGeneration!==window.__sdHistoryGeneration)return;
+      if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
       const result=await api.fetchDaily(sym,{decision_cutoff:decisionCutoff,
         generation_id:generation,release_id:release});
       if(requestGeneration!==window.__sdHistoryGeneration)return;

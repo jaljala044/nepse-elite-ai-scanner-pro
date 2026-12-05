@@ -86,9 +86,11 @@ async function load(){
   }).sort((a,b)=>a.date.localeCompare(b.date));
   if(!normalized.length)throw Error("No observations available for this generation.");
   rows=normalized;symbol=s;historyResearchOnly=true;
+  const withheld=Object.entries(result.withheld_by_reason||{}).map(([k,v])=>k+": "+v).join(", ");
   status("chart-status",s+" · "+rows.length+" generation-bound raw observations · "+rows[0].date+
    " to "+rows.at(-1).date+" · "+generationId+" / "+releaseId+
-   " · RESEARCH ONLY / UNCERTIFIED · "+(result.restrictions||[]).join(", "));
+   " · RESEARCH ONLY / UNCERTIFIED · missing sessions: "+result.missing_session_count+
+   " · "+(result.restrictions||[]).join(", ")+(withheld?" · withheld: "+withheld:""));
   draw();
  }catch(e){if(id===generation)status("chart-status","UNAVAILABLE — "+e.message);}
  finally{clearTimeout(timeout);if(historyRequest===request)historyRequest=null;}

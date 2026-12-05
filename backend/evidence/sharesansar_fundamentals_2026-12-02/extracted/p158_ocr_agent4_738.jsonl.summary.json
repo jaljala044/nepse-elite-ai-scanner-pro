@@ -1,15 +1,11 @@
 {
- "documents_processed": 649,
+ "generated_for": "agent4_738_incremental_ocr",
+ "documents": 666,
  "status_counts": {
-  "extracted": 430,
-  "no_metrics_found": 178,
+  "extracted": 441,
+  "no_metrics_found": 184,
   "ocr_empty": 41
  },
- "with_metrics": 430,
- "output_ephemeral": "/tmp/p158_ocr_738*.jsonl (5 batches)",
- "output_committed": "p158_ocr_agent4_738.jsonl",
- "output_sha256": "9b0f67e8afe60eda3a312e88074110acd19d60ba2b5cad9a3ac7b857c1e62d88",
- "note": "Agent-4 Tesseract OCR consumed via adapted cache through register done=658 (649 capture_ids); batches through 738j.",
- "coverage_note": "All in-scope p158 done payloads consumed; NON_FINANCIAL_NOTICE docs and in-flight register docs excluded.",
- "unique_capture_ids": 649
+ "extracted_symbols": 64,
+ "note": "capture_ids consumed from Agent 4 register through done=678; NON_FINANCIAL_NOTICE and UNREADABLE_DOCUMENT annual reports included; 0 certified quarterly periods in batch 738k -> 0 new observations"
 }

@@ -58,6 +58,30 @@ class FinancialDataServiceError(RuntimeError):
     pass
 
 
+# Committed fundamentals evidence store — the ONLY database this
+# service may ever serve. Kept separate from NEPSE_EVIDENCE_DATABASE,
+# which selects the runtime trading-evidence catalog.
+_COMMITTED_STORE = (Path(__file__).resolve().parents[1] / "evidence" /
+                    "sharesansar_fundamentals_2026-12-02" /
+                    "fundamentals_store.duckdb")
+_STORE_ENV = "NEPSE_FINANCIAL_EVIDENCE_DATABASE"
+
+
+def resolve_store_path() -> Path:
+    """Explicit financial-store dependency.
+
+    ``NEPSE_FINANCIAL_EVIDENCE_DATABASE`` wins when set; otherwise the
+    committed manifest-bound fundamentals store is used. This never
+    falls back to the trading evidence catalog
+    (``NEPSE_EVIDENCE_DATABASE``) — financial and market data stores
+    are isolated by construction.
+    """
+    override = os.getenv(_STORE_ENV)
+    if override and override.strip():
+        return Path(override).expanduser()
+    return _COMMITTED_STORE
+
+
 def _resolve_manifest_path(manifest_path: str | Path | None,
                            database_path: Path) -> Path:
     if manifest_path is not None:

@@ -1,0 +1,16 @@
+{
+ "prior_records": 1,
+ "symbols": 1,
+ "rejected": {
+  "not_extracted": 6,
+  "missing_period": 4,
+  "missing_unit": 6,
+  "missing_growth_input": 0
+ },
+ "by_symbol_periods": {
+  "NABBC": [
+   "4th Quarter 2079/2080"
+  ]
+ },
+ "output": "/tmp/p158_ocr_738k_priors.jsonl"
+}

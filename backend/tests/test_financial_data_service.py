@@ -15,7 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.financial_data_service import (  # noqa: E402
-    FinancialDataService, FinancialDataServiceError)
+    FinancialDataService, FinancialDataServiceError,
+    resolve_store_path, _COMMITTED_STORE, _STORE_ENV)
 
 REPO_BACKEND = Path(__file__).resolve().parent.parent
 EVIDENCE_DIR = (REPO_BACKEND / "evidence" /
@@ -290,7 +291,7 @@ class TestEndpoint(unittest.TestCase):
         # committed store (CI regression: diagnostics endpoint read the
         # v69-format DB under duckdb 1.5.x and reported not-ready).
         self._env = patch.dict(os.environ,
-                               {"NEPSE_EVIDENCE_DATABASE": str(DB)})
+                               {_STORE_ENV: str(DB)})
         self._env.start()
         self.addCleanup(self._env.stop)
         from fastapi.testclient import TestClient
@@ -310,6 +311,66 @@ class TestEndpoint(unittest.TestCase):
         r = self.client.get("/v1/research/financial-evidence",
                             params={"as_of": "garbage"})
         self.assertEqual(r.status_code, 422)
+
+
+@unittest.skipUnless(DB.exists(), "evidence store not present")
+class TestStorePathResolution(unittest.TestCase):
+    """T02: explicit financial-store dependency — never the trading
+    catalog."""
+
+    def test_default_is_committed_fundamentals_store(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(_STORE_ENV, None)
+            self.assertEqual(resolve_store_path(), _COMMITTED_STORE)
+            self.assertEqual(resolve_store_path(), DB)
+
+    def test_env_override_wins(self):
+        import os
+        from unittest.mock import patch
+        with patch.dict(os.environ, {_STORE_ENV: "/tmp/custom.duckdb"}):
+            self.assertEqual(resolve_store_path(),
+                             Path("/tmp/custom.duckdb"))
+
+    def test_trading_catalog_env_ignored(self):
+        # NEPSE_EVIDENCE_DATABASE selects the trading catalog; the
+        # financial service must not follow it.
+        import os
+        from unittest.mock import patch
+        env = {_STORE_ENV: "", "NEPSE_EVIDENCE_DATABASE":
+               "/tmp/trading_catalog.duckdb"}
+        with patch.dict(os.environ, env):
+            # empty override falls through to committed store
+            self.assertEqual(resolve_store_path(), _COMMITTED_STORE)
+
+    def test_endpoint_uses_financial_store_not_catalog(self):
+        # With NEPSE_EVIDENCE_DATABASE pointed at a bogus catalog the
+        # endpoint must still serve the committed fundamentals store.
+        import os
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from app.main import app
+        with patch.dict(os.environ,
+                        {"NEPSE_EVIDENCE_DATABASE": "/nonexistent/x.duckdb"}):
+            c = TestClient(app)
+            r = c.get("/v1/research/financial-evidence",
+                      params={"as_of": AS_OF, "symbol": "EBL"})
+            self.assertEqual(r.status_code, 200, r.text[:200])
+            self.assertTrue(r.json()["manifest_verified"])
+
+    def test_missing_configured_store_fails_closed_422(self):
+        import os
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from app.main import app
+        with patch.dict(os.environ,
+                        {_STORE_ENV: "/nonexistent/fund.duckdb"}):
+            c = TestClient(app)
+            r = c.get("/v1/research/financial-evidence",
+                      params={"as_of": AS_OF})
+            self.assertEqual(r.status_code, 422)
+            self.assertNotIn("/nonexistent", r.text)  # no path leak
 
 
 if __name__ == "__main__":

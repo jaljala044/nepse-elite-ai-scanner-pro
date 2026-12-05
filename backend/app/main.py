@@ -502,13 +502,29 @@ def financial_evidence(as_of: str, symbol: str | None = None,
     authoritative available_at <= as_of. Fails closed on store or
     manifest hash mismatch. Research-only; never promotes records.
     """
-    from . import evidence_store
     from .financial_data_service import (FinancialDataService,
-                                         FinancialDataServiceError)
+                                         FinancialDataServiceError,
+                                         resolve_store_path)
     try:
-        svc = FinancialDataService(evidence_store._database_path(None))
+        svc = FinancialDataService(resolve_store_path())
         return svc.query(as_of=as_of, symbol=symbol,
                          record_type=record_type)
+    except FinancialDataServiceError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@app.get("/v1/research/financial-analysis")
+def financial_analysis(view: str, symbol: str, as_of: str,
+                       record_id: str | None = None):
+    """Read-only financial research views (summary, history,
+    comparison, growth, profitability, valuation, leverage, sector,
+    coverage, drill-down, restricted). PIT + manifest-bound;
+    research-only."""
+    from .financial_analysis_service import FinancialAnalysisService
+    from .financial_data_service import FinancialDataServiceError
+    try:
+        return FinancialAnalysisService().view(
+            view, symbol=symbol, as_of=as_of, record_id=record_id)
     except FinancialDataServiceError as exc:
         raise HTTPException(422, str(exc)) from exc
 

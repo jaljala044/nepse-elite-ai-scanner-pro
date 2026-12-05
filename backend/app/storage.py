@@ -63,254 +63,333 @@ def snapshot():
     return {"symbols": len(DATA), "imports": len(IMPORTS)}
 
 
-def persist_generation(result: dict) -> dict:
-    """Persist a validated generation bundle to DuckDB with typed tables.
+def _ensure_generation_tables(con) -> None:
+    """Idempotently create generation lifecycle and typed schema tables."""
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS generation_imports (
+        batch_id VARCHAR PRIMARY KEY,
+        release_id VARCHAR NOT NULL,
+        generation_id VARCHAR NOT NULL,
+        records_count BIGINT NOT NULL,
+        imported_at TIMESTAMPTZ NOT NULL,
+        payload_hash VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL
+        )
+    """)
 
-    Replaces JSON-blob storage with schema-typed tables for OHLCV, intraday,
-    broker, sector, and certification data. Transaction-safe and idempotent.
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_security_master (
+        security_id VARCHAR NOT NULL,
+        symbol VARCHAR NOT NULL,
+        company_name VARCHAR NOT NULL,
+        sector VARCHAR,
+        instrument_type VARCHAR NOT NULL,
+        listing_date DATE NOT NULL,
+        delisting_date DATE,
+        status VARCHAR NOT NULL,
+        isin VARCHAR,
+        generation_id VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL,
+        source_provenance JSON NOT NULL,
+        created_at_utc TIMESTAMPTZ NOT NULL,
+        updated_at_utc TIMESTAMPTZ,
+        PRIMARY KEY (security_id, generation_id)
+        )
+    """)
+
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_historical_ohlcv (
+        security_id VARCHAR NOT NULL,
+        trading_date DATE NOT NULL,
+        open DECIMAL(18,2) NOT NULL,
+        high DECIMAL(18,2) NOT NULL,
+        low DECIMAL(18,2) NOT NULL,
+        close DECIMAL(18,2) NOT NULL,
+        volume BIGINT NOT NULL,
+        adjusted_close DECIMAL(18,2),
+        turnover DECIMAL(18,2),
+        trades_count BIGINT,
+        generation_id VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL,
+        source_provenance JSON NOT NULL,
+        created_at_utc TIMESTAMPTZ NOT NULL,
+        eligibility_status VARCHAR NOT NULL,
+        restriction_flags JSON,
+        PRIMARY KEY (security_id, trading_date, generation_id)
+        )
+    """)
+
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_intraday_candles (
+        security_id VARCHAR NOT NULL,
+        candle_timestamp_utc TIMESTAMPTZ NOT NULL,
+        interval_minutes VARCHAR NOT NULL,
+        open DECIMAL(18,2) NOT NULL,
+        high DECIMAL(18,2) NOT NULL,
+        low DECIMAL(18,2) NOT NULL,
+        close DECIMAL(18,2) NOT NULL,
+        volume BIGINT NOT NULL,
+        vwap DECIMAL(18,2),
+        generation_id VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL,
+        source_provenance JSON NOT NULL,
+        created_at_utc TIMESTAMPTZ NOT NULL,
+        eligibility_status VARCHAR NOT NULL,
+        PRIMARY KEY (security_id, candle_timestamp_utc, interval_minutes, generation_id)
+        )
+    """)
+
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_broker_aggregates (
+        security_id VARCHAR NOT NULL,
+        broker_id VARCHAR NOT NULL,
+        window_type VARCHAR NOT NULL,
+        window_start_date DATE NOT NULL,
+        window_end_date DATE NOT NULL,
+        buy_quantity BIGINT NOT NULL,
+        sell_quantity BIGINT NOT NULL,
+        buy_amount DECIMAL(18,2) NOT NULL,
+        sell_amount DECIMAL(18,2) NOT NULL,
+        net_quantity BIGINT NOT NULL,
+        net_amount DECIMAL(18,2) NOT NULL,
+        transaction_count BIGINT NOT NULL,
+        participation_ratio DECIMAL(5,4) NOT NULL,
+        average_buy_price DECIMAL(18,2),
+        average_sell_price DECIMAL(18,2),
+        generation_id VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL,
+        source_provenance JSON NOT NULL,
+        created_at_utc TIMESTAMPTZ NOT NULL,
+        eligibility_status VARCHAR NOT NULL,
+        PRIMARY KEY (security_id, broker_id, window_type, window_end_date, generation_id)
+        )
+    """)
+
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_sector_index (
+        entity_type VARCHAR NOT NULL,
+        entity_id VARCHAR NOT NULL,
+        entity_name VARCHAR NOT NULL,
+        trading_date DATE NOT NULL,
+        value DECIMAL(18,2) NOT NULL,
+        previous_close DECIMAL(18,2),
+        change DECIMAL(18,2),
+        change_percent DECIMAL(8,2),
+        open DECIMAL(18,2),
+        high DECIMAL(18,2),
+        low DECIMAL(18,2),
+        close DECIMAL(18,2),
+        volume BIGINT,
+        turnover DECIMAL(18,2),
+        generation_id VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL,
+        source_provenance JSON NOT NULL,
+        created_at_utc TIMESTAMPTZ NOT NULL,
+        as_of_timestamp_utc TIMESTAMPTZ,
+        PRIMARY KEY (entity_type, entity_id, trading_date, generation_id)
+        )
+    """)
+
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_corporate_actions (
+        security_id VARCHAR NOT NULL,
+        action_type VARCHAR NOT NULL,
+        ex_date DATE NOT NULL,
+        record_date DATE,
+        pay_date DATE,
+        status VARCHAR NOT NULL,
+        ratio_numerator BIGINT,
+        ratio_denominator BIGINT,
+        amount_per_share DECIMAL(18,2),
+        clearance_status VARCHAR NOT NULL,
+        clearance_evidence_id VARCHAR,
+        generation_id VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL,
+        source_provenance JSON NOT NULL,
+        created_at_utc TIMESTAMPTZ NOT NULL,
+        PRIMARY KEY (security_id, action_type, ex_date, generation_id)
+        )
+    """)
+
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_turnover_extensions (
+        security_id VARCHAR NOT NULL,
+        trading_date DATE NOT NULL,
+        turnover_amount DECIMAL(18,2) NOT NULL,
+        turnover_volume BIGINT NOT NULL,
+        trade_count BIGINT NOT NULL,
+        average_price DECIMAL(18,2) NOT NULL,
+        price_impact DECIMAL(8,2),
+        bid_ask_spread DECIMAL(18,2),
+        market_cap DECIMAL(18,2),
+        generation_id VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL,
+        source_provenance JSON NOT NULL,
+        created_at_utc TIMESTAMPTZ NOT NULL,
+        eligibility_status VARCHAR NOT NULL,
+        PRIMARY KEY (security_id, trading_date, generation_id)
+        )
+    """)
+
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_certification (
+        record_id VARCHAR PRIMARY KEY,
+        entity_type VARCHAR NOT NULL,
+        entity_id VARCHAR NOT NULL,
+        certification_status VARCHAR NOT NULL,
+        eligibility_status VARCHAR NOT NULL,
+        restriction_flags JSON,
+        certification_dimensions JSON,
+        decision_cutoff_utc TIMESTAMPTZ NOT NULL,
+        reviewer VARCHAR,
+        generation_id VARCHAR NOT NULL,
+        schema_version VARCHAR NOT NULL,
+        source_provenance JSON NOT NULL,
+        created_at_utc TIMESTAMPTZ NOT NULL,
+        admitted_records BIGINT NOT NULL DEFAULT 0
+        )
+    """)
+
+
+def persist_generation(result: dict) -> dict:
+    """Persist a LOADED certified-bars result into typed generation tables.
+
+    ``result`` is the output of
+    ``canonical_history_consumer.load_certified_ohlcv_bars`` with
+    ``status == "LOADED"``. Verified bars are written to
+    ``gen_historical_ohlcv`` keyed by ``(security_id, trading_date,
+    generation_id)`` inside a single transaction. Re-importing the same
+    generation with an identical payload is idempotent; a different
+    payload for an already-imported generation is rejected.
     """
     from .database import connect
     import hashlib
     import json
     from datetime import datetime, timezone
-    from decimal import Decimal
 
-    records = result.get("records", [])
-    release_id = result.get("release_id", "unknown")
-    generation_id = result.get("generation_id", "unknown")
+    if result.get("status") != "LOADED":
+        return {"status": "rejected",
+                "reasons": result.get("reasons") or ["not_loaded"]}
 
-    # Create typed tables for each schema
+    bars = result.get("bars") or []
+    verdict = result.get("verdict") or {}
+    release_id = verdict.get("release_id") or "unknown"
+    generation_id = verdict.get("generation_id") or "unknown"
+    bundle_id = result.get("bundle_id") or verdict.get("bundle_id")
+    dataset_sha256 = result.get("dataset_sha256")
+
+    now = datetime.now(timezone.utc)
+    payload_hash = hashlib.sha256(
+        json.dumps(bars, sort_keys=True).encode()).hexdigest()
+
     con = connect()
     try:
-        # Generation metadata table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS generation_imports (
-                batch_id VARCHAR PRIMARY KEY,
-                release_id VARCHAR NOT NULL,
-                generation_id VARCHAR NOT NULL,
-                records_count BIGINT NOT NULL,
-                imported_at TIMESTAMPTZ NOT NULL,
-                payload_hash VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL
-            )
-        """)
+        _ensure_generation_tables(con)
 
-        # Security master table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS gen_security_master (
-                security_id VARCHAR NOT NULL,
-                symbol VARCHAR NOT NULL,
-                company_name VARCHAR NOT NULL,
-                sector VARCHAR,
-                instrument_type VARCHAR NOT NULL,
-                listing_date DATE NOT NULL,
-                delisting_date DATE,
-                status VARCHAR NOT NULL,
-                isin VARCHAR,
-                generation_id VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL,
-                source_provenance JSON NOT NULL,
-                created_at_utc TIMESTAMPTZ NOT NULL,
-                updated_at_utc TIMESTAMPTZ,
-                PRIMARY KEY (security_id, generation_id)
-            )
-        """)
+        # Idempotence: same generation + same payload -> no-op; different
+        # payload for an imported generation -> reject (fail closed).
+        prior = con.execute("""
+            SELECT batch_id, payload_hash FROM generation_imports
+            WHERE generation_id = ? LIMIT 1
+        """, [generation_id]).fetchone()
+        if prior is not None:
+            if prior[1] == payload_hash:
+                return {"status": "already_imported", "idempotent": True,
+                        "batch_id": prior[0], "release_id": release_id,
+                        "generation_id": generation_id,
+                        "records_count": len(bars)}
+            return {"status": "rejected",
+                    "reasons": ["generation_payload_conflict"]}
 
-        # Historical OHLCV table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS gen_historical_ohlcv (
-                security_id VARCHAR NOT NULL,
-                trading_date DATE NOT NULL,
-                open DECIMAL(18,2) NOT NULL,
-                high DECIMAL(18,2) NOT NULL,
-                low DECIMAL(18,2) NOT NULL,
-                close DECIMAL(18,2) NOT NULL,
-                volume BIGINT NOT NULL,
-                adjusted_close DECIMAL(18,2),
-                turnover DECIMAL(18,2),
-                trades_count BIGINT,
-                generation_id VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL,
-                source_provenance JSON NOT NULL,
-                created_at_utc TIMESTAMPTZ NOT NULL,
-                eligibility_status VARCHAR NOT NULL,
-                restriction_flags JSON,
-                PRIMARY KEY (security_id, trading_date, generation_id)
-            )
-        """)
+        batch_id = (f"gen_{release_id}_{generation_id}_"
+                    f"{now.isoformat()}")
 
-        # Intraday candles table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS gen_intraday_candles (
-                security_id VARCHAR NOT NULL,
-                candle_timestamp_utc TIMESTAMPTZ NOT NULL,
-                interval_minutes VARCHAR NOT NULL,
-                open DECIMAL(18,2) NOT NULL,
-                high DECIMAL(18,2) NOT NULL,
-                low DECIMAL(18,2) NOT NULL,
-                close DECIMAL(18,2) NOT NULL,
-                volume BIGINT NOT NULL,
-                vwap DECIMAL(18,2),
-                generation_id VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL,
-                source_provenance JSON NOT NULL,
-                created_at_utc TIMESTAMPTZ NOT NULL,
-                eligibility_status VARCHAR NOT NULL,
-                PRIMARY KEY (security_id, candle_timestamp_utc, interval_minutes, generation_id)
-            )
-        """)
+        con.execute("BEGIN TRANSACTION")
+        try:
+            con.execute("""
+                INSERT INTO generation_imports (batch_id, release_id,
+                    generation_id, records_count, imported_at,
+                    payload_hash, schema_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, [batch_id, release_id, generation_id, len(bars), now,
+                  payload_hash, "1.0.0"])
 
-        # Broker aggregates table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS gen_broker_aggregates (
-                security_id VARCHAR NOT NULL,
-                broker_id VARCHAR NOT NULL,
-                window_type VARCHAR NOT NULL,
-                window_start_date DATE NOT NULL,
-                window_end_date DATE NOT NULL,
-                buy_quantity BIGINT NOT NULL,
-                sell_quantity BIGINT NOT NULL,
-                buy_amount DECIMAL(18,2) NOT NULL,
-                sell_amount DECIMAL(18,2) NOT NULL,
-                net_quantity BIGINT NOT NULL,
-                net_amount DECIMAL(18,2) NOT NULL,
-                transaction_count BIGINT NOT NULL,
-                participation_ratio DECIMAL(5,4) NOT NULL,
-                average_buy_price DECIMAL(18,2),
-                average_sell_price DECIMAL(18,2),
-                generation_id VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL,
-                source_provenance JSON NOT NULL,
-                created_at_utc TIMESTAMPTZ NOT NULL,
-                eligibility_status VARCHAR NOT NULL,
-                PRIMARY KEY (security_id, broker_id, window_type, window_end_date, generation_id)
-            )
-        """)
+            provenance_base = {
+                "source_id": "canonical_release_bundle",
+                "bundle_id": bundle_id,
+                "dataset_sha256": dataset_sha256,
+                "retrieved_at_utc": now.isoformat(),
+            }
+            inserted = 0
+            for b in bars:
+                sid = str(b.get("security_id") or "").strip()
+                sym = str(b.get("symbol") or "").strip().upper()
+                security_id = (f"NEPSE:{sym}:{sid}" if sid
+                               else f"NEPSE:{sym}")
+                provenance = dict(provenance_base)
+                provenance["producer_security_id"] = sid or None
+                provenance["evidence_id"] = b.get("evidence_id")
+                provenance["available_at"] = b.get("available_at")
+                cur = con.execute("""
+                    INSERT INTO gen_historical_ohlcv (
+                        security_id, trading_date, open, high, low, close,
+                        volume, generation_id, schema_version,
+                        source_provenance, created_at_utc,
+                        eligibility_status, restriction_flags)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (security_id, trading_date, generation_id)
+                    DO NOTHING
+                """, [security_id, b["date"], b["open"], b["high"],
+                      b["low"], b["close"], int(b["volume"]),
+                      generation_id, "1.0.0",
+                      json.dumps(provenance, sort_keys=True), now,
+                      "ELIGIBLE", json.dumps([])])
+                inserted += cur.rowcount if cur.rowcount else 0
 
-        # Sector/index table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS gen_sector_index (
-                entity_type VARCHAR NOT NULL,
-                entity_id VARCHAR NOT NULL,
-                entity_name VARCHAR NOT NULL,
-                trading_date DATE NOT NULL,
-                value DECIMAL(18,2) NOT NULL,
-                previous_close DECIMAL(18,2),
-                change DECIMAL(18,2),
-                change_percent DECIMAL(8,2),
-                open DECIMAL(18,2),
-                high DECIMAL(18,2),
-                low DECIMAL(18,2),
-                close DECIMAL(18,2),
-                volume BIGINT,
-                turnover DECIMAL(18,2),
-                generation_id VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL,
-                source_provenance JSON NOT NULL,
-                created_at_utc TIMESTAMPTZ NOT NULL,
-                as_of_timestamp_utc TIMESTAMPTZ,
-                PRIMARY KEY (entity_type, entity_id, trading_date, generation_id)
-            )
-        """)
+            # Import audit record (admitted_records stays 0: research only)
+            con.execute("""
+                INSERT INTO gen_certification (record_id, entity_type,
+                    entity_id, certification_status, eligibility_status,
+                    restriction_flags, certification_dimensions,
+                    decision_cutoff_utc, reviewer, generation_id,
+                    schema_version, source_provenance, created_at_utc,
+                    admitted_records)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (record_id) DO NOTHING
+            """, [
+                f"audit_{batch_id}", "GENERATION", generation_id,
+                "ADMITTED_FOR_RESEARCH", "RESEARCH_ONLY",
+                json.dumps([]), json.dumps({}), now, None,
+                generation_id, "1.0.0",
+                json.dumps({"source_id": "canonical_history_consumer",
+                            "bundle_id": bundle_id,
+                            "dataset_sha256": dataset_sha256,
+                            "retrieved_at_utc": now.isoformat()}),
+                now, 0])
 
-        # Corporate actions table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS gen_corporate_actions (
-                security_id VARCHAR NOT NULL,
-                action_type VARCHAR NOT NULL,
-                ex_date DATE NOT NULL,
-                record_date DATE,
-                pay_date DATE,
-                status VARCHAR NOT NULL,
-                ratio_numerator BIGINT,
-                ratio_denominator BIGINT,
-                amount_per_share DECIMAL(18,2),
-                clearance_status VARCHAR NOT NULL,
-                clearance_evidence_id VARCHAR,
-                generation_id VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL,
-                source_provenance JSON NOT NULL,
-                created_at_utc TIMESTAMPTZ NOT NULL,
-                PRIMARY KEY (security_id, action_type, ex_date, generation_id)
-            )
-        """)
+            # Register lifecycle state so status/activation can see it
+            con.execute("""
+                INSERT INTO generation_state (generation_id, release_id,
+                    status, symbol_count, record_count, created_at)
+                VALUES (?, ?, 'imported', ?, ?, ?)
+                ON CONFLICT (generation_id) DO NOTHING
+            """, [generation_id, release_id,
+                  len(result.get("symbols") or []), len(bars), now])
 
-        # Turnover extensions table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS gen_turnover_extensions (
-                security_id VARCHAR NOT NULL,
-                trading_date DATE NOT NULL,
-                turnover_amount DECIMAL(18,2) NOT NULL,
-                turnover_volume BIGINT NOT NULL,
-                trade_count BIGINT NOT NULL,
-                average_price DECIMAL(18,2) NOT NULL,
-                price_impact DECIMAL(8,2),
-                bid_ask_spread DECIMAL(18,2),
-                market_cap DECIMAL(18,2),
-                generation_id VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL,
-                source_provenance JSON NOT NULL,
-                created_at_utc TIMESTAMPTZ NOT NULL,
-                eligibility_status VARCHAR NOT NULL,
-                PRIMARY KEY (security_id, trading_date, generation_id)
-            )
-        """)
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
 
-        # Certification/eligibility table
-        con.execute("""
-            CREATE TABLE IF NOT EXISTS gen_certification (
-                record_id VARCHAR PRIMARY KEY,
-                entity_type VARCHAR NOT NULL,
-                entity_id VARCHAR NOT NULL,
-                certification_status VARCHAR NOT NULL,
-                eligibility_status VARCHAR NOT NULL,
-                restriction_flags JSON,
-                certification_dimensions JSON,
-                decision_cutoff_utc TIMESTAMPTZ NOT NULL,
-                reviewer VARCHAR,
-                generation_id VARCHAR NOT NULL,
-                schema_version VARCHAR NOT NULL,
-                source_provenance JSON NOT NULL,
-                created_at_utc TIMESTAMPTZ NOT NULL,
-                admitted_records BIGINT NOT NULL DEFAULT 0
-            )
-        """)
-
-        batch_id = f"gen_{release_id}_{generation_id}_{datetime.now(timezone.utc).isoformat()}"
-        payload_hash = hashlib.sha256(json.dumps(records, sort_keys=True).encode()).hexdigest()
-
-        # Insert generation metadata
-        con.execute("""
-            INSERT INTO generation_imports (batch_id, release_id, generation_id, records_count, imported_at, payload_hash, schema_version)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (batch_id) DO NOTHING
-        """, [batch_id, release_id, generation_id, len(records), datetime.now(timezone.utc), payload_hash, "1.0.0"])
-
-        # Parse and insert records by type (placeholder - requires Agent 8 payload format)
-        # For now, store raw records in a JSON column for audit
-        con.execute("""
-            INSERT INTO gen_certification (record_id, entity_type, entity_id, certification_status, eligibility_status, restriction_flags, certification_dimensions, decision_cutoff_utc, reviewer, generation_id, schema_version, source_provenance, created_at_utc, admitted_records)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (record_id) DO NOTHING
-        """, [
-            f"audit_{batch_id}",
-            "GENERATION",
-            generation_id,
-            "PROVISIONAL",
-            "PENDING_REVIEW",
-            json.dumps([]),
-            json.dumps({}),
-            datetime.now(timezone.utc),
-            None,
-            generation_id,
-            "1.0.0",
-            json.dumps({"source_id": "agent8", "source_payload_sha256": payload_hash, "retrieved_at_utc": datetime.now(timezone.utc).isoformat()}),
-            datetime.now(timezone.utc),
-            0
-        ])
-
-        con.commit()
-        return {"batch_id": batch_id, "release_id": release_id, "generation_id": generation_id}
+        return {"status": "imported", "batch_id": batch_id,
+                "release_id": release_id, "generation_id": generation_id,
+                "bundle_id": bundle_id, "records_count": len(bars),
+                "rows_inserted": inserted,
+                "symbols": len(result.get("symbols") or []),
+                "quarantined_rows": result.get("quarantined_rows", 0),
+                "result_label": "HISTORICAL_RESEARCH",
+                "admitted_records": 0,
+                "production_promotion_allowed": False}
     finally:
         con.close()
 
@@ -319,6 +398,7 @@ def generation_summary() -> dict:
     """Return summary of generation imports and typed table counts."""
     from .database import connect
     con = connect()
+    _ensure_generation_tables(con)
     try:
         # Check if generation_imports table exists
         table_exists = con.execute("""
@@ -398,7 +478,13 @@ def _load_generation_from_db(generation_id: str) -> dict:
 
         parsed = {}
         for security_id, d, o, h, l, c, v in rows:
-            symbol = security_id.split(":")[-1].upper() if ":" in security_id else security_id.upper()
+            parts = str(security_id).split(":")
+            if len(parts) >= 2 and parts[0].upper() == "NEPSE":
+                symbol = parts[1].upper()
+            elif ":" in security_id:
+                symbol = parts[-1].upper()
+            else:
+                symbol = str(security_id).upper()
             parsed.setdefault(symbol, []).append({
                 "date": d, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": int(v)
             })
@@ -421,6 +507,7 @@ def activate_generation(release_id: str, generation_id: str) -> dict:
     # Acquire activation lock to prevent concurrent activations
     with _GENERATION_ACTIVATION_LOCK:
         con = connect()
+        _ensure_generation_tables(con)
         try:
             # Check if generation exists in typed table
             count = con.execute("""
@@ -501,6 +588,7 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
     # Acquire generation lock to prevent concurrent rollbacks
     with _GENERATION_LOCK:
         con = connect()
+        _ensure_generation_tables(con)
         try:
             # Check if generation exists
             existing = con.execute("""
@@ -564,6 +652,7 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
     with _GENERATION_LOCK:
         # Check generation_state for activation status
         con = connect()
+        _ensure_generation_tables(con)
         try:
             state = con.execute("""
                 SELECT status FROM generation_state WHERE generation_id = ?

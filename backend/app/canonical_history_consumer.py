@@ -478,6 +478,15 @@ def inspect_release_bundle(bundle_json: str | Path,
                                      decision_cutoff=decision_cutoff)
     if not v["ok"]:
         reasons.extend(f"gate:{r}" for r in v["reasons"])
+    # D6: the authenticated approval must be bound to THIS bundle —
+    # signed payload bundle_id and dataset_sha256 must equal the
+    # envelope's declared identity. An approval for a different bundle
+    # or dataset admits nothing.
+    appr_payload = v.get("payload")
+    if not isinstance(appr_payload, dict) or \
+            appr_payload.get("bundle_id") != env.get("bundle_id") or \
+            appr_payload.get("dataset_sha256") != env.get("dataset_sha256"):
+        reasons.append("approval_bundle_binding_mismatch")
     if not summary_ok:
         reasons.append("summary_gate_not_authenticated")
 
@@ -698,6 +707,8 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
         "date_range": ([min(b["date"] for b in bars),
                         max(b["date"] for b in bars)]
                        if bars else None),
+        "dataset_sha256": env.get("dataset_sha256"),
+        "bundle_id": env.get("bundle_id"),
         "result_label": "HISTORICAL_RESEARCH",
         "production_promotion_allowed": False,
         "verdict": verdict,

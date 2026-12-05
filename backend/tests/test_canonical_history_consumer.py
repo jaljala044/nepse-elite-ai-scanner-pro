@@ -74,12 +74,17 @@ def _write_keyring(directory: Path) -> Path:
 
 
 def _write_approval(root: Path, *, payload_over=None, sign_key=TEST_KEY,
-                    attested=True, kid=TEST_KEY_ID) -> Path:
+                    attested=True, kid=TEST_KEY_ID,
+                    bundle_id=None, dataset_sha256=None) -> Path:
     payload = {
         "kind": "release_gate_approval", "decision": "APPROVED",
         "request_sha256": "ab" * 32, "reviewer": "Test Reviewer",
         "decided_at": "2026-01-01T00:00:00+00:00",
     }
+    if bundle_id is not None:
+        payload["bundle_id"] = bundle_id
+    if dataset_sha256 is not None:
+        payload["dataset_sha256"] = dataset_sha256
     if payload_over:
         payload.update(payload_over)
     ap = root / "evidence" / "release_gate_approval.json"
@@ -147,7 +152,9 @@ def build_bundle(root: Path, *, eligible=2, authed_summary=True,
     bpath.parent.mkdir(parents=True, exist_ok=True)
     bpath.write_text(json.dumps(env))
     if approval:
-        _write_approval(root, payload_over=approval_over)
+        _write_approval(root, payload_over=approval_over,
+                        bundle_id=env.get("bundle_id"),
+                        dataset_sha256=env.get("dataset_sha256"))
     if write_keyring and keyring_dir is not None:
         _write_keyring(keyring_dir)
     return bpath

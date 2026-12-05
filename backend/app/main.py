@@ -1,3 +1,5 @@
+import os
+import re
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -28,7 +30,7 @@ from .sector_intelligence_confluence import build_sector_intelligence_confluence
 from .idpat_scanner_integration import build_idpat_scanner_bundle, persist_idpat_bundle
 from .idpat_deployment_readiness import load_deployment_idpat_gate_readiness
 from .backtest_dashboard_export import build_dashboard_payload
-from .canonical_history_consumer import inspect_release_bundle
+from .canonical_history_consumer import load_certified_ohlcv_bars
 from .runtime_generation import artifact_authorized, generation_status as gen_status
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
@@ -308,58 +310,131 @@ def health():
     return {"status": "ok", "version": app.version, "mode": "research_only"}
 
 
+_CONSUMER_ID_RE = re.compile(r"^[A-Za-z0-9_.:\-]{1,200}$")
+_CONSUMER_SYMBOL_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
+
+
+def _confined_bundle_path(bundle_json: str) -> Path:
+    """D4: confine the requested bundle file to server-controlled roots.
+
+    Allowed roots come from ``NEPSE_CONSUMER_BUNDLE_ROOT`` (a list of
+    directories separated by ``os.pathsep``). The candidate path is fully
+    resolved (symlinks followed) and must live inside one of the roots.
+    Fails closed when no allowlist is configured.
+    """
+    roots = [r.strip() for r in
+             os.environ.get("NEPSE_CONSUMER_BUNDLE_ROOT", "").split(os.pathsep)
+             if r.strip()]
+    if not roots:
+        raise HTTPException(403, "Bundle allowlist is not configured")
+    try:
+        candidate = Path(bundle_json).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise HTTPException(422, "Invalid bundle path") from exc
+    if not candidate.is_file():
+        raise HTTPException(422, "Bundle file not found")
+    for root in roots:
+        try:
+            base = Path(root).expanduser().resolve()
+            candidate.relative_to(base)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        return candidate
+    raise HTTPException(403, "Bundle path outside allowed roots")
+
+
+def _validated_decision_cutoff(value: str | None) -> str:
+    """D10: require a valid, timezone-aware, non-future PIT cutoff."""
+    if not value:
+        raise HTTPException(422, "decision_cutoff is required")
+    try:
+        cutoff = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(422, "decision_cutoff is not a valid timestamp") from exc
+    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+        raise HTTPException(422, "decision_cutoff must be timezone-aware")
+    if cutoff > datetime.now(timezone.utc):
+        raise HTTPException(422, "decision_cutoff must not be in the future")
+    return str(value)
+
+
+def _safe_reasons(reasons, bundle_path: Path) -> list[str]:
+    """D9: strip absolute filesystem paths from consumer reason strings."""
+    secrets = {str(bundle_path), str(bundle_path.parent),
+               str(Path.home())}
+    out = []
+    for r in reasons or []:
+        text = str(r)
+        for s in secrets:
+            if s:
+                text = text.replace(s, "<bundle>")
+        out.append(text[:300])
+    return out
+
+
 class GenerationImportRequest(BaseModel):
     bundle_json: str
     release_id: str | None = None
-    decision_cutoff: str | None = None
+    decision_cutoff: str
 
 
 @app.post("/v1/research/consumer/import")
 def import_generation(request: GenerationImportRequest, request_obj: Request):
-    """Authenticated Agent-8 bundle import with atomic activation.
+    """Authenticated, path-confined bundle import.
 
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
-    Verifies bundle integrity, approval, and eligibility before persisting.
-    Research-only; never activates production recommendations.
+    Requires proxy-secret + subject authentication, a server-allowlisted
+    bundle path and a mandatory point-in-time decision cutoff. Runs the
+    full certified-history verification chain (signature, release-gate
+    approval bound to bundle_id+dataset_sha256, revocations, certification
+    ledger, PIT filtering) and persists verified bars into typed
+    generation tables. Research-only; admitted_records stays 0.
     """
     from .private_accounts import principal
     from .storage import persist_generation
-    import os
-    from pathlib import Path
 
-    # Authenticate using existing private_accounts principal
-    owner = principal(request_obj)
+    principal(request_obj)
 
-    bundle_path = Path(request.bundle_json).expanduser().resolve()
-    if not bundle_path.is_file():
-        raise HTTPException(422, f"Bundle file not found: {bundle_path}")
+    cutoff = _validated_decision_cutoff(request.decision_cutoff)
+    bundle_path = _confined_bundle_path(request.bundle_json)
 
-    keyring_path = os.environ.get("NEPSE_OPERATOR_KEYRING")
     try:
-        result = inspect_release_bundle(
+        loaded = load_certified_ohlcv_bars(
             bundle_path,
             approval_path=os.environ.get("NEPSE_RELEASE_GATE_APPROVAL"),
-            keyring_path=keyring_path,
-            decision_cutoff=request.decision_cutoff,
+            keyring_path=os.environ.get("NEPSE_OPERATOR_KEYRING"),
+            decision_cutoff=cutoff,
         )
     except Exception as exc:
-        raise HTTPException(500, f"Import inspection failed: {exc}") from exc
+        raise HTTPException(500, "Bundle load failed") from exc
 
-    if result.get("status") != "VERIFIED":
-        raise HTTPException(422, f"Bundle verification failed: {result.get('reasons', [])}")
+    if loaded.get("status") != "LOADED":
+        raise HTTPException(
+            422, {"detail": "bundle_rejected",
+                  "reasons": _safe_reasons(loaded.get("reasons"),
+                                           bundle_path)})
 
-    # Persist to DuckDB with atomic activation
     try:
-        persisted = persist_generation(result)
+        persisted = persist_generation(loaded)
     except Exception as exc:
-        raise HTTPException(500, f"Persistence failed: {exc}") from exc
+        raise HTTPException(500, "Persistence failed") from exc
 
+    if persisted.get("status") == "rejected":
+        raise HTTPException(
+            409, {"detail": "generation_payload_conflict",
+                  "reasons": persisted.get("reasons", []),
+                  "generation_id": persisted.get("generation_id")})
+
+    already = persisted.get("status") == "already_imported"
     return {
-        "status": "imported",
-        "release_id": result.get("release_id"),
-        "generation_id": result.get("generation_id"),
-        "records": len(result.get("records", [])),
+        "status": "ADMITTED_FOR_RESEARCH",
+        "idempotent": already,
+        "release_id": persisted.get("release_id"),
+        "generation_id": persisted.get("generation_id"),
+        "bundle_id": persisted.get("bundle_id"),
+        "records": persisted.get("records_count"),
         "batch_id": persisted.get("batch_id"),
+        "quarantined_rows": persisted.get("quarantined_rows"),
+        "result_label": "HISTORICAL_RESEARCH",
         "research_only": True,
         "production_activation": False,
         "admitted_records": 0,
@@ -367,9 +442,12 @@ def import_generation(request: GenerationImportRequest, request_obj: Request):
 
 
 @app.get("/v1/research/consumer/status")
-def consumer_status():
-    """Report canonical consumer and generation state."""
+def consumer_status(request_obj: Request):
+    """Authenticated consumer/generation status readback."""
+    from .private_accounts import principal
     from .storage import generation_summary
+
+    principal(request_obj)
     return {
         "consumer": "canonical_history_consumer",
         "runtime_generation": gen_status(),
@@ -386,64 +464,79 @@ class GenerationActivateRequest(BaseModel):
 
 @app.post("/v1/research/consumer/activate")
 def activate_generation_endpoint(request: GenerationActivateRequest, request_obj: Request):
-    """Activate a generation by marking it active in generation_state.
-
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
-    Atomic; research-only.
-    """
+    """Activate an imported generation. Authenticated; atomic; research-only."""
     from .private_accounts import principal
     from .storage import activate_generation
 
-    # Authenticate using existing private_accounts principal
-    owner = principal(request_obj)
+    principal(request_obj)
+
+    if not _CONSUMER_ID_RE.match(request.generation_id or ""):
+        raise HTTPException(422, "Invalid generation_id")
 
     try:
         result = activate_generation(request.release_id, request.generation_id)
     except Exception as exc:
-        raise HTTPException(500, f"Activation failed: {exc}") from exc
+        raise HTTPException(500, "Activation failed") from exc
 
     return result
 
 
 @app.post("/v1/research/consumer/rollback")
 def rollback_generation_endpoint(request: GenerationActivateRequest, request_obj: Request):
-    """Rollback a generation activation.
-
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
-    Removes generation records from generation_state.
-    """
+    """Rollback a generation activation. Authenticated; preserves all data."""
     from .private_accounts import principal
     from .storage import rollback_generation
 
-    # Authenticate using existing private_accounts principal
-    owner = principal(request_obj)
+    principal(request_obj)
+
+    if not _CONSUMER_ID_RE.match(request.generation_id or ""):
+        raise HTTPException(422, "Invalid generation_id")
 
     try:
         result = rollback_generation(request.release_id, request.generation_id)
     except Exception as exc:
-        raise HTTPException(500, f"Rollback failed: {exc}") from exc
+        raise HTTPException(500, "Rollback failed") from exc
 
     return result
 
 
 @app.get("/v1/research/consumer/data/{generation_id}")
-def get_generation_data_endpoint(generation_id: str, symbol: str | None = None, request_obj: Request = None):
-    """Get generation-scoped research data.
+def get_generation_data_endpoint(
+        generation_id: str,
+        request_obj: Request,
+        symbol: str | None = None,
+        limit: int = 500):
+    """Authenticated generation-scoped research data.
 
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
-    Returns generation-isolated data. Never merges with certified DATA.
+    Requires proxy-secret + subject authentication on every request.
+    Returns generation-isolated rows only; never merges with certified
+    DATA. Responses are bounded (``limit`` rows per symbol, capped).
     """
     from .private_accounts import principal
     from .storage import get_generation_data
 
-    # Authenticate using existing private_accounts principal
-    if request_obj:
-        owner = principal(request_obj)
+    principal(request_obj)
+
+    if not _CONSUMER_ID_RE.match(generation_id or ""):
+        raise HTTPException(422, "Invalid generation_id")
+    if symbol is not None and not _CONSUMER_SYMBOL_RE.match(symbol):
+        raise HTTPException(422, "Invalid symbol")
+    limit = max(1, min(int(limit), 5000))
 
     try:
         result = get_generation_data(generation_id, symbol)
     except Exception as exc:
-        raise HTTPException(500, f"Data retrieval failed: {exc}") from exc
+        raise HTTPException(500, "Data retrieval failed") from exc
+
+    if result.get("status") == "ok":
+        if symbol:
+            rows = result.get("rows") or []
+            result["rows"] = rows[:limit]
+            result["truncated"] = len(rows) > limit
+        else:
+            symbols = result.get("symbols") or []
+            result["symbols"] = symbols[:500]
+            result["symbols_truncated"] = len(symbols) > 500
 
     return result
 

@@ -744,6 +744,15 @@ def unified_coverage():
     except (OSError,ValueError,TypeError,KeyError):
         return dict(unavailable,reason="research_artifact_missing_or_invalid")
 
+@app.get("/v1/research/release-status")
+def release_status():
+    """Canonical release status for the PWA panel (L4/T13).
+    Read-only, fail-closed: missing artifacts yield UNAVAILABLE
+    fields, never fabricated values."""
+    from . import release_status as _rs
+    return _rs.release_status()
+
+
 # Mount only the built public frontend, never the repository or raw data.
 from fastapi.staticfiles import StaticFiles
 import os

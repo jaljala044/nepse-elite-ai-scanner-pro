@@ -1526,6 +1526,35 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
 
+def _is_public_shell_asset(request: Request) -> bool:
+    """Static PWA shell assets under the /terminal mount are public by
+    design: they contain no user data, and browsers cannot attach the
+    proxy-auth headers to service-worker script/update requests, so
+    gating them makes offline/PWA operation impossible in private mode.
+    API routes (/v1/*), non-GET methods and any path that does not
+    resolve to a real file inside NEPSE_PUBLIC_FRONTEND remain gated.
+    """
+    if request.method not in ("GET", "HEAD"):
+        return False
+    path = request.url.path
+    prefix = "/terminal/"
+    if not path.startswith(prefix):
+        return False
+    rel = path[len(prefix):]
+    if not rel or ".." in rel.split("/"):
+        return False
+    try:
+        root = Path(os.environ.get(
+            "NEPSE_PUBLIC_FRONTEND",
+            str(Path(__file__).resolve().parents[2] / "frontend"
+                / "public-build")))
+        target = (root / rel).resolve()
+        target.relative_to(root.resolve())
+        return target.is_file()
+    except (OSError, ValueError):
+        return False
+
+
 @app.middleware("http")
 async def private_deployment_gate(request: Request, call_next):
     # Portfolio and account payloads contain private financial information.
@@ -1538,7 +1567,8 @@ async def private_deployment_gate(request: Request, call_next):
         return response
 
     # Opt-in development API only. A deployed service must authenticate all non-health routes.
-    if os.getenv("NEPSE_DEPLOYMENT_MODE") == "private" and request.url.path != "/health":
+    if os.getenv("NEPSE_DEPLOYMENT_MODE") == "private" and request.url.path != "/health" \
+            and not _is_public_shell_asset(request):
         try:
             owner = principal(request)
             if request.url.path in {"/v1/ingest/csv","/v1/imports"}:

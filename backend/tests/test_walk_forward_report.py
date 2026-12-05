@@ -2,14 +2,24 @@ import unittest
 from app.walk_forward_report import build_walk_forward_report
 
 
+def _row(day, actual, probability, symbol="SYNTHWF", sessions=None):
+    """Forecast fixture carrying valid synthetic constituent-session
+    lineage so tests stay hermetic when a runtime quarantine ledger is
+    configured (NEPSE_QUARANTINE_LEDGER*). Lineage validation itself is
+    unchanged — these rows satisfy it."""
+    return {"observation_date": day, "actual": actual,
+            "probability": probability, "symbol": symbol,
+            "constituent_sessions": sessions or [day]}
+
+
 class WalkForwardReportTests(unittest.TestCase):
     def test_expanding_folds_use_training_only_baseline(self):
         rows = [
-            {"observation_date":"2026-01-01","actual":1,"probability":0.8},
-            {"observation_date":"2026-01-02","actual":0,"probability":0.2},
-            {"observation_date":"2026-01-03","actual":1,"probability":0.7},
-            {"observation_date":"2026-01-04","actual":0,"probability":0.3},
-            {"observation_date":"2026-01-05","actual":1,"probability":0.6},
+            _row("2026-01-01", 1, 0.8),
+            _row("2026-01-02", 0, 0.2),
+            _row("2026-01-03", 1, 0.7),
+            _row("2026-01-04", 0, 0.3),
+            _row("2026-01-05", 1, 0.6),
         ]
         report = build_walk_forward_report(rows, min_train_dates=2, test_dates=1)
         self.assertEqual(report["fold_count"], 3)
@@ -51,38 +61,38 @@ class WalkForwardReportTests(unittest.TestCase):
                 build_walk_forward_report(rows, 1, 1)
 
     def test_insufficient_history_returns_no_folds(self):
-        rows = [{"observation_date":"2026-01-01","actual":1,"probability":0.8}]
+        rows = [_row("2026-01-01", 1, 0.8)]
         self.assertEqual(build_walk_forward_report(rows, 2, 1)["status"], "insufficient_sample")
 
     def test_fractional_binary_label_rejected_instead_of_truncated(self):
         rows = [
-            {"observation_date":"2026-01-01","actual":1,"probability":0.8},
-            {"observation_date":"2026-01-02","actual":0.5,"probability":0.2},
+            _row("2026-01-01", 1, 0.8),
+            _row("2026-01-02", 0.5, 0.2),
         ]
         with self.assertRaisesRegex(ValueError, "exactly binary"):
             build_walk_forward_report(rows, 1, 1)
 
     def test_non_finite_probability_rejected(self):
         rows = [
-            {"observation_date":"2026-01-01","actual":1,"probability":0.8},
-            {"observation_date":"2026-01-02","actual":0,"probability":float("nan")},
+            _row("2026-01-01", 1, 0.8),
+            _row("2026-01-02", 0, float("nan")),
         ]
         with self.assertRaisesRegex(ValueError, "finite"):
             build_walk_forward_report(rows, 1, 1)
 
     def test_non_iso_observation_date_rejected(self):
         rows = [
-            {"observation_date":"2026-01-01","actual":1,"probability":0.8},
-            {"observation_date":"yesterday","actual":0,"probability":0.2},
+            _row("2026-01-01", 1, 0.8),
+            _row("yesterday", 0, 0.2, sessions=["2026-01-02"]),
         ]
         with self.assertRaisesRegex(ValueError, "invalid walk-forward row"):
             build_walk_forward_report(rows, 1, 1)
 
     def test_invalid_probability_rejected(self):
         rows = [
-            {"observation_date":"2026-01-01","actual":1,"probability":0.8},
-            {"observation_date":"2026-01-02","actual":0,"probability":1.2},
-            {"observation_date":"2026-01-03","actual":1,"probability":0.7},
+            _row("2026-01-01", 1, 0.8),
+            _row("2026-01-02", 0, 1.2),
+            _row("2026-01-03", 1, 0.7),
         ]
         with self.assertRaises(ValueError):
             build_walk_forward_report(rows, 1, 2)

@@ -380,19 +380,36 @@ def run(outdir: Path):
                 r.read()
             t_flip = time.monotonic()
             probe_lat = None
-            for _ in range(40):  # up to ~20s
+            degraded_lat = None
+            for _ in range(80):  # up to ~40s
                 d, code, err = _req(env.base, "/v1/live/market",
                                     timeout=30)
-                if code == 200:
-                    probe_lat = round((time.monotonic() - t_flip) * 1000.0,
-                                      1)
+                if code == 200 and degraded_lat is None:
+                    degraded_lat = round(
+                        (time.monotonic() - t_flip) * 1000.0, 1)
+                # The endpoint always returns HTTP 200; recovery means
+                # the payload stops reporting unavailable sections.
+                try:
+                    body = json.loads(urllib.request.urlopen(
+                        env.base + "/v1/live/market",
+                        timeout=30).read())
+                    fresh = (body.get("summary", {}).get("status") == "ok"
+                             and body.get("indices", {}).get("status")
+                             == "ok")
+                except Exception:
+                    fresh = False
+                if fresh:
+                    probe_lat = round(
+                        (time.monotonic() - t_flip) * 1000.0, 1)
                     break
                 time.sleep(0.5)
             results["recovery_probe"] = {
-                "time_to_first_200_ms": probe_lat,
+                "time_to_first_200_ms": degraded_lat,
+                "time_to_first_fresh_payload_ms": probe_lat,
                 "neg_ttl_s": 2.0,
-                "note": ("first successful response after provider "
-                         "recovery; bounded by negative-cache TTL")}
+                "note": ("HTTP 200 is returned even while degraded; "
+                         "recovery = first payload with ok sections, "
+                         "bounded by negative-cache TTL")}
             # cold burst post-recovery at select concurrencies
             for c in (1, 16, 100):
                 env.ctl("reset_cache")

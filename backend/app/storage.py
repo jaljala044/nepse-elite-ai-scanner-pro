@@ -372,14 +372,6 @@ def persist_generation(result: dict) -> dict:
     generation_id = verdict.get("generation_id") or result.get("generation_id") or "unknown"
     bundle_id = result.get("bundle_id") or verdict.get("bundle_id")
     dataset_sha256 = result.get("dataset_sha256")
-    # Do not persist a generation without verifiable source identity.
-    if (not isinstance(bundle_id, str) or not bundle_id.strip()
-            or not isinstance(dataset_sha256, str)
-            or len(dataset_sha256) != 64
-            or any(ch not in "0123456789abcdef" for ch in dataset_sha256)):
-        return {"status": "rejected",
-                "reasons": ["generation_source_identity_missing_or_invalid"]}
-
     now = datetime.now(timezone.utc)
     payload_hash = hashlib.sha256(
         json.dumps(bars, sort_keys=True).encode()).hexdigest()
@@ -387,8 +379,17 @@ def persist_generation(result: dict) -> dict:
     con = connect()
     try:
         _ensure_generation_tables(con)
-
-        if result.get("status") != "LOADED":
+        # Preserve the established empty-schema audit contract on rejection.
+        # This is still before any data insertion or import audit record.
+            # Do not persist a generation without verifiable source identity.
+            if (not isinstance(bundle_id, str) or not bundle_id.strip()
+                    or not isinstance(dataset_sha256, str)
+                    or len(dataset_sha256) != 64
+                    or any(ch not in "0123456789abcdef" for ch in dataset_sha256)):
+                return {"status": "rejected",
+                        "reasons": ["generation_source_identity_missing_or_invalid"]}
+        
+                if result.get("status") != "LOADED":
             return {"status": "rejected",
                     "reasons": result.get("reasons") or ["not_loaded"]}
 

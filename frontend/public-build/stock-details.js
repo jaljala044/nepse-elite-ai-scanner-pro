@@ -72,51 +72,102 @@
     make(svg,"text",{x:872,y:331,fill:"#98a8bc","font-size":12,"text-anchor":"end"},data.at(-1).date);
   }
 
-  async function loadCandidates(sym, id) {
+  let historyModulePromise = null, historyRequestGeneration = 0;
+  function ensureHistoryModule() {
+    if (window.Agent6History) return Promise.resolve(window.Agent6History);
+    if (!historyModulePromise) historyModulePromise = new Promise((resolve,reject) => {
+      const script=document.createElement("script");
+      script.src="agent6-history.js"; script.async=true;
+      script.onload=()=>window.Agent6History?resolve(window.Agent6History):reject(Error("history_module_unavailable"));
+      script.onerror=()=>reject(Error("history_module_load_failed"));
+      document.head.append(script);
+    });
+    return historyModulePromise;
+  }
+
+  function historyControls() {
+    const host=el("sd-chart-status").parentElement;
+    let controls=el("sd-history-controls");
+    if(controls)return controls;
+    controls=document.createElement("div"); controls.id="sd-history-controls";
+    controls.className="sd-intraday-controls";
+    const field=(id,label,type,placeholder)=>{
+      const wrap=document.createElement("label"); wrap.textContent=label+" ";
+      const input=document.createElement("input"); input.id=id; input.type=type;
+      if(placeholder)input.placeholder=placeholder;
+      wrap.append(input); controls.append(wrap); return input;
+    };
+    const cutoff=field("sd-history-cutoff","Decision cutoff (required)","date");
+    const generation=field("sd-history-generation","Generation ID (required)","text","immutable generation");
+    const release=field("sd-history-release","Release ID (required)","text","immutable release");
+    const button=document.createElement("button");button.type="button";
+    button.id="sd-history-load";button.textContent="Load generation-bound history";
+    controls.append(button);
+    el("sd-chart-status").insertAdjacentElement("afterend",controls);
+    button.addEventListener("click",()=>loadCandidates(symbol));
+    return controls;
+  }
+
+  async function loadCandidates(sym) {
+    const requestGeneration=window.__sdHistoryGeneration;
+    const loadGeneration=++historyRequestGeneration;
+    if(pending)pending.abort(); pending=null;
     const status=el("sd-chart-status"), summary=el("sd-candidate-summary"), host=el("sd-chart-container");
-    status.textContent=summary.textContent="Loading "+sym+" candidate history…";
+    status.textContent=summary.textContent="Awaiting explicit cutoff and immutable generation/release selection.";
     host.replaceChildren();
-    if(pending) pending.abort();
-    const request = new AbortController(); pending=request;
-    const timeout = setTimeout(()=>request.abort(),12000);
+    const controls=historyControls();
+    const cutoff=el("sd-history-cutoff").value;
+    const generation=el("sd-history-generation").value.trim();
+    const release=el("sd-history-release").value.trim();
+    if(!cutoff || !generation || !release) {
+      status.textContent=summary.textContent="UNAVAILABLE — enter decision cutoff, generation ID and release ID; no unbound cohort fallback.";
+      return;
+    }
+    const decisionCutoff=cutoff;
+    if(pending)pending.abort();
+    const request=new AbortController();pending=request;
+    const timeout=setTimeout(()=>request.abort(),30000);
+    status.textContent=summary.textContent="Loading generation-bound typed history…";
     try {
-      const response=await fetch("/v1/research/candidate-history/"+encodeURIComponent(sym),
-        {cache:"no-store",signal:request.signal});
-      if(!response.ok) throw Error("HTTP "+response.status);
-      const d=await response.json();
-      if(id!==generation)return;
-      if(d.symbol!==sym || d.research_only!==true || d.certified!==false ||
-          d.admitted_records!==0 || d.data_class!=="research_candidate" || d.production_promotion_allowed!==false ||
-          d.status!=="RESEARCH_ONLY" || !Array.isArray(d.rows) || !d.rows.length){
-        const reason=Array.isArray(d.reasons)?d.reasons.join("; "):"no supported observations";
-        status.textContent=summary.textContent="UNAVAILABLE — "+sym+" candidate history: "+reason;
+      const api=await ensureHistoryModule();
+      if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
+      const result=await api.fetchDaily(sym,{decision_cutoff:decisionCutoff,
+        generation_id:generation,release_id:release,signal:request.signal});
+      if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
+      if(result.status!=="RESEARCH_ONLY" || result.symbol!==sym ||
+          result.generation_id!==generation || result.release_id!==release ||
+          result.admitted_records!==0 || result.certified!==false ||
+          result.production_promotion_allowed!==false || !Array.isArray(result.rows) || !result.rows.length) {
+        const reason=Array.isArray(result.reasons)?result.reasons.join("; "):"generation-bound evidence unavailable";
+        status.textContent=summary.textContent="UNAVAILABLE — "+sym+" history: "+reason;
         return;
       }
       const seen=new Set();
-      const rows=d.rows.map(b=>{
-        if(!b || typeof b.date!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.date) ||
-            b.date<"2015-01-01" || seen.has(b.date))throw Error("invalid or duplicate date");
-        const x={date:b.date}; seen.add(b.date);
-        for(const k of ["open","high","low","close","volume"]){
-          if(b[k]===null || b[k]===undefined || String(b[k]).trim()==="")throw Error("missing price");
-          x[k]=Number(b[k]);
-          if(!Number.isFinite(x[k]))throw Error("nonfinite price");
+      const rows=result.rows.map(r=>{
+        if(!r || typeof r.date!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.date) ||
+            seen.has(r.date) || r.data_class!=="research_candidate" ||
+            r.eligibility_status!=="RESEARCH_ONLY" || r.price_basis!=="raw" || r.adjusted!==false)
+          throw Error("invalid identity, duplicate date, eligibility or raw-price basis");
+        const x={date:r.date};seen.add(r.date);
+        for(const k of ["open","high","low","close","volume"]) {
+          if(r[k]===null||r[k]===undefined||String(r[k]).trim()==="")throw Error("missing "+k);
+          x[k]=Number(r[k]);if(!Number.isFinite(x[k]))throw Error("nonfinite "+k);
         }
-        if(x.low<=0||x.high<Math.max(x.open,x.close,x.low)||x.low>Math.min(x.open,x.close)||
-            x.volume<0||!Number.isInteger(x.volume))throw Error("invalid candle");
+        if(x.low<=0||x.high<Math.max(x.open,x.close)||x.low>Math.min(x.open,x.close)||
+            x.volume<0||!Number.isInteger(x.volume))throw Error("invalid candle geometry");
         return x;
       }).sort((a,b)=>a.date.localeCompare(b.date));
-      const missing=Array.isArray(d.missing_partitions)&&d.missing_partitions.length ? " · missing partitions: "+d.missing_partitions.join(", ") : "";
-      const conflicts=Array.isArray(d.conflicting_dates_withheld)?d.conflicting_dates_withheld.length:0;
-      const withheld=Number.isInteger(d.invalid_rows)&&d.invalid_rows>0?" · "+d.invalid_rows+" source rows withheld":"";
-      const text=sym+" · "+rows.length+" candidate observations · "+rows[0].date+" to "+rows.at(-1).date+
-        " · RESEARCH ONLY / UNCERTIFIED · "+conflicts+" conflicting dates withheld"+withheld+missing;
-      summary.textContent=text;status.textContent=text+" · showing last "+Math.min(rows.length,120)+" observed candles; no certified session spacing.";
+      const restrictions=Array.isArray(result.restrictions)?result.restrictions:[];
+      const withheld=Object.entries(result.withheld_by_reason||{}).map(([k,v])=>k+": "+v).join(", ");
+      const text=sym+" · "+rows.length+" generation-bound observations · "+rows[0].date+" to "+
+        rows.at(-1).date+" · "+generation+" / "+release+" · RESEARCH ONLY / UNCERTIFIED · "+
+        restrictions.join(", ")+" · missing sessions: "+result.missing_session_count+(withheld?" · withheld: "+withheld:"");
+      summary.textContent=text;
+      status.textContent=text+" · showing last "+Math.min(rows.length,120)+" observed candles; no certified spacing.";
       render(rows);
     } catch(e) {
-      if(id!==generation)return;
-      host.replaceChildren();
-      status.textContent=summary.textContent="UNAVAILABLE — "+sym+" candidate history: "+e.message;
+      if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
+      host.replaceChildren();status.textContent=summary.textContent="UNAVAILABLE — "+sym+" generation history: "+e.message;
     } finally {clearTimeout(timeout);if(pending===request)pending=null;}
   }
 
@@ -191,7 +242,10 @@
     const profile=el("company-profile");
     if(profile)el("sd-profile-content").append(profile);
     select(tabs[0]);
-    loadCandidates(sym,++generation);
+    window.__sdHistoryGeneration=++generation;
+    historyControls();
+    el("sd-chart-status").textContent="Enter an explicit decision cutoff and immutable generation/release IDs, then load history.";
+    el("sd-candidate-summary").textContent="No historical observations loaded.";
   });
   section.querySelectorAll("[data-jump]").forEach(b=>b.addEventListener("click",()=>{
     if(!symbol)return;

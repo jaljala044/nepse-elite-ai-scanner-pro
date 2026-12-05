@@ -972,7 +972,8 @@ def _staging_db_counts() -> dict:
            "loaded_price_bars": None, "certification_rows": None,
            "eligible_records": None, "held_records": None,
            "restricted_or_quarantined": None, "latest_session": None,
-           "turnover_rows": None, "gap_fill_rows": None}
+           "turnover_rows": None, "gap_fill_rows": None,
+           "active_generation": None, "generation_states": None}
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
     if not path:
@@ -987,19 +988,62 @@ def _staging_db_counts() -> dict:
     except Exception as exc:
         out["staging_db"] = f"unreadable:{exc}"
         return out
-    def q(sql):
+    def q(sql, params=None):
         try:
-            return con.execute(sql).fetchone()
+            return con.execute(sql, params or []).fetchone()
         except Exception:
             return None
     try:
         out["staging_db"] = "connected"
-        r = q("SELECT count(*), count(distinct symbol), max(trading_date) "
-              "FROM daily_ohlcv")
-        if r:
-            out["loaded_price_bars"], out["symbols_with_price_history"], \
-                out["latest_session"] = int(r[0]), int(r[1]), \
-                str(r[2]) if r[2] is not None else None
+
+        # Generation-bound counts: the certified research pipeline writes
+        # to gen_* tables keyed by generation_id; generation_state records
+        # which generation is active. Legacy daily_ohlcv is only the
+        # interactive CSV-upload path and is used as a fallback.
+        states = con.execute(
+            "SELECT generation_id, release_id, status, symbol_count, "
+            "record_count FROM generation_state ORDER BY created_at"
+        ).fetchall() if _table_exists(con, "generation_state") else []
+        out["generation_states"] = [
+            {"generation_id": s[0], "release_id": s[1], "status": s[2],
+             "symbol_count": int(s[3]) if s[3] is not None else None,
+             "record_count": int(s[4]) if s[4] is not None else None}
+            for s in states]
+        active = next((s for s in states if s[2] == "activated"), None)
+        if active is not None:
+            out["active_generation"] = active[0]
+            gid = active[0]
+            r = q("SELECT count(*), count(distinct "
+                  "split_part(security_id, ':', 2)), max(trading_date), "
+                  "count(*) FILTER (WHERE eligibility_status <> 'ELIGIBLE' "
+                  "OR (restriction_flags IS NOT NULL AND "
+                  "CAST(restriction_flags AS VARCHAR) NOT IN ('', '[]'))) "
+                  "FROM gen_historical_ohlcv WHERE generation_id = ?",
+                  [gid])
+            if r:
+                out["loaded_price_bars"], out["symbols_with_price_history"], \
+                    out["latest_session"], out["restricted_or_quarantined"] = \
+                    int(r[0]), int(r[1]), \
+                    str(r[2]) if r[2] is not None else None, int(r[3])
+            r = q("SELECT count(*), count(*) FILTER "
+                  "(WHERE eligibility_status = 'ELIGIBLE' OR "
+                  "certification_status = 'ADMITTED_FOR_RESEARCH') "
+                  "FROM gen_certification WHERE generation_id = ?", [gid])
+            if r:
+                out["certification_rows"], out["eligible_records"] = \
+                    int(r[0]), int(r[1])
+            r = q("SELECT count(*) FROM gen_turnover_extensions "
+                  "WHERE generation_id = ?", [gid])
+            if r:
+                out["turnover_rows"] = int(r[0])
+        else:
+            # Fallback: legacy interactive-upload table.
+            r = q("SELECT count(*), count(distinct symbol), max(trading_date) "
+                  "FROM daily_ohlcv")
+            if r:
+                out["loaded_price_bars"], out["symbols_with_price_history"], \
+                    out["latest_session"] = int(r[0]), int(r[1]), \
+                    str(r[2]) if r[2] is not None else None
         # discover generation-suffixed certification/turnover tables
         cert_t = turnover_t = None
         for (t,) in con.execute(
@@ -1016,14 +1060,14 @@ def _staging_db_counts() -> dict:
                 "ORDER BY table_name DESC").fetchall():
             turnover_t = t
             break
-        if cert_t:
+        if cert_t and out["certification_rows"] is None:
             r = q(f'SELECT count(*) FROM "{cert_t}"')
             if r:
                 out["certification_rows"] = int(r[0])
             r = q(f'SELECT count(*) FROM "{cert_t}" WHERE eligible=\'ELIGIBLE\'')
             if r:
                 out["eligible_records"] = int(r[0])
-        if turnover_t:
+        if turnover_t and out["turnover_rows"] is None:
             r = q(f'SELECT count(*) FROM "{turnover_t}"')
             if r:
                 out["turnover_rows"] = int(r[0])
@@ -1038,6 +1082,15 @@ def _staging_db_counts() -> dict:
     except Exception:
         pass
     return out
+
+
+def _table_exists(con, name: str) -> bool:
+    try:
+        return bool(con.execute(
+            "SELECT count(*) FROM information_schema.tables "
+            "WHERE table_name = ?", [name]).fetchone()[0])
+    except Exception:
+        return False
 
 
 @app.get("/v1/research/readiness")
@@ -1059,10 +1112,12 @@ def research_readiness():
                 else None),
             "explanation": (
                 "candidate_equities is the secondary candidate manifest "
-                "(281 symbols); symbols_with_price_history counts symbols "
-                "with verified OHLCV bars actually loaded in the staging "
-                "database (204). The difference are candidates lacking "
-                "admitted price history — shown, never filled."),
+                f"({candidates} symbols); symbols_with_price_history counts "
+                "symbols with verified OHLCV bars actually loaded in the "
+                "staging database for the active generation "
+                f"({db.get('active_generation') or 'none'}). The difference "
+                "are candidates lacking admitted price history — shown, "
+                "never filled."),
         },
         "record_counts": db,
         "canonical_reviewed_rows": len(REVIEWED_ROWS),

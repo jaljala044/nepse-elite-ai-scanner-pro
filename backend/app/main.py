@@ -316,54 +316,20 @@ class GenerationImportRequest(BaseModel):
 
 @app.post("/v1/research/consumer/import")
 def import_generation(request: GenerationImportRequest, request_obj: Request):
-    """Authenticated Agent-8 bundle import with atomic activation.
+    """Fail closed until verified typed research ingestion is implemented.
 
-    Requires authentication via x-nepse-proxy-secret and x-nepse-subject headers.
-    Verifies bundle integrity, approval, and eligibility before persisting.
-    Research-only; never activates production recommendations.
+    Inspection is an eligibility verdict, not a typed payload. The legacy
+    persistence function writes placeholders and cannot prove ingestion.
+    Authenticate before returning the temporary service-unavailable response;
+    do not inspect caller-controlled paths or mutate the database.
     """
     from .private_accounts import principal
-    from .storage import persist_generation
-    import os
-    from pathlib import Path
 
-    # Authenticate using existing private_accounts principal
-    owner = principal(request_obj)
-
-    bundle_path = Path(request.bundle_json).expanduser().resolve()
-    if not bundle_path.is_file():
-        raise HTTPException(422, f"Bundle file not found: {bundle_path}")
-
-    keyring_path = os.environ.get("NEPSE_OPERATOR_KEYRING")
-    try:
-        result = inspect_release_bundle(
-            bundle_path,
-            approval_path=os.environ.get("NEPSE_RELEASE_GATE_APPROVAL"),
-            keyring_path=keyring_path,
-            decision_cutoff=request.decision_cutoff,
-        )
-    except Exception as exc:
-        raise HTTPException(500, f"Import inspection failed: {exc}") from exc
-
-    if result.get("status") != "VERIFIED":
-        raise HTTPException(422, f"Bundle verification failed: {result.get('reasons', [])}")
-
-    # Persist to DuckDB with atomic activation
-    try:
-        persisted = persist_generation(result)
-    except Exception as exc:
-        raise HTTPException(500, f"Persistence failed: {exc}") from exc
-
-    return {
-        "status": "imported",
-        "release_id": result.get("release_id"),
-        "generation_id": result.get("generation_id"),
-        "records": len(result.get("records", [])),
-        "batch_id": persisted.get("batch_id"),
-        "research_only": True,
-        "production_activation": False,
-        "admitted_records": 0,
-    }
+    principal(request_obj)
+    raise HTTPException(
+        status_code=503,
+        detail="Verified typed generation import unavailable",
+    )
 
 
 @app.get("/v1/research/consumer/status")

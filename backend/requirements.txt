@@ -7,3 +7,7 @@ duckdb>=1.2,<2
 huggingface_hub>=0.36,<2
 pytz>=2024.1
 pypdf>=5.0,<7
+# opentelemetry-api 1.46.0 makes get_logger kwargs keyword-only;
+# fastapi<=0.165.1 telemetry passes them positionally -> 500 on every
+# request (fastapi/fastapi#16871). Cap until fastapi fixes the call site.
+opentelemetry-api>=1.44,<1.46

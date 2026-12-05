@@ -80,10 +80,13 @@ for (const [name, viewport] of [
       await expect(page.locator("#chart-load")).toBeVisible();
       await expect(page.locator("#price-chart")).toBeAttached();
       await page.locator("#chart-symbol").fill("NABIL");
+      await expect(page.locator("#chart-history-cutoff")).toBeVisible();
+      await expect(page.locator("#chart-history-generation")).toBeVisible();
+      await expect(page.locator("#chart-history-release")).toBeVisible();
       await page.locator("#chart-load").click();
-      // status must leave the initial prompt — success or honest error
-      await expect(page.locator("#chart-status")).not.toHaveText(
-        "Select a symbol. No demonstration prices.", { timeout: 30000 });
+      // No legacy /v1/data fallback: missing PIT identity must fail closed.
+      await expect(page.locator("#chart-status")).toContainText(
+        "enter decision cutoff", { timeout: 30000 });
       // actual floorsheet profile controls present
       await expect(page.locator("#profile-load")).toBeAttached();
       await expect(page.locator("#profile-status")).toBeAttached();

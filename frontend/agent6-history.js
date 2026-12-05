@@ -20,28 +20,27 @@ window.Agent6History = (() => {
       r.eligibility_status==="RESEARCH_ONLY";
   }
 
+  const ISO_DT = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
   async function fetchDaily(symbol, opts){
     opts = opts || {};
     const sym = String(symbol||"").toUpperCase();
-    if(!/^[A-Z0-9]{1,20}$/.test(sym))
-      return {status:"UNAVAILABLE", symbol:sym, rows:[],
-              reasons:["invalid_symbol"], admitted_records:0,
-              certified:false};
-    let qs = "";
-    if(opts.start){ if(!ISO_DATE.test(opts.start))
-        return {status:"UNAVAILABLE",symbol:sym,rows:[],
-                reasons:["invalid_start"],admitted_records:0,
-                certified:false};
-      qs += "?start="+encodeURIComponent(opts.start);
-    }
-    if(opts.end){ if(!ISO_DATE.test(opts.end))
-        return {status:"UNAVAILABLE",symbol:sym,rows:[],
-                reasons:["invalid_end"],admitted_records:0,
-                certified:false};
-      qs += (qs?"&":"?")+"end="+encodeURIComponent(opts.end);
-    }
+    const bad = r=>({status:"UNAVAILABLE", symbol:sym, rows:[],
+              reasons:[r], admitted_records:0, certified:false});
+    if(!/^[A-Z0-9]{1,20}$/.test(sym)) return bad("invalid_symbol");
+    // GPT-P0-04: explicit decision cutoff is mandatory.
+    if(!opts.decision_cutoff || !ISO_DT.test(String(opts.decision_cutoff)))
+      return bad("missing_or_invalid_decision_cutoff");
+    let qs = "decision_cutoff="+encodeURIComponent(opts.decision_cutoff);
+    if(opts.start){ if(!ISO_DATE.test(opts.start)) return bad("invalid_start");
+      qs += "&start="+encodeURIComponent(opts.start); }
+    if(opts.end){ if(!ISO_DATE.test(opts.end)) return bad("invalid_end");
+      qs += "&end="+encodeURIComponent(opts.end); }
+    if(opts.generation_id)
+      qs += "&generation_id="+encodeURIComponent(opts.generation_id);
+    if(opts.release_id)
+      qs += "&release_id="+encodeURIComponent(opts.release_id);
     try{
-      const res = await get("/v1/research/historical/"+sym+qs);
+      const res = await get("/v1/research/historical/"+sym+"?"+qs);
       if(res.status===404){
         const body = await res.json().catch(()=>({}));
         return {status:"UNAVAILABLE", symbol:sym, rows:[],

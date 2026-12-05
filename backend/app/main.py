@@ -1646,18 +1646,28 @@ def candidate_history(symbol: str, request: Request):
 
 @app.get("/v1/research/historical/{symbol}")
 def research_historical(symbol: str, request: Request,
+                        decision_cutoff: str,
                         start: str | None = None,
-                        end: str | None = None):
-    """Typed generation-scoped daily OHLCV reader (Agent-6 T03/T04).
+                        end: str | None = None,
+                        generation_id: str | None = None,
+                        release_id: str | None = None):
+    """Typed generation-scoped daily OHLCV reader (Agent-6 T03/T04,
+    GPT-P0-04).
 
-    Serves pinned research histories (NABIL/ADBL cohort) with
-    provenance, calendar validity, lifecycle restrictions and
-    missing-session reporting. Research-only; never certified.
+    decision_cutoff is REQUIRED: an explicit ISO date/datetime PIT
+    bound; rows with available_at or observation date after the
+    cutoff are withheld. generation_id/release_id bind typed-store
+    reads; mismatched or unknown bindings return explicit
+    UNAVAILABLE. Research-only; never certified.
     """
     principal(request)
     from fastapi.responses import JSONResponse
     from . import historical_reader
-    from datetime import date as _date
+    from datetime import date as _date, datetime as _dt
+    try:
+        _dt.fromisoformat(str(decision_cutoff).replace("Z", "+00:00"))
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, "Invalid or missing decision_cutoff") from exc
     for label, v in (("start", start), ("end", end)):
         if v is not None:
             try:
@@ -1665,8 +1675,10 @@ def research_historical(symbol: str, request: Request,
             except ValueError as exc:
                 raise HTTPException(422, f"Invalid {label} date") from exc
     symbol = symbol.upper()
-    response = historical_reader.read_daily(symbol, start=start,
-                                            end=end)
+    response = historical_reader.read_daily(
+        symbol, start=start, end=end,
+        generation_id=generation_id, release_id=release_id,
+        decision_cutoff=decision_cutoff)
     if response["status"] == "UNAVAILABLE" and not response["rows"]:
         return JSONResponse(response, status_code=404,
                             headers={"Cache-Control": "private, no-store"})

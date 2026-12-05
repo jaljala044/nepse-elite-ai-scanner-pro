@@ -1475,6 +1475,45 @@ def recovered_broker_windows(request: Request, window: str = "1M"):
     return JSONResponse(window_report(window), headers={"Cache-Control": "private, no-store"})
 
 
+@app.get("/v1/research/broker-overview")
+def broker_overview(request: Request, window: str = "1M", limit: int = 25):
+    """P346 market-wide broker overview: totals, concentration, top
+    buyers/sellers, coverage and restrictions. Descriptive only."""
+    principal(request)
+    from . import broker_api
+    from fastapi.responses import JSONResponse
+    if window not in broker_api.WINDOWS:
+        raise HTTPException(422, "Unsupported broker window")
+    return JSONResponse(broker_api.overview(window, max(1, min(limit, 100))),
+                        headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/v1/research/broker-flows")
+def broker_flows(request: Request, window: str = "1M", limit: int = 25):
+    """P346 top net buyers/sellers for one window. Descriptive only."""
+    principal(request)
+    from . import broker_api
+    from fastapi.responses import JSONResponse
+    if window not in broker_api.WINDOWS:
+        raise HTTPException(422, "Unsupported broker window")
+    return JSONResponse(broker_api.flows(window, max(1, min(limit, 100))),
+                        headers={"Cache-Control": "private, no-store"})
+
+
+@app.get("/v1/research/broker-symbol/{symbol}")
+def broker_symbol(symbol: str, request: Request, window: str = "1M"):
+    """Symbol-level broker aggregates from the admitted generation's
+    broker_aggregates dataset. Fail-closed while the dataset is
+    BLOCKED/undeclared; never estimated."""
+    principal(request)
+    from . import broker_api
+    from fastapi.responses import JSONResponse
+    if window not in broker_api.WINDOWS:
+        raise HTTPException(422, "Unsupported broker window")
+    return JSONResponse(broker_api.symbol_report(symbol, window),
+                        headers={"Cache-Control": "private, no-store"})
+
+
 @app.get("/v1/research/canonical-history/status")
 def canonical_history_status(request: Request):
     principal(request)

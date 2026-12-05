@@ -96,6 +96,11 @@ def _bench(base, path, concurrency, n, timeout=TIMEOUT_S):
             "p50_ms": pct(50), "p90_ms": pct(90), "p95_ms": pct(95),
             "p99_ms": pct(99), "max_ms": round(lat[-1], 2) if lat else None,
             "min_ms": round(lat[0], 2) if lat else None,
+            # lock-contention proxy: mean number of requests in flight
+            # (sum of service times / wall clock). ~1.0 = serialized,
+            # ~concurrency = fully parallel.
+            "avg_inflight": (round(sum(lat) / 1000.0 / wall, 2)
+                             if wall else None),
             "timeout_or_conn_errors": sum(errs.values()),
             "error_kinds": errs, "http_codes": codes}
 
@@ -258,6 +263,16 @@ def run(outdir: Path):
                 r = cell(env, "cold_healthy", "/v1/live/market", c,
                          warm=False)
                 results.setdefault("cold_healthy", []).append(r)
+            # expired cache: payloads present but past TTL; provider
+            # healthy -> measures refresh-under-load + stale->fresh flip
+            for c in CONCURRENCIES:
+                env.ctl("reset_cache")
+                _req(env.base, "/v1/live/market")   # populate
+                time.sleep(0.3)
+                env.ctl("expire_cache")             # age past TTL
+                r = cell(env, "expired_cache", "/v1/live/market", c,
+                         warm=False)
+                results.setdefault("expired_cache", []).append(r)
             # concurrent refresh: force refresh under load
             env.ctl("reset_cache")
             _req(env.base, "/v1/live/market")  # warm first
@@ -309,7 +324,7 @@ def run(outdir: Path):
     with tempfile.TemporaryDirectory() as td:
         env = Env(Path(td), mode="slow", delay_ms=1500)
         try:
-            for c in (1, 4, 8):
+            for c in CONCURRENCIES:
                 env.ctl("reset_cache")
                 r = cell(env, "slow_provider_cold", "/v1/live/market",
                          c, warm=False, n=max(40, c * 5),
@@ -322,7 +337,7 @@ def run(outdir: Path):
     with tempfile.TemporaryDirectory() as td:
         env = Env(Path(td), mode="unavailable")
         try:
-            for c in (1, 16):
+            for c in CONCURRENCIES:
                 env.ctl("reset_cache")
                 r = cell(env, "unavailable_provider_cold",
                          "/v1/live/market", c, warm=False,
@@ -341,11 +356,58 @@ def run(outdir: Path):
             time.sleep(0.5)
             env.ctl("expire_cache")             # force TTL expiry
             env.stub.terminate(); env.stub.wait()  # provider down
-            for c in (1, 16):
+            for c in CONCURRENCIES:
                 env.ctl("expire_cache")
                 r = cell(env, "stale_fallback", "/v1/live/market", c,
                          warm=False, n=max(30, c * 4))
                 results.setdefault("stale_fallback", []).append(r)
+        finally:
+            env.stop()
+
+    # ---- Scenario E: provider recovery ---------------------------
+    # unavailable -> neg-cache backoff -> provider flips healthy ->
+    # measure probe latency (bounded by NEG_TTL) then a cold burst to
+    # verify single-flight recovery (provider calls ~= path count).
+    with tempfile.TemporaryDirectory() as td:
+        env = Env(Path(td), mode="unavailable")
+        try:
+            env.ctl("reset_cache")
+            _req(env.base, "/v1/live/market")   # fails, neg-cached
+            # flip provider healthy
+            with urllib.request.urlopen(
+                    f"http://127.0.0.1:{env.stub_port}/__mode?mode=healthy",
+                    timeout=5) as r:
+                r.read()
+            t_flip = time.monotonic()
+            probe_lat = None
+            for _ in range(40):  # up to ~20s
+                d, code, err = _req(env.base, "/v1/live/market",
+                                    timeout=30)
+                if code == 200:
+                    probe_lat = round((time.monotonic() - t_flip) * 1000.0,
+                                      1)
+                    break
+                time.sleep(0.5)
+            results["recovery_probe"] = {
+                "time_to_first_200_ms": probe_lat,
+                "neg_ttl_s": 2.0,
+                "note": ("first successful response after provider "
+                         "recovery; bounded by negative-cache TTL")}
+            # cold burst post-recovery at select concurrencies
+            for c in (1, 16, 100):
+                env.ctl("reset_cache")
+                before = _counter_counts(env.counter)
+                res = _bench(env.base, "/v1/live/market", c,
+                             max(40, c * 5))
+                after = _counter_counts(env.counter)
+                prov = {k: after.get(k, 0) - before.get(k, 0)
+                        for k in set(after) | set(before)}
+                res["provider_requests"] = prov
+                res["provider_total"] = sum(prov.values())
+                with raw_path.open("a") as f:
+                    f.write(json.dumps({"scenario": "recovery_burst",
+                                        **res}) + "\n")
+                results.setdefault("recovery_burst", []).append(res)
         finally:
             env.stop()
 

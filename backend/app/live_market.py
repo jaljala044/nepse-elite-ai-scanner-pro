@@ -156,7 +156,7 @@ def _get(path: str, ttl: float) -> tuple[object | None, str | None, float]:
             # curl matches repo convention: system certs work where urllib's
             # certifi chain fails on some hosts (see tools/daily_collection.py).
             proc = subprocess.run(
-                ["curl", "-gsS", "--max-time", "25",
+                ["curl", "-fgsS", "--max-time", "25",
                  "-H", "User-Agent: nepse-terminal-live/1.0",
                  "-H", "Accept: application/json",
                  f"{BASE}/{path}"],
@@ -186,11 +186,21 @@ def _get(path: str, ttl: float) -> tuple[object | None, str | None, float]:
 
 
 def _payload(name: str) -> dict:
-    """Return a market file payload or an honest unavailable marker."""
-    data, err, _ = _get(f"market/{name}", MARKET_TTL)
+    """Return a market file payload or an honest unavailable marker.
+
+    When the freshest fetch failed but a stale payload is being served,
+    the payload is explicitly labelled ``degraded``/``served_stale`` —
+    cached fallback data is never presented as fresh."""
+    data, err, _age = _get(f"market/{name}", MARKET_TTL)
     if data is None:
         return {"status": "unavailable", "reason": err or "fetch_failed"}
-    return {"status": "ok", "data": data, "source": f"{BASE}/market/{name}"}
+    out = {"status": "ok", "data": data,
+           "source": f"{BASE}/market/{name}"}
+    if err is not None:
+        out["degraded"] = True
+        out["served_stale"] = True
+        out["error"] = err
+    return out
 
 
 def refresh(force: bool = False) -> dict:

@@ -46,15 +46,37 @@ async function run(){
  const mode=el("broker-context-mode").value;
  if(mode==="p346"){
    const w=el("p346-window").value;
-   const response=await fetch("/v1/research/broker-windows?window="+encodeURIComponent(w),{cache:"no-store",signal:AbortSignal.timeout(15000)});
-   if(!response.ok)throw Error("Historical broker windows unavailable");
-   const d=await response.json();if(id!==generation)return;
-   if(d.production_eligible!==false||d.signals_enabled!==false||d.footprint_score!==null||d.admitted_records!==0)throw Error("Unexpected broker safety contract");
-   if(d.status!=="RESEARCH_ONLY"||!Array.isArray(d.rows)){status.textContent="UNAVAILABLE — "+(d.reason||"historical broker data unavailable");return;}
+   const [wres,ores]=await Promise.all([
+     fetch("/v1/research/broker-windows?window="+encodeURIComponent(w),{cache:"no-store",signal:AbortSignal.timeout(15000)}),
+     fetch("/v1/research/broker-overview?window="+encodeURIComponent(w)+"&limit=100",{cache:"no-store",signal:AbortSignal.timeout(15000)})]);
+   if(!wres.ok||!ores.ok)throw Error("Historical broker windows unavailable");
+   const d=await wres.json(),o=await ores.json();if(id!==generation)return;
+   if(d.production_eligible!==false||d.signals_enabled!==false||d.footprint_score!==null||d.admitted_records!==0||o.production_eligible!==false||o.signals_enabled!==false||o.footprint_score!==null||o.admitted_records!==0)throw Error("Unexpected broker safety contract");
+   if(d.status!=="RESEARCH_ONLY"||!Array.isArray(d.rows)||o.status!=="RESEARCH_ONLY"){status.textContent="UNAVAILABLE — "+(d.reason||o.reason||"historical broker data unavailable");return;}
    status.textContent="RESEARCH ONLY · "+d.window+" · anchor "+d.anchor_date+" · "+d.broker_count+" broker codes · score unavailable (identity unverified)";
    const note=document.createElement("p");
    note.textContent="Market-wide historical windows, not company-level activity. Participation total "+d.participation_total_pct+"%. Missing source dates: "+(d.window_restrictions?.unresolved_missing_dates_in_window||[]).join(", ")+"; partial rebuilt dates: "+(d.window_restrictions?.partial_rebuilt_dates_in_window||[]).join(", ")+". "+(d.coverage_note||"");
    host.append(note);
+   const cov=o.evidence_coverage||{};
+   const covLine=document.createElement("p");
+   covLine.textContent="Evidence coverage: "+(cov.expected_sessions??"—")+" expected sessions · completeness "+JSON.stringify(cov.broker_completeness_counts||{})+" · unresolved missing "+(cov.unresolved_missing_count??"—")+" · partial rebuilt "+(cov.partial_rebuilt_count??"—")+".";
+   host.append(covLine);
+   if(o.concentration){const c=o.concentration;const conc=document.createElement("p");conc.textContent="Concentration (share of summed broker gross turnover): top5 "+(c.top5_pct??"—")+"% · top10 "+(c.top10_pct??"—")+"% · top25 "+(c.top25_pct??"—")+"%. "+(c.note||"");host.append(conc);}
+   if(Array.isArray(o.top_buyers)&&o.top_buyers.length){table(["Top net buyers","Net NPR","Gross sides NPR","Participation %","Completeness"],o.top_buyers.slice(0,10).map(r=>[r.broker_code,r.net_turnover,r.gross_turnover,r.participation_pct,r.completeness]));}
+   if(Array.isArray(o.top_sellers)&&o.top_sellers.length){table(["Top net sellers","Net NPR","Gross sides NPR","Participation %","Completeness"],o.top_sellers.slice(0,10).map(r=>[r.broker_code,r.net_turnover,r.gross_turnover,r.participation_pct,r.completeness]));}
+   const sym=el("broker-context-symbol").value.trim().toUpperCase();
+   if(/^[A-Z0-9]{1,20}$/.test(sym)){
+     try{
+       const sres=await fetch("/v1/research/broker-symbol/"+encodeURIComponent(sym)+"?window="+encodeURIComponent(w),{cache:"no-store",signal:AbortSignal.timeout(15000)});
+       const sd=await sres.json();if(id!==generation)return;
+       if(sd.status==="RESEARCH_ONLY"&&Array.isArray(sd.rows)){
+         const sp=document.createElement("p");sp.textContent="Symbol-level broker aggregates ("+sym+", generation "+(sd.generation_id||"?")+"): "+sd.row_count+" rows.";host.append(sp);
+         table(["Broker","Buy qty","Buy NPR","Sell qty","Sell NPR","Net NPR","Net qty","Participation","Transactions","Window"],sd.rows.map(r=>[r.broker_id,r.buy_quantity,r.buy_amount,r.sell_quantity,r.sell_amount,r.net_amount,r.net_quantity,(100*Number(r.participation_ratio)).toFixed(2)+"%",r.transaction_count,r.window_start_date+" → "+r.window_end_date]));
+       }else{
+         const sp=document.createElement("p");sp.textContent="Symbol-level broker aggregates ("+sym+"): "+(sd.status||"UNAVAILABLE")+(sd.reason?" — "+sd.reason:"")+(sd.dataset_admission_state?" [dataset state: "+sd.dataset_admission_state+"]":"")+".";host.append(sp);
+       }
+     }catch(e){if(id===generation){const sp=document.createElement("p");sp.textContent="Symbol-level broker aggregates ("+sym+"): UNAVAILABLE — "+e.message;host.append(sp);}}
+   }
    const filter=el("broker-context-symbol").value.trim();
    table(["Broker code","Net NPR","Gross sides NPR","Participation %","Active / expected","Missing sessions","Completeness","Source gaps"],d.rows.filter(r=>!filter||r.broker_code===filter).map(r=>[r.broker_code,r.net_turnover,r.gross_turnover,r.participation_pct,r.active_days+" / "+r.expected_sessions,r.missing_sessions,r.completeness,(r.missing_source_dates||[]).join(", ")]));
    return;

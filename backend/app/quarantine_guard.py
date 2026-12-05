@@ -183,8 +183,7 @@ def filter_quarantined_feature_rows(rows, keys):
 
     def lookup(row):
         """(symbol, canonical_day) for ledger matching, or None when the
-        row cannot be attributed — such rows are withheld fail-closed
-        rather than crashing the pipeline or bypassing the ledger."""
+        row cannot be attributed to any (symbol, day) key."""
         name = symbol(row)
         if not name:
             return None

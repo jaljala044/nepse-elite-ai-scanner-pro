@@ -1401,7 +1401,7 @@ def live_refresh():
 @app.get("/v1/live/market")
 def live_market_payload():
     from . import live_market
-    return live_market.live_market()
+    return live_market.live_market_response()
 
 
 @app.get("/v1/live/quote/{symbol}")

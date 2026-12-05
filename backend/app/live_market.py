@@ -410,6 +410,27 @@ def _sector_values(sector_payload: dict, monthly: dict | None) -> list:
     return out
 
 
+_ASSEMBLY_PATHS = (
+    "market/summary.json", "market/indices.json",
+    "market/sector_indices.json", "market/top_stocks.json",
+    "market/live.json", "market/supply_demand.json",
+)
+
+# Assembled-payload memo (QA-A9-02 T11): every input to live_market()
+# comes from the TTL cache, so the assembled dict can only change when
+# a constituent cache entry is refetched (timestamp moves) or an error
+# state appears/disappears. The key captures exactly that — freshness
+# granularity is unchanged (still per-path TTL). Single slot; the
+# payload is never mutated after assembly.
+_live_assembly: dict = {"key": None, "payload": None, "body": None}
+
+
+def _assembly_key() -> tuple:
+    monthly = f"indices/monthly/{_npt_now().strftime('%Y-%m')}.json"
+    return tuple((p, _cache.get(p, (0.0, None))[0], _errors.get(p))
+                 for p in _ASSEMBLY_PATHS + (monthly,))
+
+
 def live_market() -> dict:
     """Dashboard payload: summary, indices, sectors, breadth, top lists."""
     summary = _payload("summary.json")
@@ -419,6 +440,10 @@ def live_market() -> dict:
     live = _payload("live.json")
     supply = _payload("supply_demand.json")
     monthly = _monthly_indices()
+
+    key = _assembly_key()
+    if _live_assembly["key"] == key and _live_assembly["payload"] is not None:
+        return _live_assembly["payload"]
 
     # Validate index arithmetic on every returned row.
     if indices.get("status") == "ok" and isinstance(indices.get("data"), list):
@@ -452,7 +477,7 @@ def live_market() -> dict:
             payload = {**payload, "data": data[:limit]}
         return payload
 
-    return {
+    result = {
         "schema": "nepse-live-market/1",
         "data_class": "live_provisional",
         "certified": False,
@@ -476,8 +501,35 @@ def live_market() -> dict:
         "sector_indices": trim(sectors),
         "top_stocks": trim(tops),
         "supply_demand": trim(supply),
+        # Assembly timestamp of the memoized payload — data freshness
+        # itself is reported by the `freshness` block per symbol.
         "generated_at_npt": _npt_now().isoformat(timespec="seconds"),
     }
+    _live_assembly["key"] = key
+    _live_assembly["payload"] = result
+    _live_assembly["body"] = None
+    return result
+
+
+def live_market_response():
+    """Pre-serialized JSON response for /v1/live/market.
+
+    The assembled payload is memoized on constituent cache state, so
+    the JSON body is serialized once per upstream refresh instead of
+    once per request. Falls back to the plain dict if serialization
+    fails (e.g. non-finite upstream floats)."""
+    payload = live_market()
+    body = _live_assembly["body"]
+    if body is None:
+        try:
+            body = json.dumps(payload, ensure_ascii=False,
+                              allow_nan=False,
+                              separators=(",", ":")).encode("utf-8")
+        except (ValueError, TypeError, OverflowError):
+            return payload
+        _live_assembly["body"] = body
+    from fastapi.responses import Response
+    return Response(content=body, media_type="application/json")
 
 
 def _lookups() -> tuple[dict, dict]:

@@ -10,7 +10,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from app import release_status
@@ -113,25 +112,25 @@ class ReleaseStatusLevel5SemanticsTests(unittest.TestCase):
 
     def test_certification_coverage_is_not_mislabeled_as_approved_records(self):
         result = self.read_status()
-        label = result["certification_coverage"]
+        label = result.get("certification_coverage", "")
         self.assertIn("ledger", label.lower())
         self.assertNotIn("certified rows", label.lower())
-        self.assertEqual(result["certification"]["ledger_rows"], 4)
-        self.assertEqual(result["eligible_records"], 1)
-        self.assertEqual(result["blocked_records"], 3)
+        self.assertEqual(result.get("certification", {}).get("ledger_rows"), 4)
+        self.assertEqual(result.get("eligible_records"), 1)
+        self.assertEqual(result.get("blocked_records"), 3)
 
     def test_latest_ledger_session_is_separate_from_latest_eligible_session(self):
         result = self.read_status()
-        self.assertEqual(result["latest_certified_session"], "2026-12-07")
-        self.assertEqual(result["latest_eligible_session"], "2026-12-04")
-        self.assertEqual(result["eligible_records"], 1)
+        self.assertEqual(result.get("latest_certified_session"), "2026-12-07")
+        self.assertEqual(result.get("latest_eligible_session"), "2026-12-04")
+        self.assertEqual(result.get("eligible_records"), 1)
 
     def test_held_rows_and_duplicate_groups_expose_distinct_units(self):
         result = self.read_status()
-        self.assertEqual(result["restricted_records"], 636)
-        self.assertEqual(result["quarantined_records"], 9)
-        self.assertEqual(result["restricted_records_unit"], "held_record_rows")
-        self.assertEqual(result["quarantined_records_unit"], "duplicate_groups")
+        self.assertEqual(result.get("restricted_records"), 636)
+        self.assertEqual(result.get("quarantined_records"), 9)
+        self.assertEqual(result.get("restricted_records_unit"), "held_record_rows")
+        self.assertEqual(result.get("quarantined_records_unit"), "duplicate_groups")
 
     def test_unknown_counts_are_not_normalized_to_zero(self):
         self.assertEqual(release_status.UNKNOWN, "UNKNOWN")

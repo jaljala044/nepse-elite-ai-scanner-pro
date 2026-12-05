@@ -1241,10 +1241,31 @@ def research_readiness():
     """Read-only UI contract. Never exposes uploaded data or authorizes recommendations."""
     candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
     cand_syms = (EQUITY_UNIVERSE["symbols"] if EQUITY_UNIVERSE else None)
-    db = _staging_db_counts(cand_syms)
-    with_bars = db.get("symbols_with_price_history")
+    db = {k: v for k, v in _staging_db_counts(cand_syms).items()
+          if k != "internal_error"}
+    state = db.get("history_status")
+    if state is None:
+        state = "OK" if db.get("symbols_with_price_history") is not None else "UNAVAILABLE"
+    unavailable_reason = db.get("history_unavailable_reason")
+    with_bars = (db.get("candidate_symbols_with_price_history")
+                 if state == "OK" and db.get("candidate_symbols_with_price_history") is not None
+                 else db.get("symbols_with_price_history") if state == "OK" else None)
+    if candidates is not None and with_bars is not None:
+        with_bars = max(0, min(candidates, int(with_bars)))
+    db["symbols_with_price_history"] = with_bars
+    db["candidate_symbols_with_price_history"] = with_bars
+    db["history_status"] = state
+    db["history_unavailable_reason"] = unavailable_reason
+    db["history_symbols_total"] = db.get("history_symbols_total", db.get("symbols_with_price_history_all"))
+    if db.get("history_symbols_outside_candidate_universe") is None and db["history_symbols_total"] is not None and with_bars is not None:
+        db["history_symbols_outside_candidate_universe"] = max(0, db["history_symbols_total"] - with_bars)
     return {
         "mode": "research_only",
+        "active_generation": db.get("active_generation"),
+        "history_status": state,
+        "history_unavailable_reason": unavailable_reason,
+        "diagnostic": db.get("diagnostic"),
+        "latest_session": db.get("latest_session"),
         "candidate_equities": candidates,
         "symbols_with_price_history": with_bars,
         "universe_reconciliation": {
@@ -1261,15 +1282,12 @@ def research_readiness():
                 if candidates is not None and with_bars is not None
                 else None),
             "explanation": (
-                "candidate_equities is the secondary candidate manifest "
-                f"({candidates} symbols); symbols_with_price_history counts "
-                "candidate symbols with verified OHLCV bars actually "
-                "loaded in the staging database for the active generation "
-                f"({db.get('active_generation') or 'none'}); "
-                "symbols_with_price_history_all counts every loaded "
-                "symbol including non-candidates. The difference "
-                "are candidates lacking admitted price history — shown, "
-                "never filled."),
+                f"candidate_equities is the secondary candidate manifest ({candidates} symbols); "
+                f"symbols_with_price_history counts candidate symbols with price history "
+                f"for active generation ({db.get('active_generation') or 'none'}): "
+                f"{with_bars if with_bars is not None else 'UNKNOWN'}; "
+                "non-candidate histories are reported separately. Missing observations "
+                "are withheld and are not interpolated or admitted."),
         },
         "record_counts": db,
         "canonical_reviewed_rows": len(REVIEWED_ROWS),

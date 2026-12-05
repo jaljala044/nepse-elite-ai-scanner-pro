@@ -133,7 +133,7 @@
       if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
       const result=await api.fetchDaily(sym,{decision_cutoff:decisionCutoff,
         generation_id:generation,release_id:release});
-      if(requestGeneration!==window.__sdHistoryGeneration)return;
+      if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
       if(result.status!=="RESEARCH_ONLY" || result.symbol!==sym ||
           result.generation_id!==generation || result.release_id!==release ||
           result.admitted_records!==0 || result.certified!==false ||
@@ -144,7 +144,7 @@
       }
       const seen=new Set();
       const rows=result.rows.map(r=>{
-        if(!r || typeof r.date!=="string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(r.date) ||
+        if(!r || typeof r.date!=="string" || !/^\d{4}-\\d{2}-\\d{2}$/.test(r.date) ||
             seen.has(r.date) || r.data_class!=="research_candidate" ||
             r.eligibility_status!=="RESEARCH_ONLY" || r.price_basis!=="raw" || r.adjusted!==false)
           throw Error("invalid identity, duplicate date, eligibility or raw-price basis");

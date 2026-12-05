@@ -15,11 +15,11 @@ from pathlib import Path
 from . import agent6_history_runtime as a6
 
 ROOT = Path(__file__).resolve().parents[2] / "data/reference/agent7-candles"
-SOURCE_COMMIT = "035db3c1e2297026d9b27510aaaf693c1c2878bf"
-METHODOLOGY = "t17-t13-candles-1.3.0"
-LEDGER_METHODOLOGY = "t13-strict-timestamp-2.6.1"
-MANIFEST_SHA256 = "19b0ed7e1959215621b5aa62d492eba48e766c9d463c2a1647778f360591a455"
-CHECKPOINT_SHA256 = "6be957f5b7b41532cbeea2ab5b7c4f0f97b3f7e3616eedc81c5746da53f56cf2"
+SOURCE_COMMIT = "4959b3da621240d971852de001048c14c8ac4fa0"
+METHODOLOGY = "t17-t13-candles-1.3.2"
+LEDGER_METHODOLOGY = "t13-strict-timestamp-2.6.3"
+MANIFEST_SHA256 = "48132d054874b2dd7402b909768eddcc7e2bca7bb6c27ad3d32961ee2439a0f1"
+CHECKPOINT_SHA256 = "a358b7d117fdfa053460e2028ebfaf0a8cbd10068a370153dbfdc6d443d5c811"
 WIDTHS = {"5m":5,"15m":15,"30m":30,"60m":60}
 SOURCES = {"hf","yonepse_tail","mazinod13"}
 DEFAULT_DATE = "2026-11-27"
@@ -78,6 +78,10 @@ def report(symbol, security_id, session_date=DEFAULT_DATE, interval="5m", source
           "production_promotion_allowed":False,"admitted_records":0,
           "source_commit":SOURCE_COMMIT,"methodology":METHODOLOGY,
           "data_class":"research_candidate_intraday",
+          "generation":{"manifest_sha256":MANIFEST_SHA256,
+                        "checkpoint_sha256":CHECKPOINT_SHA256,
+                        "candle_methodology":METHODOLOGY,
+                        "ledger_methodology":LEDGER_METHODOLOGY},
           "note":"First/last executed prices, not official open/close. No raw-transaction revalidation, PIT certification or execution permission. Missing buckets are never filled."}
     if interval not in (*WIDTHS,"SESSION"):
         return {**base,"reasons":["unsupported_interval"]}

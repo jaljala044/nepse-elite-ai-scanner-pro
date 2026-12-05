@@ -26,7 +26,7 @@ HEX = re.compile(r"[0-9a-f]{64}")
 SAFE_PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 DATASETS = ("daily_ohlcv_extension", "lifecycle_unverified_history")
 _LOCK = threading.Lock()
-MAX_PAYLOAD_BYTES = 500 * 1024 * 1024
+MAX_PAYLOAD_BYTES = 768 * 1024 * 1024
 MAX_REPLAY_BYTES = 8 * 1024 * 1024
 
 

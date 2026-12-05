@@ -77,7 +77,7 @@
     if (window.Agent6History) return Promise.resolve(window.Agent6History);
     if (!historyModulePromise) historyModulePromise = new Promise((resolve,reject) => {
       const script=document.createElement("script");
-      script.src="agent6-history.js"; script.async=true;
+      script.src="/terminal/agent6-history.js"; script.async=true;
       script.onload=()=>window.Agent6History?resolve(window.Agent6History):reject(Error("history_module_unavailable"));
       script.onerror=()=>reject(Error("history_module_load_failed"));
       document.head.append(script);

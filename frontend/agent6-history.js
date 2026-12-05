@@ -7,8 +7,8 @@
    synthesized series. Does not touch shared navigation or chart
    architecture; consumers may bind the returned rows to any chart. */
 window.Agent6History = (() => {
-  const get = path => fetch(path, {cache:"no-store",
-    signal:AbortSignal.timeout(30000),
+  const get = (path, signal) => fetch(path, {cache:"no-store",
+    signal:signal || AbortSignal.timeout(30000),
     headers:{"Accept":"application/json"}});
 
   const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -17,7 +17,8 @@ window.Agent6History = (() => {
     return r && ISO_DATE.test(r.date||"") &&
       ["open","high","low","close","volume"].every(k=>r[k]!=null) &&
       r.data_class==="research_candidate" &&
-      r.eligibility_status==="RESEARCH_ONLY";
+      r.eligibility_status==="RESEARCH_ONLY" &&
+      r.price_basis==="raw" && r.adjusted===false;
   }
 
   const ISO_DT = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -40,7 +41,7 @@ window.Agent6History = (() => {
     if(opts.release_id)
       qs += "&release_id="+encodeURIComponent(opts.release_id);
     try{
-      const res = await get("/v1/research/historical/"+sym+"?"+qs);
+      const res = await get("/v1/research/historical/"+sym+"?"+qs, opts.signal);
       if(res.status===404){
         const body = await res.json().catch(()=>({}));
         return {status:"UNAVAILABLE", symbol:sym, rows:[],
@@ -54,9 +55,11 @@ window.Agent6History = (() => {
       const rows = Array.isArray(body.rows)?body.rows.filter(validBar):[];
       return {status: rows.length? "RESEARCH_ONLY":"UNAVAILABLE",
               symbol:sym, rows:rows,
+              generation_id:body.generation_id||null,
+              release_id:body.release_id||null,
               restrictions:body.restrictions||[],
               missing_sessions_in_observed_span:
-                body.missing_sessions_in_observed_span||[],
+                body.missing_sessions_in_observed_span||body.missing_sessions_in_range||[],
               missing_session_count:
                 body.missing_session_count||0,
               withheld_by_reason:body.withheld_by_reason||{},

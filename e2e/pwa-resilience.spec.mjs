@@ -77,7 +77,10 @@ test.describe("PWA resilience", () => {
     await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(async () => {
       const keys = await caches.keys();
-      return keys.some((k) => k.startsWith("nepse-shell-"));
+      const registration = await navigator.serviceWorker.ready;
+      return registration.active?.state === "activated" &&
+        !!navigator.serviceWorker.controller &&
+        keys.some((k) => k.startsWith("nepse-shell-"));
     }, { timeout: 20000 });
     const caches = await page.evaluate(async () => caches.keys());
     const shellCaches = caches.filter((k) => k.startsWith("nepse-shell-"));

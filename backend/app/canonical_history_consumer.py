@@ -478,6 +478,15 @@ def inspect_release_bundle(bundle_json: str | Path,
                                      decision_cutoff=decision_cutoff)
     if not v["ok"]:
         reasons.extend(f"gate:{r}" for r in v["reasons"])
+    # P166 binding: the signed approval payload must name THIS bundle —
+    # same contract canonical_runtime._binding enforces. Prevents
+    # cross-release replay of an approval minted for another dataset.
+    appr_payload = v.get("payload")
+    if isinstance(appr_payload, dict) and (
+            appr_payload.get("bundle_id") != env.get("bundle_id")
+            or appr_payload.get("dataset_sha256")
+            != env.get("dataset_sha256")):
+        reasons.append("approval_bundle_binding_mismatch")
     if not summary_ok:
         reasons.append("summary_gate_not_authenticated")
 

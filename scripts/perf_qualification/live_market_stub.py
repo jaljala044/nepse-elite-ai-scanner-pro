@@ -107,6 +107,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
+        if path == "/__mode":
+            # Bench control: flip provider mode mid-run (recovery cell).
+            from urllib.parse import parse_qs, urlparse
+            m = parse_qs(urlparse(self.path).query).get("mode", [""])[0]
+            if m in ("healthy", "slow", "unavailable", "blackhole"):
+                Handler.mode = m
+            body = json.dumps({"mode": Handler.mode}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.mode == "blackhole":
             time.sleep(3600)
             return

@@ -119,7 +119,12 @@ class BrokerDailyHistoryStore:
             con.close()
 
     def _connect(self):
-        return duckdb.connect(self.database_path)
+        con = duckdb.connect(self.database_path)
+        # Deterministic TIMESTAMPTZ rendering: CAST(... AS VARCHAR)
+        # follows the session TimeZone, which defaults to the host TZ.
+        # Pin UTC so stored instants serialize identically everywhere.
+        con.execute("SET TimeZone='UTC'")
+        return con
 
     def append_validated_daily_batch(
         self, report: IngestionReport, *, coverage_manifest: dict,

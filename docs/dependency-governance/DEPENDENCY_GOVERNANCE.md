@@ -70,3 +70,16 @@ The new CI workflow is pull-request-only and runs local deterministic tests; it 
 ## C210 — Release boundary
 
 Draft PR only; no merge. `admitted_records=0`, production AI disabled, production BUY disabled, production release HOLD, additional expenditure $0. No dependency resolution, lock generation, paid scan, container pull, market-data acquisition or credentials were performed as part of this task.
+
+
+## Level 2 superseding checkpoint
+
+Baseline PR #589, affb91555772527531a5f61e4f7fcbd6fdc91383, 23/23 hosted workflows successful. Earlier missing-lock and mutable-reference descriptions above are historical, not current.
+C208 COMPLETED_PREVIOUSLY — SKIPPED; existing repeat-build CI retained unchanged except metadata capture.
+Master-data PR #95 implements tracked AST inventory and verified immutable Actions pins.
+C201/C202/C204/C205: new metadata capture records locked npm graph, installed Python distribution metadata and installed Debian package inventory inside disposable images. Full CycloneDX integration and official schema validation remain outstanding.
+C203: Linux baseline verified; Intel Monterey exact runtime remains unverified.
+C206: provider rights remain BLOCKED_EXTERNAL; existing permissions register unchanged.
+C207: synthetic policy checks are not actual runtime enforcement or billing evidence. Remains partial.
+C209: offline exact-version advisory/exception evaluator with synthetic regression tests; no live advisory completeness claim, no schedule or upgrades.
+C210: current implementation awaiting exact-head hosted test results. Production HOLD, admitted_records=0; no additional paid infrastructure authorized.

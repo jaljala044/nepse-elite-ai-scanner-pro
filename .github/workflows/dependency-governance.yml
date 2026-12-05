@@ -31,6 +31,11 @@ jobs:
           python -m venv "$RUNNER_TEMP/c208-python"
           "$RUNNER_TEMP/c208-python/bin/python" -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r backend/requirements-docker-lock.txt
           "$RUNNER_TEMP/c208-python/bin/python" -m pip check
+      - name: Capture resolved Python metadata and npm lock graph
+        run: |
+          "$RUNNER_TEMP/c208-python/bin/python" tools/dependency_governance/capture_metadata.py > /tmp/dependency-metadata.json
+          sha256sum /tmp/dependency-metadata.json
+          cat /tmp/dependency-metadata.json
       - name: Locked Playwright install
         run: |
           npm --prefix e2e ci --ignore-scripts --no-audit --no-fund
@@ -71,5 +76,8 @@ jobs:
             docker run --rm --network none --entrypoint python "$image" -m pip check
             docker run --rm -i --network none --entrypoint python "$image" - "${roots[@]}" < tools/dependency_governance/image_evidence.py > "${KIND}-${attempt}.json"
           done
+          docker run --rm -i --network none --entrypoint python "nepse-c208-${KIND}:a" - --image < tools/dependency_governance/capture_metadata.py > "${KIND}-metadata.json"
+          sha256sum "${KIND}-metadata.json"
+          cat "${KIND}-metadata.json"
           cmp "${KIND}-a.json" "${KIND}-b.json"
           sha256sum "${KIND}-a.json" "${KIND}-b.json"

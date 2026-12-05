@@ -22,12 +22,17 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
         return r.fulfill({json:{results:(body?.symbols||[]).map(symbol=>({symbol,horizon_actions:{swing:"UNKNOWN"}}))}});
       });
       await page.route("**/v1/live/floorsheet/*",r=>r.fulfill({json:{status:"unavailable",reason:"fixture"}}));
-      await page.route("**/v1/research/candidate-history/*",async r=>{
-        const symbol=r.request().url().split("/").at(-1);
+      await page.route("**/v1/research/historical/*",async r=>{
+        const url=new URL(r.request().url()),symbol=url.pathname.split("/").at(-1);
         if(symbol==="NABIL")await new Promise(resolve=>setTimeout(resolve,250));
         const close=symbol==="NABIL"?"105":"205";
-        try {await r.fulfill({json:{symbol,status:"RESEARCH_ONLY",research_only:true,certified:false,admitted_records:0,
-          data_class:"research_candidate",production_promotion_allowed:false,rows:[{date:"2025-01-01",open:close,high:close,low:close,close,volume:"100"}]}});}
+        try {await r.fulfill({json:{symbol,status:"RESEARCH_ONLY",generation_id:url.searchParams.get("generation_id"),
+          release_id:url.searchParams.get("release_id"),research_only:true,certified:false,admitted_records:0,
+          data_class:"research_candidate",production_promotion_allowed:false,restrictions:[],
+          missing_sessions_in_range:[],missing_session_count:0,withheld_by_reason:{},
+          rows:[{date:"2025-01-01",open:close,high:close,low:close,close,volume:"100",
+            data_class:"research_candidate",eligibility_status:"RESEARCH_ONLY",price_basis:"raw",
+            adjusted:false,restriction_flags:[],provenance:{}}]}});}
         catch(e){if(!/closed|intercept|aborted|Target/i.test(String(e)))throw e;}
       });
       await page.goto(BASE+"/terminal",{waitUntil:"domcontentloaded"});
@@ -38,14 +43,22 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       await page.locator(".phase1-search button[type=submit]").click();
       await expect(page.locator("#sd-symbol")).toHaveText(symbol);
     }
+    async function loadHistory(page,symbol){
+      await page.locator("#sd-history-cutoff").fill("2025-01-01");
+      await page.locator("#sd-history-generation").fill("gen-fixture");
+      await page.locator("#sd-history-release").fill("rel-fixture");
+      await page.locator("#sd-history-load").click();
+      await expect(page.locator("#sd-chart-status")).toContainText(symbol+" · 1 generation-bound observations");
+    }
     test("candidate profile and chart use matching evidence",async ({page})=>{
       await open(page,"NABIL");
       await expect(page.locator("#company-profile")).toBeVisible();
       await expect(page.locator("#company-profile")).toContainText("EPS");
       await expect(page.locator("#company-profile")).toContainText("12");
       await expect(page.locator("#company-profile")).toContainText("O —");
-      await expect(page.locator("#sd-candidate-summary")).toContainText("NABIL · 1 candidate");
+      await expect(page.locator("#sd-candidate-summary")).toContainText("No historical observations loaded.");
       await page.getByRole("tab",{name:"Chart",exact:true}).click();
+      await loadHistory(page,"NABIL");
       await expect(page.locator("#sd-chart-container svg")).toBeVisible();
       await expect(page.locator("#sd-chart-container [data-date] title")).toContainText("C 105");
       await expect(page.locator("#sd-chart-status")).toContainText("UNCERTIFIED");
@@ -66,9 +79,15 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
     });
     test("rapid symbol switch cannot display previous chart",async ({page})=>{
       await open(page,"NABIL");
-      await open(page,"ADBL");
-      await expect(page.locator("#sd-candidate-summary")).toContainText("ADBL · 1 candidate");
       await page.getByRole("tab",{name:"Chart",exact:true}).click();
+      await page.locator("#sd-history-cutoff").fill("2025-01-01");
+      await page.locator("#sd-history-generation").fill("gen-fixture");
+      await page.locator("#sd-history-release").fill("rel-fixture");
+      await page.locator("#sd-history-load").click();
+      await open(page,"ADBL");
+      await page.getByRole("tab",{name:"Chart",exact:true}).click();
+      await loadHistory(page,"ADBL");
+      await expect(page.locator("#sd-candidate-summary")).toContainText("ADBL · 1 generation-bound observations");
       await expect(page.locator("#sd-chart-container [data-date] title")).toContainText("C 205");
       await page.waitForTimeout(400);
       await expect(page.locator("#sd-chart-status")).toContainText("ADBL");

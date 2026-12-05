@@ -1500,6 +1500,35 @@ def candidate_history(symbol: str, request: Request):
     response = _canonical_runtime.research_history(symbol, next(iter(ids)))
     return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
 
+@app.get("/v1/research/historical/{symbol}")
+def research_historical(symbol: str, request: Request,
+                        start: str | None = None,
+                        end: str | None = None):
+    """Typed generation-scoped daily OHLCV reader (Agent-6 T03/T04).
+
+    Serves pinned research histories (NABIL/ADBL cohort) with
+    provenance, calendar validity, lifecycle restrictions and
+    missing-session reporting. Research-only; never certified.
+    """
+    principal(request)
+    from fastapi.responses import JSONResponse
+    from . import historical_reader
+    from datetime import date as _date
+    for label, v in (("start", start), ("end", end)):
+        if v is not None:
+            try:
+                _date.fromisoformat(v)
+            except ValueError as exc:
+                raise HTTPException(422, f"Invalid {label} date") from exc
+    symbol = symbol.upper()
+    response = historical_reader.read_daily(symbol, start=start,
+                                            end=end)
+    if response["status"] == "UNAVAILABLE" and not response["rows"]:
+        return JSONResponse(response, status_code=404,
+                            headers={"Cache-Control": "private, no-store"})
+    return JSONResponse(response,
+                        headers={"Cache-Control": "private, no-store"})
+
 @app.get("/v1/research/intraday/{symbol}")
 def candidate_intraday(symbol: str, request: Request, session_date: str = "2026-11-27", interval: str = "5m", source: str = "yonepse_tail"):
     principal(request)

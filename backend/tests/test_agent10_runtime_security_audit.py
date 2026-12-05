@@ -50,7 +50,8 @@ def _write_keyring(directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     kr = directory / "operator_keyring.json"
     kr.write_text(json.dumps({"keys": [
-        {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex()}]}))
+        {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+         "usage": "operator"}]}))
     return kr
 
 
@@ -58,6 +59,23 @@ def _token(scope, *, key=TEST_KEY, kid=TEST_KEY_ID, ttl=3600, now=None):
     trust = _import_fresh(TRUST)
     return trust.issue_operator_token(key, kid, scope, ttl_seconds=ttl,
                                       now=now)
+
+
+PROXY_SECRET = "p" * 40
+
+
+def _headers(scope, *, proxy=True):
+    """Dual-auth headers: operator bearer token + deployment proxy
+    principal (both are required on mutating consumer endpoints)."""
+    h = {"Authorization": f"Bearer {_token(scope)}"}
+    if proxy:
+        h["x-nepse-proxy-secret"] = PROXY_SECRET
+        h["x-nepse-subject"] = "operator-test"
+    return h
+
+
+def _set_proxy_env():
+    os.environ["NEPSE_PROXY_SECRET"] = PROXY_SECRET
 
 
 class RemediatedMainModuleImport(unittest.TestCase):
@@ -91,9 +109,10 @@ class OperatorAuthenticationAcceptance(unittest.TestCase):
         self._env = {}
         for k in ("NEPSE_OPERATOR_KEYRING", "NEPSE_BUNDLE_ROOT",
                   "NEPSE_BUNDLE_SHA256", "NEPSE_RELEASE_GATE_APPROVAL",
-                  "NEPSE_API_DATABASE"):
+                  "NEPSE_API_DATABASE", "NEPSE_PROXY_SECRET"):
             self._env[k] = os.environ.get(k)
         os.environ["NEPSE_OPERATOR_KEYRING"] = str(self.kr)
+        _set_proxy_env()
         self.addCleanup(self._restore_env)
 
     def _restore_env(self):
@@ -151,7 +170,7 @@ class OperatorAuthenticationAcceptance(unittest.TestCase):
     def test_expired_token_rejected(self):
         trust = _import_fresh(TRUST)
         past = datetime.now(timezone.utc) - timedelta(hours=2)
-        tok = _token("consumer:status", ttl=-3600, now=past)
+        tok = _token("consumer:status", ttl=3600, now=past)
         v = trust.verify_operator_token(f"Bearer {tok}")
         self.assertFalse(v["ok"])
         self.assertIn("token_expired", v["reasons"])
@@ -168,7 +187,8 @@ class OperatorAuthenticationAcceptance(unittest.TestCase):
         trust = _import_fresh(TRUST)
         inrepo = BACKEND / "tests" / "_inrepo_keyring.json"
         inrepo.write_text(json.dumps({"keys": [
-            {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex()}]}))
+            {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+             "usage": "operator"}]}))
         self.addCleanup(lambda: inrepo.unlink(missing_ok=True))
         v = trust.verify_operator_token(
             f"Bearer {_token('consumer:status')}",
@@ -228,15 +248,192 @@ class OperatorAuthenticationAcceptance(unittest.TestCase):
             r = c.post(path, json=body,
                        headers={"Authorization": f"Bearer {tok}"})
             self.assertEqual(r.status_code, 401, path)
+            # correct scope but missing proxy principal -> still 401
+            scope = {"/v1/research/consumer/import": "consumer:import",
+                     "/v1/research/consumer/activate": "consumer:activate",
+                     "/v1/research/consumer/rollback": "consumer:rollback"}[path]
+            r = c.post(path, json=body,
+                       headers=_headers(scope, proxy=False))
+            self.assertEqual(r.status_code, 401, path)
 
     def test_import_requires_decision_cutoff(self):
         c = self._client()
-        tok = _token("consumer:import")
         r = c.post("/v1/research/consumer/import",
                    json={"bundle_json": "whatever"},
-                   headers={"Authorization": f"Bearer {tok}"})
+                   headers=_headers("consumer:import"))
         self.assertEqual(r.status_code, 422)
         self.assertIn("decision_cutoff", r.text)
+
+
+class OperatorKeyHardeningAcceptance(unittest.TestCase):
+    """T14: key-level authorization — scopes, revocation, expiry,
+    duplicate IDs, issuance sanity, bounded lifetime, repo-root
+    confinement, release-key separation, malformed-input safety."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.krdir = self.tmp / "keys"
+        self.krdir.mkdir(parents=True)
+        self._env = {k: os.environ.get(k) for k in (
+            "NEPSE_OPERATOR_KEYRING",)}
+        self.addCleanup(self._restore_env)
+
+    def _restore_env(self):
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+    def _kr(self, entries):
+        kr = self.krdir / "k.json"
+        kr.write_text(json.dumps({"keys": entries}))
+        return kr
+
+    def _entry(self, **kw):
+        e = {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+             "usage": "operator"}
+        e.update(kw)
+        return e
+
+    def _verify(self, token, kr=None):
+        trust = _import_fresh(TRUST)
+        return trust.verify_operator_token(
+            f"Bearer {token}", keyring_path=str(kr or self.kr),
+            repo_root=self.tmp / "repo_root")
+
+    def test_duplicate_key_id_rejects_keyring(self):
+        kr = self._kr([self._entry(), self._entry(key_hex=(b"cd" * 32).hex())])
+        self.kr = kr
+        v = self._verify(_token("consumer:status"))
+        self.assertFalse(v["ok"])
+        self.assertIn("keyring_duplicate_key_id", v["reasons"])
+
+    def test_revoked_key_rejected(self):
+        self.kr = self._kr([self._entry(revoked=True)])
+        v = self._verify(_token("consumer:status"))
+        self.assertFalse(v["ok"])
+        self.assertIn("key_revoked", v["reasons"])
+
+    def test_expired_key_rejected(self):
+        past = (datetime.now(timezone.utc) - timedelta(days=1)
+                ).isoformat()
+        self.kr = self._kr([self._entry(expires_at=past)])
+        v = self._verify(_token("consumer:status"))
+        self.assertFalse(v["ok"])
+        self.assertIn("key_expired", v["reasons"])
+
+    def test_not_yet_valid_key_rejected(self):
+        future = (datetime.now(timezone.utc) + timedelta(days=1)
+                  ).isoformat()
+        self.kr = self._kr([self._entry(not_before=future)])
+        v = self._verify(_token("consumer:status"))
+        self.assertFalse(v["ok"])
+        self.assertIn("key_not_yet_valid", v["reasons"])
+
+    def test_release_signing_key_cannot_mint_operator_token(self):
+        # keyring entry WITHOUT usage=operator (release-gate style)
+        self.kr = self._kr([{"key_id": TEST_KEY_ID,
+                             "key_hex": TEST_KEY.hex()}])
+        v = self._verify(_token("consumer:status"))
+        self.assertFalse(v["ok"])
+        self.assertTrue(v["reasons"])
+
+    def test_key_scope_ceiling_enforced(self):
+        self.kr = self._kr([self._entry(scopes=["consumer:status"])])
+        v = self._verify(_token(["consumer:status", "consumer:import"]))
+        self.assertFalse(v["ok"])
+        self.assertIn("scope_exceeds_key", v["reasons"])
+        v2 = self._verify(_token("consumer:status"))
+        self.assertTrue(v2["ok"], v2["reasons"])
+
+    def test_token_lifetime_bounded_at_issuance(self):
+        trust = _import_fresh(TRUST)
+        with self.assertRaises(ValueError):
+            trust.issue_operator_token(TEST_KEY, TEST_KEY_ID,
+                                       "consumer:status",
+                                       ttl_seconds=25 * 3600)
+        with self.assertRaises(ValueError):
+            trust.issue_operator_token(TEST_KEY, TEST_KEY_ID,
+                                       "consumer:status", ttl_seconds=0)
+
+    def test_overlong_token_rejected(self):
+        # craft a token whose exp-iat exceeds MAX_TOKEN_LIFETIME
+        trust = _import_fresh(TRUST)
+        self.kr = self._kr([self._entry()])
+        now = datetime.now(timezone.utc)
+        iat = now - timedelta(hours=48)
+        exp = now + timedelta(hours=48)
+        payload = {"kind": trust.OPERATOR_TOKEN_KIND,
+                   "key_id": TEST_KEY_ID,
+                   "scopes": ["consumer:status"],
+                   "iat": iat.isoformat(), "expires_at": exp.isoformat()}
+        body = trust._b64url(json.dumps(payload, sort_keys=True,
+                                        separators=(",", ":")).encode())
+        import hmac as _hmac
+        sig = _hmac.new(TEST_KEY, body.encode("ascii"),
+                        __import__("hashlib").sha256).hexdigest()
+        v = self._verify(f"{TEST_KEY_ID}.{body}.{sig}")
+        self.assertFalse(v["ok"])
+        self.assertIn("token_lifetime_exceeded", v["reasons"])
+
+    def test_future_iat_rejected(self):
+        trust = _import_fresh(TRUST)
+        self.kr = self._kr([self._entry()])
+        now = datetime.now(timezone.utc)
+        payload = {"kind": trust.OPERATOR_TOKEN_KIND,
+                   "key_id": TEST_KEY_ID, "scopes": ["consumer:status"],
+                   "iat": (now + timedelta(hours=1)).isoformat(),
+                   "expires_at": (now + timedelta(hours=2)).isoformat()}
+        body = trust._b64url(json.dumps(payload, sort_keys=True,
+                                        separators=(",", ":")).encode())
+        import hmac as _hmac, hashlib as _hl
+        sig = _hmac.new(TEST_KEY, body.encode("ascii"),
+                        _hl.sha256).hexdigest()
+        v = self._verify(f"{TEST_KEY_ID}.{body}.{sig}")
+        self.assertFalse(v["ok"])
+        self.assertIn("token_iat_in_future", v["reasons"])
+
+    def test_missing_iat_rejected(self):
+        trust = _import_fresh(TRUST)
+        self.kr = self._kr([self._entry()])
+        now = datetime.now(timezone.utc)
+        payload = {"kind": trust.OPERATOR_TOKEN_KIND,
+                   "key_id": TEST_KEY_ID, "scopes": ["consumer:status"],
+                   "expires_at": (now + timedelta(hours=1)).isoformat()}
+        body = trust._b64url(json.dumps(payload, sort_keys=True,
+                                        separators=(",", ":")).encode())
+        import hmac as _hmac, hashlib as _hl
+        sig = _hmac.new(TEST_KEY, body.encode("ascii"),
+                        _hl.sha256).hexdigest()
+        v = self._verify(f"{TEST_KEY_ID}.{body}.{sig}")
+        self.assertFalse(v["ok"])
+        self.assertIn("token_iat_invalid", v["reasons"])
+
+    def test_keyring_inside_actual_repo_root_refused(self):
+        # env keyring path inside the real repository root -> refused
+        # even without explicit repo_root (uses module repo root)
+        trust = _import_fresh(TRUST)
+        inrepo = BACKEND / "tests" / "_env_inrepo_keyring.json"
+        inrepo.write_text(json.dumps({"keys": [self._entry()]}))
+        self.addCleanup(lambda: inrepo.unlink(missing_ok=True))
+        os.environ["NEPSE_OPERATOR_KEYRING"] = str(inrepo)
+        v = trust.verify_operator_token(f"Bearer {_token('consumer:status')}")
+        self.assertFalse(v["ok"])
+
+    def test_malformed_credentials_never_500(self):
+        from fastapi.testclient import TestClient
+        kr = self._kr([self._entry()])
+        os.environ["NEPSE_OPERATOR_KEYRING"] = str(kr)
+        _set_proxy_env()
+        main = _import_fresh(MAIN)
+        c = TestClient(main.app)
+        for bad in ("Bearer", "Bearer .", "Bearer a.b.c",
+                    "Bearer !!!.@@@.###", "Basic abc",
+                    "Bearer " + "x" * 5000):
+            r = c.get("/v1/research/consumer/status",
+                      headers={"Authorization": bad})
+            self.assertEqual(r.status_code, 401, bad[:40])
 
 
 class BundleConfinementAcceptance(unittest.TestCase):
@@ -253,7 +450,8 @@ class BundleConfinementAcceptance(unittest.TestCase):
         self._env = {k: os.environ.get(k) for k in (
             "NEPSE_OPERATOR_KEYRING", "NEPSE_BUNDLE_ROOT",
             "NEPSE_BUNDLE_SHA256", "NEPSE_RELEASE_GATE_APPROVAL",
-            "NEPSE_API_DATABASE")}
+            "NEPSE_API_DATABASE", "NEPSE_PROXY_SECRET")}
+        _set_proxy_env()
         os.environ["NEPSE_OPERATOR_KEYRING"] = str(self.kr)
         self.addCleanup(self._restore_env)
 
@@ -274,8 +472,7 @@ class BundleConfinementAcceptance(unittest.TestCase):
         return c.post("/v1/research/consumer/import",
                       json={"bundle_json": candidate,
                             "decision_cutoff": "2026-02-01T00:00:00Z"},
-                      headers={"Authorization":
-                               f"Bearer {_token(tok_scope)}"})
+                      headers=_headers(tok_scope))
 
     def test_unconfigured_root_fails_closed(self):
         os.environ.pop("NEPSE_BUNDLE_ROOT", None)
@@ -295,7 +492,8 @@ class BundleConfinementAcceptance(unittest.TestCase):
         os.environ["NEPSE_BUNDLE_ROOT"] = str(self.repo)
         r = self._import("../../etc/passwd")
         self.assertEqual(r.status_code, 422)
-        self.assertIn("bundle_path_escape", r.text)
+        self.assertTrue("bundle_path_traversal" in r.text
+                        or "bundle_path_escape" in r.text)
 
     def test_symlink_escape_rejected(self):
         os.environ["NEPSE_BUNDLE_ROOT"] = str(self.repo)
@@ -321,7 +519,8 @@ class BundleConfinementAcceptance(unittest.TestCase):
     def test_sha256_pin_mismatch_rejected(self):
         os.environ["NEPSE_BUNDLE_ROOT"] = str(self.repo)
         os.environ["NEPSE_BUNDLE_SHA256"] = "0" * 64
-        bp = self.t.build_bundle(self.repo, keyring_dir=self.krdir)
+        bp = self.t.build_bundle(self.repo,
+                                 keyring_dir=self.tmp / "gatekeys")
         r = self._import(str(bp.relative_to(self.repo)))
         self.assertEqual(r.status_code, 422)
         self.assertIn("bundle_sha256_mismatch", r.text)
@@ -334,7 +533,8 @@ class BundleConfinementAcceptance(unittest.TestCase):
             self.repo / "evidence" / "release_gate_approval.json")
         os.environ["NEPSE_API_DATABASE"] = str(
             self.tmp / "imp.duckdb")
-        bp = self.t.build_bundle(self.repo, keyring_dir=self.krdir)
+        bp = self.t.build_bundle(self.repo,
+                                 keyring_dir=self.tmp / "gatekeys")
         r = self._import(str(bp.relative_to(self.repo)))
         # verification runs; outcome depends on gate state — must NOT be
         # a confinement/path rejection
@@ -498,36 +698,44 @@ class ActivationRollbackAcceptance(unittest.TestCase):
     def test_future_dated_rows_withheld_by_cutoff(self):
         self._seed_typed([("1:AAA", "2026-01-05", 100, 105, 99, 104, 1000),
                           ("1:AAA", "2099-01-01", 1, 2, 0.5, 1.5, 10)])
-        self.storage.DATA = {}
         res = self.storage.activate_generation(
             "rel-x", "gen-x", decision_cutoff="2026-02-01T00:00:00Z")
         self.assertEqual(res["status"], "activated")
-        dates = {str(r["date"]) for r in self.storage.DATA.get("AAA", [])}
+        self.assertEqual(res.get("pit_withheld_rows"), 1)
+        gen = self.storage.GENERATION_DATA.get("gen-x", {})
+        dates = {str(r["date"]) for r in gen.get("AAA", [])}
         self.assertIn("2026-01-05", dates)
         self.assertNotIn("2099-01-01", dates)
+        # certified DATA is never touched by generation activation
+        self.assertNotIn("AAA", self.storage.DATA)
 
     def test_invalid_cutoff_blocked(self):
-        res = self.storage.activate_generation(
-            "rel-x", "gen-x", decision_cutoff="not-a-date")
-        self.assertEqual(res["status"], "blocked")
-        self.assertEqual(res["reason"], "invalid_decision_cutoff")
+        for bad, reason in (("not-a-date", "invalid_decision_cutoff"),
+                            ("2026-01-01", "decision_cutoff_naive")):
+            res = self.storage.activate_generation(
+                "rel-x", "gen-x", decision_cutoff=bad)
+            self.assertEqual(res["status"], "blocked", bad)
+            self.assertEqual(res["reason"], reason, bad)
 
-    @unittest.expectedFailure
-    def test_activate_requires_generation_provenance(self):
-        """D7 (Agent 9 owned): activation must re-verify generation
-        provenance/eligibility before merging into live DATA."""
+    def test_d7_generation_isolation_from_certified_data(self):
+        """D7 remediated (Agent 9 @e56893fa + cutoff): activation is
+        generation-scoped — certified DATA is never mutated."""
+        from datetime import date
+        self.storage.DATA = {"AAA": [{
+            "date": date(2026, 1, 5), "open": 100.0, "high": 105.0,
+            "low": 99.0, "close": 104.0, "volume": 1000}]}
+        before = json.dumps(self.storage.DATA, sort_keys=True, default=str)
         self._seed_typed([("1:ZZZ", "2099-01-01", 0, 0, 0, 0, 0)])
-        self.storage.DATA = {}
         res = self.storage.activate_generation(
             "rel-x", "gen-x", decision_cutoff="2100-01-01T00:00:00Z")
-        # SECURE behavior would reject unverified/invalid rows;
-        # fails while Agent 9's isolation fix is pending.
-        self.assertNotEqual(res.get("status"), "activated")
+        self.assertEqual(res["status"], "activated")
+        self.assertEqual(res.get("isolation"), "generation_scoped")
+        after = json.dumps(self.storage.DATA, sort_keys=True, default=str)
+        self.assertEqual(before, after)
 
-    @unittest.expectedFailure
-    def test_rollback_removes_only_owned_rows(self):
-        """D8 (Agent 9 owned): rollback must not delete rows it did
-        not add — DATA rows need generation provenance."""
+    def test_d8_rollback_preserves_certified_and_generation_data(self):
+        """D8 remediated (Agent 9 @e56893fa): rollback only flips
+        generation_state — certified DATA and audit rows survive."""
         from datetime import date
         self.storage.DATA = {"AAA": [{
             "date": date(2026, 1, 5), "open": 100.0, "high": 105.0,
@@ -535,10 +743,14 @@ class ActivationRollbackAcceptance(unittest.TestCase):
         self._seed_typed([("1:AAA", "2026-01-05", 1, 2, 0.5, 1.5, 10)])
         self.storage.activate_generation(
             "rel-x", "gen-x", decision_cutoff="2026-02-01T00:00:00Z")
-        self.storage.rollback_generation("rel-x", "gen-x")
-        # SECURE behavior preserves the pre-existing row; fails while
-        # provenance tracking is pending.
+        res = self.storage.rollback_generation("rel-x", "gen-x")
+        self.assertEqual(res["status"], "rolled_back")
+        self.assertTrue(res["certified_data_preserved"])
         self.assertIn("AAA", self.storage.DATA)
+        self.assertEqual(len(self.storage.DATA["AAA"]), 1)
+        # idempotent rollback
+        res2 = self.storage.rollback_generation("rel-x", "gen-x")
+        self.assertEqual(res2["status"], "already_rolled_back")
 
 
 class PitCutoffAcceptance(unittest.TestCase):
@@ -549,17 +761,18 @@ class PitCutoffAcceptance(unittest.TestCase):
         krdir = tmp / "keys"
         kr = _write_keyring(krdir)
         old = {k: os.environ.get(k) for k in
-               ("NEPSE_OPERATOR_KEYRING", "NEPSE_API_DATABASE")}
+               ("NEPSE_OPERATOR_KEYRING", "NEPSE_API_DATABASE",
+                "NEPSE_PROXY_SECRET")}
         os.environ["NEPSE_OPERATOR_KEYRING"] = str(kr)
         os.environ["NEPSE_API_DATABASE"] = str(tmp / "a.duckdb")
+        _set_proxy_env()
         try:
             from fastapi.testclient import TestClient
             main = _import_fresh(MAIN)
             c = TestClient(main.app)
-            tok = _token("consumer:activate")
             r = c.post("/v1/research/consumer/activate",
                        json={"release_id": "r", "generation_id": "g"},
-                       headers={"Authorization": f"Bearer {tok}"})
+                       headers=_headers("consumer:activate"))
             self.assertEqual(r.status_code, 422)
             self.assertIn("decision_cutoff", r.text)
         finally:

@@ -137,34 +137,114 @@ def _unb64url(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + pad)
 
 
-def _operator_keyring(keyring_path: str | None = None,
-                      repo_root: str | Path | None = None) -> dict[str, bytes]:
-    """Load the operator keyring. Fail closed (empty dict) when unset,
-    unreadable, malformed, or located inside the repository."""
-    from . import canonical_history_consumer as chc
+MAX_TOKEN_LIFETIME = timedelta(hours=24)
+CLOCK_SKEW = timedelta(seconds=60)
+# Actual repository root (backend/app/research_trust.py -> repo root),
+# never the process working directory.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
 
+
+def _default_repo_root() -> Path:
+    return _REPO_ROOT
+
+
+def _parse_dt(value):
+    if value is None:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return "INVALID"
+    return dt if dt.tzinfo is not None else "INVALID"
+
+
+def _load_operator_keys(keyring_path: str | None = None,
+                        repo_root: str | Path | None = None
+                        ) -> tuple[dict, str | None]:
+    """Load operator-token keys with metadata. Returns (entries, error).
+
+    entries: {key_id: {"key": bytes, "scopes": list|None,
+                       "expires_at": dt|None, "not_before": dt|None,
+                       "revoked": bool}}.
+
+    Fail-closed rules (T14):
+    - keyring must live OUTSIDE the repository (same confinement as the
+      release-gate keyring);
+    - duplicate key_ids reject the whole keyring;
+    - only entries explicitly marked ``"usage": "operator"`` may mint or
+      verify operator tokens — release-signing keys (``usage`` absent or
+      ``"release_gate"``) can never grant operator privileges;
+    - per-key ``scopes`` restrict the scopes a token may carry.
+    """
     path = keyring_path if keyring_path is not None else os.environ.get(
         OPERATOR_KEYRING_ENV)
-    root = Path(repo_root).resolve() if repo_root else Path.cwd().resolve()
-    return chc._load_keyring(path, root)
+    root = (Path(repo_root).resolve() if repo_root is not None
+            else _default_repo_root())
+    if not path:
+        return {}, "keyring_not_configured"
+    kp = Path(path)
+    try:
+        kp.resolve().relative_to(root.resolve())
+        return {}, "keyring_inside_repository"
+    except ValueError:
+        pass
+    try:
+        doc = json.loads(kp.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}, "keyring_unreadable"
+    keys = doc.get("keys") if isinstance(doc, dict) else None
+    if not isinstance(keys, list):
+        return {}, "keyring_malformed"
+    entries: dict[str, dict] = {}
+    for k in keys:
+        if not isinstance(k, dict):
+            return {}, "keyring_malformed"
+        kid = str(k.get("key_id") or "")
+        try:
+            key = bytes.fromhex(str(k.get("key_hex")))
+        except ValueError:
+            continue
+        if not kid or len(key) < 16:
+            continue
+        if kid in entries:
+            return {}, "duplicate_key_id"
+        if k.get("usage") != "operator":
+            continue  # release-signing / unmarked keys: not operator keys
+        if k.get("revoked") is True:
+            entries[kid] = {"key": key, "revoked": True,
+                            "scopes": k.get("scopes"),
+                            "expires_at": _parse_dt(k.get("expires_at")),
+                            "not_before": _parse_dt(k.get("not_before"))}
+            continue
+        entries[kid] = {"key": key, "revoked": False,
+                        "scopes": (list(k["scopes"])
+                                   if isinstance(k.get("scopes"), list)
+                                   else None),
+                        "expires_at": _parse_dt(k.get("expires_at")),
+                        "not_before": _parse_dt(k.get("not_before"))}
+    return entries, None
 
 
 def issue_operator_token(key: bytes, key_id: str, scope,
                          ttl_seconds: int = 3600,
                          now: datetime | None = None) -> str:
     """Mint an operator bearer token. ``scope`` is a string or list of
-    scope strings; ``*`` grants all scopes. For operator tooling/tests —
-    never call with real secrets in committed code."""
+    scope strings; ``*`` grants all scopes. Lifetime is bounded by
+    ``MAX_TOKEN_LIFETIME``. For operator tooling/tests — never call with
+    real secrets in committed code."""
     if isinstance(scope, str):
         scopes = [scope]
     else:
         scopes = [str(s) for s in scope]
     if not scopes or any(not s for s in scopes):
         raise ValueError("operator token requires at least one scope")
+    ttl = int(ttl_seconds)
+    if ttl <= 0 or ttl > MAX_TOKEN_LIFETIME.total_seconds():
+        raise ValueError("operator token lifetime out of bounds")
     issued = now or datetime.now(timezone.utc)
     if issued.tzinfo is None:
         issued = issued.replace(tzinfo=timezone.utc)
-    expires = issued + timedelta(seconds=int(ttl_seconds))
+    expires = issued + timedelta(seconds=ttl)
     payload = {
         "kind": OPERATOR_TOKEN_KIND,
         "key_id": str(key_id),
@@ -187,9 +267,10 @@ def verify_operator_token(authorization: str | None, *,
     """Authenticate an ``Authorization: Bearer <token>`` header value.
 
     Returns {"ok", "reasons", "key_id", "scopes", "expires_at"}. Never
-    raises; every failure mode appends a machine-readable reason and
-    ok=False. When ``required_scope`` is given the token must carry that
-    scope or ``*``.
+    raises; malformed credentials produce reasons, never HTTP 500.
+    Enforces: key usage=operator, revocation, key expiry/not-before,
+    duplicate key IDs, token iat sanity, bounded lifetime, key-level
+    scope ceilings and the required scope.
     """
     out = {"ok": False, "reasons": [], "key_id": None, "scopes": [],
            "expires_at": None}
@@ -204,15 +285,38 @@ def verify_operator_token(authorization: str | None, *,
         out["reasons"].append("malformed_token")
         return out
     kid, body, sig = parts
-    keyring = _operator_keyring(keyring_path, repo_root)
-    if not keyring:
+    entries, kerr = _load_operator_keys(keyring_path, repo_root)
+    if kerr == "duplicate_key_id":
+        out["reasons"].append("keyring_duplicate_key_id")
+        return out
+    if not entries:
         out["reasons"].append("operator_keyring_unavailable")
         return out
-    key = keyring.get(kid)
-    if key is None:
+    entry = entries.get(kid)
+    if entry is None:
         out["reasons"].append("unknown_signer")
         return out
-    expected = hmac.new(key, body.encode("ascii"),
+    ref = now or datetime.now(timezone.utc)
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=timezone.utc)
+    if entry.get("revoked"):
+        out["reasons"].append("key_revoked")
+        return out
+    exp_key = entry.get("expires_at")
+    if exp_key == "INVALID":
+        out["reasons"].append("key_expiry_invalid")
+        return out
+    if exp_key is not None and exp_key <= ref:
+        out["reasons"].append("key_expired")
+        return out
+    nb = entry.get("not_before")
+    if nb == "INVALID":
+        out["reasons"].append("key_not_before_invalid")
+        return out
+    if nb is not None and nb > ref:
+        out["reasons"].append("key_not_yet_valid")
+        return out
+    expected = hmac.new(entry["key"], body.encode("ascii"),
                         hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected):
         out["reasons"].append("invalid_signature")
@@ -222,9 +326,7 @@ def verify_operator_token(authorization: str | None, *,
     except (ValueError, UnicodeDecodeError):
         out["reasons"].append("malformed_token_payload")
         return out
-    if not isinstance(payload, dict) \
-            or payload.get("kind") != OPERATOR_TOKEN_KIND \
-            or payload.get("key_id") != kid:
+    if not isinstance(payload, dict)             or payload.get("kind") != OPERATOR_TOKEN_KIND             or payload.get("key_id") != kid:
         out["reasons"].append("token_payload_mismatch")
         return out
     scopes = payload.get("scopes")
@@ -232,22 +334,36 @@ def verify_operator_token(authorization: str | None, *,
             or any(not isinstance(s, str) or not s for s in scopes)):
         out["reasons"].append("token_scopes_malformed")
         return out
+    # token issuance timestamp must exist, be tz-aware and not be in
+    # the future beyond clock skew
+    iat_dt = _parse_dt(payload.get("iat"))
+    if iat_dt in (None, "INVALID"):
+        out["reasons"].append("token_iat_invalid")
+        return out
+    if iat_dt > ref + CLOCK_SKEW:
+        out["reasons"].append("token_iat_in_future")
+        return out
     exp = payload.get("expires_at")
-    try:
-        exp_dt = datetime.fromisoformat(str(exp).replace("Z", "+00:00"))
-        if exp_dt.tzinfo is None:
-            raise ValueError
-    except (TypeError, ValueError):
+    exp_dt = _parse_dt(exp)
+    if exp_dt in (None, "INVALID"):
         out["reasons"].append("token_expiry_invalid")
         return out
-    ref = now or datetime.now(timezone.utc)
-    if ref.tzinfo is None:
-        ref = ref.replace(tzinfo=timezone.utc)
     if exp_dt <= ref:
         out["reasons"].append("token_expired")
         return out
-    if required_scope is not None and required_scope not in scopes \
-            and SCOPE_WILDCARD not in scopes:
+    if exp_dt - iat_dt > MAX_TOKEN_LIFETIME + CLOCK_SKEW:
+        out["reasons"].append("token_lifetime_exceeded")
+        return out
+    # key-level scope ceiling: a key may only mint within its declared
+    # scopes ("*" key scope permits any token scope)
+    key_scopes = entry.get("scopes")
+    if key_scopes is not None:
+        allowed = set(key_scopes)
+        if SCOPE_WILDCARD not in allowed and any(
+                s != SCOPE_WILDCARD and s not in allowed for s in scopes):
+            out["reasons"].append("scope_exceeds_key")
+            return out
+    if required_scope is not None and required_scope not in scopes             and SCOPE_WILDCARD not in scopes:
         out["reasons"].append("insufficient_scope")
         return out
     out.update({"ok": True, "key_id": kid, "scopes": list(scopes),
@@ -274,27 +390,38 @@ def resolve_confined_bundle_path(candidate: str | Path,
 
     Returns (path, None) on success or (None, reason) on rejection.
     Fails closed when NEPSE_BUNDLE_ROOT is unset, the candidate escapes
-    the root (including via symlink), is not a regular file, or fails
-    the optional sha256 pin.
+    the root, any literal path component is unsafe, any intermediate or
+    final path element is a symlink, the target is not a regular file,
+    or the manifest fails the optional sha256 pin.
     """
     env = os.environ if env is None else env
     raw_root = str(env.get(BUNDLE_ROOT_ENV) or "").strip()
     if not raw_root:
         return None, "bundle_root_not_configured"
+    raw = str(candidate)
+    if "\x00" in raw:
+        return None, "bundle_path_invalid"
+    literal = Path(raw).expanduser()
+    if ".." in literal.parts:
+        return None, "bundle_path_traversal"
     root = Path(raw_root).expanduser().resolve()
     if not root.is_dir():
         return None, "bundle_root_unavailable"
     try:
-        p = Path(candidate).expanduser()
-        if not p.is_absolute():
-            p = root / p
+        p = literal if literal.is_absolute() else root / literal
+        # reject intermediate symlinks on the literal path first
+        cur = root
+        rel_parts = p.relative_to(root).parts if not p.is_absolute() \
+            else p.parts[len(root.parts):]
+        for part in rel_parts[:-1]:
+            cur = cur / part
+            if cur.is_symlink():
+                return None, "symlink_in_bundle_path"
         resolved = p.resolve()
         if not resolved.is_relative_to(root):
             return None, "bundle_path_escape"
-        rel = resolved.relative_to(root)
-        # every component under root must not be a symlink
         cur = root
-        for part in rel.parts[:-1]:
+        for part in resolved.relative_to(root).parts[:-1]:
             cur = cur / part
             if cur.is_symlink():
                 return None, "symlink_in_bundle_path"

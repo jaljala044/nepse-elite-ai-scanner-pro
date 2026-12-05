@@ -104,11 +104,11 @@
     button.id="sd-history-load";button.textContent="Load generation-bound history";
     controls.append(button);
     host.insertAdjacentElement("afterend",controls);
-    button.addEventListener("click",()=>loadCandidates(symbol,generation));
+    button.addEventListener("click",()=>loadCandidates(symbol));
     return controls;
   }
 
-  async function loadCandidates(sym, id) {
+  async function loadCandidates(sym) {\n    const requestGeneration=window.__sdHistoryGeneration;
     const status=el("sd-chart-status"), summary=el("sd-candidate-summary"), host=el("sd-chart-container");
     status.textContent=summary.textContent="Awaiting explicit cutoff and immutable generation/release selection.";
     host.replaceChildren();
@@ -127,10 +127,10 @@
     status.textContent=summary.textContent="Loading generation-bound typed history…";
     try {
       const api=await ensureHistoryModule();
-      if(id!==generation && typeof id==="number")return;
+      if(requestGeneration!==window.__sdHistoryGeneration)return;
       const result=await api.fetchDaily(sym,{decision_cutoff:decisionCutoff,
         generation_id:generation,release_id:release});
-      if(id!==window.__sdHistoryGeneration && window.__sdHistoryGeneration!==undefined)return;
+      if(requestGeneration!==window.__sdHistoryGeneration)return;
       if(result.status!=="RESEARCH_ONLY" || result.symbol!==sym ||
           result.generation_id!==generation || result.release_id!==release ||
           result.admitted_records!==0 || result.certified!==false ||
@@ -163,7 +163,7 @@
       status.textContent=text+" · showing last "+Math.min(rows.length,120)+" observed candles; no certified spacing.";
       render(rows);
     } catch(e) {
-      if(id!==window.__sdHistoryGeneration && window.__sdHistoryGeneration!==undefined)return;
+      if(requestGeneration!==window.__sdHistoryGeneration)return;
       host.replaceChildren();status.textContent=summary.textContent="UNAVAILABLE — "+sym+" generation history: "+e.message;
     } finally {clearTimeout(timeout);if(pending===request)pending=null;}
   }

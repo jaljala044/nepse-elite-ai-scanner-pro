@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Validate staging Compose configuration
         run: |
           docker compose -f deploy/staging/compose.staging.yaml \
@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install Caddy
         run: |
           curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
@@ -56,7 +56,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build staging image
         run: docker build -f Dockerfile.research -t nepse-staging:ci .
       - name: Start container with test env
@@ -120,7 +120,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build image and tag for compose
         run: |
           docker build -f Dockerfile.research -t nepse-staging:ci .
@@ -161,7 +161,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Install Caddy
         run: |
           curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -229,7 +229,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build image
         run: docker build -f Dockerfile.research -t nepse-staging:ci .
       - name: Start app
@@ -240,21 +240,19 @@ jobs:
             -e NEPSE_ADMIN_SUBJECTS=ci-admin \
             nepse-staging:ci
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:18000/health && break; sleep 2; done
-      - name: Install Playwright
+      - name: Install locked Playwright
         run: |
-          npm init -y >/dev/null 2>&1 || true
-          # Pinned for reproducible browser binaries; bump deliberately.
-          npm install --no-save @playwright/test@1.65.1 >/dev/null 2>&1
-          npx playwright --version
-          npx playwright install --with-deps chromium
+          npm --prefix e2e ci --ignore-scripts --no-audit --no-fund
+          node e2e/node_modules/@playwright/test/cli.js --version
+          node e2e/node_modules/@playwright/test/cli.js install --with-deps chromium
       - name: Run browser acceptance (desktop/tablet/mobile + PWA resilience)
         env:
           BASE_URL: http://127.0.0.1:18000
           NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
-        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs e2e/open-symbol.spec.mjs e2e/pwa-resilience.spec.mjs --reporter=line
+        run: node e2e/node_modules/@playwright/test/cli.js test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs e2e/open-symbol.spec.mjs e2e/pwa-resilience.spec.mjs --reporter=line
       - name: Upload screenshots/traces on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: playwright-results
           path: test-results/
@@ -267,7 +265,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build image and start app
         run: |
           docker build -f Dockerfile.research -t nepse-staging:ci .
@@ -345,7 +343,7 @@ jobs:
         run: docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' nepse-app
       - name: Preserve raw load artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: load-benchmark-raw-${{ github.sha }}
           path: |
@@ -360,7 +358,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Build image and start disposable stack
         run: |
           docker build -f Dockerfile.research -t nepse-elite-ai-scanner-pro:staging .

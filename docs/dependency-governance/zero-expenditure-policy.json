@@ -1,0 +1,16 @@
+{
+  "policy_version": 1,
+  "policy_name": "NEPSE zero additional expenditure",
+  "additional_expenditure_authorized": false,
+  "paid_services_enabled": false,
+  "allow_unknown_cost_services": false,
+  "automatic_package_upgrades": false,
+  "scheduled_monitoring_jobs_authorized": false,
+  "credential_access_authorized": false,
+  "market_data_collection_authorized_by_this_policy": false,
+  "production_ai_enabled": false,
+  "production_buy_enabled": false,
+  "admitted_records": 0,
+  "decision_rule": "A service with nonzero, unknown, metered, subscription, or quota-dependent cost must remain disabled until explicit owner approval. Public availability does not imply zero cost or redistribution permission.",
+  "synthetic_test_only": true
+}

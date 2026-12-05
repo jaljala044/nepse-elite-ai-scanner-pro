@@ -1,0 +1,7 @@
+{
+  "name": "nepse-browser-acceptance",
+  "private": true,
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

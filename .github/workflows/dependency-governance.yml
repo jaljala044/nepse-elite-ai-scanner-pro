@@ -1,0 +1,75 @@
+name: Dependency governance
+on:
+  pull_request:
+    paths:
+      - 'tools/dependency_governance/**'
+      - 'docs/dependency-governance/**'
+      - '.github/workflows/**'
+      - '**/Dockerfile*'
+      - 'backend/requirements*.txt'
+      - 'frontend/package*.json'
+      - 'e2e/package*.json'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Static gate, deterministic SBOM and isolated Python install
+        run: |
+          python -m unittest discover -s tools/dependency_governance -v
+          python tools/dependency_governance/verify_build.py
+          python tools/dependency_governance/generate_sbom.py > /tmp/sbom-a.json
+          python tools/dependency_governance/generate_sbom.py > /tmp/sbom-b.json
+          cmp /tmp/sbom-a.json /tmp/sbom-b.json
+          sha256sum /tmp/sbom-a.json
+          python -m venv "$RUNNER_TEMP/c208-python"
+          "$RUNNER_TEMP/c208-python/bin/python" -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r backend/requirements-docker-lock.txt
+          "$RUNNER_TEMP/c208-python/bin/python" -m pip check
+      - name: Locked Playwright install
+        run: |
+          npm --prefix e2e ci --ignore-scripts --no-audit --no-fund
+          node e2e/node_modules/@playwright/test/cli.js --version
+  repeated-container-builds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: api
+            dockerfile: Dockerfile
+            context: .
+            evidence_root: /app/backend/app
+          - kind: research
+            dockerfile: Dockerfile.research
+            context: .
+            evidence_root: /srv/backend/app /srv/public-build
+          - kind: backend
+            dockerfile: backend/Dockerfile
+            context: backend
+            evidence_root: /app/app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build twice and compare application and locked dependency files
+        env:
+          KIND: ${{ matrix.kind }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          CONTEXT: ${{ matrix.context }}
+          EVIDENCE_ROOT: ${{ matrix.evidence_root }}
+        run: |
+          read -r -a roots <<< "$EVIDENCE_ROOT"
+          for attempt in a b; do
+            image="nepse-c208-${KIND}:${attempt}"
+            docker build --no-cache -f "$DOCKERFILE" -t "$image" "$CONTEXT"
+            docker image inspect --format '{{.Id}} {{json .RootFS.Layers}}' "$image"
+            docker run --rm --network none --entrypoint python "$image" -m pip check
+            docker run --rm -i --network none --entrypoint python "$image" - "${roots[@]}" < tools/dependency_governance/image_evidence.py > "${KIND}-${attempt}.json"
+          done
+          cmp "${KIND}-a.json" "${KIND}-b.json"
+          sha256sum "${KIND}-a.json" "${KIND}-b.json"

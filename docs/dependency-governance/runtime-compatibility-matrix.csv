@@ -1,0 +1,17 @@
+environment,component,declared_or_tested_version,architecture,compatibility_status,evidence,notes
+Intel macOS 12.7.6,Python,3.12,x86_64,THEORETICALLY_SUPPORTED,Python 3.12 universal2 installer supports Intel and macOS 10.13+; not tested on owner's Mac,No upgrade required for Python runtime; exact dependency wheels still need smoke test
+Intel macOS 12.7.6,Node.js,22,x86_64,SUPPORTED_BY_NODE_22_PLATFORM_MATRIX,Node v22.x BUILDING.md says macOS x64 >=11.0 Tier 1; binaries target macOS 11.0,Node 24+ is not compatible with this OS baseline (requires macOS 13.5+)
+Intel macOS 12.7.6,DuckDB Python,>=1.2,<2,x86_64,PARTIAL_UPSTREAM_PLATFORM_SUPPORT,DuckDB supports macOS 12+ x86_64 at platform level; project broad range includes DuckDB 1.x,No installed DuckDB build or project smoke test on owner machine captured
+Intel macOS 12.7.6,FastAPI/Starlette,FastAPI >=0.115,<1; Starlette transitive,unknown,DECLARATION_ONLY,No lock or pip-inspect output; FastAPI range may resolve different Starlette versions over time
+Intel macOS 12.7.6,Playwright/Chromium,Playwright 1.65.1 / Chromium bundled version unresolved,NOT_SUPPORTED_BY_CURRENT_PLAYWRIGHT_HOST_REQUIREMENTS,Current Playwright system requirements list macOS 14+; run browser acceptance in hosted Linux CI
+Intel macOS 12.7.6,Docker Desktop,not pinned,Intel x86_64,NOT_SUPPORTED_BY_CURRENT_DOCKER_DESKTOP_POLICY,Docker docs support current and previous two major macOS releases; Monterey is outside current supported window,Use native Python/Node workflow locally; Docker acceptance remains hosted Linux CI
+Apple Silicon macOS,Python,3.12,x86_64+arm64 universal2,UPSTREAM_INSTALLER_SUPPORT,Python 3.12 universal2 installer supports Intel and Apple Silicon; project not tested on Apple Silicon
+Apple Silicon macOS,Node.js,22,arm64,SUPPORTED_BY_NODE_22_PLATFORM_MATRIX,Node v22 platform table lists macOS arm64 >=11.0 Tier 1; project not tested on Apple Silicon
+Apple Silicon macOS,DuckDB Python,>=1.2,<2,arm64,UPSTREAM_PLATFORM_SUPPORT,Current DuckDB platform docs list macOS arm64; project runtime wheel not verified
+Linux x86_64,Python,3.12,amd64,CI_VERIFIED_TOOLCHAIN_ONLY,GitHub Actions uses ubuntu-latest with Python 3.12; no distro matrix,No supported minimum distro declared
+Linux arm64,Python,3.12,arm64,THEORETICAL,No project CI matrix for Linux arm64,Requires dependency wheel validation
+Linux x86_64,Node.js,22,amd64,CI_VERIFIED_TOOLCHAIN_ONLY,Frontend CI sets Node 22 on ubuntu-latest,No explicit supported Linux distro range
+Linux arm64,Node.js,22,arm64,THEORETICAL,No project CI matrix for Linux arm64,Node 22 official platform support may vary by distro/libc
+Docker backend,python:3.12-slim,amd64/arm64,IMAGE_TAG_FLOATING,Container builds use python:3.12-slim without digest,Exact OS release and patch layer not reproducible
+Docker frontend build,node:22-bookworm-slim,amd64/arm64,IMAGE_TAG_FLOATING,Container build stage uses node:22-bookworm-slim without digest,Debian Bookworm tag can move as upstream rebuilds
+FastAPI and Starlette,FastAPI >=0.115,<1; Starlette transitive,all,DECLARATION_ONLY,No resolved versions recorded; Starlette is not direct in requirements,Must lock resolved transitive versions before claiming compatibility

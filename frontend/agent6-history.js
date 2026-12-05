@@ -17,7 +17,8 @@ window.Agent6History = (() => {
     return r && ISO_DATE.test(r.date||"") &&
       ["open","high","low","close","volume"].every(k=>r[k]!=null) &&
       r.data_class==="research_candidate" &&
-      r.eligibility_status==="RESEARCH_ONLY";
+      r.eligibility_status==="RESEARCH_ONLY" &&
+      r.price_basis==="raw" && r.adjusted===false;
   }
 
   const ISO_DT = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -54,6 +55,8 @@ window.Agent6History = (() => {
       const rows = Array.isArray(body.rows)?body.rows.filter(validBar):[];
       return {status: rows.length? "RESEARCH_ONLY":"UNAVAILABLE",
               symbol:sym, rows:rows,
+              generation_id:body.generation_id||null,
+              release_id:body.release_id||null,
               restrictions:body.restrictions||[],
               missing_sessions_in_observed_span:
                 body.missing_sessions_in_observed_span||[],

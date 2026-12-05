@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request, Depends
 from pydantic import BaseModel, Field, ConfigDict
 from .broker_context_server import server_context
 from .broker_mode_research import mode_research
@@ -1389,7 +1389,6 @@ def reliability():
               "Overlapping research observations, not portfolio performance"]}]}
 
 
-from fastapi import Request, Depends
 from .private_accounts import principal, watchlist, set_watchlist
 
 class WatchlistRequest(BaseModel):

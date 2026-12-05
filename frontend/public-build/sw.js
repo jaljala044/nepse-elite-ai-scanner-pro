@@ -12,7 +12,7 @@
  *   presented as current market signals.
  */
 "use strict";
-const CACHE = "nepse-shell-v13";
+const CACHE = "nepse-shell-v14";
 const SHELL = [
   "./",
   "index.html",
@@ -33,6 +33,7 @@ const SHELL = [
   "portfolio.js",
   "v31-research.js",
   "agent6-market.js",
+  "agent6-history.js",
   "release-status.js", "financial-dashboard.js", "live.js", "stock-details.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
@@ -50,7 +51,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("nepse-shell-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

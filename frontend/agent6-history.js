@@ -7,8 +7,8 @@
    synthesized series. Does not touch shared navigation or chart
    architecture; consumers may bind the returned rows to any chart. */
 window.Agent6History = (() => {
-  const get = path => fetch(path, {cache:"no-store",
-    signal:AbortSignal.timeout(30000),
+  const get = (path, signal) => fetch(path, {cache:"no-store",
+    signal:signal || AbortSignal.timeout(30000),
     headers:{"Accept":"application/json"}});
 
   const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -41,7 +41,7 @@ window.Agent6History = (() => {
     if(opts.release_id)
       qs += "&release_id="+encodeURIComponent(opts.release_id);
     try{
-      const res = await get("/v1/research/historical/"+sym+"?"+qs);
+      const res = await get("/v1/research/historical/"+sym+"?"+qs, opts.signal);
       if(res.status===404){
         const body = await res.json().catch(()=>({}));
         return {status:"UNAVAILABLE", symbol:sym, rows:[],

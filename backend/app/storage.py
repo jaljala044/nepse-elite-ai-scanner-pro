@@ -336,31 +336,42 @@ def generation_summary() -> dict:
             except:
                 table_counts[table] = 0
 
+        # Generation lifecycle state
+        gen_states = con.execute("""
+            SELECT generation_id, status, activated_at, rolled_back_at
+            FROM generation_state
+            ORDER BY created_at DESC
+            LIMIT 10
+        """).fetchall()
+
         return {
             "generation_imports": row[0] if row else 0,
             "latest_import": row[1].isoformat() if row and row[1] else None,
             "typed_tables": table_counts,
+            "generation_states": [
+                {
+                    "generation_id": g[0],
+                    "status": g[1],
+                    "activated_at": g[2].isoformat() if g[2] else None,
+                    "rolled_back_at": g[3].isoformat() if g[3] else None,
+                }
+                for g in gen_states
+            ],
         }
     finally:
         con.close()
 
 
-# Generation-scoped research data (separate from certified DATA)
-GENERATION_DATA = {}  # generation_id -> {symbol -> [rows]}
+# Generation-scoped research data (persistent in DuckDB, loaded on demand)
+# GENERATION_DATA is now a cache; source of truth is gen_historical_ohlcv table
+GENERATION_DATA = {}  # generation_id -> {symbol -> [rows]} (cache)
 
 
-def activate_generation(release_id: str, generation_id: str) -> dict:
-    """Activate a generation by loading its OHLCV into generation-scoped storage.
-
-    Research-only; never promotes to certified data or enables production
-    recommendations. Generation data is isolated from certified DATA.
-    Uses typed gen_historical_ohlcv table.
-    """
+def _load_generation_from_db(generation_id: str) -> dict:
+    """Load generation data from DuckDB into cache."""
     from .database import connect
-
     con = connect()
     try:
-        # Read generation OHLCV from typed table
         rows = con.execute("""
             SELECT security_id, trading_date, open, high, low, close, volume
             FROM gen_historical_ohlcv
@@ -368,67 +379,184 @@ def activate_generation(release_id: str, generation_id: str) -> dict:
             ORDER BY security_id, trading_date
         """, [generation_id]).fetchall()
 
-        if not rows:
-            return {"status": "no_data", "release_id": release_id, "generation_id": generation_id}
-
-        # Parse into generation-scoped format (NOT merged into DATA)
         parsed = {}
         for security_id, d, o, h, l, c, v in rows:
             symbol = security_id.split(":")[-1].upper() if ":" in security_id else security_id.upper()
             parsed.setdefault(symbol, []).append({
                 "date": d, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": int(v)
             })
+        return parsed
+    finally:
+        con.close()
 
-        # Store in generation-scoped storage (isolated from certified DATA)
-        GENERATION_DATA[generation_id] = parsed
+
+def activate_generation(release_id: str, generation_id: str) -> dict:
+    """Activate a generation by marking it active in generation_state.
+
+    Research-only; never promotes to certified data or enables production
+    recommendations. Generation data is isolated from certified DATA.
+    Uses typed gen_historical_ohlcv table and generation_state tracking.
+    """
+    from .database import connect
+    from datetime import datetime, timezone
+
+    con = connect()
+    try:
+        # Check if generation exists in typed table
+        count = con.execute("""
+            SELECT COUNT(*) FROM gen_historical_ohlcv WHERE generation_id = ?
+        """, [generation_id]).fetchone()[0]
+
+        if count == 0:
+            return {"status": "no_data", "release_id": release_id, "generation_id": generation_id}
+
+        # Get symbol and record counts
+        stats = con.execute("""
+            SELECT COUNT(DISTINCT security_id), COUNT(*)
+            FROM gen_historical_ohlcv WHERE generation_id = ?
+        """, [generation_id]).fetchone()
+
+        # Atomic: update generation_state
+        con.execute("BEGIN TRANSACTION")
+        try:
+            # Check if already activated
+            existing = con.execute("""
+                SELECT status FROM generation_state WHERE generation_id = ?
+            """, [generation_id]).fetchone()
+
+            if existing and existing[0] == "activated":
+                con.execute("COMMIT")
+                return {
+                    "status": "already_activated",
+                    "release_id": release_id,
+                    "generation_id": generation_id,
+                    "idempotent": True,
+                }
+
+            # Insert or update generation_state
+            con.execute("""
+                INSERT INTO generation_state (generation_id, release_id, status, activated_at, symbol_count, record_count, created_at)
+                VALUES (?, ?, 'activated', ?, ?, ?, ?)
+                ON CONFLICT (generation_id) DO UPDATE SET
+                    status = 'activated',
+                    activated_at = EXCLUDED.activated_at,
+                    symbol_count = EXCLUDED.symbol_count,
+                    record_count = EXCLUDED.record_count
+            """, [generation_id, release_id, datetime.now(timezone.utc), stats[0], stats[1], datetime.now(timezone.utc)])
+
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+
+        # Load into cache for fast access
+        GENERATION_DATA[generation_id] = _load_generation_from_db(generation_id)
 
         return {
             "status": "activated",
             "release_id": release_id,
             "generation_id": generation_id,
-            "symbols": len(parsed),
-            "records": len(rows),
+            "symbols": stats[0],
+            "records": stats[1],
             "research_only": True,
             "admitted_records": 0,
             "isolation": "generation_scoped",
+            "persistent": True,
         }
     finally:
         con.close()
 
 
 def rollback_generation(release_id: str, generation_id: str) -> dict:
-    """Rollback a generation activation by removing it from generation-scoped storage.
+    """Rollback a generation activation by marking it rolled back in generation_state.
 
-    Only removes generation-scoped data; never touches certified DATA.
-    Preserves all preexisting records.
+    Only updates generation_state; never touches certified DATA or gen_historical_ohlcv.
+    Preserves all preexisting records and generation data for audit.
     """
-    # Remove from generation-scoped storage
-    if generation_id in GENERATION_DATA:
-        removed_symbols = len(GENERATION_DATA[generation_id])
-        removed_records = sum(len(rows) for rows in GENERATION_DATA[generation_id].values())
-        del GENERATION_DATA[generation_id]
-    else:
-        removed_symbols = 0
-        removed_records = 0
+    from .database import connect
+    from datetime import datetime, timezone
 
-    return {
-        "status": "rolled_back",
-        "release_id": release_id,
-        "generation_id": generation_id,
-        "symbols_removed": removed_symbols,
-        "records_removed": removed_records,
-        "certified_data_preserved": True,
-    }
+    con = connect()
+    try:
+        # Check if generation exists
+        existing = con.execute("""
+            SELECT status FROM generation_state WHERE generation_id = ?
+        """, [generation_id]).fetchone()
+
+        if not existing:
+            return {
+                "status": "not_found",
+                "release_id": release_id,
+                "generation_id": generation_id,
+            }
+
+        if existing[0] == "rolled_back":
+            return {
+                "status": "already_rolled_back",
+                "release_id": release_id,
+                "generation_id": generation_id,
+                "idempotent": True,
+            }
+
+        # Atomic: update generation_state
+        con.execute("BEGIN TRANSACTION")
+        try:
+            con.execute("""
+                UPDATE generation_state
+                SET status = 'rolled_back', rolled_back_at = ?
+                WHERE generation_id = ?
+            """, [datetime.now(timezone.utc), generation_id])
+            con.execute("COMMIT")
+        except Exception:
+            con.execute("ROLLBACK")
+            raise
+
+        # Remove from cache
+        if generation_id in GENERATION_DATA:
+            del GENERATION_DATA[generation_id]
+
+        return {
+            "status": "rolled_back",
+            "release_id": release_id,
+            "generation_id": generation_id,
+            "certified_data_preserved": True,
+            "generation_data_preserved": True,
+            "persistent": True,
+        }
+    finally:
+        con.close()
 
 
 def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
     """Get generation-scoped research data.
 
     Returns generation-isolated data for research consumers.
-    Never merges with certified DATA.
+    Never merges with certified DATA. Loads from DuckDB if not in cache.
     """
+    from .database import connect
+
+    # Check generation_state for activation status
+    con = connect()
+    try:
+        state = con.execute("""
+            SELECT status FROM generation_state WHERE generation_id = ?
+        """, [generation_id]).fetchone()
+
+        if not state:
+            return {"status": "not_found", "generation_id": generation_id}
+
+        if state[0] != "activated":
+            return {
+                "status": "not_activated",
+                "generation_id": generation_id,
+                "state": state[0],
+            }
+    finally:
+        con.close()
+
+    # Load from cache or DB
     if generation_id not in GENERATION_DATA:
-        return {"status": "not_found", "generation_id": generation_id}
+        GENERATION_DATA[generation_id] = _load_generation_from_db(generation_id)
 
     gen_data = GENERATION_DATA[generation_id]
     if symbol:

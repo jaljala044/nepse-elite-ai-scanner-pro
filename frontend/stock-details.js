@@ -132,7 +132,7 @@
       const api=await ensureHistoryModule();
       if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
       const result=await api.fetchDaily(sym,{decision_cutoff:decisionCutoff,
-        generation_id:generation,release_id:release});
+        generation_id:generation,release_id:release,signal:request.signal});
       if(requestGeneration!==window.__sdHistoryGeneration || loadGeneration!==historyRequestGeneration)return;
       if(result.status!=="RESEARCH_ONLY" || result.symbol!==sym ||
           result.generation_id!==generation || result.release_id!==release ||

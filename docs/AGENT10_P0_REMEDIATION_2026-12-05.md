@@ -126,3 +126,96 @@ mutated; `adjustment_applied=False` everywhere.
 
 This branch + PR #571 updated; master-data PR #89 @ `6feafccd`.
 Exact-head CI verified below.
+
+---
+
+## Addendum — final trust closure (T14–T20), head `30d3bc6e`
+
+### T14 — operator authentication hardening (`app/research_trust.py`)
+
+- Keyring entries must carry `"usage": "operator"` — release-signing /
+  unmarked keys resolve to `unknown_signer` and can never mint or
+  verify operator tokens.
+- Per-key `scopes` ceiling: a token carrying scopes outside the key's
+  declared set is rejected (`scope_exceeds_key`).
+- Key revocation (`revoked: true` → `key_revoked`), key expiry
+  (`key_expired`) and not-before (`key_not_yet_valid`) enforced.
+- Duplicate `key_id` rejects the entire keyring
+  (`keyring_duplicate_key_id`) — fail closed.
+- Token `iat` required, tz-aware, not in the future beyond 60 s skew;
+  `exp - iat` bounded by `MAX_TOKEN_LIFETIME` (24 h); issuance API
+  refuses ttl ≤ 0 or > 24 h.
+- Repo-root confinement uses the module-derived repository root
+  (`Path(__file__).parents[2]`), never the process cwd; a keyring
+  inside the repo is refused even without explicit `repo_root`.
+- Malformed credentials return reasons, never HTTP 500 (endpoint
+  tests cover `Bearer`, `a.b.c`, oversized tokens, etc.).
+
+### T15 — bundle confinement (`resolve_confined_bundle_path`)
+
+- Literal components validated BEFORE resolution: NUL bytes and `..`
+  segments rejected (`bundle_path_traversal`).
+- Intermediate symlinks rejected on the literal path AND re-checked on
+  the resolved path; final-element symlink rejected; post-resolution
+  escape re-verified (`bundle_path_escape`). Closes check→read
+  substitution gaps. Optional `NEPSE_BUNDLE_SHA256` byte pin retained;
+  manifest/payload sha256 binding enforced downstream by
+  `inspect_release_bundle`.
+
+### T16 — CA evidence trust (`app/ca_runtime.py` v2)
+
+- `evidence_class`: `caller_attested` by default; `verified_store` only
+  when `evidence_id`/`document_sha256` matches an authenticated
+  producer-manifest set passed via `verified_store`. Hash presence
+  alone confers nothing.
+- `approval_status` is preserved as `approval_claim`; `approval_attested`
+  is true only for verified-store events with a non-placeholder status.
+- `restriction_report` honours `clearance` ONLY with
+  `evidence_class="verified_store"`; caller-asserted/forged clearance →
+  `CLEARANCE_NOT_VERIFIED_STORE`, symbol stays RESTRICTED.
+
+### T17 — CA PIT integrity
+
+- `decision_time` REQUIRED and must be tz-aware ISO-8601 on
+  `event_history`, `adjustment_eligibility`, `restriction_report`,
+  `correction_impact`; naive/missing → explicit INVALID/NOT_COMPUTABLE.
+- Events with unknown `available_at` withheld from PIT views
+  (`unknown_availability_excluded`).
+- Announcement, ex-date, entitlement and effective dates are separate
+  fields; `available_at < announced_at` flagged `ordering_violation`.
+- `ex_date_bs` is NEVER treated as Gregorian — preserved as
+  `BS_UNCONVERTED`; adjustment review blocked (`bs_date_unconverted`).
+  No effective date is ever fabricated.
+
+### T18 — identity & adjustment integrity
+
+- `symbol` and `security_id` kept separate; conflicting pairs →
+  QUARANTINED (`identity_conflict_*`). Optional `security_master`
+  mapping resolves identity; conflicts quarantine.
+- Adjustment eligibility additionally requires verified-store evidence,
+  attested approval, Gregorian ex-date, known effective date —
+  `RAW_UNADJUSTED` / `adjustment_applied=False` preserved throughout.
+
+### T19 — correction-impact runtime
+
+- `correction_impact` now delegates to `app.correction_impact`'s
+  provenance-checked ledger loader (`ledger_path`) or accepts caller
+  corrections ONLY with `source_sha256 ∈ trusted_source_sha256` +
+  `content_sha256`; arbitrary verification claims rejected
+  (`untrusted_correction_source`).
+- Corrections bound to symbol/security_id (security_master-checked),
+  `session_date` (trade_date) and `generation`; mismatches counted in
+  `binding_skipped`, never applied.
+- Unresolved CA events → NOT_COMPUTABLE; resolved+bound →
+  RESEARCH_ONLY `impact_summary` deltas. No price mutation.
+
+### T20 — acceptance status
+
+- D7/D8 converted from expectedFailure to real passing acceptance
+  tests against Agent 9 @`e56893fa` generation-scoped lifecycle.
+- 50 runtime-security + 36 CA-runtime tests; full backend discover:
+  **3002 tests OK** (2 skipped) on `30d3bc6e`.
+- PR #571 rebased onto latest Agent 9 head `e56893fa` (no newer
+  application candidate on `agent9/l3-final-application-qualification`).
+
+`admitted_records=0` · production AI/BUY DISABLED · $0 spend · no merges.

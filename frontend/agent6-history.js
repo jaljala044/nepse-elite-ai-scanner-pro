@@ -59,7 +59,7 @@ window.Agent6History = (() => {
               release_id:body.release_id||null,
               restrictions:body.restrictions||[],
               missing_sessions_in_observed_span:
-                body.missing_sessions_in_observed_span||[],
+                body.missing_sessions_in_observed_span||body.missing_sessions_in_range||[],
               missing_session_count:
                 body.missing_session_count||0,
               withheld_by_reason:body.withheld_by_reason||{},

@@ -320,10 +320,22 @@ def generation_summary() -> dict:
     from .database import connect
     con = connect()
     try:
-        row = con.execute("""
-            SELECT COUNT(*) as count, MAX(imported_at) as latest
-            FROM generation_imports
-        """).fetchone()
+        # Check if generation_imports table exists
+        table_exists = con.execute("""
+            SELECT COUNT(*) FROM information_schema.tables
+            WHERE table_name = 'generation_imports'
+        """).fetchone()[0] > 0
+
+        if table_exists:
+            row = con.execute("""
+                SELECT COUNT(*) as count, MAX(imported_at) as latest
+                FROM generation_imports
+            """).fetchone()
+            generation_imports = row[0] if row else 0
+            latest_import = row[1].isoformat() if row and row[1] else None
+        else:
+            generation_imports = 0
+            latest_import = None
 
         # Count records in typed tables
         table_counts = {}
@@ -345,8 +357,8 @@ def generation_summary() -> dict:
         """).fetchall()
 
         return {
-            "generation_imports": row[0] if row else 0,
-            "latest_import": row[1].isoformat() if row and row[1] else None,
+            "generation_imports": generation_imports,
+            "latest_import": latest_import,
             "typed_tables": table_counts,
             "generation_states": [
                 {

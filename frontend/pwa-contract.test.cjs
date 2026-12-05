@@ -79,5 +79,7 @@ for (const asset of shellAssets) {
   assert.ok(fs.existsSync(path.join(root, asset)), "SHELL lists missing file: " + asset);
 }
 assert.ok(shellAssets.includes("manifest.webmanifest"), "manifest must be in the offline shell");
+assert.ok(buildAssets.includes("agent6-history.js"), "generation-bound history client must be copied into public build");
+assert.ok(shellAssets.includes("agent6-history.js"), "generation-bound history client must be cached in offline shell");
 
 console.log("pwa-contract: all assertions passed (" + shellAssets.length + " shell assets, " + manifest.icons.length + " icons)");

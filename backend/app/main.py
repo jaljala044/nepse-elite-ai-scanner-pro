@@ -1,3 +1,4 @@
+import json
 import os
 import re
 from datetime import date, datetime, timezone, time
@@ -963,17 +964,23 @@ def release_status():
     return build_release_status()
 
 
-def _staging_db_counts() -> dict:
+def _staging_db_counts(candidate_symbols=None) -> dict:
     """Owner-testing: honest record/universe reconciliation from the
     connected staging DB. Every field degrades to UNKNOWN on failure —
-    nothing is assumed."""
+    nothing is assumed. When ``candidate_symbols`` is given,
+    ``symbols_with_price_history`` counts only the intersection with
+    that universe (non-candidate histories are reported separately
+    under ``symbols_with_price_history_all``)."""
     import os
     out = {"staging_db": "not_connected", "symbols_with_price_history": None,
            "loaded_price_bars": None, "certification_rows": None,
            "eligible_records": None, "held_records": None,
            "restricted_or_quarantined": None, "latest_session": None,
            "turnover_rows": None, "gap_fill_rows": None,
-           "active_generation": None, "generation_states": None}
+           "active_generation": None, "previous_generation": None,
+           "quarantined_records": None, "generation_states": None,
+           "symbols_with_price_history_all": None}
+    cands = sorted({str(s).upper() for s in (candidate_symbols or [])})
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
     if not path:
@@ -993,6 +1000,9 @@ def _staging_db_counts() -> dict:
             return con.execute(sql, params or []).fetchone()
         except Exception:
             return None
+    def sym_in(expr):
+        vals = ",".join("'" + s.replace("'", "''") + "'" for s in cands)
+        return f"{expr} IN ({vals})"
     try:
         out["staging_db"] = "connected"
 
@@ -1013,18 +1023,27 @@ def _staging_db_counts() -> dict:
         if active is not None:
             out["active_generation"] = active[0]
             gid = active[0]
-            r = q("SELECT count(*), count(distinct "
-                  "split_part(security_id, ':', 2)), max(trading_date), "
-                  "count(*) FILTER (WHERE eligibility_status <> 'ELIGIBLE' "
-                  "OR (restriction_flags IS NOT NULL AND "
-                  "CAST(restriction_flags AS VARCHAR) NOT IN ('', '[]'))) "
-                  "FROM gen_historical_ohlcv WHERE generation_id = ?",
+            sym_expr = ("CASE WHEN security_id LIKE 'NEPSE:%' THEN "
+                        "upper(split_part(security_id, ':', 2)) "
+                        "ELSE upper(security_id) END")
+            cand_filter = sym_in(sym_expr) if cands else None
+            r = q(f"SELECT count(*), count(distinct {sym_expr}), "
+                  f"count(distinct {sym_expr})"
+                  + (f" FILTER (WHERE {cand_filter})"
+                     if cand_filter else "")
+                  + ", count(*) FILTER (WHERE eligibility_status <> 'ELIGIBLE' "
+                    "OR (restriction_flags IS NOT NULL AND "
+                    "CAST(restriction_flags AS VARCHAR) NOT IN ('', '[]'))), "
+                    "max(trading_date) "
+                    "FROM gen_historical_ohlcv WHERE generation_id = ?",
                   [gid])
             if r:
-                out["loaded_price_bars"], out["symbols_with_price_history"], \
-                    out["latest_session"], out["restricted_or_quarantined"] = \
-                    int(r[0]), int(r[1]), \
-                    str(r[2]) if r[2] is not None else None, int(r[3])
+                out["loaded_price_bars"], out["latest_session"] = \
+                    int(r[0]), str(r[4]) if r[4] is not None else None
+                out["symbols_with_price_history_all"] = int(r[1])
+                out["symbols_with_price_history"] = int(
+                    r[2] if cand_filter else r[1])
+                out["restricted_or_quarantined"] = int(r[3])
             r = q("SELECT count(*), count(*) FILTER "
                   "(WHERE eligibility_status = 'ELIGIBLE' OR "
                   "certification_status = 'ADMITTED_FOR_RESEARCH') "
@@ -1037,13 +1056,114 @@ def _staging_db_counts() -> dict:
             if r:
                 out["turnover_rows"] = int(r[0])
         else:
-            # Fallback: legacy interactive-upload table.
-            r = q("SELECT count(*), count(distinct symbol), max(trading_date) "
-                  "FROM daily_ohlcv")
-            if r:
-                out["loaded_price_bars"], out["symbols_with_price_history"], \
-                    out["latest_session"] = int(r[0]), int(r[1]), \
-                    str(r[2]) if r[2] is not None else None
+            # Staging-release schema (scripts/staging_release_refresh.py):
+            # generation state lives in staging_release_state /
+            # staging_release_generations with per-generation typed
+            # tables behind live views named by payload stem.
+            if _table_exists(con, "staging_release_state"):
+                srow = q("SELECT active_bundle, previous_bundle, "
+                         "updated_at FROM staging_release_state WHERE id=1")
+                if srow:
+                    out["active_generation"] = srow[0] or None
+                    out["previous_generation"] = srow[1] or None
+                gens = con.execute(
+                    "SELECT bundle_id, manifest_json FROM "
+                    "staging_release_generations").fetchall()
+                out["generation_states"] = [
+                    {"generation_id": b, "status": "imported",
+                     "tables": len(
+                         (json.loads(man) or {}).get("views") or {})}
+                    for b, man in gens] if gens else []
+                views = {}
+                if srow and srow[0]:
+                    for b, man in gens:
+                        if b == srow[0]:
+                            try:
+                                views = (json.loads(man) or {}).get(
+                                    "views") or {}
+                            except (json.JSONDecodeError, TypeError):
+                                views = {}
+                            break
+                # price-bearing payload stems of the ACTIVE generation
+                price_prefixes = ("ohlcv_",)
+                price_exact = {"agent6_deduplicated_history",
+                               "agent6_floorsheet_reconstructed_ohlcv",
+                               "daily_ohlcv_extension",
+                               "lifecycle_unverified_history"}
+                price_tables = []
+                for view, info in views.items():
+                    tbl = (info or {}).get("table")
+                    if not tbl or not (
+                            view in price_exact
+                            or view.startswith(price_prefixes)):
+                        continue
+                    if _table_exists(con, tbl):
+                        price_tables.append(tbl)
+                if price_tables:
+                    union = " UNION ALL ".join(
+                        f'SELECT upper("symbol") AS symbol, "trade_date" '
+                        f'FROM "{t}"' for t in price_tables)
+                    cand_filter = sym_in("symbol") if cands else None
+                    r = q(f"SELECT count(*), count(distinct symbol), "
+                          f"count(distinct symbol)"
+                          + (f" FILTER (WHERE {cand_filter})"
+                             if cand_filter else "")
+                          + f", max(trade_date) FROM ({union})")
+                    if r:
+                        out["loaded_price_bars"], out["latest_session"] = \
+                            int(r[0]), str(r[3]) if r[3] is not None else None
+                        out["symbols_with_price_history_all"] = int(r[1])
+                        out["symbols_with_price_history"] = int(
+                            r[2] if cand_filter else r[1])
+                # certification ledger view of the active generation
+                for view, info in views.items():
+                    tbl = (info or {}).get("table")
+                    cols = set((info or {}).get("columns") or {})
+                    if "eligible" in cols and tbl \
+                            and _table_exists(con, tbl):
+                        r = q(f'SELECT count(*), count(*) FILTER '
+                              f"(WHERE eligible='ELIGIBLE') FROM \"{tbl}\"")
+                        if r:
+                            out["certification_rows"], \
+                                out["eligible_records"] = int(r[0]), int(r[1])
+                        break
+                for view, info in views.items():
+                    tbl = (info or {}).get("table")
+                    if "turnover" in view and tbl \
+                            and _table_exists(con, tbl):
+                        r = q(f'SELECT count(*) FROM "{tbl}"')
+                        if r:
+                            out["turnover_rows"] = int(r[0])
+                        break
+                for view in ("held_records", "duplicate_groups"):
+                    tbl = None
+                    for v, info in views.items():
+                        if v == view:
+                            tbl = (info or {}).get("table")
+                            break
+                    if tbl is None:
+                        tbl = view
+                    if _table_exists(con, tbl):
+                        r = q(f'SELECT count(*) FROM "{tbl}"')
+                        if r:
+                            key = ("held_records" if view == "held_records"
+                                   else "quarantined_records")
+                            out[key] = int(r[0])
+            # Fallback: legacy interactive-upload table (only when no
+            # generation store reported price history).
+            if out["symbols_with_price_history"] is None:
+                cand_filter = sym_in("upper(symbol)") if cands else None
+                r = q("SELECT count(*), count(distinct upper(symbol)), "
+                      "count(distinct upper(symbol))"
+                      + (f" FILTER (WHERE {cand_filter})"
+                         if cand_filter else "")
+                      + ", max(trading_date) FROM daily_ohlcv")
+                if r:
+                    out["loaded_price_bars"], out["latest_session"] = \
+                        int(r[0]), str(r[3]) if r[3] is not None else None
+                    out["symbols_with_price_history_all"] = int(r[1])
+                    out["symbols_with_price_history"] = int(
+                        r[2] if cand_filter else r[1])
         # discover generation-suffixed certification/turnover tables
         cert_t = turnover_t = None
         for (t,) in con.execute(
@@ -1096,8 +1216,9 @@ def _table_exists(con, name: str) -> bool:
 @app.get("/v1/research/readiness")
 def research_readiness():
     """Read-only UI contract. Never exposes uploaded data or authorizes recommendations."""
-    db = _staging_db_counts()
     candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
+    cand_syms = (EQUITY_UNIVERSE["symbols"] if EQUITY_UNIVERSE else None)
+    db = _staging_db_counts(cand_syms)
     with_bars = db.get("symbols_with_price_history")
     return {
         "mode": "research_only",
@@ -1106,6 +1227,12 @@ def research_readiness():
         "universe_reconciliation": {
             "candidate_equities": candidates,
             "symbols_with_loaded_price_history": with_bars,
+            "symbols_with_price_history_all": db.get(
+                "symbols_with_price_history_all"),
+            "non_candidate_price_symbols": (
+                db["symbols_with_price_history_all"] - with_bars
+                if db.get("symbols_with_price_history_all") is not None
+                and with_bars is not None else None),
             "without_price_history": (
                 candidates - with_bars
                 if candidates is not None and with_bars is not None
@@ -1113,9 +1240,11 @@ def research_readiness():
             "explanation": (
                 "candidate_equities is the secondary candidate manifest "
                 f"({candidates} symbols); symbols_with_price_history counts "
-                "symbols with verified OHLCV bars actually loaded in the "
-                "staging database for the active generation "
-                f"({db.get('active_generation') or 'none'}). The difference "
+                "candidate symbols with verified OHLCV bars actually "
+                "loaded in the staging database for the active generation "
+                f"({db.get('active_generation') or 'none'}); "
+                "symbols_with_price_history_all counts every loaded "
+                "symbol including non-candidates. The difference "
                 "are candidates lacking admitted price history — shown, "
                 "never filled."),
         },

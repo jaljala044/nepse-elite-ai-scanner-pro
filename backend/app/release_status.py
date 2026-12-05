@@ -189,6 +189,29 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                 "eligible_records": elig,
                 "blocked_or_unverified": total - elig}
             cols = {r[0] for r in _q(con, f'DESCRIBE "{ledger}"')}
+            # Exact overlapping blocker counts across ALL ledger rows:
+            # group certified records by their non-VERIFIED certification
+            # dimensions so consumers see precise co-occurrence, never
+            # assumed totals.
+            blocker_dims = [d for d in (
+                "ca_clearance", "point_in_time",
+                "adjusted_series_eligible", "turnover_evidence",
+                "identity", "lifecycle", "session", "source_bytes",
+                "source_provenance", "admission_authority",
+                "raw_price_eligible", "raw_price_authenticated")
+                if d in cols]
+            if blocker_dims:
+                dim_sql = ", ".join(f'"{d}"' for d in blocker_dims)
+                combos = _q(con, f'SELECT {dim_sql}, count(*) FROM '
+                               f'"{ledger}" GROUP BY {dim_sql} '
+                               "ORDER BY count(*) DESC")
+                out["certification"]["blocker_dimensions"] = blocker_dims
+                out["certification"]["blocker_overlap"] = [
+                    {**{d: str(v) for d, v in zip(blocker_dims, row[:-1])},
+                     "records": int(row[-1])}
+                    for row in combos[:50]]
+                out["certification"]["blocker_overlap_total_combos"] = \
+                    len(combos)
             if "trade_date" in cols:
                 td = _scalar(con, f'SELECT max(trade_date) FROM "{ledger}"')
                 if td is not None:
@@ -333,6 +356,30 @@ def _evidence_status(evd: str | None) -> dict[str, Any]:
     else:
         out["sources"]["certification_layers"] = _unavailable(
             "crosswalk_absent")
+    cands = sorted(root.glob("*turnover_corroboration*verify*.json"))
+    if cands:
+        try:
+            d = json.loads(cands[-1].read_text())
+            cov = d.get("coverage") or {}
+            out["sources"]["turnover_corroboration"] = {
+                "file": cands[-1].name,
+                "ok": d.get("ok"),
+                "errors": d.get("errors") or [],
+                "sidecar_rows": (d.get("sidecar") or {}).get("rows"),
+                "sidecar_sha256": (d.get("sidecar") or {}).get("sha256"),
+                "corroborated_rows": cov.get("corroborated_rows"),
+                "uncorroborated_sidecar_rows":
+                    cov.get("uncorroborated_sidecar_rows"),
+                "joined_exact": d.get("joined_exact"),
+                "mismatched": d.get("mismatched"),
+                "admitted_records": d.get("admitted_records"),
+            }
+        except (OSError, json.JSONDecodeError) as exc:
+            out["sources"]["turnover_corroboration"] = _unavailable(
+                f"unreadable:{exc}")
+    else:
+        out["sources"]["turnover_corroboration"] = _unavailable(
+            "corroboration_verify_absent")
     cl = out["sources"].get("certification_layers") or {}
     if isinstance(cl, dict) and cl.get("status") != UNAVAILABLE \
             and "factual_completeness" in cl:
@@ -367,8 +414,29 @@ def build_release_status() -> dict[str, Any]:
 
     # merge owner-decision pending counts into pending_human_decisions
     phd = staging.get("pending_human_decisions")
-    od = (evidence.get("sources", {}) or {}).get("owner_decisions") \
+    ev_sources = evidence.get("sources", {}) or {}
+    od = ev_sources.get("owner_decisions") \
         if evidence.get("status") == "OK" else None
+    # reconcile turnover corroboration: external verify evidence vs the
+    # active generation's sidecar (row count + declared sha256 binding)
+    tc = ev_sources.get("turnover_corroboration") \
+        if evidence.get("status") == "OK" else None
+    tov = staging.get("turnover_coverage")
+    if isinstance(tov, dict) and isinstance(tc, dict) \
+            and tc.get("status") != UNAVAILABLE:
+        tov = dict(tov)
+        tov["corroboration_evidence"] = tc
+        side_rows = tov.get("sidecar_rows")
+        if tc.get("ok") is True and side_rows is not None \
+                and tc.get("sidecar_rows") == side_rows:
+            tov["corroboration_status"] = (
+                "verified_external_evidence_rows_match")
+        elif tc.get("ok") is True:
+            tov["corroboration_status"] = (
+                "verified_external_evidence_row_count_mismatch")
+        else:
+            tov["corroboration_status"] = "corroboration_verify_failed"
+        staging["turnover_coverage"] = tov
     if isinstance(phd, dict):
         phd = dict(phd)
         if isinstance(od, dict):
@@ -396,6 +464,10 @@ def build_release_status() -> dict[str, Any]:
                            "owner-signed release gate",
         "certification_layers": (
             evidence.get("sources", {}).get("certification_layers")
+            if evidence.get("status") == "OK"
+            else _unavailable("no_evidence_dir")),
+        "turnover_corroboration": (
+            evidence.get("sources", {}).get("turnover_corroboration")
             if evidence.get("status") == "OK"
             else _unavailable("no_evidence_dir")),
         "blockers": evidence.get("blockers"),

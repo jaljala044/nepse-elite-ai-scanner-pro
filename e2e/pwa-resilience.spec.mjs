@@ -82,7 +82,7 @@ test.describe("PWA resilience", () => {
         !!navigator.serviceWorker.controller &&
         keys.some((k) => k.startsWith("nepse-shell-"));
     }, { timeout: 20000 });
-    const caches = await page.evaluate(async () => caches.keys());
+    const caches = await page.evaluate(async () => globalThis.caches.keys());
     const shellCaches = caches.filter((k) => k.startsWith("nepse-shell-"));
     // exactly one versioned shell cache may exist — stale versions are
     // deleted on activate, so duplicates indicate an update-safety defect

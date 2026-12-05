@@ -33,11 +33,13 @@ test.describe("PWA resilience", () => {
 
   test("offline reload renders cached shell with honest degraded state", async ({ page, context }) => {
     await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
-    // let the SW install + cache the shell before going offline
+    // let the SW install + cache the shell AND claim this client before
+    // going offline — otherwise the reload can outrun activation
     await page.waitForFunction(async () => {
-      const reg = await navigator.serviceWorker.ready;
+      await navigator.serviceWorker.ready;
       const keys = await caches.keys();
-      return keys.some((k) => k.startsWith("nepse-shell-"));
+      return !!navigator.serviceWorker.controller &&
+        keys.some((k) => k.startsWith("nepse-shell-"));
     }, { timeout: 20000 });
     await context.setOffline(true);
     try {
@@ -56,8 +58,10 @@ test.describe("PWA resilience", () => {
   test("reconnection restores live API state after offline period", async ({ page, context }) => {
     await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(async () => {
+      await navigator.serviceWorker.ready;
       const keys = await caches.keys();
-      return keys.some((k) => k.startsWith("nepse-shell-"));
+      return !!navigator.serviceWorker.controller &&
+        keys.some((k) => k.startsWith("nepse-shell-"));
     }, { timeout: 20000 });
     await context.setOffline(true);
     await page.reload({ waitUntil: "domcontentloaded" });

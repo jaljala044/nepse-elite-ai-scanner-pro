@@ -1097,10 +1097,16 @@ def _table_exists(con, name: str) -> bool:
 def research_readiness():
     """Read-only UI contract. Never exposes uploaded data or authorizes recommendations."""
     db = _staging_db_counts()
+    db = {k: v for k, v in db.items() if k != "internal_error"}
     candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
-    with_bars = db.get("symbols_with_price_history")
+    with_bars = (db.get("candidate_symbols_with_price_history")
+                 if db.get("history_status") == "OK" else None)
     return {
         "mode": "research_only",
+        "active_generation": db.get("active_generation"),
+        "history_status": db.get("history_status", "UNAVAILABLE"),
+        "history_unavailable_reason": db.get("history_unavailable_reason"),
+        "latest_session": db.get("latest_session"),
         "candidate_equities": candidates,
         "symbols_with_price_history": with_bars,
         "universe_reconciliation": {
@@ -1111,13 +1117,8 @@ def research_readiness():
                 if candidates is not None and with_bars is not None
                 else None),
             "explanation": (
-                "candidate_equities is the secondary candidate manifest "
-                f"({candidates} symbols); symbols_with_price_history counts "
-                "symbols with verified OHLCV bars actually loaded in the "
-                "staging database for the active generation "
-                f"({db.get('active_generation') or 'none'}). The difference "
-                "are candidates lacking admitted price history — shown, "
-                "never filled."),
+                f"Candidate manifest: {candidates}; candidates with loaded "
+                f"price history: {with_bars}. History coverage is not admission."),
         },
         "record_counts": db,
         "canonical_reviewed_rows": len(REVIEWED_ROWS),

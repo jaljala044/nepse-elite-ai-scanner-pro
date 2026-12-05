@@ -249,6 +249,65 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         self.assertEqual(r2.status_code, 200, r2.text)
         self.assertTrue(r2.json()["idempotent"])
 
+    def test_requested_release_mismatch_never_persists(self):
+        from unittest.mock import patch
+        bp = self._bundle()
+        with patch("app.storage.persist_generation") as persist:
+            r = self.client.post(
+                "/v1/research/consumer/import",
+                json={"bundle_json": str(bp),
+                      "release_id": "wrong-release",
+                      "decision_cutoff": CUTOFF},
+                headers=_headers("consumer:import"))
+            self.assertEqual(r.status_code, 422, r.text)
+            self.assertIn("Requested release", r.text)
+            persist.assert_not_called()
+
+    def test_unexpected_persistence_status_fails_closed(self):
+        from unittest.mock import patch
+        bp = self._bundle()
+        with patch("app.storage.persist_generation",
+                   return_value={"status": "partial"}):
+            r = self._import(bp)
+        self.assertEqual(r.status_code, 500, r.text)
+        self.assertIn("Unexpected persistence status", r.text)
+
+    def test_persistence_identity_or_count_mismatch_fails_closed(self):
+        from unittest.mock import patch
+        bp = self._bundle()
+        for field, bad in (("release_id", "other-release"),
+                           ("generation_id", "other-generation"),
+                           ("records_count", 0),
+                           ("records_count", True)):
+            def inconsistent(loaded):
+                result = {
+                    "status": "imported",
+                    "release_id": loaded["verdict"]["release_id"],
+                    "generation_id": loaded["verdict"]["generation_id"],
+                    "records_count": len(loaded["bars"]),
+                }
+                result[field] = bad
+                return result
+            with self.subTest(field=field, bad=bad):
+                with patch("app.storage.persist_generation",
+                           side_effect=inconsistent):
+                    r = self._import(bp)
+                self.assertEqual(r.status_code, 500, r.text)
+                self.assertIn("Persistence result does not match", r.text)
+
+    def test_empty_loaded_bars_never_persist(self):
+        from unittest.mock import patch
+        bp = self._bundle()
+        with patch("app.main.load_certified_ohlcv_bars", return_value={
+            "status": "LOADED", "bars": [],
+            "verdict": {"release_id": "release",
+                        "generation_id": "generation"},
+        }), patch("app.storage.persist_generation") as persist:
+            r = self._import(bp)
+            self.assertEqual(r.status_code, 422, r.text)
+            self.assertIn("No verified historical bars", r.text)
+            persist.assert_not_called()
+
     def test_tampered_approval_binding_rejected(self):
         # Approval signed for a different bundle -> D6 binding rejects.
         bp = self._bundle()

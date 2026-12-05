@@ -45,7 +45,12 @@
   "QA-A9-03": "PARTIAL \u2014 consumer wired, correction_impact unwired; head broken",
   "P313": "owner-blocked",
   "physical_devices": "owner-dependent",
-  "QA-A9-04": "OPEN CRITICAL @770fb311 \u2014 still ImportError; activate/rollback endpoints added on broken base"
+  "QA-A9-04": "FIXED @9239c668",
+  "QA-A9-05": "OPEN MEDIUM @ba761ce1",
+  "D2": "OPEN HIGH \u2014 verify_operator_token absent",
+  "D3": "OPEN MEDIUM",
+  "D4": "OPEN MEDIUM",
+  "D7/D8": "FIXED @ba761ce1"
  },
  "decisions": {
   "A": "CONDITIONAL",
@@ -92,5 +97,22 @@
   "matrix": "API-SMOKE + DB-IMPORT-READBACK INTEGRATION_PASS->PARTIAL (runtime unreachable at head); counts now 162 rows: SYNTHETIC 88, VERIFIED 17, INTEGRATION 14, PARTIAL 17, BLOCKED_EXTERNAL 26, NOT_STARTED 0",
   "producer_deltas": "A2 77d06701 docs-only PASS; A3 9bd1f1da 70/70 tests + tamper-evidence hardening PASS; A4 5ee68cc8 inspected (data-heavy, tools deterministic); A6 1fc525ce odd-lot census PASS; A7 4deac474 PASS + t33 consumer wiring now exists in A9 (agent7_candle_runtime); A8 unchanged 8889ca95",
   "pending": "QA-A9-01 awaits Agent 6 patch; QA-A9-02 awaits Agent 5 perf; browser tests tooling-blocked; A10/A4 runtime security findings to consume when delivered"
+ },
+ "p0_update": {
+  "date": "2026-12-05",
+  "a9_head": "ba761ce1",
+  "QA-A9-04": "FIXED @9239c668 \u2014 app imports/starts/health/live endpoints verified",
+  "new_defects": {
+   "QA-A9-05": "MEDIUM OPEN \u2014 consumer/status 500 on missing generation_imports table (fresh DB)",
+   "D2/D3/D4/D9/D10": "OPEN per Agent-10 audit retest @ba761ce1 (verify_operator_token absent, status unauthenticated, arbitrary bundle path, exc disclosure, optional cutoff)",
+   "D5/D6": "PARTIAL",
+   "D7/D8": "FIXED @ba761ce1"
+  },
+  "patches_verified_unmerged": {
+   "QA-A9-01": "FIX_VERIFIED @f051881f (A6 branch)",
+   "QA-A9-02": "FIX_VERIFIED @7c3a7e69 (A5 branch) \u2014 cold provider calls 79->7, stampede 1 req/path"
+  },
+  "matrix": "162 rows; API-SMOKE+DB-IMPORT-READBACK remain PARTIAL (consumer endpoints 500); counts unchanged",
+  "decisions": "application_integration CONDITIONAL (D2 blocks all consumer mutations); staging HOLD; production FAILED/DISABLED"
  }
 }

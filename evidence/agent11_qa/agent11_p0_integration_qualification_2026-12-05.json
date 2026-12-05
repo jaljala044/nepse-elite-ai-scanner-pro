@@ -1,0 +1,86 @@
+{
+ "artifact": "agent11_p0_integration_qualification",
+ "auditor": "agent11",
+ "date": "2026-12-05",
+ "base": "4c32182f",
+ "T01_census": {
+  "a9_head": "ba761ce1 (agent9/l3-final-application-qualification)",
+  "a9_commits_since_770fb311": [
+   "9239c668 startup fix",
+   "c5592275 schema contracts",
+   "98605219 typed persistence",
+   "bb9fc358 QA-A9-04 db path",
+   "ba761ce1 D7/D8+dep pin"
+  ],
+  "a10_audit_branch": "origin/agent10/p0-runtime-security-audit @23741b10 (not merged)",
+  "a5_perf": "origin/agent5/p0-performance-qualification @7c3a7e69 (not merged)",
+  "a6_fs": "origin/agent6/p0-filesystem-chart-qualification @f051881f (not merged)",
+  "pr576": "bc7441fa pin integrated into ba761ce1 requirements.txt (content-identical, not ancestor)"
+ },
+ "T02_pr576": {
+  "verdict": "PASS locally",
+  "detail": "opentelemetry-api==1.45.3 pin present at ba761ce1:backend/requirements.txt; local env has 1.45.3; app imports, uvicorn starts, /health 200, /v1/live/market 200 real data, request handling OK incl. fastapi telemetry path exercised. Exact-head hosted CI NOT independently verifiable (no gh/API access) \u2014 producer claims CI run 47377593917. Does NOT close QA-A9-04 by itself \u2014 that was fixed separately by 9239c668."
+ },
+ "T03_hosted_failures": {
+  "walk_forward_lineage": "NOT REPRODUCED locally \u2014 test_quarantine_end_to_end_acceptance 5/5 + test_walk_forward_report OK @ba761ce1",
+  "portfolio_quarantine": "144 portfolio tests OK @ba761ce1",
+  "http500_startup": "explained \u2014 QA-A9-04 ImportError (fixed) + otel pin; consumer/status 500 = NEW QA-A9-05",
+  "browser_51_51": "still BLOCKED locally (playwright driver broken); A9 p0 branches carry e2e specs, CI claims unverifiable"
+ },
+ "T04_QA-A9-01": {
+  "verdict": "FIX_VERIFIED @f051881f (Agent 6 branch, NOT merged into ba761ce1)",
+  "evidence": "21/21 producer tests + 5 independent adversarial cases: file-as-dir rc2 controlled, nested parents created, unwritable rc2, --report collision rc2, valid run atomic artifacts"
+ },
+ "T05_QA-A9-02": {
+  "verdict": "FIX_VERIFIED @7c3a7e69 (Agent 5 branch, NOT merged)",
+  "evidence": "independent rerun of bench_live_market.py: cold provider_total=7 at ALL concurrencies (was 79@c16); c32 stampede exactly 1 req/path; unavailable p50 4ms/206rps; stale fallback p50 35ms c1; warm c16 p50 735ms (was ~1800-3800). Residual: warm c100 p50 4445ms rps~21 cap",
+  "note": "patch unmerged \u2014 A9 head still has old stampede behavior"
+ },
+ "T06_QA-A9-03_runtime_consumers": {
+  "verified_live@ba761ce1": {
+   "historical_data": "/v1/live/history/NABIL 200 (5.4s) provisional_rows labeled, certified_rows=[]",
+   "financial_metrics": "/v1/research/financial-evidence?as_of=2026-12-04 200, 546 records PIT-scoped; missing as_of -> 422",
+   "market_health": "/v1/market-health 200 honest insufficient_evidence",
+   "candles": "/v1/research/intraday/{symbol} route exists -> agent7_candle_runtime (auth-gated 401 verified); t33 wiring confirmed",
+   "readiness": "/v1/research/readiness 200",
+   "agent6_intel": "/v1/research/agent6-market-intelligence 200 unavailable:artifact_root_not_configured (honest)",
+   "consumer_pipeline": "/v1/research/consumer/{import,activate,rollback} exist but ALL 500 \u2014 verify_operator_token ImportError (D2)",
+   "correction_impact": "STILL no non-test caller \u2014 QA-A9-03 residual OPEN",
+   "broker_footprint/sector_rotation/scanner_research/corporate_actions": "POST routes exist (broker-*, sector-rotation, early-signals, idpat); not exercised w/o payloads \u2014 source+route verified, runtime call unverified"
+  }
+ },
+ "T07_security_D1_D10": {
+  "D1_CRITICAL": "FIXED @9239c668 \u2014 app imports/starts/health 200",
+  "D2_HIGH": "OPEN \u2014 verify_operator_token absent from research_trust; import/activate/rollback all 500 ImportError (verified live in server log)",
+  "D3_MEDIUM": "OPEN \u2014 /consumer/status unauthenticated (and currently 500s: QA-A9-05)",
+  "D4_MEDIUM": "OPEN \u2014 arbitrary bundle_json path, no allowlist (param renamed, same exposure)",
+  "D5_MEDIUM": "PARTIAL \u2014 persist_generation rewritten to typed tables + audit row, but comment 'placeholder - requires Agent 8 payload format'; per-record typed inserts unproven without VERIFIED bundle",
+  "D6_MEDIUM": "PARTIAL \u2014 consumer path uses inspect_release_bundle full verification; underlying approval-request_sha256 binding still not cross-checked in verify_release_gate_approval",
+  "D7_MEDIUM": "FIXED @ba761ce1 \u2014 activate writes GENERATION_DATA[generation_id] isolated dict, never merges DATA (code-verified)",
+  "D8_MEDIUM": "FIXED @ba761ce1 \u2014 rollback deletes only GENERATION_DATA[generation_id] key; certified_data_preserved flag; cannot touch pre-existing rows",
+  "D9_LOW": "OPEN \u2014 500s still return raw exception text (reworded messages, same disclosure)",
+  "D10_LOW": "OPEN \u2014 decision_cutoff still optional (None default) on import request",
+  "NEW_QA-A9-05_MEDIUM": "OPEN \u2014 generation_summary() queries generation_imports without ensure-table -> CatalogException 500 on fresh DB (verified live); typed-table count loop swallows errors via bare except"
+ },
+ "T08_domain": "unchanged components not re-tested per directive; A3 9bd1f1da PASS (L7); A6 1fc525ce PASS; A7 4deac474 PASS; A1 05eeadee PASS; A2 77d06701 docs-only; A4 5ee68cc8 inspected",
+ "T09_generation": "A8 8889ca95 unchanged \u2014 27/27 payload + dataset_sha256 verified L6; NEW: 8/8 schema contracts PASS @ba761ce1 (scripts/validate_schemas.py)",
+ "T10_browser": "BLOCKED \u2014 playwright driver broken; no rendered evidence obtainable locally",
+ "T11_matrix": "162 rows preserved; API-SMOKE+DB-IMPORT-READBACK already PARTIAL (L7); QA-A9-05 maps to same rows \u2014 no denominator change",
+ "T12_exact_head": "local exact-head ba761ce1 verified: import/startup/health/live-market/financial-evidence/readiness/market-health/intraday-route; hosted CI + staging SHA unverifiable locally",
+ "T13_decisions": {
+  "research_data": "CONDITIONAL (A8 generation verified; eligible=0)",
+  "domain_implementation": "CONDITIONAL (producer deltas verified; A4 deep suite pending)",
+  "application_integration": "CONDITIONAL->WEAKENED \u2014 QA-A9-04 fixed but D2/D3/D4/D9/D10 + QA-A9-05 open; consumer mutating endpoints dead",
+  "staging": "HOLD (browser/CI evidence unverifiable)",
+  "historical_backtesting": "CONDITIONAL (A3 verified; canonical backtest admin-gated, eligible=0)",
+  "production_activation": "FAILED/DISABLED"
+ },
+ "constraints": {
+  "admitted_records": 0,
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED",
+  "budget_usd": 0,
+  "merges": "none",
+  "self_approval": "none"
+ }
+}

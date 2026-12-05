@@ -40,12 +40,25 @@ FORBIDDEN_STATES = {"PRODUCTION", "ADMITTED", "CANONICAL"}
 # (leading zeros / large ids), financial values keep Decimal precision
 IDENTIFIER_COL = re.compile(
     r"(symbol|isin|scrip|account|^id$|_id$|buyer|seller|classification|"
-    r"candidate_set|source_id|price_basis|verification_status|reason|"
-    r"provenance_ref|transact_no|batch|group)", re.I)
+    r"candidate_set|source_id|source_record|provenance_ref|transact_no|"
+    r"price_basis|verification_status|"
+    r"batch|group|broker_code|broker_id|application_id|event_kind|"
+    r"instrument_class|lifecycle_class|population|session_status|"
+    r"geometry_status|ohlc_order_class|agent5_broker_adjudication|"
+    r"identity_status|methodology_version|source$|interval|evidence|"
+    r"approval_status|event_decision|record_decision|streak_direction|"
+    r"streak_truncation|arithmetic|p355_class|match_class|"
+    r"unit_verification|generic_corroboration|approval_language|"
+    r"book_close_mentioned|effective_mentioned|snapshot_active_status|"
+    r"ticker_sid_conflicts|first_time|last_time|documents|amounts|"
+    r"fy_plausible|reason)", re.I)
 MONEY_COL = re.compile(
-    r"^(open|high|low|close|rate|amount|price|turnover|value|nav|eps|pe|pb|"
-    r"market_cap|adjusted_close|ltp)$", re.I)
-INT_COL = re.compile(r"(volume|quantity|qty|shares|count|votes)$", re.I)
+    r"(turnover|amount$|^amount$|price$|^price$|value$|^value$|"
+    r"pct$|percent|ratio|market_cap|adjusted_close|"
+    r"(^|_)(open|high|low|close|nav|eps|pe|pb|ltp)$)", re.I)
+INT_COL = re.compile(
+    r"(volume|quantity|qty|shares|count|votes|days|events|ties|"
+    r"records|expected|missing|bucket_min|extracted)$", re.I)
 DATE_COL = re.compile(r"(date|_at|timestamp)$", re.I)
 MONEY_TYPE = "DECIMAL(38,9)"
 INT_TYPE = "BIGINT"
@@ -55,7 +68,7 @@ def col_policy(name, inferred):
     """Map CSV column -> explicit DuckDB type. Policy wins over inference."""
     if IDENTIFIER_COL.search(name):
         return "VARCHAR"
-    if MONEY_COL.match(name) and inferred not in ("DATE", "TIMESTAMP",
+    if MONEY_COL.search(name) and inferred not in ("DATE", "TIMESTAMP",
                                                  "TIMESTAMP WITH TIME ZONE"):
         return MONEY_TYPE
     if INT_COL.search(name):

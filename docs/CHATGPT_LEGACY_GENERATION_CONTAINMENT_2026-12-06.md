@@ -30,6 +30,19 @@ recomputed a canonical digest of the source payload. Storage also returns
 - Activation, reactivation and research reads re-evaluate the proof against
   the current typed database rows. A changed row, provenance, row count or
   generation identity is blocked; previously cached research rows are evicted.
+- The separate `/v1/research/historical/{symbol}` typed-generation path
+  also requires `generation_state.status=activated`, matching release
+  binding, a durable `gen_activation_cutoff` receipt, and the same current
+  typed-row verification. Its effective calendar bound cannot exceed
+  the stored UTC activation cutoff. On missing/tampered proof, it returns
+  `UNAVAILABLE` and no bars. The Agent-6 pinned cohort (requested without
+  a `generation_id`) follows its *separate* SHA-pinned source contract and
+  is not described as typed-generation proof-checked.
+- A rollback requested before the first activation does not change an
+  imported generation to `rolled_back` without a cutoff receipt.
+- When loading a persisted `TIMESTAMPTZ` after cache eviction/restart,
+  the UTC date is derived only after converting to `timezone.utc`,
+  regardless of the host's DuckDB `TimeZone` setting.
 - Rollback preserves legacy and verified audit data; it is not a repair or an
   admission decision.
 - The database may have research states from a prior software version.

@@ -124,6 +124,31 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
                     self.assertFalse(victim.exists(),
                                      "sqlite3.connect followed the swapped symlink")
 
+    def test_store_replaced_between_identity_capture_and_connect_is_refused(self):
+        from app import private_accounts
+
+        with tempfile.TemporaryDirectory() as base:
+            private = Path(base) / "private"
+            private.mkdir(mode=0o700)
+            path = private / "store.sqlite3"
+            victim = Path(base) / "victim.sqlite3"
+            original = private_accounts.private_file_identity
+
+            def identity_then_swap(target, _original=original, _path=path, _victim=victim):
+                identity = _original(target)
+                if Path(target) == _path:
+                    _path.unlink()
+                    _path.symlink_to(_victim)
+                return identity
+
+            with patch.object(private_accounts, "private_file_identity",
+                              side_effect=identity_then_swap):
+                with self.assertRaises(PrivatePathError):
+                    self._watchlist_write(path)
+            # SQLite may create the substituted target empty before the
+            # identity check aborts; it must never receive private rows.
+            self.assertEqual(victim.stat().st_size if victim.exists() else 0, 0)
+
     def test_symlinked_database_path_is_rejected(self):
         with tempfile.TemporaryDirectory() as base:
             target = Path(base) / "real.sqlite3"

@@ -52,6 +52,38 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertEqual(mode_of(shared), 0o755, "opt-in must not rewrite the mode")
             self.assertEqual(mode_of(path), 0o600)
 
+    def test_writable_shared_parent_without_sticky_bit_is_rejected(self):
+        for mode in (0o777, 0o775, 0o772):
+            with self.subTest(mode=oct(mode)):
+                with tempfile.TemporaryDirectory() as base:
+                    shared = Path(base) / "shared"
+                    shared.mkdir()
+                    os.chmod(shared, mode)
+                    with patch.dict(os.environ, {ALLOW_SHARED_PARENT_ENV: "1"}):
+                        with self.assertRaises(PrivatePathError) as raised:
+                            prepare_private_sqlite(shared / "accounts.sqlite3")
+                    self.assertIn("sticky", str(raised.exception))
+                    self.assertFalse((shared / "accounts.sqlite3").exists())
+
+    def test_writable_shared_parent_with_sticky_bit_is_accepted(self):
+        with tempfile.TemporaryDirectory() as base:
+            shared = Path(base) / "shared"
+            shared.mkdir()
+            os.chmod(shared, 0o1777)
+            with patch.dict(os.environ, {ALLOW_SHARED_PARENT_ENV: "1"}):
+                path = prepare_private_sqlite(shared / "accounts.sqlite3")
+            self.assertEqual(mode_of(shared), 0o1777)
+            self.assertEqual(mode_of(path), 0o600)
+
+    def test_non_writable_shared_parent_stays_accepted(self):
+        with tempfile.TemporaryDirectory() as base:
+            shared = Path(base) / "shared"
+            shared.mkdir()
+            os.chmod(shared, 0o755)
+            with patch.dict(os.environ, {ALLOW_SHARED_PARENT_ENV: "1"}):
+                path = prepare_private_sqlite(shared / "accounts.sqlite3")
+            self.assertEqual(mode_of(path), 0o600)
+
     def test_symlinked_parent_directory_is_rejected(self):
         with tempfile.TemporaryDirectory() as base:
             real = Path(base) / "real"

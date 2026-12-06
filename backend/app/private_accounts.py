@@ -8,7 +8,13 @@ import re
 from pathlib import Path
 from fastapi import HTTPException, Request
 
-from .private_paths import prepare_private_sqlite, secure_sidecars, verify_private_sqlite
+from .private_paths import (
+    assert_private_file_identity,
+    prepare_private_sqlite,
+    private_file_identity,
+    secure_sidecars,
+    verify_private_sqlite,
+)
 
 def principal(request: Request):
     secret=os.getenv("NEPSE_PROXY_SECRET","")
@@ -27,7 +33,16 @@ def _connect():
     # Close the prepare-to-connect gap: a swapped or symlinked replacement is
     # refused here instead of being followed by sqlite3.connect.
     verify_private_sqlite(path)
+    identity=private_file_identity(path)
     c=sqlite3.connect(path)
+    # SQLite now holds its own descriptor to whatever the path resolved to.
+    # Compare that resolution with the verified inode before any statement;
+    # a substitution is closed unused so no private row reaches the target.
+    try:
+        assert_private_file_identity(path, identity)
+    except Exception:
+        c.close()
+        raise
     c.execute("CREATE TABLE IF NOT EXISTS watchlists (owner TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY(owner,symbol))")
     secure_sidecars(path)
     return c

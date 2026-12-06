@@ -102,7 +102,18 @@ def _enforce_directory_mode(path: Path, created: bool) -> None:
     if not mode & _UNSAFE_DIRECTORY_BITS:
         return
     if _allow_shared_parent():
-        # Explicitly accepted external volume: leave the shared mode untouched.
+        # An explicitly accepted external volume keeps its mode, but another
+        # account must not be able to rename our database out of the way. A
+        # group/world-writable directory without the sticky bit lets any
+        # writer substitute the file between verification and connect, so it
+        # is refused; ``chmod +t`` fixes it without changing ownership.
+        if mode & 0o022 and not info.st_mode & stat.S_ISVTX:
+            raise PrivatePathError(
+                f"private store directory {path} is writable by other accounts "
+                f"(mode {oct(mode)}) without the sticky bit; path substitution "
+                "cannot be prevented. Run chmod +t on it, or use a private "
+                "directory."
+            )
         return
     raise PrivatePathError(
         f"private store directory {path} is shared (mode {oct(mode)}); refusing to "
@@ -206,6 +217,61 @@ def secure_sidecars(path: Path) -> None:
     """Harden SQLite journal/WAL/SHM files that exist beside the database."""
     for suffix in SQLITE_SIDECAR_SUFFIXES:
         _secure_sidecar(path.with_name(path.name + suffix))
+
+
+def private_file_identity(path: Path) -> tuple[int, int]:
+    """Return ``(st_dev, st_ino)`` of the verified database without following
+    a final symlink. The caller re-checks this identity after SQLite has
+    opened the path and before it executes any statement."""
+    absolute = Path(os.path.abspath(path))
+    parent_fd = _open_parent_directory(absolute)
+    try:
+        try:
+            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS
+            descriptor = (os.open(absolute, flags) if parent_fd is None
+                          else os.open(absolute.name, flags, dir_fd=parent_fd))
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                raise PrivatePathError(
+                    f"refusing symbolic link at the private database path: {absolute}"
+                ) from exc
+            raise
+        try:
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode):
+                raise PrivatePathError(
+                    f"private database path must be a regular file: {absolute}")
+            if info.st_uid != os.geteuid():
+                raise PrivatePathError(
+                    "private database file must be owned by the service account: "
+                    f"{absolute}")
+            return info.st_dev, info.st_ino
+        finally:
+            os.close(descriptor)
+    finally:
+        if parent_fd is not None:
+            os.close(parent_fd)
+
+
+def assert_private_file_identity(path: Path, identity: tuple[int, int]) -> None:
+    """Refuse a database replaced after verification but before first use.
+
+    Called after ``sqlite3.connect`` and before any statement. ``lstat`` does
+    not follow a substituted symlink; a different device/inode means the
+    connection is not the verified file, so the caller closes it unused.
+    """
+    absolute = Path(os.path.abspath(path))
+    try:
+        info = os.lstat(absolute)
+    except FileNotFoundError as exc:
+        raise PrivatePathError(
+            f"private database disappeared after verification: {absolute}") from exc
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise PrivatePathError(
+            f"private database was replaced after verification: {absolute}")
+    if (info.st_dev, info.st_ino) != identity:
+        raise PrivatePathError(
+            f"private database was replaced after verification: {absolute}")
 
 
 def verify_private_sqlite(path: Path) -> Path:

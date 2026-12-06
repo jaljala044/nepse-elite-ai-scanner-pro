@@ -14,7 +14,13 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import uuid4
 
-from .private_paths import prepare_private_sqlite, secure_sidecars, verify_private_sqlite
+from .private_paths import (
+    assert_private_file_identity,
+    prepare_private_sqlite,
+    private_file_identity,
+    secure_sidecars,
+    verify_private_sqlite,
+)
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
@@ -39,7 +45,13 @@ def _connect():
     prepare_private_sqlite(path)
     # Revalidate immediately before SQLite resolves the path by name.
     verify_private_sqlite(path)
+    identity = private_file_identity(path)
     con = sqlite3.connect(path)
+    try:
+        assert_private_file_identity(path, identity)
+    except Exception:
+        con.close()
+        raise
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     con.executescript("""

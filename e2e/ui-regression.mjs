@@ -200,6 +200,84 @@ const CASES = [
     },
   },
   {
+    name: "session expiry: previously rendered private data is cleared on 401",
+    handlers: {
+      "/v1/research/readiness": json(200, READINESS),
+      "/v1/portfolios": json(401, { detail: "Authentication required" }),
+    },
+    async check(page) {
+      await waitForText(page, "#portfolio-status", "Private session unavailable");
+      await page.evaluate(() => {
+        document.getElementById("portfolio-name").textContent = "ALICE-SECRET-BOOK";
+        document.getElementById("portfolio-positions").textContent = "NABIL 10 100.00";
+        document.getElementById("portfolio-entry").hidden = false;
+        localStorage.setItem("unrelated", "keep");
+      });
+      await page.locator("#portfolio-refresh").click();
+      await waitForText(page, "#portfolio-status", "Private session unavailable");
+      const state = await page.evaluate(() => ({
+        body: document.body.innerText,
+        name: document.getElementById("portfolio-name").textContent,
+        positions: document.getElementById("portfolio-positions").textContent,
+        prefs: JSON.stringify({ ...localStorage }),
+      }));
+      if (state.body.includes("ALICE-SECRET-BOOK") || state.body.includes("NABIL 10")) {
+        throw new Error("stale private data survived an expired session");
+      }
+      if (state.name !== "No portfolio selected" || state.positions.trim() !== "") {
+        throw new Error(`private view was not cleared: ${JSON.stringify(state)}`);
+      }
+      if (state.prefs.includes("ALICE-SECRET-BOOK")) {
+        throw new Error("private data was written to localStorage");
+      }
+    },
+  },
+  {
+    name: "offline: shell renders without private values and caches no API response",
+    handlers: {
+      "/v1/research/readiness": json(200, READINESS),
+      "/v1/symbols": json(200, { symbols: ["NABIL"], count: 1, candidate_universe_count: 281, universe_status: "available" }),
+      "/v1/portfolios": json(401, { detail: "Authentication required" }),
+    },
+    async check(page, context) {
+      await waitForText(page, "#portfolio-status", "Private session unavailable");
+      await page.evaluate(() => {
+        document.getElementById("portfolio-name").textContent = "ALICE-SECRET-BOOK";
+      });
+      await page.evaluate(() => navigator.serviceWorker?.ready);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await context.setOffline(true);
+      let navigated = true;
+      try {
+        await page.reload({ waitUntil: "domcontentloaded" });
+      } catch {
+        navigated = false;
+      }
+      const state = await page.evaluate(async () => {
+        const urls = [];
+        for (const key of await caches.keys()) {
+          const cache = await caches.open(key);
+          for (const request of await cache.keys()) urls.push(request.url);
+        }
+        return { body: document.body.innerText, urls };
+      });
+      await context.setOffline(false);
+      const manifestStart = await page.evaluate(async () => {
+        const response = await fetch("./manifest.webmanifest");
+        return (await response.json()).start_url;
+      });
+      const apiCached = state.urls.filter((url) => url.includes("/v1/") || url.includes("/health"));
+      if (manifestStart !== "/terminal/") {
+        throw new Error(`manifest start_url changed: ${manifestStart}`);
+      }
+      if (!navigated) throw new Error("offline shell did not load");
+      if (apiCached.length) throw new Error(`API responses entered Cache Storage: ${apiCached}`);
+      if (state.body.includes("ALICE-SECRET-BOOK")) {
+        throw new Error("offline shell exposed a previously rendered private value");
+      }
+    },
+  },
+  {
     name: "hold posture: AI and production ranking remain OFF with data present",
     handlers: {
       "/v1/research/readiness": json(200, READINESS),
@@ -228,7 +306,7 @@ async function main() {
       try {
         await routeApi(page, testCase.handlers);
         await page.goto(origin, { waitUntil: "domcontentloaded" });
-        await testCase.check(page);
+        await testCase.check(page, context);
         if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);
         console.log(`PASS  ${testCase.name}`);
       } catch (error) {

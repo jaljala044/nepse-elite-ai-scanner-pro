@@ -133,6 +133,49 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
             decision_cutoff="2026-12-05T00:00:00Z")
         self.assertEqual(res["status"], "blocked")
 
+    def test_rollback_before_first_activation_does_not_poison_import(self):
+        self.assertEqual(storage.persist_generation(self.loaded())["status"],
+                         "imported")
+        result = storage.rollback_generation("rel-test", "gen-test")
+        self.assertEqual(result["status"], "blocked", result)
+        self.assertEqual(result["reason"], "generation_not_activated")
+        with connect() as con:
+            row = con.execute(
+                "SELECT status FROM generation_state "
+                "WHERE generation_id='gen-test'").fetchone()
+        self.assertEqual(row, ("imported",))
+        first = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-12-05T00:00:00Z")
+        self.assertEqual(first["status"], "activated", first)
+        self.assertEqual(storage.get_generation_data("gen-test")["status"], "ok")
+
+    def test_cold_reload_cutoff_uses_utc_on_non_utc_db_connections(self):
+        from app import database
+        loaded = self.loaded()
+        loaded["bars"] = [
+            dict(loaded["bars"][0], date="2026-03-01"),
+            dict(loaded["bars"][0], date="2026-03-02"),
+        ]
+        self.assertEqual(storage.persist_generation(loaded)["status"],
+                         "imported")
+        activated = storage.activate_generation(
+            "rel-test", "gen-test",
+            decision_cutoff="2026-03-01T23:30:00Z")
+        self.assertEqual(activated["status"], "activated", activated)
+        storage.GENERATION_DATA.pop("gen-test", None)
+
+        original_connect = database.connect
+        def non_utc_connect():
+            con = original_connect()
+            con.execute("SET TimeZone='Asia/Kathmandu'")
+            return con
+
+        with patch.object(database, "connect", side_effect=non_utc_connect):
+            result = storage.get_generation_data("gen-test", "AAA")
+        self.assertEqual(result["status"], "ok", result)
+        self.assertEqual([str(x["date"]) for x in result["rows"]],
+                         ["2026-03-01"])
+
     def test_cutoff_survives_eviction_restart_and_reactivation(self):
         loaded = self.loaded()
         earlier = dict(loaded["bars"][0], date="2026-02-15")

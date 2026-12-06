@@ -347,10 +347,11 @@ class GenerationPositiveReadbackTests(unittest.TestCase):
                             {"NEPSE_API_DATABASE": db}):
                 rows, err = hr._generation_rows(
                     "NABIL", "100", "gen-a", "rel-2026-12-04a")
-                self.assertIsNone(err)
-                self.assertEqual(len(rows), 1)
-                self.assertEqual(rows[0]["trade_date"], "2024-01-02")
-                self.assertEqual(rows[0]["close"], "105.00")
+                # Legacy synthetic generation has an import binding but no
+                # activation, receipt or typed-row proof. It must not serve
+                # rows merely because its release ID matches.
+                self.assertEqual(rows, [])
+                self.assertEqual(err, "generation_not_activated")
                 # wrong release binding rejected
                 rows2, err2 = hr._generation_rows(
                     "NABIL", "100", "gen-a", "rel-WRONG")
@@ -442,9 +443,12 @@ class RouteContractTests(unittest.TestCase):
                           "&release_id=rel-2026-12-04a",
                           headers=self.AUTH)
                 j = r.json()
-                self.assertEqual(r.status_code, 200)
-                self.assertEqual(j["row_count"], 1)
-                self.assertEqual(j["rows"][0]["close"], "105.00")
+                # Previously passed on import binding alone; the same
+                # unreceipted data must now fail closed over the HTTP API.
+                self.assertEqual(r.status_code, 404)
+                self.assertEqual(j["row_count"], 0)
+                self.assertEqual(j["rows"], [])
+                self.assertEqual(j["reasons"], ["generation_not_activated"])
                 self.assertTrue(j["generation_scoped"])
                 # mismatched release rejected at route level
                 r2 = c.get("/v1/research/historical/NABIL"

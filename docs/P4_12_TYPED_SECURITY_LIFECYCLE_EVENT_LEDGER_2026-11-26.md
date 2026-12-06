@@ -73,3 +73,17 @@ ShareHub metadata reports a listing date of 14 December 1986. The project archiv
 ## Safety decision
 
 No first-trade dates are inferred from listing dates or archive boundaries. No canonical/training promotion, backtest admission, or BUY eligibility change is authorized by this batch.
+
+
+## 2026-11-29 semantic correction — exchange reference vs first execution
+
+The 281-row coverage register currently contains 119 exchange-reported trading-start references, 41 secondary notice classifications, 40 secondary archive-match classifications and 81 unverified rows. These are register labels, not blanket historical-identity approval.
+
+The typed event ledger separates:
+- 52 exchange-reported trading-start reference events: the NEPSE tradingStartDate field is retained as an official exchange reference. This event type does not claim that a contract executed. The 44 fresh-IPO heuristic rows and eight Chukul series-gap lineage candidates remain in this category.
+- 67 first-executed-trade events with secondary archive corroboration: Chukul unadjusted daily history has an earliest positive-volume bar matching the exchange trading-start reference. Each event cites its symbol-specific raw payload path and SHA-256, and is labeled corroborated_not_exchange_primary. This remains secondary evidence and does not independently resolve historical predecessor/successor identity.
+- Two additional first-trade events for NMLBBL and SMPDA retain their secondary listing-report / floorsheet corroboration labels. They overlap PR #471; only one authoritative copy may be integrated.
+
+The event validator rejects an exchange-primary trading-start reference mislabeled as a first-executed trade and requires Chukul raw hashes for secondary-market-archive first-trade events. The validator is a semantic/schema gate, not an independent source authenticator.
+
+The NEPSE classification raw capture itself is not present as tracked evidence in this branch at this point. The classification capture must be reacquired and pinned with complete page hashes before the official API snapshot can be independently reproduced. All canonical, training, historical-join, corporate-action-adjustment and scanner-eligibility gates remain disabled.

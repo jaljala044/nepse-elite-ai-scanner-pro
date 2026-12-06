@@ -1,0 +1,33 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "phase": "data validation and verification",
+ "validators": {
+  "validate_equity_lifecycle_input": {
+   "errors": 0,
+   "status": "valid_input_with_unverified_lifecycle",
+   "verified_starts": 168,
+   "unverified_starts": 113,
+   "rows": 281
+  },
+  "validate_security_lifecycle_event_ledger": {
+   "errors": 0,
+   "status": "valid_event_ledger_with_uncaptured_raw_sources",
+   "events": 127
+  },
+  "validate_project_ohlcv_evidence": {
+   "status": "PASS",
+   "detail": "eight adjudicated OHLCV records meet approved-provider project evidence policy"
+  }
+ },
+ "unit_tests": {
+  "runner": "python -m unittest discover -s backend/tests",
+  "ran": 1710,
+  "failures": 0,
+  "errors": 26,
+  "error_cause": "all 26 are ModuleNotFoundError: duckdb \u2014 no cp315 wheel exists; local venv is Python 3.15 while CI runs 3.12 where duckdb installs normally",
+  "covered_by_ci": "backend-unit-tests workflow on ubuntu/python3.12"
+ },
+ "environment": "/tmp/nepse-venv (py3.15); requirements installed minus duckdb; nepse_shared_validation pinned at edbdfcff per CI",
+ "verdict": "All runnable validators and 1684/1710 tests pass locally; the 26 duckdb-dependent modules are environment-blocked locally and covered by CI on Python 3.12."
+}

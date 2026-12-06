@@ -1,0 +1,29 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "corporate_action_cross_validation": {
+  "curated_source": "nepse-history-starter/scanner_inputs/corporate_actions.csv (3 events with ShareSansar/MeroLagani references)",
+  "results": [
+   {
+    "symbol": "DORDI",
+    "event": "RIGHTS 2025-02-27",
+    "detector": "caught (-35.8% overnight)",
+    "match": true
+   },
+   {
+    "symbol": "BNHC",
+    "event": "RIGHTS 2026-02-16",
+    "detector": "caught (-34.5% overnight)",
+    "match": true
+   },
+   {
+    "symbol": "LBBL",
+    "event": "BONUS 3% 2025-01-05",
+    "detector": "correctly below 20% threshold",
+    "match": "n/a (small action)"
+   }
+  ],
+  "verdict": "detector validated against curated events; 77 remaining candidates await dated notices"
+ },
+ "queue_state": "all executable backlog items complete; remaining gaps are external-evidence ceilings"
+}

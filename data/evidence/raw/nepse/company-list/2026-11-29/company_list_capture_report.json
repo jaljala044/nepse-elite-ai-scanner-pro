@@ -1,0 +1,37 @@
+{
+  "source_id": "NEPSE_OFFICIAL_COMPANY_LIST",
+  "endpoint_path": "/api/nots/company/list",
+  "source_url": "https://nepalstock.com.np/api/nots/company/list",
+  "retrieved_at_utc": "2026-11-29T03:05:53.861751Z",
+  "request_url": "https://nepalstock.com.np/api/nots/company/list",
+  "http_status": 200,
+  "response_headers": {
+    "date": "Sun, 29 Nov 2026 03:05:53 GMT",
+    "content-type": "application/json",
+    "server": "nepse-website"
+  },
+  "response_bytes": 196205,
+  "response_sha256": "0d353d757808e10444ac7a66575ded3aab90db898eb532c5b2cf66123bbfcb28",
+  "origin_verified": true,
+  "record_count": 652,
+  "records_with_sector_name": 652,
+  "sector_counts": {
+    "Commercial Banks": 155,
+    "Development Banks": 109,
+    "Finance": 81,
+    "Hotels And Tourism": 10,
+    "Hydro Power": 113,
+    "Investment": 9,
+    "Life Insurance": 22,
+    "Manufacturing And Processing": 34,
+    "Microfinance": 71,
+    "Mutual Fund": 13,
+    "Non Life Insurance": 19,
+    "Others": 11,
+    "Tradings": 5
+  },
+  "request_error": null,
+  "raw_file": "nepse_official_company_list_2026-11-29.raw.json",
+  "promotion_allowed": false,
+  "policy": "raw primary-source capture only; sector assignments require dated membership evidence before promotion"
+}

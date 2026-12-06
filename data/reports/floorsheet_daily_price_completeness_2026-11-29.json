@@ -1,0 +1,31 @@
+{
+  "generated_for": "floorsheet completeness diff vs NEPSE daily-security-prices",
+  "dates": {
+    "2026-11-19": {
+      "floorsheet_rows": 40818,
+      "floorsheet_symbols": 346,
+      "daily_price_rows": 347,
+      "daily_price_symbols": 347,
+      "floorsheet_only": [],
+      "daily_price_only": [
+        "RSY2"
+      ]
+    },
+    "2026-11-20": {
+      "floorsheet_rows": 39966,
+      "floorsheet_symbols": 352,
+      "daily_price_rows": 352,
+      "daily_price_symbols": 352,
+      "floorsheet_only": [],
+      "daily_price_only": []
+    },
+    "2026-11-24": {
+      "floorsheet_rows": 52387,
+      "floorsheet_symbols": 350,
+      "daily_price_rows": 350,
+      "daily_price_symbols": 350,
+      "floorsheet_only": [],
+      "daily_price_only": []
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+ "schema_version": 1,
+ "generated_at_utc": "2026-11-29",
+ "phase": "P-verify.3 trading-week semantics validation",
+ "finding": "NEPSE trading week is Sunday-Thursday baseline; Friday sessions began 2026-04-10 (schedule change); Saturdays never trade; Sunday verified_closed dates are holiday Sundays",
+ "evidence": {
+  "official_today_price_api": "raw responses show full per-security data on Sundays and Fridays (Apr-Nov 2026), EMPTY on Fridays before 2026-04-10 and all Saturdays",
+  "market_summary_daily": "independent source lists identical Friday session dates (27/28 match verified_open Fridays)",
+  "calendar": "16 Sunday verified_open (all real sessions), 28 Friday verified_open (all >=2026-04-10), 80 Sunday verified_closed = holiday Sundays across 2015-2026"
+ },
+ "implication": "calendar verified_open/verified_closed certifications are CORRECT; initial weekday-based suspicion resolved - no calendar errors found",
+ "anomaly_note": "2026-01-02 Friday and 2026-01-03 Saturday return EMPTY while Sunday 2026-01-04 returns 323 securities - confirms Fri/Sat were non-trading pre-April-2026"
+}

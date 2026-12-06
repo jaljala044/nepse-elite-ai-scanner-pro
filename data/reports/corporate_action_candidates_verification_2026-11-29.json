@@ -1,0 +1,29 @@
+{
+  "report_type": "corporate_action_candidates_raw_verification",
+  "candidate_csv": "data/reports/corporate_action_candidates_2026-11-29.csv",
+  "candidate_csv_sha256": "f3e14fd02bba1138dd82e0c5a5b4f137675d4cd38c7d3742cd036e052d694397",
+  "candidate_count": 80,
+  "classification_counts": {
+    "candidate_unverified": 77,
+    "rights_issue_confirmed_history_starter": 2,
+    "chukul_anomaly_official_mismatch": 1
+  },
+  "verified_from_chukul_raw_count": 80,
+  "mismatch_count": 0,
+  "mismatches": [],
+  "all_candidates_reproduced_from_chukul_raw": true,
+  "cross_source_curated_check": {
+    "curated_file": "/Users/mac/Desktop/Nepse Elite V3.01/nepse-history-starter/scanner_inputs/corporate_actions.csv",
+    "curated_rows": 3,
+    "DORDI_match": true,
+    "BNHC_match": true,
+    "LBBL_small_bonus_not_flagged": true,
+    "NRN_2025_11_27_classification": "chukul_anomaly_official_mismatch",
+    "NRN_2020_08_31_classification": "candidate_unverified",
+    "note": "Candidate CSV uses rights_issue_confirmed_history_starter for the two curated rights issues; NRN has two candidates, with the 2025-11-27 row classified chukul_anomaly_official_mismatch."
+  },
+  "verification_method": "Each candidate row was recomputed from pinned Chukul raw symbol payloads (NPT dates; columns t,o,c,h,l,vol): prev/event bars exist with positive volume, closes/volume/overnight return/gap days match, prev and event are consecutive positive-volume bars, |return|>20%, gap<=5d, and both dates are open sessions in the current calendar.",
+  "policy": "Verification reproduces the detector inputs only. Candidates remain candidate_unverified/rights_issue_confirmed/chukul_anomaly_official_mismatch; no corporate-action adjustment or canonical promotion.",
+  "raw_source_modified": false,
+  "canonical_or_training_promotion": false
+}

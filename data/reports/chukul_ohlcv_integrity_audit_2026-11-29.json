@@ -1,0 +1,1842 @@
+{
+  "report_type": "chukul_ohlcv_integrity_and_flagged_coverage_hardening",
+  "raw_root": "data/evidence/raw/chukul/historydata/2026-11-29/symbols",
+  "symbol_file_count": 281,
+  "required_columns": [
+    "t",
+    "o",
+    "c",
+    "h",
+    "l",
+    "vol"
+  ],
+  "optional_columns_ignored_for_validity": [
+    "amt"
+  ],
+  "structural_check_counts": {
+    "files_with_invalid_value_rows": 197,
+    "invalid_value_rows": 19218,
+    "files_ok": 271,
+    "parse_errors": 10
+  },
+  "symbols_with_structural_issues": [
+    {
+      "symbol": "ACLBSL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 1179,
+          "date": "2021-10-17",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "ADBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 247,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "AHPC",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 294,
+        "first_invalid_value_row": {
+          "index": 1512,
+          "date": "2020-03-01",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "AKPL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 10,
+        "first_invalid_value_row": {
+          "index": 1454,
+          "date": "2020-08-30",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "ALBSL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 4,
+        "first_invalid_value_row": {
+          "index": 834,
+          "date": "2023-04-02",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "ALICL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 331,
+        "first_invalid_value_row": {
+          "index": 1497,
+          "date": "2020-06-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "ANLB",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 135,
+          "date": "2026-04-28",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "API",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 40,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "AVYAN",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 683,
+          "date": "2023-11-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BARUN",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 56,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BBC",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 123,
+        "first_invalid_value_row": {
+          "index": 1211,
+          "date": "2021-08-12",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BFC",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 9,
+        "first_invalid_value_row": {
+          "index": 1454,
+          "date": "2020-08-30",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BGWT",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BNHC",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 135,
+          "date": "2026-04-28",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BNL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 51,
+          "date": "2026-04-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BNT",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 114,
+        "first_invalid_value_row": {
+          "index": 124,
+          "date": "2026-04-28",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BPCL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 420,
+        "first_invalid_value_row": {
+          "index": 1731,
+          "date": "2019-04-09",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "BUNGAL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CBBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 433,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CFCL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 159,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CGH",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 3,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CHCL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 272,
+        "first_invalid_value_row": {
+          "index": 1497,
+          "date": "2020-06-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CHDC",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 683,
+          "date": "2023-11-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CHL",
+      "issues": [
+        "parse_error"
+      ],
+      "detail": {
+        "symbol": "CHL",
+        "error": "TypeError: float() argument must be a string or a real number, not 'NoneType'"
+      }
+    },
+    {
+      "symbol": "CIT",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 381,
+        "first_invalid_value_row": {
+          "index": 1563,
+          "date": "2019-12-22",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CITY",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CORBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 120,
+        "first_invalid_value_row": {
+          "index": 835,
+          "date": "2023-04-02",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CYCL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "CZBIL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 298,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "DDBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 405,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "DHPL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 25,
+        "first_invalid_value_row": {
+          "index": 137,
+          "date": "2026-04-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "DLBS",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "EBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 296,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "EDBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 347,
+        "first_invalid_value_row": {
+          "index": 1582,
+          "date": "2019-11-14",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "ENL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "FMDBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 301,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "FOWAD",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 26,
+        "first_invalid_value_row": {
+          "index": 1439,
+          "date": "2020-09-16",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GBBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 326,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GBIME",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 150,
+        "first_invalid_value_row": {
+          "index": 683,
+          "date": "2023-11-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GBLBS",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 4,
+        "first_invalid_value_row": {
+          "index": 1456,
+          "date": "2020-06-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GFCL",
+      "issues": [
+        "parse_error"
+      ],
+      "detail": {
+        "symbol": "GFCL",
+        "error": "TypeError: float() argument must be a string or a real number, not 'NoneType'"
+      }
+    },
+    {
+      "symbol": "GHL",
+      "issues": [
+        "parse_error"
+      ],
+      "detail": {
+        "symbol": "GHL",
+        "error": "TypeError: float() argument must be a string or a real number, not 'NoneType'"
+      }
+    },
+    {
+      "symbol": "GILB",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 32,
+        "first_invalid_value_row": {
+          "index": 1408,
+          "date": "2020-11-08",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GLBSL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 5,
+        "first_invalid_value_row": {
+          "index": 828,
+          "date": "2023-04-02",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GMFBS",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 5,
+        "first_invalid_value_row": {
+          "index": 135,
+          "date": "2026-04-28",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GMFIL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 178,
+        "first_invalid_value_row": {
+          "index": 1454,
+          "date": "2020-08-30",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GMLI",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GRDBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 15,
+        "first_invalid_value_row": {
+          "index": 1510,
+          "date": "2020-02-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "GUFL",
+      "issues": [
+        "parse_error"
+      ],
+      "detail": {
+        "symbol": "GUFL",
+        "error": "TypeError: float() argument must be a string or a real number, not 'NoneType'"
+      }
+    },
+    {
+      "symbol": "HBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 387,
+        "first_invalid_value_row": {
+          "index": 1442,
+          "date": "2019-06-06",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "HDHPC",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 3,
+        "first_invalid_value_row": {
+          "index": 1450,
+          "date": "2020-08-30",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "HDL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 101,
+        "first_invalid_value_row": {
+          "index": 1588,
+          "date": "2019-11-14",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "HIDCL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 9,
+        "first_invalid_value_row": {
+          "index": 1685,
+          "date": "2019-06-18",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "HLBSL",
+      "issues": [
+        "parse_error"
+      ],
+      "detail": {
+        "symbol": "HLBSL",
+        "error": "TypeError: float() argument must be a string or a real number, not 'NoneType'"
+      }
+    },
+    {
+      "symbol": "HPPL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 13,
+        "first_invalid_value_row": {
+          "index": 135,
+          "date": "2026-04-28",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "HRL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "ICFC",
+      "issues": [
+        "parse_error"
+      ],
+      "detail": {
+        "symbol": "ICFC",
+        "error": "TypeError: float() argument must be a string or a real number, not 'NoneType'"
+      }
+    },
+    {
+      "symbol": "IGI",
+      "issues": [
+        "parse_error"
+      ],
+      "detail": {
+        "symbol": "IGI",
+        "error": "TypeError: float() argument must be a string or a real number, not 'NoneType'"
+      }
+    },
+    {
+      "symbol": "IHL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 683,
+          "date": "2023-11-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "ILBS",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 4,
+        "first_invalid_value_row": {
+          "index": 1263,
+          "date": "2021-06-10",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "JBBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 264,
+        "first_invalid_value_row": {
+          "index": 1587,
+          "date": "2019-11-14",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "JBLB",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 1220,
+          "date": "2021-08-12",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "JFL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 402,
+        "first_invalid_value_row": {
+          "index": 1463,
+          "date": "2020-08-17",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "JHAPA",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "JOSHI",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "JSLBB",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 57,
+        "first_invalid_value_row": {
+          "index": 130,
+          "date": "2026-04-28",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "KBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 316,
+        "first_invalid_value_row": {
+          "index": 1516,
+          "date": "2019-12-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "KBSH",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 133,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "KDL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "KKHC",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 16,
+        "first_invalid_value_row": {
+          "index": 1447,
+          "date": "2020-08-30",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "KMCDB",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 200,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "KPCL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 1494,
+          "date": "2020-06-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "KSBBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 12,
+        "first_invalid_value_row": {
+          "index": 1516,
+          "date": "2020-02-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "LBBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 7,
+        "first_invalid_value_row": {
+          "index": 1497,
+          "date": "2020-06-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "LICN",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 419,
+        "first_invalid_value_row": {
+          "index": 1454,
+          "date": "2020-08-30",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "LLBS",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 114,
+        "first_invalid_value_row": {
+          "index": 137,
+          "date": "2026-04-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MAKAR",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 3,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MANDU",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 137,
+          "date": "2026-04-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MATRI",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 208,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MCHL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 136,
+          "date": "2026-04-27",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MDB",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 437,
+        "first_invalid_value_row": {
+          "index": 1427,
+          "date": "2020-10-07",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MEN",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 1220,
+          "date": "2021-08-12",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MERO",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 20,
+        "first_invalid_value_row": {
+          "index": 137,
+          "date": "2026-04-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MFIL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 112,
+        "first_invalid_value_row": {
+          "index": 1457,
+          "date": "2020-08-25",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MHL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MHNL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MKCL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MKHL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 682,
+          "date": "2023-11-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MKJC",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 137,
+          "date": "2026-04-24",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MLBBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 169,
+        "first_invalid_value_row": {
+          "index": 1467,
+          "date": "2020-08-05",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MLBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 11,
+        "first_invalid_value_row": {
+          "index": 134,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MLBS",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 2,
+        "first_invalid_value_row": {
+          "index": 132,
+          "date": "2026-04-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MLBSL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 1315,
+          "date": "2021-03-17",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MNBBL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 400,
+        "first_invalid_value_row": {
+          "index": 2055,
+          "date": "2017-11-23",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MPFL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 183,
+        "first_invalid_value_row": {
+          "index": 683,
+          "date": "2023-11-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MSHL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 1,
+        "first_invalid_value_row": {
+          "index": 683,
+          "date": "2023-11-29",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "MSLB",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 36,
+        "first_invalid_value_row": {
+          "index": 1211,
+          "date": "2021-08-12",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "NABIL",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 4,
+        "first_invalid_value_row": {
+          "index": 1443,
+          "date": "2020-09-15",
+          "error": "ohlc inconsistent"
+        }
+      }
+    },
+    {
+      "symbol": "NADEP",
+      "issues": [
+        "invalid_value_rows"
+      ],
+      "detail": {
+        "unequal_required_column_lengths": null,
+        "duplicate_npt_dates": null,
+        "invalid_value_rows": 4,
+        "first_invalid_value_row": {
+          "index": 990,
+          "date": "2020-08-25",
+          "error": "ohlc inconsistent"
+        }
+      }
+    }
+  ],
+  "symbols_with_structural_issues_count": 197,
+  "flagged_symbol_count": 10,
+  "flagged_symbols": [
+    "BBC",
+    "BNL",
+    "BNT",
+    "CORBL",
+    "MPFL",
+    "NADEP",
+    "NFS",
+    "NLO",
+    "STC",
+    "UNL"
+  ],
+  "flagged_symbol_detail": {
+    "BBC": {
+      "coverage_audit_flag": "low_coverage",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.693",
+      "coverage_audit_volume_days": "1728",
+      "expected_verified_open_2016_plus_in_range": 2495,
+      "positive_volume_bar_dates": 1728,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 767,
+      "no_bar_sample": [
+        "2016-01-04",
+        "2016-01-10",
+        "2016-01-11",
+        "2016-01-12",
+        "2016-01-13",
+        "2016-01-17",
+        "2016-01-18",
+        "2016-01-19",
+        "2016-01-20",
+        "2016-01-21"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "BNL": {
+      "coverage_audit_flag": "severe_gap",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.174",
+      "coverage_audit_volume_days": "434",
+      "expected_verified_open_2016_plus_in_range": 2491,
+      "positive_volume_bar_dates": 434,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 2057,
+      "no_bar_sample": [
+        "2016-01-03",
+        "2016-01-04",
+        "2016-01-05",
+        "2016-01-06",
+        "2016-01-07",
+        "2016-01-10",
+        "2016-01-11",
+        "2016-01-12",
+        "2016-01-13",
+        "2016-01-14"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "BNT": {
+      "coverage_audit_flag": "low_coverage",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.789",
+      "coverage_audit_volume_days": "1967",
+      "expected_verified_open_2016_plus_in_range": 2495,
+      "positive_volume_bar_dates": 1967,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 528,
+      "no_bar_sample": [
+        "2016-01-03",
+        "2016-01-04",
+        "2016-01-05",
+        "2016-01-06",
+        "2016-01-07",
+        "2016-01-10",
+        "2016-01-11",
+        "2016-01-13",
+        "2016-01-14",
+        "2016-01-17"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "CORBL": {
+      "coverage_audit_flag": "low_coverage",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.711",
+      "coverage_audit_volume_days": "1772",
+      "expected_verified_open_2016_plus_in_range": 2495,
+      "positive_volume_bar_dates": 1773,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 722,
+      "no_bar_sample": [
+        "2016-01-03",
+        "2016-01-04",
+        "2016-01-05",
+        "2016-01-06",
+        "2016-01-07",
+        "2016-01-10",
+        "2016-01-11",
+        "2016-01-12",
+        "2016-01-13",
+        "2016-01-14"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "MPFL": {
+      "coverage_audit_flag": "low_coverage",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.731",
+      "coverage_audit_volume_days": "1822",
+      "expected_verified_open_2016_plus_in_range": 2495,
+      "positive_volume_bar_dates": 1822,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 673,
+      "no_bar_sample": [
+        "2016-01-17",
+        "2016-01-18",
+        "2016-01-19",
+        "2016-01-20",
+        "2016-01-21",
+        "2016-01-24",
+        "2016-01-25",
+        "2016-01-26",
+        "2016-01-27",
+        "2016-01-28"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "NADEP": {
+      "coverage_audit_flag": "low_coverage",
+      "lifecycle_status": "verified_primary_notice",
+      "coverage_audit_coverage": "0.741",
+      "coverage_audit_volume_days": "1391",
+      "expected_verified_open_2016_plus_in_range": 1879,
+      "positive_volume_bar_dates": 1392,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 487,
+      "no_bar_sample": [
+        "2018-08-26",
+        "2018-08-28",
+        "2018-08-29",
+        "2018-09-02",
+        "2018-09-05",
+        "2018-09-06",
+        "2018-09-10",
+        "2018-09-11",
+        "2018-09-12",
+        "2018-09-17"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "NFS": {
+      "coverage_audit_flag": "low_coverage",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.621",
+      "coverage_audit_volume_days": "1548",
+      "expected_verified_open_2016_plus_in_range": 2495,
+      "positive_volume_bar_dates": 1548,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 947,
+      "no_bar_sample": [
+        "2016-01-03",
+        "2016-01-04",
+        "2016-01-05",
+        "2016-01-06",
+        "2016-01-07",
+        "2016-01-10",
+        "2016-01-11",
+        "2016-01-12",
+        "2016-01-13",
+        "2016-01-14"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "NLO": {
+      "coverage_audit_flag": "suspension_candidate",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.028",
+      "coverage_audit_volume_days": "69",
+      "expected_verified_open_2016_plus_in_range": 2463,
+      "positive_volume_bar_dates": 69,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 2394,
+      "no_bar_sample": [
+        "2016-01-03",
+        "2016-01-04",
+        "2016-01-05",
+        "2016-01-06",
+        "2016-01-07",
+        "2016-01-10",
+        "2016-01-11",
+        "2016-01-12",
+        "2016-01-13",
+        "2016-01-14"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "STC": {
+      "coverage_audit_flag": "low_coverage",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.653",
+      "coverage_audit_volume_days": "1628",
+      "expected_verified_open_2016_plus_in_range": 2495,
+      "positive_volume_bar_dates": 1629,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 866,
+      "no_bar_sample": [
+        "2016-01-03",
+        "2016-01-04",
+        "2016-01-05",
+        "2016-01-06",
+        "2016-01-07",
+        "2016-01-10",
+        "2016-01-11",
+        "2016-01-12",
+        "2016-01-13",
+        "2016-01-14"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    },
+    "UNL": {
+      "coverage_audit_flag": "low_coverage",
+      "lifecycle_status": "unverified",
+      "coverage_audit_coverage": "0.685",
+      "coverage_audit_volume_days": "1708",
+      "expected_verified_open_2016_plus_in_range": 2495,
+      "positive_volume_bar_dates": 1708,
+      "zero_volume_bar_dates": 0,
+      "no_chukul_bar_dates": 787,
+      "no_bar_sample": [
+        "2016-01-05",
+        "2016-01-06",
+        "2016-01-07",
+        "2016-01-10",
+        "2016-01-11",
+        "2016-01-12",
+        "2016-01-13",
+        "2016-01-14",
+        "2016-01-17",
+        "2016-01-20"
+      ],
+      "zero_bar_sample": [],
+      "interpretation": "zero_volume_bar dates are Chukul-captured no-trade rows; no_chukul_bar dates are potential source omissions or unlisted/suspended intervals requiring evidence."
+    }
+  },
+  "calendar_verified_open_2016_plus_count": 2495,
+  "policy": "Structural integrity and coverage flags are review evidence only; zero-volume bars do not prove no-trade and missing bars do not prove missing trades. No canonical promotion.",
+  "raw_source_modified": false,
+  "canonical_or_training_promotion": false
+}

@@ -1,0 +1,70 @@
+{
+  "qualification": "Agent 11 — P0 Independent Security Qualification Phase 2",
+  "date": "2026-12-06",
+  "budget_usd": 0,
+  "admitted_records": 0,
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED",
+  "head": "aa5e079e892bf38ae0b05c7a2841c3ac804490e7",
+  "deterministic_toctou_regression": {
+    "harness": "evidence/agent11_qa/test_agent11_toctou_regression.py (AGENT11_BACKEND=/tmp/pr599b-wt/backend)",
+    "result": "0/8 checks passed — all defects reproduced deterministically without threads",
+    "t1_deterministic_race": "FAIL(expected-defect) — intercepting _load_symbol_from_db to commit close=999.99 between guard verification and row fetch -> get_generation_data returns status=ok serving [999.99, 104.0]. Verify-then-fetch TOCTOU proven deterministically",
+    "t2_aba_persistent_poisoning": "FAIL(expected-defect) — after DB restore to verified content, poisoned GENERATION_SYMBOL_DATA rows (close=777.0) keep being served indefinitely: fingerprint returns to cached verified value -> guard skips re-verification -> stale cache never re-fetched. Escalates QA-599-TOCTOU-01 from transient to PERSISTENT cache poisoning (until process restart or eviction event)",
+    "t3_five_omitted_fields": "FAIL x5 — adjusted_close, turnover, trades_count, schema_version, created_at_utc mutations ALL undetected (status=ok). Neither fingerprint nor receipt digest covers them",
+    "t4_concurrent": "FAIL — 6 readers + writer @3ms flips, 6s: outcomes {ok:39, blocked:14}, tampered_served=54 ok-responses with close!=104.0. Acceptance criterion 'zero successful tampered-price responses' NOT met"
+  },
+  "new_defects_verified_at_aa5e079e": {
+    "QA-599-WARM-01": {
+      "severity": "MEDIUM",
+      "title": "GENERATION_VERIFIED warm cache omits bundle_id and source_dataset_sha256 binding",
+      "reproduction": "warm read ok -> UPDATE gen_import_verification.source_dataset_sha256 -> warm read still ok; evict GENERATION_VERIFIED -> cold reverify blocks typed_readback_mismatch. Warm/cold divergence: cached tuple is (release_id, typed_rows_sha256, records_count, fingerprint) missing proof[1]/proof[2]",
+      "converges_with": "CodeRabbit storage.py:850 finding — independently verified"
+    },
+    "QA-599-ROLLBACK-01": {
+      "severity": "MEDIUM",
+      "title": "rollback_generation does not verify release owns the generation",
+      "reproduction": "generation g2 activated under relA -> rollback_generation('relB','g2') returns rolled_back for relB and deactivates relA's generation; relA's next read -> not_activated. Lookup/update keyed on generation_id only",
+      "converges_with": "CodeRabbit storage.py:1026/1027 findings — independently verified"
+    },
+    "QA-599-CUTOFF-01": {
+      "severity": "MEDIUM",
+      "title": "storage-level activate_generation accepts decision_cutoff=None -> NULL persisted cutoff -> unfiltered reads",
+      "reproduction": "activate_generation('r3','g3',decision_cutoff=None) -> activated; get_generation_data serves post-cutoff 2026-06-01 row. HTTP route rejects missing cutoff but the storage primitive (used by tests/internal callers) does not",
+      "converges_with": "CodeRabbit storage.py:976 finding — independently verified"
+    },
+    "QA-599-PITTIME-01": {
+      "severity": "MEDIUM-HIGH",
+      "title": "PIT cutoff enforced at DATE granularity only; available_at timestamp ignored by generation loaders",
+      "reproduction": "bar dated 2026-01-05 with available_at=2026-01-05T13:00Z activated under decision_cutoff=2026-01-05T12:00Z (noon) -> withheld=0, read serves the bar. _load_generation_from_db/_load_symbol_from_db compare str(date)[:10] <= cutoff_day; persisted full timestamp never consulted; available_at not checked at all",
+      "impact": "up to ~24h lookahead within the cutoff day; historical_reader has same class of issue per CodeRabbit 472/1131",
+      "converges_with": "CodeRabbit storage.py:686/1131 + historical_reader.py:472 findings — independently verified"
+    }
+  },
+  "deployment_mode_fail_closed": {
+    "verdict": "PASS",
+    "evidence": "live @aa5e079e NEPSE_DEPLOYMENT_MODE=private :8950 — /health 200 (exempt); /v1/market-health 401; POST /v1/research/market-health 401; /v1/account/watchlist 401 noauth / 200 with proxy headers; /terminal/index.html+manifest 200 (public shell by design); bare /terminal/ 401 (no directory listing, fail-closed); consumer endpoints require operator token AND proxy principal",
+    "note": "initial port-8944 test hit a stale pre-existing process — rerun on fresh port confirmed correct gating"
+  },
+  "coderabbit_pr599_new_findings": {
+    "review": "full review posted 17:17-17:25Z, ~100 inline comments",
+    "storage_ca_related": 32,
+    "independently_converged": ["TOCTOU same-snapshot fetch (storage.py:1144) = my QA-599-TOCTOU-01", "warm receipt binding (850)", "cutoff-free activation (976)", "rollback release binding (1026/1027)", "import cutoff audit field (506)", "availability timestamp enforcement (686/1131)", "concurrent import 500 (413)", "global lock scope (983)", "post-commit activation error (991)", "empty producer security_id (371)", "historical_reader range/release/cutoff issues", "ca_runtime PIT ordering + verified-store binding + ledger hash-then-reopen TOCTOU + identity filter gaps"],
+    "additional_notables": "owner_staging_proxy.py CWE-290 auth bypass + CWE-863 authorization bypass (Major, security-tier); positive_path_qualification.py lookahead bias in replay signals (signal-day low available after decision); validate_schemas.py shallow PASS on malformed fixtures",
+    "status": "all routed to owners; none remediated at aa5e079e"
+  },
+  "agent12_patch": "NOT DELIVERED — no agent12/agent13 branches on remote at qualification time",
+  "agent9_agent1_new_commits": "none — PR599 head still aa5e079e; agent1 heads unchanged (l8-physical-readback @4eb1df8d)",
+  "exact_head_ci": "18/18 success @aa5e079e (verified previous turn)",
+  "verdict": "FAIL",
+  "blocking_defects": [
+    "QA-599-TOCTOU-01 MEDIUM->HIGH: deterministic repro + ABA persistent poisoning; zero-tampered-response criterion unmet (54 violations/6s)",
+    "QA-599-PITTIME-01 MEDIUM-HIGH: date-granularity PIT cutoff leaks same-day post-cutoff-availability bars",
+    "QA-599-WARM-01 MEDIUM: warm verification not bound to full receipt",
+    "QA-599-ROLLBACK-01 MEDIUM: rollback ignores release ownership",
+    "QA-599-CUTOFF-01 MEDIUM: storage-level cutoff-free activation",
+    "field coverage gap LOW: 5 typed columns outside both digests",
+    "PR597 carried: mixed evidence_id TypeError + sid-only unbound counts (both reproduced at aa5e079e)"
+  ],
+  "constraints_held": ["$0", "no merges", "no self-approval", "admitted_records=0", "production AI/BUY DISABLED", "no implementation duplicated"]
+}

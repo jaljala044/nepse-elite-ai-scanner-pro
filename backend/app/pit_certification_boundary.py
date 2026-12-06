@@ -1,6 +1,7 @@
 """Independent registry pins supplement, never replace, signed release approval."""
 from .pit_active_trust import _active_registry
-from .pit_evidence_candidates import canonical, digest, aware
+from .pit_evidence_candidates import canonical, digest, aware, SHA, NEPAL, day
+from .pit_trusted_manifest import identity
 from datetime import datetime, timezone
 
 def certification_trust_snapshot():
@@ -41,9 +42,12 @@ def enforce_certification(verdict, *, envelope=None, approval=None):
         if len(matches)!=1:
             return denied("pit_bundle_authorization_missing_or_ambiguous")
         entry=matches[0]
-        reviewer=entry["reviewer"]
-        if not isinstance(reviewer,str) or not reviewer.strip() or reviewer.casefold()==str(approval.get("reviewer","")).casefold():
+        reviewer=identity(entry["reviewer"])
+        if reviewer.casefold()==identity(approval["reviewer"]).casefold():
             return denied("pit_independent_reviewer_required")
+        authorities=registry["admission_reviewers"]
+        if not isinstance(authorities,list) or reviewer not in authorities or entry["scope"]!="CERTIFIED_HISTORICAL_RESEARCH":
+            return denied("pit_reviewer_unauthorized")
         if reviewer.casefold() in {x.casefold() for x in policy["revoked_reviewers"]} or digest(canonical(entry)) in policy["revoked_review_digests"]:
             return denied("pit_admission_revoked")
         now=datetime.now(timezone.utc)
@@ -52,7 +56,51 @@ def enforce_certification(verdict, *, envelope=None, approval=None):
         records=entry["records"]
         if not isinstance(records,dict) or not records:
             return denied("pit_record_authorizations_missing")
+        for key, record in records.items():
+            validate_record_authorization(key, record)
+        trust["status"]="AUTHORIZED_RESEARCH_ONLY"
+        trust["entry_sha256"]=digest(canonical(entry))
+        trust["valid_until"]=entry["valid_until"]
         return {**verdict,"pit_trust":trust,"pit_record_authorizations":records,
                 "admitted_records":0}
     except (KeyError,ValueError,TypeError,AttributeError,OverflowError):
         return denied("pit_admission_contract_invalid")
+
+def record_key(symbol, security_id, trade_date):
+    return canonical([symbol, security_id, trade_date]).decode("utf-8")
+
+def validate_record_authorization(key, record):
+    if not isinstance(record,dict):
+        raise ValueError("pit_record_schema")
+    sym,sid,trade=(identity(record[k]) for k in ("symbol","security_id","trade_date"))
+    if key != record_key(sym,sid,trade):
+        raise ValueError("pit_record_key")
+    for field in ("ledger_record_sha256","ohlcv_record_sha256","source_sha256"):
+        if not isinstance(record[field],str) or not SHA.fullmatch(record[field]):
+            raise ValueError("pit_record_digest")
+    source=record["source_evidence"]
+    if not isinstance(source,dict) or digest(canonical(source))!=record["source_sha256"]:
+        raise ValueError("pit_source_digest")
+    if source["ohlcv_record_sha256"]!=record["ohlcv_record_sha256"]:
+        raise ValueError("pit_source_record_binding")
+    identity(source["source_identity"])
+    close,pub,rev,avail,ret=(aware(source[k]) for k in
+        ("session_close_at","published_at","revision_published_at","available_at","retrieved_at"))
+    if close.astimezone(NEPAL).date()!=day(trade) or not close<=pub<=rev<=avail<=ret<=datetime.now(timezone.utc):
+        raise ValueError("pit_source_chronology")
+
+def verify_bar_authorization(record, bar, cutoff):
+    validate_record_authorization(record_key(record["symbol"],record["security_id"],record["trade_date"]),record)
+    if digest(canonical(bar))!=record["ohlcv_record_sha256"]:
+        raise ValueError("pit_ohlcv_record_digest")
+    source=record["source_evidence"]
+    if aware(bar["available_at"])!=aware(source["available_at"]):
+        raise ValueError("pit_availability_binding")
+    return aware(source["retrieved_at"])<=cutoff
+
+def trust_is_current(previous):
+    current=certification_trust_snapshot()
+    return (current["status"]!="RESTRICTED"
+            and all(current.get(k)==previous.get(k) for k in
+                ("active_registry_sha256","active_registry_version","active_policy_sha256","active_policy_anchor_sha256"))
+            and datetime.now(timezone.utc)<aware(previous["valid_until"]))

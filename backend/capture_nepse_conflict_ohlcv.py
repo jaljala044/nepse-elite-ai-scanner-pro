@@ -24,8 +24,6 @@ def configure_nepse_timezone():
         time.tzset()
 
 
-configure_nepse_timezone()
-
 DATE_FIELDS = ("businessDate", "business_date", "date", "businessdate")
 OHLCV_FIELDS = {
     "open": ("openPrice", "open", "openingPrice", "open_price"),
@@ -501,6 +499,7 @@ def fetch_official_company_floorsheet_clean(
 
 
 def capture(ledger_path, output_dir):
+    configure_nepse_timezone()
     ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
     conflicts = ledger["conflicts"]
     by_symbol = {}

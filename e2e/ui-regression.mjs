@@ -1,0 +1,247 @@
+/**
+ * Browser/UI regression tests for the research terminal.
+ *
+ * Run:
+ *   cd e2e && npm install && npx playwright install chromium && npm test
+ *
+ * The suite serves the built frontend (frontend/public-build) and intercepts
+ * every /v1 call, so each UI state is deterministic and no live backend,
+ * private data or paid service is required. It asserts that the terminal:
+ *   - never renders private data or fabricated values when authentication,
+ *     data or the API is unavailable;
+ *   - surfaces the age of a stale research artifact instead of hiding it;
+ *   - keeps AI recommendations and production rankings OFF.
+ */
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const PUBLIC_ROOT = resolve(fileURLToPath(new URL("../frontend/public-build/", import.meta.url)));
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+};
+
+function startStaticServer() {
+  const server = createServer(async (request, response) => {
+    const pathname = new URL(request.url, "http://127.0.0.1").pathname;
+    const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+    const file = resolve(join(PUBLIC_ROOT, relative));
+    if (!file.startsWith(PUBLIC_ROOT)) {
+      response.writeHead(403).end("forbidden");
+      return;
+    }
+    try {
+      const body = await readFile(file);
+      response.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
+      response.end(body);
+    } catch {
+      response.writeHead(404).end("not found");
+    }
+  });
+  return new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
+}
+
+async function waitForText(page, selector, substring, timeout = 8000) {
+  const started = Date.now();
+  let last = "";
+  while (Date.now() - started < timeout) {
+    last = (await page.locator(selector).first().textContent().catch(() => "")) ?? "";
+    if (last.includes(substring)) return last;
+    await page.waitForTimeout(100);
+  }
+  throw new Error(
+    `timed out waiting for ${selector} to contain ${JSON.stringify(substring)} ` +
+    `(last value ${JSON.stringify(last)})`,
+  );
+}
+
+function json(status, body) {
+  return { status, contentType: "application/json", body: JSON.stringify(body) };
+}
+
+async function routeApi(page, handlers) {
+  await page.route("**/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const handler = handlers[path];
+    const reply = typeof handler === "function" ? await handler(route) : handler;
+    if (!reply) {
+      await route.fulfill(json(404, { detail: "Not Found" }));
+      return;
+    }
+    // ``reply.body`` is already a JSON string from json(); fulfill it verbatim.
+    await route.fulfill({
+      status: reply.status,
+      contentType: "application/json",
+      body: reply.body,
+    });
+  });
+}
+
+const READINESS = {
+  mode: "research_only",
+  status: "research_only",
+  candidate_equities: 281,
+  canonical_reviewed_rows: 0,
+  universe_available: true,
+  independent_strategy_validation: false,
+  production_recommendations_enabled: false,
+  ai_recommendations_enabled: false,
+  ranking_enabled: false,
+  missing_evidence_policy: "UNKNOWN",
+  modules: { market_structure: "research_only", ipda: "implemented_not_production_certified" },
+};
+
+const UNKNOWN_SCAN = {
+  mode: "research_only",
+  results: [{
+    symbol: "NABIL",
+    status: "unknown_result",
+    result_bucket: "unknown_results",
+    data_status: "UNKNOWN",
+    ranking_eligible: false,
+    buy_list_eligible: false,
+    overall_rating: "NOT_RATED",
+    signals: [],
+    metrics: {},
+    eligibility: { eligible: false, reasons: ["no_rows"] },
+    horizon_actions: { t_plus_2: "UNKNOWN", swing: "UNKNOWN", positional: "UNKNOWN", investment: "UNKNOWN" },
+  }],
+  unknown_results: [],
+  ranked_results: [],
+  buy_candidates: [],
+  out_of_scope_results: [],
+  research_only_results: [],
+};
+
+const CASES = [
+  {
+    name: "authentication: signed-out surfaces stay empty and say so",
+    handlers: {
+      "/v1/research/readiness": json(401, { detail: "Authentication required" }),
+      "/v1/symbols": json(401, { detail: "Authentication required" }),
+      "/v1/portfolios": json(401, { detail: "Authentication required" }),
+    },
+    async check(page) {
+      await waitForText(page, "#connection", "Research readiness unavailable");
+      await waitForText(page, "#equities", "\u2014");
+      await page.locator("#portfolio-refresh").click();
+      await waitForText(page, "#portfolio-status", "Private session unavailable");
+      await waitForText(page, "#ai", "OFF");
+      await waitForText(page, "#ranking", "OFF");
+    },
+  },
+  {
+    name: "missing data: empty symbol catalogue and UNKNOWN scan outcome",
+    handlers: {
+      "/v1/research/readiness": json(200, READINESS),
+      "/v1/symbols": json(200, { symbols: [], count: 0, candidate_universe_count: 281, universe_status: "unavailable" }),
+      "/v1/scan": json(200, UNKNOWN_SCAN),
+    },
+    async check(page) {
+      await waitForText(page, "#connection", "Research API connected.");
+      await waitForText(page, "#symbol-count", "0 loaded symbols");
+      await waitForText(page, "#equities", "281");
+      await page.locator("#scan-run").click();
+      await waitForText(page, "#scan-status", "1 results \u00b7 1 unknown");
+      await waitForText(page, "#scan-status", "rankings and recommendations disabled");
+      await waitForText(page, "#ai", "OFF");
+      await waitForText(page, "#ranking", "OFF");
+    },
+  },
+  {
+    name: "stale data: the research artifact age is disclosed, scores are not",
+    handlers: {
+      "/v1/research/readiness": json(200, READINESS),
+      "/v1/symbols": json(200, { symbols: ["NABIL"], count: 1, candidate_universe_count: 281, universe_status: "available" }),
+      "/v1/research/unified-coverage": json(200, {
+        status: "archive_research_only",
+        production_eligible: false,
+        independent_validation: false,
+        summary: { as_of: "2025-01-01", symbols: 281, production_eligible: false },
+        rows: [{ symbol: "NABIL", contiguous_observed_rows: 12, trend_status: "UNKNOWN", action: "UNKNOWN" }],
+      }),
+    },
+    async check(page) {
+      const status = await waitForText(page, "#unified-status", "as of 2025-01-01");
+      if (!status.includes("no production scores or recommendations")) {
+        throw new Error(`stale artifact status hid its production posture: ${status}`);
+      }
+    },
+  },
+  {
+    name: "API errors: failures render as unavailable, never as values",
+    handlers: {
+      "/v1/research/readiness": json(500, { detail: "Internal Server Error" }),
+      "/v1/symbols": json(500, { detail: "Internal Server Error" }),
+      "/v1/scan": json(500, { detail: "Internal Server Error" }),
+      "/v1/research/reliability": json(500, { detail: "Internal Server Error" }),
+      "/v1/research/unified-coverage": json(500, { detail: "Internal Server Error" }),
+    },
+    async check(page) {
+      await waitForText(page, "#connection", "Research readiness unavailable");
+      await page.locator("#scan-run").click();
+      await waitForText(page, "#scan-status", "Scan unavailable \u2014 HTTP 500");
+      await waitForText(page, "#reliability-results", "UNKNOWN \u2014 reliability evidence unavailable.");
+      await waitForText(page, "#unified-status", "UNKNOWN \u2014 research artifact unavailable or invalid.");
+    },
+  },
+  {
+    name: "hold posture: AI and production ranking remain OFF with data present",
+    handlers: {
+      "/v1/research/readiness": json(200, READINESS),
+      "/v1/symbols": json(200, { symbols: ["NABIL", "ADBL"], count: 2, candidate_universe_count: 281, universe_status: "available" }),
+    },
+    async check(page) {
+      await waitForText(page, "#symbol-count", "2 loaded symbols");
+      await waitForText(page, "#ai", "OFF");
+      await waitForText(page, "#ranking", "OFF");
+      await waitForText(page, "#production", "Disabled");
+    },
+  },
+];
+
+async function main() {
+  const server = await startStaticServer();
+  const origin = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await chromium.launch();
+  const failures = [];
+  try {
+    for (const testCase of CASES) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const page = await context.newPage();
+      const pageErrors = [];
+      page.on("pageerror", (error) => pageErrors.push(String(error)));
+      try {
+        await routeApi(page, testCase.handlers);
+        await page.goto(origin, { waitUntil: "domcontentloaded" });
+        await testCase.check(page);
+        if (pageErrors.length) throw new Error(`page errors: ${pageErrors.join(" | ")}`);
+        console.log(`PASS  ${testCase.name}`);
+      } catch (error) {
+        failures.push({ name: testCase.name, error: error.message });
+        console.log(`FAIL  ${testCase.name}\n      ${error.message}`);
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+  if (failures.length) {
+    console.log(`\n${failures.length}/${CASES.length} UI regression cases failed.`);
+    process.exit(1);
+  }
+  console.log(`\n${CASES.length}/${CASES.length} UI regression cases passed.`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from app.portfolio_valuation import daily_portfolio
 
 class PortfolioValuationTests(unittest.TestCase):
@@ -50,3 +51,37 @@ class PortfolioValuationTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.run_case()
         self.trade["net_pnl"]=77.92
         with self.assertRaises(ValueError): self.run_case(initial_capital=1000)
+
+    def test_configured_quarantine_ledger_requires_symbol_attribution(self):
+        keys = {("AAA", self.days[1])}
+        result = self.run_case(quarantine_keys=keys)
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reason"], "symbol_required_for_quarantine")
+
+    def test_explicit_symbol_applies_quarantine_session_key(self):
+        keys = {("AAA", self.days[1])}
+        result = self.run_case(symbol="AAA", quarantine_keys=keys)
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reason"], "marks_or_benchmark_unverified")
+
+    def test_consistent_mark_symbols_can_supply_security_attribution(self):
+        for mark in self.marks:
+            mark["symbol"] = "AAA"
+        keys = {("AAA", self.days[1])}
+        result = self.run_case(quarantine_keys=keys)
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reason"], "marks_or_benchmark_unverified")
+
+    def test_runtime_ledger_is_loaded_even_without_explicit_symbol(self):
+        with patch("app.quarantine_guard.runtime_quarantine_keys",
+                   return_value=frozenset({("AAA", self.days[1])})):
+            result = self.run_case()
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reason"], "symbol_required_for_quarantine")
+
+    def test_multiple_mark_symbols_fail_closed_for_single_security_portfolio(self):
+        self.marks[0]["symbol"] = "AAA"
+        self.marks[1]["symbol"] = "BBB"
+        result = self.run_case()
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reason"], "single_security_symbol_mismatch")

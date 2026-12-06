@@ -53,6 +53,14 @@ class TrainingReadinessTests(unittest.TestCase):
     def test_never_claims_model_performance(self):
         self.assertFalse(evaluate_training_readiness(self.evidence())["model_performance_claimed"])
 
+    def test_research_rows_do_not_substitute_for_training_gates(self):
+        evidence = {"research_rows": [{"data_class": "research_candidate",
+            "eligibility_status": "RESEARCH_ONLY", "restriction_flags": ["CORPORATE_ACTION_PENDING"]}]}
+        result = evaluate_training_readiness(evidence)
+        self.assertFalse(result["model_training_allowed"])
+        self.assertEqual(set(result["blockers"]), set(REQUIRED_GATES) |
+                         {"ohlcv_coverage_threshold", "broker_identity_coverage_threshold"})
+
 
 if __name__ == "__main__":
     unittest.main()

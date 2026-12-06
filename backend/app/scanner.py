@@ -28,6 +28,15 @@ def analyze(symbol: str, rows: list[dict]) -> dict:
     errors = quality_errors(rows)
     if errors:
         return {"symbol": symbol, "observations": len(rows), "status": "data_quality_failed", "as_of": None, "signals": [], "metrics": {}, "limitations": errors}
+    restricted = []
+    for i, row in enumerate(rows):
+        if (row.get("data_class") == "research_candidate"
+                or ("eligibility_status" in row and row.get("eligibility_status") != "ELIGIBLE")
+                or bool(row.get("restriction_flags"))):
+            restricted.append(f"research_or_restricted_observation:{i}")
+    if restricted:
+        return {"symbol": symbol, "observations": len(rows), "status": "eligibility_failed",
+                "as_of": None, "signals": [], "metrics": {}, "limitations": restricted}
     rows = sorted(rows, key=lambda x: str(x["date"]))
     base = {"symbol": symbol, "observations": len(rows), "status": "insufficient_data",
             "as_of": str(rows[-1]["date"]) if rows else None,

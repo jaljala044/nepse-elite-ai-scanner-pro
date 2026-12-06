@@ -10,16 +10,31 @@ def daily_portfolio(simulation, marks, benchmark, *, sessions, initial_capital, 
         return isinstance(x,(int,float)) and not isinstance(x,bool) and isfinite(x) and x>0
     if not positive(initial_capital):
         raise ValueError("invalid initial capital")
-    # Quarantine screening: explicit markers on any mark/benchmark record
-    # always reject; when the security symbol is supplied, (symbol, date)
-    # ledger keys additionally reject restricted sessions. Callers that
-    # omit symbol get marker-only screening — symbol attribution is the
-    # caller's responsibility.
+    # Quarantine screening must not silently degrade to marker-only checks
+    # when a pinned (symbol, date) ledger is configured.
+    marks = list(marks)
     sym = str(symbol).strip().upper() if symbol else None
+    mark_symbols = {
+        str(record.get("symbol")).strip().upper()
+        for record in marks
+        if isinstance(record.get("symbol"), str)
+        and record.get("symbol").strip()
+    }
+    if sym is None and len(mark_symbols) == 1:
+        sym = next(iter(mark_symbols))
+    if len(mark_symbols) > 1 or (sym is not None
+            and any(name != sym for name in mark_symbols)):
+        return dict(base, reason="single_security_symbol_mismatch")
+
     qkeys = quarantine_keys
-    if qkeys is None and sym:
+    if qkeys is None:
         from .quarantine_guard import runtime_quarantine_keys
         qkeys = runtime_quarantine_keys()
+    # With a non-empty pinned ledger, missing security attribution would
+    # otherwise bypass every (symbol, date) restriction.
+    if qkeys and sym is None:
+        return dict(base, reason="symbol_required_for_quarantine")
+
     def marked(record):
         return is_quarantined(record)
 
@@ -29,8 +44,15 @@ def daily_portfolio(simulation, marks, benchmark, *, sessions, initial_capital, 
         # attribution — the benchmark is not the security.
         if marked(record):
             return True
-        return (qkeys is not None and sym is not None
-                and (sym, str(record.get("date"))[:10]) in qkeys)
+        if qkeys is None:
+            return False
+        record_symbol = record.get("symbol")
+        record_symbol = (str(record_symbol).strip().upper()
+                         if isinstance(record_symbol, str) and record_symbol.strip()
+                         else sym)
+        if not record_symbol or (sym is not None and record_symbol != sym):
+            return True
+        return (record_symbol, str(record.get("date"))[:10]) in qkeys
     days=list(sessions)
     if not days or days!=sorted(set(days)) or any(date.fromisoformat(d).isoformat()!=d for d in days):
         raise ValueError("invalid calendar")

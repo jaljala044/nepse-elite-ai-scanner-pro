@@ -117,23 +117,63 @@ def prepare_directory(path: Path) -> None:
     _enforce_directory_mode(path, created)
 
 
+# ``dir_fd`` relative opens narrow the window between the ancestor
+# symlink check and the file open: even if the parent is swapped for a link
+# after the check, the file is created in the directory that was already
+# opened (the final component is still opened with O_NOFOLLOW).
+_DIR_FD_SUPPORTED = os.open in os.supports_dir_fd
+
+
+def _open_parent_directory(path: Path) -> int | None:
+    """Open the parent directory without following a final symlink."""
+    if not _DIR_FD_SUPPORTED:
+        return None
+    try:
+        return os.open(
+            path.parent,
+            os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | _NOFOLLOW | _OPEN_FLAGS,
+        )
+    except OSError as exc:
+        if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise PrivatePathError(
+                f"private store parent is not a real directory: {path.parent}"
+            ) from exc
+        raise
+
+
 def secure_database_file(path: Path) -> None:
     """Create or harden the database file itself; never follow a symlink."""
-    descriptor = os.open(path, os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS,
-                         PRIVATE_FILE_MODE)
+    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS
+    parent_fd = _open_parent_directory(path)
     try:
-        info = os.fstat(descriptor)
-        if not stat.S_ISREG(info.st_mode):
-            raise PrivatePathError(
-                f"private database path must be a regular file: {path}"
-            )
-        if info.st_uid != os.geteuid():
-            raise PrivatePathError(
-                f"private database file must be owned by the service account: {path}"
-            )
-        os.fchmod(descriptor, PRIVATE_FILE_MODE)
+        try:
+            if parent_fd is None:
+                descriptor = os.open(path, flags, PRIVATE_FILE_MODE)
+            else:
+                descriptor = os.open(path.name, flags, PRIVATE_FILE_MODE,
+                                     dir_fd=parent_fd)
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                raise PrivatePathError(
+                    f"refusing symbolic link at the private database path: {path}"
+                ) from exc
+            raise
+        try:
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode):
+                raise PrivatePathError(
+                    f"private database path must be a regular file: {path}"
+                )
+            if info.st_uid != os.geteuid():
+                raise PrivatePathError(
+                    f"private database file must be owned by the service account: {path}"
+                )
+            os.fchmod(descriptor, PRIVATE_FILE_MODE)
+        finally:
+            os.close(descriptor)
     finally:
-        os.close(descriptor)
+        if parent_fd is not None:
+            os.close(parent_fd)
 
 
 def _secure_sidecar(sidecar: Path) -> None:

@@ -101,10 +101,14 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
             target.write_bytes(b"")
             link = Path(base) / "linked.sqlite3"
             link.symlink_to(target)
-            with self.assertRaises(OSError):
+            # A symlinked store is a path-contract violation, so both stores
+            # raise PrivatePathError instead of leaking the raw ELOOP OSError.
+            with self.assertRaises(PrivatePathError):
                 self._watchlist_write(link)
-            with self.assertRaises(OSError):
+            with self.assertRaises(PrivatePathError):
                 self._portfolio_write(link)
+            self.assertEqual(mode_of(target), 0o644,
+                             "a symlinked database must not chmod its target")
 
 
 if __name__ == "__main__":

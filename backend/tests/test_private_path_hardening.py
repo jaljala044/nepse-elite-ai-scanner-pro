@@ -86,6 +86,20 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertEqual(mode_of(decoy), 0o644,
                              "a symlinked sidecar must not chmod its target")
 
+    def test_symlinked_database_file_itself_is_rejected(self):
+        with tempfile.TemporaryDirectory() as base:
+            private = Path(base) / "private"
+            private.mkdir(mode=0o700)
+            target = Path(base) / "unrelated.sqlite3"
+            target.write_bytes(b"")
+            os.chmod(target, 0o644)
+            link = private / "accounts.sqlite3"
+            link.symlink_to(target)
+            with self.assertRaises(PrivatePathError):
+                prepare_private_sqlite(link)
+            self.assertEqual(mode_of(target), 0o644,
+                             "a symlinked database must not chmod its target")
+
     def test_created_directory_levels_are_private(self):
         with tempfile.TemporaryDirectory() as base:
             root = Path(base) / "a" / "b" / "c"

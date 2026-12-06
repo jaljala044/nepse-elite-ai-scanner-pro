@@ -54,6 +54,28 @@ recomputed a canonical digest of the source payload. Storage also returns
 
 ### Read-only SQL inventory
 
+Run this **read-only preflight** on the frozen legacy database. Do not open it
+through an application routine that automatically creates missing tables:
+
+```sql
+SELECT table_name FROM information_schema.tables
+WHERE table_name IN ('generation_state', 'gen_import_verification',
+                     'gen_activation_cutoff')
+ORDER BY table_name;
+```
+
+If `gen_import_verification` does **not** exist, do not execute the join
+below; use this non-mutating fallback to list every legacy lifecycle record:
+
+```sql
+SELECT generation_id, release_id, status, record_count,
+       'HOLD_LEGACY_NO_PROOF' AS operator_gate
+FROM generation_state ORDER BY created_at DESC;
+```
+
+If `generation_state` is also absent, record `HOLD_NO_LIFECYCLE_STATE`
+without inventing rows. If the receipt table does exist, run:
+
 ```sql
 SELECT s.generation_id, s.release_id, s.status, s.record_count,
        CASE WHEN v.generation_id IS NULL
@@ -70,7 +92,11 @@ ORDER BY s.created_at DESC;
 ```
 
 A proof-present row is **not** a substitute for runtime typed digest
-revalidation or independent release acceptance.
+revalidation or independent release acceptance. For formerly activated
+generations, missing `gen_activation_cutoff` or missing per-generation
+cutoff receipt is an additional `HOLD_LEGACY_CUTOFF_UNVERIFIED`. Never
+assume a null or absent cutoff meant unrestricted history. New activations
+write the cutoff receipt in the same transaction as lifecycle activation.
 
 ## Scope constraints
 

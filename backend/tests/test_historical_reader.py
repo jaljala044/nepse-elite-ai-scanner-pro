@@ -164,10 +164,6 @@ class ValidBarUnitTests(unittest.TestCase):
              "close": "NaN", "volume": "1"}))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ConflictAndPitTests(unittest.TestCase):
     """T09-T13 adversarial regressions."""
 
@@ -296,10 +292,6 @@ class GenerationIsolationTests(unittest.TestCase):
         out = hr.read_daily("NABIL", generation_id="gen-does-not-exist")
         self.assertEqual(out.get("generation_scoped"), True)
         self.assertEqual(out["rows"], [])
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class GenerationPositiveReadbackTests(unittest.TestCase):
@@ -458,3 +450,7 @@ class RouteContractTests(unittest.TestCase):
                 self.assertEqual(r2.status_code, 404)
                 self.assertIn("release_generation_mismatch",
                               r2.json()["reasons"])
+
+
+if __name__ == "__main__":
+    unittest.main()

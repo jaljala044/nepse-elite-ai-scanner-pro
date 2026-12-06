@@ -319,5 +319,27 @@ class TestGenerationConsumerAPI(unittest.TestCase):
                       str(r.json()))
 
 
+
+class TestGenerationEnvironmentRestoration(unittest.TestCase):
+    def test_restores_environment_after_setup_failure(self):
+        original = {
+            "NEPSE_API_DATABASE": "/synthetic/original.duckdb",
+            "NEPSE_PROXY_SECRET": "original-test-secret",
+            "NEPSE_OPERATOR_KEYRING": "/synthetic/original-keyring.json",
+            "NEPSE_RELEASE_GATE_APPROVAL": "/synthetic/original-approval.json",
+            "NEPSE_BUNDLE_SHA256": "a" * 64,
+            "NEPSE_BUNDLE_ROOT": "/synthetic/original-root",
+        }
+        with patch.dict(os.environ, original):
+            before = dict(os.environ)
+            case = TestGenerationConsumerAPI("test_import_requires_auth")
+            with patch("fastapi.testclient.TestClient",
+                       side_effect=RuntimeError("synthetic setup failure")):
+                result = case.run()
+            self.assertEqual(len(result.errors), 1)
+            self.assertIn("synthetic setup failure", result.errors[0][1])
+            self.assertEqual(dict(os.environ), before)
+
+
 if __name__ == "__main__":
     unittest.main()

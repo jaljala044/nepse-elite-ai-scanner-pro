@@ -270,8 +270,8 @@ def persist_generation(result: dict) -> dict:
 
     bars = result.get("bars") if result.get("status") == "LOADED" else []
     verdict = result.get("verdict") or {}
-    release_id = verdict.get("release_id") or result.get("release_id") 
-    generation_id = verdict.get("generation_id") or result.get("generation_id") or "unknown"
+    release_id = verdict.get("release_id")
+    generation_id = verdict.get("generation_id")
     bundle_id = result.get("bundle_id") or verdict.get("bundle_id")
     dataset_sha256 = result.get("dataset_sha256")
 
@@ -280,6 +280,10 @@ def persist_generation(result: dict) -> dict:
     if not all(isinstance(v, str) and v.strip() and v != "unknown"
                for v in (release_id, generation_id, bundle_id)):
         return {"status": "rejected", "reasons": ["missing_import_identity"]}
+    if not isinstance(dataset_sha256, str) or len(dataset_sha256) != 64 or any(c not in "0123456789abcdef" for c in dataset_sha256):
+        return {"status": "rejected", "reasons": ["invalid_source_digest"]}
+    if not isinstance(bars, list):
+        return {"status": "rejected", "reasons": ["invalid_bars"]}
     expected = {}
     try:
         for b in bars:
@@ -315,6 +319,9 @@ def persist_generation(result: dict) -> dict:
                                   provenance.get("evidence_id"), provenance.get("available_at"))
         if len(rows) != len(expected) or actual != expected:
             raise ValueError("typed readback mismatch")
+        state = con.execute("SELECT release_id, record_count FROM generation_state WHERE generation_id = ?", [generation_id]).fetchone()
+        if state != (release_id, len(rows)):
+            raise ValueError("generation state readback mismatch")
         return len(rows)
 
     now = datetime.now(timezone.utc)
@@ -332,11 +339,11 @@ def persist_generation(result: dict) -> dict:
         # Idempotence: same generation + same payload -> no-op; different
         # payload for an imported generation -> reject (fail closed).
         prior = con.execute("""
-            SELECT batch_id, payload_hash, release_id FROM generation_imports
+            SELECT batch_id, payload_hash, release_id, records_count FROM generation_imports
             WHERE generation_id = ? LIMIT 1
         """, [generation_id]).fetchone()
         if prior is not None:
-            if prior[1] == payload_hash and prior[2] == release_id:
+            if prior[1] == payload_hash and prior[2] == release_id and prior[3] == len(expected):
                 try:
                     count = verify_readback(con)
                 except (ValueError, TypeError):
@@ -345,7 +352,11 @@ def persist_generation(result: dict) -> dict:
                         "batch_id": prior[0], "release_id": release_id,
                         "generation_id": generation_id,
                         "records_count": count, "bundle_id": bundle_id,
-                        "typed_readback_verified": True}
+                        "typed_readback_verified": True,
+                        "readback_release_id": release_id,
+                        "readback_generation_id": generation_id,
+                        "readback_bundle_id": bundle_id,
+                        "readback_source_dataset_sha256": dataset_sha256}
             return {"status": "rejected",
                     "reasons": ["generation_payload_conflict"]}
 
@@ -391,7 +402,7 @@ def persist_generation(result: dict) -> dict:
                       generation_id, "1.0.0",
                       json.dumps(provenance, sort_keys=True), now,
                       "ELIGIBLE", json.dumps([])])
-                inserted += cur.rowcount if cur.rowcount else 0
+                inserted += 1
 
             # Import audit record (admitted_records stays 0: research only)
             con.execute("""
@@ -433,6 +444,10 @@ def persist_generation(result: dict) -> dict:
                 "release_id": release_id, "generation_id": generation_id,
                 "bundle_id": bundle_id, "records_count": inserted,
                 "typed_readback_verified": True,
+                        "readback_release_id": release_id,
+                        "readback_generation_id": generation_id,
+                        "readback_bundle_id": bundle_id,
+                        "readback_source_dataset_sha256": dataset_sha256,
                 "rows_inserted": inserted,
                 "symbols": len(result.get("symbols") or []),
                 "quarantined_rows": result.get("quarantined_rows", 0),

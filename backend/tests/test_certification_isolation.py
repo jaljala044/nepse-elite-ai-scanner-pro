@@ -156,6 +156,38 @@ class TestSyntheticCannotContaminateRealDatasets(unittest.TestCase):
         self.assertIn("ISO2", storage.DATA)
 
 
+    def test_preexisting_database_is_not_modified(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as td:
+            original = Path(td) / "existing.duckdb"
+            import duckdb
+            con = duckdb.connect(str(original))
+            try:
+                con.execute("CREATE TABLE sentinel (id INTEGER)")
+                con.execute("INSERT INTO sentinel VALUES (42)")
+            finally:
+                con.close()
+            before = original.read_bytes()
+            script = (
+                "import os, unittest, test_certification_isolation as m; "
+                "old = dict(os.environ); "
+                "suite = unittest.defaultTestLoader.loadTestsFromName("
+                "'TestSyntheticCannotContaminateRealDatasets."
+                "test_app_db_isolated_from_staging_contract', m); "
+                "r = unittest.TextTestRunner().run(suite); "
+                "assert r.wasSuccessful(), r; "
+                "assert dict(os.environ) == old"
+            )
+            env = {**os.environ, "NEPSE_API_DATABASE": str(original)}
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(Path(__file__).resolve().parent),
+                env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(original.read_bytes(), before)
+
+
+
 class TestMissingEvidenceIsNotNeutral(unittest.TestCase):
     def test_sparse_data_is_insufficient_not_zero_score(self):
         rows = _good_rows("SPARSE", n=5)

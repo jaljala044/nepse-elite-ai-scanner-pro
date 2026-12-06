@@ -222,10 +222,27 @@ def _npt_now() -> datetime:
     return datetime.now(NPT)
 
 
-def market_schedule() -> dict:
+def _as_npt(moment: datetime | None = None) -> datetime:
+    """Return ``moment`` in NPT; naive input is interpreted as NPT wall time.
+
+    Tests pass explicit timestamps instead of reading the wall clock, so a
+    phase assertion cannot depend on when the suite happens to run.
+    """
+    if moment is None:
+        return _npt_now()
+    if moment.tzinfo is None:
+        return moment.replace(tzinfo=NPT)
+    return moment.astimezone(NPT)
+
+
+def market_schedule(now: datetime | None = None) -> dict:
     """Effective-dated session state: calendar evidence > regime candidate,
-    then intraday phase (pre-open / continuous / closing / closed)."""
-    now = _npt_now()
+    then intraday phase (pre-open / continuous / closing / closed).
+
+    ``now`` is an optional timezone-aware timestamp; when omitted the current
+    NPT time is used. Passing it keeps callers and tests deterministic.
+    """
+    now = _as_npt(now)
     mins = now.hour * 60 + now.minute
     day = _session_day(now.date())
     if not day["trading_day"]:

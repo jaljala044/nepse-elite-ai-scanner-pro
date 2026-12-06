@@ -4,7 +4,7 @@ const out=new URL("public-build/",root);
 await rm(out,{recursive:true,force:true});
 await mkdir(new URL("vendor/",out),{recursive:true});
 await mkdir(new URL("icons/",out),{recursive:true});
-for(const name of ["index.html", "styles.css", "phase1-shell.css", "phase1-shell.js", "app.js", "chart.js", "lightweight.js", "actual-profile.js", "scanner.js", "broker-strategy.js", "reliability.js", "unified-coverage.js", "broker-context.js", "portfolio-format.js", "portfolio-allocation.js", "portfolio.js", "v31-research.js", "agent6-market.js", "release-status.js", "financial-dashboard.js", "live.js", "stock-details.js", "manifest.webmanifest", "sw.js"]){
+for(const name of ["index.html", "styles.css", "phase1-shell.css", "phase1-shell.js", "app.js", "chart.js", "lightweight.js", "actual-profile.js", "scanner.js", "broker-strategy.js", "reliability.js", "unified-coverage.js", "broker-context.js", "portfolio-format.js", "portfolio-allocation.js", "portfolio.js", "v31-research.js", "agent6-market.js", "agent6-history.js", "release-status.js", "financial-dashboard.js", "live.js", "stock-details.js", "manifest.webmanifest", "sw.js"]){
  await copyFile(new URL(name,root),new URL(name,out));
 }
 for(const name of ["icon-192.png","icon-512.png","icon-maskable-512.png"]){

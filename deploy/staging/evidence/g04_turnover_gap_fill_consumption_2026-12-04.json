@@ -1,0 +1,31 @@
+{
+ "artifact": "g04_turnover_gap_fill_consumer_verification",
+ "generated": "2026-12-04",
+ "consumer_head": "d10d0d9db37dbfd34e2daf73db97c6b7a22f3edd",
+ "producer": {
+  "agent1": "c38e1982fff6353fdb0fb681cf59fa6ff13da4a0",
+  "artifact": "evidence/g04_turnover_sidecar_gap_fill_2026-12-04.{json,csv}"
+ },
+ "records": 1426,
+ "dates": [
+  "2026-11-30",
+  "2026-12-01",
+  "2026-12-02",
+  "2026-12-03"
+ ],
+ "payload_hashes_verified": {
+  "2026-11-30": "60e0b6d988e82c47f3276058d3dde2ff56b6c786c5011d1f3bf87fe5e45df65c",
+  "2026-12-01": "1990c632f21db101b746b6ceed411dd24e250be48fc5d4e6715034e66245f6f3",
+  "2026-12-02": "5868bd3ae62c9d742b81e07e6a29730e90ad57f451f2c6913629e10172cb288c",
+  "2026-12-03": "b963af3f1b3aaf47d8c0fb883029689dd29ca92e0947e98a1175b3485288a4c8"
+ },
+ "row_level_verification": "all 1426 rows match payload totalTradedValue + securityId + evidence_sha256 exactly; 0 mismatches, 0 missing, 0 extra",
+ "consumption": "research overlay table research_turnover_gap_fill_g04 in /tmp/owner_staging/staging.duckdb (RESEARCH ONLY, admitted_records=0); NOT written into certified generation sidecar",
+ "certified_generation_status": "BLOCKED_EXTERNAL \u2014 requires Agent 8 producer successor generation binding these records into canonical_record_turnover_v; agent8 latest head 14cd179c has no successor bundle",
+ "admitted_records": 0,
+ "production_eligible": false,
+ "financial": {
+  "budget_usd": 0,
+  "paid_services": "NONE"
+ }
+}

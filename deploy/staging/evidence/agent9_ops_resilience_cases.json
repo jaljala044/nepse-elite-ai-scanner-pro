@@ -1,0 +1,78 @@
+{
+ "kind": "agent9_ops_resilience_cases",
+ "workdir": "/private/tmp/p352-rehearsal",
+ "steps": [
+  {
+   "step": "concurrent_import_single_consistent_state",
+   "ok": true,
+   "detail": "rcs=[0, 1] activated=1 state={'active': 'staging_bundle_rel-2026-12-03a_2026-12-03a', 'previous': None, 'generations': 1} verify=True"
+  },
+  {
+   "step": "partial_generation_verify_rejected",
+   "ok": true,
+   "detail": "import_rc=0 verify_rc=2 REJECT: no stored manifest for active generation"
+  },
+  {
+   "step": "missing_generation_view_verify_rejected",
+   "ok": true,
+   "detail": "view=canonical_record_certification_2026_12_03a REJECT: post-import tampering detected: [('canonical_record_certification_2026_12_03a', 'view not pointing at stored generation table')]"
+  },
+  {
+   "step": "readback_tamper_verify_rejected",
+   "ok": true,
+   "detail": "table=staging_gen_rel_2026_12_03a_2026_12_03a_canonical_record_certification_2026_12_03a.adjusted_series_eligible REJECT: post-import tampering detected: [('canonical_record_certification_2026_12_03a', 'digest mismatch')]"
+  },
+  {
+   "step": "process_restart_and_rollback",
+   "ok": true,
+   "detail": "verify=True rollback=True active_after=staging_bundle_rel-2026-12-03a_2026-12-03a reverify=True"
+  },
+  {
+   "step": "acquisition_empty_payload_rejected",
+   "ok": true,
+   "detail": "REJECT: payload missing: canonical/ohlcv_2015.csv"
+  },
+  {
+   "step": "acquisition_partial_payload_rejected",
+   "ok": true,
+   "detail": "REJECT: payload missing: canonical/ohlcv_2025.csv"
+  },
+  {
+   "step": "rejects_leave_active_generation_untouched",
+   "ok": true,
+   "detail": "active=staging_bundle_rel-2026-12-03a_2026-12-03a"
+  },
+  {
+   "step": "offline_pwa_shell_complete",
+   "ok": true,
+   "detail": "cache=nepse-shell-v3 assets=24 served={'index.html': 200, 'sw.js': 200, 'manifest.webmanifest': 200, 'release-status.js': 200, 'icons/icon-192.png': 200} api_status=200 html_assets_all_in_shell=True"
+  }
+ ],
+ "all_ok": true,
+ "executed_cases": [
+  "concurrent_import_single_consistent_state",
+  "partial_generation_verify_rejected",
+  "missing_generation_view_verify_rejected",
+  "readback_tamper_verify_rejected",
+  "process_restart_and_rollback",
+  "acquisition_empty_payload_rejected",
+  "acquisition_partial_payload_rejected",
+  "rejects_leave_active_generation_untouched",
+  "offline_pwa_shell_complete"
+ ],
+ "inherited_coverage": {
+  "interrupted_import_atomicity": "consumer import is a single BEGIN..COMMIT transaction with ROLLBACK on any error (staging_release_refresh.py :410-589); corrupt/missing-member rejections in failure_scenarios.py leave no partial state",
+  "interrupted_rollback_atomicity": "rollback path is inside the same transaction and refuses to restore a generation failing its stored integrity audit",
+  "stale_source": "orchestrator D68-D76 case H",
+  "malformed_calendar": "orchestrator case H verified live",
+  "freshness_write_failure": "orchestrator case F",
+  "concurrent_refresh_lock": "orchestrator flock/mkdir-lock fail-closed (D59 case A) \u2014 consumer-side concurrency executed here as concurrent_import",
+  "revoked_authorization": "release_rehearsal revocation step",
+  "service_worker_update": "versioned CACHE name + skipWaiting/caches.delete asserted in offline_pwa_shell and pwa-contract.test.cjs",
+  "cache_invalidation": "CACHE bumped per release; activate handler deletes stale caches; API paths never in SHELL"
+ },
+ "notes": [
+  "admitted_records=0; all bundles synthetic rehearsal artifacts.",
+  "No production deployment or real-data admission performed."
+ ]
+}

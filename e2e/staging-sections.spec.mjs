@@ -27,9 +27,23 @@ for (const [name, viewport] of [
 
     test("all nav sections reachable and render", async ({ page }) => {
       await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
-      for (const s of SECTIONS) {
-        await page.locator(`nav a[href="#${s}"]`).click();
-        await expect(page.locator(`#${s}`)).toBeVisible();
+      const dashboardNav = page.getByRole("navigation", { name: "Dashboard navigation", exact: true });
+      await expect(dashboardNav).toBeVisible();
+      for (const s of [...SECTIONS, "live", "release-status", "financials"]) {
+        await dashboardNav.locator(`a[href="#${s}"]`).click();
+        await expect(page).toHaveURL(new RegExp("#" + s + "$"));
+        await expect(page.locator(`#${s}`)).toBeInViewport();
+      }
+      const mobileNav = page.locator('nav[aria-label="Mobile navigation"]');
+      if (viewport.width <= 768) {
+        await expect(mobileNav).toBeVisible();
+        for (const s of ["overview", "live", "portfolio", "scanner", "chart"]) {
+          await mobileNav.locator(`a[href="#${s}"]`).click();
+          await expect(page).toHaveURL(new RegExp("#" + s + "$"));
+          await expect(page.locator(`#${s}`)).toBeInViewport();
+        }
+      } else {
+        await expect(mobileNav).toBeHidden();
       }
     });
 
@@ -106,6 +120,8 @@ for (const [name, viewport] of [
 
     test("v31 research engines: all cards + controls present", async ({ page }) => {
       await page.goto(`${BASE}/terminal#v31-research`, { waitUntil: "domcontentloaded" });
+      // manual evidence engines live under collapsed developer tools
+      await page.locator("#v31-advanced").evaluate(d => { d.open = true; });
       for (const id of ["v31-hs-run", "v31-mh-run", "v31-ir-run", "v31-sr-run",
                         "v31-rg-run", "v31-tp-run", "v31-sg-run", "a6-run"]) {
         await expect(page.locator(`#${id}`)).toBeVisible();
@@ -161,14 +177,24 @@ for (const [name, viewport] of [
     });
 
     test("API failure surfaces honest error state", async ({ page }) => {
-      // block API calls -> UI must show failure, not fabricated data
+      // A reachable health endpoint is not evidence that research data is available.
       await page.route("**/v1/**", (r) => r.abort());
       await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
       const conn = page.locator("#connection");
-      await expect(conn).toContainText(/fail|unavailable|error|lost/i,
-        { timeout: 25000 }).catch(() => {});
-      // no crash: nav still interactive
-      await expect(page.locator("nav")).toBeVisible();
+      await expect(conn).toContainText(/unavailable/i, { timeout: 25000 });
+      await expect(page.locator("#api-status")).toHaveText("DEGRADED");
+      await expect(page.locator("#market-health")).toHaveText("UNKNOWN");
+      await expect(page.locator("#production")).toContainText(/disabled/i);
+      const nav = page.getByRole("navigation", { name: "Dashboard navigation", exact: true });
+      await nav.locator('a[href="#scanner"]').click();
+      await expect(page).toHaveURL(/#scanner$/);
+      await expect(page.locator("#scan-status")).toBeVisible();
+      // Total transport outage must be distinguished from partial failure.
+      await page.route("**/health", (r) => r.abort());
+      await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
+      await expect(conn).toContainText(/health check failed/i, { timeout: 25000 });
+      await expect(page.locator("#api-status")).toHaveText("OFFLINE");
+      await expect(nav).toBeVisible();
     });
   });
 }

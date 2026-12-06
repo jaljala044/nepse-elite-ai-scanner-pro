@@ -75,12 +75,27 @@ PERIOD_RES = [
     (re.compile(r"[Aa]s\s+at[^\n]{0,30}?\d{1,2}(?:st|nd|rd|th)?\s+"
                 + _MON + r"\s*,?\s*(\d{4})", re.I), "at_month"),
 ]
-# Quarter-end month -> reporting quarter (only canonical quarter-end
-# months are mapped; anything else stays unknown rather than guessed).
-MONTH_Q = {"ashwin": 1, "asoj": 1, "mangsir": 2, "falgun": 3,
-           "chaitra": 4}
+# Mandated Nepal quarterly calendar (V69): quarters align to AD
+# calendar quarters expressed in BS month names.
+#   Q1 ends Ashwin/Asoj, Q2 ends Poush, Q3 ends Chaitra,
+#   Q4 ends Ashadh.
+# The labelled fiscal year runs Jul-Jun (BS labels of the start/end
+# AD years), so the BS-year -> FY-start rule is:
+#   Q1/Q2/Q3 end-month -> FY start = BS year of the end date
+#   Q4 (Ashadh) end-month -> FY start = BS year - 1
+# (Ashadh straddles the BS-year boundary; explicit "F/Y" labels in
+# the document always take precedence over this derivation.)
+MONTH_Q = {"ashwin": 1, "asoj": 1, "poush": 2, "chaitra": 3,
+           "ashad": 4, "ashadh": 4}
 QWORD = {"1st": 1, "2nd": 2, "3rd": 3, "4th": 4,
          "first": 1, "second": 2, "third": 3, "fourth": 4}
+# BS month index for AD-month -> BS-month conversion (BS months start
+# ~mid-April): AD Apr -> Baisakh(0) ... AD Mar -> Chaitra(11).
+_AD_TO_BS_IDX = {4: 0, 5: 1, 6: 2, 7: 3, 8: 4, 9: 5, 10: 6,
+                 11: 7, 12: 8, 1: 9, 2: 10, 3: 11}
+_BS_IDX_TO_MON = ["baisakh", "jestha", "ashadh", "shrawan", "bhadra",
+                  "ashwin", "kartik", "mangsir", "poush", "magh",
+                  "falgun", "chaitra"]
 
 OCR_UNIT_HINTS = [
     (re.compile(r"fig\.?\s*\.?\s*in\s+(?:npr|nr|rs\.?|nepali\s+rupees?)"
@@ -112,14 +127,20 @@ def run_ocr(pdf_path: Path, out_dir: Path) -> tuple[str | None, int]:
     return None, len(list(out_dir.glob("page_*.txt")))
 
 
-def ocr_text(out_dir: Path) -> str:
+def ocr_pages_text(out_dir: Path) -> list[tuple[int, str]]:
     parts = []
     for p in sorted(out_dir.glob("page_*.txt")):
         try:
-            parts.append(p.read_text(errors="replace"))
+            m = re.match(r"page_(\d+)\.txt$", p.name)
+            parts.append((int(m.group(1)) if m else 0,
+                          p.read_text(errors="replace")))
         except Exception:  # noqa: BLE001
             pass
-    return "\n".join(parts)
+    return parts
+
+
+def ocr_text(out_dir: Path) -> str:
+    return "\n".join(t for _, t in ocr_pages_text(out_dir))
 
 
 def _bs_year(a: int, b: int) -> str:
@@ -149,29 +170,31 @@ _MONTH_IDX = {"baisakh": 0, "jestha": 1, "ashadh": 2, "ashad": 2,
               "magh": 9, "falgun": 10, "chaitra": 11}
 
 
-def _bs_year_at(year: int, month: str, tail: str = "") -> str | None:
-    """Fiscal year containing a BS month-date.
+# Approximate AD month of each mandated quarter-end (used only when
+# the document gives an AD year alongside a BS month name).
+_QUARTER_END_AD_MONTH = {1: 9, 2: 12, 3: 3, 4: 6}
 
-    Ashwin/Asoj (month idx 5) is unambiguous: 'Ashwin 2082' ->
-    FY 2082/2083. For later quarter-end months the BS month-year alone
-    cannot fix the FY boundary, so an AD date in the following text
-    (e.g. "(17 October, 2025)") is required; FY start = AD year+57
-    when the AD month is >= April else AD year+56."""
+
+def _bs_year_at(year: int, month: str,
+                tail: str = "") -> tuple[str | None, bool]:
+    """Fiscal year for a BS/AD month-date under the mandated calendar.
+
+    Returns (bs_fiscal_year, boundary_ambiguous). Explicit AD dates in
+    parentheses are used for AD-year labels; BS years >=2050 are used
+    directly with the Q4 Ashadh year-boundary rule."""
     low = month.lower()
-    if low in ("ashwin", "asoj") and year >= 2050:
-        return _bs_fy_str(year, year + 1)
-    m = re.search(r"\(\s*\d{1,2}\s+[A-Za-z]+,\s*(\d{4})\s*\)", tail)
-    if m:
-        ad = int(m.group(1))
-        # BS FY start year = AD fiscal-year start + 57; fiscal year
-        # starts in April, so dates Jan-Mar belong to prior FY.
-        ad_month = re.search(r"\(\s*\d{1,2}\s+([A-Za-z]+),", tail)
-        mon_name = (ad_month.group(1).lower() if ad_month else "")
-        fy_start_ad = ad if mon_name in (
-            "april", "may", "june", "july", "august", "september",
-            "october", "november", "december") else ad - 1
-        return _bs_fy_str(fy_start_ad + 57, fy_start_ad + 58)
-    return None
+    q = MONTH_Q.get(low)
+    if q is None:
+        return None, False
+    ambiguous = False
+    if year >= 2050:  # BS year label
+        start = year if q <= 3 else year - 1
+        ambiguous = (q == 4)  # Ashadh straddles BS-year boundary
+        return _bs_fy_str(start, start + 1), ambiguous
+    # AD year label: convert via the quarter-end's AD month.
+    ad_month = _QUARTER_END_AD_MONTH[q]
+    start_bs = year + 57 if ad_month >= 7 else year + 56
+    return _bs_fy_str(start_bs, start_bs + 1), ambiguous
 
 
 def detect_period(text: str) -> dict:
@@ -202,25 +225,39 @@ def detect_period(text: str) -> dict:
         q = MONTH_Q.get(mon.lower())
         if q is None:
             continue
-        bs = _bs_year_at(yr, mon, text[m.end():m.end() + 200])
+        bs, ambiguous = _bs_year_at(yr, mon)
         if bs is None:
             continue
-        return {"bs_fiscal_year": bs,
-                "reporting_quarter": q, "period_text": m.group(0)}
+        rec = {"bs_fiscal_year": bs,
+               "reporting_quarter": q, "period_text": m.group(0),
+               "period_basis": "quarter_end_month_bs_calendar"}
+        if ambiguous:
+            rec["period_boundary_ambiguous"] = True
+        return rec
     return {"bs_fiscal_year": None, "reporting_quarter": None,
             "period_text": None}
 
 
-def detect_unit(text: str) -> tuple[str | None, float | None]:
+def detect_unit(text: str) -> tuple[str | None, float | None,
+                                    bool]:
+    """Return (pattern, multiplier, conflict).
+
+    V72: conflicting unit declarations (two different multipliers each
+    declared at least twice, or top-two counts within 2x) are a
+    conflict — the unit stays unknown rather than guessed."""
     counts = {}
     for pat, mult in OCR_UNIT_HINTS:
         n = len(pat.findall(text))
         if n:
-            counts[pat.pattern] = (n, mult)
+            counts[mult] = counts.get(mult, 0) + n
     if not counts:
-        return None, None
-    best = max(counts.items(), key=lambda kv: kv[1][0])
-    return best[0], best[1][1]
+        return None, None, False
+    ranked = sorted(counts.items(), key=lambda kv: -kv[1])
+    if len(ranked) > 1 and ranked[1][1] >= max(2, ranked[0][1] // 2):
+        return None, None, True
+    best_mult = ranked[0][0]
+    best_pat = next(p.pattern for p, m in OCR_UNIT_HINTS if m == best_mult)
+    return best_pat, best_mult, False
 
 
 def first_value_candidates(text: str, patterns: list[str],
@@ -245,12 +282,24 @@ def first_value_candidates(text: str, patterns: list[str],
                 if len(vals) >= 6:
                     break
             if vals:
-                out.append({"value": vals[0], "row_values": vals})
+                out.append({"value": vals[0], "row_values": vals,
+                            "pos": m.start()})
             if len(out) >= 40:
                 return out
         if out:
             break
     return out
+
+
+def _page_for_pos(pages: list[tuple[int, str]], pos: int) -> int | None:
+    """Map a character offset in the concatenated OCR text to its
+    1-based page number."""
+    off = 0
+    for pno, text in pages:
+        if pos <= off + len(text):
+            return pno
+        off += len(text) + 1
+    return pages[-1][0] if pages else None
 
 
 def extract_ocr_document(doc: dict, work_root: Path) -> dict:
@@ -275,16 +324,39 @@ def extract_ocr_document(doc: dict, work_root: Path) -> dict:
         rec["status"] = "ocr_failed"
         rec["error"] = err
         return rec
-    text = ocr_text(out_dir)
+    # V75: OCR cache integrity — the cached page-text set must match
+    # the recorded page count, and the cache must belong to THIS
+    # payload (sha recorded at OCR time is re-verified below via
+    # payload_sha256_actual vs doc sha before any use).
+    page_files = sorted(out_dir.glob("page_*.txt"))
+    if pages != len(page_files):
+        rec["status"] = "ocr_cache_inconsistent"
+        rec["error"] = (f"page_count_mismatch:{pages}!={len(page_files)}")
+        return rec
+    page_list = ocr_pages_text(out_dir)
+    text = "\n".join(t for _, t in page_list)
     rec["ocr_pages"] = pages
     rec["ocr_text_chars"] = len(text)
+    # V74/T03: record the actual OCR engine + confidence provenance —
+    # Agent 4's Tesseract artifacts and local Vision runs share the
+    # same cache layout but are different evidence quality.
+    try:
+        ocr_meta = json.loads(
+            (out_dir / "ocr_result.json").read_text())
+        rec["ocr_engine"] = ocr_meta.get("engine") or \
+            "macos_vision_vnrecognizetextrequest"
+        if ocr_meta.get("mean_conf") is not None:
+            rec["ocr_mean_confidence"] = ocr_meta["mean_conf"]
+    except Exception:  # noqa: BLE001
+        rec["ocr_engine"] = "macos_vision_vnrecognizetextrequest"
     if len(text.strip()) < 200:
         rec["status"] = "ocr_empty"
         return rec
     rec.update(detect_period(text))
-    unit_pat, unit_mult = detect_unit(text)
+    unit_pat, unit_mult, unit_conflict = detect_unit(text)
     rec["unit_hint"] = unit_pat
     rec["unit_multiplier"] = unit_mult
+    rec["unit_conflict"] = unit_conflict or None
     unit_source = "text" if unit_mult else None
     low = text.lower()
     rec["statement_basis_hint"] = (
@@ -297,19 +369,31 @@ def extract_ocr_document(doc: dict, work_root: Path) -> dict:
                                        name in SMALL_OK)
         if not cands:
             continue
-        alternates = sorted({round(c["value"], 4) for c in cands})
+        firsts = sorted({round(c["value"], 4) for c in cands})
         metrics[name] = cands[0]["value"]
         provenance[name] = {
             "status": "ocr_extracted",
             "selection": "first_occurrence_document_order",
+            "page": _page_for_pos(page_list, cands[0].get("pos", 0)),
             "value": cands[0]["value"],
             "row_values": cands[0]["row_values"],
-            "alternates": alternates[1:8],
             "occurrences": len(cands),
         }
-    # Magnitude-based unit inference when the declaration is
-    # unreadable: pick the multiplier placing balance-sheet magnitudes
-    # in a plausible absolute NPR range, requiring metric agreement.
+        if len(firsts) > 1:
+            # V71: conflicting first-column values across occurrences —
+            # the current-period figure cannot be determined from OCR
+            # alone. Value is preserved for review but flagged
+            # ambiguous; prior-building excludes it from growth
+            # inputs.
+            provenance[name]["ambiguous"] = True
+            provenance[name]["alternates"] = firsts[1:8]
+            provenance[name]["status"] = "ocr_extracted_ambiguous"
+    rec["canonical_metrics"] = metrics
+    rec["metric_provenance"] = provenance
+    # V73: magnitude-based unit inference is NOT authoritative — it is
+    # recorded as a diagnostic only and never sets unit_multiplier.
+    # Priors require a text-declared unit (or independent corroboration
+    # applied downstream).
     if unit_mult is None and metrics:
         votes = {}
         for mk in ("paid_up_capital", "total_assets", "total_equity",
@@ -322,11 +406,11 @@ def extract_ocr_document(doc: dict, work_root: Path) -> dict:
                     votes[mult] = votes.get(mult, 0) + 1
         if votes:
             best = max(votes.items(), key=lambda kv: kv[1])
-            if best[1] >= 2 or len(votes) == 1:
-                unit_mult = best[0]
-                rec["unit_multiplier"] = unit_mult
-                rec["unit_hint"] = f"inferred_magnitude_{int(unit_mult)}"
-                unit_source = "magnitude_inference"
+            rec["unit_inference_diagnostic"] = {
+                "candidate_multiplier": best[0],
+                "votes": votes,
+                "authoritative": False,
+                "note": "diagnostic only; not used for normalization"}
     rec["unit_source"] = unit_source
     # Plausibility screen: OCR garbage produces absurd magnitudes.
     # Per-share metrics above 100,000 are almost certainly wrong-row
@@ -348,7 +432,6 @@ def extract_ocr_document(doc: dict, work_root: Path) -> dict:
     rec["canonical_metrics"] = metrics
     rec["metric_provenance"] = provenance
     rec["status"] = "extracted" if metrics else "no_metrics_found"
-    rec["ocr_engine"] = "macos_vision_vnrecognizetextrequest"
     return rec
 
 

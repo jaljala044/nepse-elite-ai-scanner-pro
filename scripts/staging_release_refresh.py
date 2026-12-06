@@ -40,12 +40,25 @@ FORBIDDEN_STATES = {"PRODUCTION", "ADMITTED", "CANONICAL"}
 # (leading zeros / large ids), financial values keep Decimal precision
 IDENTIFIER_COL = re.compile(
     r"(symbol|isin|scrip|account|^id$|_id$|buyer|seller|classification|"
-    r"candidate_set|source_id|price_basis|verification_status|reason|"
-    r"provenance_ref|transact_no|batch|group)", re.I)
+    r"candidate_set|source_id|source_record|provenance_ref|transact_no|"
+    r"price_basis|verification_status|"
+    r"batch|group|broker_code|broker_id|application_id|event_kind|"
+    r"instrument_class|lifecycle_class|population|session_status|"
+    r"geometry_status|ohlc_order_class|agent5_broker_adjudication|"
+    r"identity_status|methodology_version|source$|interval|evidence|"
+    r"approval_status|event_decision|record_decision|streak_direction|"
+    r"streak_truncation|arithmetic|p355_class|match_class|"
+    r"unit_verification|generic_corroboration|approval_language|"
+    r"book_close_mentioned|effective_mentioned|snapshot_active_status|"
+    r"ticker_sid_conflicts|first_time|last_time|documents|amounts|"
+    r"fy_plausible|reason)", re.I)
 MONEY_COL = re.compile(
-    r"^(open|high|low|close|rate|amount|price|turnover|value|nav|eps|pe|pb|"
-    r"market_cap|adjusted_close|ltp)$", re.I)
-INT_COL = re.compile(r"(volume|quantity|qty|shares|count|votes)$", re.I)
+    r"(turnover|amount$|^amount$|price$|^price$|value$|^value$|"
+    r"pct$|percent|ratio|market_cap|adjusted_close|"
+    r"(^|_)(open|high|low|close|nav|eps|pe|pb|ltp)$)", re.I)
+INT_COL = re.compile(
+    r"(volume|quantity|qty|shares|count|votes|days|events|ties|"
+    r"records|expected|missing|bucket_min|extracted)$", re.I)
 DATE_COL = re.compile(r"(date|_at|timestamp)$", re.I)
 MONEY_TYPE = "DECIMAL(38,9)"
 INT_TYPE = "BIGINT"
@@ -55,7 +68,7 @@ def col_policy(name, inferred):
     """Map CSV column -> explicit DuckDB type. Policy wins over inference."""
     if IDENTIFIER_COL.search(name):
         return "VARCHAR"
-    if MONEY_COL.match(name) and inferred not in ("DATE", "TIMESTAMP",
+    if MONEY_COL.search(name) and inferred not in ("DATE", "TIMESTAMP",
                                                  "TIMESTAMP WITH TIME ZONE"):
         return MONEY_TYPE
     if INT_COL.search(name):
@@ -161,6 +174,21 @@ def main():
         if not match: fail(f"{label} {req_path} not in files[]")
         if match[0].get("sha256") != req_sha:
             fail(f"{label} sha256 binding mismatch")
+    # turnover sidecar binding (nepse-turnover-reader/1): when the manifest
+    # declares a generation-bound sidecar, the declared path must appear in
+    # files[] with exactly the declared sha256 — generic per-file hashing
+    # alone does not bind the sidecar to record_eligibility.
+    ts_path = rel.get("turnover_sidecar")
+    ts_sha = rel.get("turnover_sidecar_sha256")
+    if ts_path or ts_sha:
+        if not ts_path or not ts_sha:
+            fail("turnover sidecar declared incompletely "
+                 "(path and sha256 both required)")
+        match = [f for f in m["files"] if f.get("path") == ts_path]
+        if not match:
+            fail(f"turnover sidecar {ts_path} not in files[]")
+        if match[0].get("sha256") != ts_sha:
+            fail("turnover sidecar sha256 binding mismatch")
     elig = rel.get("eligible_records", 0)
     if elig and not args.allow_eligible_records:
         fail("eligible_records nonzero — record admission not authorized "
@@ -209,6 +237,33 @@ def main():
         rel_p = f.get("path")
         if psha.get(rel_p) != f.get("sha256"):
             fail(f"payload_sha256 binding mismatch: {rel_p}")
+
+    # S03/F02: undeclared payload rejection — every file physically
+    # present in the payload dir must be declared in files[] (or be
+    # the generation manifest.json, bound separately via
+    # release_manifest_sha256). Smuggled datasets or substituted
+    # certification evidence cannot ride along unverified.
+    declared = set(file_paths)
+    undeclared = []
+    for fp in sorted(pdir.rglob("*")):
+        if not fp.is_file():
+            continue
+        rel = fp.relative_to(pdir).as_posix()
+        if rel == "manifest.json":
+            continue
+        if rel not in declared:
+            undeclared.append(rel)
+    if undeclared:
+        fail(f"undeclared payload files present: {undeclared[:5]}")
+
+    # when the generation manifest is carried in the payload it must
+    # be byte-identical to the digest the bundle manifest binds —
+    # substituted generation manifests are rejected.
+    gmanifest = pdir / "manifest.json"
+    if gmanifest.is_file() and m.get("release_manifest_sha256") and \
+            sha256_file(gmanifest) != m["release_manifest_sha256"]:
+        fail("release_manifest_sha256 mismatch — generation manifest "
+             "substituted or altered")
 
     # pass 2: size + content hash verification (record ACTUAL hashes)
     verified = 0

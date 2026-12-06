@@ -6,6 +6,11 @@ Production remains HOLD, AI recommendations and BUY signals remain disabled,
 
 ## 1. Authentication gate contract
 
+> Superseded for the development rows by the P0 final hardening (`074c217`): an
+> unset mode no longer keeps the local contract, and a development mode also
+> requires `NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT=1`. Staging is now a
+> secured environment. See `AGENT12_P0_FINAL_HARDENING_2026-12-06.md`.
+
 `backend/app/main.py` decides per request whether the authentication perimeter
 applies:
 

@@ -1,0 +1,79 @@
+# P0 — Research Generation Readback and Legacy Containment (2026-12-06)
+
+Scope: PR #595, application research warehouse only. **No production admission.**
+
+## Proof boundary
+
+Every newly imported generation writes a `gen_import_verification` row in
+the **same DuckDB transaction** as the generation import, typed OHLCV rows,
+research-only certification audit and lifecycle registration.
+
+The receipt binds the generation, release, bundle, verified **source dataset
+SHA-256**, typed-row **SHA-256**, record count and verification timestamp.
+The typed digest is derived from the actual DuckDB-decoded rows in deterministic
+security/date order with chunked reads; it is distinct from the source digest.
+
+The API compatibility field `readback_payload_sha256` names the hash-verified
+source dataset recorded in per-row provenance; it **does not** mean storage
+recomputed a canonical digest of the source payload. Storage also returns
+`readback_typed_sha256`, which does authenticate the typed rows.
+
+## Legacy, failed replay and tampered rows
+
+- A generation imported by an older writer without a durable
+  `gen_import_verification` receipt is **BLOCKED** from research activation,
+  even if historical OHLCV rows and a lifecycle row exist.
+- An existing-generation retry with no proof is rejected with
+  `legacy_generation_requires_reconciliation`. A changed payload or
+  mismatched current readback is likewise rejected. No automatic rewrite,
+  deletion, backfill or inference from the old payload is allowed.
+- Activation, reactivation and research reads re-evaluate the proof against
+  the current typed database rows. A changed row, provenance, row count or
+  generation identity is blocked; previously cached research rows are evicted.
+- Rollback preserves legacy and verified audit data; it is not a repair or an
+  admission decision.
+- The database may have research states from a prior software version.
+  They are not self-certified by being present, once active or reactivated.
+
+## Operator reconciliation (manual, independently reviewed)
+
+1. Keep production and recommendations disabled; freeze the current database,
+   preserve the original bundle and make an integrity-checked offline backup.
+2. Inspect `generation_state`, `generation_imports` and
+   `gen_import_verification` for the affected `generation_id`; a missing
+   proof row is a **HOLD**, not a request to synthesize the proof.
+3. Verify original producer bytes, approval signature, bundle provenance,
+   point-in-time cutoff, canonical history consumer response, and source
+   evidence independently. Record hashes and reviewer identity.
+4. When approved, import the verified source under a **new generation ID**
+   using the full current consumer-to-storage gate. Do not mutate the old
+   generation to force its digest to match.
+5. Run the real readback receipt and isolated research activation tests.
+   Preserve the old generation for audit. Agent 11 must independently accept
+   the new candidate before any release decision.
+
+### Read-only SQL inventory
+
+```sql
+SELECT s.generation_id, s.release_id, s.status, s.record_count,
+       CASE WHEN v.generation_id IS NULL
+            THEN 'HOLD_LEGACY_NO_PROOF'
+            WHEN v.release_id != s.release_id
+              OR v.records_count != s.record_count
+            THEN 'HOLD_IDENTITY_OR_COUNT'
+            ELSE 'PROOF_PRESENT_REVALIDATE_TYPED_ROWS'
+       END AS operator_gate
+FROM generation_state AS s
+LEFT JOIN gen_import_verification AS v
+  ON s.generation_id = v.generation_id
+ORDER BY s.created_at DESC;
+```
+
+A proof-present row is **not** a substitute for runtime typed digest
+revalidation or independent release acceptance.
+
+## Scope constraints
+
+No automatic merge, data repair or production activation. Keep
+`admitted_records=0`, AI/BUY disabled, research-only semantics, no fabricated
+records, original evidence immutable, $0 additional cost.

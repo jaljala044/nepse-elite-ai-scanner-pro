@@ -40,6 +40,8 @@ const SHELL = [
   "icons/icon-maskable-512.png"
 ];
 const SCOPE = new URL(self.registration.scope).pathname;
+const SHELL_URLS = new Set(SHELL.map((path) =>
+  new URL(path, self.registration.scope).href));
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -62,26 +64,27 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (!url.pathname.startsWith(SCOPE)) return; // API and other routes untouched
 
-  // Navigation: network-first, cached shell as offline fallback.
+  // Navigation remains network-first; offline fallback is scoped to this
+  // worker's own shell cache, never an unrelated origin-wide cache.
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).catch(() => caches.match("./index.html"))
+      fetch(req).catch(() => caches.open(CACHE).then((cache) =>
+        cache.match(new URL("index.html", self.registration.scope))))
     );
     return;
   }
 
-  // Static shell assets: cache-first (they are content the server already
-  // served; versioned cache name handles invalidation on update).
+  // Only allowlisted, exact shell assets may be intercepted or cached.
+  // Non-shell same-origin GETs (including sensitive future endpoints) go
+  // directly to the network; other Cache Storage namespaces are untouched.
+  if (!SHELL_URLS.has(url.href)) return;
   event.respondWith(
-    caches.match(req).then((hit) => {
+    caches.open(CACHE).then((cache) => cache.match(req).then((hit) => {
       if (hit) return hit;
       return fetch(req).then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
+        if (res.ok) event.waitUntil(cache.put(req, res.clone()));
         return res;
       });
-    })
+    }))
   );
 });

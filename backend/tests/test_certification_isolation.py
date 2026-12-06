@@ -14,15 +14,25 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-os.environ.setdefault("NEPSE_API_DATABASE",
-                      str(Path(tempfile.mkdtemp()) / "iso.duckdb"))
-
-from app import storage, scanner, backtesting_engine  # noqa: E402
-from app import canonical_history_consumer as chc  # noqa: E402
+def setUpModule():
+    global storage, scanner, backtesting_engine, chc
+    tmp = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(tmp.cleanup)
+    env = patch.dict(os.environ, {
+        "NEPSE_API_DATABASE": str(Path(tmp.name) / "iso.duckdb"),
+    })
+    env.start()
+    unittest.addModuleCleanup(env.stop)
+    from app import storage, scanner, backtesting_engine
+    from app import canonical_history_consumer as chc
+    state = patch.multiple(storage, DATA={}, IMPORTS=[])
+    state.start()
+    unittest.addModuleCleanup(state.stop)
 
 
 def _csv(rows):
@@ -75,10 +85,13 @@ class TestResearchIngestCannotCreateEligibility(unittest.TestCase):
     def test_certified_consumer_rejects_non_bundle(self):
         # app-ingested data is not a release bundle; the certified-history
         # consumer must fail closed rather than read research rows
-        out = chc.inspect_release_bundle(
-            Path(tempfile.mkdtemp()) / "not_a_bundle.json")
-        # any non-crashing result must carry rejection reasons
-        self.assertIsNotNone(out)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out = chc.inspect_release_bundle(
+                root / "not_a_bundle.json", root,
+                decision_cutoff="2026-02-01T00:00:00+00:00")
+        self.assertEqual(out["status"], "BLOCKED")
+        self.assertFalse(out["admission_allowed"])
 
 
 class TestRestrictedRowsCannotInfluenceCertifiedScores(unittest.TestCase):

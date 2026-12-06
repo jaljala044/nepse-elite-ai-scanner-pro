@@ -96,7 +96,7 @@ class AssembleIntegrityTests(unittest.TestCase):
         try:
             out = hr.assemble("TEST", "100", [fut], CAL, MASTER)
             self.assertEqual(out["row_count"], 0)
-            self.assertEqual(out["withheld_by_reason"]["future_observation"], 1)
+            self.assertEqual(out["withheld_by_reason"]["available_after_cutoff"], 1)
         finally:
             del CAL[date.today() + timedelta(days=10)]
 

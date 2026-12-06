@@ -170,7 +170,10 @@ class ReleaseStatusTest(unittest.TestCase):
         self.assertEqual(d["pending_human_decisions"]["held_records"], 3)
         self.assertEqual(d["ca_restrictions"], 1)
         self.assertEqual(d["suspension_restrictions"], 1)
-        self.assertIn("certified rows", d["certification_coverage"])
+        self.assertEqual(d["certification_coverage"], "3 certification ledger rows")
+        self.assertEqual(d["latest_eligible_session"], "2026-11-27")
+        self.assertEqual(d["restricted_records_unit"], "held_record_rows")
+        self.assertEqual(d["quarantined_records_unit"], "duplicate_groups")
         self.assertFalse(d["production_recommendations_enabled"])
 
     def test_manifest_db_reports_generation_detail(self):

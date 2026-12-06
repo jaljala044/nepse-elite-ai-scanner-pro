@@ -283,13 +283,16 @@ def _verified_typed_rows(con, generation_id: str, bundle_id: str,
     """
     import hashlib
     import json
+    from datetime import timezone
 
     digest = hashlib.sha256()
     count = 0
     missing = object()
     cursor = con.execute("""
         SELECT security_id, trading_date, open, high, low, close, volume,
-               source_provenance, eligibility_status, restriction_flags
+               adjusted_close, turnover, trades_count, schema_version,
+               created_at_utc, source_provenance, eligibility_status,
+               restriction_flags
         FROM gen_historical_ohlcv WHERE generation_id = ?
         ORDER BY security_id, trading_date
     """, [generation_id])
@@ -297,7 +300,9 @@ def _verified_typed_rows(con, generation_id: str, bundle_id: str,
         chunk = cursor.fetchmany(1024)
         if not chunk:
             break
-        for sid, day, o, h, low, close, volume, raw, eligibility, flags in chunk:
+        for (sid, day, o, h, low, close, volume, adj_close, turnover,
+             trades_count, schema_version, created_at, raw, eligibility,
+             flags) in chunk:
             provenance = json.loads(raw)
             parsed_flags = json.loads(flags) if flags is not None else None
             if (not isinstance(provenance, dict)
@@ -315,7 +320,18 @@ def _verified_typed_rows(con, generation_id: str, bundle_id: str,
                     raise ValueError("typed readback mismatch")
             canonical = json.dumps([
                 sid, str(day), str(o), str(h), str(low), str(close),
-                int(volume), provenance, eligibility, parsed_flags,
+                int(volume),
+                str(adj_close) if adj_close is not None else None,
+                str(turnover) if turnover is not None else None,
+                int(trades_count) if trades_count is not None else None,
+                schema_version,
+                (created_at.astimezone(timezone.utc).isoformat()
+                 if hasattr(created_at, "astimezone")
+                 and created_at.tzinfo is not None
+                 else created_at.isoformat()
+                 if hasattr(created_at, "isoformat")
+                 else str(created_at)),
+                provenance, eligibility, parsed_flags,
             ], sort_keys=True, separators=(",", ":"))
             digest.update(canonical.encode("utf-8") + b"\\n")
             count += 1
@@ -366,16 +382,16 @@ def persist_generation(result: dict) -> dict:
         for b in bars:
             sid = str(b.get("security_id") or "").strip()
             sym = str(b.get("symbol") or "").strip().upper()
-            if not sym:
-                raise ValueError("missing symbol")
-            key = (f"NEPSE:{sym}:{sid}" if sid else f"NEPSE:{sym}",
+            if not sym or not sid:
+                raise ValueError("missing symbol or security identity")
+            key = (f"NEPSE:{sym}:{sid}",
                    date.fromisoformat(str(b["date"])))
             prices = tuple(Decimal(str(b[k])) for k in ("open", "high", "low", "close"))
             volume = Decimal(str(b["volume"]))
             if (key in expected or any(not v.is_finite() or v != v.quantize(Decimal("0.01")) for v in prices)
                     or not volume.is_finite() or volume != int(volume) or volume < 0):
                 raise ValueError("duplicate or unrepresentable bar")
-            expected[key] = (*prices, int(volume), sid or None, b.get("evidence_id"), b.get("available_at"))
+            expected[key] = (*prices, int(volume), sid, b.get("evidence_id"), b.get("available_at"))
     except (ValueError, TypeError, KeyError, InvalidOperation, OverflowError):
         return {"status": "rejected", "reasons": ["invalid_or_duplicate_typed_bar"]}
 
@@ -396,7 +412,15 @@ def persist_generation(result: dict) -> dict:
     payload_hash = hashlib.sha256(
         json.dumps(bars, sort_keys=True).encode()).hexdigest()
 
-    con = connect()
+    # Serialize imports per generation: two concurrent persists of the
+    # same generation_id must not both pass the prior-import check.
+    op_lock = _generation_operation_lock(generation_id)
+    op_lock.acquire()
+    try:
+        con = connect()
+    except Exception:
+        op_lock.release()
+        raise
     try:
         _ensure_generation_tables(con)
 
@@ -469,10 +493,9 @@ def persist_generation(result: dict) -> dict:
             for b in bars:
                 sid = str(b.get("security_id") or "").strip()
                 sym = str(b.get("symbol") or "").strip().upper()
-                security_id = (f"NEPSE:{sym}:{sid}" if sid
-                               else f"NEPSE:{sym}")
+                security_id = f"NEPSE:{sym}:{sid}"
                 provenance = dict(provenance_base)
-                provenance["producer_security_id"] = sid or None
+                provenance["producer_security_id"] = sid
                 provenance["evidence_id"] = b.get("evidence_id")
                 provenance["available_at"] = b.get("available_at")
                 cur = con.execute("""
@@ -553,6 +576,7 @@ def persist_generation(result: dict) -> dict:
                 "production_promotion_allowed": False}
     finally:
         con.close()
+        op_lock.release()
 
 
 def generation_summary() -> dict:
@@ -665,30 +689,65 @@ def _cutoff_day(decision_cutoff):
     return dt.astimezone(timezone.utc).date().isoformat(), None
 
 
+def _pit_available_at(provenance_raw, cutoff_at):
+    """True when the row's source-qualified availability is on/before the
+    mandatory activation cutoff. Missing, malformed or post-cutoff
+    availability is withheld (fail closed)."""
+    import json
+    from datetime import datetime, timezone
+    if cutoff_at is None:
+        return True
+    try:
+        provenance = json.loads(provenance_raw) \
+            if isinstance(provenance_raw, str) else provenance_raw
+        stamp = provenance.get("available_at") if isinstance(
+            provenance, dict) else None
+        if stamp is None:
+            return False
+        avail = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        if avail.tzinfo is None:
+            return False
+        return avail.astimezone(timezone.utc) <= cutoff_at
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
 def _load_generation_from_db(generation_id: str,
-                             cutoff_day: str | None = None) -> dict:
+                             cutoff_at=None, con=None) -> dict:
     """Load generation data from DuckDB into cache.
 
-    When ``cutoff_day`` is given, rows dated after it are withheld
-    (PIT enforcement at the cache boundary)."""
+    When ``cutoff_at`` (a timezone-aware UTC instant) is given, rows dated
+    after its UTC day OR whose provenance ``available_at`` is missing,
+    malformed or later than the cutoff are withheld (PIT enforcement at
+    the cache boundary). Pass ``con`` to read inside the caller's
+    transaction so the rows match the verified snapshot (T14).
+    """
     from .database import connect
-    con = connect()
+    from datetime import timezone
+    own = con is None
+    if own:
+        con = connect()
     try:
+        cutoff_day = (cutoff_at.astimezone(timezone.utc).date().isoformat()
+                      if cutoff_at is not None else None)
         rows = con.execute("""
-            SELECT security_id, trading_date, open, high, low, close, volume
+            SELECT security_id, trading_date, open, high, low, close, volume,
+                   source_provenance
             FROM gen_historical_ohlcv
             WHERE generation_id = ?
             ORDER BY security_id, trading_date
         """, [generation_id]).fetchall()
 
         withheld = 0
-        if cutoff_day is not None:
-            kept = [r for r in rows if str(r[1])[:10] <= cutoff_day]
-            withheld = len(rows) - len(kept)
-            rows = kept
-
         parsed = {}
-        for security_id, d, o, h, l, c, v in rows:
+        for security_id, d, o, h, l, c, v, prov_raw in rows:
+            if cutoff_day is not None and str(d)[:10] > cutoff_day:
+                withheld += 1
+                continue
+            if cutoff_at is not None and not _pit_available_at(
+                    prov_raw, cutoff_at):
+                withheld += 1
+                continue
             parts = str(security_id).split(":")
             if len(parts) >= 2 and parts[0].upper() == "NEPSE":
                 symbol = parts[1].upper()
@@ -701,7 +760,8 @@ def _load_generation_from_db(generation_id: str,
             })
         return {"data": parsed, "pit_withheld_rows": withheld}
     finally:
-        con.close()
+        if own:
+            con.close()
 
 
 # SQL mirror of the security_id -> symbol derivation in
@@ -721,24 +781,35 @@ END
 
 
 def _load_symbol_from_db(generation_id: str, symbol: str,
-                         cutoff_day: str | None = None) -> list[dict]:
+                         cutoff_at=None, con=None) -> list[dict]:
     """Load one symbol's generation rows without materializing the rest.
 
-    Same PIT cutoff filtering and row shape as _load_generation_from_db.
+    Same PIT cutoff and availability filtering and row shape as
+    _load_generation_from_db. Pass ``con`` to read inside the caller's
+    transaction so the rows match the verified snapshot (T14).
     """
     from .database import connect
-    con = connect()
+    from datetime import timezone
+    own = con is None
+    if own:
+        con = connect()
     try:
+        cutoff_day = (cutoff_at.astimezone(timezone.utc).date().isoformat()
+                      if cutoff_at is not None else None)
         rows = con.execute(f"""
-            SELECT security_id, trading_date, open, high, low, close, volume
+            SELECT security_id, trading_date, open, high, low, close, volume,
+                   source_provenance
             FROM gen_historical_ohlcv
             WHERE generation_id = ?
               AND {_SYMBOL_KEY_EXPR} = ?
             ORDER BY security_id, trading_date
         """, [generation_id, symbol]).fetchall()
         parsed = []
-        for _sid, d, o, h, l, c, v in rows:
+        for _sid, d, o, h, l, c, v, prov_raw in rows:
             if cutoff_day is not None and str(d)[:10] > cutoff_day:
+                continue
+            if cutoff_at is not None and not _pit_available_at(
+                    prov_raw, cutoff_at):
                 continue
             parsed.append({
                 "date": d, "open": float(o), "high": float(h),
@@ -746,7 +817,8 @@ def _load_symbol_from_db(generation_id: str, symbol: str,
             })
         return parsed
     finally:
-        con.close()
+        if own:
+            con.close()
 
 
 def _generation_content_fingerprint(con, generation_id: str) -> str:
@@ -769,12 +841,21 @@ def _generation_content_fingerprint(con, generation_id: str) -> str:
                   FROM gen_historical_ohlcv WHERE generation_id = ?) d
         ), rows AS (
             SELECT hash(sha256(concat_ws(chr(31),
-                t.security_id, CAST(t.trading_date AS VARCHAR),
-                CAST(t.open AS VARCHAR), CAST(t.high AS VARCHAR),
-                CAST(t.low AS VARCHAR), CAST(t.close AS VARCHAR),
-                CAST(t.volume AS VARCHAR), pv.ph,
-                CAST(t.eligibility_status AS VARCHAR),
-                COALESCE(CAST(t.restriction_flags AS VARCHAR), '')))) AS h
+                COALESCE(CAST(t.security_id AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.trading_date AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.open AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.high AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.low AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.close AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.volume AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.adjusted_close AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.turnover AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.trades_count AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.schema_version AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(epoch(t.created_at_utc) AS VARCHAR), '<NULL>'),
+                pv.ph,
+                COALESCE(CAST(t.eligibility_status AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.restriction_flags AS VARCHAR), '<NULL>')))) AS h
             FROM gen_historical_ohlcv t
             JOIN pv ON t.source_provenance = pv.p
             WHERE t.generation_id = ?
@@ -828,24 +909,19 @@ def _research_activation_guard(con, release_id: str, generation_id: str):
     return None, proof
 
 
-def _research_read_guard(con, release_id: str, generation_id: str):
-    """Read-path verification: receipts plus content-fingerprint gating.
+def _research_read_guard_tx(con, release_id: str, generation_id: str):
+    """Receipts + fingerprint + (on mismatch) full digest check.
 
-    Receipts are rechecked on every read. The expensive typed-row digest
-    is only recomputed when the on-disk content fingerprint differs from
-    the fingerprint recorded after the last successful full verification
-    in this process — so any external tampering still forces full
-    re-verification and fails closed, while unchanged generations serve
-    reads without rescanning hundreds of thousands of rows in Python.
+    Caller manages the transaction: every query observes ONE snapshot, so
+    the fingerprint that gates the read is computed over exactly the rows
+    a subsequent SELECT in the same transaction would return (T14).
     """
-    proof, reason = _verification_receipts(con, release_id, generation_id)
+    proof, reason = _verification_receipts(
+        con, release_id, generation_id)
     if reason:
         return reason
-    try:
-        fingerprint = _generation_content_fingerprint(
-            con, generation_id)
-    except Exception:
-        return "typed_readback_mismatch"
+    fingerprint = _generation_content_fingerprint(
+        con, generation_id)
     cached = GENERATION_VERIFIED.get(generation_id)
     if cached == (release_id, proof[3], proof[4], fingerprint):
         return None
@@ -857,6 +933,26 @@ def _research_read_guard(con, release_id: str, generation_id: str):
     GENERATION_VERIFIED[generation_id] = (
         release_id, proof[3], proof[4], fingerprint)
     return None
+
+
+def _research_read_guard(con, release_id: str, generation_id: str):
+    """Read-path verification wrapper with its own transaction.
+
+    Prefer ``_research_read_guard_tx`` when row data is fetched on the
+    same connection so verification and reads share one snapshot.
+    """
+    try:
+        con.execute("BEGIN TRANSACTION")
+        reason = _research_read_guard_tx(con, release_id, generation_id)
+        con.execute("COMMIT")
+        return reason
+    except Exception:
+        try:
+            con.execute("ROLLBACK")
+        except Exception:
+            pass
+        GENERATION_VERIFIED.pop(generation_id, None)
+        return "typed_readback_mismatch"
 
 
 def _evict_generation_caches(generation_id: str) -> None:
@@ -882,10 +978,13 @@ def activate_generation(release_id: str, generation_id: str,
     from .database import connect
     from datetime import datetime, timezone
 
+    if decision_cutoff is None:
+        return {"status": "blocked", "reason": "decision_cutoff_required",
+                "release_id": release_id, "generation_id": generation_id}
     cutoff_day, cutoff_err = _cutoff_day(decision_cutoff)
     cutoff_utc = (datetime.fromisoformat(
         str(decision_cutoff).replace("Z", "+00:00")).astimezone(timezone.utc)
-        if decision_cutoff is not None and not cutoff_err else None)
+        if not cutoff_err else None)
     if cutoff_err:
         return {"status": "blocked", "reason": cutoff_err,
                 "release_id": release_id, "generation_id": generation_id}
@@ -979,16 +1078,29 @@ def activate_generation(release_id: str, generation_id: str,
                 con.execute("ROLLBACK")
                 raise
 
-            # Load into cache for fast access (thread-safe)
-            with _GENERATION_LOCK:
+            # Load into cache for fast access (thread-safe). The row
+            # fetch and the fingerprint seed share one transaction so
+            # the cached snapshot is exactly what was verified (T14).
+            con.execute("BEGIN TRANSACTION")
+            try:
                 loaded = _load_generation_from_db(
-                    generation_id, cutoff_day=cutoff_day)
+                    generation_id, cutoff_at=cutoff_utc, con=con)
+                fingerprint = _generation_content_fingerprint(
+                    con, generation_id)
+                con.execute("COMMIT")
+            except Exception:
+                try:
+                    con.execute("ROLLBACK")
+                except Exception:
+                    pass
+                raise
+            with _GENERATION_LOCK:
+                _evict_generation_caches(generation_id)
                 GENERATION_DATA[generation_id] = loaded["data"]
-                # Seed the read-path fingerprint so the first research read
-                # does not repeat the full digest already proven above.
+                # Seed the read-path fingerprint so the first research
+                # read does not repeat the full digest already proven.
                 GENERATION_VERIFIED[generation_id] = (
-                    release_id, proof[3], proof[4],
-                    _generation_content_fingerprint(con, generation_id))
+                    release_id, proof[3], proof[4], fingerprint)
 
             return {
                 "status": "activated",
@@ -1021,9 +1133,11 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
         con = connect()
         _ensure_generation_tables(con)
         try:
-            # Check if generation exists
+            # Check if generation exists; rollback is bound to the
+            # release that owns the activation (T17).
             existing = con.execute("""
-                SELECT status FROM generation_state WHERE generation_id = ?
+                SELECT status, release_id FROM generation_state
+                WHERE generation_id = ?
             """, [generation_id]).fetchone()
 
             if not existing:
@@ -1032,6 +1146,12 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
                     "release_id": release_id,
                     "generation_id": generation_id,
                 }
+
+            if existing[1] != release_id:
+                return {"status": "blocked",
+                        "reason": "rollback_release_mismatch",
+                        "release_id": release_id,
+                        "generation_id": generation_id}
 
             if existing[0] == "imported":
                 # An import that never activated has no PIT cutoff receipt.
@@ -1112,50 +1232,72 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
                 SELECT release_id, decision_cutoff_utc
                 FROM gen_activation_cutoff WHERE generation_id = ?
             """, [generation_id]).fetchone()
-            if cutoff_proof is None or cutoff_proof[0] != state[1]:
+            if (cutoff_proof is None or cutoff_proof[0] != state[1]
+                    or cutoff_proof[1] is None):
                 _evict_generation_caches(generation_id)
                 return {"status": "blocked",
                         "reason": "legacy_activation_cutoff_unverified",
                         "generation_id": generation_id}
-            guard_reason = _research_read_guard(
-                con, state[1], generation_id)
-            if guard_reason:
+
+            # Mandatory activation cutoff as an exact UTC instant.
+            cutoff_at = cutoff_proof[1].astimezone(timezone.utc)
+
+            # Verification and row fetch share ONE transaction so the
+            # fingerprint-verified snapshot is exactly what is served
+            # (T14 TOCTOU).
+            con.execute("BEGIN TRANSACTION")
+            try:
+                guard_reason = _research_read_guard_tx(
+                    con, state[1], generation_id)
+                if guard_reason:
+                    con.execute("ROLLBACK")
+                    _evict_generation_caches(generation_id)
+                    return {"status": "blocked", "reason": guard_reason,
+                            "generation_id": generation_id}
+
+                if symbol:
+                    symbol = symbol.upper()
+                    if generation_id in GENERATION_DATA:
+                        rows = GENERATION_DATA[generation_id].get(
+                            symbol, [])
+                    else:
+                        cache_key = (generation_id, symbol)
+                        if cache_key not in GENERATION_SYMBOL_DATA:
+                            # Applies even after process restart, proof
+                            # refusal and eviction; the guard above proved
+                            # the typed rows against the import receipt.
+                            GENERATION_SYMBOL_DATA[cache_key] = \
+                                _load_symbol_from_db(
+                                    generation_id, symbol,
+                                    cutoff_at=cutoff_at, con=con)
+                        rows = GENERATION_SYMBOL_DATA[cache_key]
+                    con.execute("COMMIT")
+                    return {
+                        "status": "ok",
+                        "generation_id": generation_id,
+                        "symbol": symbol,
+                        "rows": rows,
+                        "research_only": True,
+                    }
+
+                # Load from cache or DB inside the verified snapshot.
+                if generation_id not in GENERATION_DATA:
+                    GENERATION_DATA[generation_id] = \
+                        _load_generation_from_db(
+                            generation_id, cutoff_at=cutoff_at,
+                            con=con)["data"]
+                con.execute("COMMIT")
+            except Exception:
+                try:
+                    con.execute("ROLLBACK")
+                except Exception:
+                    pass
                 _evict_generation_caches(generation_id)
-                return {"status": "blocked", "reason": guard_reason,
+                return {"status": "blocked",
+                        "reason": "typed_readback_mismatch",
                         "generation_id": generation_id}
         finally:
             con.close()
-
-        cutoff_day = (cutoff_proof[1].astimezone(
-            timezone.utc).date().isoformat()
-            if cutoff_proof[1] is not None else None)
-
-        if symbol:
-            symbol = symbol.upper()
-            if generation_id in GENERATION_DATA:
-                rows = GENERATION_DATA[generation_id].get(symbol, [])
-            else:
-                cache_key = (generation_id, symbol)
-                if cache_key not in GENERATION_SYMBOL_DATA:
-                    # Applies even after process restart, proof refusal
-                    # and eviction; the read guard above already proved
-                    # the typed rows against the import receipt.
-                    GENERATION_SYMBOL_DATA[cache_key] = _load_symbol_from_db(
-                        generation_id, symbol, cutoff_day=cutoff_day)
-                rows = GENERATION_SYMBOL_DATA[cache_key]
-            return {
-                "status": "ok",
-                "generation_id": generation_id,
-                "symbol": symbol,
-                "rows": rows,
-                "research_only": True,
-            }
-
-        # Load from cache or DB
-        if generation_id not in GENERATION_DATA:
-            # Applies even after process restart, proof refusal and eviction.
-            GENERATION_DATA[generation_id] = _load_generation_from_db(
-                generation_id, cutoff_day=cutoff_day)["data"]
 
         gen_data = GENERATION_DATA[generation_id]
         return {

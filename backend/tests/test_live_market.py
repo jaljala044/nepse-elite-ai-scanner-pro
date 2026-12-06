@@ -11,7 +11,13 @@ from app import live_market as lm  # noqa: E402
 
 class LiveMarketCoreTests(unittest.TestCase):
     def test_schedule_closed_on_friday(self):
-        sched = lm.market_schedule()
+        from datetime import datetime
+        # Fixed post-close instant: the assertion must not depend on the
+        # wall-clock phase at test time.
+        fixed = datetime(2026, 12, 4, 16, 0,
+                         tzinfo=lm.NPT)  # Friday 16:00 NPT -> CLOSED
+        with mock.patch.object(lm, "_npt_now", return_value=fixed):
+            sched = lm.market_schedule()
         self.assertIn("npt_date", sched)
         self.assertIn(sched["scheduled_session"], ("OPEN", "CLOSED"))
         self.assertIn("continuous", sched["session_hours_npt"])

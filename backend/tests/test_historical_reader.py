@@ -345,7 +345,7 @@ class GenerationPositiveReadbackTests(unittest.TestCase):
             self._mkdb(db)
             with patch.dict(os.environ,
                             {"NEPSE_API_DATABASE": db}):
-                rows, err = hr._generation_rows(
+                rows, err, _c = hr._generation_rows(
                     "NABIL", "100", "gen-a", "rel-2026-12-04a")
                 # Legacy synthetic generation has an import binding but no
                 # activation, receipt or typed-row proof. It must not serve
@@ -353,12 +353,12 @@ class GenerationPositiveReadbackTests(unittest.TestCase):
                 self.assertEqual(rows, [])
                 self.assertEqual(err, "generation_not_activated")
                 # wrong release binding rejected
-                rows2, err2 = hr._generation_rows(
+                rows2, err2, _c2 = hr._generation_rows(
                     "NABIL", "100", "gen-a", "rel-WRONG")
                 self.assertEqual(rows2, [])
                 self.assertEqual(err2, "release_generation_mismatch")
                 # unknown generation rejected
-                rows3, err3 = hr._generation_rows(
+                rows3, err3, _c3 = hr._generation_rows(
                     "NABIL", "100", "gen-nope", None)
                 self.assertEqual(err3, "unknown_generation")
 

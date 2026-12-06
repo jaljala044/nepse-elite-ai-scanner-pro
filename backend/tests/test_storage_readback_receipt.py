@@ -32,7 +32,7 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
                 "date": "2026-12-04", "open": "100.00",
                 "high": "105.00", "low": "99.00",
                 "close": "103.00", "volume": "1000",
-                "evidence_id": "synthetic", "available_at": "2026-12-04T11:00:00Z",
+                "evidence_id": "synthetic", "available_at": "2026-01-01T00:00:00Z",
             }],
             "symbols": ["AAA"], "bundle_id": "bundle-test",
             "dataset_sha256": "a" * 64,

@@ -68,7 +68,7 @@ class HistoricalResearchProofTests(unittest.TestCase):
 
     def test_verified_active_generation_retrievable_with_pit(self):
         self.activate()
-        rows, err = historical_reader._generation_rows(
+        rows, err, _cutoff = historical_reader._generation_rows(
             "NABIL", "131", self.GEN, self.REL, "2024-12-31")
         self.assertIsNone(err, err)
         self.assertEqual(len(rows), 1)

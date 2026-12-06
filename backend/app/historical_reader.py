@@ -316,29 +316,29 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
     try:
         from .database import connect
         from .storage import (_generation_operation_lock,
-                              _research_read_guard)
+                              _research_read_guard_tx)
     except Exception as exc:
-        return [], f"generation_store_import_failed:{type(exc).__name__}"
+        return [], f"generation_store_import_failed:{type(exc).__name__}", None
 
     with _generation_operation_lock(generation_id):
         try:
             con = connect()
         except Exception as exc:
-            return [], f"generation_store_unavailable:{type(exc).__name__}"
+            return [], f"generation_store_unavailable:{type(exc).__name__}", None
         try:
             try:
                 binds = con.execute(
                     "SELECT release_id, generation_id FROM generation_imports "
                     "WHERE generation_id = ?", [generation_id]).fetchall()
             except Exception:
-                return [], "generation_binding_unreadable"
+                return [], "generation_binding_unreadable", None
             if not binds:
-                return [], "unknown_generation"
+                return [], "unknown_generation", None
             releases = {b[0] for b in binds}
             if release_id is not None and release_id not in releases:
-                return [], "release_generation_mismatch"
+                return [], "release_generation_mismatch", None
             if len(releases) != 1:
-                return [], "ambiguous_release_binding"
+                return [], "ambiguous_release_binding", None
             bound_release = next(iter(releases))
 
             try:
@@ -346,11 +346,11 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
                     "SELECT release_id, status FROM generation_state "
                     "WHERE generation_id = ?", [generation_id]).fetchone()
             except Exception:
-                return [], "generation_lifecycle_unavailable"
+                return [], "generation_lifecycle_unavailable", None
             if state is None or state[1] != "activated":
-                return [], "generation_not_activated"
+                return [], "generation_not_activated", None
             if state[0] != bound_release:
-                return [], "generation_identity_or_count_mismatch"
+                return [], "generation_identity_or_count_mismatch", None
 
             try:
                 cutoff_row = con.execute(
@@ -358,33 +358,37 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
                     "FROM gen_activation_cutoff WHERE generation_id = ?",
                     [generation_id]).fetchone()
             except Exception:
-                return [], "legacy_activation_cutoff_unverified"
+                return [], "legacy_activation_cutoff_unverified", None
             if (cutoff_row is None or cutoff_row[0] != bound_release
                     or cutoff_row[1] is None):
-                return [], "legacy_activation_cutoff_unverified"
+                return [], "legacy_activation_cutoff_unverified", None
             activated_cutoff = cutoff_row[1].astimezone(timezone.utc)
+            effective_cutoff = activated_cutoff
             if decision_cutoff is not None:
                 requested = _dt(decision_cutoff)
                 if requested is None:
-                    return [], "invalid_decision_cutoff"
+                    return [], "invalid_decision_cutoff", None
                 if requested > activated_cutoff:
-                    return [], "decision_cutoff_exceeds_activation"
+                    return [], "decision_cutoff_exceeds_activation", None
+                effective_cutoff = requested
 
+            # Verification and the row fetch share ONE transaction so
+            # the fingerprint-verified snapshot is exactly what is read
+            # (T14 TOCTOU).
             try:
-                reason = _research_read_guard(
+                con.execute("BEGIN TRANSACTION")
+                reason = _research_read_guard_tx(
                     con, bound_release, generation_id)
-            except Exception:
-                return [], "generation_proof_unavailable"
-            if reason:
-                return [], reason
+                if reason:
+                    con.execute("ROLLBACK")
+                    return [], reason, None
 
-            # persist_generation stores a typed, symbol-bound identity key:
-            # a bare producer numeric SID must never match a different
-            # security in another generation.
-            typed_sid = (f"NEPSE:{str(symbol).upper()}:{security_id}"
-                         if security_id else
-                         f"NEPSE:{str(symbol).upper()}")
-            try:
+                # persist_generation stores a typed, symbol-bound identity
+                # key: a bare producer numeric SID must never match a
+                # different security in another generation.
+                typed_sid = (f"NEPSE:{str(symbol).upper()}:{security_id}"
+                             if security_id else
+                             f"NEPSE:{str(symbol).upper()}")
                 rows = con.execute(
                     "SELECT security_id, trading_date, open, high, low, "
                     "close, volume, eligibility_status, restriction_flags, "
@@ -392,9 +396,14 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
                     "WHERE security_id = ? AND generation_id = ? "
                     "AND trading_date <= ? ORDER BY trading_date",
                     [typed_sid, generation_id,
-                     activated_cutoff.date()]).fetchall()
+                     effective_cutoff.date()]).fetchall()
+                con.execute("COMMIT")
             except Exception:
-                return [], "generation_query_failed"
+                try:
+                    con.execute("ROLLBACK")
+                except Exception:
+                    pass
+                return [], "generation_query_failed", None
         finally:
             con.close()
 
@@ -406,9 +415,9 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
                             if isinstance(rflags, str) else rflags)
             if (not isinstance(prov_d, dict)
                     or not isinstance(restrictions, list)):
-                return [], "generation_row_provenance_invalid"
+                return [], "generation_row_provenance_invalid", None
         except (ValueError, TypeError):
-            return [], "generation_row_provenance_invalid"
+            return [], "generation_row_provenance_invalid", None
         # Retrieval and import timestamps are not contemporary
         # availability evidence. Only the source-qualified field is used.
         out.append({
@@ -419,7 +428,7 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
             "eligibility_status": elig, "restriction_flags": restrictions,
             "provenance": prov_d, "dataset": "typed_generation",
         })
-    return out, None
+    return out, None, effective_cutoff.isoformat()
 
 def read_daily(symbol, security_id=None, start=None, end=None,
                generation_id=None, release_id=None, decision_cutoff=None):
@@ -449,9 +458,10 @@ def read_daily(symbol, security_id=None, start=None, end=None,
                 "missing_sessions_in_range": [],
                 "missing_session_count": 0}
     gen_error = None
+    gen_cutoff = None
     if generation_id:
-        rows, gen_error = _generation_rows(symbol, sid, generation_id,
-                                           release_id, decision_cutoff)
+        rows, gen_error, gen_cutoff = _generation_rows(
+            symbol, sid, generation_id, release_id, decision_cutoff)
         if gen_error:
             return {"symbol": symbol, "security_id": sid,
                     "status": "UNAVAILABLE", "data_class":
@@ -469,7 +479,8 @@ def read_daily(symbol, security_id=None, start=None, end=None,
     for r in rows:
         r.setdefault("security_id", sid)
     out = assemble(symbol, sid, rows, cal, m,
-                   cutoff=decision_cutoff, start=start, end=end)
+                   cutoff=decision_cutoff or gen_cutoff,
+                   start=start, end=end)
     if generation_id:
         out["generation_id"] = generation_id
         out["release_id"] = release_id

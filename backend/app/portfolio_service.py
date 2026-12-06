@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -110,6 +111,21 @@ def _connect():
     return con
 
 
+@contextmanager
+def _session():
+    """Commit or roll back the work, then always release the SQLite handle.
+
+    ``with sqlite3.connect(...)`` commits but never closes, so repeated private
+    requests leaked one descriptor per call until the process ran out.
+    """
+    con = _connect()
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
 def _portfolio(row):
     return {"id": row["id"], "name": row["name"],
             "created_at": row["created_at"], "updated_at": row["updated_at"]}
@@ -121,7 +137,7 @@ def create_portfolio(owner: str, name: str) -> dict:
         raise ValueError("name must contain 1 to 100 characters")
     now = datetime.now(timezone.utc).isoformat()
     item_id = str(uuid4())
-    with _connect() as con:
+    with _session() as con:
         con.execute(
             "INSERT INTO portfolios (id,owner,name,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,NULL)",
             (item_id, owner, name, now, now))
@@ -131,14 +147,14 @@ def create_portfolio(owner: str, name: str) -> dict:
 
 
 def list_portfolios(owner: str) -> list[dict]:
-    with _connect() as con:
+    with _session() as con:
         rows = con.execute("SELECT * FROM portfolios WHERE owner=? AND deleted_at IS NULL ORDER BY created_at,id",
                            (owner,)).fetchall()
     return [_portfolio(row) for row in rows]
 
 
 def get_portfolio(owner: str, portfolio_id: str) -> dict | None:
-    with _connect() as con:
+    with _session() as con:
         row = con.execute("SELECT * FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
                           (portfolio_id, owner)).fetchone()
     return _portfolio(row) if row else None
@@ -149,7 +165,7 @@ def update_portfolio(owner: str, portfolio_id: str, name: str) -> dict | None:
     if not name or len(name) > _NAME_LIMIT:
         raise ValueError("name must contain 1 to 100 characters")
     now = datetime.now(timezone.utc).isoformat()
-    with _connect() as con:
+    with _session() as con:
         changed = con.execute(
             "UPDATE portfolios SET name=?,updated_at=? WHERE id=? AND owner=? AND deleted_at IS NULL",
             (name, now, portfolio_id, owner)).rowcount
@@ -163,7 +179,7 @@ def delete_portfolio(owner: str, portfolio_id: str) -> bool:
     # transaction ledger. Any eventual privacy/account-erasure workflow is a
     # separate, explicit retention-policy operation.
     now = datetime.now(timezone.utc).isoformat()
-    with _connect() as con:
+    with _session() as con:
         changed = con.execute(
             "UPDATE portfolios SET deleted_at=?,updated_at=? "
             "WHERE id=? AND owner=? AND deleted_at IS NULL",
@@ -198,7 +214,7 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
             raise ValueError("idempotency_key must contain 1 to 200 characters")
     transaction_id = str(uuid4())
     now = datetime.now(timezone.utc).isoformat()
-    with _connect() as con:
+    with _session() as con:
         # Serialize the idempotency lookup + insert so concurrent replays cannot
         # race past the pre-insert check. SQLite grants the write reservation
         # before either request reads the idempotency key.
@@ -284,7 +300,7 @@ def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:
 
 
 def portfolio_positions(owner: str, portfolio_id: str) -> list[dict] | None:
-    with _connect() as con:
+    with _session() as con:
         exists = con.execute("SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
                              (portfolio_id, owner)).fetchone()
         if not exists:
@@ -293,7 +309,7 @@ def portfolio_positions(owner: str, portfolio_id: str) -> list[dict] | None:
 
 
 def portfolio_transactions(owner: str, portfolio_id: str) -> list[dict] | None:
-    with _connect() as con:
+    with _session() as con:
         exists = con.execute("SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
                              (portfolio_id, owner)).fetchone()
         if not exists:
@@ -317,7 +333,7 @@ def set_holding_preference(owner: str, portfolio_id: str, *, symbol: str, horizo
     if risk_preference not in HOLDING_RISK_PREFERENCES:
         raise ValueError("unsupported risk preference")
     now = datetime.now(timezone.utc).isoformat()
-    with _connect() as con:
+    with _session() as con:
         exists = con.execute("SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL", (portfolio_id, owner)).fetchone()
         if exists is None:
             raise LookupError("portfolio not found")
@@ -333,7 +349,7 @@ def set_holding_preference(owner: str, portfolio_id: str, *, symbol: str, horizo
 
 
 def list_holding_preferences(owner: str, portfolio_id: str) -> list[dict] | None:
-    with _connect() as con:
+    with _session() as con:
         exists = con.execute("SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL", (portfolio_id, owner)).fetchone()
         if exists is None:
             return None

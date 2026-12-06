@@ -26,13 +26,24 @@ def _connect():
     return c
 
 def watchlist(owner):
-    with _connect() as c:
-        return [r[0] for r in c.execute("SELECT symbol FROM watchlists WHERE owner=? ORDER BY symbol",(owner,))]
+    # sqlite3 connections commit on context exit but never close, so an
+    # unclosed handle per request leaks descriptors until the process exhausts
+    # them. Always release the connection explicitly.
+    c=_connect()
+    try:
+        with c:
+            return [r[0] for r in c.execute("SELECT symbol FROM watchlists WHERE owner=? ORDER BY symbol",(owner,))]
+    finally:
+        c.close()
 
 def set_watchlist(owner,symbols):
     if len(symbols)>300 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z0-9]{1,20}",s) for s in symbols):
         raise ValueError("Invalid watchlist")
-    with _connect() as c:
-        c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
-        c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
+    c=_connect()
+    try:
+        with c:
+            c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
+            c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
+    finally:
+        c.close()
     return watchlist(owner)

@@ -1781,6 +1781,20 @@ def _is_public_shell_asset(request: Request) -> bool:
     except (OSError, ValueError):
         return False
 
+_DEVELOPMENT_DEPLOYMENT_MODES = frozenset({"", "development", "dev", "local", "test"})
+
+
+def _deployment_mode_requires_auth() -> bool:
+    """Only an explicit development mode may skip the authentication perimeter.
+
+    An unset mode keeps the local development contract. Any other value,
+    including ``production``, ``staging`` or a misspelling, fails closed so an
+    unknown deployment mode cannot expose unauthenticated ingest and market
+    routes.
+    """
+    mode = os.getenv("NEPSE_DEPLOYMENT_MODE", "").strip().lower()
+    return mode not in _DEVELOPMENT_DEPLOYMENT_MODES
+
 
 @app.middleware("http")
 async def private_deployment_gate(request: Request, call_next):
@@ -1793,8 +1807,12 @@ async def private_deployment_gate(request: Request, call_next):
             response.headers["Pragma"] = "no-cache"
         return response
 
-    # Opt-in development API only. A deployed service must authenticate all non-health routes.
-    if os.getenv("NEPSE_DEPLOYMENT_MODE") == "private" and request.url.path != "/health" \
+    # Opt-in development API only. A deployed service must authenticate all
+    # non-health routes. Fail closed: only an explicit development mode may
+    # skip the perimeter, so a misspelled or unknown deployment mode cannot
+    # silently expose unauthenticated ingest and market routes. Public PWA
+    # shell assets stay exempt so the offline shell keeps working.
+    if _deployment_mode_requires_auth() and request.url.path != "/health" \
             and not _is_public_shell_asset(request):
         try:
             owner = principal(request)

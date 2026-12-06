@@ -1,0 +1,95 @@
+"""Independent application tests: deployment-mode authentication perimeter.
+
+Regression coverage for a fail-open defect: only the exact string ``private``
+enabled the perimeter, so ``NEPSE_DEPLOYMENT_MODE=production`` (or any typo)
+left ingest, market and scan routes unauthenticated.
+"""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+SECRET = "k" * 40
+ADMIN = "admin@example.com"
+ADMIN_HEADERS = {"x-nepse-proxy-secret": SECRET, "x-nepse-subject": ADMIN}
+
+CSV = b"symbol,date,open,high,low,close,volume\nNABIL,2025-01-02,10,12,9,11,100\n"
+
+
+class DeploymentModeGateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db_env = patch.dict(os.environ, {
+            "NEPSE_API_DATABASE": str(Path(self.tmp.name) / "market.duckdb"),
+            "NEPSE_PRIVATE_DB": str(Path(self.tmp.name) / "accounts.sqlite3"),
+            "NEPSE_PROXY_SECRET": SECRET,
+            "NEPSE_ADMIN_SUBJECTS": ADMIN,
+        })
+        self.db_env.start()
+        self.addCleanup(self.db_env.stop)
+        self.client = TestClient(app, raise_server_exceptions=False)
+
+    def _with_mode(self, value):
+        manager = patch.dict(os.environ, {})
+        manager.start()
+        try:
+            if value is None:
+                os.environ.pop("NEPSE_DEPLOYMENT_MODE", None)
+            else:
+                os.environ["NEPSE_DEPLOYMENT_MODE"] = value
+        finally:
+            pass
+        self.addCleanup(manager.stop)
+
+    def test_unknown_deployment_mode_fails_closed(self):
+        for mode in ("production", "prod", "staging", "Private ", "typo"):
+            with self.subTest(mode=mode):
+                self._with_mode(mode)
+                self.assertEqual(self.client.get("/health").status_code, 200)
+                self.assertEqual(self.client.get("/v1/symbols").status_code, 401)
+                self.assertEqual(self.client.get("/v1/imports").status_code, 401)
+                self.assertEqual(
+                    self.client.post("/v1/scan", json={"symbols": ["NABIL"]}).status_code, 401
+                )
+                self.assertEqual(
+                    self.client.post(
+                        "/v1/ingest/csv", files={"file": ("x.csv", CSV, "text/csv")}
+                    ).status_code,
+                    401,
+                )
+
+    def test_authenticated_operator_still_reaches_protected_routes(self):
+        self._with_mode("production")
+        self.assertEqual(self.client.get("/v1/symbols", headers=ADMIN_HEADERS).status_code, 200)
+        response = self.client.post(
+            "/v1/ingest/csv",
+            files={"file": ("x.csv", CSV, "text/csv")},
+            headers=ADMIN_HEADERS,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["rows_accepted"], 1)
+
+    def test_non_admin_operator_cannot_write_market_data(self):
+        self._with_mode("production")
+        headers = {"x-nepse-proxy-secret": SECRET, "x-nepse-subject": "analyst@example.com"}
+        response = self.client.post(
+            "/v1/ingest/csv", files={"file": ("x.csv", CSV, "text/csv")}, headers=headers
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_unset_or_explicit_development_mode_keeps_local_contract(self):
+        for mode in (None, "development", "dev", "local", "test"):
+            with self.subTest(mode=mode):
+                self._with_mode(mode)
+                self.assertEqual(self.client.get("/health").status_code, 200)
+                self.assertEqual(self.client.get("/v1/symbols").status_code, 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

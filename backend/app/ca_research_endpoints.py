@@ -14,14 +14,13 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import ca_runtime
 from .private_accounts import principal
 from .research_trust import SCOPE_CONSUMER_STATUS, verify_operator_token
 
-router = APIRouter()
 _SYMBOL = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_LEDGER_BYTES = 32 * 1024 * 1024
@@ -85,7 +84,6 @@ def _restricted(reason: str, **metadata) -> dict:
     }
 
 
-@router.post("/v1/research/corporate-actions/history")
 def corporate_actions_history(
         payload: CorporateActionHistoryRequest, request: Request,
         authorization: str = Header(default="")):
@@ -121,7 +119,6 @@ def corporate_actions_history(
             "admitted_records": 0}
 
 
-@router.post("/v1/research/corporate-actions/eligibility")
 def corporate_actions_eligibility(
         payload: CorporateActionEligibilityRequest, request: Request,
         authorization: str = Header(default="")):
@@ -169,7 +166,6 @@ def _server_ledger() -> tuple[Path | None, str]:
     return path, "sha256_pinned_research_bytes"
 
 
-@router.get("/v1/research/correction-impact")
 def corporate_action_correction_impact(
         request: Request, decision_time: str,
         symbol: str | None = None, security_id: str | None = None,
@@ -215,3 +211,14 @@ def corporate_action_correction_impact(
                        corrections_accepted=result.get("corrections_accepted", 0),
                        corrections_rejected=result.get("corrections_rejected", 0),
                        binding_skipped=result.get("binding_skipped", 0))
+
+def register_ca_research_routes(app) -> None:
+    """Add ordinary APIRoute instances; preserve existing route-list API.
+
+    Avoid app.include_router here: this FastAPI/Starlette combination also
+    inserts an _IncludedRouter sentinel that lacks a .path attribute and
+    breaks existing route audits and compatibility tools.
+    """
+    app.post("/v1/research/corporate-actions/history")(corporate_actions_history)
+    app.post("/v1/research/corporate-actions/eligibility")(corporate_actions_eligibility)
+    app.get("/v1/research/correction-impact")(corporate_action_correction_impact)

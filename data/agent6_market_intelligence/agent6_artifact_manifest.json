@@ -1,0 +1,40 @@
+{
+  "admitted_records": 0,
+  "certified": false,
+  "data_class": "research_candidate",
+  "datasets": {
+    "breadth": {
+      "path": "agent6_breadth_intelligence_v3_2026-12-01.csv",
+      "sha256": "98fc640f3433f4567b96bb1e62a53d967ea175d7cb9a31d8b2e16602c0142c02"
+    },
+    "exposure_rules": {
+      "path": "agent6_market_exposure_rules_v3_2026-12-01.csv",
+      "sha256": "a1daa9a0ec3fec99a15acc258df2ddb65e6b4cdc6dbcfc17493095fda5adf3c8"
+    },
+    "regime": {
+      "path": "agent6_market_regime_v3_2026-12-01.csv",
+      "sha256": "6e889b1a71c9b13453a231a8273bd95181ffb48426b2074d325389e03b8a28c7"
+    },
+    "risk_dashboard": {
+      "path": "agent6_market_risk_dashboard_v3_2026-12-01.csv",
+      "sha256": "b8cd3b7191d201096f2a393c236cfe490a24dc8911af5a84ac3b50dc00999ef4"
+    },
+    "sector_rotation": {
+      "path": "agent6_sector_rotation_intelligence_v3_2026-12-01.csv",
+      "sha256": "b3189018c32da6c9813c682a06325d5428d6e8f777e4b0c688564497b5f6ccd1"
+    },
+    "trading_calendar": {
+      "path": "trading_calendar.csv",
+      "sha256": "3d9f7a1200d7e3e963b9aeea5315433ea3e69fec14833294e1be156ed4b3880d"
+    }
+  },
+  "generated_at_utc": "2026-12-06T11:57:48.655103+00:00",
+  "producer": {
+    "branch": "agent6/l4-market-intelligence-completion",
+    "commit": "f1daba64d7c375974daafa655614418e73e8a3ff",
+    "engine_commit": "96265d39e1b5f0f2638eab070183739697d2b453",
+    "repo": "nepse-master-data"
+  },
+  "production_promotion_allowed": false,
+  "schema_version": "agent6-market-intelligence-artifacts/1.0.0"
+}

@@ -80,7 +80,7 @@ class HistoricalResearchProofTests(unittest.TestCase):
         result = response.json()
         self.assertTrue(result["generation_scoped"])
         self.assertEqual(result["row_count"], 1)
-        self.assertEqual(result["rows"][0]["close"], "105")
+        self.assertEqual(result["rows"][0]["close"], "105.00")
         self.assertFalse(result["certified"])
         self.assertEqual(result["admitted_records"], 0)
 

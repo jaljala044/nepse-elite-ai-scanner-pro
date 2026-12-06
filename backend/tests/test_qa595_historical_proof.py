@@ -31,7 +31,7 @@ class HistoricalResearchProofTests(unittest.TestCase):
         })
         self.env.start()
         self.addCleanup(self.env.stop)
-        self.addCleanup(lambda: storage.GENERATION_DATA.pop(self.GEN, None))
+        self.addCleanup(storage._evict_generation_caches, self.GEN)
         self.client = TestClient(app)
         self.auth = {"x-nepse-proxy-secret": "s" * 40,
                      "x-nepse-subject": "qa595-reviewer"}

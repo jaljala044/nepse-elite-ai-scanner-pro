@@ -316,7 +316,7 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
     try:
         from .database import connect
         from .storage import (_generation_operation_lock,
-                              _research_activation_guard)
+                              _research_read_guard)
     except Exception as exc:
         return [], f"generation_store_import_failed:{type(exc).__name__}"
 
@@ -371,7 +371,7 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
                     return [], "decision_cutoff_exceeds_activation"
 
             try:
-                reason = _research_activation_guard(
+                reason = _research_read_guard(
                     con, bound_release, generation_id)
             except Exception:
                 return [], "generation_proof_unavailable"

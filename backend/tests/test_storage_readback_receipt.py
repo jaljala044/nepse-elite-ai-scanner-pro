@@ -21,6 +21,8 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {"NEPSE_API_DATABASE": self.db})
         self.env.start()
         self.addCleanup(self.env.stop)
+        self.addCleanup(storage._evict_generation_caches, "gen-test")
+        self.addCleanup(storage._evict_generation_caches, "gen-other")
 
     def loaded(self, **overrides):
         result = {
@@ -296,6 +298,11 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
 
         with patch.object(storage, "_research_activation_guard",
                           side_effect=slow_guard):
+            # Force both generations onto the slow verification path so the
+            # patched guard is actually entered (activation seeds the
+            # fingerprint cache; reads with a matching fingerprint skip it).
+            storage.GENERATION_VERIFIED.pop("gen-test", None)
+            storage.GENERATION_VERIFIED.pop("gen-other", None)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 slow = pool.submit(storage.get_generation_data, "gen-test", "AAA")
                 try:

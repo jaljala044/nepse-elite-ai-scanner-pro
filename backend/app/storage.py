@@ -618,6 +618,13 @@ def generation_summary() -> dict:
 # Generation-scoped research data (persistent in DuckDB, loaded on demand)
 # GENERATION_DATA is now a cache; source of truth is gen_historical_ohlcv table
 GENERATION_DATA = {}  # generation_id -> {symbol -> [rows]} (cache)
+# Per-symbol lazy cache for symbol-scoped reads; avoids materializing the
+# whole generation (hundreds of MB at staging scale) for single-symbol reads.
+GENERATION_SYMBOL_DATA = {}  # (generation_id, symbol) -> [rows]
+# generation_id -> (release_id, receipt_digest, receipt_count, fingerprint)
+# A verified content fingerprint is only a change detector: any mismatch
+# forces a full _verified_typed_rows digest re-verification on disk.
+GENERATION_VERIFIED = {}
 
 # Thread-safe locks for concurrent generation operations
 import threading
@@ -697,11 +704,93 @@ def _load_generation_from_db(generation_id: str,
         con.close()
 
 
-def _research_activation_guard(con, release_id: str, generation_id: str):
-    """Deny research activation or reads without a still-valid typed proof.
+# SQL mirror of the security_id -> symbol derivation in
+# _load_generation_from_db: "NEPSE:<SYM>:..." uses segment 2, any other
+# colon-containing id uses its last segment, and colon-free ids are used
+# verbatim. All comparisons are upper-cased.
+_SYMBOL_KEY_EXPR = """
+CASE
+    WHEN contains(security_id, ':')
+         AND upper(split_part(security_id, ':', 1)) = 'NEPSE'
+        THEN upper(split_part(security_id, ':', 2))
+    WHEN contains(security_id, ':')
+        THEN upper(COALESCE(regexp_extract(security_id, '[^:]+$'), ''))
+    ELSE upper(security_id)
+END
+"""
 
-    Legacy imports deliberately require a new, separately qualified
-    generation. Neither a failed retry nor rollback deletes audit rows.
+
+def _load_symbol_from_db(generation_id: str, symbol: str,
+                         cutoff_day: str | None = None) -> list[dict]:
+    """Load one symbol's generation rows without materializing the rest.
+
+    Same PIT cutoff filtering and row shape as _load_generation_from_db.
+    """
+    from .database import connect
+    con = connect()
+    try:
+        rows = con.execute(f"""
+            SELECT security_id, trading_date, open, high, low, close, volume
+            FROM gen_historical_ohlcv
+            WHERE generation_id = ?
+              AND {_SYMBOL_KEY_EXPR} = ?
+            ORDER BY security_id, trading_date
+        """, [generation_id, symbol]).fetchall()
+        parsed = []
+        for _sid, d, o, h, l, c, v in rows:
+            if cutoff_day is not None and str(d)[:10] > cutoff_day:
+                continue
+            parsed.append({
+                "date": d, "open": float(o), "high": float(h),
+                "low": float(l), "close": float(c), "volume": int(v)
+            })
+        return parsed
+    finally:
+        con.close()
+
+
+def _generation_content_fingerprint(con, generation_id: str) -> str:
+    """Order-independent fingerprint over every typed row column.
+
+    Each row contributes ``hash(sha256(row_bytes))``; provenance JSON is
+    hashed once per distinct value and rebound to its row by join, so a
+    provenance swap between rows still changes the fingerprint. ``count``,
+    ``bit_xor`` and ``sum`` together make forged collisions computationally
+    infeasible. This is a change detector only: any mutation of
+    ``gen_historical_ohlcv`` changes the value and forces a full
+    ``_verified_typed_rows`` digest re-verification against the import
+    receipt. It is never accepted as proof by itself.
+    """
+    row = con.execute("""
+        WITH pv AS (
+            SELECT source_provenance AS p,
+                   sha256(CAST(source_provenance AS VARCHAR)) AS ph
+            FROM (SELECT DISTINCT source_provenance
+                  FROM gen_historical_ohlcv WHERE generation_id = ?) d
+        ), rows AS (
+            SELECT hash(sha256(concat_ws(chr(31),
+                t.security_id, CAST(t.trading_date AS VARCHAR),
+                CAST(t.open AS VARCHAR), CAST(t.high AS VARCHAR),
+                CAST(t.low AS VARCHAR), CAST(t.close AS VARCHAR),
+                CAST(t.volume AS VARCHAR), pv.ph,
+                CAST(t.eligibility_status AS VARCHAR),
+                COALESCE(CAST(t.restriction_flags AS VARCHAR), '')))) AS h
+            FROM gen_historical_ohlcv t
+            JOIN pv ON t.source_provenance = pv.p
+            WHERE t.generation_id = ?
+        )
+        SELECT count(*), bit_xor(h), sum(h) FROM rows
+    """, [generation_id, generation_id]).fetchone()
+    return f"{row[0]}:{row[1]}:{row[2]}"
+
+
+def _verification_receipts(con, release_id: str, generation_id: str):
+    """Cheap indexed receipt checks shared by read and activation guards.
+
+    Returns (proof, None) or (None, reason). ``proof`` is the
+    ``gen_import_verification`` row:
+    (release_id, bundle_id, source_dataset_sha256,
+     typed_rows_sha256, records_count).
     """
     proof = con.execute("""
         SELECT release_id, bundle_id, source_dataset_sha256,
@@ -709,21 +798,74 @@ def _research_activation_guard(con, release_id: str, generation_id: str):
         FROM gen_import_verification WHERE generation_id = ?
     """, [generation_id]).fetchone()
     if proof is None or proof[0] != release_id:
-        return "unverified_import_requires_reconciliation"
+        return None, "unverified_import_requires_reconciliation"
     state = con.execute("""
         SELECT release_id, record_count FROM generation_state
         WHERE generation_id = ?
     """, [generation_id]).fetchone()
     if state != (release_id, proof[4]):
-        return "generation_identity_or_count_mismatch"
+        return None, "generation_identity_or_count_mismatch"
+    return proof, None
+
+
+def _research_activation_guard(con, release_id: str, generation_id: str):
+    """Deny research activation or reads without a still-valid typed proof.
+
+    Legacy imports deliberately require a new, separately qualified
+    generation. Neither a failed retry nor rollback deletes audit rows.
+    Returns (reason, proof); proof is None whenever reason is set.
+    """
+    proof, reason = _verification_receipts(con, release_id, generation_id)
+    if reason:
+        return reason, None
     try:
         count, digest = _verified_typed_rows(
             con, generation_id, proof[1], proof[2])
     except (ValueError, TypeError, KeyError):
-        return "typed_readback_mismatch"
+        return "typed_readback_mismatch", None
     if count != proof[4] or digest != proof[3]:
-        return "typed_verification_receipt_mismatch"
+        return "typed_verification_receipt_mismatch", None
+    return None, proof
+
+
+def _research_read_guard(con, release_id: str, generation_id: str):
+    """Read-path verification: receipts plus content-fingerprint gating.
+
+    Receipts are rechecked on every read. The expensive typed-row digest
+    is only recomputed when the on-disk content fingerprint differs from
+    the fingerprint recorded after the last successful full verification
+    in this process — so any external tampering still forces full
+    re-verification and fails closed, while unchanged generations serve
+    reads without rescanning hundreds of thousands of rows in Python.
+    """
+    proof, reason = _verification_receipts(con, release_id, generation_id)
+    if reason:
+        return reason
+    try:
+        fingerprint = _generation_content_fingerprint(
+            con, generation_id)
+    except Exception:
+        return "typed_readback_mismatch"
+    cached = GENERATION_VERIFIED.get(generation_id)
+    if cached == (release_id, proof[3], proof[4], fingerprint):
+        return None
+    guard_reason, proof = _research_activation_guard(
+        con, release_id, generation_id)
+    if guard_reason:
+        GENERATION_VERIFIED.pop(generation_id, None)
+        return guard_reason
+    GENERATION_VERIFIED[generation_id] = (
+        release_id, proof[3], proof[4], fingerprint)
     return None
+
+
+def _evict_generation_caches(generation_id: str) -> None:
+    """Drop every in-process cache entry derived from typed rows."""
+    GENERATION_DATA.pop(generation_id, None)
+    GENERATION_VERIFIED.pop(generation_id, None)
+    for key in [k for k in GENERATION_SYMBOL_DATA
+                if k[0] == generation_id]:
+        GENERATION_SYMBOL_DATA.pop(key, None)
 
 
 def activate_generation(release_id: str, generation_id: str,
@@ -763,11 +905,11 @@ def activate_generation(release_id: str, generation_id: str,
 
             # No legacy/unverified generation can activate (or reactivate)
             # solely because typed data exists. Recheck its proof on disk.
-            guard_reason = _research_activation_guard(
+            guard_reason, proof = _research_activation_guard(
                 con, release_id, generation_id)
             if guard_reason:
                 with _GENERATION_LOCK:
-                    GENERATION_DATA.pop(generation_id, None)
+                    _evict_generation_caches(generation_id)
                 return {"status": "blocked", "reason": guard_reason,
                         "release_id": release_id, "generation_id": generation_id}
 
@@ -792,14 +934,14 @@ def activate_generation(release_id: str, generation_id: str,
                 if existing and existing[0] in ("activated", "rolled_back") and cutoff_proof is None:
                     con.execute("COMMIT")
                     with _GENERATION_LOCK:
-                        GENERATION_DATA.pop(generation_id, None)
+                        _evict_generation_caches(generation_id)
                     return {"status": "blocked",
                             "reason": "legacy_activation_cutoff_unverified",
                             "release_id": release_id, "generation_id": generation_id}
                 if cutoff_proof is not None and cutoff_proof != (release_id, cutoff_utc):
                     con.execute("COMMIT")
                     with _GENERATION_LOCK:
-                        GENERATION_DATA.pop(generation_id, None)
+                        _evict_generation_caches(generation_id)
                     return {"status": "blocked",
                             "reason": "decision_cutoff_conflict",
                             "release_id": release_id, "generation_id": generation_id}
@@ -842,6 +984,11 @@ def activate_generation(release_id: str, generation_id: str,
                 loaded = _load_generation_from_db(
                     generation_id, cutoff_day=cutoff_day)
                 GENERATION_DATA[generation_id] = loaded["data"]
+                # Seed the read-path fingerprint so the first research read
+                # does not repeat the full digest already proven above.
+                GENERATION_VERIFIED[generation_id] = (
+                    release_id, proof[3], proof[4],
+                    _generation_content_fingerprint(con, generation_id))
 
             return {
                 "status": "activated",
@@ -916,8 +1063,7 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
                 raise
 
             # Remove from cache
-            if generation_id in GENERATION_DATA:
-                del GENERATION_DATA[generation_id]
+            _evict_generation_caches(generation_id)
 
             return {
                 "status": "rolled_back",
@@ -967,39 +1113,51 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
                 FROM gen_activation_cutoff WHERE generation_id = ?
             """, [generation_id]).fetchone()
             if cutoff_proof is None or cutoff_proof[0] != state[1]:
-                GENERATION_DATA.pop(generation_id, None)
+                _evict_generation_caches(generation_id)
                 return {"status": "blocked",
                         "reason": "legacy_activation_cutoff_unverified",
                         "generation_id": generation_id}
-            guard_reason = _research_activation_guard(
+            guard_reason = _research_read_guard(
                 con, state[1], generation_id)
             if guard_reason:
-                GENERATION_DATA.pop(generation_id, None)
+                _evict_generation_caches(generation_id)
                 return {"status": "blocked", "reason": guard_reason,
                         "generation_id": generation_id}
         finally:
             con.close()
 
-        # Load from cache or DB
-        if generation_id not in GENERATION_DATA:
-            # Applies even after process restart, proof refusal and eviction.
-            GENERATION_DATA[generation_id] = _load_generation_from_db(
-                generation_id,
-                cutoff_day=(cutoff_proof[1].astimezone(
-                    timezone.utc).date().isoformat()
-                    if cutoff_proof[1] is not None else None))["data"]
+        cutoff_day = (cutoff_proof[1].astimezone(
+            timezone.utc).date().isoformat()
+            if cutoff_proof[1] is not None else None)
 
-        gen_data = GENERATION_DATA[generation_id]
         if symbol:
             symbol = symbol.upper()
+            if generation_id in GENERATION_DATA:
+                rows = GENERATION_DATA[generation_id].get(symbol, [])
+            else:
+                cache_key = (generation_id, symbol)
+                if cache_key not in GENERATION_SYMBOL_DATA:
+                    # Applies even after process restart, proof refusal
+                    # and eviction; the read guard above already proved
+                    # the typed rows against the import receipt.
+                    GENERATION_SYMBOL_DATA[cache_key] = _load_symbol_from_db(
+                        generation_id, symbol, cutoff_day=cutoff_day)
+                rows = GENERATION_SYMBOL_DATA[cache_key]
             return {
                 "status": "ok",
                 "generation_id": generation_id,
                 "symbol": symbol,
-                "rows": gen_data.get(symbol, []),
+                "rows": rows,
                 "research_only": True,
             }
 
+        # Load from cache or DB
+        if generation_id not in GENERATION_DATA:
+            # Applies even after process restart, proof refusal and eviction.
+            GENERATION_DATA[generation_id] = _load_generation_from_db(
+                generation_id, cutoff_day=cutoff_day)["data"]
+
+        gen_data = GENERATION_DATA[generation_id]
         return {
             "status": "ok",
             "generation_id": generation_id,

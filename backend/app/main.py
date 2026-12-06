@@ -1386,13 +1386,32 @@ def universe():
 def imports():
     return {"imports": IMPORTS[-100:]}
 
+MAX_CSV_UPLOAD_BYTES = 15 * 1024 * 1024
+CSV_UPLOAD_CHUNK_BYTES = 64 * 1024
+
+
+async def _read_csv_upload(file) -> bytes:
+    """Read at most 15 MiB so an oversized upload is rejected while streaming.
+
+    Reading the whole upload first let one request buffer an unbounded body in
+    memory before the size check ran.
+    """
+    content = bytearray()
+    while True:
+        chunk = await file.read(CSV_UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        if len(content) + len(chunk) > MAX_CSV_UPLOAD_BYTES:
+            raise HTTPException(413, "CSV exceeds 15 MiB limit")
+        content.extend(chunk)
+    return bytes(content)
+
+
 @app.post("/v1/ingest/csv")
 async def ingest_csv(file: UploadFile = File(...), x_source_label: str = Header(default="user_upload")):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(400, "Upload a .csv file")
-    raw = await file.read()
-    if len(raw) > 15 * 1024 * 1024:
-        raise HTTPException(413, "CSV exceeds 15 MiB limit")
+    raw = await _read_csv_upload(file)
     try:
         result = store_rows(raw.decode("utf-8-sig"), x_source_label[:100])
     except (ValueError, UnicodeDecodeError) as exc:
@@ -1401,7 +1420,11 @@ async def ingest_csv(file: UploadFile = File(...), x_source_label: str = Header(
 
 @app.post("/v1/scan")
 def scan(request: ScanRequest):
-    selected = request.symbols
+    # ``null``/omitted symbols means the whole candidate universe. An explicit
+    # empty list means the caller selected nothing and must not silently be
+    # expanded into a full-universe scan.
+    requested = request.symbols
+    selected = sorted(DATA.keys()) if requested is None else list(requested)
     results = []
     if EQUITY_UNIVERSE is None:
         unavailable = [{
@@ -1413,7 +1436,7 @@ def scan(request: ScanRequest):
             "eligibility": {"eligible": False, "reasons": ["candidate_universe_unavailable"]},
             "signals": [],
             "metrics": {},
-        } for symbol in (selected or sorted(DATA.keys()))]
+        } for symbol in selected]
         return {
             "mode": "research_only",
             "results": unavailable,
@@ -1426,7 +1449,7 @@ def scan(request: ScanRequest):
             "disclaimer": "Fail-closed: no equity universe manifest is available.",
         }
     candidate_symbols = set(EQUITY_UNIVERSE["symbols"])
-    selected = selected or sorted(candidate_symbols)
+    selected = sorted(candidate_symbols) if requested is None else list(requested)
     for symbol in selected:
         normalized_symbol = symbol.upper()
         if normalized_symbol not in candidate_symbols:
@@ -1782,18 +1805,32 @@ def _is_public_shell_asset(request: Request) -> bool:
         return False
 
 _DEVELOPMENT_DEPLOYMENT_MODES = frozenset({"", "development", "dev", "local", "test"})
+_PRODUCTION_ENVIRONMENT_KEYS = ("NEPSE_ENVIRONMENT", "NEPSE_ENV", "APP_ENV", "ENVIRONMENT")
+_PRODUCTION_ENVIRONMENT_VALUES = frozenset({"production", "prod", "live"})
+
+
+def _production_environment_declared() -> bool:
+    """True when the process is explicitly running as a production service."""
+    if os.getenv("NEPSE_PRODUCTION", "").strip().lower() in {"1", "true", "yes", "on"}:
+        return True
+    return any(
+        os.getenv(key, "").strip().lower() in _PRODUCTION_ENVIRONMENT_VALUES
+        for key in _PRODUCTION_ENVIRONMENT_KEYS
+    )
 
 
 def _deployment_mode_requires_auth() -> bool:
-    """Only an explicit development mode may skip the authentication perimeter.
+    """Only an explicit development mode in a non-production process may skip auth.
 
-    An unset mode keeps the local development contract. Any other value,
-    including ``production``, ``staging`` or a misspelling, fails closed so an
-    unknown deployment mode cannot expose unauthenticated ingest and market
-    routes.
+    An unset mode keeps the local development contract, but never in a process
+    that declares a production environment: an unset or empty
+    ``NEPSE_DEPLOYMENT_MODE`` must not bypass the perimeter there. Any unknown
+    mode value (``production``, ``staging``, a misspelling) fails closed too.
     """
     mode = os.getenv("NEPSE_DEPLOYMENT_MODE", "").strip().lower()
-    return mode not in _DEVELOPMENT_DEPLOYMENT_MODES
+    if mode not in _DEVELOPMENT_DEPLOYMENT_MODES:
+        return True
+    return _production_environment_declared()
 
 
 @app.middleware("http")

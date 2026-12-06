@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from fastapi import HTTPException, Request
 
+from .private_paths import prepare_private_sqlite, secure_sidecars
+
 def principal(request: Request):
     secret=os.getenv("NEPSE_PROXY_SECRET","")
     provided=request.headers.get("x-nepse-proxy-secret","")
@@ -19,10 +21,12 @@ def principal(request: Request):
     return subject
 
 def _connect():
-    path=Path(os.getenv("NEPSE_PRIVATE_DB","private/accounts.sqlite3"))
-    path.parent.mkdir(parents=True,exist_ok=True)
+    # Watchlists are private account data: force 0600 on the database, tighten
+    # the parent directory only when we own it, and harden SQLite sidecars.
+    path=prepare_private_sqlite(Path(os.getenv("NEPSE_PRIVATE_DB","private/accounts.sqlite3")))
     c=sqlite3.connect(path)
     c.execute("CREATE TABLE IF NOT EXISTS watchlists (owner TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY(owner,symbol))")
+    secure_sidecars(path)
     return c
 
 def watchlist(owner):

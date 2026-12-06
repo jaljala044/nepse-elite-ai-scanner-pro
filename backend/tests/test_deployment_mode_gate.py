@@ -91,5 +91,69 @@ class DeploymentModeGateTests(unittest.TestCase):
                 self.assertEqual(self.client.get("/v1/symbols").status_code, 200)
 
 
+PRODUCTION_KEYS = (
+    "NEPSE_DEPLOYMENT_MODE", "NEPSE_ENVIRONMENT", "NEPSE_ENV",
+    "APP_ENV", "ENVIRONMENT", "NEPSE_PRODUCTION",
+)
+
+
+class ProductionEnvironmentGateTests(unittest.TestCase):
+    """An unset or empty mode must not bypass auth in a production process."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env = patch.dict(os.environ, {
+            "NEPSE_API_DATABASE": str(Path(self.tmp.name) / "market.duckdb"),
+            "NEPSE_PRIVATE_DB": str(Path(self.tmp.name) / "accounts.sqlite3"),
+            "NEPSE_PROXY_SECRET": SECRET,
+            "NEPSE_ADMIN_SUBJECTS": ADMIN,
+        })
+        env.start()
+        self.addCleanup(env.stop)
+        self.client = TestClient(app, raise_server_exceptions=False)
+
+    def _environment(self, mode=None, **extra):
+        values = {key: "" for key in PRODUCTION_KEYS}
+        if mode is not None:
+            values["NEPSE_DEPLOYMENT_MODE"] = mode
+        values.update(extra)
+        return patch.dict(os.environ, values)
+
+    def test_unset_or_empty_mode_fails_closed_in_production(self):
+        for key, value in (
+            ("NEPSE_ENVIRONMENT", "production"),
+            ("NEPSE_ENV", "prod"),
+            ("APP_ENV", "live"),
+            ("ENVIRONMENT", "Production"),
+            ("NEPSE_PRODUCTION", "1"),
+        ):
+            for mode in (None, ""):
+                with self.subTest(signal=key, mode=mode):
+                    with self._environment(mode, **{key: value}):
+                        self.assertEqual(self.client.get("/health").status_code, 200)
+                        self.assertEqual(self.client.get("/v1/symbols").status_code, 401)
+                        self.assertEqual(self.client.get("/v1/imports").status_code, 401)
+                        self.assertEqual(
+                            self.client.post(
+                                "/v1/ingest/csv",
+                                files={"file": ("x.csv", CSV, "text/csv")},
+                            ).status_code,
+                            401,
+                        )
+
+    def test_development_mode_cannot_override_a_production_environment(self):
+        with self._environment("development", NEPSE_ENVIRONMENT="production"):
+            self.assertEqual(self.client.get("/v1/symbols").status_code, 401)
+
+    def test_development_contract_survives_without_production_signals(self):
+        for mode in (None, "", "development"):
+            with self.subTest(mode=mode):
+                with self._environment(mode):
+                    self.assertEqual(self.client.get("/v1/symbols").status_code, 200)
+        with self._environment(None, NEPSE_ENVIRONMENT="development"):
+            self.assertEqual(self.client.get("/v1/symbols").status_code, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

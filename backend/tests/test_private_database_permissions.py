@@ -1,0 +1,102 @@
+"""Independent application tests: private SQLite filesystem hardening.
+
+Covers the reproducible failure where a database placed in a directory the
+service does not own (for example /tmp) raised PermissionError from chmod, and
+asserts that both private stores create 0600 files inside 0700 directories and
+harden SQLite sidecar files.
+"""
+import os
+import stat
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import patch
+
+from app import portfolio_service
+from app.private_accounts import set_watchlist, watchlist
+from app.private_paths import secure_sidecars
+
+
+def mode_of(path):
+    return stat.S_IMODE(os.stat(path).st_mode)
+
+
+class PrivateDatabasePermissionTests(unittest.TestCase):
+    def _portfolio_write(self, path):
+        with patch.dict(os.environ, {"NEPSE_PORTFOLIO_DB": str(path)}):
+            return portfolio_service.create_portfolio("owner-a", "book")
+
+    def _watchlist_write(self, path):
+        with patch.dict(os.environ, {"NEPSE_PRIVATE_DB": str(path)}):
+            return set_watchlist("owner-a", ["NABIL"])
+
+    def test_owned_directory_and_file_are_tightened(self):
+        with tempfile.TemporaryDirectory() as base:
+            root = Path(base) / "private"
+            for name, write in (
+                ("portfolios.sqlite3", self._portfolio_write),
+                ("accounts.sqlite3", self._watchlist_write),
+            ):
+                with self.subTest(database=name):
+                    path = root / name
+                    write(path)
+                    self.assertEqual(mode_of(path), 0o600)
+                    self.assertEqual(mode_of(path.parent), 0o700)
+
+    def test_unowned_parent_directory_does_not_break_private_storage(self):
+        # /tmp is owned by root and cannot be chmod'ed by the service account.
+        # Storage must still work and the database file must stay 0600.
+        shared_parent = Path("/tmp")
+        self.assertFalse(os.stat(shared_parent).st_uid == os.geteuid())
+        for name, write in (
+            ("portfolios.sqlite3", self._portfolio_write),
+            ("accounts.sqlite3", self._watchlist_write),
+        ):
+            with self.subTest(database=name):
+                path = shared_parent / f"agent12-{uuid.uuid4().hex}-{name}"
+                path.unlink(missing_ok=True)
+                try:
+                    write(path)
+                    self.assertEqual(mode_of(path), 0o600)
+                finally:
+                    path.unlink(missing_ok=True)
+
+    def test_sqlite_sidecar_files_are_hardened(self):
+        with tempfile.TemporaryDirectory() as base:
+            path = Path(base) / "accounts.sqlite3"
+            for suffix in ("-journal", "-wal", "-shm"):
+                sidecar = path.with_name(path.name + suffix)
+                sidecar.write_bytes(b"sidecar")
+                os.chmod(sidecar, 0o644)
+            secure_sidecars(path)
+            for suffix in ("-journal", "-wal", "-shm"):
+                self.assertEqual(
+                    mode_of(path.with_name(path.name + suffix)), 0o600, suffix
+                )
+
+    def test_watchlist_connection_hardens_sidecars_created_by_sqlite(self):
+        with tempfile.TemporaryDirectory() as base:
+            path = Path(base) / "accounts.sqlite3"
+            with patch.dict(os.environ, {"NEPSE_PRIVATE_DB": str(path)}):
+                set_watchlist("owner-a", ["NABIL"])
+                for suffix in ("-journal", "-wal", "-shm"):
+                    sidecar = path.with_name(path.name + suffix)
+                    if sidecar.exists():
+                        self.assertEqual(mode_of(sidecar), 0o600, suffix)
+                self.assertEqual(watchlist("owner-a"), ["NABIL"])
+
+    def test_symlinked_database_path_is_rejected(self):
+        with tempfile.TemporaryDirectory() as base:
+            target = Path(base) / "real.sqlite3"
+            target.write_bytes(b"")
+            link = Path(base) / "linked.sqlite3"
+            link.symlink_to(target)
+            with self.assertRaises(OSError):
+                self._watchlist_write(link)
+            with self.assertRaises(OSError):
+                self._portfolio_write(link)
+
+
+if __name__ == "__main__":
+    unittest.main()

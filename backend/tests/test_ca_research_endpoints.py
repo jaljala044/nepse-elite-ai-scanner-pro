@@ -123,6 +123,8 @@ class CorporateActionEndpointAcceptance(unittest.TestCase):
         self.assertEqual(result.status_code, 200, result.text)
         body = result.json()
         self.assertEqual(body["status"], "RESEARCH_ONLY_UNVERIFIED")
+        self.assertFalse(body["pit_qualified"])
+        self.assertTrue(body["caller_availability_filter_applied"])
         self.assertEqual(body["event_count"], 1)
         self.assertEqual(body["future_dated_excluded"], 1)
         self.assertEqual(body["unknown_availability_excluded"], 3)

@@ -22,6 +22,7 @@ from app.private_paths import (
     PrivatePathError,
     prepare_private_sqlite,
     secure_sidecars,
+    verify_private_sqlite,
 )
 
 
@@ -99,6 +100,27 @@ class PrivatePathHardeningTests(unittest.TestCase):
                 prepare_private_sqlite(link)
             self.assertEqual(mode_of(target), 0o644,
                              "a symlinked database must not chmod its target")
+
+    def test_verify_accepts_a_prepared_store(self):
+        with tempfile.TemporaryDirectory() as base:
+            path = prepare_private_sqlite(Path(base) / "private" / "accounts.sqlite3")
+            self.assertEqual(verify_private_sqlite(path), path)
+
+    def test_verify_rejects_a_store_replaced_after_preparation(self):
+        with tempfile.TemporaryDirectory() as base:
+            path = prepare_private_sqlite(Path(base) / "private" / "accounts.sqlite3")
+            target = Path(base) / "victim.sqlite3"
+            path.unlink()
+            path.symlink_to(target)
+            with self.assertRaises(PrivatePathError):
+                verify_private_sqlite(path)
+            self.assertFalse(target.exists(),
+                             "revalidation must not follow the replacement")
+
+    def test_verify_rejects_a_missing_store(self):
+        with tempfile.TemporaryDirectory() as base:
+            with self.assertRaises(OSError):
+                verify_private_sqlite(Path(base) / "private" / "absent.sqlite3")
 
     def test_created_directory_levels_are_private(self):
         with tempfile.TemporaryDirectory() as base:

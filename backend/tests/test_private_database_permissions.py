@@ -95,6 +95,35 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
                         self.assertEqual(mode_of(sidecar), 0o600, suffix)
                 self.assertEqual(watchlist("owner-a"), ["NABIL"])
 
+    def test_store_replaced_between_prepare_and_connect_is_refused(self):
+        from app import private_accounts, portfolio_service
+
+        for label, module, env_key, write in (
+            ("accounts", private_accounts, "NEPSE_PRIVATE_DB", self._watchlist_write),
+            ("portfolios", portfolio_service, "NEPSE_PORTFOLIO_DB", self._portfolio_write),
+        ):
+            with self.subTest(database=label):
+                with tempfile.TemporaryDirectory() as base:
+                    private = Path(base) / "private"
+                    private.mkdir(mode=0o700)
+                    path = private / "store.sqlite3"
+                    victim = Path(base) / "victim.sqlite3"
+                    original = module.prepare_private_sqlite
+
+                    def prepare_then_swap(target, _original=original, _path=path, _victim=victim):
+                        prepared = _original(target)
+                        if prepared.name == _path.name and prepared.parent == _path.parent:
+                            prepared.unlink()
+                            prepared.symlink_to(_victim)
+                        return prepared
+
+                    with patch.object(module, "prepare_private_sqlite",
+                                      side_effect=prepare_then_swap):
+                        with self.assertRaises(PrivatePathError):
+                            write(path)
+                    self.assertFalse(victim.exists(),
+                                     "sqlite3.connect followed the swapped symlink")
+
     def test_symlinked_database_path_is_rejected(self):
         with tempfile.TemporaryDirectory() as base:
             target = Path(base) / "real.sqlite3"

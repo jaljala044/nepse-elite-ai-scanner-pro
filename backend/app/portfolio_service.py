@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import uuid4
 
-from .private_paths import prepare_private_sqlite, secure_sidecars
+from .private_paths import prepare_private_sqlite, secure_sidecars, verify_private_sqlite
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
@@ -37,6 +37,8 @@ def _connect():
     # the service account owns it. An externally managed volume the service
     # cannot chmod must not break accounting; the 0600 file keeps it private.
     prepare_private_sqlite(path)
+    # Revalidate immediately before SQLite resolves the path by name.
+    verify_private_sqlite(path)
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")

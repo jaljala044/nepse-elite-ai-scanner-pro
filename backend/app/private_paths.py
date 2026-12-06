@@ -208,6 +208,48 @@ def secure_sidecars(path: Path) -> None:
         _secure_sidecar(path.with_name(path.name + suffix))
 
 
+def verify_private_sqlite(path: Path) -> Path:
+    """Re-assert the private-file contract immediately before SQLite opens it.
+
+    ``prepare_private_sqlite`` returns a path, and SQLite opens it by name
+    later. That gap lets a same-account process replace the file (for example
+    with a symlink) between preparation and connection. Re-opening with
+    ``O_NOFOLLOW`` and re-checking the inode here refuses the replacement; the
+    remaining interval is microsecond-scale and documented as residual.
+    """
+    absolute = Path(os.path.abspath(path))
+    parent_fd = _open_parent_directory(absolute)
+    try:
+        try:
+            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS
+            if parent_fd is None:
+                descriptor = os.open(absolute, flags)
+            else:
+                descriptor = os.open(absolute.name, flags, dir_fd=parent_fd)
+        except OSError as exc:
+            if exc.errno in (errno.ELOOP, errno.ENOTDIR):
+                raise PrivatePathError(
+                    f"refusing symbolic link at the private database path: {absolute}"
+                ) from exc
+            raise
+        try:
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode):
+                raise PrivatePathError(
+                    f"private database path must be a regular file: {absolute}"
+                )
+            if info.st_uid != os.geteuid():
+                raise PrivatePathError(
+                    f"private database file must be owned by the service account: {absolute}"
+                )
+        finally:
+            os.close(descriptor)
+    finally:
+        if parent_fd is not None:
+            os.close(parent_fd)
+    return absolute
+
+
 def prepare_private_sqlite(path: Path) -> Path:
     """Apply the full private-file contract and return the usable path."""
     path = Path(path)

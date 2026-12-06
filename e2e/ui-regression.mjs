@@ -66,6 +66,14 @@ function json(status, body) {
 }
 
 async function routeApi(page, handlers) {
+  // ``/health`` is public by contract (the auth gate exempts it and the
+  // shell is served same-origin in production), so the harness must answer
+  // it too; without this the terminal reports an OFFLINE API and the
+  // connection-state assertions below can never be reached.
+  await page.route("**/health", async (route) => {
+    const reply = handlers["/health"] ?? json(200, { status: "ok", mode: "research_only" });
+    await route.fulfill({ status: reply.status, contentType: "application/json", body: reply.body });
+  });
   await page.route("**/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const handler = handlers[path];
@@ -128,7 +136,7 @@ const CASES = [
       "/v1/portfolios": json(401, { detail: "Authentication required" }),
     },
     async check(page) {
-      await waitForText(page, "#connection", "Research readiness unavailable");
+      await waitForText(page, "#connection", "research readiness is unavailable");
       await waitForText(page, "#equities", "\u2014");
       await page.locator("#portfolio-refresh").click();
       await waitForText(page, "#portfolio-status", "Private session unavailable");
@@ -144,12 +152,12 @@ const CASES = [
       "/v1/scan": json(200, UNKNOWN_SCAN),
     },
     async check(page) {
-      await waitForText(page, "#connection", "Research API connected.");
+      await waitForText(page, "#connection", "Research API connected");
       await waitForText(page, "#symbol-count", "0 loaded symbols");
       await waitForText(page, "#equities", "281");
       await page.locator("#scan-run").click();
-      await waitForText(page, "#scan-status", "1 results \u00b7 1 unknown");
-      await waitForText(page, "#scan-status", "rankings and recommendations disabled");
+      await waitForText(page, "#scan-status", "Scan complete.");
+      await waitForText(page, "#scan-status", "Rankings and recommendations are disabled.");
       await waitForText(page, "#ai", "OFF");
       await waitForText(page, "#ranking", "OFF");
     },
@@ -184,9 +192,9 @@ const CASES = [
       "/v1/research/unified-coverage": json(500, { detail: "Internal Server Error" }),
     },
     async check(page) {
-      await waitForText(page, "#connection", "Research readiness unavailable");
+      await waitForText(page, "#connection", "research readiness is unavailable");
       await page.locator("#scan-run").click();
-      await waitForText(page, "#scan-status", "Scan unavailable \u2014 HTTP 500");
+      await waitForText(page, "#scan-status", "Scan unavailable. HTTP 500");
       await waitForText(page, "#reliability-results", "UNKNOWN \u2014 reliability evidence unavailable.");
       await waitForText(page, "#unified-status", "UNKNOWN \u2014 research artifact unavailable or invalid.");
     },

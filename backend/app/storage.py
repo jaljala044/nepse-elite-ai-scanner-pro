@@ -268,8 +268,12 @@ def persist_generation(result: dict) -> dict:
     from datetime import datetime, timezone, date
     from decimal import Decimal, InvalidOperation
 
+    if not isinstance(result, dict):
+        return {"status": "rejected", "reasons": ["invalid_loader_result"]}
     bars = result.get("bars") if result.get("status") == "LOADED" else []
     verdict = result.get("verdict") or {}
+    if not isinstance(verdict, dict):
+        return {"status": "rejected", "reasons": ["invalid_verdict"]}
     release_id = verdict.get("release_id")
     generation_id = verdict.get("generation_id")
     bundle_id = result.get("bundle_id") or verdict.get("bundle_id")
@@ -356,6 +360,11 @@ def persist_generation(result: dict) -> dict:
                         "readback_release_id": release_id,
                         "readback_generation_id": generation_id,
                         "readback_bundle_id": bundle_id,
+                        "readback_count": count,
+                        # The digest is the verified *source dataset* SHA-256
+                        # read from typed-row provenance, not a claim that
+                        # storage recomputed a canonical typed-row hash.
+                        "readback_payload_sha256": dataset_sha256,
                         "readback_source_dataset_sha256": dataset_sha256}
             return {"status": "rejected",
                     "reasons": ["generation_payload_conflict"]}
@@ -447,6 +456,8 @@ def persist_generation(result: dict) -> dict:
                         "readback_release_id": release_id,
                         "readback_generation_id": generation_id,
                         "readback_bundle_id": bundle_id,
+                        "readback_count": inserted,
+                        "readback_payload_sha256": dataset_sha256,
                         "readback_source_dataset_sha256": dataset_sha256,
                 "rows_inserted": inserted,
                 "symbols": len(result.get("symbols") or []),

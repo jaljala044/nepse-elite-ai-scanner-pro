@@ -638,11 +638,19 @@ class PersistenceContractAcceptance(unittest.TestCase):
         import duckdb
         con = duckdb.connect(os.environ["NEPSE_API_DATABASE"])
         try:
-            cert = con.execute(
+            # Invalid input is rejected before any schema-creating connection.
+            # An absent table is equivalent to zero written records, not an
+            # exception or evidence that unverified data was persisted.
+            tables = {row[0] for row in con.execute(
+                "SELECT table_name FROM information_schema.tables"
+            ).fetchall()}
+            cert = (con.execute(
                 "SELECT certification_status, eligibility_status,"
                 " admitted_records FROM gen_certification").fetchall()
-            ohlcv = con.execute(
+                if "gen_certification" in tables else [])
+            ohlcv = (con.execute(
                 "SELECT COUNT(*) FROM gen_historical_ohlcv").fetchone()[0]
+                if "gen_historical_ohlcv" in tables else 0)
         finally:
             con.close()
         self.assertEqual(cert, [])
@@ -650,9 +658,7 @@ class PersistenceContractAcceptance(unittest.TestCase):
 
 
 class ActivationRollbackAcceptance(unittest.TestCase):
-    """D7/D8: provenance + ownership. Agent 9 owns the isolation fix;
-    the two runtime-rejection cases below are expectedFailure until it
-    lands (T09). The PIT cutoff enforcement IS remediated here."""
+    """Research activation requires persisted verification, never bare rows."""
 
     def setUp(self):
         self._old = os.environ.get("NEPSE_API_DATABASE")
@@ -668,6 +674,7 @@ class ActivationRollbackAcceptance(unittest.TestCase):
             os.environ["NEPSE_API_DATABASE"] = self._old
 
     def _seed_typed(self, rows):
+        """Legacy/unverified rows intentionally have no import proof."""
         import duckdb
         con = duckdb.connect(os.environ["NEPSE_API_DATABASE"])
         try:
@@ -693,18 +700,38 @@ class ActivationRollbackAcceptance(unittest.TestCase):
         finally:
             con.close()
 
+    def _seed_verified(self, rows):
+        """Synthetic verified-loader output for isolated typed import tests."""
+        bars = [
+            {"security_id": sid, "symbol": sid.split(":")[-1],
+             "date": d, "open": str(o), "high": str(h),
+             "low": str(l), "close": str(c), "volume": str(v),
+             "evidence_id": "synthetic-test", "available_at": None}
+            for sid, d, o, h, l, c, v in rows
+        ]
+        result = self.storage.persist_generation({
+            "status": "LOADED", "bars": bars,
+            "symbols": sorted({b["symbol"] for b in bars}),
+            "bundle_id": "synthetic-bundle",
+            "dataset_sha256": "a" * 64,
+            "verdict": {"release_id": "rel-x",
+                        "generation_id": "gen-x",
+                        "bundle_id": "synthetic-bundle"},
+        })
+        self.assertEqual(result["status"], "imported", result)
+        self.assertIs(result["typed_readback_verified"], True)
+
     def test_future_dated_rows_withheld_by_cutoff(self):
-        self._seed_typed([("1:AAA", "2026-01-05", 100, 105, 99, 104, 1000),
-                          ("1:AAA", "2099-01-01", 1, 2, 0.5, 1.5, 10)])
+        self._seed_verified([("1:AAA", "2026-01-05", 100, 105, 99, 104, 1000),
+                             ("1:AAA", "2099-01-01", 1, 2, 0.5, 1.5, 10)])
         res = self.storage.activate_generation(
             "rel-x", "gen-x", decision_cutoff="2026-02-01T00:00:00Z")
-        self.assertEqual(res["status"], "activated")
+        self.assertEqual(res["status"], "activated", res)
         self.assertEqual(res.get("pit_withheld_rows"), 1)
         gen = self.storage.GENERATION_DATA.get("gen-x", {})
         dates = {str(r["date"]) for r in gen.get("AAA", [])}
         self.assertIn("2026-01-05", dates)
         self.assertNotIn("2099-01-01", dates)
-        # certified DATA is never touched by generation activation
         self.assertNotIn("AAA", self.storage.DATA)
 
     def test_invalid_cutoff_blocked(self):
@@ -715,38 +742,42 @@ class ActivationRollbackAcceptance(unittest.TestCase):
             self.assertEqual(res["status"], "blocked", bad)
             self.assertEqual(res["reason"], reason, bad)
 
+    def test_legacy_rows_cannot_activate_without_verified_import(self):
+        self._seed_typed([("1:AAA", "2026-01-05", 100, 105, 99, 104, 1000)])
+        res = self.storage.activate_generation(
+            "rel-x", "gen-x", decision_cutoff="2026-02-01T00:00:00Z")
+        self.assertEqual(res["status"], "blocked")
+        self.assertEqual(res["reason"],
+                         "unverified_import_requires_reconciliation")
+
     def test_d7_generation_isolation_from_certified_data(self):
-        """D7 remediated (Agent 9 @e56893fa + cutoff): activation is
-        generation-scoped — certified DATA is never mutated."""
         from datetime import date
         self.storage.DATA = {"AAA": [{
             "date": date(2026, 1, 5), "open": 100.0, "high": 105.0,
             "low": 99.0, "close": 104.0, "volume": 1000}]}
         before = json.dumps(self.storage.DATA, sort_keys=True, default=str)
-        self._seed_typed([("1:ZZZ", "2099-01-01", 0, 0, 0, 0, 0)])
+        self._seed_verified([("1:ZZZ", "2026-01-06", 1, 2, 0.5, 1.5, 10)])
         res = self.storage.activate_generation(
             "rel-x", "gen-x", decision_cutoff="2100-01-01T00:00:00Z")
-        self.assertEqual(res["status"], "activated")
+        self.assertEqual(res["status"], "activated", res)
         self.assertEqual(res.get("isolation"), "generation_scoped")
         after = json.dumps(self.storage.DATA, sort_keys=True, default=str)
         self.assertEqual(before, after)
 
     def test_d8_rollback_preserves_certified_and_generation_data(self):
-        """D8 remediated (Agent 9 @e56893fa): rollback only flips
-        generation_state — certified DATA and audit rows survive."""
         from datetime import date
         self.storage.DATA = {"AAA": [{
             "date": date(2026, 1, 5), "open": 100.0, "high": 105.0,
             "low": 99.0, "close": 104.0, "volume": 1000}]}
-        self._seed_typed([("1:AAA", "2026-01-05", 1, 2, 0.5, 1.5, 10)])
-        self.storage.activate_generation(
-            "rel-x", "gen-x", decision_cutoff="2026-02-01T00:00:00Z")
+        self._seed_verified([("1:AAA", "2026-01-05", 1, 2, 0.5, 1.5, 10)])
+        self.assertEqual(self.storage.activate_generation(
+            "rel-x", "gen-x", decision_cutoff="2026-02-01T00:00:00Z")["status"],
+            "activated")
         res = self.storage.rollback_generation("rel-x", "gen-x")
         self.assertEqual(res["status"], "rolled_back")
         self.assertTrue(res["certified_data_preserved"])
         self.assertIn("AAA", self.storage.DATA)
         self.assertEqual(len(self.storage.DATA["AAA"]), 1)
-        # idempotent rollback
         res2 = self.storage.rollback_generation("rel-x", "gen-x")
         self.assertEqual(res2["status"], "already_rolled_back")
 

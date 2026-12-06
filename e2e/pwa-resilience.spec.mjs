@@ -77,9 +77,12 @@ test.describe("PWA resilience", () => {
     await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(async () => {
       const keys = await caches.keys();
-      return keys.some((k) => k.startsWith("nepse-shell-"));
+      const registration = await navigator.serviceWorker.ready;
+      return registration.active?.state === "activated" &&
+        !!navigator.serviceWorker.controller &&
+        keys.some((k) => k.startsWith("nepse-shell-"));
     }, { timeout: 20000 });
-    const caches = await page.evaluate(async () => caches.keys());
+    const caches = await page.evaluate(async () => globalThis.caches.keys());
     const shellCaches = caches.filter((k) => k.startsWith("nepse-shell-"));
     // exactly one versioned shell cache may exist — stale versions are
     // deleted on activate, so duplicates indicate an update-safety defect
@@ -90,6 +93,39 @@ test.describe("PWA resilience", () => {
       return { active: !!r.active, waiting: !!r.waiting };
     });
     expect(reg.active).toBe(true);
+  });
+
+  test("offline service worker cannot serve another cache's non-shell secret", async ({ page, context }) => {
+    await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      return registration.active?.state === "activated" &&
+        !!navigator.serviceWorker.controller;
+    }, { timeout: 20000 });
+    const secretUrl = `${BASE}/terminal/__non_shell_cache_isolation__.json?secret=1`;
+    await page.evaluate(async (url) => {
+      const unrelated = await caches.open("unrelated-origin-private-test");
+      await unrelated.put(url, new Response("private-non-shell-response", {
+        status: 200, headers: { "Content-Type": "text/plain" }
+      }));
+    }, secretUrl);
+    await context.setOffline(true);
+    try {
+      const result = await page.evaluate(async (url) => {
+        try {
+          const response = await fetch(url);
+          return { served: true, body: await response.text() };
+        } catch {
+          return { served: false };
+        }
+      }, secretUrl);
+      // Origin-wide caches.match() would leak "private-non-shell-response"
+      // even offline. No service-worker interception means network failure.
+      expect(result.served).toBe(false);
+    } finally {
+      await context.setOffline(false);
+      await page.evaluate(() => caches.delete("unrelated-origin-private-test"));
+    }
   });
 
   test("research-only and uncertified labels are always visible", async ({ page }) => {

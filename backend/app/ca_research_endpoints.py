@@ -112,7 +112,11 @@ def corporate_actions_history(
     # Explicitly override the potentially misleading caller-claimed
     # 'confirmed' marker. These events are not independently attested.
     history["has_confirmed_effective_event"] = False
+    # Filtering a caller-asserted availability timestamp is not evidence
+    # that the event was genuinely known at decision time.
+    history["pit_qualified"] = False
     return {**history, "status": "RESEARCH_ONLY_UNVERIFIED",
+            "caller_availability_filter_applied": True,
             "ca_restricted": True, "source_authentication_performed": False,
             "production_promotion_allowed": False,
             "eligible_for_adjustment_review": False,

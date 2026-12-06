@@ -1,0 +1,101 @@
+{
+  "qualification": "Agent 11 — P0 Independent Release Qualification Phase 3",
+  "date": "2026-12-06",
+  "budget_usd": 0,
+  "admitted_records": 0,
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED",
+  "phase1_turnover": {
+    "package": "rel-2026-12-06c-turnover-evidence",
+    "commit": "efa21599acfd28a04bbc4cb69ae1a2483eadbdba",
+    "handoff_comment": "7457978344",
+    "dir": "/Volumes/Untitled 2/NEPSE/release-assets/generations/rel-2026-12-06c-turnover-evidence",
+    "verdict": "PASS",
+    "manifest": "6/6 payload sha256 independently recomputed MATCH (201 register d39bb6a5, 278 diff 42708f79, APHL json 740c043b, blocker 186c2fb5, rounding d0dcff82, lineage fd7fb1db)",
+    "five_register_checks_reproduced": {
+      "1_aphl_official_resolution": "PASS — official monthly floorsheet sha256 33ff2b69cf430f2f...78bff recomputed MATCH; tx 2026072901000236 ABSENT from official bytes (verified by full scan); APHL 301 rows sum 14,950,505.70 = ledger value; capture-side extra is out-of-scope segment trade; PASS_LEDGER_CORROBORATED correct",
+      "2_rounding_8": "PASS — turnover_rounding_reconciliation_8.csv exactly 8 rows",
+      "3_contract_diff_278": "PASS — 278 rows; independently summed: kaggle_only=0, chukul_hf_not_in_kaggle=9,547, amount_mismatch=3 across 3 keys — exact match to declared stats",
+      "4_corroborated_201": "PASS — 201 rows, dedup_check=UNIQUE for all (zero overlap with 06a package)",
+      "5_blocker_register_211311": "PASS — 211,311 rows independently counted: PASS=83,533 (74,577 floorsheet + 8,947 official + 8 rounding + 1 APHL), HOLD=127,778 (91,502 single-source + 34,362 shared-feed + 1,712 conflicts + 201 extra-source + 1 HRL) — arithmetic reconciles exactly"
+    },
+    "shared_upstream_lineage": "VERIFIED — lineage_matrix classifies kaggle/chukul/hf/samir/mazinod13/yonepse/rajeevpaudel as SHARED_UPSTREAM_CAPTURE; blocker register marks all 34,362 multi-capture agreements HOLD 'shared NEPSE feed transcription fidelity only' — shared upstream NOT treated as independent evidence",
+    "restrictions": "admitted_records=0, eligible_records=0, ai_buy=DISABLED, production=HOLD, candidate-only"
+  },
+  "phase2_application": {
+    "pr599_integrated_head": {
+      "sha": "6c837209911b07ea633bbddf7e750f8f4fe08ee7",
+      "contains": "PR595 typed persistence lineage (through ed9d811a) + PR566 staging wiring (3672c32d) + PR596 A6 manifest (f6eb461a) + PIT/PWA corrections",
+      "hosted_ci": "15/15 success incl. browser-acceptance, backup-restore, load-test, monitoring-acceptance, image-build-and-smoke",
+      "local_tests": "3152 backend tests OK (skipped=2) in 72s",
+      "qa_595_pit_01": "FIX_VERIFIED — reproduced original bypass scenario: activate cutoff 2026-03-01 withholds 2026-06-01 row; GENERATION_DATA eviction -> cold reload serves ONLY 2026-01-05 (cutoff persisted in gen_activation_cutoff, enforced on cold path); tamper -> blocked typed_verification_receipt_mismatch; recovery -> still cutoff-filtered; rollback -> not_activated",
+      "coderabbit_findings": {
+        "cr-1_fixture": "already fixed (verified earlier)",
+        "cr-2_cache_evict_on_block": "FIXED — GENERATION_DATA.pop on every guard block path (lines 770/795/802/961/968)",
+        "cr-3_global_lock_scan": "FIXED — per-generation RLock (_generation_operation_lock); global lock only guards lock creation; fresh _verified_typed_rows still runs every read (integrity not weakened)",
+        "cr-4_legacy_doc_inventory": "FIXED — cc8cbb89 read-only legacy inventory doc",
+        "cr-5_pit_cutoff": "FIXED — see qa_595_pit_01",
+        "cr-6_sw_origin_wide_cache": "FIXED — caches.open(CACHE).match scoped to own cache; non-allowlisted same-origin GETs bypass SW entirely"
+      },
+      "verdict": "PASS at code+test level; integrated-head live retest of import->activate->read->rollback chain still requires signed-bundle fixture"
+    },
+    "pr597_ca_endpoints": {
+      "sha": "e229a0a6b9a9eef2419b1de096811225c66342b8",
+      "based_on": "ed9d811a (includes PIT fix)",
+      "hosted_ci": "17/17 success",
+      "local_tests": "test_ca_research_endpoints 10/10 OK",
+      "qa_a9_03": "RESOLVED at code level — ca_research_endpoints.py registers corporate-action history/eligibility/correction-impact routes; correction_impact now has runtime caller; dual-auth (operator scope + proxy principal), mandatory TZ-aware decision_time via ca_runtime.require_decision_time, forged-authority/excessive-event rejection, caller approval never accepted, PIT-qualified label cannot be asserted without authenticated availability",
+      "status": "NOT YET INTEGRATED into PR599 head — pending Agent 9 successor runtime merge"
+    },
+    "pr598_historical_reader": {
+      "sha": "7a44a4404682fbb8e04e917ccd33452c6bdbd14f",
+      "based_on": "ed9d811a",
+      "hosted_ci": "13/13 success",
+      "local_tests": "test_qa595_historical_proof + test_historical_reader + test_storage_readback_receipt = 54/54 OK",
+      "verification": "historical typed reads require verified+activated generation with persisted cutoff proof; generation_imports binding alone no longer authorizes reads; non-UTC cutoff normalized to UTC; preactivation rollback refused fail-closed; tamper/legacy rejected; DECIMAL(18,2) response strings asserted",
+      "status": "NOT YET INTEGRATED into PR599 head"
+    },
+    "agent9_perf": "per-generation operation locks (131b6322) scope verification without weakening integrity — _verified_typed_rows still recomputes count+digest on every read; no caching of verification results"
+  },
+  "phase3_md_prs": {
+    "pr97_pit_corrections": {
+      "sha": "814a755da3e14468c9b9dda87d42250ed0f79481",
+      "tests": "test_pit_revision_chain 13/13 OK — malformed PIT timestamps, placeholder/NULL review identities rebound->REJECT, duplicate versions, broken links, cross-generation, source+review tampering all fail closed; admitted_records=0"
+    },
+    "pr100_ca_safeguards": {
+      "sha": "a3530bd847471fdb9d0c6e01356f5d84ff548cbd",
+      "tests": "test_agent1_ca_guard + test_p_agent4_authenticated_adjustment = 93/93 OK",
+      "safeguards_verified": "unverified same-security event blocks cohort fail-closed; wrong-basis price adjustment prevented; share-count multipliers not treated as price factors; duplicate CA event + asserted-complete inventory fails closed; mixed valid/unverified cohorts remain blocked"
+    }
+  },
+  "matrix_and_register": {
+    "matrix": "162 unique IDs preserved; no denominator change",
+    "updates": [
+      "QA-595-PIT-01: HIGH open -> FIX_VERIFIED @6c837209 (PR599)",
+      "CodeRabbit cr-2/3/4/5/6: open -> FIX_VERIFIED @6c837209",
+      "QA-A9-03 correction_impact: PARTIAL -> code-resolved via PR597 @e229a0a6 (pending integration)",
+      "historical-reader PIT enforcement: strengthened via PR598 @7a44a440 (pending integration)",
+      "A8 turnover evidence: candidate -> FINAL PACKAGE PASS @efa21599a (211,311 keys reconciled)",
+      "A6 artifact manifest: delivered+verified @f6eb461a, integrated into PR599"
+    ],
+ "pending": [
+      "Agent 9 successor runtime integrating PR597+PR598 into PR599 lineage",
+      "signed-bundle end-to-end import->activate->read->rollback live retest",
+      "rendered browser acceptance on integrated head (CI browser-acceptance green; local browser_tab unstable)",
+      "owner release-gate approval, physical devices, production activation decision"
+    ]
+  },
+  "pr562": {
+    "head": "433a7af0",
+    "exact_head_ci": "4/4 success (unit-tests, backend-unit-tests, restart-persistence, evidence-audit)"
+  },
+  "final_verdict": {
+    "research_data": "PASS-QUALIFIED (turnover evidence package independently reproduced; admitted_records=0)",
+    "domain_implementation": "CONDITIONAL-PASS (PR597/598 verified at head, pending integration)",
+    "application_integration": "CONDITIONAL — PR599 @6c837209 passes all independent checks; awaits successor merge of PR597/598 + signed-bundle E2E",
+    "staging": "HOLD pending integrated successor head",
+    "historical_backtesting": "CONDITIONAL — PIT enforcement now code-verified on both storage and historical-reader paths",
+    "production_activation": "FAILED/DISABLED — HOLD; admitted_records=0; AI/BUY DISABLED"
+  },
+  "constraints_held": ["$0", "no merges", "no self-approval", "no paid services", "admitted_records=0", "production AI/BUY DISABLED", "original evidence preserved"]
+}

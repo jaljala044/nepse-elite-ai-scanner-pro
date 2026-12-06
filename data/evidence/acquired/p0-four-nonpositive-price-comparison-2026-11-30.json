@@ -1,0 +1,102 @@
+[
+  {
+    "symbol": "API",
+    "date": "2015-11-18",
+    "smc": {
+      "open": "0.0",
+      "high": "307.0",
+      "low": "301.0",
+      "close": "307.0",
+      "volume": "52.0"
+    },
+    "socrate": {
+      "open": "301.0",
+      "high": "307.0",
+      "low": "301.0",
+      "close": "307.0",
+      "volume": "52"
+    },
+    "source_sha256": "f57eed7200f3d7d4c9a82773dfa073703a7ed8ea8d967d70d9a2521a3191590e",
+    "source_url": "https://raw.githubusercontent.com/socrateai-official/nepse-open-data/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2015-11-18.csv",
+    "capture": [
+      "2026-11-30T11:19:38Z",
+      "200 https://raw.githubusercontent.com/socrateai-official/nepse-open-data/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2015-11-18.csv"
+    ],
+    "status": "NONCANONICAL_PROVIDER_CANDIDATE"
+  },
+  {
+    "symbol": "CHL",
+    "date": "2017-08-03",
+    "smc": {
+      "open": "0.0",
+      "high": "323.0",
+      "low": "294.0",
+      "close": "323.0",
+      "volume": "775.0"
+    },
+    "socrate": {
+      "open": "294.0",
+      "high": "323.0",
+      "low": "294.0",
+      "close": "323.0",
+      "volume": "775"
+    },
+    "source_sha256": "d394118e4bd3d455fbaf5bdd87f6f651ed334b19edd131a4dece4e8c7eb47c21",
+    "source_url": "https://raw.githubusercontent.com/socrateai-official/nepse-open-data/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2017-08-03.csv",
+    "capture": [
+      "2026-11-30T11:19:38Z",
+      "200 https://raw.githubusercontent.com/socrateai-official/nepse-open-data/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2017-08-03.csv"
+    ],
+    "status": "NONCANONICAL_PROVIDER_CANDIDATE"
+  },
+  {
+    "symbol": "HIDCL",
+    "date": "2016-07-12",
+    "smc": {
+      "open": "0.0",
+      "high": "359.0",
+      "low": "328.0",
+      "close": "359.0",
+      "volume": "29034.0"
+    },
+    "socrate": {
+      "open": "328.0",
+      "high": "359.0",
+      "low": "328.0",
+      "close": "359.0",
+      "volume": "29034"
+    },
+    "source_sha256": "7a2cb8964f0084642dc7162469777b9d6d3e239ee28e9d35f3615d64cb038c06",
+    "source_url": "https://raw.githubusercontent.com/socrateai-official/nepse-open-data/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2016-07-12.csv",
+    "capture": [
+      "2026-11-30T11:19:38Z",
+      "200 https://raw.githubusercontent.com/socrateai-official/nepse-open-data/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2016-07-12.csv"
+    ],
+    "status": "NONCANONICAL_PROVIDER_CANDIDATE"
+  },
+  {
+    "symbol": "MERO",
+    "date": "2016-09-05",
+    "smc": {
+      "open": "0.0",
+      "high": "392.0",
+      "low": "392.0",
+      "close": "392.0",
+      "volume": "10.0"
+    },
+    "socrate": {
+      "open": "392.0",
+      "high": "392.0",
+      "low": "392.0",
+      "close": "392.0",
+      "volume": "10"
+    },
+    "source_sha256": "98ced3115898c9d08764ce2e612eec6990dca3f2e3b3f6ce49493a2bb6852cce",
+    "source_url": "https://raw.githubusercontent.com/socrateai-official/nepse-open-data/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2016-09-05.csv",
+    "capture": [
+      "2026-11-30T11:19:38Z",
+      "200 https://raw.githubusercontent.com/socrateai-official/nepse-open-data/70324524df83eaa7c2964441ad4026d6ab00cc7e/ohlc_unadjusted_stock/unadj_2016-09-05.csv"
+    ],
+    "status": "NONCANONICAL_PROVIDER_CANDIDATE"
+  }
+]

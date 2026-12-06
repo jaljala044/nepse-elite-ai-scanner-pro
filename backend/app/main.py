@@ -33,10 +33,12 @@ from .idpat_deployment_readiness import load_deployment_idpat_gate_readiness
 from .backtest_dashboard_export import build_dashboard_payload
 from .canonical_history_consumer import load_certified_ohlcv_bars
 from .runtime_generation import artifact_authorized, generation_status as gen_status
+from .ca_research_endpoints import router as ca_research_router
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
 app.add_middleware(BrokerResearchSecurity)
+app.include_router(ca_research_router)
 
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:

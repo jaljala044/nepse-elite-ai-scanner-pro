@@ -18,6 +18,18 @@ class MainUniverseGateTests(unittest.TestCase):
         self.assertEqual(item["signals"], [])
         self.assertEqual(item["metrics"], {})
 
+    def test_microfinance_mf_suffix_does_not_exclude_equity_candidates(self):
+        universe = main.universe()
+        for symbol, security_id in (("SWMF", "706"), ("NMBMF", "704")):
+            with self.subTest(symbol=symbol):
+                self.assertIn(symbol, universe["symbols"])
+                self.assertEqual(main.EQUITY_UNIVERSE["security_ids_by_symbol"][symbol], security_id)
+        result = main.scan(main.ScanRequest(symbols=["SWMF", "NMBMF"]))
+        self.assertEqual({item["symbol"] for item in result["results"]}, {"SWMF", "NMBMF"})
+        for item in result["results"]:
+            self.assertNotEqual(item["status"], "out_of_scope")
+        self.assertFalse(universe["promotion_allowed"])
+
     def test_unknown_symbol_is_rejected_before_analysis(self):
         result = main.scan(main.ScanRequest(symbols=["NOTREAL"]))
         self.assertEqual(result["results"][0]["status"], "out_of_scope")

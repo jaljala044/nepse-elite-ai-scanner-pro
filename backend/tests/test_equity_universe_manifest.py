@@ -49,6 +49,29 @@ class EquityUniverseManifestTests(unittest.TestCase):
         self.assertEqual(result["security_ids_by_symbol"]["NESDO"], "8041")
         self.assertFalse(result["promotion_allowed"])
 
+    def test_microfinance_symbols_ending_mf_are_equities_in_both_snapshots(self):
+        root = Path(__file__).resolve().parents[2] / "data/reference"
+        with (root / "nepse_active_equity_manifest_2026-11-26.csv").open(
+            newline="", encoding="utf-8"
+        ) as handle:
+            rows = list(csv.DictReader(handle))
+        with (root / "nepse_target_universe_candidates_2026-11-26.csv").open(
+            newline="", encoding="utf-8"
+        ) as handle:
+            candidates = list(csv.DictReader(handle))
+        for symbol, security_id in (("SWMF", "706"), ("NMBMF", "704")):
+            with self.subTest(symbol=symbol):
+                matches = [row for row in rows if row["symbol"] == symbol]
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(matches[0]["security_id"], security_id)
+                self.assertEqual(matches[0]["sector"], "Microfinance")
+                self.assertEqual(matches[0]["instrument_type"], "Equity")
+                self.assertEqual(matches[0]["status"], "Active")
+                cross = [row for row in candidates if row["symbol"] == symbol]
+                self.assertEqual(len(cross), 1)
+                self.assertEqual(cross[0]["official_snapshot_id"], security_id)
+                self.assertEqual(cross[0]["instrument_class_from_rendered_list"], "Equity")
+
     def test_duplicate_symbol_rejected(self):
         rows = self.valid_rows()
         rows[1]["symbol"] = "AAA"

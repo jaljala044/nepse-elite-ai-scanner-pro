@@ -32,6 +32,17 @@ class EquityUniverseReconciliationTests(unittest.TestCase):
         self.assertEqual(by_symbol["CCC"], "candidate_only")
         self.assertEqual(by_symbol["DDD"], "provider_only")
 
+    def test_microfinance_misclassification_is_reported_not_silently_repaired(self):
+        candidate = [row("SWMF", "706"), row("NMBMF", "704")]
+        provider = [row("SWMF", "706", "Mutual Fund"), row("NMBMF", "704")]
+        report = self.call(candidate, provider)
+        by_symbol = {item["symbol"]: item for item in report["matrix"]}
+        self.assertEqual(by_symbol["SWMF"]["classification"],
+                         "identity_or_scope_conflict:instrument_type")
+        self.assertEqual(by_symbol["NMBMF"]["classification"], "matched")
+        self.assertEqual(by_symbol["SWMF"]["provider_instrument_types"], ["Mutual Fund"])
+        self.assertFalse(report["summary"]["canonical_promotion_allowed"])
+
     def test_duplicate_rows_are_preserved(self):
         report = self.call([row("AAA", "1"), row("AAA", "1")], [row("AAA", "1")])
         self.assertEqual(report["summary"]["duplicate_candidate_symbol_count"], 1)

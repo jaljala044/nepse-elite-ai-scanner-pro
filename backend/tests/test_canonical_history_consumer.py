@@ -1,6 +1,9 @@
 """T01/BT63-72 — certified-history consumer hardening tests.
 Synthetic release bundles + synthetic HMAC keys only; no real data.
 All expectations computed independently of the implementation."""
+import csv
+import io
+from unittest.mock import patch
 import hashlib
 import hmac
 import json
@@ -104,6 +107,60 @@ def _write_approval(root: Path, *, payload_over=None, sign_key=TEST_KEY,
     return ap
 
 
+def provision_fixture_trust(root, env, ledger, ohlcv, approval):
+    """Synthetic test artifacts only; trust files live outside bundle root."""
+    records={}
+    bars={}
+    for row in csv.DictReader(io.StringIO(ohlcv)):
+        bars.setdefault((row["symbol"],row["security_id"],row["session_date"]),row)
+    for row in csv.DictReader(io.StringIO(ledger)):
+        if row["eligible"]!="ELIGIBLE" or row["price_basis"]!="RAW_UNADJUSTED" or any(row[d]!="VERIFIED" for d in chc.CERT_DIMENSIONS):
+            continue
+        key=tuple(row[k] for k in ("symbol","security_id","trade_date"))
+        if not all(key):
+            continue
+        bar=bars.get(key)
+        if bar is None:
+            # An unmatched ledger key stays authorized only for the original
+            # synthetic row; substituted security IDs cannot inherit it.
+            bar=next((dict(b,security_id=key[1]) for k,b in bars.items()
+                      if k[0]==key[0] and k[2]==key[2]),None)
+        if bar is None:
+            continue
+        bh=_sha(_canonical(bar))
+        stamp=bar["available_at"]
+        source=dict(source_identity="Synthetic Publisher",
+                    ohlcv_record_sha256=bh,session_close_at=key[2]+"T15:00:00+05:45",
+                    published_at=stamp,revision_published_at=stamp,
+                    available_at=stamp,retrieved_at=stamp)
+        records[_canonical(list(key)).decode()]=dict(symbol=key[0],security_id=key[1],
+             trade_date=key[2],ledger_record_sha256=_sha(_canonical(row)),
+             ohlcv_record_sha256=bh,source_sha256=_sha(_canonical(source)),source_evidence=source)
+    binding={k:env[k] for k in ("bundle_id","release_id","generation_id","dataset_sha256") if k in env}
+    binding["ledger_sha256"]=env["record_eligibility"].get("certification_ledger_sha256")
+    binding["approval_sha256"]=_sha(_canonical(approval))
+    entry=dict(binding=binding,reviewer="Synthetic Independent Reviewer",
+               scope="CERTIFIED_HISTORICAL_RESEARCH",valid_from="2025-01-01T00:00:00Z",
+               valid_until="2099-01-01T00:00:00Z",records=records)
+    registry=dict(schema="nepse-pit-trust-registry/1",version=1,
+                  valid_from="2025-01-01T00:00:00Z",valid_until="2099-01-01T00:00:00Z",
+                  admission_reviewers=["Synthetic Independent Reviewer"],certified_bundles=[entry])
+    d=root.parent/"synthetic-trust"
+    a=root.parent/"synthetic-anchor"
+    d.mkdir(exist_ok=True); a.mkdir(exist_ok=True)
+    raw=_canonical(registry); pin=_sha(raw)
+    (d/("registry-"+pin+".json")).write_bytes(raw)
+    policy=dict(schema="nepse-pit-active-policy/1",policy_epoch=1,active_version=1,
+                minimum_version=1,active_sha256=pin,revoked_versions=[],revoked_digests=[],
+                revoked_reviewers=[],revoked_review_digests=[])
+    raw=_canonical(policy)
+    (d/"policy.json").write_bytes(raw)
+    (a/"anchor.json").write_bytes(_canonical(dict(schema="nepse-pit-policy-anchor/1",
+                    policy_epoch=1,policy_sha256=_sha(raw))))
+    os.environ["NEPSE_PIT_TRUST_POLICY"]=str(d/"policy.json")
+    os.environ["NEPSE_PIT_TRUST_POLICY_ANCHOR"]=str(a/"anchor.json")
+
+
 def build_bundle(root: Path, *, eligible=2, authed_summary=True,
                  ohlcv=OHLCV, ledger=LEDGER, approval=True,
                  mutate=None,
@@ -156,6 +213,9 @@ def build_bundle(root: Path, *, eligible=2, authed_summary=True,
         _write_approval(root, payload_over=approval_over,
                         bundle_id=env.get("bundle_id"),
                         dataset_sha256=env.get("dataset_sha256"))
+    if approval:
+        signed=json.loads((root/"evidence/release_gate_approval.json").read_text())
+        provision_fixture_trust(root,env,ledger,ohlcv,signed["attestation"]["payload"])
     if write_keyring and keyring_dir is not None:
         _write_keyring(keyring_dir)
     return bpath
@@ -163,6 +223,9 @@ def build_bundle(root: Path, *, eligible=2, authed_summary=True,
 
 class TestBundleGate(unittest.TestCase):
     def setUp(self):
+        env_patch=patch.dict(os.environ,{})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self.root = base / "repo"       # bundle repo root
@@ -424,6 +487,9 @@ class TestRevocationFileLevel5(unittest.TestCase):
     Agent-10 C03 finding: revocation was producer-side only."""
 
     def setUp(self):
+        env_patch=patch.dict(os.environ,{})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self.root = base / "repo"

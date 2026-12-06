@@ -202,5 +202,121 @@ class Issue5CrossSourceGapOverlapTests(unittest.TestCase):
                 summarize(self.write(root, [row]))
 
 
+    def test_digest_matches_exact_input_bytes(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [self.row(SMC, "ABC", "2026-01-02")])
+            path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+            self.assertEqual(summarize(path)["input_csv_sha256"],
+                             hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def test_digest_does_not_reread_input(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [self.row(SMC, "ABC", "2026-01-02")])
+            with patch.object(Path, "read_bytes", autospec=True,
+                              return_value=path.read_bytes()) as read:
+                summarize(path)
+            read.assert_called_once_with(path)
+
+    def test_blank_column_header_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gaps.csv"
+            path.write_text(",".join(FIELDS) + ",\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "blank column headers"):
+                summarize(path)
+
+    def test_malformed_quote_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "gaps.csv"
+            path.write_text(",".join(FIELDS) + '\n"unterminated', encoding="utf-8")
+            with self.assertRaises(csv.Error):
+                summarize(path)
+
+    def test_truncated_optional_column_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [self.row(SMC, "ABC", "2026-01-02")])
+            lines = path.read_text(encoding="utf-8").splitlines()
+            path.write_text(lines[0] + ",note\n" + lines[1] + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "missing optional CSV fields"):
+                summarize(path)
+
+    def test_whitespace_date_is_not_canonical(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write(Path(tmp), [self.row(SMC, "ABC", " 2026-01-02 ")])
+            with self.assertRaisesRegex(ValueError, "noncanonical trade date"):
+                summarize(path)
+
+    def test_report_cannot_overwrite_existing_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = self.write(root, [self.row(SMC, "ABC", "2026-01-02")])
+            target = root / "issue5_cross_source_gap_pair_classification.csv"
+            path.rename(target)
+            original = target.read_bytes()
+            with self.assertRaises(FileExistsError):
+                write_report(summarize(target), root)
+            self.assertEqual(target.read_bytes(), original)
+            self.assertFalse((root / "issue5_cross_source_gap_overlap.json").exists())
+
+    def test_report_cannot_follow_dangling_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = summarize(self.write(root, [self.row(SMC, "ABC", "2026-01-02")]))
+            outside = root / "absent.csv"
+            (root / "issue5_cross_source_gap_top_dates.csv").symlink_to(outside)
+            with self.assertRaises(FileExistsError):
+                write_report(report, root)
+            self.assertFalse(outside.exists())
+
+    def test_report_rejects_arbitrary_output_filename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = summarize(self.write(root, [self.row(SMC, "ABC", "2026-01-02")]))
+            report["pair_classification_csv"] = "../escape.csv"
+            with self.assertRaisesRegex(ValueError, "unexpected pair report filename"):
+                write_report(report, root / "out")
+            self.assertFalse((root / "escape.csv").exists())
+
+    def test_second_report_write_is_rejected_without_changes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = summarize(self.write(root, [self.row(SMC, "ABC", "2026-01-02")]))
+            out = root / "out"
+            write_report(report, out)
+            original = {p.name: p.read_bytes() for p in out.iterdir()}
+            with self.assertRaises(FileExistsError):
+                write_report(report, out)
+            self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()}, original)
+
+
+    def test_report_manifest_hashes_every_published_data_file(self):
+        import hashlib
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = summarize(self.write(root, [self.row(SMC, "ABC", "2026-01-02")]))
+            out = root / "out"
+            write_report(report, out)
+            manifest_path = out / "issue5_cross_source_gap_overlap.manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertFalse(manifest["gap_adjudication_complete"])
+            self.assertFalse(manifest["canonical_or_training_promotion"])
+            for entry in manifest["files"]:
+                data = (out / entry["path"]).read_bytes()
+                self.assertEqual(entry["size_bytes"], len(data))
+                self.assertEqual(entry["sha256"], hashlib.sha256(data).hexdigest())
+
+    def test_manifest_is_published_only_after_all_data_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = summarize(self.write(root, [self.row(SMC, "ABC", "2026-01-02")]))
+            out = root / "out"
+            write_report(report, out)
+            names = {path.name for path in out.iterdir() if path.is_file()}
+            self.assertIn("issue5_cross_source_gap_overlap.manifest.json", names)
+            self.assertEqual(len(names), 5)
+
+
 if __name__ == "__main__":
     unittest.main()

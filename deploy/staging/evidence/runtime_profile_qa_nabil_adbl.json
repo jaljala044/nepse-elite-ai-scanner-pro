@@ -1,0 +1,36 @@
+{
+ "kind": "agent9_runtime_profile_qa",
+ "git_head": "fb9d75ee72bcb03c962e2ff80260b7dc2cf695b8",
+ "auth": "401 without proxy secret; replay gated by signed approval",
+ "symbols": {
+  "NABIL": {
+   "candidate_history": {
+    "status": "RESEARCH_ONLY",
+    "rows": 1672,
+    "first": "2019-07-02",
+    "last": "2026-11-27"
+   },
+   "intraday_5m_2026_11_27": {
+    "status": "RESEARCH_ONLY",
+    "source": "yonepse_tail",
+    "rows": 28
+   }
+  },
+  "ADBL": {
+   "candidate_history": {
+    "status": "RESEARCH_ONLY",
+    "rows": 2629,
+    "first": "2015-01-01",
+    "last": "2026-11-27"
+   },
+   "intraday_5m_2026_11_27": {
+    "status": "RESEARCH_ONLY",
+    "source": "yonepse_tail",
+    "rows": 28
+   }
+  }
+ },
+ "canonical_history_status": "BLOCKED (fail-closed: unsigned release-gate approval, payload absent)",
+ "admitted_records": 0,
+ "production_ai": "disabled"
+}

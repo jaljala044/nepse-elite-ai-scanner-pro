@@ -1863,15 +1863,27 @@ def financial_overview(symbol: str = "", as_of: str = ""):
 # Server-owned immutable history connection. No arbitrary client-supplied
 # paths or release approval. Candidate observations never enter DATA.
 from . import canonical_runtime as _canonical_runtime
+from . import runtime_cache as _runtime_cache
+from fastapi import Response as _FastAPIResponse
+
+
+def _research_json(payload):
+    """Serve cached research payloads from shared serialized bytes —
+    the runtime result objects are immutable cache entries, so their
+    JSON encoding is computed once and reused (P0-02/03)."""
+    return _FastAPIResponse(
+        content=_runtime_cache.json_bytes(payload),
+        media_type="application/json",
+        headers={"Cache-Control": "private, no-store"})
+
 
 @app.get("/v1/research/broker-windows")
 def recovered_broker_windows(request: Request, window: str = "1M"):
     principal(request)
     from .p346_broker_runtime import WINDOWS, window_report
-    from fastapi.responses import JSONResponse
     if window not in WINDOWS:
         raise HTTPException(422, "Unsupported broker window")
-    return JSONResponse(window_report(window), headers={"Cache-Control": "private, no-store"})
+    return _research_json(window_report(window))
 
 
 @app.get("/v1/research/broker-overview")
@@ -1916,9 +1928,7 @@ def broker_symbol(symbol: str, request: Request, window: str = "1M"):
 @app.get("/v1/research/canonical-history/status")
 def canonical_history_status(request: Request):
     principal(request)
-    response = _canonical_runtime.status()
-    from fastapi.responses import JSONResponse
-    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+    return _research_json(_canonical_runtime.status())
 
 @app.get("/v1/research/candidate-history/{symbol}")
 def candidate_history(symbol: str, request: Request):
@@ -1936,7 +1946,7 @@ def candidate_history(symbol: str, request: Request):
     if len(ids) != 1:
         raise HTTPException(404, "Candidate identity unavailable")
     response = _canonical_runtime.research_history(symbol, next(iter(ids)))
-    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+    return _research_json(response)
 
 @app.get("/v1/research/historical/{symbol}")
 def research_historical(symbol: str, request: Request,
@@ -1996,7 +2006,7 @@ def candidate_intraday(symbol: str, request: Request, session_date: str = "2026-
         raise HTTPException(404, "Candidate identity unavailable")
     from . import agent7_candle_runtime
     response = agent7_candle_runtime.report(symbol, next(iter(ids)), session_date, interval, source)
-    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+    return _research_json(response)
 
 @app.post("/v1/research/canonical-history/backtest")
 def canonical_history_backtest(request: Request, decision_cutoff: str | None = None):

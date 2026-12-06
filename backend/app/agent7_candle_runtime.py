@@ -73,6 +73,26 @@ def _candle(row):
 
 
 def report(symbol, security_id, session_date=DEFAULT_DATE, interval="5m", source="yonepse_tail"):
+    """Cached wrapper: key binds pin constants, effective mount root
+    and stat signatures of every artifact the report can read, so any
+    payload change misses and re-verifies digests. Failures are never
+    cached; concurrent identical calls coalesce."""
+    from . import runtime_cache as rc
+    eroot = os.environ.get("NEPSE_T17_EVIDENCE_ROOT", "").strip()
+    eff = Path(eroot).expanduser() if eroot else ROOT
+    pair = f"{session_date}__{source}"
+    key = ("a7", MANIFEST_SHA256, CHECKPOINT_SHA256, SOURCE_COMMIT,
+           METHODOLOGY, LEDGER_METHODOLOGY, interval, source,
+           session_date, symbol, str(security_id), eroot or "<bundled>",
+           rc.tree_signature(ROOT), rc.tree_signature(a6.ROOT),
+           rc.stat_signature(eff / "t13_ledger_parts" / f"{pair}.jsonl"),
+           rc.stat_signature(eff / "t17_intraday" / f"{pair}.csv.gz"))
+    return rc.get_or_compute(
+        key, lambda: _report_uncached(symbol, security_id, session_date,
+                                      interval, source))
+
+
+def _report_uncached(symbol, security_id, session_date=DEFAULT_DATE, interval="5m", source="yonepse_tail"):
     base={"status":"UNAVAILABLE","symbol":symbol,"session_date":session_date,"interval":interval,
           "source":source,"rows":[],"research_only":True,"certified":False,
           "production_promotion_allowed":False,"admitted_records":0,

@@ -1388,6 +1388,76 @@ def imports():
 
 MAX_CSV_UPLOAD_BYTES = 15 * 1024 * 1024
 CSV_UPLOAD_CHUNK_BYTES = 64 * 1024
+# A multipart body wraps the file in a boundary and part headers. Allow a small
+# envelope on top of the file limit so a legal 15 MiB upload is never refused by
+# the transport cap below.
+CSV_MULTIPART_OVERHEAD_BYTES = 64 * 1024
+MAX_CSV_REQUEST_BYTES = MAX_CSV_UPLOAD_BYTES + CSV_MULTIPART_OVERHEAD_BYTES
+CSV_INGEST_PATH = "/v1/ingest/csv"
+
+
+class CsvUploadGuardMiddleware:
+    """Reject an oversized CSV body before multipart parsing spools it to disk.
+
+    ``_read_csv_upload`` stops the application from buffering an oversized file
+    in memory, but Starlette's multipart parser has already streamed the whole
+    part to a spool file before the endpoint runs. A declared ``Content-Length``
+    above the cap is therefore rejected without reading the body at all, and a
+    chunked body (no ``Content-Length``) is counted as it arrives so parsing is
+    aborted at the cap instead of after the complete upload.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("path") != CSV_INGEST_PATH:
+            await self.app(scope, receive, send)
+            return
+        declared = None
+        for name, value in scope.get("headers", ()):
+            if name.lower() == b"content-length":
+                try:
+                    declared = int(value)
+                except ValueError:
+                    declared = None
+                break
+        if declared is not None and declared > MAX_CSV_REQUEST_BYTES:
+            await _send_csv_too_large(send)
+            return
+        received = 0
+
+        async def guarded_receive():
+            nonlocal received
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > MAX_CSV_REQUEST_BYTES:
+                    # Raised while the body is still being read. The inner
+                    # ExceptionMiddleware turns it into the 413 response; no
+                    # spool file is completed because parsing stops here.
+                    raise HTTPException(413, "CSV exceeds 15 MiB limit")
+            return message
+
+        await self.app(scope, guarded_receive, send)
+
+
+async def _send_csv_too_large(send):
+    body = b'{"detail":"CSV exceeds 15 MiB limit"}'
+    await send({
+        "type": "http.response.start",
+        "status": 413,
+        "headers": [(b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode()),
+                    (b"x-content-type-options", b"nosniff")],
+    })
+    await send({"type": "http.response.body", "body": body})
+
+
+# Registered before the authentication gate so the gate stays outermost: an
+# unauthenticated caller is still rejected on headers alone, and an
+# authenticated oversized body is refused before it is spooled.
+app.add_middleware(CsvUploadGuardMiddleware)
 
 
 async def _read_csv_upload(file) -> bytes:

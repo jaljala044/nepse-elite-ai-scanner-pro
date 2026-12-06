@@ -673,6 +673,35 @@ def _load_generation_from_db(generation_id: str,
         con.close()
 
 
+def _research_activation_guard(con, release_id: str, generation_id: str):
+    """Deny research activation or reads without a still-valid typed proof.
+
+    Legacy imports deliberately require a new, separately qualified
+    generation. Neither a failed retry nor rollback deletes audit rows.
+    """
+    proof = con.execute("""
+        SELECT release_id, bundle_id, source_dataset_sha256,
+               typed_rows_sha256, records_count
+        FROM gen_import_verification WHERE generation_id = ?
+    """, [generation_id]).fetchone()
+    if proof is None or proof[0] != release_id:
+        return "unverified_import_requires_reconciliation"
+    state = con.execute("""
+        SELECT release_id, record_count FROM generation_state
+        WHERE generation_id = ?
+    """, [generation_id]).fetchone()
+    if state != (release_id, proof[4]):
+        return "generation_identity_or_count_mismatch"
+    try:
+        count, digest = _verified_typed_rows(
+            con, generation_id, proof[1], proof[2])
+    except (ValueError, TypeError, KeyError):
+        return "typed_readback_mismatch"
+    if count != proof[4] or digest != proof[3]:
+        return "typed_verification_receipt_mismatch"
+    return None
+
+
 def activate_generation(release_id: str, generation_id: str,
                         decision_cutoff: str | None = None) -> dict:
     """Activate a generation by marking it active in generation_state.
@@ -704,6 +733,14 @@ def activate_generation(release_id: str, generation_id: str,
 
             if count == 0:
                 return {"status": "no_data", "release_id": release_id, "generation_id": generation_id}
+
+            # No legacy/unverified generation can activate (or reactivate)
+            # solely because typed data exists. Recheck its proof on disk.
+            guard_reason = _research_activation_guard(
+                con, release_id, generation_id)
+            if guard_reason:
+                return {"status": "blocked", "reason": guard_reason,
+                        "release_id": release_id, "generation_id": generation_id}
 
             # Get symbol and record counts
             stats = con.execute("""
@@ -846,7 +883,7 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
         _ensure_generation_tables(con)
         try:
             state = con.execute("""
-                SELECT status FROM generation_state WHERE generation_id = ?
+                SELECT status, release_id FROM generation_state WHERE generation_id = ?
             """, [generation_id]).fetchone()
 
             if not state:
@@ -858,6 +895,12 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
                     "generation_id": generation_id,
                     "state": state[0],
                 }
+            guard_reason = _research_activation_guard(
+                con, state[1], generation_id)
+            if guard_reason:
+                GENERATION_DATA.pop(generation_id, None)
+                return {"status": "blocked", "reason": guard_reason,
+                        "generation_id": generation_id}
         finally:
             con.close()
 

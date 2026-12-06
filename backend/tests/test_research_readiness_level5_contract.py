@@ -137,5 +137,33 @@ class ResearchReadinessLevel5ContractTests(unittest.TestCase):
                 self.assertEqual(data.get("latest_session"), "2026-12-04")
 
 
+    def test_invalid_population_counts_fail_closed(self):
+        for candidate, total in ((True, 258), (-1, 258), (4, 258),
+                                 (2, True), (2, -1), (2, 1), (2, None)):
+            with self.subTest(candidate=candidate, total=total):
+                snapshot = dict(self.snapshot,
+                    candidate_symbols_with_price_history=candidate,
+                    history_symbols_total=total)
+                data = self.call_readiness(snapshot)
+                self.assertEqual(data["history_status"], "UNAVAILABLE")
+                self.assertIsNone(data["symbols_with_price_history"])
+                self.assertIsNone(data["universe_reconciliation"]["without_price_history"])
+
+    def test_generic_history_count_does_not_prove_membership(self):
+        snapshot = dict(self.snapshot, symbols_with_price_history=2)
+        snapshot.pop("candidate_symbols_with_price_history")
+        data = self.call_readiness(snapshot)
+        self.assertEqual(data["history_status"], "UNAVAILABLE")
+        self.assertIsNone(data["symbols_with_price_history"])
+
+    def test_session_types_do_not_imply_admission(self):
+        data = self.call_readiness(self.snapshot)
+        self.assertEqual(data["latest_loaded_session"], "2026-12-04")
+        self.assertIsNone(data["latest_observed_session"])
+        self.assertIsNone(data["latest_eligible_session"])
+        self.assertIsNone(data["latest_admitted_session"])
+        self.assertEqual(data["record_counts"]["admitted_records"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

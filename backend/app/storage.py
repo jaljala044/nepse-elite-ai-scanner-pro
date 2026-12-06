@@ -265,14 +265,57 @@ def persist_generation(result: dict) -> dict:
     from .database import connect
     import hashlib
     import json
-    from datetime import datetime, timezone
+    from datetime import datetime, timezone, date
+    from decimal import Decimal, InvalidOperation
 
     bars = result.get("bars") if result.get("status") == "LOADED" else []
     verdict = result.get("verdict") or {}
-    release_id = verdict.get("release_id") or result.get("release_id") or "unknown"
+    release_id = verdict.get("release_id") or result.get("release_id") 
     generation_id = verdict.get("generation_id") or result.get("generation_id") or "unknown"
     bundle_id = result.get("bundle_id") or verdict.get("bundle_id")
     dataset_sha256 = result.get("dataset_sha256")
+
+    if result.get("status") != "LOADED" or not bars:
+        return {"status": "rejected", "reasons": ["no_loaded_bars"]}
+    if not all(isinstance(v, str) and v.strip() and v != "unknown"
+               for v in (release_id, generation_id, bundle_id)):
+        return {"status": "rejected", "reasons": ["missing_import_identity"]}
+    expected = {}
+    try:
+        for b in bars:
+            sid = str(b.get("security_id") or "").strip()
+            sym = str(b.get("symbol") or "").strip().upper()
+            if not sym:
+                raise ValueError("missing symbol")
+            key = (f"NEPSE:{sym}:{sid}" if sid else f"NEPSE:{sym}",
+                   date.fromisoformat(str(b["date"])))
+            prices = tuple(Decimal(str(b[k])) for k in ("open", "high", "low", "close"))
+            volume = Decimal(str(b["volume"]))
+            if (key in expected or any(not v.is_finite() or v != v.quantize(Decimal("0.01")) for v in prices)
+                    or not volume.is_finite() or volume != int(volume) or volume < 0):
+                raise ValueError("duplicate or unrepresentable bar")
+            expected[key] = (*prices, int(volume), sid or None, b.get("evidence_id"), b.get("available_at"))
+    except (ValueError, TypeError, KeyError, InvalidOperation, OverflowError):
+        return {"status": "rejected", "reasons": ["invalid_or_duplicate_typed_bar"]}
+
+    def verify_readback(con):
+        rows = con.execute("""
+            SELECT security_id, trading_date, open, high, low, close, volume,
+                   source_provenance, eligibility_status, restriction_flags
+            FROM gen_historical_ohlcv WHERE generation_id = ?
+        """, [generation_id]).fetchall()
+        actual = {}
+        for sid, day, o, h, l, c, v, raw, eligibility, flags in rows:
+            provenance = json.loads(raw)
+            if (provenance.get("bundle_id") != bundle_id
+                    or provenance.get("dataset_sha256") != dataset_sha256
+                    or eligibility != "ELIGIBLE" or json.loads(flags) != []):
+                raise ValueError("typed provenance mismatch")
+            actual[(sid, day)] = (o, h, l, c, v, provenance.get("producer_security_id"),
+                                  provenance.get("evidence_id"), provenance.get("available_at"))
+        if len(rows) != len(expected) or actual != expected:
+            raise ValueError("typed readback mismatch")
+        return len(rows)
 
     now = datetime.now(timezone.utc)
     payload_hash = hashlib.sha256(
@@ -289,15 +332,20 @@ def persist_generation(result: dict) -> dict:
         # Idempotence: same generation + same payload -> no-op; different
         # payload for an imported generation -> reject (fail closed).
         prior = con.execute("""
-            SELECT batch_id, payload_hash FROM generation_imports
+            SELECT batch_id, payload_hash, release_id FROM generation_imports
             WHERE generation_id = ? LIMIT 1
         """, [generation_id]).fetchone()
         if prior is not None:
-            if prior[1] == payload_hash:
+            if prior[1] == payload_hash and prior[2] == release_id:
+                try:
+                    count = verify_readback(con)
+                except (ValueError, TypeError):
+                    return {"status": "rejected", "reasons": ["typed_readback_mismatch"]}
                 return {"status": "already_imported", "idempotent": True,
                         "batch_id": prior[0], "release_id": release_id,
                         "generation_id": generation_id,
-                        "records_count": len(bars)}
+                        "records_count": count, "bundle_id": bundle_id,
+                        "typed_readback_verified": True}
             return {"status": "rejected",
                     "reasons": ["generation_payload_conflict"]}
 
@@ -337,8 +385,7 @@ def persist_generation(result: dict) -> dict:
                         source_provenance, created_at_utc,
                         eligibility_status, restriction_flags)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT (security_id, trading_date, generation_id)
-                    DO NOTHING
+
                 """, [security_id, b["date"], b["open"], b["high"],
                       b["low"], b["close"], int(b["volume"]),
                       generation_id, "1.0.0",
@@ -376,6 +423,7 @@ def persist_generation(result: dict) -> dict:
             """, [generation_id, release_id,
                   len(result.get("symbols") or []), len(bars), now])
 
+            inserted = verify_readback(con)
             con.execute("COMMIT")
         except Exception:
             con.execute("ROLLBACK")
@@ -383,7 +431,8 @@ def persist_generation(result: dict) -> dict:
 
         return {"status": "imported", "batch_id": batch_id,
                 "release_id": release_id, "generation_id": generation_id,
-                "bundle_id": bundle_id, "records_count": len(bars),
+                "bundle_id": bundle_id, "records_count": inserted,
+                "typed_readback_verified": True,
                 "rows_inserted": inserted,
                 "symbols": len(result.get("symbols") or []),
                 "quarantined_rows": result.get("quarantined_rows", 0),

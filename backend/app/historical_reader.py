@@ -373,7 +373,7 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
             try:
                 reason = _research_activation_guard(
                     con, bound_release, generation_id)
-            except (ValueError, TypeError, KeyError, AttributeError, Exception):
+            except Exception:
                 return [], "generation_proof_unavailable"
             if reason:
                 return [], reason

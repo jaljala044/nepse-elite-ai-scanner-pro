@@ -68,10 +68,14 @@ Status: SYNTHETIC_TEST_PASS (incl. new ISA test t04 cost-basis labels).
 Requirement: settlement advances ONLY through verified session dates;
 settled/unsettled buckets separate; split reconciliation residual = 0.
 Evidence: BT45 mapping; `_session_settle_date`; CASE D split verification.
-OPEN DEFECT: D-A3-02 residual — settlement driver iterates order∪mark dates,
-not verified session calendar; proceeds whose settle_date passed during
-mark-free verified sessions remain unsettled (repro in register 2026-12-03f).
-Status: FAILED at `25880264`/`0ce793b4` — repair required from Agent 3.
+FIX_VERIFIED at `c60df885` (PR #561): settlement driver now iterates the
+union of valuation dates and ALL verified session dates. Independent repro:
+marks end sess[5], verified sessions to sess[14], settle sess[7] mark-free
+-> final_settled_cash=105,000, unsettled=[], final_equity=105,000 (was
+50,000). accounting_cutoff (last verified session 2024-01-16) now exposed
+separately from last_valuation (2024-01-07). Agent 3's prior test that
+codified the defect was corrected in the same delivery.
+Status: VERIFIED_COMPLETE (synthetic).
 
 ## ISA-BT009 — Available trading cash
 Requirement: BUY funded only by settled cash; unsettled proceeds cannot fund
@@ -132,9 +136,11 @@ Status: SYNTHETIC_TEST_PASS.
 ## ISA-BT018 — Drawdown and recovery
 Requirement: MTM max drawdown over equity curve; recovery behavior reported.
 Evidence: `max_drawdown_mtm` verified (100→120→90→110 = 25% exact).
-Gap: NO recovery metric (time-under-water / recovery factor) exists in
-`performance_analytics` — spec gap, not a defect.
-Status: PARTIAL — drawdown PASS; recovery metric NOT_IMPLEMENTED.
+RESOLVED at `c60df885`: `drawdown_profile` adds max_dd, dd duration,
+time-underwater %, current/unrecovered dd, longest recovery, recovery
+factor. Independently verified on curve [100,120,90,110,100,130]:
+max_dd=25.0%, duration=3, underwater=50%, recovery=3, factor=1.2 — all
+exact. Status: SYNTHETIC_TEST_PASS.
 
 ## ISA-BT019 — Profit factor
 Requirement: PF computed over valid returns only; reference math exact.
@@ -175,10 +181,12 @@ Status: SYNTHETIC_TEST_PASS.
 ## ISA-BT025 — Regime sensitivity
 Requirement: performance reported across market regimes where regime
 evidence exists; regime absence must not silently produce regime claims.
-Evidence: NO regime input exists anywhere in engine/analytics — grep-verified.
-Market-intelligence regime output (Agent 6) is not consumed by the engine.
-Status: NOT_IMPLEMENTED — spec gap; dependency on Agent 6 regime contract +
-Agent 3 integration. Not a fabricated pass.
+RESOLVED at `c60df885`: `backtest_dashboard_export` gates regime labels to
+SUPPORTED_REGIMES {bull,accumulation,markup,sideways,distribution,
+markdown,correction}; missing/unrecognized -> "unknown", never inferred
+from price action; `by_regime` metric breakdown emitted. regime label is
+producer-supplied evidence, not engine-inferred.
+Status: SYNTHETIC_TEST_PASS.
 
 ## ISA-BT026 — Missing-data restrictions
 Requirement: missing marks/fees/liquidity/sector mapping → reject or
@@ -195,7 +203,8 @@ asserts two identical ledger runs produce identical JSON serialization.
 Status: SYNTHETIC_TEST_PASS.
 
 ## Summary
-- PASS: ISA-BT001–005, 007, 009–017, 019–024, 026, 027 (22 items)
-- PARTIAL: ISA-BT006 (producer-side adjustment), ISA-BT018 (recovery metric)
-- FAILED (open defect): ISA-BT008 (D-A3-02 residual — settlement window)
-- NOT_IMPLEMENTED: ISA-BT025 (regime sensitivity — no contract exists)
+- PASS (26): ISA-BT001–005, 007, 008, 009–017, 018, 019–024, 025, 026, 027
+- PARTIAL (1): ISA-BT006 (producer-side adjustment verified; engine
+  unadjusted-bar guard absent)
+Total: 26 PASS + 1 PARTIAL = 27 requirements.
+Updated 2026-12-03 L4 @c60df885: D-A3-02 FIX_VERIFIED, ISA-BT018/025 resolved.

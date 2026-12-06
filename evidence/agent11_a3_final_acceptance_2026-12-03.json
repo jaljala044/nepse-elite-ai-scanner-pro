@@ -1,0 +1,52 @@
+{
+ "artifact": "agent11_a3_final_acceptance_2026-12-03",
+ "auditor": "Agent 11 independent QA",
+ "producer": {
+  "repo": "jaljala044/nepse-elite-ai-scanner-pro",
+  "pr": 564,
+  "head": "06fc76f2f359ac0651b4c8dc1f6e165bffc56871",
+  "branch": "agent3/l5-historical-portfolio-validation"
+ },
+ "test_reproduction": {
+  "correction_impact_level5": "22/22 OK",
+  "level5_suites": "market_regime 7 + risk_matrix 15 + signal_tracking 5 + ablation 7 = 34 OK; +historical_replay 4 OK",
+  "agent11_adversarial": "11/11 (documents actual behavior incl. defects)"
+ },
+ "population_reconciliation": {
+  "ledger_v5": 1489,
+  "a3_accepted": 1423,
+  "a3_replay_eligible": 1418,
+  "a3_inventory_only": 5,
+  "a3_rejected": 66,
+  "exact_key_equality": "A3 replay_eligible (symbol,trade_date,field) == A10 REVIEW_READY keys \u2014 1,418==1,418, zero diff both directions (verified live, not counts)",
+  "turnover_inventory": "60 turnover-field rows rejected value_not_numeric (canonical OHLCV has no turnover dim) + 6 AHPC empty original_value",
+  "a10_cohorts": "1,397 staged-pending = 1,418 REVIEW_READY - 21 REJECT_INVALID_GEOMETRY; N34 sim 1,418"
+ },
+ "defects_for_agent3": [
+  {
+   "id": "QA-A3-01",
+   "severity": "MEDIUM",
+   "title": "replay_eligible flag bypass",
+   "detail": "replay_with_corrections trusts caller-supplied replay_eligible=true; forged chronology/lifecycle/calendar/CA/value_binding + empty hashes applied (close 100->101). Restrictions enforced only inside load_correction_ledger. Recommend re-validating _restriction_blockers or requiring loader-issued records with provenance at replay boundary. Research-only scope limits blast radius but the gate is illusory for direct callers.",
+   "evidence": "test_agent11_a3_correction_adversarial.py::test_flag_only_record_with_bad_restrictions"
+  },
+  {
+   "id": "QA-A3-02",
+   "severity": "LOW",
+   "title": "trade_date suffix silently truncated",
+   "detail": "loader does trade_date[:10]; '2024-01-02T99:99'/'2024-01-02GARBAGE' accepted as 2024-01-02. Recommend strict ISO-date validation.",
+   "evidence": "test_malformed_date_suffix_rejected"
+  },
+  {
+   "id": "QA-A3-03",
+   "severity": "INFO",
+   "title": "source hashes presence-checked only",
+   "detail": "loader requires non-empty original/replacement_source_hash but never verifies them against source bytes; replacement_verified=VERIFIED_BYTES is self-asserted upstream (Agent10). Acceptable separation IF documented; authenticated binding is only as strong as A10's verification.",
+   "evidence": "test_fabricated_source_hashes"
+  }
+ ],
+ "consumer_integration": "NONE \u2014 correction_impact/replay_with_corrections has no downstream consumer in backend/app or Agent9 branches; research-replay component only. Component acceptance = research correctness, not pipeline integration.",
+ "acceptance": "PARTIAL \u2014 math/loader/reconciliation verified; QA-A3-01 bypass must be fixed or replay restricted to loader-issued records before component acceptance",
+ "admitted_records": 0,
+ "budget_usd": 0
+}

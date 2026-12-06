@@ -162,3 +162,19 @@ Decisions: A research-only CONDITIONAL; B dashboard CONDITIONAL (physical device
 Category completion: highest = security identity ~85%, portfolio accounting ~80%, canonical release security ~80%; lowest = sector rotation 0%, production ops ~35%, PWA physical ~40%.
 
 Outstanding dependencies: D-A3-02 repair (Agent 3); ISA-BT025 regime contract; BT/series UNMAPPED IDs need external spec; physical-device acceptance needs owner hardware; canonical release needs owner signing ceremony; Agent 9 rehearsal should re-run vs producer 59c0902b.
+
+## Update 2026-12-03j — LEVEL 3 release qualification
+
+Branch `agent11/final-release-qualification` @bbae9c43+.
+- ISA-BT corrected: 23 PASS/2 PARTIAL/1 FAILED/1 NOT_IMPLEMENTED = 27.
+- Matrix: 144 requirement rows, 16 domains, no placeholders.
+- D-A3-02 retest @5a419d8e: STILL OPEN — settlement mark-bounded; Agent 3 test_settlement_after_last_valuation codifies defect (asserts unsettled at verified settle session). Repair = iterate verified session_dates in settlement driver.
+- Agent 7 @adbea843: R85-R89 evidence inspected (honest restrictions; bijection claim pending independent rerun).
+- Agent 10 @23eaa1d3: 44 tests green.
+- p99: committed doc=101ms scan_post@100u run47080756039; claimed 121ms not in any committed artifact — UNRESOLVED, no silent selection.
+- TASK04: OPS-01..20 in matrix; 6 INTEGRATION_PASS via rehearsal, 13 pending.
+- TASK06: release_decision.json v2.0 per-mode detail; decisions A/B CONDITIONAL, C HOLD(D-A3-02), D HOLD(owner ceremony), E FAILED/disabled.
+
+## Update 2026-12-03k — LEVEL 5 heads
+
+Agent 3 `23c1b9bf` (PR #561 successor, agent3/quantitative-strategy-validation): D-A3-02 closure suite 7 tests + corporate_action_ledger.py (CA simulation: bonus/split/dividend/rights/merger/suspension, Decimal accounting, cash-in-lieu, fail-closed marks) + robustness 6 scenarios + risk-gated integration. Agent-11 suites re-run: isa_bt 11 + v3 38 + da3 7 + robustness 6 + riskgate 7 + CA 27 = green. ISA-BT006 upgraded to SYNTHETIC_TEST_PASS pending deeper independent audit of CA ledger math.

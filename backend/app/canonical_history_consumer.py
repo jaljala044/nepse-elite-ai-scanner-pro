@@ -491,7 +491,7 @@ def inspect_release_bundle(bundle_json: str | Path,
         reasons.append("summary_gate_not_authenticated")
 
     admitted = not reasons
-    return {
+    verdict = {
         "status": "ADMITTED_FOR_RESEARCH" if admitted else "BLOCKED",
         "admission_allowed": admitted,
         "production_promotion_allowed": False,
@@ -507,6 +507,10 @@ def inspect_release_bundle(bundle_json: str | Path,
         "policy": ("release_bundle_fail_closed_no_self_activation_"
                    "no_production_promotion"),
     }
+    if admitted:
+        from .pit_certification_boundary import enforce_certification
+        return enforce_certification(verdict)
+    return verdict
 
 
 def _dec(value: Any) -> Decimal | None:
@@ -545,7 +549,7 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
             sym = str(rec.get("symbol", "")).strip().upper()
             sid = str(rec.get("security_id", "")).strip()
             tdate = str(rec.get("trade_date", "")).strip()
-            if not sym or not tdate:
+            if not sym or not sid or not tdate:
                 reasons.append("ledger_row_missing_key")
                 continue
             if (sym, tdate) in seen:
@@ -569,7 +573,7 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
     if isinstance(declared, int) and eligible_count != declared:
         reasons.append(
             f"eligible_count_mismatch:declared={declared}:actual={eligible_count}")
-    return keys, reasons
+    return (set() if reasons else keys), reasons
 
 
 def load_certified_ohlcv_bars(bundle_json: str | Path,
@@ -606,7 +610,7 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
 
     eligible_keys, lreasons = _load_certification_eligible(
         bundle_dir, root, env, payload_roots, payload_sha256)
-    if lreasons and not eligible_keys:
+    if lreasons:
         return {"status": "BLOCKED", "bars": [], "reasons": lreasons,
                 "verdict": verdict}
     if not eligible_keys:

@@ -1861,7 +1861,11 @@ def _is_public_shell_asset(request: Request) -> bool:
     if not path.startswith(prefix):
         return False
     rel = path[len(prefix):]
-    if not rel or ".." in rel.split("/"):
+    if not rel:
+        # The mount root is the PWA start_url (manifest scope /terminal/);
+        # StaticFiles(html=True) serves index.html for it.
+        rel = "index.html"
+    if ".." in rel.split("/"):
         return False
     try:
         root = Path(os.environ.get(

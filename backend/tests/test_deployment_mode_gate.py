@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from app import main
 from app.main import app
 
 SECRET = "k" * 40
@@ -94,6 +95,48 @@ class DeploymentModeGateTests(unittest.TestCase):
             with self.subTest(mode=mode, opted_in=True):
                 self._with_mode(mode, allow_anonymous="1")
                 self.assertEqual(self.client.get("/v1/symbols").status_code, 200)
+
+
+class PublicShellGateTests(unittest.TestCase):
+    """The PWA start_url and its shell stay public; nothing else does.
+
+    The exemption is asserted directly so the case does not depend on whether
+    a built frontend exists at import time.
+    """
+
+    def setUp(self):
+        from starlette.requests import Request
+
+        self.Request = Request
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.frontend = Path(self.tmp.name) / "public-build"
+        self.frontend.mkdir()
+        (self.frontend / "index.html").write_text("<html>shell</html>")
+        (self.frontend / "app.js").write_text("console.log('shell')")
+        env = patch.dict(os.environ, {
+            "NEPSE_PUBLIC_FRONTEND": str(self.frontend),
+        })
+        env.start()
+        self.addCleanup(env.stop)
+
+    def _allowed(self, path, method="GET"):
+        scope = {"type": "http", "method": method, "path": path,
+                 "headers": [], "query_string": b""}
+        return main._is_public_shell_asset(self.Request(scope))
+
+    def test_mount_root_serves_the_public_shell(self):
+        self.assertTrue(self._allowed("/terminal/"))
+        self.assertTrue(self._allowed("/terminal/index.html"))
+        self.assertTrue(self._allowed("/terminal/app.js"))
+        self.assertTrue(self._allowed("/terminal/app.js", "HEAD"))
+
+    def test_non_file_and_escaped_paths_remain_gated(self):
+        self.assertFalse(self._allowed("/terminal/missing.js"))
+        self.assertFalse(self._allowed("/terminal/../secret.txt"))
+        self.assertFalse(self._allowed("/terminal/%2e%2e/secret.txt"))
+        self.assertFalse(self._allowed("/terminal/app.js", "POST"))
+        self.assertFalse(self._allowed("/v1/symbols"))
 
 
 PRODUCTION_KEYS = (

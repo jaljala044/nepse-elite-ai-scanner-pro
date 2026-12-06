@@ -35,7 +35,10 @@ def enforce_certification(verdict, *, envelope=None, approval=None):
         return denied("independent_pit_admission_contract_required")
     try:
         binding={k:envelope[k] for k in ("bundle_id","release_id","generation_id","dataset_sha256")}
-        binding["ledger_sha256"]=envelope["record_eligibility"]["certification_ledger_sha256"]
+        ledger_pin=envelope["record_eligibility"].get("certification_ledger_sha256")
+        if not isinstance(ledger_pin,str) or not SHA.fullmatch(ledger_pin):
+            return denied("certification_ledger_sha256_missing_or_invalid")
+        binding["ledger_sha256"]=ledger_pin
         binding["approval_sha256"]=digest(canonical(approval))
         entries=registry.get("certified_bundles",[])
         matches=[e for e in entries if e.get("binding")==binding]
@@ -58,6 +61,8 @@ def enforce_certification(verdict, *, envelope=None, approval=None):
             return denied("pit_record_authorizations_missing")
         for key, record in records.items():
             validate_record_authorization(key, record)
+            if any(pin in policy["revoked_review_digests"] for pin in (digest(canonical(record)),record["source_sha256"])):
+                return denied("pit_record_evidence_revoked")
         trust["status"]="AUTHORIZED_RESEARCH_ONLY"
         trust["entry_sha256"]=digest(canonical(entry))
         trust["valid_until"]=entry["valid_until"]

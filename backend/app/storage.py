@@ -65,6 +65,16 @@ def snapshot():
 
 def _ensure_generation_tables(con) -> None:
     """Idempotently create generation lifecycle and typed schema tables."""
+    # Separate atomic activation receipt avoids fabricating a cutoff for
+    # legacy activated generations whose in-memory PIT boundary was lost.
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_activation_cutoff (
+            generation_id VARCHAR PRIMARY KEY,
+            release_id VARCHAR NOT NULL,
+            decision_cutoff_utc TIMESTAMPTZ,
+            activated_at_utc TIMESTAMPTZ NOT NULL
+        )
+    """)
     con.execute("""
         CREATE TABLE IF NOT EXISTS generation_imports (
         batch_id VARCHAR PRIMARY KEY,
@@ -631,7 +641,8 @@ def _cutoff_day(decision_cutoff):
         return None, "invalid_decision_cutoff"
     if dt.tzinfo is None:
         return None, "decision_cutoff_naive"
-    return dt.date().isoformat(), None
+    from datetime import timezone
+    return dt.astimezone(timezone.utc).date().isoformat(), None
 
 
 def _load_generation_from_db(generation_id: str,
@@ -717,6 +728,9 @@ def activate_generation(release_id: str, generation_id: str,
     from datetime import datetime, timezone
 
     cutoff_day, cutoff_err = _cutoff_day(decision_cutoff)
+    cutoff_utc = (datetime.fromisoformat(
+        str(decision_cutoff).replace("Z", "+00:00")).astimezone(timezone.utc)
+        if decision_cutoff is not None and not cutoff_err else None)
     if cutoff_err:
         return {"status": "blocked", "reason": cutoff_err,
                 "release_id": release_id, "generation_id": generation_id}
@@ -739,6 +753,8 @@ def activate_generation(release_id: str, generation_id: str,
             guard_reason = _research_activation_guard(
                 con, release_id, generation_id)
             if guard_reason:
+                with _GENERATION_LOCK:
+                    GENERATION_DATA.pop(generation_id, None)
                 return {"status": "blocked", "reason": guard_reason,
                         "release_id": release_id, "generation_id": generation_id}
 
@@ -755,6 +771,25 @@ def activate_generation(release_id: str, generation_id: str,
                 existing = con.execute("""
                     SELECT status FROM generation_state WHERE generation_id = ?
                 """, [generation_id]).fetchone()
+
+                cutoff_proof = con.execute("""
+                    SELECT release_id, decision_cutoff_utc
+                    FROM gen_activation_cutoff WHERE generation_id = ?
+                """, [generation_id]).fetchone()
+                if existing and existing[0] in ("activated", "rolled_back") and cutoff_proof is None:
+                    con.execute("COMMIT")
+                    with _GENERATION_LOCK:
+                        GENERATION_DATA.pop(generation_id, None)
+                    return {"status": "blocked",
+                            "reason": "legacy_activation_cutoff_unverified",
+                            "release_id": release_id, "generation_id": generation_id}
+                if cutoff_proof is not None and cutoff_proof != (release_id, cutoff_utc):
+                    con.execute("COMMIT")
+                    with _GENERATION_LOCK:
+                        GENERATION_DATA.pop(generation_id, None)
+                    return {"status": "blocked",
+                            "reason": "decision_cutoff_conflict",
+                            "release_id": release_id, "generation_id": generation_id}
 
                 if existing and existing[0] == "activated":
                     con.execute("COMMIT")
@@ -776,6 +811,14 @@ def activate_generation(release_id: str, generation_id: str,
                         record_count = EXCLUDED.record_count
                 """, [generation_id, release_id, datetime.now(timezone.utc), stats[0], stats[1], datetime.now(timezone.utc)])
 
+                # Persist cutoff in the same transaction as lifecycle activation.
+                # A missing receipt on a legacy activation is never synthesized.
+                con.execute("""
+                    INSERT INTO gen_activation_cutoff
+                        (generation_id, release_id, decision_cutoff_utc, activated_at_utc)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT (generation_id) DO NOTHING
+                """, [generation_id, release_id, cutoff_utc, datetime.now(timezone.utc)])
                 con.execute("COMMIT")
             except Exception:
                 con.execute("ROLLBACK")
@@ -895,6 +938,17 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
                     "generation_id": generation_id,
                     "state": state[0],
                 }
+            # No proof means a legacy activation whose cutoff was never
+            # persisted. Block rather than recover an unfiltered cache.
+            cutoff_proof = con.execute("""
+                SELECT release_id, decision_cutoff_utc
+                FROM gen_activation_cutoff WHERE generation_id = ?
+            """, [generation_id]).fetchone()
+            if cutoff_proof is None or cutoff_proof[0] != state[1]:
+                GENERATION_DATA.pop(generation_id, None)
+                return {"status": "blocked",
+                        "reason": "legacy_activation_cutoff_unverified",
+                        "generation_id": generation_id}
             guard_reason = _research_activation_guard(
                 con, state[1], generation_id)
             if guard_reason:
@@ -906,8 +960,11 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
 
         # Load from cache or DB
         if generation_id not in GENERATION_DATA:
+            # Applies even after process restart, proof refusal and eviction.
             GENERATION_DATA[generation_id] = _load_generation_from_db(
-                generation_id)["data"]
+                generation_id,
+                cutoff_day=(cutoff_proof[1].date().isoformat()
+                            if cutoff_proof[1] is not None else None))["data"]
 
         gen_data = GENERATION_DATA[generation_id]
         if symbol:

@@ -194,6 +194,48 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
         self.assertEqual(replay["status"], "activated", replay)
         self.assertEqual(visible(), expected)
 
+    def test_other_generation_reads_continue_during_typed_scan(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+
+        original = self.loaded()
+        other = self.loaded()
+        other["verdict"] = dict(other["verdict"], generation_id="gen-other")
+        self.assertEqual(storage.persist_generation(original)["status"], "imported")
+        self.assertEqual(storage.persist_generation(other)["status"], "imported")
+        for gen_id in ("gen-test", "gen-other"):
+            result = storage.activate_generation(
+                "rel-test", gen_id, decision_cutoff="2026-12-05T00:00:00Z")
+            self.assertEqual(result["status"], "activated", result)
+
+        entered = Event()
+        resume = Event()
+        original_guard = storage._research_activation_guard
+
+        def slow_guard(con, release_id, generation_id):
+            if generation_id == "gen-test":
+                entered.set()
+                if not resume.wait(8):
+                    raise AssertionError("synthetic guard was not released")
+            return original_guard(con, release_id, generation_id)
+
+        with patch.object(storage, "_research_activation_guard",
+                          side_effect=slow_guard):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                slow = pool.submit(storage.get_generation_data, "gen-test", "AAA")
+                try:
+                    self.assertTrue(entered.wait(4), "first scan not entered")
+                    independent = pool.submit(
+                        storage.get_generation_data, "gen-other", "AAA")
+                    # Must complete while gen-test's scan is still suspended.
+                    b = independent.result(timeout=3)
+                    self.assertEqual(b["status"], "ok", b)
+                    self.assertFalse(resume.is_set())
+                finally:
+                    resume.set()
+                a = slow.result(timeout=12)
+                self.assertEqual(a["status"], "ok", a)
+
     def test_legacy_activation_without_cutoff_receipt_fails_closed(self):
         self.assertEqual(storage.persist_generation(self.loaded())["status"], "imported")
         with connect() as con:

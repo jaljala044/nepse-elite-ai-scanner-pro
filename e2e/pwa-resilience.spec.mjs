@@ -1,7 +1,7 @@
 // PWA resilience acceptance: offline operation, reconnection,
 // service-worker lifecycle/update safety, stale-cache rendering and
 // research-only/certified data labels.
-// Run: BASE_URL=http://127.0.0.1:18000 npx playwright test e2e/pwa-resilience.spec.mjs
+// Run after npm --prefix e2e ci: node e2e/node_modules/@playwright/test/cli.js test e2e/pwa-resilience.spec.mjs
 import { test, expect } from "@playwright/test";
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:18000";
@@ -73,17 +73,29 @@ test.describe("PWA resilience", () => {
     await expect(page.getByRole("navigation", { name: "Dashboard navigation", exact: true })).toBeVisible();
   });
 
-  test("service worker update path deletes stale shell caches", async ({ page }) => {
+  test("service worker activation removes a stale shell cache", async ({ page }) => {
+    const staleCache = "nepse-shell-stale-test";
+    // Seed the same-origin cache before visiting the terminal, which registers
+    // the service worker. A fresh browser context has no previous worker.
+    await page.goto(`${BASE}/health`, { waitUntil: "domcontentloaded" });
+    await page.evaluate(async (name) => {
+      await caches.open(name);
+    }, staleCache);
+    expect(await page.evaluate(() => caches.keys())).toContain(staleCache);
+
     await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(async () => {
+    await expect.poll(() => page.evaluate(async (name) => {
       const keys = await caches.keys();
-      return keys.some((k) => k.startsWith("nepse-shell-"));
-    }, { timeout: 20000 });
-    const caches = await page.evaluate(async () => caches.keys());
-    const shellCaches = caches.filter((k) => k.startsWith("nepse-shell-"));
-    // exactly one versioned shell cache may exist — stale versions are
-    // deleted on activate, so duplicates indicate an update-safety defect
-    expect(shellCaches.length).toBe(1);
+      return {
+        controlsPage: !!navigator.serviceWorker.controller,
+        stalePresent: keys.includes(name),
+        shellCount: keys.filter((key) => key.startsWith("nepse-shell-")).length,
+      };
+    }, staleCache), { timeout: 20000 }).toEqual({
+      controlsPage: true,
+      stalePresent: false,
+      shellCount: 1,
+    });
     const reg = await page.evaluate(async () => {
       const r = await navigator.serviceWorker.ready;
       await r.update();

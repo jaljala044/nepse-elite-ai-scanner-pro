@@ -29,11 +29,11 @@ MASTER = {"instrument_class": "EQUITY", "lifecycle_class": "ACTIVE",
 
 
 def bar(day, o="100", h="110", l="90", c="105", v="1000",
-        sid="100", prov=True, avail="2024-01-01T00:00:00Z",
+        sid="100", prov=True, avail=None,
         basis="raw", adjusted=False):
     r = {"trade_date": day.isoformat(), "open": o, "high": h,
          "low": l, "close": c, "volume": v, "security_id": sid,
-         "available_at": avail, "price_basis": basis,
+         "available_at": avail if avail is not None else f"{day.isoformat()}T12:30:00Z", "price_basis": basis,
          "adjusted": adjusted}
     if prov:
         r["provenance"] = {"source_id": "test_src",
@@ -190,6 +190,10 @@ class ConflictAndPitTests(unittest.TestCase):
             out["withheld_by_reason"].get(
                 "exact_duplicate_collapsed"), 1)
 
+    def test_fixture_availability_is_not_before_observation(self):
+        for day in DATES:
+            self.assertEqual(bar(day)["available_at"][:10], day.isoformat())
+
     def test_cutoff_withholds_late_availability(self):
         late = bar(DATES[0], avail="2025-06-01T00:00:00Z")
         out = hr.assemble("TEST", "100", [late], CAL, MASTER,
@@ -202,7 +206,7 @@ class ConflictAndPitTests(unittest.TestCase):
         fut = bar(DATES[3])
         out = hr.assemble("TEST", "100", [fut], CAL, MASTER,
                           cutoff=DATES[1].isoformat())
-        # DATES[3] > cutoff day -> withheld even though available_at ok
+        # Both the observation and its publication are after the cutoff.
         self.assertNotIn(DATES[3].isoformat(),
                          [r["date"] for r in out["rows"]])
 

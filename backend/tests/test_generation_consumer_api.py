@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -38,6 +39,10 @@ def _headers(scope, proxy=True):
 class TestGenerationConsumerAPI(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env_patch = patch.dict(os.environ)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         base = Path(self.tmp.name)
         self.db = base / "test_nepse_api.duckdb"
         self.repo = base / "repo"
@@ -53,13 +58,6 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         from fastapi.testclient import TestClient
         from app.main import app
         self.client = TestClient(app)
-
-    def tearDown(self):
-        for k in ("NEPSE_API_DATABASE", "NEPSE_PROXY_SECRET",
-                  "NEPSE_OPERATOR_KEYRING", "NEPSE_BUNDLE_ROOT",
-                  "NEPSE_BUNDLE_SHA256"):
-            os.environ.pop(k, None)
-        self.tmp.cleanup()
 
     def _bundle(self, **kw):
         return build_bundle(self.repo, **kw)

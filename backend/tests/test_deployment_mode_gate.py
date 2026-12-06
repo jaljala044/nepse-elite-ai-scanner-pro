@@ -36,14 +36,16 @@ class DeploymentModeGateTests(unittest.TestCase):
         self.client = TestClient(app, raise_server_exceptions=False)
 
     def _with_mode(self, value, allow_anonymous=""):
-        manager = patch.dict(os.environ, {
-            "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT": allow_anonymous,
-        })
+        # Every gate signal is set explicitly so a developer shell's exported
+        # variables (or a previous subTest) cannot leak into this scenario.
+        values = {key: "" for key in (
+            "NEPSE_ENVIRONMENT", "NEPSE_ENV", "APP_ENV", "ENVIRONMENT",
+            "NEPSE_PRODUCTION",
+        )}
+        values["NEPSE_DEPLOYMENT_MODE"] = "" if value is None else value
+        values["NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT"] = allow_anonymous
+        manager = patch.dict(os.environ, values)
         manager.start()
-        if value is None:
-            os.environ.pop("NEPSE_DEPLOYMENT_MODE", None)
-        else:
-            os.environ["NEPSE_DEPLOYMENT_MODE"] = value
         self.addCleanup(manager.stop)
 
     def test_unknown_deployment_mode_fails_closed(self):

@@ -86,6 +86,26 @@ class AuthGateOptInTests(unittest.TestCase):
                     ):
                         self._assert_anonymous_rejected()
 
+    def test_gate_decisions_do_not_leak_between_scenarios(self):
+        # Each block asserts its own contract from a clean environment, so a
+        # passing development opt-in cannot mask a later production check.
+        scenarios = (
+            ({}, 401),
+            ({"mode": "development"}, 401),
+            ({"mode": "development", "allow": "1"}, 200),
+            ({"mode": "staging"}, 401),
+            ({"mode": "production"}, 401),
+            ({"mode": "development", "allow": "1",
+              "NEPSE_ENVIRONMENT": "staging"}, 401),
+            ({}, 401),
+        )
+        for options, expected in scenarios:
+            with self.subTest(options=options, expected=expected):
+                with self._configure(**options):
+                    self.assertEqual(
+                        self.client.get("/v1/symbols").status_code, expected
+                    )
+
     def test_authenticated_operator_still_reaches_staging(self):
         with self._configure(
             "development", allow="1", NEPSE_ENVIRONMENT="staging"

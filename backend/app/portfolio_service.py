@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from .private_paths import (
     assert_private_file_identity,
+    connect_guard,
     prepare_private_sqlite,
     private_file_identity,
     secure_sidecars,
@@ -46,12 +47,14 @@ def _connect():
     # Revalidate immediately before SQLite resolves the path by name.
     verify_private_sqlite(path)
     identity = private_file_identity(path)
-    con = sqlite3.connect(path)
-    try:
-        assert_private_file_identity(path, identity)
-    except Exception:
-        con.close()
-        raise
+    with connect_guard() as descriptors:
+        con = sqlite3.connect(path)
+        try:
+            assert_private_file_identity(path, identity,
+                                         fds_before=descriptors)
+        except Exception:
+            con.close()
+            raise
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     con.executescript("""

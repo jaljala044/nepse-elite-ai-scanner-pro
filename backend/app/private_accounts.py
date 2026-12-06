@@ -10,16 +10,35 @@ from fastapi import HTTPException, Request
 
 from .private_paths import (
     assert_private_file_identity,
+    connect_guard,
     prepare_private_sqlite,
     private_file_identity,
     secure_sidecars,
     verify_private_sqlite,
 )
 
+def _exactly_one_header(request: Request, name: str) -> str:
+    """Return a single raw header value, refusing duplicates or lists.
+
+    A trusted proxy strips client copies before injecting its own. If a
+    duplicate still arrives (misconfigured proxy, smuggling attempt, comma
+    joined list), the identity is ambiguous: taking the first value could
+    authenticate whichever copy the attacker placed there, so the request is
+    refused instead of guessed at.
+    """
+    values = request.headers.getlist(name)
+    if len(values) != 1:
+        raise HTTPException(401, "Authentication required")
+    value = values[0]
+    if not value or "," in value or value != value.strip():
+        raise HTTPException(401, "Authentication required")
+    return value
+
+
 def principal(request: Request):
     secret=os.getenv("NEPSE_PROXY_SECRET","")
-    provided=request.headers.get("x-nepse-proxy-secret","")
-    subject=request.headers.get("x-nepse-subject","")
+    provided=_exactly_one_header(request, "x-nepse-proxy-secret")
+    subject=_exactly_one_header(request, "x-nepse-subject")
     if len(secret)<32 or not hmac.compare_digest(secret.encode(),provided.encode()):
         raise HTTPException(401,"Authentication required")
     if not re.fullmatch(r"[A-Za-z0-9_.:@-]{1,200}",subject):
@@ -34,15 +53,17 @@ def _connect():
     # refused here instead of being followed by sqlite3.connect.
     verify_private_sqlite(path)
     identity=private_file_identity(path)
-    c=sqlite3.connect(path)
     # SQLite now holds its own descriptor to whatever the path resolved to.
     # Compare that resolution with the verified inode before any statement;
     # a substitution is closed unused so no private row reaches the target.
-    try:
-        assert_private_file_identity(path, identity)
-    except Exception:
-        c.close()
-        raise
+    with connect_guard() as descriptors:
+        c=sqlite3.connect(path)
+        try:
+            assert_private_file_identity(path, identity,
+                                         fds_before=descriptors)
+        except Exception:
+            c.close()
+            raise
     c.execute("CREATE TABLE IF NOT EXISTS watchlists (owner TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY(owner,symbol))")
     secure_sidecars(path)
     return c

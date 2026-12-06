@@ -22,7 +22,10 @@ from __future__ import annotations
 import errno
 import os
 import stat
+import threading
+from contextlib import contextmanager
 from pathlib import Path
+from typing import NamedTuple
 
 PRIVATE_FILE_MODE = 0o600
 PRIVATE_DIRECTORY_MODE = 0o700
@@ -32,6 +35,49 @@ ALLOW_SHARED_PARENT_ENV = "NEPSE_PRIVATE_DB_ALLOW_SHARED_PARENT"
 _UNSAFE_DIRECTORY_BITS = 0o077
 _OPEN_FLAGS = getattr(os, "O_CLOEXEC", 0)
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+
+class PrivateFileIdentity(NamedTuple):
+    """Identity of the file that passed verification."""
+
+    device: int
+    inode: int
+    ctime_ns: int
+    link_count: int
+
+
+# Serializes the (snapshot descriptors -> sqlite3.connect -> verify) section so
+# that descriptors opened during the window belong to this connection, not to
+# another request. The lock is held for the duration of connect only.
+_CONNECT_LOCK = threading.Lock()
+
+
+def _regular_descriptor_identities():
+    """Map this process's regular-file descriptors to (device, inode).
+
+    Returns ``None`` where the platform has no ``/proc`` descriptor table
+    (for example macOS); callers then rely on the pathname identity alone.
+    """
+    try:
+        names = os.listdir("/proc/self/fd")
+    except OSError:
+        return None
+    found = {}
+    for name in names:
+        try:
+            info = os.stat(f"/proc/self/fd/{name}")
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode):
+            found[int(name)] = (info.st_dev, info.st_ino)
+    return found
+
+
+@contextmanager
+def connect_guard():
+    """Hold the connect lock and yield the pre-connect descriptor snapshot."""
+    with _CONNECT_LOCK:
+        yield _regular_descriptor_identities()
 
 
 class PrivatePathError(ValueError):
@@ -58,6 +104,38 @@ def _reject_symlinked_ancestors(path: Path) -> None:
         if info is not None and stat.S_ISLNK(info.st_mode):
             raise PrivatePathError(
                 f"private store path must not pass through a symbolic link: {directory}"
+            )
+
+
+def _audit_ancestors(path: Path) -> None:
+    """Validate every directory above the store, not just its parent.
+
+    A group/world-writable ancestor without the sticky bit lets another
+    account rename the whole parent chain (directory substitution), which no
+    file-level check can detect: the service would create and use a brand new
+    store inside an attacker-chosen directory. Sticky directories such as
+    ``/tmp`` (1777) are safe because entry renames are restricted to owners.
+    Symbolic links anywhere in the chain are refused rather than followed.
+    """
+    for directory in path.parents:
+        info = _lstat(directory)
+        if info is None:
+            continue
+        if stat.S_ISLNK(info.st_mode):
+            raise PrivatePathError(
+                f"private store path must not pass through a symbolic link: {directory}"
+            )
+        if not stat.S_ISDIR(info.st_mode):
+            raise PrivatePathError(
+                f"private store ancestor is not a directory: {directory}"
+            )
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & 0o022 and not info.st_mode & stat.S_ISVTX:
+            raise PrivatePathError(
+                f"private store ancestor {directory} is writable by other "
+                f"accounts (mode {oct(mode)}) without the sticky bit; the "
+                "directory itself could be replaced. Run chmod +t on it, or "
+                "place the store below a private directory."
             )
 
 
@@ -94,6 +172,14 @@ def _create_private_directory(path: Path) -> bool:
 
 def _enforce_directory_mode(path: Path, created: bool) -> None:
     info = _require_directory(path)
+    if info.st_uid != os.geteuid() and not _allow_shared_parent():
+        # A directory owned by another account can be renamed by its owner at
+        # any time, so the file inside it cannot be protected. Externally
+        # managed volumes are the documented opt-in exception above.
+        raise PrivatePathError(
+            f"private store directory {path} is not owned by the service "
+            "account; refusing to store private data there"
+        )
     if created:
         if stat.S_IMODE(info.st_mode) != PRIVATE_DIRECTORY_MODE and info.st_uid == os.geteuid():
             os.chmod(path, PRIVATE_DIRECTORY_MODE)
@@ -245,7 +331,8 @@ def private_file_identity(path: Path) -> tuple[int, int]:
                 raise PrivatePathError(
                     "private database file must be owned by the service account: "
                     f"{absolute}")
-            return info.st_dev, info.st_ino
+            return PrivateFileIdentity(
+                info.st_dev, info.st_ino, info.st_ctime_ns, info.st_nlink)
         finally:
             os.close(descriptor)
     finally:
@@ -253,12 +340,21 @@ def private_file_identity(path: Path) -> tuple[int, int]:
             os.close(parent_fd)
 
 
-def assert_private_file_identity(path: Path, identity: tuple[int, int]) -> None:
+def assert_private_file_identity(path: Path, identity: PrivateFileIdentity,
+                                 *, fds_before=None) -> None:
     """Refuse a database replaced after verification but before first use.
 
     Called after ``sqlite3.connect`` and before any statement. ``lstat`` does
     not follow a substituted symlink; a different device/inode means the
     connection is not the verified file, so the caller closes it unused.
+
+    The pathname check alone misses the swap-and-restore sequence (connect
+    opens B, the attacker renames A back, ``lstat`` sees the original inode).
+    When the platform exposes a descriptor table, the connection must also
+    hold a *newly opened* descriptor whose device/inode is the verified one;
+    a connection that opened B has no such descriptor and is refused. Without
+    a descriptor table the check degrades to the inode comparison and the
+    residual is documented rather than hidden.
     """
     absolute = Path(os.path.abspath(path))
     try:
@@ -269,9 +365,24 @@ def assert_private_file_identity(path: Path, identity: tuple[int, int]) -> None:
     if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
         raise PrivatePathError(
             f"private database was replaced after verification: {absolute}")
-    if (info.st_dev, info.st_ino) != identity:
+    if (info.st_dev, info.st_ino) != (identity.device, identity.inode):
         raise PrivatePathError(
             f"private database was replaced after verification: {absolute}")
+    if fds_before is not None:
+        observed = _regular_descriptor_identities()
+        if observed is not None:
+            opened = [value for descriptor, value in observed.items()
+                      if descriptor not in fds_before]
+            if (identity.device, identity.inode) in opened:
+                return
+            # A descriptor number freed by another request can be reused by
+            # this connection, so "not new" is not proof of substitution. Only
+            # refuse when the descriptor table actually grew: then SQLite's
+            # new descriptor is visible and it is not the verified file.
+            if len(observed) > len(fds_before):
+                raise PrivatePathError(
+                    "SQLite did not open the verified database after "
+                    f"verification: {absolute}")
 
 
 def verify_private_sqlite(path: Path) -> Path:
@@ -321,6 +432,7 @@ def prepare_private_sqlite(path: Path) -> Path:
     path = Path(path)
     absolute = Path(os.path.abspath(path))
     _reject_symlinked_ancestors(absolute)
+    _audit_ancestors(absolute)
     prepare_directory(absolute.parent)
     secure_database_file(absolute)
     secure_sidecars(absolute)

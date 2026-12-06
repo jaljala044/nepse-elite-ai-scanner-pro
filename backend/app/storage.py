@@ -622,7 +622,20 @@ GENERATION_DATA = {}  # generation_id -> {symbol -> [rows]} (cache)
 # Thread-safe locks for concurrent generation operations
 import threading
 _GENERATION_LOCK = threading.Lock()
-_GENERATION_ACTIVATION_LOCK = threading.Lock()
+_GENERATION_ACTIVATION_LOCK = threading.Lock()  # compatibility; no long scans hold it
+_GENERATION_OPERATION_LOCKS = {}
+
+
+def _generation_operation_lock(generation_id: str):
+    """Serialize reads, activations and rollbacks for one generation only.
+
+    The global mutex protects creation of a lock object, not DuckDB digest
+    scans. Independent generations therefore cannot stall each other merely
+    because a different generation is verifying millions of typed rows.
+    """
+    with _GENERATION_LOCK:
+        return _GENERATION_OPERATION_LOCKS.setdefault(generation_id,
+                                                      threading.RLock())
 
 
 def _cutoff_day(decision_cutoff):
@@ -735,8 +748,8 @@ def activate_generation(release_id: str, generation_id: str,
         return {"status": "blocked", "reason": cutoff_err,
                 "release_id": release_id, "generation_id": generation_id}
 
-    # Acquire activation lock to prevent concurrent activations
-    with _GENERATION_ACTIVATION_LOCK:
+    # Serialize mutations and reads for this generation, not all generations.
+    with _generation_operation_lock(generation_id):
         con = connect()
         _ensure_generation_tables(con)
         try:
@@ -856,8 +869,8 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
     from .database import connect
     from datetime import datetime, timezone
 
-    # Acquire generation lock to prevent concurrent rollbacks
-    with _GENERATION_LOCK:
+    # Serialize this generation's rollback with its reads and activation.
+    with _generation_operation_lock(generation_id):
         con = connect()
         _ensure_generation_tables(con)
         try:
@@ -919,8 +932,8 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
     """
     from .database import connect
 
-    # Acquire generation lock for thread-safe cache access
-    with _GENERATION_LOCK:
+    # Keep the expensive typed verification outside the global cache lock.
+    with _generation_operation_lock(generation_id):
         # Check generation_state for activation status
         con = connect()
         _ensure_generation_tables(con)

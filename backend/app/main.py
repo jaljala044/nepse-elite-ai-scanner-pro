@@ -1138,6 +1138,22 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         out["symbols_with_price_history_all"] = int(r[1])
                         out["symbols_with_price_history"] = int(
                             r[2] if cand_filter else r[1])
+                    # Restricted observations with domain adjudication flags.
+                    # Do not interpret absent columns as zero: keep UNKNOWN.
+                    restricted = 0
+                    found = False
+                    for t in price_tables:
+                        tcols = {row[1] for row in con.execute(
+                            f'PRAGMA table_info("{t}")').fetchall()}
+                        if "agent5_broker_adjudication" in tcols:
+                            rr = q(f'SELECT count(*) FROM "{t}" WHERE '
+                                   "agent5_broker_adjudication IS NOT NULL "
+                                   "AND agent5_broker_adjudication <> 'OK'")
+                            if rr:
+                                restricted += int(rr[0])
+                                found = True
+                    if found:
+                        out["restricted_or_quarantined"] = restricted
                 # certification ledger view of the active generation
                 for view, info in views.items():
                     tbl = (info or {}).get("table")

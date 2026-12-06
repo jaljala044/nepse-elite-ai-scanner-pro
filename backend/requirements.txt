@@ -7,3 +7,7 @@ duckdb>=1.2,<2
 huggingface_hub>=0.36,<2
 pytz>=2024.1
 pypdf>=5.0,<7
+
+# P0: FastAPI 0.165.1 telemetry calls are incompatible with API 1.46.0
+# Keep the exact version observed in passing CI run 47377593917.
+opentelemetry-api==1.45.3

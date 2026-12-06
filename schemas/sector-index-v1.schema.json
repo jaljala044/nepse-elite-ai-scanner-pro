@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sector and Index Data v1",
+  "description": "Versioned schema contract for sector and index data",
+  "type": "object",
+  "required": [
+    "entity_type",
+    "entity_id",
+    "entity_name",
+    "trading_date",
+    "value",
+    "previous_close",
+    "change",
+    "change_percent",
+    "generation_id",
+    "schema_version",
+    "source_provenance",
+    "created_at_utc"
+  ],
+  "properties": {
+    "entity_type": {
+      "enum": ["INDEX", "SECTOR"],
+      "description": "Entity classification"
+    },
+    "entity_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique entity identifier"
+    },
+    "entity_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Entity name"
+    },
+    "trading_date": {
+      "type": "string",
+      "format": "date",
+      "description": "ISO 8601 trading date"
+    },
+    "value": {
+      "type": "number",
+      "description": "Index/sector value",
+      "multipleOf": 0.01
+    },
+    "previous_close": {
+      "type": ["number", "null"],
+      "description": "Previous close value",
+      "multipleOf": 0.01
+    },
+    "change": {
+      "type": ["number", "null"],
+      "description": "Absolute change",
+      "multipleOf": 0.01
+    },
+    "change_percent": {
+      "type": ["number", "null"],
+      "description": "Percentage change",
+      "multipleOf": 0.01
+    },
+    "open": {
+      "type": ["number", "null"],
+      "description": "Opening value",
+      "multipleOf": 0.01
+    },
+    "high": {
+      "type": ["number", "null"],
+      "description": "Highest value",
+      "multipleOf": 0.01
+    },
+    "low": {
+      "type": ["number", "null"],
+      "description": "Lowest value",
+      "multipleOf": 0.01
+    },
+    "close": {
+      "type": ["number", "null"],
+      "description": "Closing value",
+      "multipleOf": 0.01
+    },
+    "volume": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Trading volume"
+    },
+    "turnover": {
+      "type": ["number", "null"],
+      "description": "Total turnover (NPR)",
+      "multipleOf": 0.01
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Generation identifier this record belongs to"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "source_provenance": {
+      "type": "object",
+      "required": ["source_id", "source_payload_sha256", "retrieved_at_utc"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "retrieved_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of record creation"
+    },
+    "as_of_timestamp_utc": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "UTC timestamp of data snapshot"
+    }
+  },
+  "additionalProperties": false,
+  "uniqueKeys": {
+    "entity_date": ["entity_type", "entity_id", "trading_date"]
+  }
+}

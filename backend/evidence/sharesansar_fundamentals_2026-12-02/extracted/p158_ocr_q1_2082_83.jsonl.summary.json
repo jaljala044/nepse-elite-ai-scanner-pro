@@ -5,5 +5,7 @@
   "extracted": 26
  },
  "with_metrics": 26,
- "output": "evidence/sharesansar_fundamentals_2026-12-02/extracted/p158_ocr_q1_2082_83.jsonl"
+ "output_ephemeral": "/tmp/p158_ocr_v2.jsonl",
+ "output_committed": "p158_ocr_q1_2082_83.jsonl",
+ "output_sha256": "030d14bfb11f82fa76403d0456c98c0ee07413c5c8f45eed97f9e4335642288a"
 }

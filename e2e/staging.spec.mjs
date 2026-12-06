@@ -20,7 +20,10 @@ for (const [name, viewport] of [
       await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
       await expect(page).toHaveTitle(/NEPSE/i);
       await expect(page.locator(".pill")).toContainText("RESEARCH ONLY");
-      await expect(page.locator("nav")).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Dashboard navigation", exact: true })).toBeVisible();
+      const mobileNav = page.locator('nav[aria-label="Mobile navigation"]');
+      if (viewport.width <= 768) await expect(mobileNav).toBeVisible();
+      else await expect(mobileNav).toBeHidden();
     });
 
     test("overview section shows honest connection state", async ({ page }) => {

@@ -243,13 +243,15 @@ jobs:
       - name: Install Playwright
         run: |
           npm init -y >/dev/null 2>&1 || true
-          npm install --no-save @playwright/test >/dev/null 2>&1
+          # Pinned for reproducible browser binaries; bump deliberately.
+          npm install --no-save @playwright/test@1.65.1 >/dev/null 2>&1
+          npx playwright --version
           npx playwright install --with-deps chromium
-      - name: Run browser acceptance (desktop/tablet/mobile)
+      - name: Run browser acceptance (desktop/tablet/mobile + PWA resilience)
         env:
           BASE_URL: http://127.0.0.1:18000
           NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
-        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs --reporter=line
+        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs e2e/open-symbol.spec.mjs e2e/pwa-resilience.spec.mjs --reporter=line
       - name: Upload screenshots/traces on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -341,6 +343,15 @@ jobs:
           hit malformed_post  POST /v1/scan '{"symbols":"notalist"}'
       - name: Resource usage snapshot (post-load)
         run: docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' nepse-app
+      - name: Preserve raw load artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-benchmark-raw-${{ github.sha }}
+          path: |
+            /tmp/ep_*.txt
+            /tmp/lat_*.txt
+          if-no-files-found: ignore
       - name: Cleanup
         if: always()
         run: docker rm -f nepse-app || true

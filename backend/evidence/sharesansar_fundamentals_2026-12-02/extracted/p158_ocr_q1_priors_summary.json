@@ -1,0 +1,19 @@
+{
+ "prior_records": 2,
+ "symbols": 2,
+ "rejected": {
+  "not_extracted": 5,
+  "missing_period": 4,
+  "missing_unit": 20,
+  "missing_growth_input": 0
+ },
+ "by_symbol_periods": {
+  "EBL": [
+   "1st Quarter 2082/2083"
+  ],
+  "SBI": [
+   "1st Quarter 2082/2083"
+  ]
+ },
+ "output": "evidence/sharesansar_fundamentals_2026-12-02/extracted/p158_ocr_q1_priors.jsonl"
+}

@@ -1,14 +1,25 @@
 """Fail-closed filesystem preparation for private SQLite stores.
 
 Private watchlist and portfolio databases contain personal financial data. The
-database file must never be group/world readable, and its parent directory
-should be reachable only by the service account. A parent directory that the
-process does not own (for example an externally managed volume mounted at
-/srv/private) must not break the service: the file itself is still forced to
-0600, which keeps the contents private even when the directory mode is broader.
+database file must never be group/world readable, and its parent directory must
+not expose it to other accounts. Three rules keep that contract honest:
+
+* a path that passes through a symbolic link is rejected instead of followed,
+  so a link cannot redirect the store into a directory with broader access;
+* a directory the service created is set to 0700 (``mkdir`` mode is filtered by
+  the umask, so the mode is applied explicitly);
+* a pre-existing shared directory is never silently tightened. Changing another
+  workflow's 0755 directory to 0700 breaks group access without warning, so an
+  unsafe shared parent is refused unless the operator accepts it explicitly
+  with ``NEPSE_PRIVATE_DB_ALLOW_SHARED_PARENT=1``.
+
+The explicit opt-in is the supported way to run the store on an externally
+managed volume: the directory keeps its existing mode and the database file is
+still forced to 0600, which keeps the contents private.
 """
 from __future__ import annotations
 
+import errno
 import os
 import stat
 from pathlib import Path
@@ -16,31 +27,136 @@ from pathlib import Path
 PRIVATE_FILE_MODE = 0o600
 PRIVATE_DIRECTORY_MODE = 0o700
 SQLITE_SIDECAR_SUFFIXES = ("-journal", "-wal", "-shm")
+ALLOW_SHARED_PARENT_ENV = "NEPSE_PRIVATE_DB_ALLOW_SHARED_PARENT"
+# Any group or world bit: shared directories are rejected rather than repaired.
+_UNSAFE_DIRECTORY_BITS = 0o077
+_OPEN_FLAGS = getattr(os, "O_CLOEXEC", 0)
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
 
-def _owned_by_service(path: Path) -> bool:
+class PrivatePathError(ValueError):
+    """Raised when a private store path would leak data or silently change sharing."""
+
+
+def _allow_shared_parent() -> bool:
+    return os.getenv(ALLOW_SHARED_PARENT_ENV, "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
+def _lstat(path: Path):
     try:
-        info = os.lstat(path)
-    except OSError:
-        return False
-    return stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid()
+        return os.lstat(path)
+    except FileNotFoundError:
+        return None
+
+
+def _reject_symlinked_ancestors(path: Path) -> None:
+    """Refuse a store path reached through any symbolic link."""
+    for directory in path.parents:
+        info = _lstat(directory)
+        if info is not None and stat.S_ISLNK(info.st_mode):
+            raise PrivatePathError(
+                f"private store path must not pass through a symbolic link: {directory}"
+            )
+
+
+def _require_directory(path: Path) -> os.stat_result:
+    info = os.lstat(path)
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+        raise PrivatePathError(f"private store parent is not a real directory: {path}")
+    return info
+
+
+def _create_private_directory(path: Path) -> bool:
+    """Create missing levels at 0700; return True when the target was created."""
+    target_existed = _lstat(path) is not None
+    missing: list[Path] = []
+    current = path
+    while _lstat(current) is None:
+        missing.append(current)
+        parent = current.parent
+        if parent == current:
+            break
+        current = parent
+    for directory in reversed(missing):
+        try:
+            os.mkdir(directory, PRIVATE_DIRECTORY_MODE)
+        except FileExistsError:
+            pass
+    for directory in missing:
+        info = _require_directory(directory)
+        # mkdir(0o700) is masked by the process umask; make the level explicit.
+        if info.st_uid == os.geteuid():
+            os.chmod(directory, PRIVATE_DIRECTORY_MODE)
+    return not target_existed
+
+
+def _enforce_directory_mode(path: Path, created: bool) -> None:
+    info = _require_directory(path)
+    if created:
+        if stat.S_IMODE(info.st_mode) != PRIVATE_DIRECTORY_MODE and info.st_uid == os.geteuid():
+            os.chmod(path, PRIVATE_DIRECTORY_MODE)
+        return
+    mode = stat.S_IMODE(info.st_mode)
+    if not mode & _UNSAFE_DIRECTORY_BITS:
+        return
+    if _allow_shared_parent():
+        # Explicitly accepted external volume: leave the shared mode untouched.
+        return
+    raise PrivatePathError(
+        f"private store directory {path} is shared (mode {oct(mode)}); refusing to "
+        f"change a shared directory silently. Set {ALLOW_SHARED_PARENT_ENV}=1 to "
+        "accept the existing mode (the database file is still forced to 0600)."
+    )
 
 
 def prepare_directory(path: Path) -> None:
-    """Create the parent directory private, tightening it only when we own it."""
-    path.mkdir(parents=True, exist_ok=True, mode=PRIVATE_DIRECTORY_MODE)
-    if _owned_by_service(path):
-        os.chmod(path, PRIVATE_DIRECTORY_MODE)
+    """Create the parent directory private, or validate an existing one."""
+    created = _create_private_directory(path)
+    _enforce_directory_mode(path, created)
 
 
 def secure_database_file(path: Path) -> None:
     """Create or harden the database file itself; never follow a symlink."""
-    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(path, flags, PRIVATE_FILE_MODE)
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS,
+                         PRIVATE_FILE_MODE)
     try:
         info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode):
-            raise ValueError("private database path must be a regular file")
+            raise PrivatePathError(
+                f"private database path must be a regular file: {path}"
+            )
+        if info.st_uid != os.geteuid():
+            raise PrivatePathError(
+                f"private database file must be owned by the service account: {path}"
+            )
+        os.fchmod(descriptor, PRIVATE_FILE_MODE)
+    finally:
+        os.close(descriptor)
+
+
+def _secure_sidecar(sidecar: Path) -> None:
+    try:
+        descriptor = os.open(sidecar, os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS)
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise PrivatePathError(
+                f"refusing symbolic link beside a private database: {sidecar}"
+            ) from exc
+        raise
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode):
+            raise PrivatePathError(
+                f"SQLite sidecar beside a private database is not a regular file: {sidecar}"
+            )
+        if info.st_uid != os.geteuid():
+            raise PrivatePathError(
+                f"SQLite sidecar must be owned by the service account: {sidecar}"
+            )
         os.fchmod(descriptor, PRIVATE_FILE_MODE)
     finally:
         os.close(descriptor)
@@ -49,19 +165,15 @@ def secure_database_file(path: Path) -> None:
 def secure_sidecars(path: Path) -> None:
     """Harden SQLite journal/WAL/SHM files that exist beside the database."""
     for suffix in SQLITE_SIDECAR_SUFFIXES:
-        sidecar = path.with_name(path.name + suffix)
-        try:
-            os.chmod(sidecar, PRIVATE_FILE_MODE)
-        except FileNotFoundError:
-            continue
-        except OSError:
-            # A sidecar we cannot harden must not silently remain readable.
-            raise
+        _secure_sidecar(path.with_name(path.name + suffix))
 
 
 def prepare_private_sqlite(path: Path) -> Path:
     """Apply the full private-file contract and return the usable path."""
-    prepare_directory(path.parent)
-    secure_database_file(path)
-    secure_sidecars(path)
-    return path
+    path = Path(path)
+    absolute = Path(os.path.abspath(path))
+    _reject_symlinked_ancestors(absolute)
+    prepare_directory(absolute.parent)
+    secure_database_file(absolute)
+    secure_sidecars(absolute)
+    return absolute

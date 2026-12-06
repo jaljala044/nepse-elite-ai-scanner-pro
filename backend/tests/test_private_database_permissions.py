@@ -15,7 +15,11 @@ from unittest.mock import patch
 
 from app import portfolio_service
 from app.private_accounts import set_watchlist, watchlist
-from app.private_paths import secure_sidecars
+from app.private_paths import (
+    ALLOW_SHARED_PARENT_ENV,
+    PrivatePathError,
+    secure_sidecars,
+)
 
 
 def mode_of(path):
@@ -44,11 +48,12 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
                     self.assertEqual(mode_of(path), 0o600)
                     self.assertEqual(mode_of(path.parent), 0o700)
 
-    def test_unowned_parent_directory_does_not_break_private_storage(self):
-        # /tmp is owned by root and cannot be chmod'ed by the service account.
-        # Storage must still work and the database file must stay 0600.
+    def test_unowned_shared_parent_requires_explicit_opt_in(self):
+        # /tmp is world-writable and owned by another account. The store must
+        # refuse it by default, then work with 0600 when the operator opts in
+        # explicitly (the supported externally-managed-volume case).
         shared_parent = Path("/tmp")
-        self.assertFalse(os.stat(shared_parent).st_uid == os.geteuid())
+        self.assertNotEqual(os.stat(shared_parent).st_uid, os.geteuid())
         for name, write in (
             ("portfolios.sqlite3", self._portfolio_write),
             ("accounts.sqlite3", self._watchlist_write),
@@ -57,7 +62,11 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
                 path = shared_parent / f"agent12-{uuid.uuid4().hex}-{name}"
                 path.unlink(missing_ok=True)
                 try:
-                    write(path)
+                    with self.assertRaises(PrivatePathError):
+                        write(path)
+                    self.assertFalse(path.exists())
+                    with patch.dict(os.environ, {ALLOW_SHARED_PARENT_ENV: "1"}):
+                        write(path)
                     self.assertEqual(mode_of(path), 0o600)
                 finally:
                     path.unlink(missing_ok=True)

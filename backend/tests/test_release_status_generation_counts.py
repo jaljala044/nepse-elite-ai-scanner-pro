@@ -78,6 +78,17 @@ def _make_staging_db(path):
     con.execute("""
         INSERT INTO staging_gen_rel_test_duplicate_groups
         VALUES ('g1'),('g2'),('g3')""")
+    con.execute("""
+        CREATE TABLE staging_gen_rel_test_agent6_floorsheet_reconstructed_ohlcv (
+            symbol VARCHAR, trade_date DATE, open DOUBLE, high DOUBLE,
+            low DOUBLE, close DOUBLE, volume BIGINT,
+            agent5_broker_adjudication VARCHAR)""")
+    con.execute("""
+        INSERT INTO staging_gen_rel_test_agent6_floorsheet_reconstructed_ohlcv
+        VALUES
+        ('NMB','2026-01-05',1,2,1,2,10,'OK'),
+        ('NMB','2024-03-10',1,2,1,2,10,'UNRESOLVED_RESTRICTED'),
+        ('ADBL','2024-08-01',1,2,1,2,10,'UNRESOLVED_RESTRICTED')""")
     views = {
         "ohlcv_2026": "staging_gen_rel_test_ohlcv_2026",
         "agent6_deduplicated_history":
@@ -88,6 +99,8 @@ def _make_staging_db(path):
             "staging_gen_rel_test_canonical_record_turnover_x",
         "held_records": "staging_gen_rel_test_held_records",
         "duplicate_groups": "staging_gen_rel_test_duplicate_groups",
+        "agent6_floorsheet_reconstructed_ohlcv":
+            "staging_gen_rel_test_agent6_floorsheet_reconstructed_ohlcv",
     }
     cols = {}
     for v, t in views.items():
@@ -133,8 +146,8 @@ class TestStagingDbCounts(unittest.TestCase):
         self.assertEqual(out["active_generation"],
                          "staging_bundle_rel-test_2026-01-01")
         self.assertEqual(out["previous_generation"], "prev-bundle")
-        # 4 ohlcv + 1 dedup = 5 price observations
-        self.assertEqual(out["loaded_price_bars"], 5)
+        # 4 ohlcv + 1 dedup + 3 floorsheet = 8 price observations
+        self.assertEqual(out["loaded_price_bars"], 8)
         # distinct symbols across price views: NMB, ADBL, ZZZZ = 3
         self.assertEqual(out["symbols_with_price_history_all"], 3)
         # candidate intersection excludes ZZZZ
@@ -147,6 +160,8 @@ class TestStagingDbCounts(unittest.TestCase):
         self.assertEqual(out["turnover_rows"], 1)
         self.assertEqual(out["held_records"], 2)
         self.assertEqual(out["quarantined_records"], 3)
+        # 2 UNRESOLVED_RESTRICTED floorsheet rows, 1 OK excluded
+        self.assertEqual(out["restricted_or_quarantined"], 2)
         self.assertEqual(len(out["generation_states"]), 2)
 
     def test_no_candidate_filter_counts_all(self):

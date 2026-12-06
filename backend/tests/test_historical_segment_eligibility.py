@@ -138,6 +138,20 @@ class HistoricalSegmentEligibilityTests(unittest.TestCase):
         self.assertTrue(result["exploratory_replay_eligible"])
         self.assertEqual(result["verified_traded_session_count"], 121)
 
+    def test_same_day_session_uses_kathmandu_date_across_utc_midnight(self):
+        inputs = self._same_day_session_inputs("2026-01-01T00:15:00+05:45")
+        inputs["decision_cutoff"] = "2026-01-01T00:30:00+05:45"
+        row = dict(inputs["records"][-1], available_at="2026-01-01T00:20:00+05:45")
+        row["source_evidence"] = dict(
+            row["source_evidence"],
+            available_at="2026-01-01T00:20:00+05:45",
+            retrieved_at="2026-01-01T00:20:00+05:45",
+        )
+        inputs["records"][-1] = row
+        result = self.evaluate(**inputs)
+        self.assertTrue(result["exploratory_replay_eligible"], result["reasons"])
+        self.assertNotIn("future_session:2026-01-01", result["reasons"])
+
     def test_same_day_finality_after_cutoff_is_rejected(self):
         result = self.evaluate(**self._same_day_session_inputs("2026-01-01T15:31:00+05:45"))
         self.assertIn("same_day_session_finality_unverified:2026-01-01", result["reasons"])
@@ -389,6 +403,28 @@ class HistoricalSegmentEligibilityTests(unittest.TestCase):
                        adjustment_evidence=self.adjustment_evidence(effective_date="2026-01-02"))
         result = self.evaluate(segment=segment)
         self.assertIn("adjustment_factor_evidence_unverified", result["reasons"])
+
+    def test_adjustment_effective_date_uses_kathmandu_date_across_utc_midnight(self):
+        segment = dict(
+            self.segment,
+            adjustment_basis="verified_adjusted",
+            adjustment_evidence=self.adjustment_evidence(effective_date="2026-01-01"),
+        )
+        inputs = self._same_day_session_inputs("2026-01-01T00:15:00+05:45")
+        inputs["decision_cutoff"] = "2026-01-01T00:30:00+05:45"
+        row = dict(inputs["records"][-1], available_at="2026-01-01T00:20:00+05:45")
+        row["source_evidence"] = dict(
+            row["source_evidence"],
+            available_at="2026-01-01T00:20:00+05:45",
+            retrieved_at="2026-01-01T00:20:00+05:45",
+        )
+        inputs["records"][-1] = row
+        inputs["records"] = [
+            dict(record, adjustment_basis="verified_adjusted")
+            for record in inputs["records"]
+        ]
+        result = self.evaluate(segment=segment, **inputs)
+        self.assertTrue(result["exploratory_replay_eligible"], result["reasons"])
 
     def test_adjustment_factor_claims_must_match_evidence_fields(self):
         evidence = self.adjustment_evidence(

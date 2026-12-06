@@ -86,6 +86,53 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
         self.assertEqual(replay["status"], "rejected")
         self.assertIn("typed_readback_mismatch", replay["reasons"])
 
+    def test_research_activation_requires_still_valid_proof(self):
+        self.assert_receipt(storage.persist_generation(self.loaded()), "imported")
+        good = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-12-05T00:00:00Z")
+        self.assertEqual(good["status"], "activated", good)
+        self.assertEqual(storage.get_generation_data("gen-test")["status"], "ok")
+
+        # Tampering after activation must not be served from the cache.
+        with connect() as con:
+            con.execute("UPDATE gen_historical_ohlcv SET close = 104 "
+                        "WHERE generation_id = 'gen-test'")
+        blocked = storage.get_generation_data("gen-test")
+        self.assertEqual(blocked["status"], "blocked")
+        self.assertEqual(blocked["reason"],
+                         "typed_verification_receipt_mismatch")
+        self.assertNotIn("gen-test", storage.GENERATION_DATA)
+        retry = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-12-05T00:00:00Z")
+        self.assertEqual(retry["status"], "blocked")
+
+    def test_legacy_generation_without_proof_remains_auditable_but_blocked(self):
+        self.assert_receipt(storage.persist_generation(self.loaded()), "imported")
+        with connect() as con:
+            con.execute("DELETE FROM gen_import_verification "
+                        "WHERE generation_id = 'gen-test'")
+        old = storage.persist_generation(self.loaded())
+        self.assertEqual(old["status"], "rejected")
+        self.assertIn("legacy_generation_requires_reconciliation",
+                      old["reasons"])
+        blocked = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-12-05T00:00:00Z")
+        self.assertEqual(blocked["status"], "blocked")
+        self.assertEqual(blocked["reason"],
+                         "unverified_import_requires_reconciliation")
+        with connect() as con:
+            self.assertEqual(con.execute(
+                "SELECT COUNT(*) FROM gen_historical_ohlcv").fetchone()[0], 1)
+            self.assertEqual(con.execute(
+                "SELECT COUNT(*) FROM generation_imports").fetchone()[0], 1)
+
+    def test_wrong_release_cannot_activate_verified_generation(self):
+        self.assert_receipt(storage.persist_generation(self.loaded()), "imported")
+        res = storage.activate_generation(
+            "different-release", "gen-test",
+            decision_cutoff="2026-12-05T00:00:00Z")
+        self.assertEqual(res["status"], "blocked")
+
     def test_missing_or_non_dict_verdict_fails_without_writes(self):
         for bad in ([], "bad", {"unexpected": "identity"}):
             with self.subTest(verdict=bad):

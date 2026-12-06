@@ -886,6 +886,14 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
                     "generation_id": generation_id,
                 }
 
+            if existing[0] == "imported":
+                # An import that never activated has no PIT cutoff receipt.
+                # Do not turn it into an unverifiable legacy rollback state.
+                return {"status": "blocked",
+                        "reason": "generation_not_activated",
+                        "release_id": release_id,
+                        "generation_id": generation_id}
+
             if existing[0] == "rolled_back":
                 return {
                     "status": "already_rolled_back",
@@ -931,6 +939,7 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
     Thread-safe with generation lock.
     """
     from .database import connect
+    from datetime import timezone
 
     # Keep the expensive typed verification outside the global cache lock.
     with _generation_operation_lock(generation_id):
@@ -976,8 +985,9 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
             # Applies even after process restart, proof refusal and eviction.
             GENERATION_DATA[generation_id] = _load_generation_from_db(
                 generation_id,
-                cutoff_day=(cutoff_proof[1].date().isoformat()
-                            if cutoff_proof[1] is not None else None))["data"]
+                cutoff_day=(cutoff_proof[1].astimezone(
+                    timezone.utc).date().isoformat()
+                    if cutoff_proof[1] is not None else None))["data"]
 
         gen_data = GENERATION_DATA[generation_id]
         if symbol:

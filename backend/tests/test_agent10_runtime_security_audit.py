@@ -638,11 +638,19 @@ class PersistenceContractAcceptance(unittest.TestCase):
         import duckdb
         con = duckdb.connect(os.environ["NEPSE_API_DATABASE"])
         try:
-            cert = con.execute(
+            # Invalid input is rejected before any schema-creating connection.
+            # An absent table is equivalent to zero written records, not an
+            # exception or evidence that unverified data was persisted.
+            tables = {row[0] for row in con.execute(
+                "SELECT table_name FROM information_schema.tables"
+            ).fetchall()}
+            cert = (con.execute(
                 "SELECT certification_status, eligibility_status,"
                 " admitted_records FROM gen_certification").fetchall()
-            ohlcv = con.execute(
+                if "gen_certification" in tables else [])
+            ohlcv = (con.execute(
                 "SELECT COUNT(*) FROM gen_historical_ohlcv").fetchone()[0]
+                if "gen_historical_ohlcv" in tables else 0)
         finally:
             con.close()
         self.assertEqual(cert, [])

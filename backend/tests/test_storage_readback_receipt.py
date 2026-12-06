@@ -194,6 +194,38 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
         self.assertEqual(replay["status"], "activated", replay)
         self.assertEqual(visible(), expected)
 
+    def test_proof_refusal_and_recovery_cannot_widen_cutoff(self):
+        loaded = self.loaded()
+        loaded["bars"] = [
+            dict(loaded["bars"][0], date="2026-02-15"),
+            dict(loaded["bars"][0], date="2026-06-01"),
+        ]
+        self.assertEqual(storage.persist_generation(loaded)["status"], "imported")
+        self.assertEqual(storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-03-01T00:00:00Z"
+        )["status"], "activated")
+
+        with connect() as con:
+            con.execute("UPDATE gen_historical_ohlcv SET close=104.00 "
+                        "WHERE generation_id='gen-test' AND trading_date='2026-06-01'")
+        blocked = storage.get_generation_data("gen-test", "AAA")
+        self.assertEqual(blocked["status"], "blocked", blocked)
+        self.assertNotIn("gen-test", storage.GENERATION_DATA)
+
+        # Restoring original typed bytes must not restore unfiltered rows.
+        with connect() as con:
+            con.execute("UPDATE gen_historical_ohlcv SET close=103.00 "
+                        "WHERE generation_id='gen-test' AND trading_date='2026-06-01'")
+        recovered = storage.get_generation_data("gen-test", "AAA")
+        self.assertEqual(recovered["status"], "ok", recovered)
+        self.assertEqual([str(x["date"]) for x in recovered["rows"]],
+                         ["2026-02-15"])
+        with connect() as con:
+            proof = con.execute(
+                "SELECT decision_cutoff_utc FROM gen_activation_cutoff "
+                "WHERE generation_id='gen-test'").fetchone()
+        self.assertEqual(proof[0].date().isoformat(), "2026-03-01")
+
     def test_other_generation_reads_continue_during_typed_scan(self):
         from concurrent.futures import ThreadPoolExecutor
         from threading import Event

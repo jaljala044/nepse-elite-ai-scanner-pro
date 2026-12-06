@@ -1873,34 +1873,48 @@ def _is_public_shell_asset(request: Request) -> bool:
         return target.is_file()
     except (OSError, ValueError):
         return False
+_DEVELOPMENT_DEPLOYMENT_MODES = frozenset({"development", "dev", "local", "test"})
+ALLOW_UNAUTHENTICATED_DEVELOPMENT_ENV = "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT"
+_ENVIRONMENT_KEYS = ("NEPSE_ENVIRONMENT", "NEPSE_ENV", "APP_ENV", "ENVIRONMENT")
+_NON_DEVELOPMENT_ENVIRONMENT_VALUES = frozenset({
+    "production", "prod", "live",
+    # Staging, pre-production and QA run against production-like data and
+    # credentials, so they must never inherit the unauthenticated local
+    # contract even when the deployment mode says ``development``.
+    "staging", "stage", "preprod", "pre-production", "qa", "uat",
+})
 
-_DEVELOPMENT_DEPLOYMENT_MODES = frozenset({"", "development", "dev", "local", "test"})
-_PRODUCTION_ENVIRONMENT_KEYS = ("NEPSE_ENVIRONMENT", "NEPSE_ENV", "APP_ENV", "ENVIRONMENT")
-_PRODUCTION_ENVIRONMENT_VALUES = frozenset({"production", "prod", "live"})
+
+def _environment_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _production_environment_declared() -> bool:
-    """True when the process is explicitly running as a production service."""
-    if os.getenv("NEPSE_PRODUCTION", "").strip().lower() in {"1", "true", "yes", "on"}:
+def _non_development_environment_declared() -> bool:
+    """True when the process declares staging, production or equivalent."""
+    if _environment_flag("NEPSE_PRODUCTION"):
         return True
     return any(
-        os.getenv(key, "").strip().lower() in _PRODUCTION_ENVIRONMENT_VALUES
-        for key in _PRODUCTION_ENVIRONMENT_KEYS
+        os.getenv(key, "").strip().lower() in _NON_DEVELOPMENT_ENVIRONMENT_VALUES
+        for key in _ENVIRONMENT_KEYS
     )
 
 
 def _deployment_mode_requires_auth() -> bool:
-    """Only an explicit development mode in a non-production process may skip auth.
+    """Only an explicit, opted-in development process may skip authentication.
 
-    An unset mode keeps the local development contract, but never in a process
-    that declares a production environment: an unset or empty
-    ``NEPSE_DEPLOYMENT_MODE`` must not bypass the perimeter there. Any unknown
-    mode value (``production``, ``staging``, a misspelling) fails closed too.
+    Unauthenticated local development is an opt-in, not a default: an unset or
+    empty ``NEPSE_DEPLOYMENT_MODE`` requires the perimeter, and a development
+    mode requires ``NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT=1`` as well. Any
+    unknown mode value (``production``, ``staging``, a misspelling) and any
+    staging/production environment declaration fail closed regardless of the
+    opt-in.
     """
+    if _non_development_environment_declared():
+        return True
     mode = os.getenv("NEPSE_DEPLOYMENT_MODE", "").strip().lower()
     if mode not in _DEVELOPMENT_DEPLOYMENT_MODES:
         return True
-    return _production_environment_declared()
+    return not _environment_flag(ALLOW_UNAUTHENTICATED_DEVELOPMENT_ENV)
 
 
 @app.middleware("http")

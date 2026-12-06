@@ -35,16 +35,15 @@ class DeploymentModeGateTests(unittest.TestCase):
         self.addCleanup(self.db_env.stop)
         self.client = TestClient(app, raise_server_exceptions=False)
 
-    def _with_mode(self, value):
-        manager = patch.dict(os.environ, {})
+    def _with_mode(self, value, allow_anonymous=""):
+        manager = patch.dict(os.environ, {
+            "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT": allow_anonymous,
+        })
         manager.start()
-        try:
-            if value is None:
-                os.environ.pop("NEPSE_DEPLOYMENT_MODE", None)
-            else:
-                os.environ["NEPSE_DEPLOYMENT_MODE"] = value
-        finally:
-            pass
+        if value is None:
+            os.environ.pop("NEPSE_DEPLOYMENT_MODE", None)
+        else:
+            os.environ["NEPSE_DEPLOYMENT_MODE"] = value
         self.addCleanup(manager.stop)
 
     def test_unknown_deployment_mode_fails_closed(self):
@@ -83,11 +82,15 @@ class DeploymentModeGateTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
-    def test_unset_or_explicit_development_mode_keeps_local_contract(self):
+    def test_development_mode_requires_an_explicit_opt_in(self):
         for mode in (None, "development", "dev", "local", "test"):
             with self.subTest(mode=mode):
                 self._with_mode(mode)
                 self.assertEqual(self.client.get("/health").status_code, 200)
+                self.assertEqual(self.client.get("/v1/symbols").status_code, 401)
+        for mode in ("development", "dev", "local", "test"):
+            with self.subTest(mode=mode, opted_in=True):
+                self._with_mode(mode, allow_anonymous="1")
                 self.assertEqual(self.client.get("/v1/symbols").status_code, 200)
 
 
@@ -113,8 +116,9 @@ class ProductionEnvironmentGateTests(unittest.TestCase):
         self.addCleanup(env.stop)
         self.client = TestClient(app, raise_server_exceptions=False)
 
-    def _environment(self, mode=None, **extra):
+    def _environment(self, mode=None, allow_anonymous="", **extra):
         values = {key: "" for key in PRODUCTION_KEYS}
+        values["NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT"] = allow_anonymous
         if mode is not None:
             values["NEPSE_DEPLOYMENT_MODE"] = mode
         values.update(extra)
@@ -146,12 +150,13 @@ class ProductionEnvironmentGateTests(unittest.TestCase):
         with self._environment("development", NEPSE_ENVIRONMENT="production"):
             self.assertEqual(self.client.get("/v1/symbols").status_code, 401)
 
-    def test_development_contract_survives_without_production_signals(self):
-        for mode in (None, "", "development"):
+    def test_opted_in_development_contract_survives_without_production_signals(self):
+        for mode in ("development", "dev", "local", "test"):
             with self.subTest(mode=mode):
-                with self._environment(mode):
+                with self._environment(mode, allow_anonymous="1"):
                     self.assertEqual(self.client.get("/v1/symbols").status_code, 200)
-        with self._environment(None, NEPSE_ENVIRONMENT="development"):
+        with self._environment("development", allow_anonymous="1",
+                               NEPSE_ENVIRONMENT="development"):
             self.assertEqual(self.client.get("/v1/symbols").status_code, 200)
 
 

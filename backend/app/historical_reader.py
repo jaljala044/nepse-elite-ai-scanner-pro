@@ -305,85 +305,129 @@ def _pinned_rows(symbol, security_id):
             for r in rep["rows"]]
 
 
-def _generation_rows(symbol, security_id, generation_id, release_id):
-    """Typed gen_historical_ohlcv read scoped to one generation.
+def _generation_rows(symbol, security_id, generation_id, release_id,
+                     decision_cutoff=None):
+    """Read only a verified, active generation inside its persisted PIT cutoff.
 
-    Returns (rows, error). Never mixes generations; unknown or
-    mismatched generation bindings are explicit errors.
+    A generation_imports row is merely an import binding, *not* proof that
+    the typed bytes are intact or that activation was approved. Legacy
+    unreceipted generations are excluded without mutating their audit data.
     """
     try:
         from .database import connect
+        from .storage import (_generation_operation_lock,
+                              _research_activation_guard)
     except Exception as exc:
         return [], f"generation_store_import_failed:{type(exc).__name__}"
-    try:
-        con = connect()
-    except Exception as exc:
-        return [], f"generation_store_unavailable:{type(exc).__name__}"
-    try:
-        binds = con.execute(
-            "SELECT release_id, generation_id FROM generation_imports "
-            "WHERE generation_id = ?", [generation_id]).fetchall()
-    except Exception:
+
+    with _generation_operation_lock(generation_id):
         try:
-            con.execute("SELECT 1 FROM gen_historical_ohlcv LIMIT 1")
-        except Exception:
+            con = connect()
+        except Exception as exc:
+            return [], f"generation_store_unavailable:{type(exc).__name__}"
+        try:
+            try:
+                binds = con.execute(
+                    "SELECT release_id, generation_id FROM generation_imports "
+                    "WHERE generation_id = ?", [generation_id]).fetchall()
+            except Exception:
+                return [], "generation_binding_unreadable"
+            if not binds:
+                return [], "unknown_generation"
+            releases = {b[0] for b in binds}
+            if release_id is not None and release_id not in releases:
+                return [], "release_generation_mismatch"
+            if len(releases) != 1:
+                return [], "ambiguous_release_binding"
+            bound_release = next(iter(releases))
+
+            try:
+                state = con.execute(
+                    "SELECT release_id, status FROM generation_state "
+                    "WHERE generation_id = ?", [generation_id]).fetchone()
+            except Exception:
+                return [], "generation_lifecycle_unavailable"
+            if state is None or state[1] != "activated":
+                return [], "generation_not_activated"
+            if state[0] != bound_release:
+                return [], "generation_identity_or_count_mismatch"
+
+            try:
+                cutoff_row = con.execute(
+                    "SELECT release_id, decision_cutoff_utc "
+                    "FROM gen_activation_cutoff WHERE generation_id = ?",
+                    [generation_id]).fetchone()
+            except Exception:
+                return [], "legacy_activation_cutoff_unverified"
+            if (cutoff_row is None or cutoff_row[0] != bound_release
+                    or cutoff_row[1] is None):
+                return [], "legacy_activation_cutoff_unverified"
+            activated_cutoff = cutoff_row[1].astimezone(timezone.utc)
+            if decision_cutoff is not None:
+                requested = _dt(decision_cutoff)
+                if requested is None:
+                    return [], "invalid_decision_cutoff"
+                if requested > activated_cutoff:
+                    return [], "decision_cutoff_exceeds_activation"
+
+            try:
+                reason = _research_activation_guard(
+                    con, bound_release, generation_id)
+            except (ValueError, TypeError, KeyError, AttributeError, Exception):
+                return [], "generation_proof_unavailable"
+            if reason:
+                return [], reason
+
+            # persist_generation stores a typed, symbol-bound identity key:
+            # a bare producer numeric SID must never match a different
+            # security in another generation.
+            typed_sid = (f"NEPSE:{str(symbol).upper()}:{security_id}"
+                         if security_id else
+                         f"NEPSE:{str(symbol).upper()}")
+            try:
+                rows = con.execute(
+                    "SELECT security_id, trading_date, open, high, low, "
+                    "close, volume, eligibility_status, restriction_flags, "
+                    "source_provenance FROM gen_historical_ohlcv "
+                    "WHERE security_id = ? AND generation_id = ? "
+                    "AND trading_date <= ? ORDER BY trading_date",
+                    [typed_sid, generation_id,
+                     activated_cutoff.date()]).fetchall()
+            except Exception:
+                return [], "generation_query_failed"
+        finally:
             con.close()
-            return [], "generation_store_schema_absent"
-        con.close()
-        return [], "generation_binding_unreadable"
-    if not binds:
-        con.close()
-        return [], "unknown_generation"
-    releases = {b[0] for b in binds}
-    if release_id is not None and release_id not in releases:
-        con.close()
-        return [], "release_generation_mismatch"
-    if len(releases) > 1 and release_id is None:
-        con.close()
-        return [], "ambiguous_release_binding"
-    try:
-        rows = con.execute(
-            "SELECT security_id, trading_date, open, high, low, close, "
-            "volume, eligibility_status, restriction_flags, "
-            "source_provenance, created_at_utc "
-            "FROM gen_historical_ohlcv "
-            "WHERE security_id = ? AND generation_id = ? "
-            "ORDER BY trading_date",
-            [str(security_id), generation_id]).fetchall()
-    except Exception as exc:
-        con.close()
-        return [], f"generation_query_failed:{type(exc).__name__}"
-    con.close()
+
     out = []
-    for sec, d, o, h, l, c, v, elig, rflags, prov, created in rows:
-        if str(sec) != str(security_id):
-            continue
+    for sec, d, o, h, l, close, volume, elig, rflags, prov in rows:
         try:
-            prov_d = json.loads(prov) if isinstance(prov, str) else (prov or {})
-        except Exception:
-            prov_d = {}
-        avail = (prov_d.get("retrieved_at_utc")
-                 or (created.isoformat() if created else None))
+            prov_d = json.loads(prov) if isinstance(prov, str) else prov
+            restrictions = (json.loads(rflags)
+                            if isinstance(rflags, str) else rflags)
+            if (not isinstance(prov_d, dict)
+                    or not isinstance(restrictions, list)):
+                return [], "generation_row_provenance_invalid"
+        except (ValueError, TypeError):
+            return [], "generation_row_provenance_invalid"
+        # Retrieval and import timestamps are not contemporary
+        # availability evidence. Only the source-qualified field is used.
         out.append({
             "trade_date": str(d), "open": str(o), "high": str(h),
-            "low": str(l), "close": str(c), "volume": str(v),
+            "low": str(l), "close": str(close), "volume": str(volume),
             "security_id": str(security_id), "price_basis": "raw",
-            "available_at": avail,
-            "eligibility_status": elig,
-            "restriction_flags": (json.loads(rflags)
-                                  if isinstance(rflags, str)
-                                  else (rflags or [])),
-            "provenance": prov_d,
-            "dataset": "typed_generation"})
+            "available_at": prov_d.get("available_at"),
+            "eligibility_status": elig, "restriction_flags": restrictions,
+            "provenance": prov_d, "dataset": "typed_generation",
+        })
     return out, None
-
 
 def read_daily(symbol, security_id=None, start=None, end=None,
                generation_id=None, release_id=None, decision_cutoff=None):
     """Read daily bars for symbol.
 
-    generation_id given  -> typed generation store ONLY (release_id
-    binding verified); pinned cohort is NOT mixed in.
+    generation_id given -> verified ACTIVE typed generation only, bound
+    to its imported release, durable cutoff and current typed-row proof;
+    the pinned cohort is never mixed in.
     generation_id absent -> pinned Agent-6 research cohort ONLY.
     decision_cutoff: explicit PIT cutoff (ISO date/datetime); rows
     with available_at after cutoff or observation date after cutoff
@@ -407,7 +451,7 @@ def read_daily(symbol, security_id=None, start=None, end=None,
     gen_error = None
     if generation_id:
         rows, gen_error = _generation_rows(symbol, sid, generation_id,
-                                           release_id)
+                                           release_id, decision_cutoff)
         if gen_error:
             return {"symbol": symbol, "security_id": sid,
                     "status": "UNAVAILABLE", "data_class":

@@ -127,6 +127,14 @@ const UNKNOWN_SCAN = {
   research_only_results: [],
 };
 
+let phase6Release = () => {};
+const phase6A = {
+  inFlight: "slow",
+  gate: new Promise((resolve) => { phase6Release = resolve; }),
+  release() { phase6Release(); },
+};
+const phase6B = { inFlight: "ok" };
+
 const CASES = [
   {
     name: "authentication: signed-out surfaces stay empty and say so",
@@ -275,6 +283,72 @@ const CASES = [
       if (state.body.includes("ALICE-SECRET-BOOK")) {
         throw new Error("offline shell exposed a previously rendered private value");
       }
+    },
+  },
+  {
+    name: "account switch: an in-flight private response cannot repopulate cleared state",
+    handlers: {
+      "/v1/portfolios": async () => {
+        if (phase6A.inFlight === "slow") {
+          await phase6A.gate;
+          return json(200, { portfolios: [{ id: "p1", name: "ALICE-SECRET-BOOK" }] });
+        }
+        return json(401, { detail: "Authentication required" });
+      },
+      "/v1/portfolios/p1": json(200, { id: "p1", name: "ALICE-SECRET-BOOK" }),
+      "/v1/portfolios/p1/positions": json(200, { positions: [] }),
+      "/v1/portfolios/p1/transactions": json(200, { transactions: [] }),
+      "/v1/portfolios/p1/preferences": json(200, { preferences: [] }),
+      "/v1/portfolios/p1/dashboard": json(200, { totals: {}, concentration: {} }),
+      "/v1/portfolios/p1/alerts": json(200, { alerts: [] }),
+      "/v1/portfolios/p1/notification-preferences": json(200, { preferences: [] }),
+    },
+    async check(page) {
+      await waitForText(page, "#portfolio-status", "Loading private portfolio data");
+      // The session changes while the first request is still in flight: a
+      // refresh now returns 401 and clears the private view.
+      phase6A.inFlight = "denied";
+      await page.locator("#portfolio-refresh").click();
+      await waitForText(page, "#portfolio-status", "Private session unavailable");
+      // Release the old success response; it must be discarded, not rendered.
+      phase6A.release();
+      await page.waitForTimeout(500);
+      const state = await page.evaluate(() => ({
+        body: document.body.innerText,
+        name: document.getElementById("portfolio-name").textContent,
+      }));
+      if (state.body.includes("ALICE-SECRET-BOOK") || state.name.includes("ALICE")) {
+        throw new Error("an in-flight response repopulated cleared private state");
+      }
+      await waitForText(page, "#portfolio-status", "Private session unavailable");
+    },
+  },
+  {
+    name: "back/forward: private values do not survive pagehide or BFCache restore",
+    handlers: {
+      "/v1/portfolios": async () => phase6B.inFlight === "denied"
+        ? json(401, { detail: "Authentication required" })
+        : json(200, { portfolios: [{ id: "p1", name: "ALICE-SECRET-BOOK" }] }),
+      "/v1/portfolios/p1": json(200, { id: "p1", name: "ALICE-SECRET-BOOK" }),
+      "/v1/portfolios/p1/positions": json(200, { positions: [] }),
+      "/v1/portfolios/p1/transactions": json(200, { transactions: [] }),
+      "/v1/portfolios/p1/preferences": json(200, { preferences: [] }),
+      "/v1/portfolios/p1/dashboard": json(200, { totals: {}, concentration: {} }),
+      "/v1/portfolios/p1/alerts": json(200, { alerts: [] }),
+      "/v1/portfolios/p1/notification-preferences": json(200, { preferences: [] }),
+    },
+    async check(page) {
+      await waitForText(page, "#portfolio-name", "ALICE-SECRET-BOOK");
+      await page.goto("about:blank");
+      phase6B.inFlight = "denied";
+      await page.goBack();
+      await waitForText(page, "#portfolio-status", "Private session unavailable");
+      const body = await page.evaluate(() => document.body.innerText);
+      if (body.includes("ALICE-SECRET-BOOK")) {
+        throw new Error("BFCache restoration exposed a private account value");
+      }
+      const name = await page.locator("#portfolio-name").textContent();
+      if (name.includes("ALICE")) throw new Error(`private name survived: ${name}`);
     },
   },
   {

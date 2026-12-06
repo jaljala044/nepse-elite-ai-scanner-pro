@@ -58,7 +58,7 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping
@@ -499,6 +499,7 @@ def inspect_release_bundle(bundle_json: str | Path,
         "release_id": env.get("release_id"),
         "generation_id": env.get("generation_id"),
         "eligible_records": eligible_records,
+        "dataset_sha256": env.get("dataset_sha256"),
         "verified_payload_files": verified_files,
         "gate_approval_authenticated": v["ok"],
         "revocations_checked": v.get("revocations_checked", False),
@@ -509,7 +510,7 @@ def inspect_release_bundle(bundle_json: str | Path,
     }
     if admitted:
         from .pit_certification_boundary import enforce_certification
-        return enforce_certification(verdict)
+        return enforce_certification(verdict, envelope=env, approval=appr_payload)
     return verdict
 
 
@@ -523,7 +524,7 @@ def _dec(value: Any) -> Decimal | None:
 
 def _load_certification_eligible(bundle_dir: Path, root: Path,
                                  env: dict, payload_roots: dict,
-                                 payload_sha256: dict
+                                 payload_sha256: dict, authorizations=None
                                  ) -> tuple[set[tuple[str, str, str]],
                                             list[str]]:
     """Return {(symbol, security_id, trade_date)} for rows that are
@@ -539,7 +540,7 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
     if lf is None or not lf.is_file():
         return set(), ["certification_ledger_missing"]
     ledger_sha = elig.get("certification_ledger_sha256")
-    if not ledger_sha or _sha256_file(lf) != str(ledger_sha):
+    if not ledger_sha or payload_sha256.get(ledger_rel)!=ledger_sha or _sha256_file(lf) != str(ledger_sha):
         return set(), ["certification_ledger_sha256_mismatch"]
     keys: set[tuple[str, str, str]] = set()
     seen: set[tuple[str, str]] = set()
@@ -567,12 +568,23 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
             if basis not in SUPPORTED_PRICE_BASIS:
                 reasons.append(f"unsupported_price_basis:{basis or 'MISSING'}")
                 continue
+            if authorizations is not None:
+                from .pit_certification_boundary import record_key
+                from .pit_evidence_candidates import canonical, digest
+                auth = authorizations.get(record_key(sym,sid,tdate))
+                if not auth or digest(canonical(rec)) != auth["ledger_record_sha256"]:
+                    reasons.append("pit_ledger_record_authorization_mismatch")
+                    continue
             keys.add((sym, sid, tdate))
             eligible_count += 1
     declared = (env.get("record_eligibility") or {}).get("eligible_records")
     if isinstance(declared, int) and eligible_count != declared:
         reasons.append(
             f"eligible_count_mismatch:declared={declared}:actual={eligible_count}")
+    if authorizations is not None:
+        from .pit_certification_boundary import record_key
+        if set(authorizations) != {record_key(*key) for key in keys}:
+            reasons.append("pit_authorization_key_set_mismatch")
     return (set() if reasons else keys), reasons
 
 
@@ -589,7 +601,7 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
     """Load OHLCV bars ONLY from an admitted bundle, filtered through
     the per-record certification ledger and the point-in-time cutoff.
     ``decision_cutoff`` is REQUIRED (BT: missing cutoff rejected)."""
-    if decision_cutoff is None or _aware(decision_cutoff) is None:
+    if decision_cutoff is None or _aware(decision_cutoff) is None or _aware(decision_cutoff)>datetime.now(timezone.utc):
         return {"status": "BLOCKED", "bars": [],
                 "reasons": ["decision_cutoff_missing_or_invalid"],
                 "verdict": {"admission_allowed": False}}
@@ -608,8 +620,14 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
     payload_roots = env.get("payload_roots") or {}
     payload_sha256 = env.get("payload_sha256") or {}
 
+    from .pit_certification_boundary import record_key, verify_bar_authorization, trust_is_current
+    authorizations = verdict.pop("pit_record_authorizations", None)
+    if not authorizations:
+        return {"status":"BLOCKED","bars":[],"reasons":["pit_record_authorizations_missing"],"verdict":verdict}
+    if any(env.get(k)!=verdict.get(k) for k in ("bundle_id","release_id","generation_id","dataset_sha256")):
+        return {"status":"BLOCKED","bars":[],"reasons":["pit_bundle_changed"],"verdict":verdict}
     eligible_keys, lreasons = _load_certification_eligible(
-        bundle_dir, root, env, payload_roots, payload_sha256)
+        bundle_dir, root, env, payload_roots, payload_sha256, authorizations)
     if lreasons:
         return {"status": "BLOCKED", "bars": [], "reasons": lreasons,
                 "verdict": verdict}
@@ -667,6 +685,13 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
                 if key3 not in eligible_keys:
                     quarantined += 1
                     continue
+                try:
+                    if not verify_bar_authorization(authorizations[record_key(*key3)],rec,cutoff):
+                        quarantined += 1
+                        continue
+                except (ValueError,KeyError,TypeError,AttributeError,OverflowError):
+                    hard_reasons.append("pit_ohlcv_authorization_mismatch")
+                    continue
                 avail = _aware(rec.get("available_at"))
                 if avail is None or avail > cutoff:
                     quarantined += 1
@@ -699,6 +724,8 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
                                     f"{rel}:{sdate}:{sym}:{sid}"),
                     "available_at": rec["available_at"],
                 })
+    if not trust_is_current(verdict["pit_trust"]):
+        hard_reasons.append("pit_trust_changed")
     if hard_reasons:
         return {"status": "BLOCKED", "bars": [], "reasons": hard_reasons,
                 "quarantined_rows": quarantined, "verdict": verdict}

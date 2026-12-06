@@ -133,6 +133,87 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
             decision_cutoff="2026-12-05T00:00:00Z")
         self.assertEqual(res["status"], "blocked")
 
+    def test_cutoff_survives_eviction_restart_and_reactivation(self):
+        loaded = self.loaded()
+        earlier = dict(loaded["bars"][0], date="2026-02-15")
+        later = dict(loaded["bars"][0], date="2026-06-01")
+        loaded["bars"] = [earlier, later]
+        self.assertEqual(storage.persist_generation(loaded)["status"], "imported")
+        first = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-03-01T00:00:00Z")
+        self.assertEqual(first["status"], "activated", first)
+        self.assertEqual(first["pit_withheld_rows"], 1)
+        expected = ["2026-02-15"]
+
+        def visible():
+            result = storage.get_generation_data("gen-test", "AAA")
+            self.assertEqual(result["status"], "ok", result)
+            return [str(x["date"]) for x in result["rows"]]
+
+        self.assertEqual(visible(), expected)
+        storage.GENERATION_DATA.pop("gen-test", None)
+        self.assertEqual(visible(), expected)
+        with connect() as con:
+            cutoff = con.execute(
+                "SELECT decision_cutoff_utc FROM gen_activation_cutoff "
+                "WHERE generation_id = 'gen-test'").fetchone()
+            self.assertIsNotNone(cutoff)
+            self.assertEqual(cutoff[0].date().isoformat(), "2026-03-01")
+
+        # A new interpreter (with an empty in-memory cache) must also obey
+        # the persisted boundary, not reconstruct an unbounded cache.
+        import subprocess
+        import sys
+        command = (
+            "from app import storage; "
+            "r=storage.get_generation_data('gen-test','AAA'); "
+            "assert r['status']=='ok', r; "
+            "assert [str(x['date']) for x in r['rows']]==['2026-02-15'], r"
+        )
+        process = subprocess.run(
+            [sys.executable, "-c", command], cwd=str(Path(__file__).resolve().parents[1]),
+            env={**os.environ, "NEPSE_API_DATABASE": self.db},
+            capture_output=True, text=True, check=False)
+        self.assertEqual(process.returncode, 0, process.stderr)
+
+        same = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-03-01T00:00:00+00:00")
+        self.assertEqual(same["status"], "already_activated", same)
+        widening = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-07-01T00:00:00Z")
+        self.assertEqual(widening["status"], "blocked", widening)
+        self.assertEqual(widening["reason"], "decision_cutoff_conflict")
+        self.assertEqual(visible(), expected)
+
+        rolled = storage.rollback_generation("rel-test", "gen-test")
+        self.assertEqual(rolled["status"], "rolled_back", rolled)
+        self.assertEqual(storage.get_generation_data("gen-test")["status"],
+                         "not_activated")
+        replay = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-03-01T00:00:00Z")
+        self.assertEqual(replay["status"], "activated", replay)
+        self.assertEqual(visible(), expected)
+
+    def test_legacy_activation_without_cutoff_receipt_fails_closed(self):
+        self.assertEqual(storage.persist_generation(self.loaded())["status"], "imported")
+        with connect() as con:
+            con.execute("UPDATE generation_state SET status='activated' "
+                        "WHERE generation_id='gen-test'")
+        blocked = storage.get_generation_data("gen-test", "AAA")
+        self.assertEqual(blocked["status"], "blocked")
+        self.assertEqual(blocked["reason"], "legacy_activation_cutoff_unverified")
+        retry = storage.activate_generation(
+            "rel-test", "gen-test", decision_cutoff="2026-12-05T00:00:00Z")
+        self.assertEqual(retry["status"], "blocked")
+        self.assertEqual(retry["reason"], "legacy_activation_cutoff_unverified")
+        with connect() as con:
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM gen_historical_ohlcv")
+                             .fetchone()[0], 1)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM gen_import_verification")
+                             .fetchone()[0], 1)
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM gen_activation_cutoff")
+                             .fetchone()[0], 0)
+
     def test_missing_or_non_dict_verdict_fails_without_writes(self):
         for bad in ([], "bad", {"unexpected": "identity"}):
             with self.subTest(verdict=bad):

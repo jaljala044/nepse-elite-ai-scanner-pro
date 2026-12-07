@@ -201,6 +201,7 @@
   const strategyMode = element("strategy-mode");
   if (strategyMode) strategyMode.addEventListener("change", renderResults);
   for (const id of ["scan-symbols", "scan-date"]) element(id).addEventListener("input", invalidate);
+  document.addEventListener("nepse:symbol-open", invalidate);
   element("scan-symbols").addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.isComposing && !event.repeat) {
       event.preventDefault();

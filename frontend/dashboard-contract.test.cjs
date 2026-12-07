@@ -2,6 +2,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const {test} = require("node:test");
+const vm = require("node:vm");
 
 const root = __dirname;
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
@@ -67,3 +69,120 @@ assert.equal(
 );
 
 console.log("Dashboard API contract smoke checks passed.");
+
+function loadPanel(source, fetch, window = {}, documentHandlers = {}){
+  const elements = new Map();
+  function element(){
+    return {
+      children: [], handlers: {}, attributes: {}, value: "", textContent: "",
+      get innerHTML(){return this.markup ?? this.textContent;},
+      set innerHTML(value){this.markup = value;},
+      append(...children){this.children.push(...children);},
+      replaceChildren(...children){this.children = children;},
+      addEventListener(name, fn){this.handlers[name] = fn;},
+      setAttribute(name, value){this.attributes[name] = value;}
+    };
+  }
+  const getElementById = id => {
+    if(!elements.has(id))elements.set(id, element());
+    return elements.get(id);
+  };
+  const document = {
+    getElementById, createElement: element, createElementNS: element,
+    addEventListener(name, fn){documentHandlers[name] = fn;},
+    createDocumentFragment: element, createTextNode: text => ({textContent: text})
+  };
+  vm.runInNewContext(source, {document, fetch, window, navigator: {},
+    addEventListener(){}, AbortSignal});
+  return getElementById;
+}
+
+const response = body => ({ok: true, json: async () => body});
+const tick = () => new Promise(setImmediate);
+
+test("overview finishes failed cards and preserves missing values", async () => {
+  let live = {
+    indices: {data: [{index: "NEPSE & market", change: null, perChange: 1.2}]},
+    sector_values: [{indexName: "Banking", value: null, previous_value: 100}],
+    top_stocks: {data: {top_gainer: [{symbol: "EBL", percentageChange: null}]}}
+  };
+  const byId = loadPanel(app, async url => {
+    if(url === "/v1/live/market")return live ? response(live) : {ok: false, status: 503};
+    if(url === "/v1/market-health")return response({market_health_score: 42});
+    return response({});
+  });
+  await tick();
+  assert.equal(byId("overview-indices").children[0].children[0].textContent, "NEPSE & market");
+  assert.equal(byId("overview-indices").children[0].children[2].textContent, "Unavailable (+1.20%)");
+  assert.equal(byId("overview-sectors").children[0].children[2].textContent, "Unavailable");
+  assert.equal(byId("overview-breadth").textContent, "Unavailable");
+  assert.equal(byId("overview-tops").children[0].children[0].children[2].textContent, "Unavailable");
+  assert.equal(byId("health-gauge").children[0].attributes["aria-label"], "Market health 42.0 of 100");
+  live = null;
+  await byId("refresh").handlers.click();
+  for(const id of ["overview-indices", "overview-sectors", "overview-breadth", "overview-tops"]){
+    assert.equal(byId(id).textContent, "Unavailable");
+  }
+});
+
+test("financial overview ignores superseded success and failure", async () => {
+  const source = fs.readFileSync(path.join(root, "financial-dashboard.js"), "utf8");
+  const pending = new Map();
+  const byId = loadPanel(source, url => {
+    if(url === "/v1/research/financial-symbols")return Promise.resolve({ok: false});
+    const symbol = new URL(url, "http://fixture.invalid").searchParams.get("symbol");
+    return new Promise((resolve, reject) => pending.set(symbol, {resolve, reject}));
+  });
+  const load = symbol => {
+    byId("financial-symbol").value = symbol;
+    return byId("financial-run").handlers.click();
+  };
+  const old = load("OLD");
+  const older = load("OLDER");
+  const latest = load("LATEST");
+  pending.get("LATEST").resolve(response({fundamentals: {status: "OK", metrics: {revenue_growth: 3}}}));
+  await latest;
+  const rendered = byId("financial-results").children;
+  pending.get("OLD").resolve(response({}));
+  pending.get("OLDER").reject(new Error("obsolete failure"));
+  await Promise.all([old, older]);
+  assert.equal(byId("financial-results").children, rendered);
+  assert.match(byId("financial-status").textContent, /^Loaded LATEST/);
+  const metric = rendered[2].children[1].children[0];
+  assert.equal(metric.textContent, "Revenue Growth");
+});
+
+test("automatic market snapshot cannot overwrite a selected historical date", async () => {
+  const source = fs.readFileSync(path.join(root, "agent6-market.js"), "utf8");
+  let releaseAuto;
+  const handlers = {};
+  const byId = loadPanel(source, url => {
+    if(url.endsWith("decision_date=2025-01-02"))return Promise.resolve(response({decision_date:"2025-01-02"}));
+    if(url.endsWith("/snapshot"))return new Promise(resolve => { releaseAuto = resolve; });
+    return Promise.resolve(response({status:"ok", datasets:{}}));
+  }, {}, handlers);
+  handlers.DOMContentLoaded();
+  byId("a6-date").value = "2025-01-02";
+  await byId("a6-date").handlers.change();
+  releaseAuto(response({decision_date:"2026-12-01"}));
+  await tick();
+  assert.match(byId("a6-status").textContent,/decision 2025-01-02/);
+});
+
+test("historical client accepts decimal-string bars only within the bound research contract", async () => {
+  const source = fs.readFileSync(path.join(root, "agent6-history.js"), "utf8");
+  const window = {};
+  const row = {date:"2025-01-02", open:"10", high:"12", low:"9", close:"11", volume:"80",
+    data_class:"research_candidate", eligibility_status:"ELIGIBLE", restriction_flags:[]};
+  const payload = {generation_scoped:true, generation_id:"gen", release_id:"rel",
+    admitted_records:0, production_promotion_allowed:false,
+    rows:[row, {...row, high:"malformed"}, {...row, restriction_flags:["PENDING_REVIEW"]}]};
+  loadPanel(source, async () => response(payload), window);
+  const opts = {generation_id:"gen", release_id:"rel", decision_cutoff:"2025-01-03"};
+  const result = await window.Agent6History.fetchDaily("ABCD", opts);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.status, "RESEARCH_ONLY");
+  assert.equal(result.admitted_records, 0);
+  payload.generation_id = "wrong";
+  assert.equal((await window.Agent6History.fetchDaily("ABCD", opts)).rows.length, 0);
+});

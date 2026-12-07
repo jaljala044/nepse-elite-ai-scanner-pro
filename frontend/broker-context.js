@@ -75,7 +75,10 @@ async function run(){
        }else{
          const sp=document.createElement("p");sp.textContent="Symbol-level broker aggregates ("+sym+"): "+(sd.status||"UNAVAILABLE")+(sd.reason?" — "+sd.reason:"")+(sd.dataset_admission_state?" [dataset state: "+sd.dataset_admission_state+"]":"")+".";host.append(sp);
        }
-     }catch(e){if(id===generation){const sp=document.createElement("p");sp.textContent="Symbol-level broker aggregates ("+sym+"): UNAVAILABLE — "+e.message;host.append(sp);}}
+     }catch(e){
+       if(id!==generation)return;
+       const sp=document.createElement("p");sp.textContent="Symbol-level broker aggregates ("+sym+"): UNAVAILABLE — "+e.message;host.append(sp);
+     }
    }
    const filter=el("broker-context-symbol").value.trim();
    table(["Broker code","Net NPR","Gross sides NPR","Participation %","Active / expected","Missing sessions","Completeness","Source gaps"],d.rows.filter(r=>!filter||r.broker_code===filter).map(r=>[r.broker_code,r.net_turnover,r.gross_turnover,r.participation_pct,r.active_days+" / "+r.expected_sessions,r.missing_sessions,r.completeness,(r.missing_source_dates||[]).join(", ")]));

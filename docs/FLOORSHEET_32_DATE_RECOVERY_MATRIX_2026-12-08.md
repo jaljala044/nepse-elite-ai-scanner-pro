@@ -22,6 +22,33 @@ The repository's existing source register and staging helper identify a differen
 
 The existing qramkrishna candidate may support 2015–2019 dates after its archive is obtained and date extraction is validated; it cannot cover the 2020 targets under its published end date. Neither candidate currently has measured per-date availability, file hashes or row counts in this matrix.
 
+
+## Additional source discovery — Merolagani historical date filter
+
+A public scraper implementation was found in `vuwon/NEPSEAPI` (repository README and `merolagani/scraper.py`, `constants.py`, `parser.py`). It targets the public Merolagani datewise floorsheet page and documents a historical date-range interface from 2016-01-01 through 2024-04-29. Its implementation submits an ASP.NET date-filter POST and paginates the response. This is a promising acquisition route for the 2016–2020 targets, but the README's sample command is not proof that all dates are available, and no target-date response has yet been retrieved or archived in this task.
+
+The live Merolagani floorsheet page was also independently located; it visibly provides a date filter. The search/index result only exposed the current session, not historical POST responses. Therefore Merolagani target-date file availability, row counts, daily totals and hashes remain **NOT MEASURED**.
+
+### Scraper qualification warnings
+
+The third-party scraper must not be treated as a validated evidence collector without additional controls:
+
+- It parses rendered HTML and stores normalized rows, but does not preserve original HTTP response bytes or a per-page raw-response hash manifest.
+- It warns when parsed rows differ from the page's expected total, but still calls `mark_scraped`; a truncated day can therefore be checkpointed as complete.
+- Its parser converts quantity/rate/amount to binary floating-point values; exact monetary reconciliation should use decimal parsing from preserved source strings.
+- Its database uses `transaction_no` alone as a global primary key; uniqueness across all historical dates must be tested before relying on the storage model.
+- The included parser tests use a synthetic sample fixture and do not establish live historical availability or date-filter correctness.
+- The project states an educational/testing purpose; check source-code and data-use terms before reusing its code or redistributing scraped records.
+
+Consequently, use the public Merolagani page as a source lead, not as an accepted dataset yet. A qualified collector must retain raw page bytes, URL/date/page metadata, HTTP status and retrieval time; validate page count against parsed count; use exact decimal arithmetic; detect duplicate contract IDs per date and globally; and only checkpoint after all checks pass. Respect rate limits and applicable site terms.
+
+## Other relevant source leads
+
+- The public Kaggle `qramkrishna/nepal-stock-exchange-data` card says its archive runs through 2019-10-10, with one CSV per 218 companies and no documented separate trade-date column. The existing project helper requires owner-configured Kaggle CLI credentials. No archive bytes have been staged.
+- The user-mentioned `viking303` Kaggle dataset identity and claimed daily file naming remain unverified; no exact slug or manifest is available yet.
+- Public GitHub project `srijankarki07/nepse-data` describes 3,600 daily OHLCV sessions from 2011 onward, but it is **EOD price data, not transaction-level floorsheets**. It may help cross-check session existence and daily OHLCV, not supply contracts.
+- Public Hugging Face Urek floorsheets begin 2024-01-02, and the audited SamirWagle floorsheet archive starts in 2026; neither supplies the 2015–2020 target transactions.
+
 ## Disposition rules
 
 - **PASS:** The date is independently established as a NEPSE trading session; an original source file is acquired and hash-verified; schema/date/contract uniqueness/arithmetic checks pass; daily counts, volume and turnover reconcile to suitable controls; source lineage and use rights are cleared.

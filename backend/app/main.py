@@ -999,6 +999,97 @@ def release_status():
     return build_release_status()
 
 
+def _active_generation_price_symbols() -> set[str] | None:
+    """Return symbols from the active generation's physical OHLCV tables.
+
+    None means the generation store is unavailable or its manifest/schema is
+    invalid; an empty set means a verified active generation contains no rows.
+    Legacy upload DATA is not substituted for a generation-bound store.
+    """
+    import json
+    import os
+    import re
+    from pathlib import Path
+    path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or (
+        os.environ.get("NEPSE_API_DATABASE") or "").strip()
+    if not path or not Path(path).expanduser().is_file():
+        return None
+    try:
+        import duckdb
+        con = duckdb.connect(str(Path(path).expanduser()), read_only=True)
+        try:
+            tables = {r[0] for r in con.execute(
+                "SELECT table_name FROM information_schema.tables").fetchall()}
+            result: set[str] = set()
+            if "generation_state" in tables:
+                active = con.execute(
+                    "SELECT generation_id FROM generation_state "
+                    "WHERE status='activated' ORDER BY created_at DESC LIMIT 1"
+                ).fetchone()
+                if not active:
+                    return None
+                if "gen_historical_ohlcv" not in tables:
+                    return None
+                cols = {r[1] for r in con.execute(
+                    'PRAGMA table_info("gen_historical_ohlcv")').fetchall()}
+                if "security_id" not in cols:
+                    return None
+                rows = con.execute(
+                    "SELECT DISTINCT security_id FROM gen_historical_ohlcv "
+                    "WHERE generation_id=?", [active[0]]).fetchall()
+                for (value,) in rows:
+                    text = str(value or "").strip().upper()
+                    result.add(text.split(":", 1)[1] if text.startswith("NEPSE:")
+                               else text)
+                return result
+            if "staging_release_state" not in tables or \
+                    "staging_release_generations" not in tables:
+                return None
+            state = con.execute(
+                "SELECT active_bundle FROM staging_release_state WHERE id=1"
+            ).fetchone()
+            if not state or not state[0]:
+                return None
+            row = con.execute(
+                "SELECT manifest_json FROM staging_release_generations "
+                "WHERE bundle_id=?", [state[0]]).fetchone()
+            if not row or not row[0]:
+                return None
+            manifest = json.loads(row[0])
+            views = manifest.get("views")
+            if not isinstance(views, dict):
+                return None
+            price_views = [(name, info) for name, info in views.items()
+                           if name.startswith("ohlcv_") or name in {
+                               "agent6_deduplicated_history",
+                               "agent6_floorsheet_reconstructed_ohlcv",
+                               "daily_ohlcv_extension",
+                               "lifecycle_unverified_history"}]
+            if not price_views:
+                return None
+            for _, info in price_views:
+                table = (info or {}).get("table")
+                if not isinstance(table, str) or not re.fullmatch(
+                        r"[A-Za-z_][A-Za-z0-9_]*", table) or table not in tables:
+                    return None
+                cols = {r[1] for r in con.execute(
+                    f'PRAGMA table_info("{table}")').fetchall()}
+                symbol_col = "symbol" if "symbol" in cols else (
+                    "security_id" if "security_id" in cols else None)
+                if not symbol_col:
+                    return None
+                for (value,) in con.execute(
+                        f'SELECT DISTINCT "{symbol_col}" FROM "{table}"').fetchall():
+                    text = str(value or "").strip().upper()
+                    result.add(text.split(":", 1)[1] if text.startswith("NEPSE:")
+                               else text)
+            return result
+        finally:
+            con.close()
+    except Exception:
+        return None
+
+
 def _staging_db_counts(candidate_symbols=None) -> dict:
     """Owner-testing: honest record/universe reconciliation from the
     connected staging DB. Every field degrades to UNKNOWN on failure —
@@ -1198,6 +1289,24 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         if r:
                             out["turnover_rows"] = int(r[0])
                         break
+                # Gap-fill counts are generation-bound. Resolve only the
+                # exact manifest view; never fall back to an unrelated legacy
+                # table when an active generation exists.
+                gap_info = views.get("turnover_gap_fill")
+                gap_table = (gap_info or {}).get("table") if isinstance(
+                    gap_info, dict) else None
+                if gap_table and re.fullmatch(
+                        r"[A-Za-z_][A-Za-z0-9_]*", str(gap_table)) \
+                        and _table_exists(con, gap_table):
+                    gap_count = q(f'SELECT count(*) FROM "{gap_table}"')
+                    if gap_count is not None:
+                        out["gap_fill_rows"] = int(gap_count[0])
+                elif "turnover_gap_fill" in views:
+                    out["gap_fill_unavailable_reason"] = (
+                        "manifest_gap_fill_table_missing_or_invalid")
+                else:
+                    out["gap_fill_unavailable_reason"] = (
+                        "turnover_gap_fill_view_absent_from_active_manifest")
                 for view in ("held_records", "duplicate_groups"):
                     tbl = None
                     for v, info in views.items():
@@ -1387,12 +1496,29 @@ def research_readiness():
 @app.get("/v1/symbols")
 def symbols():
     candidate_symbols = set(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else set()
-    loaded = sorted(set(DATA.keys()) & candidate_symbols)
+    generation_symbols = _active_generation_price_symbols()
+    if generation_symbols is None:
+        # Retain interactive-upload visibility only when no generation DB is
+        # configured. A connected but invalid generation must not be masked.
+        import os
+        configured = bool((os.environ.get("NEPSE_STAGING_DB") or "").strip()
+                          or (os.environ.get("NEPSE_API_DATABASE") or "").strip())
+        source = set(DATA.keys()) if not configured else set()
+        status = "unavailable" if configured else "interactive_upload_only"
+    else:
+        source = generation_symbols | set(DATA.keys())
+        status = "active_generation_verified"
+    loaded = sorted(source & candidate_symbols)
     return {
         "symbols": loaded,
         "count": len(loaded),
         "candidate_universe_count": len(candidate_symbols),
-        "universe_status": "secondary_candidate_manifest_validated" if EQUITY_UNIVERSE else "unavailable",
+        "universe_status": status if EQUITY_UNIVERSE else "unavailable",
+        "loaded_symbol_source": "active_generation_and_interactive_uploads"
+            if generation_symbols is not None else status,
+        "research_only": True,
+        "production_eligible": False,
+        "admitted_records": 0,
     }
 
 @app.get("/v1/universe/symbols")
@@ -1408,7 +1534,8 @@ def universe_symbols():
     import csv as _csv
     import os as _os
     from pathlib import Path as _P
-    loaded = set(DATA.keys())
+    generation_symbols = _active_generation_price_symbols()
+    loaded = set(DATA.keys()) | (generation_symbols or set())
     if EQUITY_UNIVERSE:
         loaded &= set(EQUITY_UNIVERSE["symbols"])
     held_reasons: dict[str, list[str]] = {}

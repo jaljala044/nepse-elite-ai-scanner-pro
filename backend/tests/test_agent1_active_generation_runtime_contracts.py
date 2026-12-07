@@ -100,6 +100,8 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         }):
             result = build_release_status()
         self.assertEqual(result["latest_loaded_session"], "2026-12-03")
+        self.assertEqual(result["turnover_coverage"]["gap_fill_rows"], 1426)
+        self.assertEqual(result["turnover_coverage"]["sidecar_rows"], None)
         self.assertEqual(result["latest_certified_session"], "UNKNOWN")
         self.assertEqual(result["app_latest_ingest_session"], "UNKNOWN")
         self.assertEqual(result["admitted_records"], 0)

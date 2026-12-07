@@ -119,7 +119,7 @@ class SecurityCoverageReportTests(unittest.TestCase):
                 "verified_at_utc":"","scope":"project_baseline","notes":"not exchange-certified"
             })
         with self.data.open("a", encoding="utf-8") as stream:
-            stream.write("publisher-a,AAA,2026-01-05\\n")
+            stream.write("publisher-a,AAA,2026-01-05\n")
         report = build_security_coverage_report(
             self.universe, self.calendar, [self.data], date(2026,1,1), date(2026,1,5)
         )

@@ -142,7 +142,7 @@ def _session():
     ``with sqlite3.connect(...)`` commits but never closes, so repeated private
     requests leaked one descriptor per call until the process ran out.
     """
-    with private_store_session_guard():
+    with private_store_session_guard(Path(os.getenv("NEPSE_PORTFOLIO_DB", "private/portfolios.sqlite3"))):
         con = _connect()
         try:
             with con:

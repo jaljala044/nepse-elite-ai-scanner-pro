@@ -16,8 +16,25 @@ jobs:
   restart-persistence:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      NEPSE_PERSISTENCE_SUBJECT: ci-persistence-admin
     steps:
       - uses: actions/checkout@v4
+      - name: Configure authentication for the disposable API
+        run: |
+          secret=$(python -c 'import secrets; print(secrets.token_hex(32))')
+          printf '::add-mask::%s\n' "$secret"
+          printf 'NEPSE_PERSISTENCE_PROXY_SECRET=%s\n' "$secret" >> "$GITHUB_ENV"
+          override="$RUNNER_TEMP/nepse-persistence-auth.yaml"
+          cat > "$override" <<'YAML'
+          services:
+            nepse-api:
+              environment:
+                NEPSE_DEPLOYMENT_MODE: private
+                NEPSE_PROXY_SECRET: ${NEPSE_PERSISTENCE_PROXY_SECRET:?required for the disposable persistence check}
+                NEPSE_ADMIN_SUBJECTS: ${NEPSE_PERSISTENCE_SUBJECT:?required for the disposable persistence check}
+          YAML
+          printf 'COMPOSE_FILE=compose.yaml:%s\n' "$override" >> "$GITHUB_ENV"
       - name: Validate Compose configuration
         run: docker compose config --quiet
       - name: Build and start disposable API

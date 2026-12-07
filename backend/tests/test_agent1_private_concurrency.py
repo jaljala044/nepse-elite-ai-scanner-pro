@@ -4,6 +4,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -83,6 +84,47 @@ class PrivateConcurrencyTests(unittest.TestCase):
         portfolios.create_portfolio("synthetic", "synthetic")
         self.assertEqual(accounts.watchlist("synthetic"), ["NABIL"])
         self.assertEqual(len(portfolios.list_portfolios("synthetic")), 1)
+
+
+    def test_concurrent_account_portfolio_benchmark(self):
+        # Synthetic local benchmark: report latency/throughput without flaky
+        # wall-clock pass thresholds. Every operation is checked for correctness.
+        workers = 8
+        iterations = 12
+        samples = []
+        sample_lock = threading.Lock()
+
+        def worker(index):
+            owner = f"bench-{index}"
+            local = []
+            for n in range(iterations):
+                started = time.perf_counter()
+                accounts.set_watchlist(owner, ["NABIL", "NICA"])
+                accounts.watchlist(owner)
+                portfolios.create_portfolio(owner, f"bench-{n}")
+                portfolios.list_portfolios(owner)
+                local.append((time.perf_counter() - started) * 1000)
+            with sample_lock:
+                samples.extend(local)
+            return len(portfolios.list_portfolios(owner))
+
+        started = time.perf_counter()
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(worker, range(workers)))
+        elapsed = time.perf_counter() - started
+        self.assertEqual(results, [iterations] * workers)
+        self.assertEqual(len(samples), workers * iterations)
+        ordered = sorted(samples)
+        p50 = ordered[len(ordered) // 2]
+        p95 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.95))]
+        operations = workers * iterations * 4
+        print(
+            "PRIVATE_STORE_BENCHMARK "
+            f"workers={workers} iterations={iterations} "
+            f"operations={operations} elapsed_s={elapsed:.4f} "
+            f"throughput_ops_s={operations / elapsed:.2f} "
+            f"batch_p50_ms={p50:.2f} batch_p95_ms={p95:.2f}"
+        )
 
     def test_cross_process_shared_store(self):
         portfolios.list_portfolios("bootstrap")

@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Sanitized staging authentication probe for NABIL equity-history APIs.
+
+Requires an operator-provided staging base URL and the same proxy identity
+headers used by the trusted reverse proxy. Never prints or persists secrets.
+This probe is diagnostic only: it does not alter auth, data, or deployment.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from urllib.parse import urlencode
+
+
+def request(url: str, headers: dict[str, str]) -> dict:
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            status = response.status
+            raw = response.read(256_000)
+            response_headers = response.headers
+    except urllib.error.HTTPError as exc:
+        status = exc.code
+        raw = exc.read(256_000)
+        response_headers = exc.headers
+    except (urllib.error.URLError, TimeoutError) as exc:
+        return {"status": "TRANSPORT_ERROR", "error_type": type(exc).__name__}
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = {"body_type": "non_json", "body_bytes": len(raw)}
+    safe = {}
+    if isinstance(payload, dict):
+        for key in ("status", "reason", "symbol", "research_only",
+                    "certified", "production_eligible", "production_promotion_allowed",
+                    "admitted_records", "reasons", "error"):
+            if key in payload:
+                safe[key] = payload[key]
+        safe["body_keys"] = sorted(payload.keys())[:80]
+    else:
+        safe = {"body_type": type(payload).__name__}
+    return {
+        "status": status,
+        "cache_control": response_headers.get("Cache-Control"),
+        "content_type": response_headers.get("Content-Type"),
+        "www_authenticate": response_headers.get("WWW-Authenticate"),
+        "payload": safe,
+    }
+
+
+def main() -> int:
+    base = os.environ.get("NEPSE_STAGING_BASE_URL", "").rstrip("/")
+    secret = os.environ.get("NEPSE_STAGING_PROXY_SECRET", "")
+    subject = os.environ.get("NEPSE_STAGING_SUBJECT", "")
+    if not base.startswith("https://"):
+        print("BLOCKED: NEPSE_STAGING_BASE_URL must be an HTTPS origin", file=sys.stderr)
+        return 2
+    if len(secret) < 32 or not subject:
+        print("BLOCKED: proxy secret (>=32 chars) and subject are required", file=sys.stderr)
+        return 2
+
+    paths = {
+        "candidate_history": "/v1/research/candidate-history/NABIL",
+        "daily_chart": "/v1/research/historical/NABIL?" + urlencode({
+            "decision_cutoff": datetime.now(timezone.utc).isoformat()
+        }),
+        "intraday_chart": "/v1/research/intraday/NABIL",
+    }
+    auth = {
+        "x-nepse-proxy-secret": secret,
+        "x-nepse-subject": subject,
+        "Accept": "application/json",
+    }
+    output = {
+        "schema": "nepse-nabil-staging-auth-probe/1",
+        "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+        "origin_host": base.split("/", 3)[2],
+        "secret_disclosed": False,
+        "subject_disclosed": False,
+        "checks": {},
+    }
+    failed = False
+    for name, path in paths.items():
+        url = base + path
+        unauth = request(url, {"Accept": "application/json"})
+        authenticated = request(url, auth)
+        output["checks"][name] = {
+            "unauthenticated": unauth,
+            "authenticated": authenticated,
+            "auth_boundary_ok": unauth.get("status") == 401,
+            "authenticated_request_reached_route": authenticated.get("status") not in
+                ("TRANSPORT_ERROR", 401),
+        }
+        failed |= not output["checks"][name]["auth_boundary_ok"]
+        failed |= not output["checks"][name]["authenticated_request_reached_route"]
+    print(json.dumps(output, indent=2, sort_keys=True))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

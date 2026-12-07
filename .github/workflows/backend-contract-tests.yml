@@ -35,11 +35,18 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Repeat authentication rotation 100 times
         working-directory: backend
-        timeout-minutes: 8
+        timeout-minutes: 16
         env:
           PYTHONPATH: .
         run: |
           mkdir -p stress-evidence
+          git fetch --no-tags --depth=1 origin 06098abffc53a6edaab11975c1a875771aac875f
+          baseline="$(mktemp -d)"
+          git worktree add --detach "$baseline" FETCH_HEAD
+          trap 'git worktree remove --force "$baseline"' EXIT
+          cp auth_rotation_stress.py "$baseline/backend/"
+          output="$PWD/stress-evidence"
+          (cd "$baseline/backend" && timeout 420 python auth_rotation_stress.py --rounds 100 --report-only --output "$output/baseline.json")
           timeout 420 python auth_rotation_stress.py --rounds 100 --output stress-evidence/corrected.json
           timeout 90 python -m unittest tests.test_agent1_private_concurrency -v
       - name: Preserve authentication stress evidence

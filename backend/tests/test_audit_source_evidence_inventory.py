@@ -35,6 +35,28 @@ class SourceEvidenceInventoryTests(unittest.TestCase):
             report = audit_source_evidence_inventory([manifest], root)
             self.assertEqual(report["errors"][0]["status"], "missing_raw_object")
 
+    def test_intentionally_unstaged_source_is_not_misreported_as_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "manifest.jsonl"
+            manifest.write_text(json.dumps({
+                "source_id": "source-a",
+                "path": "data/floorsheet/2026/2026-11-18.csv",
+                "source_blob_oid": "1b6562f00bca756e60ce87cd8e342b7283c71fe5",
+                "sha256": "b" * 64,
+                "rights_status": "source redistribution rights not independently verified; raw copy not staged",
+            }) + "\\n", encoding="utf-8")
+            report = audit_source_evidence_inventory([manifest], root)
+            self.assertEqual(report["status"], "incomplete_not_staged")
+            self.assertEqual(report["not_staged_count"], 1)
+            self.assertEqual(report["missing_or_mismatched_count"], 0)
+            self.assertEqual(report["unresolved_count"], 1)
+            self.assertEqual(
+                report["errors"][0]["status"],
+                "not_staged_rights_review_pending",
+            )
+            self.assertFalse(report["canonical_promotion_allowed"])
+
     def test_hash_mismatch_is_reported(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

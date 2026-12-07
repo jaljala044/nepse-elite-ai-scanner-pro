@@ -39,6 +39,16 @@ def record(kind, number):
                     "raw_source_rows_modified":False
                 }
             })
+        elif symbol == "HRL":
+            common["project_owner_context"] = {
+                "project_designated": {"open": "483.00", "low": "483.90"},
+                "exchange_observed": {"low": "480.00"},
+                "sharehub_observed": {"low": "480.00"},
+                "geometry_issue": "project_designated_low_above_open",
+                "disposition": "quarantined_unresolved",
+                "canonical_promotion_allowed": False,
+                "raw_source_rows_modified": False,
+            }
     return common
 
 def write_fixture(root, records):
@@ -73,7 +83,8 @@ class LedgerValidationTests(unittest.TestCase):
         records[-1]["evidence_pointer"]="conversation-memory://user-final-authoritative-2025-07-28-records"
         with tempfile.TemporaryDirectory() as tmp:
             jp,cp=write_fixture(Path(tmp),records)
-            self.assertTrue(any("outside approved" in e for e in validate(jp,cp)))
+            self.assertTrue(any("HRL discrepancy must remain quarantined_unresolved" in e
+                                for e in validate(jp,cp)))
 
     def test_csv_identity_fields_must_match_json_for_each_exception_id(self):
         records=self.fixture()

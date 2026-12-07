@@ -1,0 +1,49 @@
+# Agent 2 BE16–BE25 backend evidence status
+
+Candidate branch: `agent2/be16-be25-api-evidence-contracts`
+
+## Evidence boundary
+
+All endpoint and source-derived values remain research-only. This work does not authenticate source publishers, certify market records, promote ledger rows, or enable recommendations. Frontend/browser behavior belongs to Agent 1.
+
+## Backend contract coverage added
+
+| Requirement | Regression evidence |
+|---|---|
+| BE16 NABIL 401 | Authenticated and unauthenticated candidate-history requests; server-owned symbol/security-ID mapping. Deployed root cause remains pending staging probe. |
+| BE17 chart authentication | Positive and negative candidate, daily-history and intraday chart tests; duplicate headers rejected; private no-store asserted. |
+| BE18 six equity tabs | Route-registration contract covers candidate/verified chart, scanner/horizon, financials, broker and floorsheet APIs. |
+| BE19 four horizons | API contract asserts independent T+2, swing, positional and investment outputs, explicit withheld state and no fabricated probability/action. |
+| BE20 upstream freshness | Live quote regression preserves upstream timestamp and marks stale/malformed timestamps stale. |
+| BE21 sector records | Conflicting publishers and evidence first available after decision cutoff are withheld; no sector admission. |
+| BE22 financial fields | Financial dashboard contract verifies unknown-symbol metrics remain UNAVAILABLE with explicit reasons; existing financial dashboard suite validates published/acquired timestamps and manifest binding. Full per-field unit/scale certification remains a data review item. |
+| BE23 floorsheet | Contract tests retain duplicates, identify amount mismatch, and distinguish unknown symbol, unavailable session and empty floorsheet. |
+| BE24 dashboard freshness | Live quote freshness assertions preserve source last_updated and stale status; exact dashboard-vs-manifest timestamp reconciliation still needs deployment/source snapshot evidence. |
+| BE25 regressions | Tests are committed in `backend/tests/test_equity_history_auth_contract.py`. |
+
+## NABIL staging probe
+
+Run from a trusted operator shell with the staging origin and proxy identity already supplied by the deployment owner:
+
+```bash
+export NEPSE_STAGING_BASE_URL='https://<staging-origin>'
+export NEPSE_STAGING_PROXY_SECRET='<trusted-proxy-secret>'
+export NEPSE_STAGING_SUBJECT='<authorized-subject>'
+python backend/tools/qualify_nabil_staging_auth.py
+```
+
+The probe sends unauthenticated and authenticated requests to candidate-history, daily chart and intraday chart. It emits sanitized response status, selected non-secret payload fields and cache headers; it never prints the proxy secret or subject. A 401 on the authenticated call indicates the request did not pass the application authentication boundary. A non-401 response is only evidence that the request reached the route, not evidence that candidate data is available or certified.
+
+**Current staging status:** NOT EXECUTED. No staging origin or authorized proxy identity was available to this agent. The prior smoke log on PR #613 is local `127.0.0.1:8793` evidence only: unauthenticated NABIL and SYPNL candidate-history requests returned 401. It is not deployed staging evidence and does not establish root cause.
+
+## Skipped-test investigation
+
+The repository search found two explicit platform-conditional skips in `backend/tests/test_adjudicate_issue5_gaps.py`:
+- `test_symlink_output_is_refused`: skipped only if the runner cannot create symlinks.
+- `test_symlink_output_directory_is_refused`: skipped only if the runner cannot create directory symlinks.
+
+The backend contract workflow's job summary does not expose individual unittest skip records. No third explicit `skipTest`, `unittest.skipIf/skipUnless`, or `pytest.skip` declaration was found in the indexed test sources. The third reported skip therefore remains UNRESOLVED until the original full-suite stdout or JUnit artifact is supplied/retrieved; it is not silently attributed to a guessed test.
+
+## CI and review
+
+Exact-head CI links are recorded on the PR. Do not merge or deploy this branch. Mark ready for CodeRabbit only after the current exact-head CI completes and review the findings before handing off to Agent 9.

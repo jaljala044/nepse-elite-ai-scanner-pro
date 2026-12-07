@@ -88,7 +88,7 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         self.assertEqual(result["symbols"], ["NABIL", "NICA"])
         self.assertEqual(result["count"], 2)
         self.assertEqual(result["loaded_symbol_source"],
-                         "active_generation_and_interactive_uploads")
+                         "active_generation_physical_ohlcv")
         self.assertEqual(result["admitted_records"], 0)
 
     def test_release_status_keeps_loaded_and_certification_sessions_distinct(self):
@@ -113,7 +113,10 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         make_db(self.db)
         with patch.dict(os.environ, {"NEPSE_STAGING_DB": str(self.db), "NEPSE_API_DATABASE": ""}):
             with patch.object(main, "EQUITY_UNIVERSE", {"symbols": ["NABIL", "NICA", "EBL"]}):
-                with patch.object(main, "DATA", {"EBL": [{"date": "2026-12-03"}]}):
+                with patch.object(main, "DATA", {
+                    "EBL": [{"date": "2026-12-03"}],
+                    "UPLOAD_ONLY": [{"date": "2026-12-03"}],
+                }):
                     with TestClient(main.app) as client:
                         response = client.get("/v1/universe/symbols")
         self.assertEqual(response.status_code, 200)
@@ -123,7 +126,36 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         self.assertEqual(by_symbol["NABIL"]["price_history"], "loaded")
         self.assertEqual(by_symbol["NICA"]["price_history"], "loaded")
         self.assertEqual(by_symbol["EBL"]["price_history"], "candidate_only")
+        self.assertEqual(payload["loaded_symbol_source"],
+                         "active_generation_physical_ohlcv")
+        self.assertNotIn("UPLOAD_ONLY", by_symbol)
         self.assertFalse(payload["production_eligible"])
+
+    def test_configured_invalid_generation_does_not_fall_back_to_upload_cache(self):
+        missing_db = Path(self.tmp.name) / "missing-staging.duckdb"
+        with patch.dict(os.environ, {
+            "NEPSE_STAGING_DB": str(missing_db),
+            "NEPSE_API_DATABASE": "",
+        }):
+            with patch.object(main, "EQUITY_UNIVERSE", {
+                "symbols": ["NABIL", "UPLOAD_ONLY"]
+            }):
+                with patch.object(main, "DATA", {
+                    "NABIL": [{"date": "2026-12-03"}],
+                    "UPLOAD_ONLY": [{"date": "2026-12-03"}],
+                }):
+                    symbols = main.symbols()
+                    from fastapi.testclient import TestClient
+                    with TestClient(main.app) as client:
+                        response = client.get("/v1/universe/symbols")
+        self.assertEqual(symbols["symbols"], [])
+        self.assertEqual(symbols["universe_status"], "unavailable")
+        payload = response.json()
+        self.assertEqual(payload["loaded_count"], 0)
+        self.assertEqual(payload["loaded_symbol_source"], "unavailable")
+        self.assertNotIn("UPLOAD_ONLY", {
+            row["symbol"] for row in payload["symbols"]
+        })
 
 
     def test_release_status_does_not_use_legacy_gap_fill_decoy(self):

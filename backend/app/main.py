@@ -457,6 +457,24 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
             or persisted["records_count"] != len(bars)):
         raise HTTPException(500, "Persistence result does not match verified bundle")
 
+    # A successful metadata write is not proof of a typed database readback.
+    # The storage layer checks actual typed rows before committing and returns
+    # a receipt bound to the verified source dataset and generation.
+    bundle_id = loaded.get("bundle_id") or verdict.get("bundle_id")
+    source_digest = loaded.get("dataset_sha256")
+    if (not isinstance(bundle_id, str) or not bundle_id.strip()
+            or not isinstance(source_digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", source_digest)
+            or persisted.get("bundle_id") != bundle_id
+            or persisted.get("typed_readback_verified") is not True
+            or persisted.get("readback_release_id") != release_id
+            or persisted.get("readback_generation_id") != generation_id
+            or persisted.get("readback_bundle_id") != bundle_id
+            or type(persisted.get("readback_count")) is not int
+            or persisted["readback_count"] != len(bars)
+            or persisted.get("readback_payload_sha256") != source_digest):
+        raise HTTPException(500, "Typed persistence readback does not match verified bundle")
+
     already = persisted.get("status") == "already_imported"
     return {
         "status": "ADMITTED_FOR_RESEARCH",
@@ -466,6 +484,14 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
         "bundle_id": persisted.get("bundle_id"),
         "records": persisted.get("records_count"),
         "batch_id": persisted.get("batch_id"),
+        "typed_readback_verified": persisted["typed_readback_verified"],
+        "readback_release_id": persisted["readback_release_id"],
+        "readback_generation_id": persisted["readback_generation_id"],
+        "readback_bundle_id": persisted["readback_bundle_id"],
+        "readback_count": persisted["readback_count"],
+        "readback_payload_sha256": persisted["readback_payload_sha256"],
+        "readback_typed_sha256": persisted.get("readback_typed_sha256"),
+        "readback_source_dataset_sha256": persisted.get("readback_source_dataset_sha256"),
         "quarantined_rows": persisted.get("quarantined_rows"),
         "result_label": "HISTORICAL_RESEARCH",
         "research_only": True,
@@ -981,7 +1007,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
            "turnover_rows": None, "gap_fill_rows": None,
            "active_generation": None, "previous_generation": None,
            "quarantined_records": None, "generation_states": None,
-           "symbols_with_price_history_all": None}
+           "symbols_with_price_history_all": None,
+           "candidate_symbols_with_price_history": None}
     cands = sorted({str(s).upper() for s in (candidate_symbols or [])})
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
@@ -995,7 +1022,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         import duckdb
         con = duckdb.connect(str(Path(path).expanduser()), read_only=True)
     except Exception as exc:
-        out["staging_db"] = f"unreadable:{exc}"
+        out["staging_db"] = "unreadable"
         return out
     def q(sql, params=None):
         try:
@@ -1047,8 +1074,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                     r[2] if cand_filter else r[1])
                 out["restricted_or_quarantined"] = int(r[3])
             r = q("SELECT count(*), count(*) FILTER "
-                  "(WHERE eligibility_status = 'ELIGIBLE' OR "
-                  "certification_status = 'ADMITTED_FOR_RESEARCH') "
+                  "(WHERE eligibility_status = 'ELIGIBLE') "
                   "FROM gen_certification WHERE generation_id = ?", [gid])
             if r:
                 out["certification_rows"], out["eligible_records"] = \
@@ -1093,6 +1119,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                                "daily_ohlcv_extension",
                                "lifecycle_unverified_history"}
                 price_tables = []
+                price_dates = {}
                 for view, info in views.items():
                     tbl = (info or {}).get("table")
                     if not tbl or not (
@@ -1100,10 +1127,21 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             or view.startswith(price_prefixes)):
                         continue
                     if _table_exists(con, tbl):
+                        cols = {row[1] for row in con.execute(
+                            f'PRAGMA table_info("{tbl}")').fetchall()}
+                        dc = next((v for v in ("trade_date", "trading_date")
+                                   if v in cols), None)
+                        if dc is None or "symbol" not in cols:
+                            out["history_unavailable_reason"] = (
+                                "required_date_column_missing" if dc is None
+                                else "history_unavailable")
+                            price_tables = []
+                            break
                         price_tables.append(tbl)
+                        price_dates[tbl] = dc
                 if price_tables:
                     union = " UNION ALL ".join(
-                        f'SELECT upper("symbol") AS symbol, "trade_date" '
+                        f'SELECT upper("symbol") AS symbol, "{price_dates[t]}" AS trade_date '
                         f'FROM "{t}"' for t in price_tables)
                     cand_filter = sym_in("symbol") if cands else None
                     r = q(f"SELECT count(*), count(distinct symbol), "
@@ -1160,7 +1198,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             tbl = (info or {}).get("table")
                             break
                     if tbl is None:
-                        tbl = view
+                        continue
                     if _table_exists(con, tbl):
                         r = q(f'SELECT count(*) FROM "{tbl}"')
                         if r:
@@ -1169,7 +1207,9 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             out[key] = int(r[0])
             # Fallback: legacy interactive-upload table (only when no
             # generation store reported price history).
-            if out["symbols_with_price_history"] is None:
+            if (out["symbols_with_price_history"] is None
+                    and not _table_exists(con, "generation_state")
+                    and not _table_exists(con, "staging_release_state")):
                 cand_filter = sym_in("upper(symbol)") if cands else None
                 r = q("SELECT count(*), count(distinct upper(symbol)), "
                       "count(distinct upper(symbol))"
@@ -1182,6 +1222,10 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                     out["symbols_with_price_history_all"] = int(r[1])
                     out["symbols_with_price_history"] = int(
                         r[2] if cand_filter else r[1])
+        if (out["active_generation"] is not None
+                and out["symbols_with_price_history"] is None):
+            out.setdefault("history_unavailable_reason",
+                           "active_generation_table_missing")
         # discover generation-suffixed certification/turnover tables
         cert_t = turnover_t = None
         for (t,) in con.execute(
@@ -1198,27 +1242,35 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 "ORDER BY table_name DESC").fetchall():
             turnover_t = t
             break
-        if cert_t and out["certification_rows"] is None:
+        generation_bound = (_table_exists(con, "generation_state") or
+                            _table_exists(con, "staging_release_state"))
+        if not generation_bound and cert_t and out["certification_rows"] is None:
             r = q(f'SELECT count(*) FROM "{cert_t}"')
             if r:
                 out["certification_rows"] = int(r[0])
             r = q(f'SELECT count(*) FROM "{cert_t}" WHERE eligible=\'ELIGIBLE\'')
             if r:
                 out["eligible_records"] = int(r[0])
-        if turnover_t and out["turnover_rows"] is None:
+        if not generation_bound and turnover_t and out["turnover_rows"] is None:
             r = q(f'SELECT count(*) FROM "{turnover_t}"')
             if r:
                 out["turnover_rows"] = int(r[0])
-        for t in ("held_records", "research_turnover_gap_fill_g04"):
+        for t in (() if generation_bound else
+                  ("held_records", "research_turnover_gap_fill_g04")):
             r = q(f"SELECT count(*) FROM {t}")
             if r:
                 key = {"held_records": "held_records",
                        "research_turnover_gap_fill_g04":
                            "gap_fill_rows"}[t]
                 out[key] = int(r[0])
-        con.close()
     except Exception:
         pass
+    finally:
+        con.close()
+    if candidate_symbols is not None:
+        out["candidate_symbols_with_price_history"] = (
+            out["symbols_with_price_history"] if cands else
+            (0 if out["symbols_with_price_history"] is not None else None))
     return out
 
 
@@ -1237,33 +1289,74 @@ def research_readiness():
     candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
     cand_syms = (EQUITY_UNIVERSE["symbols"] if EQUITY_UNIVERSE else None)
     db = _staging_db_counts(cand_syms)
-    with_bars = db.get("symbols_with_price_history")
+    # Only expose candidate membership, not the total history population.
+    db = {k: v for k, v in db.items() if k != "internal_error"}
+    total = db.get("history_symbols_total",
+                   db.get("symbols_with_price_history_all"))
+    with_bars = db.get("candidate_symbols_with_price_history")
+    if type(total) is not int or total < 0:
+        total = None
+        with_bars = None
+    history_status = db.get("history_status")
+    if history_status not in (None, "OK"):
+        with_bars = None
+    if (type(with_bars) is not int or candidates is None
+            or not 0 <= with_bars <= candidates
+            or (type(total) is int and with_bars > total)):
+        with_bars = None
+    history_status = "OK" if with_bars is not None else "UNAVAILABLE"
+    reason = db.get("history_unavailable_reason")
+    allowed_reasons = {"active_generation_table_missing",
+                       "required_date_column_missing", "history_unavailable"}
+    if history_status != "OK":
+        reason = reason if reason in allowed_reasons else "history_unavailable"
+        db["latest_session"] = None
+        db["symbols_with_price_history"] = None
+        db["candidate_symbols_with_price_history"] = None
+        total = None
+    else:
+        reason = None
+    db["history_status"] = history_status
+    db["history_unavailable_reason"] = reason
+    db["admitted_records"] = 0
+    if str(db.get("staging_db", "")).startswith("unreadable:"):
+        db["staging_db"] = "unreadable"
+    db["symbols_with_price_history"] = with_bars
+    db["symbols_with_price_history_all"] = total
+    db["history_symbols_total"] = total
+    db["history_symbols_outside_candidate_universe"] = (
+        total - with_bars if type(total) is int and with_bars is not None else None)
     return {
         "mode": "research_only",
+        "active_generation": db.get("active_generation"),
+        "previous_generation": db.get("previous_generation"),
+        "latest_session": db.get("latest_session"),
+        "latest_loaded_session": db.get("latest_session"),
+        "latest_observed_session": db.get("latest_observed_session"),
+        "latest_eligible_session": db.get("latest_eligible_session"),
+        "latest_admitted_session": None,
+        "history_status": history_status,
+        "history_unavailable_reason": reason,
         "candidate_equities": candidates,
         "symbols_with_price_history": with_bars,
         "universe_reconciliation": {
             "candidate_equities": candidates,
             "symbols_with_loaded_price_history": with_bars,
-            "symbols_with_price_history_all": db.get(
-                "symbols_with_price_history_all"),
-            "non_candidate_price_symbols": (
-                db["symbols_with_price_history_all"] - with_bars
-                if db.get("symbols_with_price_history_all") is not None
-                and with_bars is not None else None),
+            "symbols_with_price_history_all": total,
+            "non_candidate_price_symbols": db.get("history_symbols_outside_candidate_universe"),
             "without_price_history": (
                 candidates - with_bars
                 if candidates is not None and with_bars is not None
                 else None),
             "explanation": (
                 "candidate_equities is the secondary candidate manifest "
-                f"({candidates} symbols); symbols_with_price_history counts "
+                f"({candidates} symbols); symbols_with_price_history ({with_bars}) counts "
                 "candidate symbols with verified OHLCV bars actually "
                 "loaded in the staging database for the active generation "
                 f"({db.get('active_generation') or 'none'}); "
                 "symbols_with_price_history_all counts every loaded "
                 "symbol including non-candidates. The difference "
-                "are candidates lacking admitted price history — shown, "
+                "are candidates lacking loaded research history — shown, "
                 "never filled."),
         },
         "record_counts": db,

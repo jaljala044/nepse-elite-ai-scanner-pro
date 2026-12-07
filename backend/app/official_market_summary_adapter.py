@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import json
+from math import isfinite
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlparse
@@ -54,7 +55,7 @@ def _path(root: Path, value: Any) -> Path:
     return resolved
 
 
-def _metric(row: dict, aliases: tuple[str, ...], label: str) -> float:
+def _metric(row: dict, aliases: tuple[str, ...], label: str) -> int | float:
     value = next((row[key] for key in aliases if key in row), None)
     if value is None or isinstance(value, bool):
         raise MarketSummaryCaptureError(f"{label}_missing_or_invalid")
@@ -64,7 +65,16 @@ def _metric(row: dict, aliases: tuple[str, ...], label: str) -> float:
         raise MarketSummaryCaptureError(f"{label}_missing_or_invalid") from None
     if not number.is_finite() or number <= 0:
         raise MarketSummaryCaptureError(f"{label}_must_be_finite_and_positive")
-    return float(number)
+    if label != "total_turnover":
+        if number != number.to_integral_value():
+            raise MarketSummaryCaptureError(f"{label}_must_be_integral")
+        if number > (1 << 63) - 1:
+            raise MarketSummaryCaptureError(f"{label}_exceeds_supported_range")
+        return int(number)
+    turnover = float(number)
+    if not isfinite(turnover) or turnover <= 0:
+        raise MarketSummaryCaptureError(f"{label}_must_be_finite_and_positive")
+    return turnover
 
 
 def validate_official_market_summary_capture(
@@ -116,7 +126,10 @@ def validate_official_market_summary_capture(
         raise MarketSummaryCaptureError("capture_retrieved_after_decision_time")
     if cutoff - retrieved_at > timedelta(days=max_age_days):
         raise MarketSummaryCaptureError("capture_stale")
-    payload = json.loads(raw.decode("utf-8"))
+    try:
+        payload = json.loads(raw.decode("utf-8"), parse_float=Decimal)
+    except (UnicodeDecodeError, json.JSONDecodeError, InvalidOperation) as exc:
+        raise MarketSummaryCaptureError("market_summary_payload_invalid_json") from exc
     if not isinstance(payload, list) or not payload:
         raise MarketSummaryCaptureError("market_summary_payload_must_be_nonempty_list")
 

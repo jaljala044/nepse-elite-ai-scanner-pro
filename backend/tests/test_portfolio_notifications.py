@@ -7,6 +7,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service as service
@@ -248,6 +249,7 @@ class _SmtpStub:
         self._thread.start()
 
     def _serve(self):
+        conn = None
         try:
             conn, _ = self.sock.accept()
             conn.settimeout(10)
@@ -281,13 +283,14 @@ class _SmtpStub:
                         data_mode = True
                     elif cmd == b"QUIT":
                         conn.sendall(b"221 Bye\r\n")
-                        conn.close()
                         return
                     else:
                         conn.sendall(b"250 OK\r\n")
-            conn.close()
         except OSError:
             pass
+        finally:
+            if conn is not None:
+                conn.close()
 
     def close(self):
         try:
@@ -366,7 +369,9 @@ class RealTransportTests(unittest.TestCase):
                 "host": "127.0.0.1", "port": stub.port,
                 "from_address": "bot@example.com", "transport": "smtp"})
             self._enqueue()
-            dispatch = notifications.dispatch_pending(owner=self.owner)
+            # The local SMTP exchange should not depend on runner hostname DNS.
+            with patch.object(socket, "getfqdn", return_value="smtp-client.test"):
+                dispatch = notifications.dispatch_pending(owner=self.owner)
             self.assertEqual(dispatch["sent"], 1)
             self.assertIn(b"To: a@example.com", stub.received)
             self.assertIn(b"Subject:", stub.received)

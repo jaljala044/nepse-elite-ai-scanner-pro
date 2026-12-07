@@ -1,0 +1,226 @@
+name: Staging deployment acceptance
+
+on:
+  pull_request:
+    paths:
+      - "deploy/**"
+      - "Dockerfile*"
+      - "compose*.yaml"
+      - "backend/**"
+      - "frontend/**"
+      - "requirements*.txt"
+      - "package.json"
+      - "package-lock.json"
+      - "docs/STAGING_*.md"
+      - "scripts/staging_*"
+      - ".github/workflows/staging-deployment.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  compose-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate staging Compose configuration
+        run: |
+          docker compose -f deploy/staging/compose.staging.yaml \
+            --env-file deploy/staging/env.staging.example config --quiet
+
+  caddy-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Caddy
+        run: |
+          curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+            | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+          curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+            | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+          sudo apt-get update && sudo apt-get install -y caddy
+      - name: Validate Caddyfile
+        env:
+          NEPSE_STAGING_DOMAIN: staging.ci.invalid
+          NEPSE_STAGING_USER: ci
+          NEPSE_STAGING_PASSWORD_HASH: "$2a$14$invalidhashforcivalidationonly0000000000000000"
+          NEPSE_STAGING_SUBJECT: ci-reviewer
+          NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
+        run: |
+          cp deploy/staging/Caddyfile.example /tmp/Caddyfile.ci
+          caddy validate --config /tmp/Caddyfile.ci --adapter caddyfile
+
+  image-build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build staging image
+        run: docker build -f Dockerfile.research -t nepse-staging:ci .
+      - name: Start container with test env
+        run: |
+          docker run -d --name nepse-staging -p 127.0.0.1:18000:8000 \
+            -e NEPSE_DEPLOYMENT_MODE=private \
+            -e NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+            -e NEPSE_ADMIN_SUBJECTS=ci-admin \
+            -e NEPSE_API_DATABASE=/tmp/ci-market.duckdb \
+            -e NEPSE_PORTFOLIO_DB=/tmp/ci-portfolios.sqlite3 \
+            -e NEPSE_PRIVATE_DB=/tmp/ci-accounts.sqlite3 \
+            nepse-staging:ci
+      - name: Wait for health endpoint
+        run: |
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:18000/health && exit 0
+            sleep 2
+          done
+          echo "health endpoint never became ready"; exit 1
+      - name: Smoke — public health reachable without auth
+        run: curl -fsS http://127.0.0.1:18000/health
+      - name: Security — unauthenticated private route rejected
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18000/v1/research/readiness)
+          test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
+      - name: Security — secret without subject rejected
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
+            http://127.0.0.1:18000/v1/research/readiness)
+          test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
+      - name: Security — invalid proxy secret rejected
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H 'x-nepse-proxy-secret: wrong-secret-wrong-secret-wrong!' \
+            -H 'x-nepse-subject: ci-reviewer' \
+            http://127.0.0.1:18000/v1/research/readiness)
+          test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
+      - name: Security — valid secret + subject reaches app
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
+            -H 'x-nepse-subject: staging-reviewer' \
+            http://127.0.0.1:18000/v1/research/readiness)
+          test "$code" = "200" || { echo "expected 200, got $code"; exit 1; }
+      - name: Security — non-admin subject cannot ingest
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+            -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
+            -H 'x-nepse-subject: staging-reviewer' \
+            http://127.0.0.1:18000/v1/imports)
+          test "$code" = "403" || { echo "expected 403, got $code"; exit 1; }
+      - name: Collect container logs on failure
+        if: failure()
+        run: docker logs --no-color nepse-staging || true
+      - name: Cleanup
+        if: always()
+        run: docker rm -f nepse-staging || true
+
+  backup-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image and tag for compose
+        run: |
+          docker build -f Dockerfile.research -t nepse-staging:ci .
+          docker tag nepse-staging:ci nepse-elite-ai-scanner-pro:staging
+      - name: Create disposable env and start compose stack
+        run: |
+          sed -e 's|NEPSE_PROXY_SECRET=.*|NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef|' \
+              -e 's|NEPSE_ADMIN_SUBJECTS=.*|NEPSE_ADMIN_SUBJECTS=ci-admin|' \
+              deploy/staging/env.staging.example > deploy/staging/.env.staging
+          docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging up -d
+          for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
+      - name: Run actual staging_backup.sh (backup path)
+        run: ./scripts/staging_backup.sh /tmp/bk-clean
+      - name: Verify manifest + keep clean copy, make tampered copy
+        run: |
+          cp -a /tmp/bk-clean /tmp/bk-tampered
+          sudo sh -c 'echo tampered >> /tmp/bk-tampered/private/market.duckdb'
+          (cd /tmp/bk-tampered && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1) \
+            && { echo "ERROR: tampered backup passed"; exit 1; } || echo "tamper detection OK"
+      - name: Restore clean backup via actual script
+        run: RESTORE=1 ./scripts/staging_backup.sh /tmp/bk-clean
+      - name: Verify service healthy after restore
+        run: |
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 2; done
+          echo "service did not recover"; exit 1
+      - name: Tampered restore must fail preflight
+        run: |
+          if RESTORE=1 ./scripts/staging_backup.sh /tmp/bk-tampered 2>/tmp/tamper.err; then
+            echo "ERROR: tampered backup restored"; exit 1
+          fi
+          grep -qi "manifest verification failed" /tmp/tamper.err || { cat /tmp/tamper.err; exit 1; }
+          echo "tampered restore correctly rejected"
+      - name: Cleanup
+        if: always()
+        run: docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging down -v 2>/dev/null || true; rm -f deploy/staging/.env.staging
+
+  live-caddy-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Caddy
+        run: |
+          curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+          curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+          sudo apt-get update && sudo apt-get install -y caddy
+      - name: Build image and start app
+        run: |
+          docker build -f Dockerfile.research -t nepse-staging:ci .
+          docker run -d --name nepse-app -p 127.0.0.1:8000:8000 \
+            -e NEPSE_DEPLOYMENT_MODE=private \
+            -e NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+            -e NEPSE_ADMIN_SUBJECTS=ci-admin \
+            nepse-staging:ci
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
+      - name: Start Caddy with committed Caddyfile.example
+        run: |
+          HASH=$(docker run --rm caddy:2 caddy hash-password --plaintext ci-password)
+          # CI-only global options block (admin off); site config is the
+          # committed deploy/staging/Caddyfile.example verbatim.
+          { echo '{'; echo '  admin off'; echo '}'; cat deploy/staging/Caddyfile.example; } > /tmp/Caddyfile.ci
+          sudo systemctl stop caddy 2>/dev/null || true
+          sudo pkill -x caddy 2>/dev/null || true
+          # Run unprivileged on :8080 so env placeholders resolve without sudo.
+          env NEPSE_STAGING_DOMAIN=http://staging.ci.test:8080 \
+              NEPSE_STAGING_USER=reviewer \
+              NEPSE_STAGING_PASSWORD_HASH="$HASH" \
+              NEPSE_STAGING_SUBJECT=ci-reviewer \
+              NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+              caddy run --config /tmp/Caddyfile.ci --adapter caddyfile &
+          sleep 3
+      - name: Public health reachable without auth
+        run: curl -fsS http://staging.ci.test:8080/health || curl -fsS --resolve staging.ci.test:8080:127.0.0.1 http://staging.ci.test:8080/health
+      - name: Unauthenticated private route rejected by basic auth
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 http://staging.ci.test:8080/v1/research/readiness)
+          test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
+      - name: Authenticated request reaches app through proxy
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 \
+            -u reviewer:ci-password http://staging.ci.test:8080/v1/research/readiness)
+          test "$code" = "200" || { echo "expected 200, got $code"; exit 1; }
+      - name: Forged identity headers stripped (attacker subject cannot reach app as admin)
+        run: |
+          # Send forged headers + valid basic auth; Caddy must strip them and
+          # inject ci-reviewer. Non-admin subject on /v1/imports must get 403.
+          code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 \
+            -u reviewer:ci-password \
+            -H 'X-Nepse-Proxy-Secret: attacker-secret-attacker-secret-attacker!' \
+            -H 'X-Nepse-Subject: ci-admin' \
+            -X POST http://staging.ci.test:8080/v1/imports)
+          test "$code" = "403" || { echo "expected 403 (stripped->non-admin), got $code"; exit 1; }
+      - name: Invalid app-level secret rejected end-to-end
+        run: |
+          # Direct to backend (bypassing proxy) with wrong secret must 401.
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H 'x-nepse-proxy-secret: wrong-wrong-wrong-wrong-wrong-wrong!' \
+            -H 'x-nepse-subject: ci-admin' \
+            http://127.0.0.1:8000/v1/research/readiness)
+          test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
+      - name: Cleanup
+        if: always()
+        run: sudo pkill caddy 2>/dev/null || true; docker rm -f nepse-app || true

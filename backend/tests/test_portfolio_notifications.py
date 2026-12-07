@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service as service
+from app.private_paths import PrivatePathError
 from app import portfolio_analytics as analytics
 from app import portfolio_notifications as notifications
 
@@ -162,11 +163,78 @@ class PortfolioNotificationTests(unittest.TestCase):
             con.execute("""UPDATE notification_outbox
                 SET status='processing', claim_token='dead-worker',
                     claimed_by='w-crashed', claimed_until='2000-01-01T00:00:00+00:00',
-                    delivery_state='processing' WHERE id=(
+                    delivery_state='claimed' WHERE id=(
                     SELECT id FROM notification_outbox LIMIT 1)""")
         dispatch = notifications.dispatch_pending(owner=self.owner)
         self.assertEqual(dispatch["sent"], 1)
         self.assertEqual(len(adapter.sent), 1)
+
+    def test_provider_result_recovers_with_original_key_after_store_refusal(self):
+        self._enqueue_one()
+        original = Path(os.environ["NEPSE_PORTFOLIO_DB"])
+        alias = original.with_suffix(".alias")
+        first = datetime.now(timezone.utc) + timedelta(seconds=1)
+
+        class RecoveringAdapter(_OkAdapter):
+            recovery_scope = "synthetic/account-1"
+
+            def send(self, notification):
+                result = super().send(notification)
+                os.link(original, alias)
+                return result
+
+            def recover(self, notification):
+                recovered.append(notification["idempotency_key"])
+                return {"ok": True, "receipt": "existing-provider-receipt"}
+
+        recovered = []
+        adapter = RecoveringAdapter()
+        notifications.register_adapter("email", adapter)
+        try:
+            with self.assertRaisesRegex(PrivatePathError, "exactly one hard link"):
+                notifications.dispatch_pending(owner=self.owner, now=first)
+            with self.assertRaises(PrivatePathError):
+                notifications.dispatch_pending(owner=self.owner, now=first + timedelta(minutes=3))
+        finally:
+            alias.unlink(missing_ok=True)
+        # A new worker/adapter instance shares the original provider domain.
+        notifications.register_adapter("email", RecoveringAdapter())
+        outcome = notifications.dispatch_pending(owner=self.owner, now=first + timedelta(minutes=3))
+        self.assertEqual(outcome["sent"], 1)
+        self.assertEqual(recovered, [adapter.sent[0]["idempotency_key"]])
+        with service._session() as con:
+            row = con.execute("SELECT receipt, delivery_state FROM notification_outbox").fetchone()
+        self.assertEqual(tuple(row), ("existing-provider-receipt", "provider_accepted"))
+
+    def test_unverified_provider_scope_and_legacy_claim_are_held(self):
+        self._enqueue_one()
+        adapter = _OkAdapter()
+        notifications.register_adapter("email", adapter)
+        with service._session() as con:
+            con.execute("""UPDATE notification_outbox SET status='processing',
+                delivery_state='processing', claim_token='legacy-worker',
+                claimed_until='2000-01-01T00:00:00+00:00'""")
+        outcome = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(outcome["processed"], 0)
+        self.assertEqual(adapter.sent, [])
+        self.assertEqual(notifications.outbox_status(self.owner, self.pid)["recovery_required"], 1)
+
+    def test_scoped_dispatch_leaves_other_owners_pending(self):
+        self._enqueue_one()
+        other_pid = service.create_portfolio("other", "other")["id"]
+        notifications.set_notification_preference(
+            "other", other_pid, channel="email", destination="other@example.com")
+        with service._session() as con:
+            notifications.enqueue_alert_notification(
+                con, owner="other", portfolio_id=other_pid,
+                alert_event_id="evt-other", alert_id="al-other",
+                alert_type="data_staleness", symbol=None, payload={})
+        adapter = _OkAdapter()
+        notifications.register_adapter("email", adapter)
+        outcome = notifications.dispatch_pending(owner=self.owner, portfolio_id=self.pid)
+        self.assertEqual(outcome["sent"], 1)
+        self.assertEqual([r["destination"] for r in adapter.sent], ["a@example.com"])
+        self.assertEqual(notifications.outbox_status("other", other_pid)["pending"], 1)
 
     def test_active_lease_is_not_stolen(self):
         self._enqueue_one()

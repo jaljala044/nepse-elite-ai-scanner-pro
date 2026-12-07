@@ -66,7 +66,7 @@ _STORE_SESSION_LOCKS_GUARD = threading.Lock()
 
 
 @contextmanager
-def private_store_session_guard(path: Path):
+def private_store_session_guard(path: Path, *, allow_create: bool = True):
     """Hold the verified inode's session lock through SQLite close."""
     absolute = Path(os.path.abspath(path))
     _reject_symlinked_ancestors(absolute)
@@ -81,6 +81,8 @@ def private_store_session_guard(path: Path):
             # pathname-based journal while the old inode remains in use.
             raise PrivatePathError(f"private database path replaced during a session: {absolute}")
         if info is None:
+            if not allow_create:
+                raise PrivatePathError(f"verified private database disappeared: {absolute}")
             prepare_directory(absolute.parent)
             assert_private_directory_boundary(absolute)
             try:

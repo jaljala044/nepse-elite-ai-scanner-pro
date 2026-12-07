@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import hashlib
 import os
 import sys
 import urllib.error
@@ -36,13 +37,19 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
         response_headers = exc.headers
     except (urllib.error.URLError, TimeoutError) as exc:
         return {"status": "TRANSPORT_ERROR", "error_type": type(exc).__name__}
+    valid_json = True
     try:
-        payload = json.loads(raw.decode("utf-8"))
+        payload = json.loads(raw.decode("utf-8-sig"))
     except (UnicodeDecodeError, json.JSONDecodeError):
-        payload = {"body_type": "non_json", "body_bytes": len(raw)}
+        valid_json = False
+        preview = raw[:160].decode("utf-8", errors="replace")
+        payload = {"body_type": "non_json", "body_bytes": len(raw),
+                   "body_sha256": hashlib.sha256(raw).hexdigest(),
+                   "body_preview": "".join(ch if ch.isprintable() else " " for ch in preview)}
     safe = {}
     if isinstance(payload, dict):
-        for key in ("status", "reason", "symbol", "research_only",
+        for key in ("body_type", "body_bytes", "body_sha256", "body_preview",
+                    "status", "reason", "symbol", "research_only",
                     "certified", "production_eligible", "production_promotion_allowed",
                     "admitted_records", "reasons", "error"):
             if key in payload:
@@ -52,6 +59,7 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
         safe = {"body_type": type(payload).__name__}
     return {
         "status": status,
+        "valid_json": valid_json,
         "cache_control": response_headers.get("Cache-Control"),
         "content_type": response_headers.get("Content-Type"),
         "www_authenticate": response_headers.get("WWW-Authenticate"),
@@ -103,7 +111,7 @@ def main() -> int:
             "authenticated": authenticated,
             "auth_boundary_ok": unauth.get("status") == 401,
             "authenticated_request_reached_route": authenticated.get("status") not in
-                ("TRANSPORT_ERROR", 401),
+                ("TRANSPORT_ERROR", 401) and authenticated.get("valid_json") is True,
         }
         failed |= not output["checks"][name]["auth_boundary_ok"]
         failed |= not output["checks"][name]["authenticated_request_reached_route"]

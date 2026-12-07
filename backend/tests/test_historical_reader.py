@@ -6,8 +6,12 @@ and restricted instruments. No synthetic gap filling anywhere.
 """
 import unittest
 import os
+import sys
+from pathlib import Path
 from unittest.mock import patch
 from datetime import date, timedelta
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import historical_reader as hr
 

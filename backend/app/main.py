@@ -1048,8 +1048,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                     r[2] if cand_filter else r[1])
                 out["restricted_or_quarantined"] = int(r[3])
             r = q("SELECT count(*), count(*) FILTER "
-                  "(WHERE eligibility_status = 'ELIGIBLE' OR "
-                  "certification_status = 'ADMITTED_FOR_RESEARCH') "
+                  "(WHERE eligibility_status = 'ELIGIBLE') "
                   "FROM gen_certification WHERE generation_id = ?", [gid])
             if r:
                 out["certification_rows"], out["eligible_records"] = \
@@ -1173,7 +1172,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             tbl = (info or {}).get("table")
                             break
                     if tbl is None:
-                        tbl = view
+                        continue
                     if _table_exists(con, tbl):
                         r = q(f'SELECT count(*) FROM "{tbl}"')
                         if r:
@@ -1217,18 +1216,21 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 "ORDER BY table_name DESC").fetchall():
             turnover_t = t
             break
-        if cert_t and out["certification_rows"] is None:
+        generation_bound = (_table_exists(con, "generation_state") or
+                            _table_exists(con, "staging_release_state"))
+        if not generation_bound and cert_t and out["certification_rows"] is None:
             r = q(f'SELECT count(*) FROM "{cert_t}"')
             if r:
                 out["certification_rows"] = int(r[0])
             r = q(f'SELECT count(*) FROM "{cert_t}" WHERE eligible=\'ELIGIBLE\'')
             if r:
                 out["eligible_records"] = int(r[0])
-        if turnover_t and out["turnover_rows"] is None:
+        if not generation_bound and turnover_t and out["turnover_rows"] is None:
             r = q(f'SELECT count(*) FROM "{turnover_t}"')
             if r:
                 out["turnover_rows"] = int(r[0])
-        for t in ("held_records", "research_turnover_gap_fill_g04"):
+        for t in (() if generation_bound else
+                  ("held_records", "research_turnover_gap_fill_g04")):
             r = q(f"SELECT count(*) FROM {t}")
             if r:
                 key = {"held_records": "held_records",

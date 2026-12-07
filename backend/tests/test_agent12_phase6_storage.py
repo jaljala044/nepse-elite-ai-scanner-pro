@@ -15,12 +15,12 @@ Deterministic (not probabilistic) regressions for the swap-and-restore window:
 import os
 import sqlite3
 import stat
-import tempfile
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service
 from app.private_accounts import set_watchlist, watchlist
 from app.private_paths import (
@@ -37,7 +37,7 @@ def mode_of(path):
 
 class SwapAndRestoreTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
         self.root = self.base / "private"
@@ -133,7 +133,7 @@ class SwapAndRestoreTests(unittest.TestCase):
 
 class AncestorAndOwnerTests(unittest.TestCase):
     def test_writable_ancestor_without_sticky_bit_is_refused(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             open_dir = Path(base) / "shared"
             open_dir.mkdir()
             os.chmod(open_dir, 0o777)
@@ -143,7 +143,7 @@ class AncestorAndOwnerTests(unittest.TestCase):
             self.assertFalse((open_dir / "private").exists())
 
     def test_sticky_writable_ancestor_is_accepted(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             sticky = Path(base) / "tmp-like"
             sticky.mkdir()
             os.chmod(sticky, 0o1777)
@@ -151,7 +151,7 @@ class AncestorAndOwnerTests(unittest.TestCase):
             self.assertEqual(mode_of(path), 0o600)
 
     def test_symlinked_ancestor_is_refused(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             real = Path(base) / "real"
             real.mkdir(mode=0o700)
             link = Path(base) / "link"
@@ -163,7 +163,7 @@ class AncestorAndOwnerTests(unittest.TestCase):
         # Ownership cannot be transferred to a foreign uid in this sandbox
         # (no CAP_CHOWN), so the check is exercised with a simulated euid. This
         # case is simulated ownership, not a genuine foreign-owner test.
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             leaf = Path(base) / "leaf"
             leaf.mkdir(mode=0o700)
             with patch("app.private_paths.os.geteuid",
@@ -172,7 +172,7 @@ class AncestorAndOwnerTests(unittest.TestCase):
                     prepare_private_sqlite(leaf / "store.sqlite3")
 
     def test_shared_opt_in_still_requires_a_safe_volume(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             leaf = Path(base) / "volume"
             leaf.mkdir()
             os.chmod(leaf, 0o777)
@@ -183,7 +183,7 @@ class AncestorAndOwnerTests(unittest.TestCase):
 
 class SidecarAndConcurrencyTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
         self.root = self.base / "private"
@@ -197,7 +197,7 @@ class SidecarAndConcurrencyTests(unittest.TestCase):
         self.addCleanup(env.stop)
 
     def test_wal_and_shm_files_are_forced_private(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             root.mkdir(mode=0o700)
             path = prepare_private_sqlite(root / "store.sqlite3")
@@ -220,7 +220,7 @@ class SidecarAndConcurrencyTests(unittest.TestCase):
                 con.close()
 
     def test_journal_symlink_is_refused_and_target_untouched(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             root.mkdir(mode=0o700)
             path = prepare_private_sqlite(root / "store.sqlite3")

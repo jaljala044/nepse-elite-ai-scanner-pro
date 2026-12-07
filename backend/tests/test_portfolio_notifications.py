@@ -1,7 +1,6 @@
 import json
 import os
 import socket
-import tempfile
 import threading
 import unittest
 import urllib.request
@@ -9,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service as service
 from app import portfolio_analytics as analytics
 from app import portfolio_notifications as notifications
@@ -37,7 +37,7 @@ class _FailAdapter:
 
 class PortfolioNotificationTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         os.environ["NEPSE_PORTFOLIO_DB"] = str(Path(self.tmp.name) / "p.sqlite3")
         for var in ("NEPSE_SMTP_CONFIG", "NEPSE_SMS_CONFIG", "NEPSE_PUSH_CONFIG"):
             os.environ.pop(var, None)
@@ -334,7 +334,7 @@ class RealTransportTests(unittest.TestCase):
     local test servers — not merely log adapters."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         os.environ["NEPSE_PORTFOLIO_DB"] = str(Path(self.tmp.name) / "p.sqlite3")
         self.owner = "owner-t"
         self.p = service.create_portfolio(self.owner, "T")

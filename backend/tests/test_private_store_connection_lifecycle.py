@@ -5,11 +5,11 @@ commits but never closes, so every authenticated watchlist or portfolio request
 leaked one file descriptor per call.
 """
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service
 from app.private_accounts import set_watchlist, watchlist
 
@@ -29,7 +29,7 @@ class PrivateStoreConnectionLifecycleTests(unittest.TestCase):
         self.assertLessEqual(open_descriptors(), baseline + tolerance)
 
     def test_watchlist_reads_and_writes_do_not_leak_descriptors(self):
-        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {
+        with private_temp_directory() as d, patch.dict(os.environ, {
             "NEPSE_PRIVATE_DB": str(Path(d) / "accounts.sqlite3")
         }):
             def cycle():
@@ -40,7 +40,7 @@ class PrivateStoreConnectionLifecycleTests(unittest.TestCase):
             self._assert_no_leak(cycle)
 
     def test_portfolio_reads_and_writes_do_not_leak_descriptors(self):
-        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {
+        with private_temp_directory() as d, patch.dict(os.environ, {
             "NEPSE_PORTFOLIO_DB": str(Path(d) / "portfolios.sqlite3")
         }):
             def cycle():
@@ -51,7 +51,7 @@ class PrivateStoreConnectionLifecycleTests(unittest.TestCase):
             self._assert_no_leak(cycle)
 
     def test_repeated_writes_still_persist_after_many_calls(self):
-        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {
+        with private_temp_directory() as d, patch.dict(os.environ, {
             "NEPSE_PRIVATE_DB": str(Path(d) / "accounts.sqlite3")
         }):
             for _ in range(30):

@@ -12,11 +12,11 @@ by ``agent12_phase4_probe.py`` and deliberately not asserted here until that
 owner fixes it.
 """
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 
 from app import main, storage
@@ -29,7 +29,7 @@ B = {"x-nepse-proxy-secret": SECRET, "x-nepse-subject": "bob@example.com"}
 
 class _AppCase(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
         env = patch.dict(os.environ, {
@@ -131,7 +131,7 @@ class GenerationAdversarialTests(unittest.TestCase):
     """Invariants every successor-generation storage implementation must keep."""
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         env = patch.dict(os.environ, {
             "NEPSE_API_DATABASE": str(Path(self.tmp.name) / "adversarial.duckdb")})

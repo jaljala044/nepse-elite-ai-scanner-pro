@@ -7,12 +7,12 @@ harden SQLite sidecar files.
 """
 import os
 import stat
-import tempfile
 import unittest
 import uuid
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service
 from app.private_accounts import set_watchlist, watchlist
 from app.private_paths import (
@@ -36,7 +36,7 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
             return set_watchlist("owner-a", ["NABIL"])
 
     def test_owned_directory_and_file_are_tightened(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             for name, write in (
                 ("portfolios.sqlite3", self._portfolio_write),
@@ -72,7 +72,7 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
                     path.unlink(missing_ok=True)
 
     def test_sqlite_sidecar_files_are_hardened(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             path = Path(base) / "accounts.sqlite3"
             for suffix in ("-journal", "-wal", "-shm"):
                 sidecar = path.with_name(path.name + suffix)
@@ -85,7 +85,7 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
                 )
 
     def test_watchlist_connection_hardens_sidecars_created_by_sqlite(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             path = Path(base) / "accounts.sqlite3"
             with patch.dict(os.environ, {"NEPSE_PRIVATE_DB": str(path)}):
                 set_watchlist("owner-a", ["NABIL"])
@@ -103,7 +103,7 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
             ("portfolios", portfolio_service, "NEPSE_PORTFOLIO_DB", self._portfolio_write),
         ):
             with self.subTest(database=label):
-                with tempfile.TemporaryDirectory() as base:
+                with private_temp_directory() as base:
                     private = Path(base) / "private"
                     private.mkdir(mode=0o700)
                     path = private / "store.sqlite3"
@@ -127,7 +127,7 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
     def test_store_replaced_between_identity_capture_and_connect_is_refused(self):
         from app import private_accounts
 
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             private = Path(base) / "private"
             private.mkdir(mode=0o700)
             path = private / "store.sqlite3"
@@ -150,7 +150,7 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
             self.assertEqual(victim.stat().st_size if victim.exists() else 0, 0)
 
     def test_symlinked_database_path_is_rejected(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             target = Path(base) / "real.sqlite3"
             target.write_bytes(b"")
             # Pin the mode: the service umask is 077, and this assertion is

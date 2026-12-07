@@ -12,11 +12,11 @@ Agent 12 series:
 """
 import os
 import stat
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from app.private_paths import (
     ALLOW_SHARED_PARENT_ENV,
     PrivatePathError,
@@ -32,7 +32,7 @@ def mode_of(path):
 
 class PrivatePathHardeningTests(unittest.TestCase):
     def test_shared_owned_directory_is_not_silently_tightened(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             shared = Path(base) / "shared"
             shared.mkdir()
             os.chmod(shared, 0o755)
@@ -43,7 +43,7 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertFalse((shared / "accounts.sqlite3").exists())
 
     def test_explicit_opt_in_accepts_a_shared_directory_unchanged(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             shared = Path(base) / "shared"
             shared.mkdir()
             os.chmod(shared, 0o755)
@@ -55,7 +55,7 @@ class PrivatePathHardeningTests(unittest.TestCase):
     def test_writable_shared_parent_without_sticky_bit_is_rejected(self):
         for mode in (0o777, 0o775, 0o772):
             with self.subTest(mode=oct(mode)):
-                with tempfile.TemporaryDirectory() as base:
+                with private_temp_directory() as base:
                     shared = Path(base) / "shared"
                     shared.mkdir()
                     os.chmod(shared, mode)
@@ -66,7 +66,7 @@ class PrivatePathHardeningTests(unittest.TestCase):
                     self.assertFalse((shared / "accounts.sqlite3").exists())
 
     def test_writable_shared_parent_with_sticky_bit_is_accepted(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             shared = Path(base) / "shared"
             shared.mkdir()
             os.chmod(shared, 0o1777)
@@ -76,7 +76,7 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertEqual(mode_of(path), 0o600)
 
     def test_non_writable_shared_parent_stays_accepted(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             shared = Path(base) / "shared"
             shared.mkdir()
             os.chmod(shared, 0o755)
@@ -85,7 +85,7 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertEqual(mode_of(path), 0o600)
 
     def test_symlinked_parent_directory_is_rejected(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             real = Path(base) / "real"
             real.mkdir()
             os.chmod(real, 0o755)
@@ -97,7 +97,7 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertEqual(mode_of(real), 0o755, "symlink target was modified")
 
     def test_symlinked_ancestor_above_the_store_directory_is_rejected(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             target = Path(base) / "target"
             target.mkdir()
             link = Path(base) / "link"
@@ -107,7 +107,7 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertFalse((target / "nested").exists())
 
     def test_symlinked_sidecar_is_rejected_without_following(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             path = Path(base) / "accounts.sqlite3"
             decoy = Path(base) / "unrelated.txt"
             decoy.write_bytes(b"unrelated content")
@@ -120,7 +120,7 @@ class PrivatePathHardeningTests(unittest.TestCase):
                              "a symlinked sidecar must not chmod its target")
 
     def test_symlinked_database_file_itself_is_rejected(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             private = Path(base) / "private"
             private.mkdir(mode=0o700)
             target = Path(base) / "unrelated.sqlite3"
@@ -134,12 +134,12 @@ class PrivatePathHardeningTests(unittest.TestCase):
                              "a symlinked database must not chmod its target")
 
     def test_verify_accepts_a_prepared_store(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             path = prepare_private_sqlite(Path(base) / "private" / "accounts.sqlite3")
             self.assertEqual(verify_private_sqlite(path), path)
 
     def test_verify_rejects_a_store_replaced_after_preparation(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             path = prepare_private_sqlite(Path(base) / "private" / "accounts.sqlite3")
             target = Path(base) / "victim.sqlite3"
             path.unlink()
@@ -150,12 +150,12 @@ class PrivatePathHardeningTests(unittest.TestCase):
                              "revalidation must not follow the replacement")
 
     def test_verify_rejects_a_missing_store(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             with self.assertRaises(OSError):
                 verify_private_sqlite(Path(base) / "private" / "absent.sqlite3")
 
     def test_created_directory_levels_are_private(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "a" / "b" / "c"
             path = prepare_private_sqlite(root / "accounts.sqlite3")
             for level in (Path(base) / "a", Path(base) / "a" / "b", root):
@@ -163,14 +163,14 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertEqual(mode_of(path), 0o600)
 
     def test_private_directory_that_is_a_file_is_rejected(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             blocker = Path(base) / "not-a-directory"
             blocker.write_bytes(b"")
             with self.assertRaises(PrivatePathError):
                 prepare_private_sqlite(blocker / "accounts.sqlite3")
 
     def test_already_private_directory_is_accepted(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             private = Path(base) / "private"
             private.mkdir(mode=0o700)
             path = prepare_private_sqlite(private / "accounts.sqlite3")

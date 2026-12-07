@@ -10,12 +10,12 @@ import logging
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 
 from app import main
@@ -35,7 +35,7 @@ def headers(secret=SECRET, subject=ALICE):
 
 class Phase6AuthTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
         env = patch.dict(os.environ, {

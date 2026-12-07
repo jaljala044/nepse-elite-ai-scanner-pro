@@ -1,12 +1,12 @@
 """Adversarial tests for the portfolio evidence-trust boundary."""
 import os
-import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from app import portfolio_evidence as evidence
 from app import temporal_registry
+from tests.private_store_fixtures import private_temp_directory
 
 
 def _master(symbol="NABIL"):
@@ -364,8 +364,9 @@ class SectorMembershipAdversarialTests(unittest.TestCase):
 
 class ExportInjectionTests(unittest.TestCase):
     def test_csv_export_neutralizes_formula_injection(self):
-        os.environ["NEPSE_PORTFOLIO_DB"] = str(
-            Path(tempfile.mkdtemp()) / "p.sqlite3")
+        directory = private_temp_directory()
+        self.addCleanup(directory.cleanup)
+        os.environ["NEPSE_PORTFOLIO_DB"] = str(Path(directory.name) / "p.sqlite3")
         try:
             from app import portfolio_service as service
             from app import portfolio_analytics as analytics

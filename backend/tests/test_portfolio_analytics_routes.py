@@ -1,5 +1,4 @@
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -7,6 +6,7 @@ from unittest.mock import patch
 import hashlib
 import json
 
+from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 from app.main import app
 from app.evidence_store import persist_evidence_batch
@@ -70,7 +70,7 @@ def _write_provenance(directory: Path, master_path: Path) -> tuple[str, str]:
 
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         tmp = Path(self.tmp.name)
         qpath, qsha = _write_quarantine_ledger(tmp)
         self.env = patch.dict(os.environ, {

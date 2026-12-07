@@ -19,11 +19,11 @@ import sqlite3
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from tests.private_store_fixtures import private_temp_directory
 from app.private_paths import prepare_private_sqlite
 
 PY = sys.executable
@@ -50,7 +50,7 @@ def run_child(script, *args, timeout=120, **env):
 
 class CreationModeTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / "private"
 
@@ -180,7 +180,7 @@ class CreationModeTests(unittest.TestCase):
 
 class CrashConsistencyTests(unittest.TestCase):
     def test_sigkill_during_transaction_recovers_without_uncommitted_rows(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             path = prepare_private_sqlite(root / "store.sqlite3")
             ready = Path(base) / "inflight"
@@ -219,7 +219,7 @@ class CrashConsistencyTests(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
 
     def test_reopening_and_migrating_is_idempotent(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             path = prepare_private_sqlite(Path(base) / "private" / "store.sqlite3")
             for _ in range(3):
                 prepare_private_sqlite(path)

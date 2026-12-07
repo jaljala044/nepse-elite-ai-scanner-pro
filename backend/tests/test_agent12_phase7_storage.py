@@ -18,11 +18,11 @@ These tests are deterministic (mocked descriptor tables), not probabilistic.
 import os
 import sqlite3
 import stat
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from app import private_paths
 from app.private_accounts import set_watchlist, watchlist
 from app.private_paths import (
@@ -47,7 +47,7 @@ def identity_of(path):
 
 class DirectoryBoundaryTests(unittest.TestCase):
     def test_group_writable_directory_is_refused_even_with_private_file(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             path = prepare_private_sqlite(root / "store.sqlite3")
             self.assertEqual(mode_of(path), 0o600)
@@ -57,7 +57,7 @@ class DirectoryBoundaryTests(unittest.TestCase):
             self.assertIn("writable by other accounts", str(raised.exception))
 
     def test_world_writable_directory_is_refused(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             path = prepare_private_sqlite(root / "store.sqlite3")
             os.chmod(root, 0o707)
@@ -66,7 +66,7 @@ class DirectoryBoundaryTests(unittest.TestCase):
 
     def test_directory_widened_during_connect_is_refused_before_use(self):
         """Post-connect revalidation closes the directory-substitution window."""
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             path = prepare_private_sqlite(root / "accounts.sqlite3")
             env = patch.dict(os.environ, {
@@ -93,7 +93,7 @@ class DirectoryBoundaryTests(unittest.TestCase):
                 os.chmod(root, 0o700)
 
     def test_sticky_shared_volume_opt_in_is_accepted(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             volume = Path(base) / "volume"
             volume.mkdir()
             os.chmod(volume, 0o1777)
@@ -103,7 +103,7 @@ class DirectoryBoundaryTests(unittest.TestCase):
                 assert_private_directory_boundary(path)
 
     def test_opt_in_still_refuses_writable_directory_without_sticky(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             volume = Path(base) / "volume"
             volume.mkdir()
             os.chmod(volume, 0o777)
@@ -114,7 +114,7 @@ class DirectoryBoundaryTests(unittest.TestCase):
 
 class DescriptorAttributionTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         self.path = prepare_private_sqlite(
             Path(self.tmp.name) / "private" / "store.sqlite3")
@@ -184,7 +184,7 @@ class DescriptorAttributionTests(unittest.TestCase):
 class PortablePathTests(unittest.TestCase):
     def test_directory_fd_unsupported_fallback_stays_private(self):
         """macOS/POSIX builds without dir_fd must still create a 0600 store."""
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             with patch.object(private_paths, "_DIR_FD_SUPPORTED", False):
                 path = prepare_private_sqlite(root / "store.sqlite3")
@@ -196,7 +196,7 @@ class PortablePathTests(unittest.TestCase):
 
 class ReplacementAttackTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
         self.root = self.base / "private"
@@ -243,7 +243,7 @@ class ReplacementAttackTests(unittest.TestCase):
             assert_private_file_identity(self.path, identity)
 
     def test_ancestor_mode_is_reported_on_every_level(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             outer = Path(base) / "outer"
             outer.mkdir()
             os.chmod(outer, 0o777)
@@ -260,7 +260,7 @@ class SameUidBoundaryTests(unittest.TestCase):
     """Document the threat-model line: same-UID processes are inside it."""
 
     def test_same_uid_directory_change_is_detected_but_not_prevented(self):
-        with tempfile.TemporaryDirectory() as base:
+        with private_temp_directory() as base:
             root = Path(base) / "private"
             path = prepare_private_sqlite(root / "store.sqlite3")
             # A same-UID attacker can chmod the directory; the boundary check

@@ -6,11 +6,11 @@ invalidate obsolete authorization, rejected operations leave no partial state,
 and private data never appears in error or diagnostic responses.
 """
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 
 from app import main
@@ -25,7 +25,7 @@ WATCH = "PH5SECRETSYM"
 
 class Phase5ClosureTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.addCleanup(self.tmp.cleanup)
         base = Path(self.tmp.name)
         env = patch.dict(os.environ, {

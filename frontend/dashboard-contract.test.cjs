@@ -100,7 +100,10 @@ const tick = () => new Promise(setImmediate);
 test("overview finishes failed cards and preserves missing values", async () => {
   let live = {
     indices: {data: [{index: "NEPSE & market", change: null, perChange: 1.2}]},
-    sector_values: [{indexName: "Banking", value: null, previous_value: 100}],
+    sector_values: [
+      {indexName: "Banking", value: null, previous_value: 100},
+      {indexName: "NegativePrev", value: 10, previous_value: -5}
+    ],
     top_stocks: {data: {top_gainer: [{symbol: "EBL", percentageChange: null}]}}
   };
   const byId = loadPanel(app, async url => {
@@ -112,6 +115,7 @@ test("overview finishes failed cards and preserves missing values", async () => 
   assert.equal(byId("overview-indices").children[0].children[0].textContent, "NEPSE & market");
   assert.equal(byId("overview-indices").children[0].children[2].textContent, "Unavailable (+1.20%)");
   assert.equal(byId("overview-sectors").children[0].children[2].textContent, "Unavailable");
+  assert.equal(byId("overview-sectors").children[1].children[2].textContent, "Unavailable");
   assert.equal(byId("overview-breadth").textContent, "Unavailable");
   assert.equal(byId("overview-tops").children[0].children[0].children[2].textContent, "Unavailable");
   assert.equal(byId("health-gauge").children[0].attributes["aria-label"], "Market health 42.0 of 100");

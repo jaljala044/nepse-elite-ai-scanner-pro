@@ -90,7 +90,7 @@ function populateDashboardCards(marketData){
   const rawSectors=marketData?.sector_values;
   const sectors=Array.isArray(rawSectors)?rawSectors.slice(0,6)
     .filter(s=>s&&typeof s==="object").map(s=>{
-      const change=Number.isFinite(s.value)&&Number.isFinite(s.previous_value)&&s.previous_value!==0
+      const change=Number.isFinite(s.value)&&Number.isFinite(s.previous_value)&&s.previous_value>0
         ?(s.value-s.previous_value)/s.previous_value*100:null;
       return overviewRow("sector-item",s.indexName,overviewNumber(change,"%",true),change);
     }):[];

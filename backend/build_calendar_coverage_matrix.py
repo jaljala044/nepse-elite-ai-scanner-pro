@@ -73,8 +73,8 @@ def build_matrix(
         flags = []
         if not explicit:
             flags.append("calendar_evidence_missing")
-            if observed["file_count"]:
-                flags.append("source_file_on_unverified_calendar_date")
+        if observed["file_count"] and calendar_evidence_status != "verified":
+            flags.append("source_file_on_unverified_calendar_date")
         if observed["file_count"] and explicit and explicit["status"] in {"verified_closed", "verified_exceptional_closed"}:
             flags.append("source_file_on_verified_closed_date")
         if not observed["file_count"] and explicit and explicit["status"] in {"verified_open", "verified_exceptional_open"}:

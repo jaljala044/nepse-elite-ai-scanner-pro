@@ -110,6 +110,25 @@ A 2021 Reddit post by the archive's apparent publisher described a free NEPSE fl
 
 Next permitted recovery action for this lead: locate a public mirror or obtain the JSON archive directly from its holder with provenance, retrieval date, source terms and original bytes intact. No transaction rows are claimed from it at this stage.
 
+
+## New archive lead — Laganisutra research evidence (2018-10 onward)
+
+A public read-only research evidence site at `https://api.laganisutra.com/research/nepse/` was located. Its featured historical run spans 2018-10-01 through 2026-11-05 and reports 98,445,038 source transaction rows, 98,385,353 retained rows, 392,633 matched raw keys, and 81.51% all-field agreement. The run is explicitly marked FAILED / partial research; its page says it uses an observed database vintage and does not claim an authenticated historical snapshot or exact reproduction. The page exposes aggregate/day-level coverage, not downloadable original transaction rows or raw-byte hashes.
+
+Important finding for 2018-11-11: the published daily coverage row shows **0 source transaction rows**, 15 raw OHLCV rows, 15 adjusted OHLCV rows, and 0 raw-only / 0 trade-only keys. This is useful independent calendar/data-quality evidence that the source's database contains no trades for that date, but it is not a transaction file and does not by itself prove an official market closure. Keep the date blocked pending calendar/official corroboration rather than relabeling it as a recovered floorsheet.
+
+Annual coverage reported by this run: 2018 (from October) 254,990 transaction rows; 2019 1,565,202; 2020 5,397,605. This confirms the database has broad later-year transaction coverage, but it does not show whether the exact target-day rows are exportable. Request the owner/operator to provide authorized per-date CSV/Parquet or a read-only export for the 2018–2020 target dates, with raw provenance, field definitions, counts, and hashes. Do not use aggregate statistics as substitute records.
+
+## Human escalation — who can supply the missing bytes
+
+1. **Sheezh archive publisher / current holder** — highest-value lead for the whole 2015–2021 range. A 2021 public post claimed a free archive beginning 2014-05-05; a 2026 comment says a holder has JSON through 2021-06-29. Ask for the actual archive or a public mirror, with source/rights statement and original file hashes.
+2. **Kaggle dataset owners** — ask the owner of the `viking303` floorsheet dataset to confirm the exact dataset slug, date coverage, file naming and grant a public download route; ask `qramkrishna` for the per-company CSVs and any transaction-level date mapping. A signed-in Kaggle account can download public files; owner action is needed if files are private, gated or deleted.
+3. **Laganisutra research archive operator** — request per-contract source rows and provenance for the 2018–2020 dates, not just the published daily aggregates.
+4. **Nepse Signal operator** — its public floorsheet page states its transaction-level archive starts in 2018. Ask whether historical per-date export/API access is available, whether it is free/licensed, and whether they can supply original contract fields for the target dates.
+5. **NEPSE Data/IT department or an authorized data vendor** — formal request for certified historical floorsheets and daily totals for all remaining dates, including written permission for research use.
+
+I can continue public repository/archive checks and reconcile any bytes that become accessible. I cannot authenticate to the user's Kaggle account, compel private dataset owners to release data, obtain NEPSE-restricted records, or represent third-party aggregate data as original NEPSE bytes. Those are the actual human/credential/authorization handoffs; they do not require another coding agent.
+
 ## September 4, 2016 — separate adjacent-session recovery
 
 Do not include 2016-09-04 in the 32-date missing-tape cohort. The pinned archive has a populated 2016-09-04 CSV: 8,972 contracts, 2,086,381 shares, NPR 1,629,873,414.32 turnover, 141 symbols. The archive reports 9,082 expected records, leaving a 110-contract residual. A secondary Kaggle/Google Drive archive recovered 30 of those 110 rows (SKDBL 23; TNBL 7), matching their aggregate residuals exactly. The remaining 80 are NGBBL 26, RMFL 1 and TDBL 53. The 30-row subset is secondary research evidence, not original NEPSE HTTP bytes; no canonical admission is allowed. The daily aggregate cross-check and exact prior work are documented in Nepse-master-data PR #60 comments.

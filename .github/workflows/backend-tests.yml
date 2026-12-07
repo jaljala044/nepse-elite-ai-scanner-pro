@@ -89,6 +89,41 @@ jobs:
       - name: Mandatory typed readback contract
         working-directory: backend
         run: python -m unittest discover -s tests -p test_generation_import_level5_contract.py -v
+      - name: Checkout pinned Agent 4 producer
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 5a418588918bc03c3f325fcaf18942fe5c3fb5dc
+          path: .a4-producer
+          persist-credentials: false
+      - name: Checkout pinned legacy Agent 10 owner package
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 3fad0e9c37f6ca9a2463bd2dd1b1ad75951f9d2f
+          path: .a10-owner
+          persist-credentials: false
+      - name: Verify remaining physical evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          verify() {
+            local repo="$1" commit="$2" p="$3" blob="$4" size="$5" digest="$6"
+            test "$(git -C "$repo" rev-parse HEAD)" = "$commit"
+            test "$(git -C "$repo" rev-parse "HEAD:$p")" = "$blob"
+            test "$(git -C "$repo" hash-object "$p")" = "$blob"
+            test "$(wc -c < "$repo/$p")" -eq "$size"
+            echo "$digest  $repo/$p" | sha256sum -c -
+          }
+          ca=evidence/p_agent4_ca_evidence_ledger_2026-12-03.json
+          pkg=evidence/agent10_l5_owner_review_package_2026-12-03.csv
+          excl=evidence/agent10_l5_excluded_21_keys_2026-12-03.json
+          verify .a4-producer 5a418588918bc03c3f325fcaf18942fe5c3fb5dc "$ca" 95ee96c6e2af3a4eba85b32a4892f0a61e98d4f3 1709105 7ead83395df2a357a11481a613368b0db45fd3fdbda6135758f7878b3d441c28
+          verify .a10-owner 3fad0e9c37f6ca9a2463bd2dd1b1ad75951f9d2f "$pkg" 95cf10f47fcef45fa5e8ecf558ea27d8bc989e1b 1033126 c305fab11b1626f918e64356f3fa67698799d3033e980ad316bce35d1e0f9bab
+          verify .a10-owner 3fad0e9c37f6ca9a2463bd2dd1b1ad75951f9d2f "$excl" 28fcc0f020f7c969c8194ea672c6198d02ec2726 15667 84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643fe919a2430a
+          echo "AGENT4_CA_LEDGER=$GITHUB_WORKSPACE/.a4-producer/$ca" >> "$GITHUB_ENV"
+          echo "AGENT10_OWNER_PACKAGE=$GITHUB_WORKSPACE/.a10-owner/$pkg" >> "$GITHUB_ENV"
+          echo "AGENT10_EXCLUDED21=$GITHUB_WORKSPACE/.a10-owner/$excl" >> "$GITHUB_ENV"
       - name: Mandatory physical A10 replay qualification
         run: python -m unittest discover -s tests -p test_agent11_a3_adversarial_regression.py -v
         working-directory: backend

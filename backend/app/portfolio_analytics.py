@@ -806,7 +806,12 @@ _CSV_DANGEROUS = ("=", "+", "-", "@", "\t", "\r")
 
 
 def _csv_safe(value):
-    """Neutralize spreadsheet formula injection in exported cells."""
+    """Neutralize spreadsheet formula injection in exported cells.
+
+    A leading ``=``, ``+``, ``-``, ``@``, tab or carriage return makes a
+    spreadsheet evaluate the cell, so every such cell is quoted with an
+    apostrophe and stays text.
+    """
     if value is None:
         return ""
     text = str(value)

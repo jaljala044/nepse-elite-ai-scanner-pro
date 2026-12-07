@@ -1,16 +1,16 @@
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 from app.main import app
 
 
 class PortfolioRouteTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.env = patch.dict(os.environ, {
             "NEPSE_PRIVATE_DB": str(Path(self.tmp.name) / "accounts.sqlite3"),
             "NEPSE_PORTFOLIO_DB": str(Path(self.tmp.name) / "portfolio.sqlite3"),

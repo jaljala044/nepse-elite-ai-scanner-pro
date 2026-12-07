@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const state = { portfolios: [], activeId: "", generation: 0, saving: false };
+  const state = { portfolios: [], activeId: "", generation: 0, authEpoch: 0, saving: false };
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -11,6 +11,7 @@
     return el;
   };
   async function request(path, method = "GET", payload) {
+    const epoch = state.authEpoch;
     const headers = { "Accept": "application/json" };
     if (payload !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetch(path, {
@@ -18,7 +19,15 @@
       headers, body: payload === undefined ? undefined : JSON.stringify(payload),
       signal: AbortSignal.timeout(12000)
     });
-    if (response.status === 401 || response.status === 403) throw new Error("Private session unavailable. Sign in through the configured account gateway.");
+    if (response.status === 401 || response.status === 403) {
+      invalidatePrivateState();
+      throw new Error("Private session unavailable. Sign in through the configured account gateway.");
+    }
+    if (epoch !== state.authEpoch) {
+      // The session changed while this request was in flight. Its payload may
+      // belong to the previous identity, so it must never reach the DOM.
+      throw new Error("Private session changed. Reload the private view.");
+    }
     if (!response.ok) throw new Error("Portfolio API unavailable (HTTP " + response.status + ").");
     return response.status === 204 ? null : response.json();
   }
@@ -41,6 +50,17 @@
     host.append(wrapper);
   }
   function setStatus(value) { byId("portfolio-status").textContent = value; }
+  function invalidatePrivateState() {
+    // Bump both counters so every response already in flight is discarded and
+    // any later render is dropped, then wipe whatever the DOM still shows.
+    state.authEpoch++;
+    state.generation++;
+    state.portfolios = [];
+    state.activeId = "";
+    renderPortfolioOptions();
+    clearPortfolioView();
+    setStatus("Private session unavailable. Sign in through the configured account gateway.");
+  }
   function clearPortfolioView() {
     byId("portfolio-edit").hidden = true;
     byId("portfolio-entry").hidden = true;
@@ -300,6 +320,12 @@
       setStatus("Alert evaluation complete: " + triggered.length + " triggered, " +
         unavailable + " unavailable (insufficient verified evidence).");
     });
+  });
+  // Back/forward cache and identity changes: clear private values before the
+  // page is snapshotted, and re-validate from scratch when it is restored.
+  window.addEventListener("pagehide", () => { invalidatePrivateState(); });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) { invalidatePrivateState(); refresh(); }
   });
   byId("portfolio-select").addEventListener("change", async event => {
     state.activeId = event.target.value;

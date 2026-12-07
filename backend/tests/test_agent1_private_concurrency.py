@@ -64,6 +64,20 @@ class PrivateConcurrencyTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=1) as pool:
             self.assertEqual(pool.submit(portfolios.list_portfolios, "synthetic").result(timeout=15), [])
 
+    def test_independent_private_store_sessions_do_not_share_a_global_lock(self):
+        # Two unrelated private-store operations must be able to overlap.
+        # A session-wide process lock deadlocks this barrier; descriptor
+        # attribution and close remain protected by their narrow guards.
+        barrier = threading.Barrier(2, timeout=5)
+        def worker():
+            with private_store_session_guard():
+                barrier.wait()
+                return True
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(worker) for _ in range(2)]
+            self.assertEqual([future.result(timeout=8) for future in futures],
+                             [True, True])
+
     def test_nested_guard_and_connection_lifecycle(self):
         with private_store_session_guard():
             accounts.set_watchlist("synthetic", ["NABIL"])

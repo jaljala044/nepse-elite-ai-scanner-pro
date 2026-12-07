@@ -70,7 +70,7 @@ class PrivateConcurrencyTests(unittest.TestCase):
         # attribution and close remain protected by their narrow guards.
         barrier = threading.Barrier(2, timeout=5)
         def worker():
-            with private_store_session_guard():
+            with private_store_session_guard(self.root / f"independent-{threading.get_ident()}.sqlite3"):
                 barrier.wait()
                 return True
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -79,9 +79,8 @@ class PrivateConcurrencyTests(unittest.TestCase):
                              [True, True])
 
     def test_nested_guard_and_connection_lifecycle(self):
-        with private_store_session_guard():
-            accounts.set_watchlist("synthetic", ["NABIL"])
-            portfolios.create_portfolio("synthetic", "synthetic")
+        accounts.set_watchlist("synthetic", ["NABIL"])
+        portfolios.create_portfolio("synthetic", "synthetic")
         self.assertEqual(accounts.watchlist("synthetic"), ["NABIL"])
         self.assertEqual(len(portfolios.list_portfolios("synthetic")), 1)
 

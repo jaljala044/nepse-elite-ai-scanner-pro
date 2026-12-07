@@ -83,7 +83,7 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         make_db(self.db)
         with patch.dict(os.environ, {"NEPSE_STAGING_DB": str(self.db), "NEPSE_API_DATABASE": ""}):
             with patch.object(main, "EQUITY_UNIVERSE", {"symbols": ["NABIL", "NICA", "EBL"]}):
-                with patch.object(main, "DATA", {}):
+                with patch.object(main, "DATA", {"EBL": [{"date": "2026-12-03"}]}):
                     result = main.symbols()
         self.assertEqual(result["symbols"], ["NABIL", "NICA"])
         self.assertEqual(result["count"], 2)
@@ -113,7 +113,7 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         make_db(self.db)
         with patch.dict(os.environ, {"NEPSE_STAGING_DB": str(self.db), "NEPSE_API_DATABASE": ""}):
             with patch.object(main, "EQUITY_UNIVERSE", {"symbols": ["NABIL", "NICA", "EBL"]}):
-                with patch.object(main, "DATA", {}):
+                with patch.object(main, "DATA", {"EBL": [{"date": "2026-12-03"}]}):
                     with TestClient(main.app) as client:
                         response = client.get("/v1/universe/symbols")
         self.assertEqual(response.status_code, 200)

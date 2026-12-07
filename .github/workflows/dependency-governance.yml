@@ -38,6 +38,18 @@ jobs:
           python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed > /tmp/resolved-b.json
           cmp /tmp/resolved-evidence/resolved-sbom.json /tmp/resolved-b.json
           (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json > SHA256SUMS)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: CycloneDX/specification
+          ref: c320fc0f0b46873864927d9d5684eea7ba439728
+          path: cyclonedx-schema
+          persist-credentials: false
+          sparse-checkout: schema
+      - name: Official CycloneDX 1.5 schema validation
+        run: |
+          python -m pip install jsonschema==4.25.1
+          python tools/dependency_governance/validate_official_sbom.py /tmp/resolved-evidence/resolved-sbom.json cyclonedx-schema/schema > /tmp/resolved-evidence/schema-validation.json
+          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json schema-validation.json > SHA256SUMS)
       - name: Verify npm tarball integrity and frontend reproducibility
         run: |
           for dir in frontend e2e; do

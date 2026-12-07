@@ -12,29 +12,16 @@ import io
 import json
 import re
 from datetime import date, datetime, timezone
-from contextlib import contextmanager
 from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 
 from . import portfolio_service as service
 from . import portfolio_evidence as evidence
-from .private_paths import close_connection
 
 
-@contextmanager
 def _managed_connection():
-    """Commit/rollback and always close the private SQLite handle.
-
-    sqlite3.Connection.__exit__ does not close the descriptor. Leaving handles
-    alive can make descriptor attribution ambiguous on the next guarded
-    connection, and leaks private database descriptors over long sessions.
-    """
-    con = service._connect()
-    try:
-        with con:
-            yield con
-    finally:
-        close_connection(con)
+    """Use the portfolio service's serialized, close-on-exit DB session."""
+    return service._session()
 
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")

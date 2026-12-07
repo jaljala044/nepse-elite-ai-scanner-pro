@@ -45,6 +45,7 @@ def good_row(**over):
         "lifecycle_eligibility": "in_scope_2015plus",
         "admission_status": "PROPOSED_REPAIR_PENDING_RELEASE_GATE",
         "replacement_verified": "VERIFIED_BYTES",
+        "evidence_completeness": "REVIEW_READY",
         "value_binding": "PRIMARY_VALUE_MATCH"})
     r.update(over)
     return r
@@ -254,6 +255,14 @@ class TestKeySetEquivalence(unittest.TestCase):
 
 
 class TestPortableA10Evidence(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        env = patch.dict(os.environ, {"AGENT10_LEDGER_V5": "",
+                                     "AGENT10_LEDGER_V5_SHA256": "",
+                                     "NEPSE_REQUIRE_EXTERNAL_EVIDENCE": "0"})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_configured_and_repository_relative_paths(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as tmp:
@@ -308,7 +317,10 @@ class TestPortableA10Evidence(unittest.TestCase):
                 p.write_bytes(b"substituted")
                 self.assertEqual(data, original)
                 self.assertEqual(len(parse_a10_rows(data)), 1)
-                self.assertEqual(replay_verified_a10(data)["summary"]["total_rows"], 1)
+                summary = replay_verified_a10(data)["summary"]
+                self.assertEqual(summary["total_rows"], 1)
+                self.assertEqual(summary["replay_eligible"], 1)
+                self.assertEqual(summary["admitted_records"], 0)
 
     def test_mandatory_mode_never_skips_missing_or_substituted_evidence(self):
         from unittest.mock import patch
@@ -322,6 +334,17 @@ class TestPortableA10Evidence(unittest.TestCase):
                 with patch.dict(os.environ, {"AGENT10_LEDGER_V5_SHA256": hashlib.sha256(p.read_bytes()).hexdigest()}):
                     with self.assertRaisesRegex(ValueError, "original producer"):
                         resolve_a10_ledger()
+
+    def test_missing_required_identity_rejected(self):
+        for field in ("security_id", "symbol", "trade_date",
+                      "affected_field", "evidence_completeness"):
+            with self.subTest(field=field):
+                stream = io.StringIO(newline="")
+                writer = csv.DictWriter(stream, fieldnames=LEDGER_HEADER)
+                writer.writeheader()
+                writer.writerow(good_row(**{field: ""}))
+                with self.assertRaisesRegex(ValueError, "missing row identity"):
+                    parse_a10_rows(stream.getvalue().encode("utf-8"))
 
 
 if __name__ == "__main__":

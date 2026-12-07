@@ -26,15 +26,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout audit code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Checkout pinned NEPSE SMC archive
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: jaljala044/nepse-smc-data
           ref: 937cfcf93d78dfcf28a9f09bb13291447988157b
           path: sources/nepse-smc-data
       - name: Checkout pinned history starter archive
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: jaljala044/nepse-history-starter
           ref: b60728d39f34e0f9e428675d817fd52ed2784da6
@@ -73,7 +73,7 @@ jobs:
             --validator-report reports/repeated-adjacent-ohlcv/candidate-ledger-integrity.json \
             --manifest reports/repeated-adjacent-ohlcv/issue5_review_ledger_manifest.json
       - name: Upload candidate ledger
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: repeated-adjacent-ohlcv-candidates
           path: reports/repeated-adjacent-ohlcv/

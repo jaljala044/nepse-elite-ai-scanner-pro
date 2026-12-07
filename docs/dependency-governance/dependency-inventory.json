@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "project": "NEPSE ELITE AI SCANNER PRO v3.1",
-  "generated_for_commit": "3dc44a1f07f29b0bb41e60096097daf748dce9a2",
-  "inventory_status": "DECLARED_MANIFESTS_ONLY",
+  "generated_for_commit": "bc832f13ff53fdaa9d26066f8bf5e390966056e7",
+  "inventory_status": "RESOLVED_SCOPED_EVIDENCE_PARTIAL",
   "resolved_environment_capture": false,
   "repositories": [
     {
@@ -10,8 +10,16 @@
       "inspected_ref": "agent9/l3-final-application-qualification",
       "inspected_sha": "3dc44a1f07f29b0bb41e60096097daf748dce9a2",
       "manifests": [
-        {"path":"backend/requirements.txt","blob_sha":"70d219ea4db67e1cfbfdfbfb361c017045aacade","role":"Python runtime dependencies"},
-        {"path":"frontend/package.json","blob_sha":"a271b753cafdf5fef3825f62b3ba4464e51f3970","role":"Frontend runtime dependencies"}
+        {
+          "path": "backend/requirements.txt",
+          "blob_sha": "70d219ea4db67e1cfbfdfbfb361c017045aacade",
+          "role": "Python runtime dependencies"
+        },
+        {
+          "path": "frontend/package.json",
+          "blob_sha": "a271b753cafdf5fef3825f62b3ba4464e51f3970",
+          "role": "Frontend runtime dependencies"
+        }
       ],
       "missing_manifests": [
         "backend/requirements.lock",
@@ -19,49 +27,861 @@
         "uv.lock",
         "poetry.lock",
         "Pipfile.lock",
-        "frontend/package-lock.json",
         "frontend/npm-shrinkwrap.json",
         "pnpm-lock.yaml",
         "yarn.lock"
-      ]
+      ],
+      "current_inventory_head": "bc832f13ff53fdaa9d26066f8bf5e390966056e7"
     },
     {
       "name": "jaljala044/Nepse-master-data",
       "inspected_ref": "agent8/l4-canonical-release-integration",
       "inspected_sha": "2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622",
-      "manifests_checked": ["requirements.txt","pyproject.toml","package.json","Dockerfile","LICENSE"],
+      "manifests_checked": [
+        "requirements.txt",
+        "pyproject.toml",
+        "package.json",
+        "Dockerfile",
+        "LICENSE"
+      ],
       "manifest_finding": "No root dependency manifest or container manifest found at checked paths; GitHub code search for common third-party Python imports returned no matches. This is not proof that every script is stdlib-only.",
       "dependency_status": "UNRESOLVED_NO_DECLARED_LOCKED_ENVIRONMENT"
     }
   ],
   "components": [
-    {"name":"fastapi","ecosystem":"pypi","declared_requirement":">=0.115,<1","resolved_version":null,"direct":true,"scope":"runtime","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"ASGI API framework"},
-    {"name":"uvicorn","ecosystem":"pypi","declared_requirement":"[standard]>=0.30,<1","resolved_version":null,"direct":true,"scope":"runtime","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"ASGI server and standard extras"},
-    {"name":"pydantic","ecosystem":"pypi","declared_requirement":">=2.8,<3","resolved_version":null,"direct":true,"scope":"runtime","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"API and data validation"},
-    {"name":"python-multipart","ecosystem":"pypi","declared_requirement":">=0.0.9","resolved_version":null,"direct":true,"scope":"runtime","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"Multipart request parsing"},
-    {"name":"httpx","ecosystem":"pypi","declared_requirement":">=0.27,<1","resolved_version":null,"direct":true,"scope":"runtime","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"HTTP client and tests"},
-    {"name":"duckdb","ecosystem":"pypi","declared_requirement":">=1.2,<2","resolved_version":null,"direct":true,"scope":"runtime","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"Embedded analytical database"},
-    {"name":"huggingface-hub","ecosystem":"pypi","declared_requirement":">=0.36,<2","resolved_version":null,"direct":true,"scope":"runtime/research-tools","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"Hugging Face dataset access and metadata"},
-    {"name":"pytz","ecosystem":"pypi","declared_requirement":">=2024.1","resolved_version":null,"direct":true,"scope":"runtime","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"Timezone database compatibility"},
-    {"name":"pypdf","ecosystem":"pypi","declared_requirement":">=5.0,<7","resolved_version":null,"direct":true,"scope":"runtime/research-tools","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"PDF text extraction"},
-    {"name":"opentelemetry-api","ecosystem":"pypi","declared_requirement":"==1.45.3","resolved_version":null,"direct":true,"scope":"runtime","manifest":"backend/requirements.txt","license":"UNKNOWN","purpose":"Telemetry API; exact pin from completed PR #576 recovery"},
-    {"name":"lightweight-charts","ecosystem":"npm","declared_requirement":"5.0.0","resolved_version":null,"direct":true,"scope":"frontend-runtime","manifest":"frontend/package.json","license":"Apache-2.0 (upstream package LICENSE copied by build script; exact package bytes not pinned by lockfile)","purpose":"Financial chart rendering"},
-    {"name":"@playwright/test","ecosystem":"npm","declared_requirement":"1.65.1","resolved_version":null,"direct":true,"scope":"CI-browser-test-only","manifest":".github/workflows/staging-deployment.yml","license":"UNKNOWN","purpose":"Browser acceptance; installed transiently with npm --no-save"},
-    {"name":"python","ecosystem":"runtime","declared_requirement":"3.12 (CI and Docker major.minor)","resolved_version":null,"direct":true,"scope":"backend-runtime/build","manifest":"Dockerfile; backend/Dockerfile; .github/workflows","license":"PSF-2.0 (runtime distribution; image layer inventory incomplete)","purpose":"Backend interpreter"},
-    {"name":"node","ecosystem":"runtime","declared_requirement":"22 (CI) / 22-bookworm-slim (research build stage)","resolved_version":null,"direct":true,"scope":"frontend-build","manifest":"Dockerfile.research; .github/workflows/frontend-build.yml","license":"MIT (Node.js project; image layer inventory incomplete)","purpose":"Frontend build toolchain"},
-    {"name":"python:3.12-slim","ecosystem":"oci","declared_requirement":"3.12-slim (floating tag; no digest)","resolved_version":null,"direct":true,"scope":"container-runtime","manifest":"Dockerfile; backend/Dockerfile; Dockerfile.research","license":"UNKNOWN_TRANSITIVE_IMAGE_LICENSES","purpose":"Debian-based Python container image"},
-    {"name":"node:22-bookworm-slim","ecosystem":"oci","declared_requirement":"22-bookworm-slim (floating tag; no digest)","resolved_version":null,"direct":true,"scope":"container-build","manifest":"Dockerfile.research","license":"UNKNOWN_TRANSITIVE_IMAGE_LICENSES","purpose":"Debian-based Node frontend build image"},
-    {"name":"actions/checkout","ecosystem":"github-actions","declared_requirement":"v4 (mutable tag)","resolved_version":null,"direct":true,"scope":"CI","manifest":".github/workflows/*.yml","license":"UNKNOWN_AT_RESOLVED_COMMIT","purpose":"Repository checkout"},
-    {"name":"actions/setup-python","ecosystem":"github-actions","declared_requirement":"v5 (mutable tag)","resolved_version":null,"direct":true,"scope":"CI","manifest":".github/workflows/*.yml","license":"UNKNOWN_AT_RESOLVED_COMMIT","purpose":"Python toolchain setup"},
-    {"name":"actions/setup-node","ecosystem":"github-actions","declared_requirement":"v4 (mutable tag)","resolved_version":null,"direct":true,"scope":"CI","manifest":".github/workflows/frontend-build.yml","license":"UNKNOWN_AT_RESOLVED_COMMIT","purpose":"Node.js toolchain setup"},
-    {"name":"actions/upload-artifact","ecosystem":"github-actions","declared_requirement":"v4 (mutable tag)","resolved_version":null,"direct":true,"scope":"CI","manifest":".github/workflows/*.yml","license":"UNKNOWN_AT_RESOLVED_COMMIT","purpose":"CI artifact upload"}
+    {
+      "name": "fastapi",
+      "ecosystem": "pypi",
+      "declared_requirement": ">=0.115,<1",
+      "resolved_version": "0.165.0",
+      "direct": true,
+      "scope": "runtime",
+      "manifest": "backend/requirements.txt",
+      "license": "MIT",
+      "purpose": "ASGI API framework",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "uvicorn",
+      "ecosystem": "pypi",
+      "declared_requirement": "[standard]>=0.30,<1",
+      "resolved_version": "0.55.0",
+      "direct": true,
+      "scope": "runtime",
+      "manifest": "backend/requirements.txt",
+      "license": "BSD-3-Clause",
+      "purpose": "ASGI server and standard extras",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "pydantic",
+      "ecosystem": "pypi",
+      "declared_requirement": ">=2.8,<3",
+      "resolved_version": "2.14.4",
+      "direct": true,
+      "scope": "runtime",
+      "manifest": "backend/requirements.txt",
+      "license": "MIT",
+      "purpose": "API and data validation",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "python-multipart",
+      "ecosystem": "pypi",
+      "declared_requirement": ">=0.0.9",
+      "resolved_version": "0.0.34",
+      "direct": true,
+      "scope": "runtime",
+      "manifest": "backend/requirements.txt",
+      "license": "Apache-2.0",
+      "purpose": "Multipart request parsing",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "httpx",
+      "ecosystem": "pypi",
+      "declared_requirement": ">=0.27,<1",
+      "resolved_version": "0.29.0",
+      "direct": true,
+      "scope": "runtime",
+      "manifest": "backend/requirements.txt",
+      "license": "BSD-3-Clause",
+      "purpose": "HTTP client and tests",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "duckdb",
+      "ecosystem": "pypi",
+      "declared_requirement": ">=1.2,<2",
+      "resolved_version": "1.5.6",
+      "direct": true,
+      "scope": "runtime",
+      "manifest": "backend/requirements.txt",
+      "license": "UNKNOWN",
+      "purpose": "Embedded analytical database",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "huggingface-hub",
+      "ecosystem": "pypi",
+      "declared_requirement": ">=0.36,<2",
+      "resolved_version": "1.33.0",
+      "direct": true,
+      "scope": "runtime/research-tools",
+      "manifest": "backend/requirements.txt",
+      "license": "Apache-2.0",
+      "purpose": "Hugging Face dataset access and metadata",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "pytz",
+      "ecosystem": "pypi",
+      "declared_requirement": ">=2024.1",
+      "resolved_version": "2026.6",
+      "direct": true,
+      "scope": "runtime",
+      "manifest": "backend/requirements.txt",
+      "license": "MIT",
+      "purpose": "Timezone database compatibility",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "pypdf",
+      "ecosystem": "pypi",
+      "declared_requirement": ">=5.0,<7",
+      "resolved_version": "6.21.4",
+      "direct": true,
+      "scope": "runtime/research-tools",
+      "manifest": "backend/requirements.txt",
+      "license": "BSD-3-Clause",
+      "purpose": "PDF text extraction",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "opentelemetry-api",
+      "ecosystem": "pypi",
+      "declared_requirement": "==1.45.3",
+      "resolved_version": "1.45.3",
+      "direct": true,
+      "scope": "runtime",
+      "manifest": "backend/requirements.txt",
+      "license": "Apache-2.0",
+      "purpose": "Telemetry API; exact pin from completed PR #576 recovery",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "lightweight-charts",
+      "ecosystem": "npm",
+      "declared_requirement": "5.0.0",
+      "resolved_version": "5.0.0",
+      "direct": true,
+      "scope": "frontend-runtime",
+      "manifest": "frontend/package.json",
+      "license": "Apache-2.0",
+      "purpose": "Financial chart rendering",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a44d5ee791c8edfb57fbbc50e19e9980379df0194f0d38f9a145fa960fc51c47ec7c435316f9a622415706834859f65e055b8fa61a4536a77987e052361ec99f"
+        }
+      ],
+      "evidence_scope": "PR #589 installed evidence; current-head installation not asserted"
+    },
+    {
+      "name": "@playwright/test",
+      "ecosystem": "npm",
+      "declared_requirement": "1.65.1",
+      "resolved_version": "1.65.1",
+      "direct": true,
+      "scope": "CI-browser-test-only",
+      "manifest": ".github/workflows/staging-deployment.yml",
+      "license": "Apache-2.0",
+      "purpose": "Browser acceptance; installed transiently with npm --no-save",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "cbe3422119b62ef638b255155af1a1d67ba327c445fe1122b08b2ada6b543e07500b82fbd356eae61646321ae97978c00afc2f3bdb63e5d26a86f33a4cff656f"
+        }
+      ],
+      "evidence_scope": "PR #589 installed evidence; current-head installation not asserted"
+    },
+    {
+      "name": "python",
+      "ecosystem": "runtime",
+      "declared_requirement": "3.12 (CI and Docker major.minor)",
+      "resolved_version": null,
+      "direct": true,
+      "scope": "backend-runtime/build",
+      "manifest": "Dockerfile; backend/Dockerfile; .github/workflows",
+      "license": "PSF-2.0 (runtime distribution; image layer inventory incomplete)",
+      "purpose": "Backend interpreter"
+    },
+    {
+      "name": "node",
+      "ecosystem": "runtime",
+      "declared_requirement": "22 (CI) / 22-bookworm-slim (research build stage)",
+      "resolved_version": null,
+      "direct": true,
+      "scope": "frontend-build",
+      "manifest": "Dockerfile.research; .github/workflows/frontend-build.yml",
+      "license": "MIT (Node.js project; image layer inventory incomplete)",
+      "purpose": "Frontend build toolchain"
+    },
+    {
+      "name": "python:3.12-slim",
+      "ecosystem": "oci",
+      "declared_requirement": "3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "resolved_version": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016",
+      "direct": true,
+      "scope": "container-runtime",
+      "manifest": "Dockerfile; backend/Dockerfile; Dockerfile.research",
+      "license": "UNKNOWN_TRANSITIVE_IMAGE_LICENSES",
+      "purpose": "Debian-based Python container image"
+    },
+    {
+      "name": "node:22-bookworm-slim",
+      "ecosystem": "oci",
+      "declared_requirement": "22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+      "resolved_version": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+      "direct": true,
+      "scope": "container-build",
+      "manifest": "Dockerfile.research",
+      "license": "UNKNOWN_TRANSITIVE_IMAGE_LICENSES",
+      "purpose": "Debian-based Node frontend build image"
+    },
+    {
+      "name": "actions/checkout",
+      "ecosystem": "github-actions",
+      "declared_requirement": "v4@11d5960a326750d5838078e36cf38b85af677262",
+      "resolved_version": "11d5960a326750d5838078e36cf38b85af677262",
+      "direct": true,
+      "scope": "CI",
+      "manifest": ".github/workflows/*.yml",
+      "license": "UNKNOWN_AT_RESOLVED_COMMIT",
+      "purpose": "Repository checkout"
+    },
+    {
+      "name": "actions/setup-python",
+      "ecosystem": "github-actions",
+      "declared_requirement": "v5@a26af69be951a213d495a4c3e4e4022e16d87065",
+      "resolved_version": "a26af69be951a213d495a4c3e4e4022e16d87065",
+      "direct": true,
+      "scope": "CI",
+      "manifest": ".github/workflows/*.yml",
+      "license": "UNKNOWN_AT_RESOLVED_COMMIT",
+      "purpose": "Python toolchain setup"
+    },
+    {
+      "name": "actions/setup-node",
+      "ecosystem": "github-actions",
+      "declared_requirement": "v4@49933ea5288caeca8642d1e84afbd3f7d6820020",
+      "resolved_version": "49933ea5288caeca8642d1e84afbd3f7d6820020",
+      "direct": true,
+      "scope": "CI",
+      "manifest": ".github/workflows/frontend-build.yml",
+      "license": "UNKNOWN_AT_RESOLVED_COMMIT",
+      "purpose": "Node.js toolchain setup"
+    },
+    {
+      "name": "actions/upload-artifact",
+      "ecosystem": "github-actions",
+      "declared_requirement": "v4@ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "resolved_version": "ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "direct": true,
+      "scope": "CI",
+      "manifest": ".github/workflows/*.yml",
+      "license": "UNKNOWN_AT_RESOLVED_COMMIT",
+      "purpose": "CI artifact upload"
+    },
+    {
+      "name": "actions/download-artifact",
+      "ecosystem": "github-actions",
+      "direct": true,
+      "scope": "CI",
+      "manifest": ".github/workflows/*.yml",
+      "license": "UNKNOWN_AT_RESOLVED_COMMIT",
+      "purpose": "CI artifact download",
+      "declared_requirement": "v4@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+      "resolved_version": "d3f86a106a0bac45b974a628896c90dbdf5c8093"
+    },
+    {
+      "name": "annotated-doc",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==0.0.7",
+      "purpose": "Resolved dependency",
+      "resolved_version": "0.0.7",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "annotated-types",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==0.8.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "0.8.0",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "anyio",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==4.16.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "4.16.0",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "certifi",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==2026.11.20",
+      "purpose": "Resolved dependency",
+      "resolved_version": "2026.11.20",
+      "license": "MPL-2.0",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "click",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==8.5.1",
+      "purpose": "Resolved dependency",
+      "resolved_version": "8.5.1",
+      "license": "BSD-3-Clause",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "filelock",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==4.3.2",
+      "purpose": "Resolved dependency",
+      "resolved_version": "4.3.2",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "fsspec",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==2026.9.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "2026.9.0",
+      "license": "BSD-3-Clause",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "h11",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==0.16.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "0.16.0",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "hf-xet",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==1.8.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "1.8.0",
+      "license": "Apache-2.0",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "httpcore",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==1.0.9",
+      "purpose": "Resolved dependency",
+      "resolved_version": "1.0.9",
+      "license": "BSD-3-Clause",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "httptools",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==0.9.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "0.9.0",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "idna",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==3.20",
+      "purpose": "Resolved dependency",
+      "resolved_version": "3.20",
+      "license": "BSD-3-Clause",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "packaging",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==26.4",
+      "purpose": "Resolved dependency",
+      "resolved_version": "26.4",
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "pip",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "build-tool",
+      "manifest": "PR #589 hosted environment",
+      "declared_requirement": "observed tooling",
+      "purpose": "Resolved dependency",
+      "resolved_version": "25.0.1",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "pydantic-core",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==2.50.5",
+      "purpose": "Resolved dependency",
+      "resolved_version": "2.50.5",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "python-dotenv",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==1.2.4",
+      "purpose": "Resolved dependency",
+      "resolved_version": "1.2.4",
+      "license": "BSD-3-Clause",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "pyyaml",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==6.0.4",
+      "purpose": "Resolved dependency",
+      "resolved_version": "6.0.4",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "starlette",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==1.10.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "1.10.0",
+      "license": "BSD-3-Clause",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "tqdm",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==4.70.1",
+      "purpose": "Resolved dependency",
+      "resolved_version": "4.70.1",
+      "license": "MPL-2.0 AND MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "typing-inspection",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==0.4.5",
+      "purpose": "Resolved dependency",
+      "resolved_version": "0.4.5",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "typing-extensions",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==4.16.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "4.16.0",
+      "license": "PSF-2.0",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "uvloop",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==0.23.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "0.23.0",
+      "license": "MIT License",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "watchfiles",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==1.3.0",
+      "purpose": "Resolved dependency",
+      "resolved_version": "1.3.0",
+      "license": "MIT",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "websockets",
+      "ecosystem": "pypi",
+      "direct": false,
+      "scope": "backend-lock",
+      "manifest": "backend/requirements-lock.txt",
+      "declared_requirement": "==17.4",
+      "purpose": "Resolved dependency",
+      "resolved_version": "17.4",
+      "license": "BSD-3-Clause",
+      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+    },
+    {
+      "name": "fancy-canvas",
+      "ecosystem": "npm",
+      "direct": false,
+      "scope": "frontend-runtime",
+      "manifest": "frontend/package-lock.json",
+      "declared_requirement": "2.1.0",
+      "purpose": "Resolved transitive dependency",
+      "resolved_version": "2.1.0",
+      "license": "MIT",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9e27f15c9f7924d2c5476360455e3f33154fe391bdf74f7025310acf97e0fd3652db4249640ea17e045587f6c2f5bc25db306d04d7183e38811389e3407541c1"
+        }
+      ],
+      "evidence_scope": "PR #589 installed evidence; current-head installation not asserted"
+    },
+    {
+      "name": "playwright",
+      "ecosystem": "npm",
+      "direct": false,
+      "scope": "CI-browser-test-only",
+      "manifest": "e2e/package-lock.json",
+      "declared_requirement": "1.65.1",
+      "purpose": "Resolved transitive dependency",
+      "resolved_version": "1.65.1",
+      "license": "Apache-2.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "bc9d45ba83ab37038a1d421512f4adde34f52fec238c3a7087022cb4ab5fbd387c5c81b8146e1b205baf35d3318bcd4b19f02152051995e54568e2d8e1121453"
+        }
+      ],
+      "evidence_scope": "PR #589 installed evidence; current-head installation not asserted"
+    },
+    {
+      "name": "playwright-core",
+      "ecosystem": "npm",
+      "direct": false,
+      "scope": "CI-browser-test-only",
+      "manifest": "e2e/package-lock.json",
+      "declared_requirement": "1.65.1",
+      "purpose": "Resolved transitive dependency",
+      "resolved_version": "1.65.1",
+      "license": "Apache-2.0",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "86a3e9cfb6e548c3f1595768784d728814b35ec2a254e77693e9230af994cb00f618f3b60ddf477dc5a7abd34dd061db3590c5819f497c116bf97e7f04ba34ab"
+        }
+      ],
+      "evidence_scope": "PR #589 installed evidence; current-head installation not asserted"
+    }
   ],
   "resolution_limits": [
-    "No Python lockfile or pip inspect/pip freeze environment snapshot was present in the inspected application branch.",
-    "No npm lockfile was present; npm install --ignore-scripts is used in CI for the exact direct lightweight-charts version but transitive resolution is not frozen.",
-    "Playwright 1.65.1 is exact in the staging workflow command, but it is not in package.json and no package lock captures its dependency graph.",
-    "Docker base image tags and GitHub Action major tags are mutable and not digest/commit pinned.",
-    "No dependency versions are inferred from package names or broad version constraints."
+    "Installed metadata from scoped PR #589, not current PR #587.",
+    "Debian inventories remain scoped to PR #589.",
+    "Native ARM64 runtime, OS dependency graph, master-data script inventory and exact-head installed graph unqualified."
   ],
-  "resolved_versions": []
+  "resolved_versions": [
+    {
+      "ecosystem": "pypi",
+      "name": "fastapi",
+      "version": "0.165.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "uvicorn",
+      "version": "0.55.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "pydantic",
+      "version": "2.14.4"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "python-multipart",
+      "version": "0.0.34"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "httpx",
+      "version": "0.29.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "duckdb",
+      "version": "1.5.6"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "huggingface-hub",
+      "version": "1.33.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "pytz",
+      "version": "2026.6"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "pypdf",
+      "version": "6.21.4"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "opentelemetry-api",
+      "version": "1.45.3"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "lightweight-charts",
+      "version": "5.0.0"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@playwright/test",
+      "version": "1.65.1"
+    },
+    {
+      "ecosystem": "oci",
+      "name": "python:3.12-slim",
+      "version": "sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016"
+    },
+    {
+      "ecosystem": "oci",
+      "name": "node:22-bookworm-slim",
+      "version": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb"
+    },
+    {
+      "ecosystem": "github-actions",
+      "name": "actions/checkout",
+      "version": "11d5960a326750d5838078e36cf38b85af677262"
+    },
+    {
+      "ecosystem": "github-actions",
+      "name": "actions/setup-python",
+      "version": "a26af69be951a213d495a4c3e4e4022e16d87065"
+    },
+    {
+      "ecosystem": "github-actions",
+      "name": "actions/setup-node",
+      "version": "49933ea5288caeca8642d1e84afbd3f7d6820020"
+    },
+    {
+      "ecosystem": "github-actions",
+      "name": "actions/upload-artifact",
+      "version": "ea165f8d65b6e75b540449e92b4886f43607fa02"
+    },
+    {
+      "ecosystem": "github-actions",
+      "name": "actions/download-artifact",
+      "version": "d3f86a106a0bac45b974a628896c90dbdf5c8093"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "annotated-doc",
+      "version": "0.0.7"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "annotated-types",
+      "version": "0.8.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "anyio",
+      "version": "4.16.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "certifi",
+      "version": "2026.11.20"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "click",
+      "version": "8.5.1"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "filelock",
+      "version": "4.3.2"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "fsspec",
+      "version": "2026.9.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "h11",
+      "version": "0.16.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "hf-xet",
+      "version": "1.8.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "httpcore",
+      "version": "1.0.9"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "httptools",
+      "version": "0.9.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "idna",
+      "version": "3.20"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "packaging",
+      "version": "26.4"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "pip",
+      "version": "25.0.1"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "pydantic-core",
+      "version": "2.50.5"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "python-dotenv",
+      "version": "1.2.4"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "pyyaml",
+      "version": "6.0.4"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "starlette",
+      "version": "1.10.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "tqdm",
+      "version": "4.70.1"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "typing-inspection",
+      "version": "0.4.5"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "typing-extensions",
+      "version": "4.16.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "uvloop",
+      "version": "0.23.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "watchfiles",
+      "version": "1.3.0"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "websockets",
+      "version": "17.4"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "fancy-canvas",
+      "version": "2.1.0"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "playwright",
+      "version": "1.65.1"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "playwright-core",
+      "version": "1.65.1"
+    }
+  ]
 }

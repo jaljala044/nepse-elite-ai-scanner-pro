@@ -11,11 +11,38 @@ from app import live_market as lm  # noqa: E402
 
 class LiveMarketCoreTests(unittest.TestCase):
     def test_schedule_closed_on_friday(self):
-        sched = lm.market_schedule()
-        self.assertIn("npt_date", sched)
-        self.assertIn(sched["scheduled_session"], ("OPEN", "CLOSED"))
+        from datetime import datetime
+        friday = datetime(2026, 12, 4, 12, tzinfo=lm.NPT)
+        day = {"trading_day": False, "basis": "fixture",
+               "evidence_status": "fixture", "reason": "non-session"}
+        with mock.patch.object(lm, "_npt_now", return_value=friday), \
+             mock.patch.object(lm, "_session_day", return_value=day) as session_day:
+            sched = lm.market_schedule()
+        session_day.assert_called_once_with(friday.date())
+        self.assertEqual(sched["npt_date"], "2026-12-04")
+        self.assertEqual(sched["scheduled_session"], "CLOSED")
+        self.assertEqual(sched["phase"], "HOLIDAY_OR_NON_SESSION")
         self.assertIn("continuous", sched["session_hours_npt"])
-        self.assertIn("phase", sched)
+
+    def test_schedule_trading_day_phase_boundaries(self):
+        from datetime import datetime
+        day = {"trading_day": True, "basis": "fixture",
+               "evidence_status": "fixture", "reason": "session"}
+        for hour, minute, session, phase in (
+            (10, 14, "PRE_OPEN", "PRE_OPEN"),
+            (10, 15, "OPEN", "CONTINUOUS_TRADING"),
+            (14, 59, "OPEN", "CONTINUOUS_TRADING"),
+            (15, 0, "CLOSING", "CLOSING_SESSION"),
+            (15, 14, "CLOSING", "CLOSING_SESSION"),
+            (15, 15, "CLOSED", "AFTER_CLOSE"),
+        ):
+            with self.subTest(hour=hour, minute=minute):
+                now = datetime(2026, 12, 7, hour, minute, tzinfo=lm.NPT)
+                with mock.patch.object(lm, "_npt_now", return_value=now), \
+                     mock.patch.object(lm, "_session_day", return_value=day):
+                    sched = lm.market_schedule()
+                self.assertEqual(sched["scheduled_session"], session)
+                self.assertEqual(sched["phase"], phase)
 
     def test_status_marks_provisional_and_disabled(self):
         with mock.patch.object(lm, "_get", return_value=(

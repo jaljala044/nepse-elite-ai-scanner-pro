@@ -81,7 +81,7 @@ def rows(path: Path, required: set[str]):
 
 
 def key_of(row: dict, source: str, line: int) -> tuple[str, str, str]:
-    key = tuple((row.get(k) or "").strip() for k in KEY)
+    key = tuple((row.get("date" if source == "corporate_actions" and k == "trade_date" else k) or "").strip() for k in KEY)
     if not all(key):
         raise ValueError(f"{source}_empty_key_line_{line}")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", key[2]):

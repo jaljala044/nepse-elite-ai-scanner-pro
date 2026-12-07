@@ -53,17 +53,23 @@ _CONNECT_LOCK = threading.RLock()
 
 
 @contextmanager
-def private_store_session_guard():
-    """Compatibility context for a private-store operation.
+_STORE_SESSION_LOCKS = {}
+_STORE_SESSION_LOCKS_GUARD = threading.Lock()
 
-    Session-wide serialization caused unrelated account and portfolio
-    requests to block one another while application code queried or computed.
-    Descriptor attribution remains serialized narrowly by connect_guard(),
-    and descriptor release by close_connection(); those are the only regions
-    that require the process-wide lock.
+@contextmanager
+def private_store_session_guard(path):
+    """Serialize operations per SQLite path, not across unrelated stores.
+
+    Same-file operations remain ordered through connection use and close,
+    preventing descriptor reuse and cold-initialization races. Different
+    database paths proceed concurrently. The global connect guard still
+    protects descriptor snapshot -> connect -> identity verification.
     """
-    yield
-
+    key = os.path.normcase(os.path.abspath(os.fspath(path)))
+    with _STORE_SESSION_LOCKS_GUARD:
+        lock = _STORE_SESSION_LOCKS.setdefault(key, threading.RLock())
+    with lock:
+        yield
 
 def _regular_descriptor_identities():
     """Map this process's regular-file descriptors to (device, inode).

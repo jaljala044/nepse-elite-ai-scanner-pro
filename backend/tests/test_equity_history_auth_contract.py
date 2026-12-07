@@ -352,6 +352,32 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
         self.assertEqual(result["excluded_rows"]["benchmark"]["unverified"], 1)
         self.assertFalse(result["signals_enabled"])
 
+    def test_fundamental_unit_is_preserved_without_inferred_scaling(self):
+        from app.financial_dashboard import _fundamentals_view
+        record = {
+            "symbol": "NABIL",
+            "available_at": "2026-12-02T04:00:00Z",
+            "payload": {
+                "symbol": "NABIL",
+                "metrics": {"total_assets": 1234567.0},
+                "unit": "Rs. '000",
+                "unit_normalization_factor": None,
+                "unit_hint": None,
+                "figures_basis": "quarterly_cumulative_as_reported",
+            },
+        }
+        view = _fundamentals_view(record)
+        self.assertEqual(view["unit"], "Rs. '000")
+        self.assertEqual(view["unit_status"], "source_declared")
+        self.assertIsNone(view["unit_normalization_factor"])
+        self.assertEqual(view["metrics"]["total_assets"], 1234567.0)
+        self.assertEqual(view["figures_basis"], "quarterly_cumulative_as_reported")
+        unknown = _fundamentals_view({
+            "symbol": "NABIL", "payload": {"metrics": {"total_assets": 1}}
+        })
+        self.assertEqual(unknown["unit_status"], "unavailable_unit_metadata")
+        self.assertIsNone(unknown["unit"])
+
 
 if __name__ == "__main__":
     unittest.main()

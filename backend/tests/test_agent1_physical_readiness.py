@@ -82,5 +82,48 @@ class PhysicalReadinessTests(unittest.TestCase):
         self.assertEqual(data["record_counts"]["admitted_records"], 0)
 
 
+    def test_readiness_tracks_physical_generation_pointer_rollback(self):
+        self.fixture()
+        with duckdb.connect(str(self.path)) as con:
+            con.execute("CREATE TABLE previous_prices (symbol VARCHAR, trade_date DATE)")
+            con.execute("INSERT INTO previous_prices VALUES ('CCC','2026-11-30')")
+            manifest = {"views": {"ohlcv_previous": {"table": "previous_prices"}}}
+            con.execute("INSERT INTO staging_release_generations VALUES (?, ?)",
+                        ["previous", json.dumps(manifest)])
+        initial = main.research_readiness()
+        self.assertEqual(initial["active_generation"], "active")
+        self.assertEqual(initial["symbols_with_price_history"], 2)
+        # Model the durable pointer swap, not the storage rollback API.
+        with duckdb.connect(str(self.path)) as con:
+            con.execute("UPDATE staging_release_state SET active_bundle='previous', "
+                        "previous_bundle='active' WHERE id=1")
+        after = main.research_readiness()
+        self.assertEqual(after["active_generation"], "previous")
+        self.assertEqual(after["previous_generation"], "active")
+        self.assertEqual(after["symbols_with_price_history"], 1)
+        self.assertEqual(after["latest_loaded_session"], "2026-11-30")
+        self.assertIsNone(after["latest_admitted_session"])
+        self.assertEqual(after["record_counts"]["admitted_records"], 0)
+
+    def test_unbound_certification_cannot_influence_active_readiness(self):
+        self.fixture()
+        before = main.research_readiness()
+        with duckdb.connect(str(self.path)) as con:
+            con.execute("CREATE TABLE canonical_record_certification_9999 "
+                        "(eligible VARCHAR, trade_date DATE)")
+            con.execute("INSERT INTO canonical_record_certification_9999 VALUES "
+                        "('ELIGIBLE','2026-12-04'),('BLOCKED','2026-12-05')")
+            con.execute("CREATE TABLE held_records (symbol VARCHAR)")
+            con.execute("INSERT INTO held_records VALUES ('CCC')")
+        after = main.research_readiness()
+        for field in ("certification_rows", "eligible_records", "held_records",
+                      "admitted_records"):
+            self.assertEqual(after["record_counts"][field], before["record_counts"][field])
+        self.assertEqual(after["symbols_with_price_history"], 2)
+        self.assertFalse(after["production_recommendations_enabled"])
+        self.assertFalse(after["ai_recommendations_enabled"])
+        self.assertIsNone(after["latest_admitted_session"])
+
+
 if __name__ == "__main__":
     unittest.main()

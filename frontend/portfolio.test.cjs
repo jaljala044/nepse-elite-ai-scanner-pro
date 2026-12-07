@@ -3,6 +3,14 @@ const fs = require("node:fs");
 const { test } = require("node:test");
 const vm = require("node:vm");
 
+function portfolioWindow(confirm = () => true) {
+  return Object.assign(new EventTarget(), {
+    confirm,
+    NepsePortfolioFormat: { money: value => value },
+    NepsePortfolioAllocation: { allocation: () => [] }
+  });
+}
+
 test("private web controls use the existing owner-scoped CRUD routes", async () => {
   const nodes = new Map();
   function element(tag = "div") {
@@ -56,11 +64,7 @@ test("private web controls use the existing owner-scoped CRUD routes", async () 
       return result;
     }};
   };
-  const window = {
-    confirm: () => confirmRemoval,
-    NepsePortfolioFormat: { money: value => value },
-    NepsePortfolioAllocation: { allocation: () => [] }
-  };
+  const window = portfolioWindow(() => confirmRemoval);
   vm.runInNewContext(fs.readFileSync(require.resolve("./portfolio.js"), "utf8"), {
     document: { getElementById: byId, createElement: element }, window, fetch, AbortSignal
   });
@@ -117,13 +121,15 @@ test("private web controls use the existing owner-scoped CRUD routes", async () 
   assert.equal(calls.filter(call => call.method === "PATCH").length, 3);
 });
 
-test("transaction and preference forms use owner-scoped mutation routes", async () => {
+function portfolioDocument() {
   const nodes = new Map();
   function element(tag = "div") {
     return {
       tagName: tag.toUpperCase(), elements: [], value: "", handlers: {},
       hidden: false, disabled: false,
-      append() {}, replaceChildren() {},
+      children: [],
+      append(...children) { this.children.push(...children); },
+      replaceChildren(...children) { this.children = children; },
       insertRow() { return element(); },
       createTHead() { return element(); },
       createTBody() { return element(); },
@@ -135,6 +141,12 @@ test("transaction and preference forms use owner-scoped mutation routes", async 
       ["portfolio-create", "portfolio-edit", "portfolio-transaction", "portfolio-preference"].includes(id) ? "form" : "div"));
     return nodes.get(id);
   }
+  return { getElementById: byId, createElement: element };
+}
+
+test("transaction and preference forms use owner-scoped mutation routes", async () => {
+  const document = portfolioDocument();
+  const byId = document.getElementById;
   const writes = [];
   const portfolio = { id: "portfolio-1", name: "Core" };
   const fetch = async (path, options) => {
@@ -149,13 +161,9 @@ test("transaction and preference forms use owner-scoped mutation routes", async 
     else if (path.endsWith("/preferences")) result = { preferences: [] };
     return { status: options.method === "POST" ? 201 : 200, ok: true, json: async () => result };
   };
-  const window = {
-    confirm: () => true,
-    NepsePortfolioFormat: { money: value => value },
-    NepsePortfolioAllocation: { allocation: () => [] }
-  };
+  const window = portfolioWindow();
   vm.runInNewContext(fs.readFileSync(require.resolve("./portfolio.js"), "utf8"), {
-    document: { getElementById: byId, createElement: element }, window, fetch, AbortSignal
+    document, window, fetch, AbortSignal
   });
   await new Promise(setImmediate);
   await new Promise(setImmediate);
@@ -195,4 +203,73 @@ test("transaction and preference forms use owner-scoped mutation routes", async 
   byId("portfolio-tx-date").value = "2026-11-30";
   await byId("portfolio-transaction").handlers.submit(event);
   assert.equal(writes.length, 2);
+});
+
+test("pagehide clears the previous portfolio and pageshow revalidates a cached page", async () => {
+  const document = portfolioDocument();
+  const byId = document.getElementById;
+  const window = portfolioWindow();
+  const oldPortfolio = { id: "old", name: "Old private portfolio" };
+  const newPortfolio = { id: "new", name: "New private portfolio" };
+  let portfolio = oldPortfolio;
+  let listCalls = 0;
+  let releaseStaleResponse;
+  let staleBodyReads = 0;
+  const response = data => ({ status: 200, ok: true, json: async () => data });
+  const fetch = async path => {
+    if (path === "/v1/portfolios") {
+      listCalls++;
+      return response({ portfolios: [portfolio] });
+    }
+    if (path === "/v1/portfolios/old" && listCalls === 3) {
+      return new Promise(resolve => {
+        releaseStaleResponse = () => resolve({
+          status: 200,
+          ok: true,
+          json: async () => {
+            staleBodyReads++;
+            return oldPortfolio;
+          }
+        });
+      });
+    }
+    const detail = path === "/v1/portfolios/" + portfolio.id ? portfolio : {};
+    return response(detail);
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve("./portfolio.js"), "utf8"), {
+    document, window, fetch, AbortSignal
+  });
+  await new Promise(setImmediate);
+  assert.equal(byId("portfolio-name").textContent, oldPortfolio.name);
+  assert.equal(byId("portfolio-edit").hidden, false);
+  assert.equal(byId("portfolio-select").children.length, 1);
+
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(byId("portfolio-select").children.length, 0);
+  assert.equal(byId("portfolio-name").textContent, "No portfolio selected");
+  assert.equal(byId("portfolio-edit").hidden, true);
+  assert.equal(byId("portfolio-entry").hidden, true);
+  assert.match(byId("portfolio-status").textContent, /Private session unavailable/);
+
+  window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+  assert.equal(listCalls, 1);
+  window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  await new Promise(setImmediate);
+  assert.equal(listCalls, 2);
+  assert.equal(byId("portfolio-name").textContent, oldPortfolio.name);
+
+  const pendingRefresh = byId("portfolio-refresh").handlers.click();
+  await new Promise(setImmediate);
+  assert.equal(typeof releaseStaleResponse, "function");
+  window.dispatchEvent(new Event("pagehide"));
+  portfolio = newPortfolio;
+  window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+  await new Promise(setImmediate);
+  assert.equal(listCalls, 4);
+  assert.equal(byId("portfolio-name").textContent, newPortfolio.name);
+
+  releaseStaleResponse();
+  await pendingRefresh;
+  assert.equal(staleBodyReads, 0);
+  assert.equal(byId("portfolio-name").textContent, newPortfolio.name);
 });

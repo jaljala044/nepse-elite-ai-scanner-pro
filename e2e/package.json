@@ -1,0 +1,11 @@
+{
+  "name": "nepse-research-e2e",
+  "private": true,
+  "description": "Browser regression tests for the research terminal UI states (auth, missing data, stale data, API errors).",
+  "scripts": {
+    "test": "node ui-regression.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

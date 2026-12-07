@@ -1,10 +1,10 @@
 import os
-import tempfile
 import unittest
 from pathlib import Path
 
 os.environ.setdefault("NEPSE_PORTFOLIO_DB", "")
 
+from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service as service
 from app import portfolio_analytics as analytics
 from app import temporal_registry
@@ -13,7 +13,7 @@ from datetime import date
 
 class PortfolioAnalyticsTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.db = Path(self.tmp.name) / "portfolios.sqlite3"
         os.environ["NEPSE_PORTFOLIO_DB"] = str(self.db)
         self.owner = "owner-a"

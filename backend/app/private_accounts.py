@@ -8,10 +8,39 @@ import re
 from pathlib import Path
 from fastapi import HTTPException, Request
 
+from .private_paths import (
+    assert_private_directory_boundary,
+    assert_private_file_identity,
+    close_connection,
+    connect_guard,
+    prepare_private_sqlite,
+    private_file_identity,
+    secure_sidecars,
+    verify_private_sqlite,
+)
+
+def _exactly_one_header(request: Request, name: str) -> str:
+    """Return a single raw header value, refusing duplicates or lists.
+
+    A trusted proxy strips client copies before injecting its own. If a
+    duplicate still arrives (misconfigured proxy, smuggling attempt, comma
+    joined list), the identity is ambiguous: taking the first value could
+    authenticate whichever copy the attacker placed there, so the request is
+    refused instead of guessed at.
+    """
+    values = request.headers.getlist(name)
+    if len(values) != 1:
+        raise HTTPException(401, "Authentication required")
+    value = values[0]
+    if not value or "," in value or value != value.strip():
+        raise HTTPException(401, "Authentication required")
+    return value
+
+
 def principal(request: Request):
     secret=os.getenv("NEPSE_PROXY_SECRET","")
-    provided=request.headers.get("x-nepse-proxy-secret","")
-    subject=request.headers.get("x-nepse-subject","")
+    provided=_exactly_one_header(request, "x-nepse-proxy-secret")
+    subject=_exactly_one_header(request, "x-nepse-subject")
     if len(secret)<32 or not hmac.compare_digest(secret.encode(),provided.encode()):
         raise HTTPException(401,"Authentication required")
     if not re.fullmatch(r"[A-Za-z0-9_.:@-]{1,200}",subject):
@@ -19,20 +48,57 @@ def principal(request: Request):
     return subject
 
 def _connect():
-    path=Path(os.getenv("NEPSE_PRIVATE_DB","private/accounts.sqlite3"))
-    path.parent.mkdir(parents=True,exist_ok=True)
-    c=sqlite3.connect(path)
+    # Watchlists are private account data: force 0600 on the database, tighten
+    # the parent directory only when we own it, and harden SQLite sidecars.
+    path=prepare_private_sqlite(Path(os.getenv("NEPSE_PRIVATE_DB","private/accounts.sqlite3")))
+    # Close the prepare-to-connect gap: a swapped or symlinked replacement is
+    # refused here instead of being followed by sqlite3.connect.
+    verify_private_sqlite(path)
+    identity=private_file_identity(path)
+    # SQLite now holds its own descriptor to whatever the path resolved to.
+    # Compare that resolution with the verified inode before any statement;
+    # a substitution is closed unused so no private row reaches the target.
+    with connect_guard() as descriptors:
+        c=sqlite3.connect(path)
+        try:
+            # SQLite may defer materialising the database descriptor until the
+            # first btree access (observed for an empty or contended store),
+            # which would make descriptor attribution inconclusive. Force it
+            # open with a read-only pragma: a substituted database receives
+            # only this schema read before the connection is closed unused.
+            c.execute("PRAGMA schema_version").fetchone()
+            # The private directory is the isolation boundary; re-check it
+            # after connect so a directory that became shared during the
+            # connect window is refused before any statement runs.
+            assert_private_directory_boundary(path)
+            assert_private_file_identity(path, identity,
+                                         fds_before=descriptors)
+        except Exception:
+            c.close()
+            raise
     c.execute("CREATE TABLE IF NOT EXISTS watchlists (owner TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY(owner,symbol))")
+    secure_sidecars(path)
     return c
 
 def watchlist(owner):
-    with _connect() as c:
-        return [r[0] for r in c.execute("SELECT symbol FROM watchlists WHERE owner=? ORDER BY symbol",(owner,))]
+    # sqlite3 connections commit on context exit but never close, so an
+    # unclosed handle per request leaks descriptors until the process exhausts
+    # them. Always release the connection explicitly.
+    c=_connect()
+    try:
+        with c:
+            return [r[0] for r in c.execute("SELECT symbol FROM watchlists WHERE owner=? ORDER BY symbol",(owner,))]
+    finally:
+        close_connection(c)
 
 def set_watchlist(owner,symbols):
     if len(symbols)>300 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z0-9]{1,20}",s) for s in symbols):
         raise ValueError("Invalid watchlist")
-    with _connect() as c:
-        c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
-        c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
+    c=_connect()
+    try:
+        with c:
+            c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
+            c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
+    finally:
+        close_connection(c)
     return watchlist(owner)

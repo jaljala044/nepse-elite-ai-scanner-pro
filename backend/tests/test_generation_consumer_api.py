@@ -341,5 +341,29 @@ class TestGenerationEnvironmentRestoration(unittest.TestCase):
             self.assertEqual(dict(os.environ), before)
 
 
+    def test_environment_restored_after_success_failure_and_teardown(self):
+        class Probe(TestGenerationConsumerAPI):
+            def runTest(self):
+                self.assertNotEqual(os.environ["NEPSE_API_DATABASE"], original)
+                if mode == "assertion":
+                    self.fail("synthetic assertion failure")
+            def tearDown(self):
+                if mode == "teardown":
+                    raise RuntimeError("synthetic teardown failure")
+        with tempfile.TemporaryDirectory() as td:
+            original = str(Path(td) / "original.duckdb")
+            with patch.dict(os.environ, {"NEPSE_API_DATABASE": original,
+                                        "NEPSE_RELEASE_GATE_APPROVAL": "original"}):
+                before = dict(os.environ)
+                for mode in ("success", "assertion", "teardown"):
+                    with self.subTest(mode=mode):
+                        case = Probe()
+                        result = case.run()
+                        self.assertEqual(len(result.failures), int(mode == "assertion"))
+                        self.assertEqual(len(result.errors), int(mode == "teardown"))
+                        self.assertEqual(dict(os.environ), before)
+                        self.assertFalse(Path(case.tmp.name).exists())
+
+
 if __name__ == "__main__":
     unittest.main()

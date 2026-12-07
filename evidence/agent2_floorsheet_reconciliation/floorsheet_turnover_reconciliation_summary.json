@@ -1,0 +1,78 @@
+{
+  "controls": {
+    "additional_expenditure_usd": 0,
+    "admitted_records": 0,
+    "ai_buy": "DISABLED",
+    "all_outputs_action": "HOLD",
+    "eligible": false,
+    "production": "HOLD",
+    "publication_authentication": "UNVERIFIED",
+    "source_lineage_independence": "UNVERIFIED"
+  },
+  "limitations": [
+    "SocrateAI is an additional candidate source, not an official NEPSE source.",
+    "Exact amount matches are not proof of independent source lineage.",
+    "The 201 missing turnover values are candidate backfills only; the canonical turnover register is unchanged.",
+    "The 2 mismatches remain conflicts and must not be overwritten.",
+    "The 19,128 source keys without turnover-review rows require universe/scope classification.",
+    "The 70-file Urek overlap was not reprocessed; its earlier 70-date cross-source comparison is preserved as prior work."
+  ],
+  "reconciliation": {
+    "amount_conflicts": 2,
+    "date_symbol_keys": 41994,
+    "exact_amount_matches": 22663,
+    "matched_turnover_review_keys": 22866,
+    "mismatch_details": [
+      {
+        "socrateai_amount": "15009935.7",
+        "symbol": "APHL",
+        "trading_date": "2026-07-29",
+        "turnover_delta": "59430.0",
+        "turnover_status": "FLOORSHEET_CONFLICT",
+        "turnover_value": "14950505.7"
+      },
+      {
+        "socrateai_amount": "14838865.0",
+        "symbol": "GCIL",
+        "trading_date": "2026-09-16",
+        "turnover_delta": "4584.0",
+        "turnover_status": "CORROBORATED_OFFICIAL",
+        "turnover_value": "14834281"
+      }
+    ],
+    "rounding_matches": 0,
+    "source_keys_without_turnover_review_row": 19128,
+    "status_counts": {
+      "AMOUNT_MISMATCH": 2,
+      "EXACT_AMOUNT_MATCH": 22663,
+      "NO_TURNOVER_REVIEW_ROW": 19128,
+      "TURNOVER_VALUE_MISSING": 201
+    },
+    "turnover_review_rows_without_source_key": 0,
+    "uncovered_candidate_dates": [
+      "2026-07-24"
+    ],
+    "uncovered_turnover_candidates": 201
+  },
+  "source": {
+    "artifact_id": 14932801051,
+    "artifact_sha256": "6290fb8db109a78eb73ea0459e4749174244ce38ad45edf1bbdb6ddb65e5233c",
+    "artifact_size_bytes": 143715264,
+    "date_count": 120,
+    "first_date": "2026-05-18",
+    "last_date": "2026-11-24",
+    "rows": 6407328,
+    "socrateai_commit": "cfa92493e93211c7019a5cd0b2cbe7d400d9c4e3",
+    "socrateai_files": 120,
+    "socrateai_repo": "socrateai-official/nepse-open-data",
+    "urek_overlap_files_present": 70,
+    "workflow_run_id": 45416905641
+  },
+  "turnover_input": {
+    "overlapping_turnover_dates": 114,
+    "recovery_zip_sha256": "2dace52126729886ef6640d833c71a2c6c41ae1fc4a80bd546f664c4cd257a9f",
+    "repository": "jaljala044/Nepse-master-data",
+    "turnover_review_hold_rows": 211311,
+    "turnover_review_hold_sha256": "2774a9a291510b1ddc3b01bb8c0a5fd31eb1db7b8f1a966765c0880e1d1682dd"
+  }
+}

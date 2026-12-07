@@ -1,0 +1,3 @@
+trading_date,symbol,socrateai_rows,socrateai_transactions,socrateai_quantity,socrateai_amount,turnover_status,turnover_value,turnover_delta,floorsheet_sources,review_class,source_lineage_independence,raw_source_authentication,comparison_status,action,eligible,publication_authentication,admitted_records
+2026-07-29,APHL,302,302,17554.0,15009935.7,FLOORSHEET_CONFLICT,14950505.7,59430.0,chukul;hf,PRESENT_FLOORSHEET_CONFLICT,UNVERIFIED,UNVERIFIED,AMOUNT_MISMATCH,HOLD,false,UNVERIFIED,0
+2026-09-16,GCIL,195,195,39199.0,14838865.0,CORROBORATED_OFFICIAL,14834281,4584.0,,PRESENT_CORROBORATED_OFFICIAL,UNVERIFIED,UNVERIFIED,AMOUNT_MISMATCH,HOLD,false,UNVERIFIED,0

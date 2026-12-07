@@ -52,7 +52,6 @@ class PrivateFileIdentity(NamedTuple):
 _CONNECT_LOCK = threading.RLock()
 
 
-@contextmanager
 _STORE_SESSION_LOCKS = {}
 _STORE_SESSION_LOCKS_GUARD = threading.Lock()
 

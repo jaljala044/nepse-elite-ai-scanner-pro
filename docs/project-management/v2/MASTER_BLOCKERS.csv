@@ -1,0 +1,10 @@
+id,owner,blocker,status,evidence
+V2-B01,agent-01,RB01-RB08 and physical readiness qualification,OPEN,PR600 ed698443
+V2-B02,agent-02,Original publication authentication and extension ledger,OPEN,PR601 and master-data PR97
+V2-B03,agent-04,Calendar and lifecycle qualification,OPEN,Historical security-master and calendar evidence
+V2-B04,agent-05,Canonical identity and admission,OPEN,Production HOLD
+V2-B05,agent-06,Combined integration and exact-head CI,OPEN,PR599
+V2-B06,agent-07,Independent acceptance,OPEN,Original 40-requirement denominator
+V2-B07,agent-08,Physical cross-repository coverage audit,OPEN,D01-D50 user assignment
+V2-B08,agent-10,Portable storage security and publication,OPEN,Reported Phase6 local head 07869401
+V2-B09,agent-09,Full original 435-task and retired-agent reconciliation,OPEN,Historical register references

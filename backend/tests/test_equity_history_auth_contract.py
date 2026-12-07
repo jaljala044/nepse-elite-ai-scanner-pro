@@ -287,6 +287,54 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
         self.assertEqual(bounded["results"]["NABIL"]["status"], "single_source_only")
         self.assertFalse(bounded["admission_allowed"])
 
+    def test_live_quote_preserves_upstream_timestamp_and_marks_stale_data(self):
+        from datetime import datetime, timedelta
+        from app import live_market
+        old = (datetime.now(live_market.NPT) - timedelta(hours=2)).isoformat()
+        with patch.object(live_market, "_symbol_maps", return_value=({"NABIL": 131}, {})), patch.object(
+            live_market, "_payload", return_value={"status": "ok", "data": [
+                {"symbol": "NABIL", "ltp": 500, "last_updated": old}
+            ]}
+        ), patch.object(live_market, "floorsheet_dates", return_value=[]):
+            result = live_market.live_quote("NABIL")
+        self.assertEqual(result["intraday"]["last_updated"], old)
+        self.assertTrue(result["freshness"]["stale"])
+        self.assertGreaterEqual(result["freshness"]["age_seconds"], 7199)
+        self.assertEqual(result["data_class"], "live_provisional")
+        self.assertFalse(result["certified"])
+        self.assertFalse(result["production_recommendations_enabled"])
+
+    def test_live_quote_malformed_timestamp_is_stale_not_fresh(self):
+        from app import live_market
+        with patch.object(live_market, "_symbol_maps", return_value=({"NABIL": 131}, {})), patch.object(
+            live_market, "_payload", return_value={"status": "ok", "data": [
+                {"symbol": "NABIL", "ltp": 500, "last_updated": "not-a-timestamp"}
+            ]}
+        ), patch.object(live_market, "floorsheet_dates", return_value=[]):
+            result = live_market.live_quote("NABIL")
+        self.assertTrue(result["freshness"]["stale"])
+        self.assertIsNone(result["freshness"]["age_seconds"])
+        self.assertEqual(result["freshness"]["last_updated"], "not-a-timestamp")
+
+    def test_floorsheet_distinguishes_unknown_symbol_missing_session_and_empty_data(self):
+        from app import live_market
+        with patch.object(live_market, "_symbol_maps", return_value=({}, {})):
+            unknown = live_market.live_floorsheet("NABIL")
+        self.assertEqual(unknown["status"], "unavailable")
+        self.assertEqual(unknown["reason"], "symbol_not_in_lookup")
+        with patch.object(live_market, "_symbol_maps", return_value=({"NABIL": 131}, {})), patch.object(
+            live_market, "floorsheet_dates", return_value=["2026-12-01"]
+        ):
+            absent = live_market.live_floorsheet("NABIL", "2026-12-02")
+        self.assertEqual(absent["reason"], "session_not_available")
+        with patch.object(live_market, "_symbol_maps", return_value=({"NABIL": 131}, {})), patch.object(
+            live_market, "floorsheet_dates", return_value=["2026-12-01"]
+        ), patch.object(live_market, "_floor_for_date", return_value=({"transactions": []}, None)):
+            empty = live_market.live_floorsheet("NABIL", "2026-12-01")
+        self.assertEqual(empty["reason"], "empty_floorsheet")
+        self.assertFalse(empty["certified"])
+        self.assertFalse(empty["production_recommendations_enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()

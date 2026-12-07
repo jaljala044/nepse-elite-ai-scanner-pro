@@ -259,9 +259,10 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                 if v is not None and (best is None or str(v) > str(best)):
                     best = v
             if best is not None:
+                # Loaded research coverage is not certification-ledger
+                # coverage. Keep the two dates independent; absence of a
+                # ledger session remains UNKNOWN rather than borrowing OHLCV.
                 out["latest_loaded_session"] = str(best)
-                if out["latest_certified_session"] == UNKNOWN:
-                    out["latest_certified_session"] = str(best)
 
         # turnover: sidecar + corroboration views of the active generation
         tview = next((i.get("table") for n, i in active_views.items()

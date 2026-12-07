@@ -52,28 +52,33 @@ jobs:
           from pathlib import Path
           out = Path("data/reports/integrated-evidence-audit")
           expected = {
-              "registry": "data/evidence/security-registry-snapshot.json",
-              "source_object_manifest": "data/evidence/source-object-manifest.jsonl",
+              "security_registry_snapshot_json": "data/evidence/security-registry-snapshot.json",
+              "security_id_snapshot_csv": "data/reference/nepse_security_id_snapshot_2026-11-25.csv",
+              "source_object_manifest": "data/evidence/acquired/source-object-manifest.jsonl",
               "raw_source_root": "data/raw",
-              "calendar_manifest": "data/evidence/calendar-evidence-manifest.json",
-              "source_date_manifest": "data/evidence/source-file-date-manifest.jsonl",
-              "ohlcv_inputs": "data/normalized/ohlcv",
-              "security_universe_csv": "data/reference/security_master_snapshot.csv",
+              "calendar_manifest": "data/evidence/acquired/calendar-evidence-manifest-2026.json",
+              "source_date_manifest": "data/evidence/acquired/source-file-date-manifest.jsonl",
+              "normalized_ohlcv_inputs": "data/normalized/ohlcv",
+              "official_per_security_history_capture": "data/evidence/raw/nepse/security-history/2026-10-05_to_2026-11-26/capture-report.json",
+              "security_universe_csv": "data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv",
               "session_calendar_csv": "data/reference/nepse_session_calendar.csv",
-              "floorsheet_manifest": "data/reports/floorsheet-window-acquisition.json",
+              "floorsheet_window_manifest": "data/reports/floorsheet-window-acquisition.json",
               "floorsheet_date_list": "data/reference/nepse_observed_index_dates_2026-05-18_2026-11-24.csv",
-              "broker_observations": "data/normalized/broker-party-observations.csv",
+              "broker_party_observations_csv": "data/normalized/broker-party-observations.csv",
+              "broker_aggregates_json": "data/evidence/acquired/broker-aggregates-2026-11-19.json",
           }
           states = {}
           for name, value in expected.items():
               path = Path(value)
-              present = path.exists() and (any(path.glob("*.csv")) if path.is_dir() else True)
+              present = path.exists() and (any(path.rglob("*.csv")) if path.is_dir() else True)
               states[name] = {"input": value, "status": "available" if present else "skipped_missing_input"}
           (out / "input-availability.json").write_text(json.dumps(states, indent=2) + "\n")
           PY
-          if [ -f data/evidence/source-object-manifest.jsonl ] && [ -d data/raw ]; then
+          if [ -f data/evidence/acquired/source-object-manifest.jsonl ] && [ -d data/raw ]; then
+            # Manifest local_path values span data/raw and data/evidence/raw.
+            # Audit from the repository root and report missing bytes without repair.
             python backend/audit_source_evidence_inventory.py \
-              --manifest data/evidence/source-object-manifest.jsonl --raw-root data/raw \
+              --manifest data/evidence/acquired/source-object-manifest.jsonl --raw-root . \
               --output "$OUT/source-evidence-inventory.json" || true
           else
             printf '{"status":"skipped_missing_source_manifest_or_raw_root"}\n' > "$OUT/source-evidence-inventory-status.json"
@@ -88,12 +93,12 @@ jobs:
           Path("data/reports/integrated-evidence-audit/registry-validation.json").write_text(json.dumps(result,indent=2)+"\n")
           PY
           fi
-          if [ -f data/evidence/calendar-evidence-manifest.json ]; then
+          if [ -f data/evidence/acquired/calendar-evidence-manifest-2026.json ]; then
             python - <<'PY'
           import json
           from pathlib import Path
           from app.calendar_evidence_manifest import validate_calendar_evidence_manifest
-          raw=json.loads(Path("data/evidence/calendar-evidence-manifest.json").read_text())
+          raw=json.loads(Path("data/evidence/acquired/calendar-evidence-manifest-2026.json").read_text())
           result=validate_calendar_evidence_manifest(raw["claims"],raw["captures"])
           Path("data/reports/integrated-evidence-audit/calendar-validation.json").write_text(json.dumps(result,indent=2)+"\n")
           PY
@@ -104,11 +109,11 @@ jobs:
             python backend/reconcile_ohlcv_source_daily.py "${args[@]}" \
               --output "$OUT/ohlcv-daily-reconciliation.json"
           fi
-          if [ -f data/evidence/source-file-date-manifest.jsonl ] && [ -f data/reference/nepse_session_calendar.csv ]; then
+          if [ -f data/evidence/acquired/source-file-date-manifest.jsonl ] && [ -f data/reference/nepse_session_calendar.csv ]; then
             python backend/build_calendar_coverage_matrix.py \
-              --manifest data/evidence/source-file-date-manifest.jsonl \
+              --manifest data/evidence/acquired/source-file-date-manifest.jsonl \
               --calendar data/reference/nepse_session_calendar.csv \
-              --start-date 2025-11-25 --end-date 2026-11-25 \
+              --start-date 2015-01-04 --end-date 2026-11-26 \
               --output "$OUT/calendar-coverage-matrix.json"
           else
             printf '{"status":"skipped_missing_source_date_manifest_or_calendar"}\n' > "$OUT/calendar-coverage-matrix-status.json"
@@ -137,16 +142,59 @@ jobs:
           else
             printf '{"status":"skipped_missing_acquisition_manifest_or_date_list"}\n' > "$OUT/floorsheet-status.json"
           fi
-          if [ -f data/reference/security_master_snapshot.csv ] && [ -f data/reference/nepse_session_calendar.csv ] && compgen -G "data/normalized/ohlcv/*.csv" > /dev/null; then
-            args=()
-            for file in data/normalized/ohlcv/*.csv; do args+=(--input "$file"); done
+          if [ -f data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv ] && \
+             [ -f data/reference/nepse_session_calendar.csv ] && \
+             [ -f data/evidence/raw/nepse/security-history/2026-10-05_to_2026-11-26/capture-report.json ]; then
+            # The official endpoint capture is an observation-coverage source,
+            # not normalized OHLCV and not a promotion/admission artifact.
+            python - <<'PY'
+          import csv, json
+          from pathlib import Path
+          capture_path=Path("data/evidence/raw/nepse/security-history/2026-10-05_to_2026-11-26/capture-report.json")
+          capture=json.loads(capture_path.read_text(encoding="utf-8"))
+          output=Path("data/reports/integrated-evidence-audit/official-history-observations.csv")
+          with output.open("w",newline="",encoding="utf-8") as handle:
+              writer=csv.DictWriter(handle,fieldnames=("source_id","symbol","date"))
+              writer.writeheader()
+              for security in capture.get("symbols",[]):
+                  for row in security.get("rows",[]):
+                      writer.writerow({
+                          "source_id":capture["source_id"],
+                          "symbol":security["symbol"],
+                          "date":row["business_date"],
+                      })
+          PY
             python backend/build_security_coverage_report.py \
-              --universe data/reference/security_master_snapshot.csv \
+              --universe data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv \
               --calendar data/reference/nepse_session_calendar.csv \
-              "${args[@]}" --start-date 2025-11-25 --end-date 2026-11-25 \
+              --input "$OUT/official-history-observations.csv" \
+              --start-date 2026-10-05 --end-date 2026-11-26 \
               --output "$OUT/security-coverage.json" || true
           else
-            printf '{"status":"skipped_missing_universe_calendar_or_ohlcv_inputs"}\n' > "$OUT/security-coverage-status.json"
+            printf '{"status":"skipped_missing_universe_calendar_or_official_history_capture"}\n' > "$OUT/security-coverage-status.json"
+          fi
+          if [ -f data/evidence/acquired/broker-aggregates-2026-11-19.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          value=json.loads(Path("data/evidence/acquired/broker-aggregates-2026-11-19.json").read_text())
+          report={
+              "status":"available_incomplete_source_aggregate",
+              "source_id":value.get("source_id"),
+              "source_revision":value.get("source_revision"),
+              "trade_date":value.get("trade_date"),
+              "contract_rows":value.get("contract_rows"),
+              "party_observation_count":value.get("party_observation_count"),
+              "unique_contract_ids":value.get("unique_contract_ids"),
+              "duplicate_contract_ids":value.get("duplicate_contract_ids"),
+              "distinct_broker_codes":value.get("distinct_broker_codes"),
+              "quantity_times_rate_amount_exceptions":value.get("quantity_times_rate_amount_exceptions"),
+              "completeness":value.get("completeness"),
+              "identity_policy":value.get("identity_policy"),
+              "canonical_promotion_allowed":False,
+          }
+          Path("data/reports/integrated-evidence-audit/broker-aggregate-status.json").write_text(json.dumps(report,indent=2)+"\n")
+          PY
           fi
           if compgen -G "data/normalized/ohlcv/*.csv" > /dev/null; then
             args=()

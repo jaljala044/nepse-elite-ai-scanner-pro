@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 
 from .private_paths import (
+    PrivatePathError,
     assert_private_directory_boundary,
     assert_private_file_identity,
     close_connection,
@@ -48,18 +49,22 @@ def principal(request: Request):
         raise HTTPException(401,"Verified subject required")
     return subject
 
-def _connect():
+def _connect(path=None, *, session_identity=None):
     # Watchlists are private account data: force 0600 on the database, tighten
     # the parent directory only when we own it, and harden SQLite sidecars.
-    path=prepare_private_sqlite(Path(os.getenv("NEPSE_PRIVATE_DB","private/accounts.sqlite3")))
+    path = prepare_private_sqlite(path if path is not None else Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3")))
     # Close the prepare-to-connect gap: a swapped or symlinked replacement is
     # refused here instead of being followed by sqlite3.connect.
     verify_private_sqlite(path)
-    identity=private_file_identity(path)
+    identity = private_file_identity(path)
+    if session_identity is not None and identity[:2] != session_identity[:2]:
+        raise PrivatePathError(f"private database was replaced after verification: {path}")
     # SQLite now holds its own descriptor to whatever the path resolved to.
     # Compare that resolution with the verified inode before any statement;
     # a substitution is closed unused so no private row reaches the target.
     with connect_guard() as descriptors:
+        if session_identity is not None:
+            assert_private_file_identity(path, session_identity)
         c=sqlite3.connect(path)
         try:
             # SQLite may defer materialising the database descriptor until the
@@ -77,16 +82,21 @@ def _connect():
         except Exception:
             c.close()
             raise
-    c.execute("CREATE TABLE IF NOT EXISTS watchlists (owner TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY(owner,symbol))")
-    secure_sidecars(path)
+    try:
+        c.execute("CREATE TABLE IF NOT EXISTS watchlists (owner TEXT NOT NULL, symbol TEXT NOT NULL, PRIMARY KEY(owner,symbol))")
+        secure_sidecars(path)
+    except BaseException:
+        close_connection(c)
+        raise
     return c
 
 def watchlist(owner):
     # sqlite3 connections commit on context exit but never close, so an
     # unclosed handle per request leaks descriptors until the process exhausts
     # them. Always release the connection explicitly.
-    with private_store_session_guard():
-        c=_connect()
+    path = Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3"))
+    with private_store_session_guard(path) as (path, identity):
+        c = _connect(path, session_identity=identity)
         try:
             with c:
                 return [r[0] for r in c.execute("SELECT symbol FROM watchlists WHERE owner=? ORDER BY symbol",(owner,))]
@@ -96,8 +106,9 @@ def watchlist(owner):
 def set_watchlist(owner,symbols):
     if len(symbols)>300 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z0-9]{1,20}",s) for s in symbols):
         raise ValueError("Invalid watchlist")
-    with private_store_session_guard():
-        c=_connect()
+    path = Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3"))
+    with private_store_session_guard(path) as (path, identity):
+        c = _connect(path, session_identity=identity)
         try:
             with c:
                 c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))

@@ -167,7 +167,7 @@ def set_notification_preference(owner: str, portfolio_id: str, *, channel: str,
     if not _valid_destination(kind, dest):
         raise ValueError("invalid notification destination for channel")
     now = _now().isoformat()
-    with service._connect() as con:
+    with service._session() as con:
         _ensure_schema(con)
         exists = con.execute(
             "SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
@@ -199,7 +199,7 @@ def set_notification_preference(owner: str, portfolio_id: str, *, channel: str,
 
 
 def list_notification_preferences(owner: str, portfolio_id: str) -> list[dict] | None:
-    with service._connect() as con:
+    with service._session() as con:
         _ensure_schema(con)
         exists = con.execute(
             "SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
@@ -468,7 +468,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
     results = []
 
     claimed = []
-    with service._connect() as con:
+    with service._session() as con:
         _ensure_schema(con)
         con.execute("BEGIN IMMEDIATE")
         # Soft-deleted portfolios must stop producing notifications.
@@ -512,7 +512,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
     # Deliver outside any database transaction/lock.
     outcomes = []
     for item in claimed:
-        with service._connect() as con:
+        with service._session() as con:
             _ensure_schema(con)
             row = con.execute("SELECT * FROM notification_outbox WHERE id=?",
                               (item["id"],)).fetchone()
@@ -534,7 +534,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                            "error": f"adapter_exception:{type(exc).__name__}"}
         outcomes.append((item, row, notification, outcome))
 
-    with service._connect() as con:
+    with service._session() as con:
         _ensure_schema(con)
         con.execute("BEGIN IMMEDIATE")
         for item, row, notification, outcome in outcomes:
@@ -591,7 +591,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
 
 def cancel_pending_notifications(owner: str, portfolio_id: str) -> int:
     """Cancel queued/in-flight deliveries for a portfolio (e.g. on delete)."""
-    with service._connect() as con:
+    with service._session() as con:
         _ensure_schema(con)
         cur = con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
@@ -602,7 +602,7 @@ def cancel_pending_notifications(owner: str, portfolio_id: str) -> int:
 
 
 def outbox_status(owner: str, portfolio_id: str) -> dict | None:
-    with service._connect() as con:
+    with service._session() as con:
         _ensure_schema(con)
         exists = con.execute(
             "SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",

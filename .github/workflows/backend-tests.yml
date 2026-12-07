@@ -96,6 +96,45 @@ jobs:
       - name: Mandatory physical A10 replay qualification
         run: python -m unittest discover -s tests -p test_agent11_a3_adversarial_regression.py -v
         working-directory: backend
+      - name: Strict resource cleanup qualification
+        working-directory: backend
+        env:
+          PYTHONWARNINGS: error::ResourceWarning
+        run: |
+          python - <<'PY'
+          import gc
+          import sys
+          import unittest
+          import warnings
+
+          unraisable = []
+          previous = sys.unraisablehook
+          def capture(event):
+              unraisable.append((event.exc_type.__name__, str(event.exc_value)))
+              previous(event)
+          sys.unraisablehook = capture
+          try:
+              with warnings.catch_warnings():
+                  warnings.simplefilter("error", ResourceWarning)
+                  suite = unittest.TestSuite()
+                  for pattern in (
+                      "test_agent6_market_intelligence.py",
+                      "test_audit_floorsheet_sources.py",
+                      "test_build_security_coverage_report.py",
+                      "test_correction_impact_level5.py",
+                      "test_historical_identity_readiness.py",
+                      "test_official_bulk_symbol_scope.py",
+                  ):
+                      loader = unittest.TestLoader()
+                      suite.addTests(loader.discover("tests", pattern=pattern))
+                  result = unittest.TextTestRunner(verbosity=2).run(suite)
+                  gc.collect()
+          finally:
+              sys.unraisablehook = previous
+          if not result.wasSuccessful() or result.skipped or unraisable or not result.testsRun:
+              raise SystemExit(f"Strict resource qualification failed: {unraisable!r}")
+          print(f"STRICT RESOURCE QUALIFICATION PASS: {result.testsRun} tests, zero unraisable exceptions")
+          PY
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
         working-directory: backend

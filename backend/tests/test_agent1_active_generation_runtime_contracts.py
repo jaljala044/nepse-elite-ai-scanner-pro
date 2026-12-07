@@ -92,7 +92,7 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         self.assertEqual(result["admitted_records"], 0)
 
     def test_release_status_keeps_loaded_and_certification_sessions_distinct(self):
-        make_db(self.db, gap_view=False)
+        make_db(self.db)
         with patch.dict(os.environ, {
             "NEPSE_STAGING_DB": str(self.db),
             "NEPSE_RELEASE_STATUS_DB": "",

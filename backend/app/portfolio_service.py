@@ -15,6 +15,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .private_paths import (
+    PrivatePathError,
     assert_private_directory_boundary,
     assert_private_file_identity,
     close_connection,
@@ -40,8 +41,9 @@ def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
     return result
 
 
-def _connect():
-    path = Path(os.getenv("NEPSE_PORTFOLIO_DB", "private/portfolios.sqlite3"))
+def _connect(path=None, *, session_identity=None):
+    if path is None:
+        path = Path(os.getenv("NEPSE_PORTFOLIO_DB", "private/portfolios.sqlite3"))
     # Portfolio rows contain private financial information. Create the database
     # at 0600 before SQLite opens it and tighten the parent directory only when
     # the service account owns it. An externally managed volume the service
@@ -50,7 +52,11 @@ def _connect():
     # Revalidate immediately before SQLite resolves the path by name.
     verify_private_sqlite(path)
     identity = private_file_identity(path)
+    if session_identity is not None and identity[:2] != session_identity[:2]:
+        raise PrivatePathError(f"private database was replaced after verification: {path}")
     with connect_guard() as descriptors:
+        if session_identity is not None:
+            assert_private_file_identity(path, session_identity)
         con = sqlite3.connect(path)
         try:
             # Force the database descriptor open before attribution; SQLite
@@ -65,73 +71,77 @@ def _connect():
         except Exception:
             con.close()
             raise
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys=ON")
-    con.executescript("""
-        CREATE TABLE IF NOT EXISTS portfolios (
-            id TEXT PRIMARY KEY,
-            owner TEXT NOT NULL,
-            name TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            deleted_at TEXT
-        );
-        CREATE INDEX IF NOT EXISTS idx_portfolios_owner ON portfolios(owner);
-        CREATE TABLE IF NOT EXISTS portfolio_transactions (
-            id TEXT PRIMARY KEY,
-            owner TEXT NOT NULL,
-            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-            symbol TEXT NOT NULL,
-            side TEXT NOT NULL CHECK(side IN ('BUY','SELL')),
-            quantity TEXT NOT NULL,
-            price TEXT NOT NULL,
-            fees TEXT NOT NULL,
-            trade_date TEXT NOT NULL,
-            idempotency_key TEXT,
-            created_at TEXT NOT NULL,
-            ledger_sequence INTEGER,
-            UNIQUE(owner, idempotency_key)
-        );
-        CREATE INDEX IF NOT EXISTS idx_portfolio_tx_order
-            ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, created_at, id);
-        CREATE TABLE IF NOT EXISTS portfolio_holding_preferences (
-            owner TEXT NOT NULL,
-            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-            symbol TEXT NOT NULL,
-            horizon TEXT NOT NULL,
-            risk_preference TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY(owner, portfolio_id, symbol)
-        );
-        CREATE INDEX IF NOT EXISTS idx_portfolio_preferences_owner
-            ON portfolio_holding_preferences(owner, portfolio_id);
-    """)
-    columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolios)")}
-    if "deleted_at" not in columns:
-        con.execute("ALTER TABLE portfolios ADD COLUMN deleted_at TEXT")
-    tx_columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolio_transactions)")}
-    if "ledger_sequence" not in tx_columns:
-        con.execute("ALTER TABLE portfolio_transactions ADD COLUMN ledger_sequence INTEGER")
-    # Repair any rows left without a sequence by an interrupted additive
-    # migration. BEGIN IMMEDIATE in writers serializes future sequence allocation.
-    next_sequence = con.execute(
-        "SELECT COALESCE(MAX(ledger_sequence), 0) + 1 FROM portfolio_transactions"
-    ).fetchone()[0]
-    pending = con.execute(
-        "SELECT id FROM portfolio_transactions WHERE ledger_sequence IS NULL "
-        "ORDER BY trade_date, created_at, id"
-    ).fetchall()
-    for offset, row in enumerate(pending):
+    try:
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys=ON")
+        con.executescript("""
+            CREATE TABLE IF NOT EXISTS portfolios (
+                id TEXT PRIMARY KEY,
+                owner TEXT NOT NULL,
+                name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                deleted_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_portfolios_owner ON portfolios(owner);
+            CREATE TABLE IF NOT EXISTS portfolio_transactions (
+                id TEXT PRIMARY KEY,
+                owner TEXT NOT NULL,
+                portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                symbol TEXT NOT NULL,
+                side TEXT NOT NULL CHECK(side IN ('BUY','SELL')),
+                quantity TEXT NOT NULL,
+                price TEXT NOT NULL,
+                fees TEXT NOT NULL,
+                trade_date TEXT NOT NULL,
+                idempotency_key TEXT,
+                created_at TEXT NOT NULL,
+                ledger_sequence INTEGER,
+                UNIQUE(owner, idempotency_key)
+            );
+            CREATE INDEX IF NOT EXISTS idx_portfolio_tx_order
+                ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, created_at, id);
+            CREATE TABLE IF NOT EXISTS portfolio_holding_preferences (
+                owner TEXT NOT NULL,
+                portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+                symbol TEXT NOT NULL,
+                horizon TEXT NOT NULL,
+                risk_preference TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(owner, portfolio_id, symbol)
+            );
+            CREATE INDEX IF NOT EXISTS idx_portfolio_preferences_owner
+                ON portfolio_holding_preferences(owner, portfolio_id);
+        """)
+        columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolios)")}
+        if "deleted_at" not in columns:
+            con.execute("ALTER TABLE portfolios ADD COLUMN deleted_at TEXT")
+        tx_columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolio_transactions)")}
+        if "ledger_sequence" not in tx_columns:
+            con.execute("ALTER TABLE portfolio_transactions ADD COLUMN ledger_sequence INTEGER")
+        # Repair any rows left without a sequence by an interrupted additive
+        # migration. BEGIN IMMEDIATE in writers serializes future sequence allocation.
+        next_sequence = con.execute(
+            "SELECT COALESCE(MAX(ledger_sequence), 0) + 1 FROM portfolio_transactions"
+        ).fetchone()[0]
+        pending = con.execute(
+            "SELECT id FROM portfolio_transactions WHERE ledger_sequence IS NULL "
+            "ORDER BY trade_date, created_at, id"
+        ).fetchall()
+        for offset, row in enumerate(pending):
+            con.execute(
+                "UPDATE portfolio_transactions SET ledger_sequence=? WHERE id=?",
+                (next_sequence + offset, row["id"]),
+            )
         con.execute(
-            "UPDATE portfolio_transactions SET ledger_sequence=? WHERE id=?",
-            (next_sequence + offset, row["id"]),
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_tx_sequence "
+            "ON portfolio_transactions(ledger_sequence)"
         )
-    con.execute(
-        "CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_tx_sequence "
-        "ON portfolio_transactions(ledger_sequence)"
-    )
-    secure_sidecars(path)
+        secure_sidecars(path)
+    except BaseException:
+        close_connection(con)
+        raise
     return con
 
 
@@ -142,8 +152,9 @@ def _session():
     ``with sqlite3.connect(...)`` commits but never closes, so repeated private
     requests leaked one descriptor per call until the process ran out.
     """
-    with private_store_session_guard(Path(os.getenv("NEPSE_PORTFOLIO_DB", "private/portfolios.sqlite3"))):
-        con = _connect()
+    path = Path(os.getenv("NEPSE_PORTFOLIO_DB", "private/portfolios.sqlite3"))
+    with private_store_session_guard(path) as (path, identity):
+        con = _connect(path, session_identity=identity)
         try:
             with con:
                 yield con

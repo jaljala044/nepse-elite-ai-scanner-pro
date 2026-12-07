@@ -335,6 +335,23 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
         self.assertFalse(empty["certified"])
         self.assertFalse(empty["production_recommendations_enabled"])
 
+    def test_sector_rotation_excludes_forming_benchmark_record(self):
+        from tests.test_verified_sector_rotation import fixture
+        from app.verified_sector_rotation import build_verified_sector_rotation
+        dates, members, membership, stocks, benchmark = fixture()
+        benchmark[-1]["finality_status"] = "forming"
+        result = build_verified_sector_rotation(
+            stocks, benchmark,
+            expected_sector_members=members,
+            sector_membership=membership,
+            verified_session_dates=dates,
+            decision_time="2026-11-26T18:00:00+05:45",
+        )
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertEqual(result["reason"], "nepse_benchmark_missing_exact_sessions")
+        self.assertEqual(result["excluded_rows"]["benchmark"]["unverified"], 1)
+        self.assertFalse(result["signals_enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()

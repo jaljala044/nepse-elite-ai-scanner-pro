@@ -205,7 +205,8 @@ jobs:
           test "$code" = "200" || { echo "expected 200, got $code"; exit 1; }
       - name: NABIL candidate and chart auth through trusted staging proxy
         env:
-          NEPSE_STAGING_BASE_URL: http://staging.ci.test:8080
+          NEPSE_STAGING_BASE_URL: http://127.0.0.1:8080
+          NEPSE_STAGING_HOST_HEADER: staging.ci.test:8080
           NEPSE_STAGING_ALLOW_HTTP: "1"
           NEPSE_STAGING_USER: reviewer
           NEPSE_STAGING_PASSWORD: ci-password

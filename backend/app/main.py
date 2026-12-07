@@ -1094,6 +1094,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                                "daily_ohlcv_extension",
                                "lifecycle_unverified_history"}
                 price_tables = []
+                price_dates = {}
                 for view, info in views.items():
                     tbl = (info or {}).get("table")
                     if not tbl or not (
@@ -1101,10 +1102,21 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             or view.startswith(price_prefixes)):
                         continue
                     if _table_exists(con, tbl):
+                        cols = {row[1] for row in con.execute(
+                            f'PRAGMA table_info("{tbl}")').fetchall()}
+                        dc = next((v for v in ("trade_date", "trading_date")
+                                   if v in cols), None)
+                        if dc is None or "symbol" not in cols:
+                            out["history_unavailable_reason"] = (
+                                "required_date_column_missing" if dc is None
+                                else "history_unavailable")
+                            price_tables = []
+                            break
                         price_tables.append(tbl)
+                        price_dates[tbl] = dc
                 if price_tables:
                     union = " UNION ALL ".join(
-                        f'SELECT upper("symbol") AS symbol, "trade_date" '
+                        f'SELECT upper("symbol") AS symbol, "{price_dates[t]}" AS trade_date '
                         f'FROM "{t}"' for t in price_tables)
                     cand_filter = sym_in("symbol") if cands else None
                     r = q(f"SELECT count(*), count(distinct symbol), "
@@ -1170,7 +1182,9 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             out[key] = int(r[0])
             # Fallback: legacy interactive-upload table (only when no
             # generation store reported price history).
-            if out["symbols_with_price_history"] is None:
+            if (out["symbols_with_price_history"] is None
+                    and not _table_exists(con, "generation_state")
+                    and not _table_exists(con, "staging_release_state")):
                 cand_filter = sym_in("upper(symbol)") if cands else None
                 r = q("SELECT count(*), count(distinct upper(symbol)), "
                       "count(distinct upper(symbol))"
@@ -1183,6 +1197,10 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                     out["symbols_with_price_history_all"] = int(r[1])
                     out["symbols_with_price_history"] = int(
                         r[2] if cand_filter else r[1])
+        if (out["active_generation"] is not None
+                and out["symbols_with_price_history"] is None):
+            out.setdefault("history_unavailable_reason",
+                           "active_generation_table_missing")
         # discover generation-suffixed certification/turnover tables
         cert_t = turnover_t = None
         for (t,) in con.execute(
@@ -1217,9 +1235,10 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                        "research_turnover_gap_fill_g04":
                            "gap_fill_rows"}[t]
                 out[key] = int(r[0])
-        con.close()
     except Exception:
         pass
+    finally:
+        con.close()
     if candidate_symbols is not None:
         out["candidate_symbols_with_price_history"] = (
             out["symbols_with_price_history"] if cands else

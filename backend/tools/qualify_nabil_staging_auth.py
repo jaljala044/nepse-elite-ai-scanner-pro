@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Sanitized staging authentication probe for NABIL equity-history APIs.
+"""Sanitized NABIL staging probe through the configured Basic-auth proxy.
 
-Requires an operator-provided staging base URL and the same proxy identity
-headers used by the trusted reverse proxy. Never prints or persists secrets.
-This probe is diagnostic only: it does not alter auth, data, or deployment.
+The reverse proxy strips client-supplied x-nepse identity headers and injects
+its own trusted subject/secret. This probe therefore authenticates at the
+proxy with Basic auth; it NEVER sends or prints app proxy secrets/identity
+headers. Diagnostic only: no data or deployment mutation.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sys
@@ -16,7 +18,10 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 
-def request(url: str, headers: dict[str, str]) -> dict:
+def request(url: str, authorization: str | None) -> dict:
+    headers = {"Accept": "application/json"}
+    if authorization:
+        headers["Authorization"] = authorization
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with urllib.request.urlopen(req, timeout=20) as response:
@@ -54,14 +59,17 @@ def request(url: str, headers: dict[str, str]) -> dict:
 
 def main() -> int:
     base = os.environ.get("NEPSE_STAGING_BASE_URL", "").rstrip("/")
-    secret = os.environ.get("NEPSE_STAGING_PROXY_SECRET", "")
-    subject = os.environ.get("NEPSE_STAGING_SUBJECT", "")
+    username = os.environ.get("NEPSE_STAGING_USER", "")
+    password = os.environ.get("NEPSE_STAGING_PASSWORD", "")
     if not base.startswith("https://"):
         print("BLOCKED: NEPSE_STAGING_BASE_URL must be an HTTPS origin", file=sys.stderr)
         return 2
-    if len(secret) < 32 or not subject:
-        print("BLOCKED: proxy secret (>=32 chars) and subject are required", file=sys.stderr)
+    if not username or not password:
+        print("BLOCKED: staging reverse-proxy Basic-auth username/password are required",
+              file=sys.stderr)
         return 2
+    token = base64.b64encode(f"{username}:{password}".encode()).decode()
+    authorization = "Basic " + token
 
     paths = {
         "candidate_history": "/v1/research/candidate-history/NABIL",
@@ -70,24 +78,19 @@ def main() -> int:
         }),
         "intraday_chart": "/v1/research/intraday/NABIL",
     }
-    auth = {
-        "x-nepse-proxy-secret": secret,
-        "x-nepse-subject": subject,
-        "Accept": "application/json",
-    }
     output = {
         "schema": "nepse-nabil-staging-auth-probe/1",
         "captured_at_utc": datetime.now(timezone.utc).isoformat(),
         "origin_host": base.split("/", 3)[2],
-        "secret_disclosed": False,
-        "subject_disclosed": False,
+        "credentials_disclosed": False,
+        "client_identity_headers_sent": False,
         "checks": {},
     }
     failed = False
     for name, path in paths.items():
         url = base + path
-        unauth = request(url, {"Accept": "application/json"})
-        authenticated = request(url, auth)
+        unauth = request(url, None)
+        authenticated = request(url, authorization)
         output["checks"][name] = {
             "unauthenticated": unauth,
             "authenticated": authenticated,

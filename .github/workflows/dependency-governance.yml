@@ -10,9 +10,20 @@ permissions:
 jobs:
   synthetic:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked Python dependencies
+        run: |
+          grep -v ' @ git+' backend/requirements-lock.txt > /tmp/runtime-lock.txt
+          python -m pip install -r /tmp/runtime-lock.txt pip==25.0.1
+          python -m pip check
       - name: Synthetic tests and deterministic SBOM
         run: |
           python3 -m unittest discover -s tools/dependency_governance -v
@@ -20,5 +31,26 @@ jobs:
           python3 tools/dependency_governance/generate_sbom.py > /tmp/sbom-b.json
           cmp /tmp/sbom-a.json /tmp/sbom-b.json
           sha256sum /tmp/sbom-a.json
+      - name: Resolved SBOM and physical evidence
+        run: |
+          mkdir -p /tmp/resolved-evidence
+          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed > /tmp/resolved-evidence/resolved-sbom.json
+          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed > /tmp/resolved-b.json
+          cmp /tmp/resolved-evidence/resolved-sbom.json /tmp/resolved-b.json
+          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json > SHA256SUMS)
+      - name: Verify npm tarball integrity and frontend reproducibility
+        run: |
+          for dir in frontend e2e; do
+            (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund && npm ls --all)
+          done
+          (cd frontend && npm run check && npm run build)
+          cp -a frontend/public-build /tmp/frontend-first
+          (cd frontend && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          diff -r /tmp/frontend-first frontend/public-build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: resolved-sbom-${{ github.event.pull_request.head.sha }}
+          path: /tmp/resolved-evidence/
+          if-no-files-found: error
       - name: Release gate (known unresolved defects must fail)
         run: python3 tools/dependency_governance/verify_build.py

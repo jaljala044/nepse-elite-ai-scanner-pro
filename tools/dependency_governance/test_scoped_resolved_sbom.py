@@ -15,3 +15,33 @@ class ScopedGraphTests(unittest.TestCase):
         with self.assertRaises(ValueError): graph([{"name":"a","version":"1","requires":[]}],["a>=2"])
     def test_duplicate_identity(self):
         with self.assertRaises(ValueError): graph([{"name":"a_b","version":"1"},{"name":"a-b","version":"1"}],[])
+
+    def test_bom_references(self):
+        from scoped_resolved_sbom import validate_bom
+        bom={"metadata":{"component":{"bom-ref":"root"}},"components":[{"bom-ref":"a"}],"dependencies":[{"ref":"root","dependsOn":["a"]}],"compositions":[{"aggregate":"incomplete"}]}
+        validate_bom(bom)
+        bom["dependencies"][0]["dependsOn"].append("missing")
+        with self.assertRaises(ValueError): validate_bom(bom)
+        bom["dependencies"][0]["dependsOn"]=["a"]
+        bom["components"].append({"bom-ref":"a"})
+        with self.assertRaises(ValueError): validate_bom(bom)
+
+    def test_actual_lock_graph_and_hash_tampering(self):
+        import json
+        from pathlib import Path
+        from scoped_resolved_sbom import validate_npm
+        root=Path(__file__).resolve().parents[2]
+        evidence=json.loads((root/"docs/dependency-governance/c208-python-npm-metadata.json").read_text())["npm"]
+        self.assertEqual(len(validate_npm(root,evidence)),2)
+        evidence["components"][0]["hashes"][0]["content"]="0"*128
+        with self.assertRaises(ValueError): validate_npm(root,evidence)
+
+    def test_full_scoped_bom(self):
+        from pathlib import Path
+        from scoped_resolved_sbom import build
+        root=Path(__file__).resolve().parents[2]
+        bom=build(root)
+        self.assertEqual(bom,build(root))
+        roots=next(d["dependsOn"] for d in bom["dependencies"] if d["ref"]=="root")
+        self.assertIn("npm:frontend:node_modules/lightweight-charts",roots)
+        self.assertIn("npm:e2e:node_modules/@playwright/test",roots)

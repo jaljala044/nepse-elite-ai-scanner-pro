@@ -206,6 +206,10 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
         from app.v31_orchestrator import HORIZONS
         response = self.client.post(
             "/v1/research/horizon-screen",
+            headers={
+                "x-nepse-proxy-secret": "x" * 48,
+                "x-nepse-subject": "research-user",
+            },
             json={"decision_time": "2026-12-02T10:00:00+05:45",
                   "candidates": {"NABIL": {}}},
         )
@@ -364,15 +368,18 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
                 "symbol": "NABIL",
                 "metrics": {"total_assets": 1234567.0},
                 "unit": "Rs. '000",
-                "unit_normalization_factor": None,
+                "unit_hint": "Rs. million",
+                "unit_normalization_factor": 1000,
                 "unit_hint": None,
                 "figures_basis": "quarterly_cumulative_as_reported",
             },
         }
         view = _fundamentals_view(record)
-        self.assertEqual(view["unit"], "Rs. '000")
+        self.assertEqual(view["unit"], "Rs. million")
+        self.assertEqual(view["source_unit"], "Rs. million")
+        self.assertEqual(view["normalization_target_unit"], "Rs. '000")
         self.assertEqual(view["unit_status"], "source_declared")
-        self.assertIsNone(view["unit_normalization_factor"])
+        self.assertEqual(view["unit_normalization_factor"], 1000)
         self.assertEqual(view["metrics"]["total_assets"], 1234567.0)
         self.assertEqual(view["figures_basis"], "quarterly_cumulative_as_reported")
         unknown = _fundamentals_view({

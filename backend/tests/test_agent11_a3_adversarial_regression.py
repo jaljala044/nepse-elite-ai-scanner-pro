@@ -5,6 +5,9 @@ defect patch: assertions that documented defective behavior now
 assert the secure behavior. QA-A3-01/02 closed; QA-A3-03 documented.
 """
 import csv
+import hashlib
+import os
+import re
 import json
 import sys
 import tempfile
@@ -179,13 +182,34 @@ class TestReplayBypass(unittest.TestCase):
         self.assertEqual(res["bars_corrected"], 0)
 
 
+def resolve_a10_ledger(root=None):
+    """Optional local evidence; configured qualification fails closed."""
+    configured = os.environ.get("AGENT10_LEDGER_V5")
+    required = os.environ.get("NEPSE_REQUIRE_EXTERNAL_EVIDENCE") == "1"
+    digest = os.environ.get("AGENT10_LEDGER_V5_SHA256")
+    if not configured and root is None and not required:
+        raise unittest.SkipTest("A10 ledger not configured")
+    path = Path(configured).expanduser() if configured else (
+        Path(root or Path(__file__).resolve().parents[2]) / "evidence" /
+        "agent10_correction_request_ledger_v5_2026-12-03.csv")
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    if not digest or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("mandatory A10 SHA-256 pin missing or malformed")
+    with path.open("rb") as f:
+        actual = hashlib.file_digest(f, "sha256").hexdigest()
+    if actual != digest:
+        raise ValueError("A10 ledger SHA-256 mismatch")
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        header = csv.DictReader(f).fieldnames or []
+        if len(header) != len(set(header)) or not set(LEDGER_HEADER).issubset(header):
+            raise ValueError("A10 ledger schema mismatch")
+    return str(path)
+
+
 class TestKeySetEquivalence(unittest.TestCase):
     def test_replay_eligible_keys_eq_a10_review_ready(self):
-        LED = ("/Users/mac/Desktop/Nepse Elite V3.01/md-a10-qa-wt/"
-               "evidence/agent10_correction_request_ledger_v5_"
-               "2026-12-03.csv")
-        if not Path(LED).exists():
-            self.skipTest("A10 ledger not present")
+        LED = resolve_a10_ledger()
         out = ci.load_correction_ledger(LED)
         a3 = {(r["symbol"], r["trade_date"], r["field"])
               for r in out["replay_eligible"]}
@@ -195,6 +219,45 @@ class TestKeySetEquivalence(unittest.TestCase):
                if r["evidence_completeness"] == "REVIEW_READY"}
         self.assertEqual(len(a3), 1418)
         self.assertEqual(a3, a10)  # exact set equality, not counts
+
+
+class TestPortableA10Evidence(unittest.TestCase):
+    def test_configured_and_repository_relative_paths(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "workspace with spaces"
+            p = root / "evidence" / "agent10_correction_request_ledger_v5_2026-12-03.csv"
+            p.parent.mkdir(parents=True)
+            p.write_text(",".join(LEDGER_HEADER) + "\n", encoding="utf-8")
+            sha = hashlib.sha256(p.read_bytes()).hexdigest()
+            with patch.dict(os.environ, {"AGENT10_LEDGER_V5": str(p),
+                                         "AGENT10_LEDGER_V5_SHA256": sha}):
+                self.assertEqual(Path(resolve_a10_ledger()), p)
+            with patch.dict(os.environ, {"AGENT10_LEDGER_V5": "",
+                                         "AGENT10_LEDGER_V5_SHA256": sha}):
+                self.assertEqual(Path(resolve_a10_ledger(root)), p)
+
+    def test_missing_configured_artifact_fails(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"AGENT10_LEDGER_V5": str(Path(tmp) / "missing.csv")}):
+                with self.assertRaises(FileNotFoundError):
+                    resolve_a10_ledger()
+
+    def test_invalid_hash_and_schema_fail(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "ledger.csv"
+            p.write_text("symbol,trade_date\n", encoding="utf-8")
+            for pin in ("", "invalid", "0" * 64):
+                with patch.dict(os.environ, {"AGENT10_LEDGER_V5": str(p),
+                                             "AGENT10_LEDGER_V5_SHA256": pin}):
+                    with self.assertRaises(ValueError):
+                        resolve_a10_ledger()
+            with patch.dict(os.environ, {"AGENT10_LEDGER_V5": str(p),
+                                         "AGENT10_LEDGER_V5_SHA256": hashlib.sha256(p.read_bytes()).hexdigest()}):
+                with self.assertRaisesRegex(ValueError, "schema"):
+                    resolve_a10_ledger()
 
 
 if __name__ == "__main__":

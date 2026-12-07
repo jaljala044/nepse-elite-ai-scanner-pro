@@ -15,7 +15,9 @@ from pathlib import Path
 from uuid import uuid4
 
 from .private_paths import (
+    assert_private_directory_boundary,
     assert_private_file_identity,
+    close_connection,
     connect_guard,
     prepare_private_sqlite,
     private_file_identity,
@@ -50,6 +52,13 @@ def _connect():
     with connect_guard() as descriptors:
         con = sqlite3.connect(path)
         try:
+            # Force the database descriptor open before attribution; SQLite
+            # may defer it until the first btree access. This is a read-only
+            # schema read, so a substituted database is never written.
+            con.execute("PRAGMA schema_version").fetchone()
+            # Enforced boundary: the store's directory must still be private
+            # and service-owned after the connect window.
+            assert_private_directory_boundary(path)
             assert_private_file_identity(path, identity,
                                          fds_before=descriptors)
         except Exception:
@@ -137,7 +146,7 @@ def _session():
         with con:
             yield con
     finally:
-        con.close()
+        close_connection(con)
 
 
 def _portfolio(row):

@@ -9,7 +9,9 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 
 from .private_paths import (
+    assert_private_directory_boundary,
     assert_private_file_identity,
+    close_connection,
     connect_guard,
     prepare_private_sqlite,
     private_file_identity,
@@ -59,6 +61,16 @@ def _connect():
     with connect_guard() as descriptors:
         c=sqlite3.connect(path)
         try:
+            # SQLite may defer materialising the database descriptor until the
+            # first btree access (observed for an empty or contended store),
+            # which would make descriptor attribution inconclusive. Force it
+            # open with a read-only pragma: a substituted database receives
+            # only this schema read before the connection is closed unused.
+            c.execute("PRAGMA schema_version").fetchone()
+            # The private directory is the isolation boundary; re-check it
+            # after connect so a directory that became shared during the
+            # connect window is refused before any statement runs.
+            assert_private_directory_boundary(path)
             assert_private_file_identity(path, identity,
                                          fds_before=descriptors)
         except Exception:
@@ -77,7 +89,7 @@ def watchlist(owner):
         with c:
             return [r[0] for r in c.execute("SELECT symbol FROM watchlists WHERE owner=? ORDER BY symbol",(owner,))]
     finally:
-        c.close()
+        close_connection(c)
 
 def set_watchlist(owner,symbols):
     if len(symbols)>300 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z0-9]{1,20}",s) for s in symbols):
@@ -88,5 +100,5 @@ def set_watchlist(owner,symbols):
             c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
             c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
     finally:
-        c.close()
+        close_connection(c)
     return watchlist(owner)

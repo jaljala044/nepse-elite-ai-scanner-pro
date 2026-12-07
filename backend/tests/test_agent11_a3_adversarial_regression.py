@@ -6,6 +6,7 @@ assert the secure behavior. QA-A3-01/02 closed; QA-A3-03 documented.
 """
 import csv
 import hashlib
+import io
 import os
 import re
 import json
@@ -182,43 +183,74 @@ class TestReplayBypass(unittest.TestCase):
         self.assertEqual(res["bars_corrected"], 0)
 
 
+A10_SHA256 = "28c301c80393862fb496aa28ae25accef31b1538c39f067588a162b1e7a6cc4a"
+
+
 def resolve_a10_ledger(root=None):
-    """Optional local evidence; configured qualification fails closed."""
+    """Return verified immutable bytes, never a reopenable source path."""
     configured = os.environ.get("AGENT10_LEDGER_V5")
     required = os.environ.get("NEPSE_REQUIRE_EXTERNAL_EVIDENCE") == "1"
-    digest = os.environ.get("AGENT10_LEDGER_V5_SHA256")
-    if not configured and root is None and not required:
-        raise unittest.SkipTest("A10 ledger not configured")
+    digest = os.environ.get("AGENT10_LEDGER_V5_SHA256", A10_SHA256)
     path = Path(configured).expanduser() if configured else (
         Path(root or Path(__file__).resolve().parents[2]) / "evidence" /
         "agent10_correction_request_ledger_v5_2026-12-03.csv")
     if not path.is_file():
+        if not configured and root is None and not required:
+            raise unittest.SkipTest("A10 ledger not configured or discovered")
         raise FileNotFoundError(path)
-    if not digest or not re.fullmatch(r"[0-9a-f]{64}", digest):
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("mandatory A10 SHA-256 pin missing or malformed")
-    with path.open("rb") as f:
-        actual = hashlib.file_digest(f, "sha256").hexdigest()
-    if actual != digest:
+    if required and digest != A10_SHA256:
+        raise ValueError("mandatory qualification requires original producer SHA-256")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError("A10 ledger SHA-256 mismatch")
-    with path.open(newline="", encoding="utf-8-sig") as f:
-        header = csv.DictReader(f).fieldnames or []
-        if len(header) != len(set(header)) or not set(LEDGER_HEADER).issubset(header):
-            raise ValueError("A10 ledger schema mismatch")
-    return str(path)
+    parse_a10_rows(data)
+    return data
+
+
+def parse_a10_rows(data):
+    from datetime import date
+    reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""),
+                            strict=True)
+    header = reader.fieldnames or []
+    if len(header) != len(set(header)) or not set(LEDGER_HEADER).issubset(header):
+        raise ValueError("A10 ledger schema mismatch")
+    rows = list(reader)
+    for index, row in enumerate(rows, 2):
+        if None in row or any(v is None for v in row.values()):
+            raise ValueError(f"A10 ledger row width mismatch: {index}")
+        if not all(row[k].strip() for k in ("security_id", "symbol",
+                                            "trade_date", "affected_field",
+                                            "evidence_completeness")):
+            raise ValueError(f"A10 ledger missing row identity: {index}")
+        if date.fromisoformat(row["trade_date"]).isoformat() != row["trade_date"]:
+            raise ValueError(f"A10 ledger invalid date: {index}")
+    return rows
+
+
+def replay_verified_a10(data):
+    # Only a private temporary snapshot of the already verified bytes
+    # reaches the path-based production loader.
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp) / "verified.csv"
+        p.write_bytes(data)
+        return ci.load_correction_ledger(str(p))
 
 
 class TestKeySetEquivalence(unittest.TestCase):
     def test_replay_eligible_keys_eq_a10_review_ready(self):
-        LED = resolve_a10_ledger()
-        out = ci.load_correction_ledger(LED)
+        data = resolve_a10_ledger()
+        out = replay_verified_a10(data)
         a3 = {(r["symbol"], r["trade_date"], r["field"])
               for r in out["replay_eligible"]}
-        rows = list(csv.DictReader(open(LED)))
+        rows = parse_a10_rows(data)
         a10 = {(r["symbol"], r["trade_date"], r["affected_field"])
                for r in rows
                if r["evidence_completeness"] == "REVIEW_READY"}
         self.assertEqual(len(a3), 1418)
-        self.assertEqual(a3, a10)  # exact set equality, not counts
+        self.assertEqual(a3, a10)
+        self.assertEqual(out["summary"]["admitted_records"], 0)
 
 
 class TestPortableA10Evidence(unittest.TestCase):
@@ -232,10 +264,10 @@ class TestPortableA10Evidence(unittest.TestCase):
             sha = hashlib.sha256(p.read_bytes()).hexdigest()
             with patch.dict(os.environ, {"AGENT10_LEDGER_V5": str(p),
                                          "AGENT10_LEDGER_V5_SHA256": sha}):
-                self.assertEqual(Path(resolve_a10_ledger()), p)
+                self.assertEqual(resolve_a10_ledger(), p.read_bytes())
             with patch.dict(os.environ, {"AGENT10_LEDGER_V5": "",
                                          "AGENT10_LEDGER_V5_SHA256": sha}):
-                self.assertEqual(Path(resolve_a10_ledger(root)), p)
+                self.assertEqual(resolve_a10_ledger(root), p.read_bytes())
 
     def test_missing_configured_artifact_fails(self):
         from unittest.mock import patch
@@ -258,6 +290,38 @@ class TestPortableA10Evidence(unittest.TestCase):
                                          "AGENT10_LEDGER_V5_SHA256": hashlib.sha256(p.read_bytes()).hexdigest()}):
                 with self.assertRaisesRegex(ValueError, "schema"):
                     resolve_a10_ledger()
+
+
+    def test_source_replacement_after_hash_does_not_change_replay(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "ledger.csv"
+            with p.open("w", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=LEDGER_HEADER)
+                writer.writeheader()
+                writer.writerow(good_row())
+            original = p.read_bytes()
+            with patch.dict(os.environ, {"AGENT10_LEDGER_V5": str(p),
+                                         "AGENT10_LEDGER_V5_SHA256": hashlib.sha256(original).hexdigest(),
+                                         "NEPSE_REQUIRE_EXTERNAL_EVIDENCE": "0"}):
+                data = resolve_a10_ledger()
+                p.write_bytes(b"substituted")
+                self.assertEqual(data, original)
+                self.assertEqual(len(parse_a10_rows(data)), 1)
+                self.assertEqual(replay_verified_a10(data)["summary"]["total_rows"], 1)
+
+    def test_mandatory_mode_never_skips_missing_or_substituted_evidence(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "missing.csv"
+            with patch.dict(os.environ, {"NEPSE_REQUIRE_EXTERNAL_EVIDENCE": "1",
+                                         "AGENT10_LEDGER_V5": str(p)}):
+                with self.assertRaises(FileNotFoundError):
+                    resolve_a10_ledger()
+                p.write_bytes(b"substituted")
+                with patch.dict(os.environ, {"AGENT10_LEDGER_V5_SHA256": hashlib.sha256(p.read_bytes()).hexdigest()}):
+                    with self.assertRaisesRegex(ValueError, "original producer"):
+                        resolve_a10_ledger()
 
 
 if __name__ == "__main__":

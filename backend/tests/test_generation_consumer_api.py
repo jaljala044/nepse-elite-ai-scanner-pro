@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -37,6 +38,9 @@ def _headers(scope, proxy=True):
 
 class TestGenerationConsumerAPI(unittest.TestCase):
     def setUp(self):
+        trust_env=patch.dict(os.environ,{})
+        trust_env.start()
+        self.addCleanup(trust_env.stop)
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self.db = base / "test_nepse_api.duckdb"

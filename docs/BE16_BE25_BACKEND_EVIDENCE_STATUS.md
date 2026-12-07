@@ -19,7 +19,7 @@ All endpoint and source-derived values remain research-only. This work does not 
 | BE22 financial fields | Financial dashboard contract verifies unknown-symbol metrics remain UNAVAILABLE with explicit reasons; existing financial dashboard suite validates published/acquired timestamps and manifest binding. Full per-field unit/scale certification remains a data review item. |
 | BE23 floorsheet | Contract tests retain duplicates, identify amount mismatch, and distinguish unknown symbol, unavailable session and empty floorsheet. |
 | BE24 dashboard freshness | Live quote freshness assertions preserve source last_updated and stale status; exact dashboard-vs-manifest timestamp reconciliation still needs deployment/source snapshot evidence. |
-| BE25 regressions | Tests are committed in `backend/tests/test_equity_history_auth_contract.py`. |
+| BE25 regressions | Tests are committed in `backend/tests/test_equity_history_auth_contract.py`. A full-suite run exposed and this branch fixes a pre-existing private SQLite handle leak in portfolio analytics that caused descriptor attribution to fail on a later connection. |
 
 ## NABIL staging probe
 

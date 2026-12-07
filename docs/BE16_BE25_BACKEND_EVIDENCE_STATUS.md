@@ -32,17 +32,17 @@ export NEPSE_STAGING_PASSWORD='<staging-basic-auth-password>'
 python backend/tools/qualify_nabil_staging_auth.py
 ```
 
-The probe authenticates through the committed Caddy/owner staging reverse proxy using Basic auth. It deliberately does not send client-supplied identity headers: the proxy must strip such headers and inject its trusted subject and app secret. It sends unauthenticated and authenticated requests to candidate-history, daily chart and intraday chart. It emits sanitized response status, selected non-secret payload fields and cache headers; it never prints credentials or proxy identity. A 401 on the authenticated call indicates the request did not pass the proxy/application authentication boundary. A non-401 response is only evidence that the request reached the route, not evidence that candidate data is available or certified.
+The probe authenticates through the committed Caddy/owner staging reverse proxy using Basic auth. HTTPS is required for an actual remote staging origin; HTTP is accepted only when explicitly enabled for loopback/CI and paired with a controlled Host header. It deliberately does not send client-supplied identity headers: the proxy must strip such headers and inject its trusted subject and app secret. It sends unauthenticated and authenticated requests to candidate-history, daily chart and intraday chart. It emits sanitized response status, selected non-secret payload fields and cache headers; it never prints credentials or proxy identity. A 401 on the authenticated call indicates the request did not pass the proxy/application authentication boundary. A non-401 response is only evidence that the request reached the route, not evidence that candidate data is available or certified.
 
 **Current staging status:** NOT EXECUTED. No staging origin or authorized proxy identity was available to this agent. The prior smoke log on PR #613 is local `127.0.0.1:8793` evidence only: unauthenticated NABIL and SYPNL candidate-history requests returned 401. It is not deployed staging evidence and does not establish root cause.
 
 ## Skipped-test investigation
 
-The repository search found two explicit platform-conditional skips in `backend/tests/test_adjudicate_issue5_gaps.py`:
+The three skip dispositions were traced to two platform-conditional test cases and one workflow job gate. In `backend/tests/test_adjudicate_issue5_gaps.py`:
 - `test_symlink_output_is_refused`: skipped only if the runner cannot create symlinks.
 - `test_symlink_output_directory_is_refused`: skipped only if the runner cannot create directory symlinks.
 
-The backend contract workflow's job summary does not expose individual unittest skip records. No third explicit `skipTest`, `unittest.skipIf/skipUnless`, or `pytest.skip` declaration was found in the indexed test sources. The third reported skip therefore remains UNRESOLVED until the original full-suite stdout or JUnit artifact is supplied/retrieved; it is not silently attributed to a guessed test.
+The third skip is the `macos-unit-tests` job in `.github/workflows/backend-tests.yml`: its `if` condition runs only for `workflow_dispatch` or PR #604, so it is intentionally skipped on PR #614. It is a skipped CI job, not a skipped Python test. No third explicit `skipTest`, `unittest.skipIf/skipUnless`, or `pytest.skip` declaration was found in the indexed test sources. This reconciles the three visible skip dispositions without mislabelling the skipped macOS job as a test.
 
 ## CI and review
 

@@ -76,7 +76,9 @@ jobs:
           PY
           if [ -f data/evidence/acquired/source-object-manifest.jsonl ] && [ -d data/raw ]; then
             # Manifest local_path values span data/raw and data/evidence/raw.
-            # Audit from the repository root and report missing bytes without repair.
+            # Intentionally unstaged source blobs remain explicit rights-review blockers,
+            # not false claims that the pinned upstream objects do not exist.
+            # Audit from the repository root; never fetch, stage, or repair source bytes.
             python backend/audit_source_evidence_inventory.py \
               --manifest data/evidence/acquired/source-object-manifest.jsonl --raw-root . \
               --output "$OUT/source-evidence-inventory.json" || true

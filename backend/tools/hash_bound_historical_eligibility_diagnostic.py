@@ -108,7 +108,7 @@ def load_unique_turnover(path: Path) -> dict:
 def load_ca(path: Path) -> dict:
     # Multiple event rows per security/session are retained as a sorted set.
     result = defaultdict(set)
-    for line, row in rows(path, set(KEY) | {"record_decision"}):
+    for line, row in rows(path, {"date", "symbol", "security_id", "record_decision"}):
         key = key_of(row, "corporate_actions", line)
         decision = (row.get("record_decision") or "").strip()
         if not decision:

@@ -15,7 +15,9 @@ const events = [];
 let responseRows = [];
 const document = {
     getElementById: el, createElementNS: () => ({setAttribute(){}}),
-    dispatchEvent(e) { events.push(e); },
+    listeners: {},
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    dispatchEvent(e) { events.push(e); this.listeners[e.type]?.(e); },
 };
 el("chart-symbol").value = "AAA";
 el("chart-frame").value = "daily";
@@ -33,10 +35,15 @@ const bar = date => ({date,open:10,high:12,low:9,close:11,volume:100});
     assert.deepEqual(Array.from(events.at(-1).detail.rows,r=>r.date),
         ["2015-01-01","2015-01-02","2015-02-01"]);
     assert.match(el("chart-status").textContent,/3 older rows withheld/);
+    assert.equal(typeof el("price-chart").onclick,"function");
     el("chart-frame").value = "monthly";
     el("chart-frame").listeners.change();
     assert.deepEqual(Array.from(events.at(-1).detail.rows,r=>r.date),["2015-01-02"]);
     assert.equal(events.at(-1).detail.rows[0].volume,200);
+    document.dispatchEvent({type:"nepse:symbol-open",detail:{symbol:"BBB"}});
+    assert.equal(events.at(-1).detail.rows.length,0);
+    assert.equal(el("price-chart").onclick,null);
+    assert.equal(el("price-chart").onpointermove,null);
     el("chart-frame").value = "daily";
     responseRows = [bar("2010-12-30"),bar("2014-12-31")];
     await el("chart-load").listeners.click();

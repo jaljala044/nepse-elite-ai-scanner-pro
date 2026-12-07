@@ -148,6 +148,7 @@ test("transaction and preference forms use owner-scoped mutation routes", async 
   const document = portfolioDocument();
   const byId = document.getElementById;
   const writes = [];
+  let loseTransactionReply = true;
   const portfolio = { id: "portfolio-1", name: "Core" };
   const fetch = async (path, options) => {
     const payload = options.body ? JSON.parse(options.body) : undefined;
@@ -156,7 +157,13 @@ test("transaction and preference forms use owner-scoped mutation routes", async 
     if (path === "/v1/portfolios") result = { portfolios: [portfolio] };
     else if (path === "/v1/portfolios/portfolio-1") result = portfolio;
     else if (path === "/v1/portfolios/portfolio-1/positions") result = { positions: [], valuation_note: "n/a" };
-    else if (path.endsWith("/transactions") && options.method === "POST") result = { id: "tx-1" };
+    else if (path.endsWith("/transactions") && options.method === "POST") {
+      if (loseTransactionReply) {
+        loseTransactionReply = false;
+        throw new Error("Transaction reply lost");
+      }
+      result = { id: "tx-1" };
+    }
     else if (path.endsWith("/transactions")) result = { transactions: [] };
     else if (path.endsWith("/preferences")) result = { preferences: [] };
     return { status: options.method === "POST" ? 201 : 200, ok: true, json: async () => result };
@@ -178,6 +185,10 @@ test("transaction and preference forms use owner-scoped mutation routes", async 
   byId("portfolio-tx-fees").value = "5";
   await byId("portfolio-transaction").handlers.submit(event);
   assert.equal(writes.length, 1);
+  assert.equal(byId("portfolio-tx-symbol").value, " nabil ");
+  await byId("portfolio-transaction").handlers.submit(event);
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[0], writes[1]);
   assert.equal(writes[0].method, "POST");
   assert.equal(writes[0].path, "/v1/portfolios/portfolio-1/transactions");
   assert.equal(writes[0].payload.symbol, "NABIL");
@@ -193,16 +204,16 @@ test("transaction and preference forms use owner-scoped mutation routes", async 
   byId("portfolio-pref-horizon").value = "long_term";
   byId("portfolio-pref-risk").value = "balanced";
   await byId("portfolio-preference").handlers.submit(event);
-  assert.equal(writes.length, 2);
-  assert.equal(writes[1].method, "PUT");
-  assert.equal(writes[1].path, "/v1/portfolios/portfolio-1/preferences/NABIL");
-  assert.deepEqual(writes[1].payload, { horizon: "long_term", risk_preference: "balanced" });
+  assert.equal(writes.length, 3);
+  assert.equal(writes[2].method, "PUT");
+  assert.equal(writes[2].path, "/v1/portfolios/portfolio-1/preferences/NABIL");
+  assert.deepEqual(writes[2].payload, { horizon: "long_term", risk_preference: "balanced" });
 
   byId("portfolio-tx-quantity").value = "0";
   byId("portfolio-tx-price").value = "10";
   byId("portfolio-tx-date").value = "2026-11-30";
   await byId("portfolio-transaction").handlers.submit(event);
-  assert.equal(writes.length, 2);
+  assert.equal(writes.length, 3);
 });
 
 test("pagehide clears the previous portfolio and pageshow revalidates a cached page", async () => {

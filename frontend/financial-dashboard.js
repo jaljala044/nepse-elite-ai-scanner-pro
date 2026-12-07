@@ -12,6 +12,7 @@
   const symInput = el("financial-symbol");
   const runBtn = el("financial-run");
   if (!host || !status) return;
+  let loadGeneration = 0;
 
   const esc = (s) => String(s ?? "");
   const fmtNum = (v) => {
@@ -40,9 +41,7 @@
     for (const name of [...names].sort()) {
       const dt = document.createElement("dt");
       const pretty = String(name).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
-      const unit = /(^| )(eps|earning per share|book value|revenue|income|profit|debt|asset|equity|cash|reserve)/i.test(name) ? " (NPR)"
-        : /ratio|pe|pb|roe|margin|growth|yield|percent/i.test(name) ? (/%|percent/i.test(name) ? " (%)" : " (x)") : "";
-      dt.textContent = pretty + unit + (kind && kind[name] ? ` (${kind[name]})` : "");
+      dt.textContent = pretty + (kind && kind[name] ? ` (${kind[name]})` : "");
       const dd = document.createElement("dd");
       if (metrics && metrics[name] !== undefined && metrics[name] !== null) {
         dd.textContent = fmtNum(metrics[name]);
@@ -66,14 +65,16 @@
   }
 
   async function load() {
+    const generation = ++loadGeneration;
     const sym = (symInput && symInput.value || "").trim().toUpperCase();
+    host.replaceChildren();
     if (!sym) { status.textContent = "Enter a symbol (e.g. EBL)."; return; }
     status.textContent = `Loading ${sym}…`;
     try {
       const r = await fetch(`/v1/research/financial-overview?symbol=${encodeURIComponent(sym)}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
-      host.replaceChildren();
+      if (generation !== loadGeneration) return;
 
       const banner = document.createElement("p");
       banner.textContent = `RESEARCH ONLY · production_eligible=${d.production_eligible} · action=${d.action || "RESEARCH_REVIEW_ONLY"}`;
@@ -135,6 +136,7 @@
       ]));
       status.textContent = `Loaded ${sym} — research-only; unavailable values show reasons, quarantined evidence is never verified.`;
     } catch (e) {
+      if (generation !== loadGeneration) return;
       status.textContent = `UNKNOWN — financial overview unavailable (${e.message}).`;
       host.replaceChildren();
     }

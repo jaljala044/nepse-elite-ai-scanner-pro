@@ -129,7 +129,8 @@ class OfficialBulkSymbolScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             args = self._fixture(Path(tmp))
             candidates = args[6]
-            rows = list(csv.DictReader(candidates.open()))
+            with candidates.open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
             rows[0]["official_snapshot_id"] = "999"
             with candidates.open("w", newline="") as handle:
                 writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
@@ -186,7 +187,8 @@ class OfficialBulkSymbolScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             args = self._fixture(Path(tmp))
             snapshot = args[4]
-            data = list(csv.DictReader(snapshot.open()))
+            with snapshot.open(newline="", encoding="utf-8") as handle:
+                data = list(csv.DictReader(handle))
             data[0]["security_id"] = "999"
             with snapshot.open("w", newline="") as h:
                 w = csv.DictWriter(h, fieldnames=data[0].keys())

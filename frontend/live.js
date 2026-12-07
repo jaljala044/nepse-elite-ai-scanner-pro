@@ -80,6 +80,8 @@
 
     const fr = el("live-freshness");
     const lfn = el("live-freshness-note");
+    if (fr) fr.textContent = "Live freshness unavailable.";
+    if (lfn) lfn.textContent = "Live freshness unavailable.";
     if (m.freshness?.status === "computed") {
       const f = m.freshness;
       const txt = `Live feed freshness (provisional, uncertified — separate from certified history): newest quote ${Math.round(f.newest_age_seconds / 60)}m · median ${Math.round(f.median_age_seconds / 60)}m · oldest ${Math.round(f.oldest_age_seconds / 60)}m ago · ${f.stale_symbols_gt_15min}/${f.symbols_with_timestamp} symbols older than 15 min`;
@@ -88,6 +90,7 @@
     }
 
     const idx = el("live-indices");
+    if (idx) idx.textContent = "Market indices unavailable.";
     if (idx && m.indices?.status === "ok" && Array.isArray(m.indices.data)) {
       idx.innerHTML = provenanceNote(m, ["market/indices.json"]) +
         "<table class='live-table'><thead><tr><th>Index</th><th>Value</th><th>Change</th><th>Chg %</th><th>High</th><th>Low</th><th>Prev close</th><th>Check</th><th>As of</th></tr></thead><tbody>" +
@@ -96,11 +99,13 @@
     }
 
     const br = el("live-breadth");
+    if (br) br.textContent = "Market breadth unavailable.";
     if (br && m.breadth?.status === "computed_from_live_quotes") {
       br.innerHTML = `<span class="up">▲ ${m.breadth.advancing}</span> · <span class="down">▼ ${m.breadth.declining}</span> · <span>— ${m.breadth.unchanged}</span> <small>(from ${m.breadth.advancing + m.breadth.declining + m.breadth.unchanged} live quotes)</small>`;
     }
 
     const tops = el("live-tops");
+    if (tops) tops.textContent = "Market movers unavailable.";
     if (tops && m.top_stocks?.status === "ok") {
       const t = m.top_stocks.data || {};
       const block = (title, rows, cols) => rows?.length
@@ -146,11 +151,16 @@
       const [st, mk] = await Promise.all([j("/v1/live/status"), j("/v1/live/market")]);
       renderStatus(st);
       renderMarket(mk);
+      if (activeSymbol) renderQuote(activeSymbol);
       const badge = el("live-data-badge");
       if (badge) badge.textContent = st.stale ? "LIVE DATA STALE" : "LIVE (provisional)";
     } catch (e) {
       const host = el("live-status");
       if (host) host.innerHTML = `<span class="live-stale">LIVE DATA UNAVAILABLE — ${esc(e.message)}. Certified historical data unaffected.</span>`;
+      renderMarket({});
+      const badge = el("live-data-badge");
+      if (badge) badge.textContent = "LIVE DATA UNAVAILABLE";
+      if (activeSymbol) renderQuote(activeSymbol);
     }
   }
 

@@ -398,7 +398,7 @@ class TestStagedOnlyMode(unittest.TestCase):
     def test_valid_hash_bound_artifact_allows_staged(self):
         import hashlib
         p = self._excl()
-        sha = hashlib.sha256(open(p, "rb").read()).hexdigest()
+        sha = hashlib.sha256(Path(p).read_bytes()).hexdigest()
         out = ci.load_staged_corrections(
             _write_rows([ROW]), excluded_keys_path=p,
             expected_excluded_sha256=sha)

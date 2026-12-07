@@ -1,0 +1,171 @@
+{
+  "qualified_head": "8d821bb3f478febe67c391c6712ef82e21e21e4d",
+  "original_regression_head": "731f975165d7d58b3427aebfad11e8be4fb31de5",
+  "workflow": 47750061776,
+  "job": 146400599778,
+  "notes": "20 originally failing cases: 8 T01, 3 T02, 9 T05. T02 unknown-count test was not one of original failures. Parameterized cases qualified through successful enclosing unittest method.",
+  "cases": [
+    {
+      "group": "T01",
+      "file": "test_generation_import_level5_contract",
+      "method": "test_metadata_import_without_typed_readback_is_rejected",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:34:51.8068014Z test_metadata_import_without_typed_readback_is_rejected (test_generation_import_level5_contract.GenerationReadbackLevel5ContractTests.test_metadata_import_without_typed_readback_is_rejected) ... ok"
+    },
+    {
+      "group": "T01",
+      "file": "test_generation_import_level5_contract",
+      "method": "test_readback_must_match_release_generation_bundle_count_and_digest",
+      "field": "readback_release_id",
+      "status": "PASS",
+      "log": "2026-12-07T04:34:51.8135516Z test_readback_must_match_release_generation_bundle_count_and_digest (test_generation_import_level5_contract.GenerationReadbackLevel5ContractTests.test_readback_must_match_release_generation_bundle_count_and_digest) ... ok"
+    },
+    {
+      "group": "T01",
+      "file": "test_generation_import_level5_contract",
+      "method": "test_readback_must_match_release_generation_bundle_count_and_digest",
+      "field": "readback_generation_id",
+      "status": "PASS",
+      "log": "2026-12-07T04:34:51.8135516Z test_readback_must_match_release_generation_bundle_count_and_digest (test_generation_import_level5_contract.GenerationReadbackLevel5ContractTests.test_readback_must_match_release_generation_bundle_count_and_digest) ... ok"
+    },
+    {
+      "group": "T01",
+      "file": "test_generation_import_level5_contract",
+      "method": "test_readback_must_match_release_generation_bundle_count_and_digest",
+      "field": "readback_bundle_id",
+      "status": "PASS",
+      "log": "2026-12-07T04:34:51.8135516Z test_readback_must_match_release_generation_bundle_count_and_digest (test_generation_import_level5_contract.GenerationReadbackLevel5ContractTests.test_readback_must_match_release_generation_bundle_count_and_digest) ... ok"
+    },
+    {
+      "group": "T01",
+      "file": "test_generation_import_level5_contract",
+      "method": "test_readback_must_match_release_generation_bundle_count_and_digest",
+      "field": "readback_count",
+      "status": "PASS",
+      "log": "2026-12-07T04:34:51.8135516Z test_readback_must_match_release_generation_bundle_count_and_digest (test_generation_import_level5_contract.GenerationReadbackLevel5ContractTests.test_readback_must_match_release_generation_bundle_count_and_digest) ... ok"
+    },
+    {
+      "group": "T01",
+      "file": "test_generation_import_level5_contract",
+      "method": "test_readback_must_match_release_generation_bundle_count_and_digest",
+      "field": "readback_payload_sha256",
+      "status": "PASS",
+      "log": "2026-12-07T04:34:51.8135516Z test_readback_must_match_release_generation_bundle_count_and_digest (test_generation_import_level5_contract.GenerationReadbackLevel5ContractTests.test_readback_must_match_release_generation_bundle_count_and_digest) ... ok"
+    },
+    {
+      "group": "T01",
+      "file": "test_generation_import_level5_contract",
+      "method": "test_readback_must_match_release_generation_bundle_count_and_digest",
+      "field": "typed_readback_verified",
+      "status": "PASS",
+      "log": "2026-12-07T04:34:51.8135516Z test_readback_must_match_release_generation_bundle_count_and_digest (test_generation_import_level5_contract.GenerationReadbackLevel5ContractTests.test_readback_must_match_release_generation_bundle_count_and_digest) ... ok"
+    },
+    {
+      "group": "T01",
+      "file": "test_generation_import_level5_contract",
+      "method": "test_success_response_exposes_actual_typed_readback_receipt",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:34:51.8145530Z test_success_response_exposes_actual_typed_readback_receipt (test_generation_import_level5_contract.GenerationReadbackLevel5ContractTests.test_success_response_exposes_actual_typed_readback_receipt) ... ok"
+    },
+    {
+      "group": "T02",
+      "file": "test_release_status_level5_semantics",
+      "method": "test_certification_coverage_is_not_mislabeled_as_approved_records",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1350080Z test_certification_coverage_is_not_mislabeled_as_approved_records (test_release_status_level5_semantics.ReleaseStatusLevel5SemanticsTests.test_certification_coverage_is_not_mislabeled_as_approved_records) ... ok"
+    },
+    {
+      "group": "T02",
+      "file": "test_release_status_level5_semantics",
+      "method": "test_latest_ledger_session_is_separate_from_latest_eligible_session",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1360153Z test_latest_ledger_session_is_separate_from_latest_eligible_session (test_release_status_level5_semantics.ReleaseStatusLevel5SemanticsTests.test_latest_ledger_session_is_separate_from_latest_eligible_session) ... ok"
+    },
+    {
+      "group": "T02",
+      "file": "test_release_status_level5_semantics",
+      "method": "test_held_rows_and_duplicate_groups_expose_distinct_units",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1355261Z test_held_rows_and_duplicate_groups_expose_distinct_units (test_release_status_level5_semantics.ReleaseStatusLevel5SemanticsTests.test_held_rows_and_duplicate_groups_expose_distinct_units) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_candidate_history_count_is_membership_intersection",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1670304Z test_candidate_history_count_is_membership_intersection (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_candidate_history_count_is_membership_intersection) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_explanation_is_derived_not_hardcoded_to_old_universe_counts",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1673315Z test_explanation_is_derived_not_hardcoded_to_old_universe_counts (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_explanation_is_derived_not_hardcoded_to_old_universe_counts) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_active_generation_is_exposed_for_rollback_aware_readiness",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1666885Z test_active_generation_is_exposed_for_rollback_aware_readiness (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_active_generation_is_exposed_for_rollback_aware_readiness) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_previous_generation_becomes_readiness_source_after_rollback",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1703622Z test_previous_generation_becomes_readiness_source_after_rollback (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_previous_generation_becomes_readiness_source_after_rollback) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_research_eligible_and_admitted_populations_remain_distinct",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1706949Z test_research_eligible_and_admitted_populations_remain_distinct (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_research_eligible_and_admitted_populations_remain_distinct) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_missing_history_table_is_unknown_not_zero",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1700937Z test_missing_history_table_is_unknown_not_zero (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_missing_history_table_is_unknown_not_zero) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_latest_session_is_not_a_claim_of_eligible_rows",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1695158Z test_latest_session_is_not_a_claim_of_eligible_rows (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_latest_session_is_not_a_claim_of_eligible_rows) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_malformed_schema_exposes_sanitized_reason_without_path",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1698289Z test_malformed_schema_exposes_sanitized_reason_without_path (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_malformed_schema_exposes_sanitized_reason_without_path) ... ok"
+    },
+    {
+      "group": "T05",
+      "file": "test_research_readiness_level5_contract",
+      "method": "test_active_generation_date_column_variant_is_reported",
+      "field": null,
+      "status": "PASS",
+      "log": "2026-12-07T04:35:49.1663231Z test_active_generation_date_column_variant_is_reported (test_research_readiness_level5_contract.ResearchReadinessLevel5ContractTests.test_active_generation_date_column_variant_is_reported) ... ok"
+    }
+  ],
+  "production": "HOLD",
+  "admitted_records": 0
+}

@@ -125,6 +125,15 @@ class ReleaseStatusLevel5SemanticsTests(unittest.TestCase):
         self.assertEqual(result.get("latest_eligible_session"), "2026-12-04")
         self.assertEqual(result.get("eligible_records"), 1)
 
+    def test_legacy_coverage_alias_cannot_imply_admission(self):
+        result = self.read_status()
+        self.assertEqual(result["latest_certified_session_semantics"],
+                         "legacy_coverage_not_admission")
+        self.assertEqual(result["latest_ledger_session"], "2026-12-07")
+        self.assertEqual(result["latest_eligible_session"], "2026-12-04")
+        self.assertEqual(result["latest_admitted_session"], release_status.UNKNOWN)
+        self.assertEqual(result["admitted_records"], 0)
+
     def test_held_rows_and_duplicate_groups_expose_distinct_units(self):
         result = self.read_status()
         self.assertEqual(result.get("restricted_records"), 636)

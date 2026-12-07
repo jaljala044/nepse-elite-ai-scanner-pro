@@ -46,26 +46,23 @@ class PrivateFileIdentity(NamedTuple):
     link_count: int
 
 
-# Serializes descriptor attribution (snapshot -> sqlite3.connect -> verify)
-# and connection closure. private_store_session_guard additionally holds this
-# same RLock across the complete private-store session, including database use.
-# That broader scope prevents descriptor reuse between private-store sessions,
-# but also serializes otherwise independent stores in this process; retain this
-# availability trade-off explicitly until a narrower design is qualified.
+# Serializes only the descriptor snapshot -> SQLite connect -> verify
+# window and guarded connection closure. Never hold this lock while application
+# code uses a connection: independent private stores must remain concurrent.
 _CONNECT_LOCK = threading.RLock()
 
 
 @contextmanager
 def private_store_session_guard():
-    """Serialize private store preparation, use and close within a process.
+    """Compatibility context for a private-store operation.
 
-    Temporary verification descriptors and SQLite's deferred descriptor
-    reuse must not interfere with another connection's attribution window.
-    The reentrant lock also covers nested connect/close guards without
-    relaxing any path, ownership or inode checks.
+    Session-wide serialization caused unrelated account and portfolio
+    requests to block one another while application code queried or computed.
+    Descriptor attribution remains serialized narrowly by connect_guard(),
+    and descriptor release by close_connection(); those are the only regions
+    that require the process-wide lock.
     """
-    with _CONNECT_LOCK:
-        yield
+    yield
 
 
 def _regular_descriptor_identities():

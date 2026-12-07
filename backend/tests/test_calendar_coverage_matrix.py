@@ -102,6 +102,29 @@ class CalendarCoverageMatrixTests(unittest.TestCase):
         self.assertIn("verified_open_date_without_source_file", report["rows"][0]["flags"])
         self.assertIn("source_file_on_unverified_calendar_date", report["rows"][1]["flags"])
 
+    def test_project_accepted_open_remains_unverified_candidate(self):
+        with self.calendar.open("a", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=[
+                "date", "status", "source_id", "evidence_uri", "raw_evidence_sha256",
+                "published_at", "retrieved_at_utc", "verified_at_utc", "scope", "notes"
+            ])
+            writer.writerow({
+                "date": "2026-11-25", "status": "project_accepted_open",
+                "source_id": "secondary_archive", "evidence_uri": "https://example.invalid/archive",
+                "raw_evidence_sha256": "", "published_at": "",
+                "retrieved_at_utc": "", "verified_at_utc": "",
+                "scope": "project_baseline", "notes": "not exchange-certified"
+            })
+        report = build_matrix(
+            [self.manifest], self.calendar,
+            date(2026, 11, 25), date(2026, 11, 25)
+        )
+        self.assertEqual(report["days_with_calendar_rows"], 1)
+        self.assertEqual(report["days_with_explicit_calendar_evidence"], 0)
+        self.assertEqual(report["days_with_unverified_calendar_candidates"], 1)
+        self.assertEqual(report["rows"][0]["calendar_evidence_status"], "unverified_candidate")
+        self.assertFalse(report["rows"][0]["is_verified_calendar_evidence"])
+
     def test_reversed_date_range_rejected(self):
         with self.assertRaises(ValueError):
             build_matrix([self.manifest], self.calendar, date(2026, 11, 28), date(2026, 11, 23))

@@ -1,19 +1,18 @@
 """Independent application tests: private SQLite filesystem hardening.
 
 Covers the reproducible failure where a database placed in a directory the
-service does not own (for example /tmp) raised PermissionError from chmod, and
+service does not own raised PermissionError from chmod, and
 asserts that both private stores create 0600 files inside 0700 directories and
 harden SQLite sidecar files.
 """
 import os
 import stat
 import unittest
-import uuid
 from pathlib import Path
 from unittest.mock import patch
 
 from tests.private_store_fixtures import private_temp_directory
-from app import portfolio_service
+from app import portfolio_service, private_paths
 from app.private_accounts import set_watchlist, watchlist
 from app.private_paths import (
     ALLOW_SHARED_PARENT_ENV,
@@ -49,27 +48,38 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
                     self.assertEqual(mode_of(path.parent), 0o700)
 
     def test_unowned_shared_parent_requires_explicit_opt_in(self):
-        # /tmp is world-writable and owned by another account. The store must
-        # refuse it by default, then work with 0600 when the operator opts in
-        # explicitly (the supported externally-managed-volume case).
-        shared_parent = Path("/tmp")
-        self.assertNotEqual(os.stat(shared_parent).st_uid, os.geteuid())
-        for name, write in (
-            ("portfolios.sqlite3", self._portfolio_write),
-            ("accounts.sqlite3", self._watchlist_write),
-        ):
-            with self.subTest(database=name):
-                path = shared_parent / f"agent12-{uuid.uuid4().hex}-{name}"
-                path.unlink(missing_ok=True)
-                try:
-                    with self.assertRaises(PrivatePathError):
-                        write(path)
-                    self.assertFalse(path.exists())
-                    with patch.dict(os.environ, {ALLOW_SHARED_PARENT_ENV: "1"}):
-                        write(path)
-                    self.assertEqual(mode_of(path), 0o600)
-                finally:
-                    path.unlink(missing_ok=True)
+        with private_temp_directory() as base:
+            shared_parent = Path(base) / "shared"
+            shared_parent.mkdir()
+            shared_parent.chmod(0o1777)
+            require_directory = private_paths._require_directory
+
+            def directory_with_foreign_owner(path):
+                info = require_directory(path)
+                if path != shared_parent:
+                    return info
+                # Simulate only the parent owner. SQLite, directory modes,
+                # ancestor checks and the database's ownership remain real.
+                fields = list(info)
+                fields[stat.ST_UID] = os.geteuid() + 1
+                return os.stat_result(fields)
+
+            with patch.object(private_paths, "_require_directory",
+                              side_effect=directory_with_foreign_owner):
+                for name, write in (
+                    ("portfolios.sqlite3", self._portfolio_write),
+                    ("accounts.sqlite3", self._watchlist_write),
+                ):
+                    with self.subTest(database=name):
+                        path = shared_parent / name
+                        with patch.dict(os.environ, {ALLOW_SHARED_PARENT_ENV: "0"}):
+                            with self.assertRaisesRegex(PrivatePathError, "not owned"):
+                                write(path)
+                        self.assertFalse(path.exists())
+                        with patch.dict(os.environ, {ALLOW_SHARED_PARENT_ENV: "1"}):
+                            write(path)
+                        self.assertEqual(mode_of(path), 0o600)
+                        self.assertEqual(mode_of(shared_parent), 0o1777)
 
     def test_sqlite_sidecar_files_are_hardened(self):
         with private_temp_directory() as base:

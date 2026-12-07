@@ -30,7 +30,7 @@ def _safe_payload(payload):
         return {"body_type": type(payload).__name__}
     safe = {"body_keys": sorted(str(key) for key in payload)[:80]}
     status = payload.get("status")
-    if status in {"OK", "ok", "UNAVAILABLE", "RESEARCH_ONLY", "RESEARCH_ONLY_UNAVAILABLE"}:
+    if isinstance(status, str) and status in {"OK", "ok", "UNAVAILABLE", "RESEARCH_ONLY", "RESEARCH_ONLY_UNAVAILABLE"}:
         safe["status"] = status
     if payload.get("symbol") == "NABIL":
         safe["symbol"] = "NABIL"

@@ -23,7 +23,9 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
           mode:"research_only",
           results:(body?.symbols||[]).map(symbol=>({
             symbol,result_bucket:"research_only",data_status:"UNKNOWN",
-            horizon_actions:{swing:"UNKNOWN",positional:"UNKNOWN"},
+            horizon_actions:{
+              t_plus_2:"UNKNOWN",swing:"UNKNOWN",positional:"UNKNOWN",investment:"UNKNOWN"
+            },
             market_structure:{bias:"unavailable"}
           }))
         }});
@@ -96,11 +98,18 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
       }
 
       await page.getByRole("tab",{name:"AI Scanner",exact:true}).click();
+      const scanResponsePromise=page.waitForResponse(response=>
+        response.url().includes("/v1/scan") && response.ok()
+      );
       await page.getByRole("button",{name:"Open research scanner for symbol"}).click();
       await expect(page).toHaveURL(/#scanner$/);
       await expect(page.locator("#scan-symbols")).toHaveValue("NABIL");
       await expect(page.locator("#scan-status")).toContainText("Scan complete",{timeout:20000});
       await expect(page.locator("#scan-results")).toContainText("NABIL");
+      const scanPayload=await (await scanResponsePromise).json();
+      expect(scanPayload.results[0].horizon_actions).toEqual({
+        t_plus_2:"UNKNOWN",swing:"UNKNOWN",positional:"UNKNOWN",investment:"UNKNOWN"
+      });
 
       await page.getByRole("tab",{name:"Broker Activity",exact:true}).click();
       await page.getByRole("button",{name:"Open broker analytics for symbol"}).click();

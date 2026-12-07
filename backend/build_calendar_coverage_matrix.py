@@ -70,15 +70,6 @@ def build_matrix(
         classification = explicit["status"] if explicit else (
             "unverified_session_candidate" if candidate else "unverified_non_session_candidate"
         )
-        flags = []
-        if not explicit:
-            flags.append("calendar_evidence_missing")
-        if observed["file_count"] and calendar_evidence_status != "verified":
-            flags.append("source_file_on_unverified_calendar_date")
-        if observed["file_count"] and explicit and explicit["status"] in {"verified_closed", "verified_exceptional_closed"}:
-            flags.append("source_file_on_verified_closed_date")
-        if not observed["file_count"] and explicit and explicit["status"] in {"verified_open", "verified_exceptional_open"}:
-            flags.append("verified_open_date_without_source_file")
         calendar_status = explicit["status"] if explicit else None
         verified_calendar_statuses = {
             "verified_open", "verified_exceptional_open",
@@ -88,6 +79,15 @@ def build_matrix(
             "verified" if calendar_status in verified_calendar_statuses
             else "unverified_candidate" if explicit else "missing"
         )
+        flags = []
+        if not explicit:
+            flags.append("calendar_evidence_missing")
+        if observed["file_count"] and calendar_evidence_status != "verified":
+            flags.append("source_file_on_unverified_calendar_date")
+        if observed["file_count"] and explicit and explicit["status"] in {"verified_closed", "verified_exceptional_closed"}:
+            flags.append("source_file_on_verified_closed_date")
+        if not observed["file_count"] and explicit and explicit["status"] in {"verified_open", "verified_exceptional_open"}:
+            flags.append("verified_open_date_without_source_file")
         rows.append({
             "date": day.isoformat(),
             "calendar_classification": classification,

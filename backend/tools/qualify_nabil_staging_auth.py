@@ -2,23 +2,42 @@
 """Sanitized NABIL staging probe through the configured Basic-auth proxy.
 
 The reverse proxy strips client-supplied x-nepse identity headers and injects
-its own trusted subject/secret. This probe therefore authenticates at the
-proxy with Basic auth; it NEVER sends or prints app proxy secrets/identity
-headers. Diagnostic only: no data or deployment mutation.
+its own trusted subject/secret. This probe authenticates at the proxy with
+Basic auth and never prints credentials or private identity headers.
 """
 from __future__ import annotations
 
 import base64
-import json
 import hashlib
+import json
 import os
 import sys
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+
+class _SameOriginRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward proxy credentials to a different scheme/host/port."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+        old = urlsplit(req.full_url)
+        new = urlsplit(newurl)
+        old_origin = (old.scheme.lower(), old.hostname, old.port)
+        new_origin = (new.scheme.lower(), new.hostname, new.port)
+        if old_origin != new_origin:
+            redirected.remove_header("Authorization")
+            redirected.remove_header("authorization")
+        return redirected
+
+
+_OPENER = urllib.request.build_opener(_SameOriginRedirect())
 
 
 def request(url: str, authorization: str | None, host_header: str | None = None) -> dict:
@@ -29,7 +48,7 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
         headers["Authorization"] = authorization
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=20) as response:
+        with _OPENER.open(req, timeout=20) as response:
             status = response.status
             raw = response.read(MAX_RESPONSE_BYTES + 1)
             response_headers = response.headers
@@ -72,20 +91,37 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
     }
 
 
+def _route_reached(name: str, result: dict) -> bool:
+    """Require route-shaped data; allow only the documented historical UNAVAILABLE 404."""
+    if result.get("valid_json") is not True:
+        return False
+    status = result.get("status")
+    payload = result.get("payload") or {}
+    if name == "daily_chart" and status == 404:
+        return payload.get("status") == "UNAVAILABLE" and bool(
+            payload.get("reason") or payload.get("reasons")
+        )
+    return status == 200 and payload.get("symbol") == "NABIL"
+
+
 def main() -> int:
     base = os.environ.get("NEPSE_STAGING_BASE_URL", "").rstrip("/")
     username = os.environ.get("NEPSE_STAGING_USER", "")
     password = os.environ.get("NEPSE_STAGING_PASSWORD", "")
-    if not base.startswith("https://") and not (
-            os.environ.get("NEPSE_STAGING_ALLOW_HTTP") == "1"
-            and base.startswith("http://")
-            and base.split("/", 3)[2].startswith(("127.0.0.1", "localhost", "staging.ci.test"))
-        ):
+    parsed = urlsplit(base)
+    http_allowed_hosts = {"127.0.0.1", "localhost", "staging.ci.test"}
+    if parsed.scheme != "https" and not (
+        os.environ.get("NEPSE_STAGING_ALLOW_HTTP") == "1"
+        and parsed.scheme == "http"
+        and parsed.hostname in http_allowed_hosts
+    ):
         print("BLOCKED: HTTPS is required (HTTP is allowed only for explicit loopback/CI staging)", file=sys.stderr)
         return 2
+    if not parsed.hostname or parsed.username or parsed.password:
+        print("BLOCKED: staging base URL must have a valid host and no embedded credentials", file=sys.stderr)
+        return 2
     if not username or not password:
-        print("BLOCKED: staging reverse-proxy Basic-auth username/password are required",
-              file=sys.stderr)
+        print("BLOCKED: staging reverse-proxy Basic-auth username/password are required", file=sys.stderr)
         return 2
     token = base64.b64encode(f"{username}:{password}".encode()).decode()
     authorization = "Basic " + token
@@ -101,7 +137,7 @@ def main() -> int:
     output = {
         "schema": "nepse-nabil-staging-auth-probe/1",
         "captured_at_utc": datetime.now(timezone.utc).isoformat(),
-        "origin_host": base.split("/", 3)[2],
+        "origin_host": parsed.hostname,
         "credentials_disclosed": False,
         "client_identity_headers_sent": False,
         "checks": {},
@@ -111,15 +147,15 @@ def main() -> int:
         url = base + path
         unauth = request(url, None, host_header)
         authenticated = request(url, authorization, host_header)
+        route_reached = _route_reached(name, authenticated)
         output["checks"][name] = {
             "unauthenticated": unauth,
             "authenticated": authenticated,
             "auth_boundary_ok": unauth.get("status") == 401,
-            "authenticated_request_reached_route": authenticated.get("status") not in
-                ("TRANSPORT_ERROR", 401) and authenticated.get("valid_json") is True,
+            "authenticated_request_reached_route": route_reached,
         }
         failed |= not output["checks"][name]["auth_boundary_ok"]
-        failed |= not output["checks"][name]["authenticated_request_reached_route"]
+        failed |= not route_reached
     print(json.dumps(output, indent=2, sort_keys=True))
     return 1 if failed else 0
 

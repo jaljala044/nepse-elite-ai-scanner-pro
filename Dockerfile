@@ -6,8 +6,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app/backend
 
-COPY backend/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+COPY backend/requirements-docker-lock.txt ./requirements-docker-lock.txt
+RUN python -m pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-docker-lock.txt
 
 COPY backend/ ./
 COPY data/reference/ /app/data/reference/

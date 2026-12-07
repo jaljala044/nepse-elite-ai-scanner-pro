@@ -79,9 +79,20 @@ def build_matrix(
             flags.append("source_file_on_verified_closed_date")
         if not observed["file_count"] and explicit and explicit["status"] in {"verified_open", "verified_exceptional_open"}:
             flags.append("verified_open_date_without_source_file")
+        calendar_status = explicit["status"] if explicit else None
+        verified_calendar_statuses = {
+            "verified_open", "verified_exceptional_open",
+            "verified_closed", "verified_exceptional_closed",
+        }
+        calendar_evidence_status = (
+            "verified" if calendar_status in verified_calendar_statuses
+            else "unverified_candidate" if explicit else "missing"
+        )
         rows.append({
             "date": day.isoformat(),
             "calendar_classification": classification,
+            "calendar_evidence_status": calendar_evidence_status,
+            "is_verified_calendar_evidence": calendar_evidence_status == "verified",
             "schedule_candidate_note": schedule_note,
             "source_file_count": observed["file_count"],
             "source_count": len(observed["sources"]),
@@ -107,12 +118,24 @@ def build_matrix(
         "days_in_matrix": len(rows),
         "manifest_files_observed": sum(r["source_file_count"] for r in rows),
         "days_with_source_files": sum(bool(r["source_file_count"]) for r in rows),
-        "days_with_explicit_calendar_evidence": sum(bool(r["calendar_evidence"]) for r in rows),
+        "days_with_calendar_rows": sum(bool(r["calendar_evidence"]) for r in rows),
+        "days_with_explicit_calendar_evidence": sum(r["is_verified_calendar_evidence"] for r in rows),
+        "days_with_unverified_calendar_candidates": sum(
+            r["calendar_evidence_status"] == "unverified_candidate" for r in rows
+        ),
+        "days_with_verified_open_evidence": sum(
+            r["calendar_classification"] in {"verified_open", "verified_exceptional_open"} for r in rows
+        ),
+        "days_with_verified_closed_evidence": sum(
+            r["calendar_classification"] in {"verified_closed", "verified_exceptional_closed"} for r in rows
+        ),
         "days_missing_calendar_evidence": sum("calendar_evidence_missing" in r["flags"] for r in rows),
         "rows": rows,
         "interpretation": (
             "File presence is not proof of a valid trading session or complete archive. "
-            "Unverified schedule candidates are not promoted to verified sessions. "
+            "Only verified_open, verified_exceptional_open, verified_closed and "
+            "verified_exceptional_closed count as explicit verified calendar evidence. "
+            "project_accepted_open and other non-verified rows remain unverified candidates. "
             "A source file on a verified closure is flagged for investigation."
         ),
     }
@@ -131,7 +154,8 @@ def main() -> int:
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({k: report[k] for k in (
         "days_in_matrix", "manifest_files_observed", "days_with_source_files",
-        "days_with_explicit_calendar_evidence", "days_missing_calendar_evidence"
+        "days_with_calendar_rows", "days_with_explicit_calendar_evidence",
+        "days_with_unverified_calendar_candidates", "days_missing_calendar_evidence"
     )}, indent=2))
     return 0
 

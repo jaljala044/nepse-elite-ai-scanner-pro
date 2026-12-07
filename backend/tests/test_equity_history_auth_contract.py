@@ -208,6 +208,10 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
             "/v1/research/horizon-screen",
             json={"decision_time": "2026-12-02T10:00:00+05:45",
                   "candidates": {"NABIL": {}}},
+            headers={
+                "x-nepse-proxy-secret": "x" * 48,
+                "x-nepse-subject": "research-user",
+            },
         )
         self.assertEqual(response.status_code, 200, response.text)
         body = response.json()
@@ -370,15 +374,15 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
             },
         }
         view = _fundamentals_view(record)
-        self.assertEqual(view["unit"], "Rs. '000")
-        self.assertEqual(view["unit_status"], "source_declared")
+        self.assertIsNone(view["unit"])
+        self.assertEqual(view["unit_status"], "unresolved_source_unit_mapping")
         self.assertIsNone(view["unit_normalization_factor"])
         self.assertEqual(view["metrics"]["total_assets"], 1234567.0)
         self.assertEqual(view["figures_basis"], "quarterly_cumulative_as_reported")
         unknown = _fundamentals_view({
             "symbol": "NABIL", "payload": {"metrics": {"total_assets": 1}}
         })
-        self.assertEqual(unknown["unit_status"], "unavailable_unit_metadata")
+        self.assertEqual(unknown["unit_status"], "unresolved_source_unit_mapping")
         self.assertIsNone(unknown["unit"])
 
 

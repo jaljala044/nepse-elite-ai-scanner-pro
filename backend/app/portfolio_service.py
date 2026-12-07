@@ -21,6 +21,7 @@ from .private_paths import (
     connect_guard,
     prepare_private_sqlite,
     private_file_identity,
+    private_store_session_guard,
     secure_sidecars,
     verify_private_sqlite,
 )
@@ -141,12 +142,13 @@ def _session():
     ``with sqlite3.connect(...)`` commits but never closes, so repeated private
     requests leaked one descriptor per call until the process ran out.
     """
-    con = _connect()
-    try:
-        with con:
-            yield con
-    finally:
-        close_connection(con)
+    with private_store_session_guard():
+        con = _connect()
+        try:
+            with con:
+                yield con
+        finally:
+            close_connection(con)
 
 
 def _portfolio(row):

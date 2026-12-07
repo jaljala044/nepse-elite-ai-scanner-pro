@@ -101,9 +101,28 @@ class TestAgent4CAAdapter(unittest.TestCase):
         # path injected via env for the real checkout; skipped if absent
         import os
         p = os.environ.get("AGENT4_CA_LEDGER")
-        if not p or not Path(p).exists():
+        required = os.environ.get("NEPSE_REQUIRE_EXTERNAL_EVIDENCE") == "1"
+        if not p or not Path(p).is_file():
+            if required or p:
+                self.fail("mandatory Agent 4 artifact missing")
             self.skipTest("agent4 artifact not present")
-        out = a4.load_agent4_ca_evidence(p)
+        import hashlib
+        data = Path(p).read_bytes()
+        pin = os.environ.get("AGENT4_CA_LEDGER_SHA256")
+        if required or pin:
+            self.assertEqual(hashlib.sha256(data).hexdigest(), pin)
+        if required:
+            self.assertEqual(len(data), 1709105)
+            self.assertEqual(hashlib.sha1(b"blob " + str(len(data)).encode()
+                                          + b"\0" + data).hexdigest(),
+                             "95ee96c6e2af3a4eba85b32a4892f0a61e98d4f3")
+            doc = json.loads(data)
+            self.assertEqual(len(doc["entries"]), 983)
+            self.assertEqual(doc["verification_counts"], {"UNVERIFIED_OCR_REVIEW": 983})
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp) / "verified.json"
+            snapshot.write_bytes(data)
+            out = a4.load_agent4_ca_evidence(str(snapshot))
         self.assertEqual(out["summary"]["usable_events"], 0)
         self.assertGreater(out["summary"]["excluded"], 0)
 

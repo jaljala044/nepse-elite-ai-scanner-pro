@@ -417,20 +417,39 @@ class TestStagedOnlyMode(unittest.TestCase):
             "AGENT10_EXCLUDED21_SHA256",
             "84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643"
             "fe919a2430a")
-        if not all([led, excl, pkg]) or \
-                not all(Path(x).exists() for x in (led, excl, pkg)):
+        required = os.environ.get("NEPSE_REQUIRE_EXTERNAL_EVIDENCE") == "1"
+        if not all([led, excl, pkg]) or not all(
+                Path(x).is_file() for x in (led, excl, pkg)):
+            if required or excl or pkg:
+                self.fail("mandatory owner-package evidence missing")
             self.skipTest("agent10 artifacts not present")
-        out = ci.load_staged_corrections(
-            led, excluded_keys_path=excl,
-            expected_excluded_sha256=sha)
+        import hashlib
+        import io
+        ledger_bytes, excluded_bytes, package_bytes = (
+            Path(path).read_bytes() for path in (led, excl, pkg))
+        if required:
+            self.assertEqual(hashlib.sha256(ledger_bytes).hexdigest(),
+                             "28c301c80393862fb496aa28ae25accef31b1538c39f067588a162b1e7a6cc4a")
+            self.assertEqual(sha, "84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643fe919a2430a")
+        self.assertEqual(hashlib.sha256(excluded_bytes).hexdigest(), sha)
+        self.assertEqual(hashlib.sha256(package_bytes).hexdigest(),
+                         "c305fab11b1626f918e64356f3fa67698799d3033e980ad316bce35d1e0f9bab")
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger_snapshot = Path(tmp) / "ledger.csv"
+            excluded_snapshot = Path(tmp) / "excluded.json"
+            ledger_snapshot.write_bytes(ledger_bytes)
+            excluded_snapshot.write_bytes(excluded_bytes)
+            out = ci.load_staged_corrections(
+                str(ledger_snapshot), excluded_keys_path=str(excluded_snapshot),
+                expected_excluded_sha256=sha)
         self.assertEqual(out["status"], "OK")
+        self.assertEqual(out["admitted_records"], 0)
         staged = out["key_set"]
-        pkg_keys = set()
-        with open(pkg, newline="") as f:
-            for r in csv.DictReader(f):
-                pkg_keys.add((r["symbol"].strip().upper(),
-                              r["trade_date"].strip()[:10],
-                              r["affected_field"].strip().lower()))
+        rows = list(csv.DictReader(io.StringIO(package_bytes.decode("utf-8-sig")), strict=True))
+        self.assertEqual(len(rows), 1397)
+        self.assertTrue(all(r["decision"] == "DEFER" for r in rows))
+        pkg_keys = {(r["symbol"].strip().upper(), r["trade_date"].strip(),
+                     r["affected_field"].strip().lower()) for r in rows}
         self.assertEqual(len(staged), 1397)
         self.assertEqual(len(pkg_keys), 1397)
         self.assertEqual(staged, pkg_keys)

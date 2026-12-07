@@ -457,6 +457,24 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
             or persisted["records_count"] != len(bars)):
         raise HTTPException(500, "Persistence result does not match verified bundle")
 
+    # A successful metadata write is not proof of a typed database readback.
+    # The storage layer checks actual typed rows before committing and returns
+    # a receipt bound to the verified source dataset and generation.
+    bundle_id = loaded.get("bundle_id") or verdict.get("bundle_id")
+    source_digest = loaded.get("dataset_sha256")
+    if (not isinstance(bundle_id, str) or not bundle_id.strip()
+            or not isinstance(source_digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", source_digest)
+            or persisted.get("bundle_id") != bundle_id
+            or persisted.get("typed_readback_verified") is not True
+            or persisted.get("readback_release_id") != release_id
+            or persisted.get("readback_generation_id") != generation_id
+            or persisted.get("readback_bundle_id") != bundle_id
+            or type(persisted.get("readback_count")) is not int
+            or persisted["readback_count"] != len(bars)
+            or persisted.get("readback_payload_sha256") != source_digest):
+        raise HTTPException(500, "Typed persistence readback does not match verified bundle")
+
     already = persisted.get("status") == "already_imported"
     return {
         "status": "ADMITTED_FOR_RESEARCH",
@@ -466,6 +484,14 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
         "bundle_id": persisted.get("bundle_id"),
         "records": persisted.get("records_count"),
         "batch_id": persisted.get("batch_id"),
+        "typed_readback_verified": persisted["typed_readback_verified"],
+        "readback_release_id": persisted["readback_release_id"],
+        "readback_generation_id": persisted["readback_generation_id"],
+        "readback_bundle_id": persisted["readback_bundle_id"],
+        "readback_count": persisted["readback_count"],
+        "readback_payload_sha256": persisted["readback_payload_sha256"],
+        "readback_typed_sha256": persisted.get("readback_typed_sha256"),
+        "readback_source_dataset_sha256": persisted.get("readback_source_dataset_sha256"),
         "quarantined_rows": persisted.get("quarantined_rows"),
         "result_label": "HISTORICAL_RESEARCH",
         "research_only": True,

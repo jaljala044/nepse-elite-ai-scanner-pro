@@ -116,6 +116,22 @@ class GenerationReadbackLevel5ContractTests(unittest.TestCase):
                 with self.assertRaises(HTTPException):
                     self.invoke(persisted)
 
+    def test_boolean_readback_count_is_not_integer_proof(self):
+        persisted = self.valid_persistence()
+        persisted["readback_count"] = True
+        with self.assertRaises(HTTPException):
+            self.invoke(persisted)
+
+    def test_idempotent_import_requires_same_readback_receipt(self):
+        persisted = self.valid_persistence()
+        persisted["status"] = "already_imported"
+        response, _ = self.invoke(persisted)
+        self.assertTrue(response["idempotent"])
+        self.assertTrue(response["typed_readback_verified"])
+        persisted["readback_bundle_id"] = "wrong"
+        with self.assertRaises(HTTPException):
+            self.invoke(persisted)
+
     def test_success_response_exposes_actual_typed_readback_receipt(self):
         response, persist_mock = self.invoke(self.valid_persistence())
         persist_mock.assert_called_once()

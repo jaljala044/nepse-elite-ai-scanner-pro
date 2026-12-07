@@ -103,6 +103,13 @@ The monthly JSON files in `Shubhamnpk/yonepse` at pinned commit `a59bfbceacb9cc0
 
 The 2018-11-11 absence requires independent official calendar adjudication; do not infer closure from the LTP index alone. The Yonepse repository has no matching historical `data/floor_sheet/daily/YYYY-MM-DD.json` transaction files for these 32 dates in the inspected pinned tree.
 
+
+## Additional legacy archive lead — sheezh.com
+
+A 2021 Reddit post by the archive's apparent publisher described a free NEPSE floorsheet archive at `https://datasets.sheezh.com/floorsheets`, claiming coverage from 2014-05-05 onward and daily updates. The linked endpoint is currently inaccessible through the available public retrieval path. A later Reddit comment (2026-11-22) says another user has JSON files from 2014-05-05 through 2021-06-29, but no downloadable files, archive hash, owner confirmation or rights statement were obtained in this review. This is a high-priority lead for the 2015–2020 cohort, not verified archive availability. Do not attribute it to the unverified `viking303` Kaggle publisher; these are separate leads until identities are established.
+
+Next permitted recovery action for this lead: locate a public mirror or obtain the JSON archive directly from its holder with provenance, retrieval date, source terms and original bytes intact. No transaction rows are claimed from it at this stage.
+
 ## September 4, 2016 — separate adjacent-session recovery
 
 Do not include 2016-09-04 in the 32-date missing-tape cohort. The pinned archive has a populated 2016-09-04 CSV: 8,972 contracts, 2,086,381 shares, NPR 1,629,873,414.32 turnover, 141 symbols. The archive reports 9,082 expected records, leaving a 110-contract residual. A secondary Kaggle/Google Drive archive recovered 30 of those 110 rows (SKDBL 23; TNBL 7), matching their aggregate residuals exactly. The remaining 80 are NGBBL 26, RMFL 1 and TDBL 53. The 30-row subset is secondary research evidence, not original NEPSE HTTP bytes; no canonical admission is allowed. The daily aggregate cross-check and exact prior work are documented in Nepse-master-data PR #60 comments.

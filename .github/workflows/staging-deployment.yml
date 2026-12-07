@@ -203,6 +203,15 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 \
             -u reviewer:ci-password http://staging.ci.test:8080/v1/research/readiness)
           test "$code" = "200" || { echo "expected 200, got $code"; exit 1; }
+      - name: NABIL candidate and chart auth through trusted staging proxy
+        env:
+          NEPSE_STAGING_BASE_URL: http://staging.ci.test:8080
+          NEPSE_STAGING_ALLOW_HTTP: "1"
+          NEPSE_STAGING_USER: reviewer
+          NEPSE_STAGING_PASSWORD: ci-password
+        run: |
+          python backend/tools/qualify_nabil_staging_auth.py \
+            --unused 2>/dev/null || python backend/tools/qualify_nabil_staging_auth.py
       - name: Forged identity headers stripped (attacker subject cannot reach app as admin)
         run: |
           # Send forged headers + valid basic auth; Caddy must strip them and

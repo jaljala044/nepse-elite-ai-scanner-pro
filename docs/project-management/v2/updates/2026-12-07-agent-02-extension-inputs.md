@@ -1,0 +1,7 @@
+# Agent 2 (ChatGPT Free) — B01–B50 checkpoint 2026-12-07
+
+Independently verified GitHub heads unchanged: application PR #601 f5545d7fda9614aaa2a1d5fa91612509257084f3; master-data PR #97 bc71c4aee019c7d765fdecdc0fba1cdb38819579. Both draft. New builder not published to either PR.
+
+Agent-reported (not independently reproduced): eight decoded input hashes calculated, G12 SHA256 matches declared b494ce2795bec026a3922b0d4099c6ccb7b786be8ea7c82d4fe439efaa329daa; historical CSV SHA256 168fd7661e35becf193eedfde895eecfd015a104129634292dcde47f5f5f7fa8; 159442 observations, 77 symbols, zero symbol/date duplicates, 4490 exception observations (25 numeric/domain, 4465 geometry; earlier split 4/4486). Exact crosswalk pending. 7 local unit tests reported passing. Full builder execution, canonical overlap, extension ledger and original source authentication pending. Direct Git DNS failure reported; connector access works. Builder/test source not independently inspected here.
+
+Next: publish builder and tests to isolated producer branch, use authorized hosted CI for full pinned input execution if local checkout unavailable, retain all 159442 HOLD-only observations, preserve original 211311 ledger, verify manifests and record-level classifications. v2 Agent 4 calendar/manifests, Agent 5 canonical identity, Agent 6 integration, Agent 7 independent qualification, Agent 8 historical gap audit, Agent 9 central coordination. No promotion, no merge. Production HOLD; AI/BUY disabled; $0 additional expenditure.

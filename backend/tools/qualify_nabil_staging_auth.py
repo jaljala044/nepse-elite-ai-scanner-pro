@@ -18,8 +18,10 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 
-def request(url: str, authorization: str | None) -> dict:
+def request(url: str, authorization: str | None, host_header: str | None = None) -> dict:
     headers = {"Accept": "application/json"}
+    if host_header:
+        headers["Host"] = host_header
     if authorization:
         headers["Authorization"] = authorization
     req = urllib.request.Request(url, headers=headers, method="GET")
@@ -74,6 +76,7 @@ def main() -> int:
         return 2
     token = base64.b64encode(f"{username}:{password}".encode()).decode()
     authorization = "Basic " + token
+    host_header = os.environ.get("NEPSE_STAGING_HOST_HEADER")
 
     paths = {
         "candidate_history": "/v1/research/candidate-history/NABIL",
@@ -93,8 +96,8 @@ def main() -> int:
     failed = False
     for name, path in paths.items():
         url = base + path
-        unauth = request(url, None)
-        authenticated = request(url, authorization)
+        unauth = request(url, None, host_header)
+        authenticated = request(url, authorization, host_header)
         output["checks"][name] = {
             "unauthenticated": unauth,
             "authenticated": authenticated,

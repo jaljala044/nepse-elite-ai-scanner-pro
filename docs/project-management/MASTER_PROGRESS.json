@@ -1,0 +1,61 @@
+{
+  "as_of": "2026-12-07",
+  "owner": "CHAT-WORK",
+  "independent_qa": "DEVIN-11",
+  "active_devin": [
+    "DEVIN-03",
+    "DEVIN-06",
+    "DEVIN-08",
+    "DEVIN-09",
+    "DEVIN-11",
+    "DEVIN-13"
+  ],
+  "inactive_or_unavailable_devin": [
+    "DEVIN-01",
+    "DEVIN-02",
+    "DEVIN-04",
+    "DEVIN-05",
+    "DEVIN-07",
+    "DEVIN-10"
+  ],
+  "availability_source": "user-confirmed active roster; removal count not reconciled",
+  "production": "HOLD",
+  "ai_buy": "DISABLED",
+  "real_admitted_records": {
+    "value": 0,
+    "basis": "reported; not independently recomputed"
+  },
+  "additional_expenditure_usd": 0,
+  "original_task_denominator": 435,
+  "independent_acceptance_denominator": 40,
+  "complete_task_count": null,
+  "register_coverage": "INITIAL_SCOPE_LEVEL_ONLY",
+  "verified_pr_heads": [
+    {
+      "repo": "jaljala044/nepse-elite-ai-scanner-pro",
+      "pr": 599,
+      "sha": "6ffac5a8d067a0735f28bef183e617790d025563"
+    },
+    {
+      "repo": "jaljala044/nepse-elite-ai-scanner-pro",
+      "pr": 600,
+      "sha": "ed69844325ddb39ecb1adc1aa5edcd750942002a"
+    },
+    {
+      "repo": "jaljala044/nepse-elite-ai-scanner-pro",
+      "pr": 601,
+      "sha": "f5545d7fda9614aaa2a1d5fa91612509257084f3"
+    },
+    {
+      "repo": "jaljala044/Nepse-master-data",
+      "pr": 97,
+      "sha": "bc71c4aee019c7d765fdecdc0fba1cdb38819579"
+    }
+  ],
+  "limitations": [
+    "Original 435 IDs not fully reconciled",
+    "Recovery routes queued, not dispatched",
+    "No automatic synchronization configured",
+    "Local-only evidence not independently verified"
+  ]
+}

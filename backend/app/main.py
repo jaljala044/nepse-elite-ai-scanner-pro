@@ -1506,7 +1506,7 @@ def symbols():
         source = set(DATA.keys()) if not configured else set()
         status = "unavailable" if configured else "interactive_upload_only"
     else:
-        source = generation_symbols | set(DATA.keys())
+        source = generation_symbols
         status = "active_generation_verified"
     loaded = sorted(source & candidate_symbols)
     return {
@@ -1535,7 +1535,8 @@ def universe_symbols():
     import os as _os
     from pathlib import Path as _P
     generation_symbols = _active_generation_price_symbols()
-    loaded = set(DATA.keys()) | (generation_symbols or set())
+    loaded = (generation_symbols if generation_symbols is not None
+              else set(DATA.keys()))
     if EQUITY_UNIVERSE:
         loaded &= set(EQUITY_UNIVERSE["symbols"])
     held_reasons: dict[str, list[str]] = {}

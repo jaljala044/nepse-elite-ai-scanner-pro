@@ -33,3 +33,19 @@ jobs:
         env:
           PYTHONPATH: .
         run: python -m unittest discover -s tests -v
+      - name: Repeat authentication rotation 100 times
+        working-directory: backend
+        timeout-minutes: 8
+        env:
+          PYTHONPATH: .
+        run: |
+          mkdir -p stress-evidence
+          timeout 420 python auth_rotation_stress.py --rounds 100 --output stress-evidence/corrected.json
+          timeout 90 python -m unittest tests.test_agent1_private_concurrency -v
+      - name: Preserve authentication stress evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auth-rotation-stress
+          path: backend/stress-evidence/
+          if-no-files-found: error

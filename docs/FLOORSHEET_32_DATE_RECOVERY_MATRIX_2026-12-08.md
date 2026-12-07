@@ -2,7 +2,13 @@
 
 **Created:** 2026-12-08  
 **Scope:** The 32 candidate dates carried forward from the P329 recovery register.  
-**Status:** Initial evidence matrix; no date is admitted or marked PASS.
+**Status:** Updated secondary archive recovery matrix; no date is admitted or marked PASS.
+
+## Current recovery checkpoint — supersedes earlier acquisition status
+
+27 of 32 dates now have 161,652 secondary transaction rows recovered from the public qramkrishna Drive mirror. Four dates remain without recovered tape (2019-09-12, 2020-07-26, 2020-08-26, 2020-08-30); 2016-09-03 remains the Saturday closure. Archive SHA-256: `adc938ab6f5fb0d359d2edf17c97eed5ff3157dd7b9b10761797daa364800bba`. Archive URL: https://drive.google.com/file/d/1eGBUP8-pFkdLYK2xKuKSSsMCYDCgVS6K/view. Counts and totals are from the previously generated date extracts; raw data is not redistributed here. All 27 remain PARTIAL_SECONDARY_ARCHIVE pending complete controls, source rights and independent acceptance. The original exchange response bytes remain unavailable. The following source discovery sections are retained as historical investigation records, not the latest acquisition state. The publisher restricts use to noncommercial/educational purposes.
+
+2018-11-11: recovered 1,457 rows against 1,465 transactions in the contemporary ShareSansar market report; eight unresolved. Positive transaction evidence supersedes earlier zero-row findings from other archives.
 
 ## Source inventory at start
 

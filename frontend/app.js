@@ -38,28 +38,63 @@ function resetDashboardCards(){
   const ids=["overview-indices","overview-breadth","overview-tops","overview-sectors"];
   for(const id of ids){const el=byId(id);if(el)el.textContent="Loading…";}
 }
+function overviewNumber(value, suffix = "", signed = false){
+  if(!Number.isFinite(value))return "Unavailable";
+  return (signed&&value>=0?"+":"")+value.toFixed(2)+suffix;
+}
+function overviewNode(tag, label, className){
+  const node=document.createElement(tag);
+  if(className)node.className=className;
+  node.textContent=label;
+  return node;
+}
+function overviewRow(className, label, value, direction){
+  const row=overviewNode("div","",className);
+  const trend=Number.isFinite(direction)?(direction>=0?"up":"down"):"";
+  row.append(overviewNode("strong",label||"Unknown"),document.createTextNode(" "),overviewNode("span",value,trend));
+  return row;
+}
+function showOverviewCard(id, rows){
+  const card=byId(id);
+  if(!card)return;
+  if(rows.length)card.replaceChildren(...rows);
+  else card.textContent="Unavailable";
+}
 function populateDashboardCards(marketData){
-  if(!marketData||!marketData.indices||!marketData.breadth)return;
-  const indices=byId("overview-indices");
-  if(indices&&Array.isArray(marketData.indices.data)){
-    indices.innerHTML=marketData.indices.data.slice(0,4).map(i=>`<div class="index-item"><strong>${i.index}</strong> <span class="${i.change>=0?"up":"down"}">${i.change>=0?"+":""}${i.change.toFixed(2)} (${i.perChange>=0?"+":""}${i.perChange.toFixed(2)}%)</span></div>`).join("");
+  const rawIndices=marketData?.indices?.data;
+  const indices=Array.isArray(rawIndices)?rawIndices.slice(0,4)
+    .filter(i=>i&&typeof i==="object")
+    .map(i=>overviewRow("index-item",i.index,
+      overviewNumber(i.change,"",true)+" ("+overviewNumber(i.perChange,"%",true)+")",i.change)):[];
+  showOverviewCard("overview-indices",indices);
+
+  const breadth=marketData?.breadth;
+  const counts=[breadth?.advancing,breadth?.declining,breadth?.unchanged];
+  const breadthRows=[];
+  if(counts.some(Number.isFinite)){
+    const row=overviewNode("div","","breadth-item");
+    row.append(...counts.map((value,i)=>overviewNode("span",
+      ["▲ ","▼ ","— "][i]+(Number.isFinite(value)?value:"Unavailable"),["up","down",""][i])));
+    breadthRows.push(row);
   }
-  const breadth=byId("overview-breadth");
-  if(breadth&&marketData.breadth){
-    const b=marketData.breadth;
-    breadth.innerHTML=`<div class="breadth-item"><span class="up">▲ ${b.advancing}</span> <span class="down">▼ ${b.declining}</span> <span>— ${b.unchanged}</span></div>`;
-  }
-  const tops=byId("overview-tops");
-  if(tops&&marketData.top_stocks){
-    const t=marketData.top_stocks.data||{};
-    const gainers=(t.top_gainer||[]).slice(0,5).map(s=>`<div class="mover-item up"><strong>${s.symbol}</strong> +${s.percentageChange.toFixed(2)}%</div>`).join("");
-    const losers=(t.top_loser||[]).slice(0,5).map(s=>`<div class="mover-item down"><strong>${s.symbol}</strong> ${s.percentageChange.toFixed(2)}%</div>`).join("");
-    tops.innerHTML=`<div class="movers-grid">${gainers}${losers}</div>`;
-  }
-  const sectors=byId("overview-sectors");
-  if(sectors&&Array.isArray(marketData.sector_values)){
-    sectors.innerHTML=marketData.sector_values.slice(0,6).map(s=>{const chg=s.previous_value?((s.value-s.previous_value)/s.previous_value*100).toFixed(2):0;return`<div class="sector-item"><strong>${s.indexName}</strong> <span class="${chg>=0?"up":"down"}">${chg>=0?"+":""}${chg}%</span></div>`;}).join("");
-  }
+  showOverviewCard("overview-breadth",breadthRows);
+
+  const tops=marketData?.top_stocks?.data;
+  const movers=["top_gainer","top_loser"].flatMap(key=>Array.isArray(tops?.[key])
+    ?tops[key].slice(0,5).filter(s=>s&&typeof s==="object")
+      .map(s=>overviewRow("mover-item",s.symbol,overviewNumber(s.percentageChange,"%",true),s.percentageChange)) : []);
+  const moverGrid=overviewNode("div","","movers-grid");
+  moverGrid.append(...movers);
+  showOverviewCard("overview-tops",movers.length?[moverGrid]:[]);
+
+  const rawSectors=marketData?.sector_values;
+  const sectors=Array.isArray(rawSectors)?rawSectors.slice(0,6)
+    .filter(s=>s&&typeof s==="object").map(s=>{
+      const change=Number.isFinite(s.value)&&Number.isFinite(s.previous_value)&&s.previous_value!==0
+        ?(s.value-s.previous_value)/s.previous_value*100:null;
+      return overviewRow("sector-item",s.indexName,overviewNumber(change,"%",true),change);
+    }):[];
+  showOverviewCard("overview-sectors",sectors);
 }
 function renderHealthGauge(score, label="Score"){
   const host=byId("health-gauge"); if(!host)return;
@@ -96,8 +131,8 @@ const ur=d.universe_reconciliation||{};const rc=d.record_counts||{};
 const fmtN=v=>Number.isInteger(v)?v.toLocaleString("en-US"):"UNKNOWN";
 if(byId("universe-recon"))set("universe-recon","Universe: "+fmtN(ur.candidate_equities)+" candidates · "+fmtN(ur.symbols_with_loaded_price_history)+" with verified price history"+(ur.without_price_history!=null?" · "+fmtN(ur.without_price_history)+" awaiting admitted price evidence":"")+" — candidates without bars stay excluded, never estimated.");
 if(byId("record-counts"))set("record-counts","Records: "+fmtN(rc.loaded_price_bars)+" loaded price bars · "+fmtN(rc.certification_rows)+" certification ledger rows (evaluated — not admitted/certified) · "+fmtN(rc.eligible_records)+" eligible · "+fmtN(rc.held_records)+" held/restricted · "+fmtN(rc.turnover_rows)+" turnover sidecar"+(rc.gap_fill_rows!=null?" · "+fmtN(rc.gap_fill_rows)+" gap-fill (research)":"")+" · latest session "+(rc.latest_session||"UNKNOWN")+" · admitted "+fmtN(rc.admitted_records??0));const fragment=document.createDocumentFragment();for(const [key,label] of Object.entries(labels)){const card=document.createElement("article");const heading=document.createElement("h3");heading.textContent=label;const p=document.createElement("p");p.textContent=typeof d.modules?.[key]==="string"?d.modules[key].replaceAll("_"," "):"Unavailable";card.append(heading,p);fragment.append(card);}byId("module-list").replaceChildren(fragment);}else{byId("module-list").replaceChildren(document.createTextNode("Research readiness unavailable."));}
-if(market.status==="fulfilled"){const m=market.value||{};const score=m.market_health_score;set("market-health",score===null||score===undefined?"UNKNOWN":String(score));set("market-health-note",(m.score_kind==="research_composite_descriptive_only"?"research composite (descriptive) · ":"")+(m.coverage_status||m.status||"No coverage status"));const session=m.decision_session;set("market-data-freshness",typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?session:"UNKNOWN");const ts=typeof m.data_timestamp==="string"&&m.data_timestamp.trim()?m.data_timestamp:"not supplied";set("market-data-freshness-note",(typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?"Latest verified trading session from loaded data; payload generated "+ts+".":"No verified market-data session is connected to the API.")+" Values are research-only.");const missing=Array.isArray(m.missing_components)?m.missing_components.join(", "):"none";const comps=m.components&&typeof m.components==="object"?Object.entries(m.components).map(([k,c])=>k+":"+(c&&c.status||"?")).join(" · "):"";set("market-health-detail","Regime: "+(m.regime||"unknown")+" · Confidence: "+(m.confidence||"unknown")+" · Coverage: "+(m.coverage_pct??"unknown")+"% · Components: "+comps+" · Missing: "+missing+". Methodology: equal-weight descriptive research composite over the listed components at decision_session "+(m.decision_session||"unknown")+"; observation dates differ per component. A different score in the Agent-6 regime panel (e.g. 42.1) is the frozen engine v3.1 regime score at its own decision date — a different methodology, not interchangeable with this composite. "+(m.note||""))+renderHealthGauge(score,m);}else{set("market-health","UNKNOWN");set("market-health-note","Market-health endpoint unavailable.");set("market-health-detail","Could not retrieve market-health evidence.");set("market-data-freshness","UNKNOWN");set("market-data-freshness-note","Freshness cannot be verified while the market-health endpoint is unavailable.");renderHealthGauge(null);}
+if(market.status==="fulfilled"){const m=market.value||{};const score=m.market_health_score;set("market-health",score===null||score===undefined?"UNKNOWN":String(score));set("market-health-note",(m.score_kind==="research_composite_descriptive_only"?"research composite (descriptive) · ":"")+(m.coverage_status||m.status||"No coverage status"));const session=m.decision_session;set("market-data-freshness",typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?session:"UNKNOWN");const ts=typeof m.data_timestamp==="string"&&m.data_timestamp.trim()?m.data_timestamp:"not supplied";set("market-data-freshness-note",(typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?"Latest verified trading session from loaded data; payload generated "+ts+".":"No verified market-data session is connected to the API.")+" Values are research-only.");const missing=Array.isArray(m.missing_components)?m.missing_components.join(", "):"none";const comps=m.components&&typeof m.components==="object"?Object.entries(m.components).map(([k,c])=>k+":"+(c&&c.status||"?")).join(" · "):"";set("market-health-detail","Regime: "+(m.regime||"unknown")+" · Confidence: "+(m.confidence||"unknown")+" · Coverage: "+(m.coverage_pct??"unknown")+"% · Components: "+comps+" · Missing: "+missing+". Methodology: equal-weight descriptive research composite over the listed components at decision_session "+(m.decision_session||"unknown")+"; observation dates differ per component. A different score in the Agent-6 regime panel (e.g. 42.1) is the frozen engine v3.1 regime score at its own decision date — a different methodology, not interchangeable with this composite. "+(m.note||""))+renderHealthGauge(score,"Market health");}else{set("market-health","UNKNOWN");set("market-health-note","Market-health endpoint unavailable.");set("market-health-detail","Could not retrieve market-health evidence.");set("market-data-freshness","UNKNOWN");set("market-data-freshness-note","Freshness cannot be verified while the market-health endpoint is unavailable.");renderHealthGauge(null);}
 if(symbols.status==="fulfilled"&&Array.isArray(symbols.value?.symbols)){loadedSymbols=[...new Set(symbols.value.symbols.filter(s=>typeof s==="string"))].sort();set("symbol-count",loadedSymbols.length+" loaded symbols");renderSymbols();}else{set("symbol-count","Symbol service unavailable");}
-if(liveMarket.status==="fulfilled"){populateDashboardCards(liveMarket.value);}
+populateDashboardCards(liveMarket.status==="fulfilled"?liveMarket.value:null);
 }
 byId("refresh").addEventListener("click",refresh);byId("filter").addEventListener("input",renderSymbols);refresh();

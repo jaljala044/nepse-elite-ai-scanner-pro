@@ -184,6 +184,15 @@ def _fundamentals_view(rec: dict | None) -> dict[str, Any]:
         "finality_status": rec.get("finality_status"),
         "source_validation_status": rec.get("source_validation_status"),
         "coverage": p.get("coverage"),
+        # Preserve the publisher's financial statement unit explicitly.
+        # Never multiply or relabel figures when a normalization factor is
+        # absent: Rs. '000 is not interchangeable with Rs.
+        "unit": p.get("unit"),
+        "unit_hint": p.get("unit_hint"),
+        "unit_normalization_factor": p.get("unit_normalization_factor"),
+        "unit_status": ("source_declared" if p.get("unit")
+                        else "unavailable_unit_metadata"),
+        "figures_basis": p.get("figures_basis"),
     }
 
 

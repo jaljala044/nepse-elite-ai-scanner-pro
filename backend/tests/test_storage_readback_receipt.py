@@ -155,8 +155,8 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
         from app import database
         loaded = self.loaded()
         loaded["bars"] = [
-            dict(loaded["bars"][0], date="2026-03-01"),
-            dict(loaded["bars"][0], date="2026-03-02"),
+            dict(loaded["bars"][0], date="2026-03-01", available_at="2026-03-01T12:30:00Z"),
+            dict(loaded["bars"][0], date="2026-03-02", available_at="2026-03-02T12:30:00Z"),
         ]
         self.assertEqual(storage.persist_generation(loaded)["status"],
                          "imported")
@@ -180,8 +180,8 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
 
     def test_cutoff_survives_eviction_restart_and_reactivation(self):
         loaded = self.loaded()
-        earlier = dict(loaded["bars"][0], date="2026-02-15")
-        later = dict(loaded["bars"][0], date="2026-06-01")
+        earlier = dict(loaded["bars"][0], date="2026-02-15", available_at="2026-02-15T12:30:00Z")
+        later = dict(loaded["bars"][0], date="2026-06-01", available_at="2026-06-01T12:30:00Z")
         loaded["bars"] = [earlier, later]
         self.assertEqual(storage.persist_generation(loaded)["status"], "imported")
         first = storage.activate_generation(
@@ -242,8 +242,8 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
     def test_proof_refusal_and_recovery_cannot_widen_cutoff(self):
         loaded = self.loaded()
         loaded["bars"] = [
-            dict(loaded["bars"][0], date="2026-02-15"),
-            dict(loaded["bars"][0], date="2026-06-01"),
+            dict(loaded["bars"][0], date="2026-02-15", available_at="2026-02-15T12:30:00Z"),
+            dict(loaded["bars"][0], date="2026-06-01", available_at="2026-06-01T12:30:00Z"),
         ]
         self.assertEqual(storage.persist_generation(loaded)["status"], "imported")
         self.assertEqual(storage.activate_generation(

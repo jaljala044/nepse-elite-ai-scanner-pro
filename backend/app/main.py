@@ -981,7 +981,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
            "turnover_rows": None, "gap_fill_rows": None,
            "active_generation": None, "previous_generation": None,
            "quarantined_records": None, "generation_states": None,
-           "symbols_with_price_history_all": None}
+           "symbols_with_price_history_all": None,
+           "candidate_symbols_with_price_history": None}
     cands = sorted({str(s).upper() for s in (candidate_symbols or [])})
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
@@ -995,7 +996,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         import duckdb
         con = duckdb.connect(str(Path(path).expanduser()), read_only=True)
     except Exception as exc:
-        out["staging_db"] = f"unreadable:{exc}"
+        out["staging_db"] = "unreadable"
         return out
     def q(sql, params=None):
         try:
@@ -1219,6 +1220,10 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         con.close()
     except Exception:
         pass
+    if candidate_symbols is not None:
+        out["candidate_symbols_with_price_history"] = (
+            out["symbols_with_price_history"] if cands else
+            (0 if out["symbols_with_price_history"] is not None else None))
     return out
 
 
@@ -1237,33 +1242,74 @@ def research_readiness():
     candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
     cand_syms = (EQUITY_UNIVERSE["symbols"] if EQUITY_UNIVERSE else None)
     db = _staging_db_counts(cand_syms)
-    with_bars = db.get("symbols_with_price_history")
+    # Only expose candidate membership, not the total history population.
+    db = {k: v for k, v in db.items() if k != "internal_error"}
+    total = db.get("history_symbols_total",
+                   db.get("symbols_with_price_history_all"))
+    with_bars = db.get("candidate_symbols_with_price_history")
+    if type(total) is not int or total < 0:
+        total = None
+        with_bars = None
+    history_status = db.get("history_status")
+    if history_status not in (None, "OK"):
+        with_bars = None
+    if (type(with_bars) is not int or candidates is None
+            or not 0 <= with_bars <= candidates
+            or (type(total) is int and with_bars > total)):
+        with_bars = None
+    history_status = "OK" if with_bars is not None else "UNAVAILABLE"
+    reason = db.get("history_unavailable_reason")
+    allowed_reasons = {"active_generation_table_missing",
+                       "required_date_column_missing", "history_unavailable"}
+    if history_status != "OK":
+        reason = reason if reason in allowed_reasons else "history_unavailable"
+        db["latest_session"] = None
+        db["symbols_with_price_history"] = None
+        db["candidate_symbols_with_price_history"] = None
+        total = None
+    else:
+        reason = None
+    db["history_status"] = history_status
+    db["history_unavailable_reason"] = reason
+    db["admitted_records"] = 0
+    if str(db.get("staging_db", "")).startswith("unreadable:"):
+        db["staging_db"] = "unreadable"
+    db["symbols_with_price_history"] = with_bars
+    db["symbols_with_price_history_all"] = total
+    db["history_symbols_total"] = total
+    db["history_symbols_outside_candidate_universe"] = (
+        total - with_bars if type(total) is int and with_bars is not None else None)
     return {
         "mode": "research_only",
+        "active_generation": db.get("active_generation"),
+        "previous_generation": db.get("previous_generation"),
+        "latest_session": db.get("latest_session"),
+        "latest_loaded_session": db.get("latest_session"),
+        "latest_observed_session": db.get("latest_observed_session"),
+        "latest_eligible_session": db.get("latest_eligible_session"),
+        "latest_admitted_session": None,
+        "history_status": history_status,
+        "history_unavailable_reason": reason,
         "candidate_equities": candidates,
         "symbols_with_price_history": with_bars,
         "universe_reconciliation": {
             "candidate_equities": candidates,
             "symbols_with_loaded_price_history": with_bars,
-            "symbols_with_price_history_all": db.get(
-                "symbols_with_price_history_all"),
-            "non_candidate_price_symbols": (
-                db["symbols_with_price_history_all"] - with_bars
-                if db.get("symbols_with_price_history_all") is not None
-                and with_bars is not None else None),
+            "symbols_with_price_history_all": total,
+            "non_candidate_price_symbols": db.get("history_symbols_outside_candidate_universe"),
             "without_price_history": (
                 candidates - with_bars
                 if candidates is not None and with_bars is not None
                 else None),
             "explanation": (
                 "candidate_equities is the secondary candidate manifest "
-                f"({candidates} symbols); symbols_with_price_history counts "
+                f"({candidates} symbols); symbols_with_price_history ({with_bars}) counts "
                 "candidate symbols with verified OHLCV bars actually "
                 "loaded in the staging database for the active generation "
                 f"({db.get('active_generation') or 'none'}); "
                 "symbols_with_price_history_all counts every loaded "
                 "symbol including non-candidates. The difference "
-                "are candidates lacking admitted price history — shown, "
+                "are candidates lacking loaded research history — shown, "
                 "never filled."),
         },
         "record_counts": db,

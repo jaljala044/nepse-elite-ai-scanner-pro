@@ -38,11 +38,13 @@ The probe authenticates through the committed Caddy/owner staging reverse proxy 
 
 ## Skipped-test investigation
 
-The three skip dispositions were traced to two platform-conditional test cases and one workflow job gate. In `backend/tests/test_adjudicate_issue5_gaps.py`:
-- `test_symlink_output_is_refused`: skipped only if the runner cannot create symlinks.
-- `test_symlink_output_directory_is_refused`: skipped only if the runner cannot create directory symlinks.
+The exact 3 Python skips from Backend contract tests run `47847277323` were identified from its full stdout:
 
-The third skip is the `macos-unit-tests` job in `.github/workflows/backend-tests.yml`: its `if` condition runs only for `workflow_dispatch` or PR #604, so it is intentionally skipped on PR #614. It is a skipped CI job, not a skipped Python test. No third explicit `skipTest`, `unittest.skipIf/skipUnless`, or `pytest.skip` declaration was found in the indexed test sources. This reconciles the three visible skip dispositions without mislabelling the skipped macOS job as a test.
+1. `test_replay_eligible_keys_eq_a10_review_ready` — skipped because the pinned Agent 10 A10 ledger was not configured/discovered.
+2. `test_real_agent4_artifact_yields_zero_events` — skipped because the pinned Agent 4 corporate-action artifact was not configured.
+3. `test_staged_key_set_equals_owner_package_1397` — skipped because the Agent 10 ledger, excluded-key artifact and owner package were not present in that workflow environment.
+
+These are evidence-configuration omissions, not unsupported test-platform features. The backend contract workflow now checks out the exact pinned producer commits, verifies Git blob IDs, byte counts and SHA-256 values, and sets the same required evidence environment used by the main backend-tests workflow. It sets `NEPSE_REQUIRE_EXTERNAL_EVIDENCE=1`, so missing or substituted inputs fail instead of skipping. The separate `macos-unit-tests` job remains intentionally skipped on PR #614 by its existing PR #604/workflow_dispatch gate; that is a skipped job, not one of the three Python test skips.
 
 ## CI and review
 

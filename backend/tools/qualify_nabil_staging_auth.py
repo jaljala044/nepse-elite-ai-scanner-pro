@@ -61,8 +61,12 @@ def main() -> int:
     base = os.environ.get("NEPSE_STAGING_BASE_URL", "").rstrip("/")
     username = os.environ.get("NEPSE_STAGING_USER", "")
     password = os.environ.get("NEPSE_STAGING_PASSWORD", "")
-    if not base.startswith("https://"):
-        print("BLOCKED: NEPSE_STAGING_BASE_URL must be an HTTPS origin", file=sys.stderr)
+    if not base.startswith("https://") and not (
+            os.environ.get("NEPSE_STAGING_ALLOW_HTTP") == "1"
+            and base.startswith("http://")
+            and base.split("/", 3)[2].startswith(("127.0.0.1", "localhost", "staging.ci.test"))
+        ):
+        print("BLOCKED: HTTPS is required (HTTP is allowed only for explicit loopback/CI staging)", file=sys.stderr)
         return 2
     if not username or not password:
         print("BLOCKED: staging reverse-proxy Basic-auth username/password are required",

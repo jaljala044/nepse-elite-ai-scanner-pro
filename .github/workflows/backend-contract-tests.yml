@@ -61,7 +61,8 @@ jobs:
           test "$(git -C .a4-producer rev-parse HEAD)" = e1c55a9a0a0fd5839e7688125db4ffb8ad79cb8c
           test "$(git -C .owner-producer rev-parse HEAD)" = 3fad0e9c37f6ca9a2463bd2dd1b1ad75951f9d2f
           test "$(git -C .a10-producer hash-object "$a10")" = 96e24a062e9363621772c416b8dd1e4a85fded2b
-          test "$(git -C .a4-producer hash-object "$ca")" = 95ee96c6e2af3a4eba85b32a4892f0a1e98d4f3
+          test "$(git -C .a4-producer rev-parse "HEAD:$ca")" = 95ee96c6e2af3a4eba85b32a4892f0a61e98d4f3
+          test "$(git -C .a4-producer hash-object "$ca")" = 95ee96c6e2af3a4eba85b32a4892f0a61e98d4f3
           test "$(git -C .owner-producer hash-object "$excl")" = 28fcc0f020f7c969c8194ea672c6198d02ec2726
           test "$(git -C .owner-producer hash-object "$pkg")" = 95cf10f47fcef45fa5e8ecf558ea27d8bc989e1b
           test "$(wc -c < ".a10-producer/$a10")" -eq 1112927

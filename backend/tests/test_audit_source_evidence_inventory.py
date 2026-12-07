@@ -45,7 +45,7 @@ class SourceEvidenceInventoryTests(unittest.TestCase):
                 "source_blob_oid": "1b6562f00bca756e60ce87cd8e342b7283c71fe5",
                 "sha256": "b" * 64,
                 "rights_status": "source redistribution rights not independently verified; raw copy not staged",
-            }) + "\\n", encoding="utf-8")
+            }) + "\n", encoding="utf-8")
             report = audit_source_evidence_inventory([manifest], root)
             self.assertEqual(report["status"], "incomplete_not_staged")
             self.assertEqual(report["not_staged_count"], 1)

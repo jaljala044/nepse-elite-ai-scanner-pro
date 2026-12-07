@@ -15,6 +15,7 @@ from .private_paths import (
     connect_guard,
     prepare_private_sqlite,
     private_file_identity,
+    private_store_session_guard,
     secure_sidecars,
     verify_private_sqlite,
 )
@@ -84,21 +85,23 @@ def watchlist(owner):
     # sqlite3 connections commit on context exit but never close, so an
     # unclosed handle per request leaks descriptors until the process exhausts
     # them. Always release the connection explicitly.
-    c=_connect()
-    try:
-        with c:
-            return [r[0] for r in c.execute("SELECT symbol FROM watchlists WHERE owner=? ORDER BY symbol",(owner,))]
-    finally:
-        close_connection(c)
+    with private_store_session_guard():
+        c=_connect()
+        try:
+            with c:
+                return [r[0] for r in c.execute("SELECT symbol FROM watchlists WHERE owner=? ORDER BY symbol",(owner,))]
+        finally:
+            close_connection(c)
 
 def set_watchlist(owner,symbols):
     if len(symbols)>300 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z0-9]{1,20}",s) for s in symbols):
         raise ValueError("Invalid watchlist")
-    c=_connect()
-    try:
-        with c:
-            c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
-            c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
-    finally:
-        close_connection(c)
+    with private_store_session_guard():
+        c=_connect()
+        try:
+            with c:
+                c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
+                c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
+        finally:
+            close_connection(c)
     return watchlist(owner)

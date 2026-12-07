@@ -111,26 +111,33 @@ class Phase6AuthTests(unittest.TestCase):
                 self.assertNotIn(PRIVATE_NAME, reply.text)
 
     def test_secret_rotation_rejects_old_credentials_under_concurrency(self):
-        results = []
+        from concurrent.futures import ThreadPoolExecutor
+        import traceback
 
-        def call(secret):
-            # Starlette's TestClient is not thread-safe for concurrent calls;
-            # each worker uses its own client against the same app.
-            client = TestClient(main.app, raise_server_exceptions=False)
-            reply = client.get("/v1/portfolios", headers=headers(secret=secret))
-            results.append((secret, reply.status_code))
+        barrier = threading.Barrier(20, timeout=15)
+
+        def call(use_new):
+            barrier.wait()
+            try:
+                with TestClient(main.app, raise_server_exceptions=True) as client:
+                    reply = client.get("/v1/portfolios", headers=headers(
+                        secret=NEW_SECRET if use_new else SECRET))
+                    return reply.status_code, None
+            except Exception as exc:
+                # Capture exception class and source locations only. Never log
+                # exception messages, request headers, locals or response bodies.
+                frames = traceback.extract_tb(exc.__traceback__)
+                return None, (type(exc).__name__, [
+                    (Path(f.filename).name, f.lineno, f.name) for f in frames
+                ])
 
         with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": NEW_SECRET}):
-            threads = [threading.Thread(target=call, args=(SECRET,)) for _ in range(10)]
-            threads += [threading.Thread(target=call, args=(NEW_SECRET,)) for _ in range(10)]
-            for thread in threads:
-                thread.start()
-            for thread in threads:
-                thread.join()
-        old = [code for secret, code in results if secret == SECRET]
-        new = [code for secret, code in results if secret == NEW_SECRET]
-        self.assertEqual(old, [401] * 10, "old secret stayed valid after rotation")
-        self.assertEqual(new, [200] * 10, "new secret was not accepted")
+            with ThreadPoolExecutor(max_workers=20) as pool:
+                futures = [pool.submit(call, i % 2 == 0) for i in range(20)]
+                results = [f.result(timeout=30) for f in futures]
+        self.assertEqual([error for _, error in results if error], [])
+        self.assertEqual([code for code, _ in results],
+                         [200, 401] * 10)
 
     def test_secret_is_isolated_per_worker_process(self):
         script = (

@@ -49,7 +49,20 @@ class PrivateFileIdentity(NamedTuple):
 # Serializes the (snapshot descriptors -> sqlite3.connect -> verify) section so
 # that descriptors opened during the window belong to this connection, not to
 # another request. The lock is held for the duration of connect only.
-_CONNECT_LOCK = threading.Lock()
+_CONNECT_LOCK = threading.RLock()
+
+
+@contextmanager
+def private_store_session_guard():
+    """Serialize private store preparation, use and close within a process.
+
+    Temporary verification descriptors and SQLite's deferred descriptor
+    reuse must not interfere with another connection's attribution window.
+    The reentrant lock also covers nested connect/close guards without
+    relaxing any path, ownership or inode checks.
+    """
+    with _CONNECT_LOCK:
+        yield
 
 
 def _regular_descriptor_identities():

@@ -266,7 +266,8 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
 
         # turnover: sidecar + corroboration views of the active generation
         tview = next((i.get("table") for n, i in active_views.items()
-                      if "turnover" in n and i.get("table")), None)
+                      if "turnover" in n and "gap_fill" not in n
+                      and i.get("table")), None)
         cview = next((i.get("table") for n, i in active_views.items()
                       if "corroboration" in n and i.get("table")), None)
         if tview is None:
@@ -290,6 +291,20 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                      "WHERE verdict='EXACT_AGREE'")
         else:
             to["corroboration_status"] = "absent_from_generation"
+        gap_info = active_views.get("turnover_gap_fill")
+        gap_table = (gap_info or {}).get("table") if isinstance(
+            gap_info, dict) else None
+        if isinstance(gap_table, str) and gap_table.isidentifier() \
+                and _table_exists(con, gap_table):
+            to["gap_fill_rows"] = _count(
+                con, f'SELECT count(*) FROM "{gap_table}"')
+            to["gap_fill_table"] = gap_table
+        else:
+            to["gap_fill_rows"] = None
+            to["gap_fill_status"] = (
+                "manifest_table_missing_or_invalid"
+                if "turnover_gap_fill" in active_views
+                else "absent_from_active_generation_manifest")
         out["turnover_coverage"] = to
 
         held = _find_view(con, "held_records")

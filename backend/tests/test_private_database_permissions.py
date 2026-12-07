@@ -153,6 +153,9 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as base:
             target = Path(base) / "real.sqlite3"
             target.write_bytes(b"")
+            # Pin the mode: the service umask is 077, and this assertion is
+            # about the target not being touched, not about creation mode.
+            os.chmod(target, 0o644)
             link = Path(base) / "linked.sqlite3"
             link.symlink_to(target)
             # A symlinked store is a path-contract violation, so both stores

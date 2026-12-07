@@ -49,6 +49,68 @@ Consequently, use the public Merolagani page as a source lead, not as an accepte
 - Public GitHub project `srijankarki07/nepse-data` describes 3,600 daily OHLCV sessions from 2011 onward, but it is **EOD price data, not transaction-level floorsheets**. It may help cross-check session existence and daily OHLCV, not supply contracts.
 - Public Hugging Face Urek floorsheets begin 2024-01-02, and the audited SamirWagle floorsheet archive starts in 2026; neither supplies the 2015–2020 target transactions.
 
+
+## Pinned archive measurements — 2026-12-08
+
+The exact 32-date cohort was recovered from the prior P329 integration record in `jaljala044/Nepse-master-data` PR #60 and checked directly against `rajeevpaudel/nepse-history` at immutable commit `adc277640ae5d6840eea59b3a134e4dd6b502d56`.
+
+- All **32/32 expected date paths exist** in that pinned archive.
+- All **32/32 files are 61 bytes and header-only**, with 0 transaction rows.
+- All share Git blob SHA-1 `c75ce923e3f7b1d6288294b166e076ae6e6804d2` and content SHA-256 `b2e6aa3a5c211ff810c32236e04398a179036f9541707919f61b5db55d2ab381`.
+- The common file content is the CSV header only: `date,transaction_no,symbol,buyer,seller,quantity,rate,amount\n`.
+- The archive's `data/discrepancies.csv` reports each as `rows_written=0,status=no_data` (checked 2026-07-05). It does not include a reliable per-date expected record count or explain whether the day was closed.
+
+These are **measured negative results for one archive only**. The 31 non-closure dates remain `BLOCKED_EXTERNAL`; a header-only file is not proof of a non-trading day or global unavailability. The one exception is 2016-09-03: it was Saturday, the weekly closure, and is `CONFIRMED_UNAVAILABLE` as a transaction session. The adjacent 2016-09-04 Sunday session is separate and has a populated archive file.
+
+## Secondary LTP/volume cross-check — Yonepse
+
+The monthly JSON files in `Shubhamnpk/yonepse` at pinned commit `a59bfbceacb9cc0044828d9f45244e0e6fc8d746` were fetched and parsed. Their date index and per-symbol arrays show **30/32 dates present**, with the following per-date symbol-row counts and summed reported per-symbol volume. These are LTP/volume observations, **not contract counts or floorsheets**; turnover and trade-count fields are zero or incomplete in much of this historical data.
+
+| Date | LTP symbol rows | Sum of symbol volume | LTP date index |
+|---|---:|---:|---|
+| 2015-06-01 | 39 | 307,010 | Present |
+| 2016-02-21 | 50 | 678,843 | Present |
+| 2016-04-05 | 56 | 420,554 | Present |
+| 2016-08-08 | 61 | 620,416 | Present |
+| 2016-08-09 | 48 | 210,314 | Present |
+| 2016-08-10 | 109 | 2,318,449 | Present |
+| 2016-09-03 | 0 | 0 | Absent |
+| 2016-11-30 | 107 | 1,325,169 | Present |
+| 2017-01-11 | 62 | 257,256 | Present |
+| 2017-02-01 | 74 | 926,901 | Present |
+| 2017-02-14 | 73 | 494,519 | Present |
+| 2017-03-05 | 79 | 752,801 | Present |
+| 2017-03-06 | 78 | 675,018 | Present |
+| 2017-03-23 | 75 | 1,091,926 | Present |
+| 2017-03-29 | 78 | 1,908,014 | Present |
+| 2017-04-04 | 76 | 1,218,844 | Present |
+| 2017-04-11 | 79 | 1,543,050 | Present |
+| 2017-04-13 | 80 | 974,193 | Present |
+| 2017-07-18 | 87 | 950,409 | Present |
+| 2017-07-19 | 89 | 924,895 | Present |
+| 2017-08-31 | 89 | 796,215 | Present |
+| 2017-10-17 | 95 | 696,935 | Present |
+| 2018-01-28 | 97 | 528,978 | Present |
+| 2018-04-04 | 101 | 533,342 | Present |
+| 2018-08-22 | 94 | 248,098 | Present |
+| 2018-11-11 | 0 | 0 | Absent |
+| 2019-01-14 | 98 | 580,488 | Present |
+| 2019-01-22 | 101 | 728,321 | Present |
+| 2019-09-12 | 119 | 832,908 | Present |
+| 2020-07-26 | 134 | 3,145,533 | Present |
+| 2020-08-26 | 131 | 4,078,147 | Present |
+| 2020-08-30 | 121 | 2,638,310 | Present |
+
+The 2018-11-11 absence requires independent official calendar adjudication; do not infer closure from the LTP index alone. The Yonepse repository has no matching historical `data/floor_sheet/daily/YYYY-MM-DD.json` transaction files for these 32 dates in the inspected pinned tree.
+
+## September 4, 2016 — separate adjacent-session recovery
+
+Do not include 2016-09-04 in the 32-date missing-tape cohort. The pinned archive has a populated 2016-09-04 CSV: 8,972 contracts, 2,086,381 shares, NPR 1,629,873,414.32 turnover, 141 symbols. The archive reports 9,082 expected records, leaving a 110-contract residual. A secondary Kaggle/Google Drive archive recovered 30 of those 110 rows (SKDBL 23; TNBL 7), matching their aggregate residuals exactly. The remaining 80 are NGBBL 26, RMFL 1 and TDBL 53. The 30-row subset is secondary research evidence, not original NEPSE HTTP bytes; no canonical admission is allowed. The daily aggregate cross-check and exact prior work are documented in Nepse-master-data PR #60 comments.
+
+## Merolagani collection restriction
+
+The prior P329 review checked Merolagani's published disclaimer and recorded that automated collection/scraping, scripts, APIs, data mining, robots and copying/redistribution are prohibited absent written permission. Therefore **do not execute the vuwon scraper or automate Merolagani requests**. The public scraper repository demonstrates only that a date-filtered technical workflow exists; it is not permission. Further acquisition requires written authorization, a permitted manual/export route, or another independently licensed archive. The earlier source-lead note above must be read subject to this restriction.
+
 ## Disposition rules
 
 - **PASS:** The date is independently established as a NEPSE trading session; an original source file is acquired and hash-verified; schema/date/contract uniqueness/arithmetic checks pass; daily counts, volume and turnover reconcile to suitable controls; source lineage and use rights are cleared.

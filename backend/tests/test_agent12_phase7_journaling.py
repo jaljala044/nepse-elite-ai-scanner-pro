@@ -120,12 +120,12 @@ class CreationModeTests(unittest.TestCase):
     def test_sqlite_temporary_files_are_private(self):
         """A sort that spills to disk must not create a readable temp file.
 
-        SQLite may unlink temp files immediately after opening them, so the
-        parent inspects the child's descriptors (including deleted files)
-        rather than only the directory listing.
+        SQLite may unlink temp files immediately after opening them. The
+        child checks new regular-file descriptors while the sort is active.
         """
         script = (
-            "import os, sqlite3, sys, time\n"
+            "import json, os, sqlite3, stat, sys\n"
+            "from app.private_paths import _regular_descriptor_identities\n"
             "os.environ['SQLITE_TMPDIR'] = sys.argv[1]\n"
             "os.umask(0o077)\n"
             "c = sqlite3.connect(':memory:')\n"
@@ -134,43 +134,19 @@ class CreationModeTests(unittest.TestCase):
             "c.execute('CREATE TABLE big AS WITH RECURSIVE n(x) AS '\n"
             "          '(SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<250000) '\n"
             "          'SELECT x AS v FROM n')\n"
-            "print('ready', flush=True)\n"
-            "end = time.time() + 20\n"
-            "while time.time() < end:\n"
-            "    c.execute('SELECT count(*) FROM (SELECT v FROM big ORDER BY random())').fetchone()\n"
+            "before = _regular_descriptor_identities()\n"
+            "cursor = c.execute('SELECT v FROM big ORDER BY random()')\n"
+            "assert cursor.fetchone() is not None\n"
+            "during = _regular_descriptor_identities()\n"
+            "assert before is not None and during is not None, 'no descriptor table'\n"
+            "print(json.dumps({fd: stat.S_IMODE(os.fstat(fd).st_mode)\n"
+            "                  for fd in during if during[fd] != before.get(fd)}))\n"
+            "cursor.close()\n"
+            "c.close()\n"
         )
         tempdir = Path(self.tmp.name) / "sqlite-temp"
         tempdir.mkdir(mode=0o700)
-        process = subprocess.Popen(
-            [PY, "-c", script, str(tempdir)], stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, env=child_env())
-        try:
-            self.assertEqual(process.stdout.readline().strip(), "ready")
-            observed = {}
-            deadline = time.time() + 15
-            while time.time() < deadline and not observed:
-                fd_dir = Path(f"/proc/{process.pid}/fd")
-                if fd_dir.exists():
-                    for entry in fd_dir.iterdir():
-                        try:
-                            info = os.stat(entry)
-                        except OSError:
-                            continue
-                        if not stat.S_ISREG(info.st_mode):
-                            continue
-                        # Ignore the Python/sqlite library files; a spill file
-                        # lives under SQLITE_TMPDIR or is already unlinked.
-                        try:
-                            target = os.readlink(entry)
-                        except OSError:
-                            target = ""
-                        if "etilqs" in target or str(tempdir) in target:
-                            observed[entry.name] = stat.S_IMODE(info.st_mode)
-                if not observed:
-                    time.sleep(0.05)
-        finally:
-            process.send_signal(signal.SIGKILL)
-            process.communicate()
+        observed = json.loads(run_child(script, str(tempdir)))
         self.assertTrue(observed,
                         "no SQLite temporary file was observed; the spill "
                         "could not be exercised in this environment")

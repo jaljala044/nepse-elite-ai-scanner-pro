@@ -175,10 +175,12 @@ class DescriptorAttributionTests(unittest.TestCase):
             os.chmod(self.path.parent, 0o700)
 
     def test_descriptor_table_falls_back_to_dev_fd(self):
-        with patch.object(private_paths.os, "listdir") as listing:
-            listing.side_effect = [OSError("no proc"), ["0", "1"]]
-            values = private_paths._regular_descriptor_identities()
-        self.assertIsNotNone(values)
+        with self.path.open("rb") as store:
+            descriptor = store.fileno()
+            with patch.object(private_paths.os, "listdir") as listing:
+                listing.side_effect = [OSError("no proc"), [str(descriptor)]]
+                values = private_paths._regular_descriptor_identities()
+        self.assertEqual(values, {descriptor: self.expected})
 
 
 class PortablePathTests(unittest.TestCase):

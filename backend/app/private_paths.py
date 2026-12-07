@@ -55,10 +55,9 @@ _CONNECT_LOCK = threading.Lock()
 def _regular_descriptor_identities():
     """Map this process's regular-file descriptors to (device, inode).
 
-    ``/proc/self/fd`` is the Linux descriptor table; ``/dev/fd`` is the
-    fdescfs view available on macOS and BSD. The latter is implemented but
-    unverified in this Linux-only environment, so callers must not claim
-    macOS descriptor attribution as proven.
+    ``/proc/self/fd`` lists Linux descriptors and ``/dev/fd`` is the
+    portable fallback. Stat the open descriptor itself because a table
+    entry may describe a device node on macOS.
 
     Returns ``None`` on a platform that exposes neither table; the caller then
     relies on the verified inode plus the private-directory boundary.
@@ -75,7 +74,7 @@ def _regular_descriptor_identities():
             except ValueError:
                 continue
             try:
-                info = os.stat(f"{table}/{descriptor}")
+                info = os.fstat(descriptor)
             except OSError:
                 continue
             if stat.S_ISREG(info.st_mode):

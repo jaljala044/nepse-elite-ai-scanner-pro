@@ -1,5 +1,7 @@
 """Agent-4 CA evidence adapter tests — fail-closed consumption."""
 import json
+import hashlib
+import os
 import sys
 import tempfile
 import unittest
@@ -98,27 +100,16 @@ class TestAgent4CAAdapter(unittest.TestCase):
         self.assertNotIn("factor", out["events"][0])
 
     def test_real_agent4_artifact_yields_zero_events(self):
-        # path injected via env for the real checkout; skipped if absent
-        import os
         p = os.environ.get("AGENT4_CA_LEDGER")
         required = os.environ.get("NEPSE_REQUIRE_EXTERNAL_EVIDENCE") == "1"
-        if not p or not Path(p).is_file():
-            if required or p:
-                self.fail("mandatory Agent 4 artifact missing")
-            self.skipTest("agent4 artifact not present")
-        import hashlib
-        data = Path(p).read_bytes()
-        pin = os.environ.get("AGENT4_CA_LEDGER_SHA256")
-        if required or pin:
-            self.assertEqual(hashlib.sha256(data).hexdigest(), pin)
-        if required:
-            self.assertEqual(len(data), 1709105)
-            self.assertEqual(hashlib.sha1(b"blob " + str(len(data)).encode()
-                                          + b"\0" + data).hexdigest(),
-                             "95ee96c6e2af3a4eba85b32a4892f0a61e98d4f3")
-            doc = json.loads(data)
-            self.assertEqual(len(doc["entries"]), 983)
-            self.assertEqual(doc["verification_counts"], {"UNVERIFIED_OCR_REVIEW": 983})
+        if not p:
+            if required:
+                self.fail("mandatory Agent 4 artifact not configured")
+            self.skipTest("agent4 artifact not configured")
+        data = Path(p).expanduser().read_bytes()
+        self.assertEqual(len(data), 1709105)
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         "7ead83395df2a357a11481a613368b0db45fd3fdbda6135758f7878b3d441c28")
         with tempfile.TemporaryDirectory() as tmp:
             snapshot = Path(tmp) / "verified.json"
             snapshot.write_bytes(data)

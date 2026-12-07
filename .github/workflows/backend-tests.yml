@@ -24,6 +24,117 @@ jobs:
         working-directory: backend
       - name: Install shared validation package
         run: python -m pip install "git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb"
+      - name: Check out pinned A10 producer
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 23eaa1d302f8b188f609ae08b003fc485bb239c1
+          path: .a10-producer
+          persist-credentials: false
+      - name: Verify A10 producer bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=evidence/agent10_correction_request_ledger_v5_2026-12-03.csv
+          test "$(git -C .a10-producer rev-parse HEAD)" = 23eaa1d302f8b188f609ae08b003fc485bb239c1
+          test "$(git -C .a10-producer rev-parse HEAD:$p)" = 96e24a062e9363621772c416b8dd1e4a85fded2b
+          test "$(git -C .a10-producer hash-object "$p")" = 96e24a062e9363621772c416b8dd1e4a85fded2b
+          test "$(wc -c < ".a10-producer/$p")" -eq 1112927
+          echo "28c301c80393862fb496aa28ae25accef31b1538c39f067588a162b1e7a6cc4a  .a10-producer/$p" | sha256sum -c -
+          echo "AGENT10_LEDGER_V5=$GITHUB_WORKSPACE/.a10-producer/$p" >> "$GITHUB_ENV"
+          echo "AGENT10_LEDGER_V5_SHA256=28c301c80393862fb496aa28ae25accef31b1538c39f067588a162b1e7a6cc4a" >> "$GITHUB_ENV"
+          echo "NEPSE_REQUIRE_EXTERNAL_EVIDENCE=1" >> "$GITHUB_ENV"
+      - name: Check out pinned Agent 4 corporate-action producer
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: e1c55a9a0a0fd5839e7688125db4ffb8ad79cb8c
+          path: .a4-producer
+          persist-credentials: false
+      - name: Check out pinned owner-package producer
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 3fad0e9c37f6ca9a2463bd2dd1b1ad75951f9d2f
+          path: .owner-producer
+          persist-credentials: false
+      - name: Authenticate remaining physical evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          ca=evidence/p_agent4_ca_evidence_ledger_2026-12-03.json
+          excl=evidence/agent10_l5_excluded_21_keys_2026-12-03.json
+          pkg=evidence/agent10_l5_owner_review_package_2026-12-03.csv
+          test "$(git -C .a4-producer rev-parse HEAD)" = e1c55a9a0a0fd5839e7688125db4ffb8ad79cb8c
+          test "$(git -C .owner-producer rev-parse HEAD)" = 3fad0e9c37f6ca9a2463bd2dd1b1ad75951f9d2f
+          test "$(git -C .a4-producer hash-object "$ca")" = 95ee96c6e2af3a4eba85b32a4892f0a61e98d4f3
+          test "$(git -C .owner-producer hash-object "$excl")" = 28fcc0f020f7c969c8194ea672c6198d02ec2726
+          test "$(git -C .owner-producer hash-object "$pkg")" = 95cf10f47fcef45fa5e8ecf558ea27d8bc989e1b
+          test "$(wc -c < ".a4-producer/$ca")" -eq 1709105
+          test "$(wc -c < ".owner-producer/$excl")" -eq 15667
+          test "$(wc -c < ".owner-producer/$pkg")" -eq 1033126
+          echo "84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643fe919a2430a  .owner-producer/$excl" | sha256sum -c -
+          echo "c305fab11b1626f918e64356f3fa67698799d3033e980ad316bce35d1e0f9bab  .owner-producer/$pkg" | sha256sum -c -
+          test "$(git -C .a4-producer rev-parse "HEAD:$ca")" = 95ee96c6e2af3a4eba85b32a4892f0a61e98d4f3
+          test "$(git -C .owner-producer rev-parse "HEAD:$excl")" = 28fcc0f020f7c969c8194ea672c6198d02ec2726
+          test "$(git -C .owner-producer rev-parse "HEAD:$pkg")" = 95cf10f47fcef45fa5e8ecf558ea27d8bc989e1b
+          echo "7ead83395df2a357a11481a613368b0db45fd3fdbda6135758f7878b3d441c28  .a4-producer/$ca" | sha256sum -c -
+          ca_sha=7ead83395df2a357a11481a613368b0db45fd3fdbda6135758f7878b3d441c28
+          echo "Agent 4 original SHA-256: $ca_sha"
+          echo "AGENT4_CA_LEDGER=$GITHUB_WORKSPACE/.a4-producer/$ca" >> "$GITHUB_ENV"
+          echo "AGENT4_CA_LEDGER_SHA256=$ca_sha" >> "$GITHUB_ENV"
+          echo "AGENT10_EXCLUDED21=$GITHUB_WORKSPACE/.owner-producer/$excl" >> "$GITHUB_ENV"
+          echo "AGENT10_OWNER_PACKAGE=$GITHUB_WORKSPACE/.owner-producer/$pkg" >> "$GITHUB_ENV"
+      - name: Mandatory remaining evidence qualification
+        working-directory: backend
+        run: |
+          python -m unittest discover -s tests -p test_agent4_ca_evidence_level5.py -v
+          python -m unittest discover -s tests -p test_correction_impact_level5.py -v
+      - name: Mandatory typed readback contract
+        working-directory: backend
+        run: python -m unittest discover -s tests -p test_generation_import_level5_contract.py -v
+      - name: Mandatory physical A10 replay qualification
+        run: python -m unittest discover -s tests -p test_agent11_a3_adversarial_regression.py -v
+        working-directory: backend
+      - name: Strict resource cleanup qualification
+        working-directory: backend
+        env:
+          PYTHONWARNINGS: error::ResourceWarning
+        run: |
+          python - <<'PY'
+          import gc
+          import sys
+          import unittest
+          import warnings
+
+          unraisable = []
+          previous = sys.unraisablehook
+          def capture(event):
+              unraisable.append((event.exc_type.__name__, str(event.exc_value)))
+              previous(event)
+          sys.unraisablehook = capture
+          try:
+              with warnings.catch_warnings():
+                  warnings.simplefilter("error", ResourceWarning)
+                  suite = unittest.TestSuite()
+                  for pattern in (
+                      "test_agent6_market_intelligence.py",
+                      "test_audit_floorsheet_sources.py",
+                      "test_build_security_coverage_report.py",
+                      "test_correction_impact_level5.py",
+                      "test_historical_identity_readiness.py",
+                      "test_official_bulk_symbol_scope.py",
+                  ):
+                      loader = unittest.TestLoader()
+                      suite.addTests(loader.discover("tests", pattern=pattern))
+                  result = unittest.TextTestRunner(verbosity=2).run(suite)
+                  gc.collect()
+          finally:
+              sys.unraisablehook = previous
+          if not result.wasSuccessful() or result.skipped or unraisable or not result.testsRun:
+              raise SystemExit(f"Strict resource qualification failed: {unraisable!r}")
+          print(f"STRICT RESOURCE QUALIFICATION PASS: {result.testsRun} tests, zero unraisable exceptions")
+          PY
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
         working-directory: backend

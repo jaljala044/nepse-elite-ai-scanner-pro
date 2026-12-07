@@ -18,6 +18,8 @@ import urllib.request
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
 
 def request(url: str, authorization: str | None, host_header: str | None = None) -> dict:
     headers = {"Accept": "application/json"}
@@ -29,23 +31,26 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
     try:
         with urllib.request.urlopen(req, timeout=20) as response:
             status = response.status
-            raw = response.read(256_000)
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
             response_headers = response.headers
     except urllib.error.HTTPError as exc:
         status = exc.code
-        raw = exc.read(256_000)
+        raw = exc.read(MAX_RESPONSE_BYTES + 1)
         response_headers = exc.headers
     except (urllib.error.URLError, TimeoutError) as exc:
         return {"status": "TRANSPORT_ERROR", "error_type": type(exc).__name__}
-    valid_json = True
+    valid_json = len(raw) <= MAX_RESPONSE_BYTES
     try:
+        if not valid_json:
+            raise ValueError("response_body_exceeds_limit")
         payload = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
         valid_json = False
         preview = raw[:160].decode("utf-8", errors="replace")
         payload = {"body_type": "non_json", "body_bytes": len(raw),
                    "body_sha256": hashlib.sha256(raw).hexdigest(),
-                   "body_preview": "".join(ch if ch.isprintable() else " " for ch in preview)}
+                   "body_preview": "".join(ch if ch.isprintable() else " " for ch in preview),
+                   "body_truncated": len(raw) > MAX_RESPONSE_BYTES}
     safe = {}
     if isinstance(payload, dict):
         for key in ("body_type", "body_bytes", "body_sha256", "body_preview",

@@ -41,16 +41,34 @@ def _utc(value: object, field: str) -> str:
 def _database_path(path: str | Path | None) -> Path:
     if path is not None:
         return Path(path).expanduser()
+    # Default to fundamentals store for financial evidence, not trading catalog
+    # Path: backend/app/evidence_store.py -> backend/app -> backend -> backend/evidence/sharesansar_fundamentals_2026-12-02/fundamentals_store.duckdb
+    backend_root = Path(__file__).resolve().parents[1]
+    default_db = backend_root / "evidence" / "sharesansar_fundamentals_2026-12-02" / "fundamentals_store.duckdb"
     return Path(os.getenv(
         "NEPSE_EVIDENCE_DATABASE",
-        str(Path(__file__).resolve().parents[1] / "data" / "evidence.duckdb"),
+        str(default_db),
     )).expanduser()
 
 
 def _connect(path: str | Path | None):
     target = _database_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(target))
+    # Opt-in storage format pin: NEPSE_DUCKDB_STORAGE_VERSION=e.g.
+    # "v1.5.0" makes duckdb>=2.x emit the older on-disk format so
+    # duckdb 1.x consumers (CI pins duckdb<2) can read the store.
+    # Unset -> library default (latest format). Read paths are
+    # unaffected; the variable only matters at creation time.
+    storage_version = os.getenv("NEPSE_DUCKDB_STORAGE_VERSION")
+    if storage_version:
+        escaped = str(target).replace("'", "''")
+        con = duckdb.connect()
+        con.execute(
+            f"ATTACH '{escaped}' AS evidence_store_db "
+            f"(STORAGE_VERSION '{storage_version}')")
+        con.execute("USE evidence_store_db")
+    else:
+        con = duckdb.connect(str(target))
     con.execute("""
         CREATE TABLE IF NOT EXISTS raw_source_objects (
             source_id VARCHAR NOT NULL,

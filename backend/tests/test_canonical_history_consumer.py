@@ -1,6 +1,9 @@
 """T01/BT63-72 — certified-history consumer hardening tests.
 Synthetic release bundles + synthetic HMAC keys only; no real data.
 All expectations computed independently of the implementation."""
+import csv
+import io
+from unittest.mock import patch
 import hashlib
 import hmac
 import json
@@ -69,17 +72,23 @@ def _write_keyring(directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     kr = directory / "operator_keyring.json"  # outside repo root
     kr.write_text(json.dumps({"keys": [
-        {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex()}]}))
+        {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+         "usage": "operator"}]}))
     return kr
 
 
 def _write_approval(root: Path, *, payload_over=None, sign_key=TEST_KEY,
-                    attested=True, kid=TEST_KEY_ID) -> Path:
+                    attested=True, kid=TEST_KEY_ID,
+                    bundle_id=None, dataset_sha256=None) -> Path:
     payload = {
         "kind": "release_gate_approval", "decision": "APPROVED",
         "request_sha256": "ab" * 32, "reviewer": "Test Reviewer",
         "decided_at": "2026-01-01T00:00:00+00:00",
     }
+    if bundle_id is not None:
+        payload["bundle_id"] = bundle_id
+    if dataset_sha256 is not None:
+        payload["dataset_sha256"] = dataset_sha256
     if payload_over:
         payload.update(payload_over)
     ap = root / "evidence" / "release_gate_approval.json"
@@ -96,6 +105,60 @@ def _write_approval(root: Path, *, payload_over=None, sign_key=TEST_KEY,
         doc.update(payload)
     ap.write_text(json.dumps(doc))
     return ap
+
+
+def provision_fixture_trust(root, env, ledger, ohlcv, approval):
+    """Synthetic test artifacts only; trust files live outside bundle root."""
+    records={}
+    bars={}
+    for row in csv.DictReader(io.StringIO(ohlcv)):
+        bars.setdefault((row["symbol"],row["security_id"],row["session_date"]),row)
+    for row in csv.DictReader(io.StringIO(ledger)):
+        if row["eligible"]!="ELIGIBLE" or row["price_basis"]!="RAW_UNADJUSTED" or any(row[d]!="VERIFIED" for d in chc.CERT_DIMENSIONS):
+            continue
+        key=tuple(row[k] for k in ("symbol","security_id","trade_date"))
+        if not all(key):
+            continue
+        bar=bars.get(key)
+        if bar is None:
+            # An unmatched ledger key stays authorized only for the original
+            # synthetic row; substituted security IDs cannot inherit it.
+            bar=next((dict(b,security_id=key[1]) for k,b in bars.items()
+                      if k[0]==key[0] and k[2]==key[2]),None)
+        if bar is None:
+            continue
+        bh=_sha(_canonical(bar))
+        stamp=bar["available_at"]
+        source=dict(source_identity="Synthetic Publisher",
+                    ohlcv_record_sha256=bh,session_close_at=key[2]+"T15:00:00+05:45",
+                    published_at=stamp,revision_published_at=stamp,
+                    available_at=stamp,retrieved_at=stamp)
+        records[_canonical(list(key)).decode()]=dict(symbol=key[0],security_id=key[1],
+             trade_date=key[2],ledger_record_sha256=_sha(_canonical(row)),
+             ohlcv_record_sha256=bh,source_sha256=_sha(_canonical(source)),source_evidence=source)
+    binding={k:env[k] for k in ("bundle_id","release_id","generation_id","dataset_sha256") if k in env}
+    binding["ledger_sha256"]=env["record_eligibility"].get("certification_ledger_sha256")
+    binding["approval_sha256"]=_sha(_canonical(approval))
+    entry=dict(binding=binding,reviewer="Synthetic Independent Reviewer",
+               scope="CERTIFIED_HISTORICAL_RESEARCH",valid_from="2025-01-01T00:00:00Z",
+               valid_until="2099-01-01T00:00:00Z",records=records)
+    registry=dict(schema="nepse-pit-trust-registry/1",version=1,
+                  valid_from="2025-01-01T00:00:00Z",valid_until="2099-01-01T00:00:00Z",
+                  admission_reviewers=["Synthetic Independent Reviewer"],certified_bundles=[entry])
+    d=root.parent/"synthetic-trust"
+    a=root.parent/"synthetic-anchor"
+    d.mkdir(exist_ok=True); a.mkdir(exist_ok=True)
+    raw=_canonical(registry); pin=_sha(raw)
+    (d/("registry-"+pin+".json")).write_bytes(raw)
+    policy=dict(schema="nepse-pit-active-policy/1",policy_epoch=1,active_version=1,
+                minimum_version=1,active_sha256=pin,revoked_versions=[],revoked_digests=[],
+                revoked_reviewers=[],revoked_review_digests=[])
+    raw=_canonical(policy)
+    (d/"policy.json").write_bytes(raw)
+    (a/"anchor.json").write_bytes(_canonical(dict(schema="nepse-pit-policy-anchor/1",
+                    policy_epoch=1,policy_sha256=_sha(raw))))
+    os.environ["NEPSE_PIT_TRUST_POLICY"]=str(d/"policy.json")
+    os.environ["NEPSE_PIT_TRUST_POLICY_ANCHOR"]=str(a/"anchor.json")
 
 
 def build_bundle(root: Path, *, eligible=2, authed_summary=True,
@@ -147,7 +210,12 @@ def build_bundle(root: Path, *, eligible=2, authed_summary=True,
     bpath.parent.mkdir(parents=True, exist_ok=True)
     bpath.write_text(json.dumps(env))
     if approval:
-        _write_approval(root, payload_over=approval_over)
+        _write_approval(root, payload_over=approval_over,
+                        bundle_id=env.get("bundle_id"),
+                        dataset_sha256=env.get("dataset_sha256"))
+    if approval:
+        signed=json.loads((root/"evidence/release_gate_approval.json").read_text())
+        provision_fixture_trust(root,env,ledger,ohlcv,signed["attestation"]["payload"])
     if write_keyring and keyring_dir is not None:
         _write_keyring(keyring_dir)
     return bpath
@@ -155,6 +223,9 @@ def build_bundle(root: Path, *, eligible=2, authed_summary=True,
 
 class TestBundleGate(unittest.TestCase):
     def setUp(self):
+        env_patch=patch.dict(os.environ,{})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self.root = base / "repo"       # bundle repo root
@@ -411,5 +482,150 @@ class TestBundleGate(unittest.TestCase):
                             for r in out["reasons"]))
 
 
+class TestRevocationFileLevel5(unittest.TestCase):
+    """Consumer-side release_gate_revocations.json verification —
+    Agent-10 C03 finding: revocation was producer-side only."""
+
+    def setUp(self):
+        env_patch=patch.dict(os.environ,{})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.root = base / "repo"
+        self.ext = base / "keys"
+        self.kr = _write_keyring(self.ext)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _inspect(self, bp):
+        return chc.inspect_release_bundle(
+            bp, self.root,
+            keyring_path=self.kr,
+            decision_cutoff="2026-02-01T00:00:00+00:00")
+
+    def _approval_payload_sha(self):
+        # producer encoding: sha256(json.dumps(payload, sort_keys=True))
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        doc = json.loads(ap.read_text())
+        payload = doc["attestation"]["payload"]
+        return hashlib.sha256(json.dumps(
+            payload, sort_keys=True).encode()).hexdigest()
+
+    def _write_revocations(self, doc):
+        p = self.root / "evidence" / "release_gate_revocations.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(doc) if not isinstance(doc, str)
+                     else doc)
+        return p
+
+    def test_revoked_payload_sha_rejected(self):
+        bp = build_bundle(self.root)
+        self._write_revocations(
+            {"revoked_payload_sha256": [self._approval_payload_sha()]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(v["revocations_checked"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_revoked_approval_file_sha_rejected(self):
+        bp = build_bundle(self.root)
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        file_sha = hashlib.sha256(ap.read_bytes()).hexdigest()
+        self._write_revocations({"revoked_approval_sha256": [file_sha]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_revoked_request_sha_rejected(self):
+        bp = build_bundle(self.root)
+        # request_sha256 in fixture payload is "ab"*32
+        self._write_revocations({"revoked_request_sha256": ["ab" * 32]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_unrelated_revocation_still_admits(self):
+        bp = build_bundle(self.root)
+        self._write_revocations(
+            {"revoked_payload_sha256": ["00" * 32]})
+        v = self._inspect(bp)
+        self.assertTrue(v["admission_allowed"], v["reasons"])
+        self.assertTrue(v["revocations_checked"])
+
+    def test_revocations_item_form_rejected(self):
+        bp = build_bundle(self.root)
+        ap = self.root / "evidence" / "release_gate_approval.json"
+        file_sha = hashlib.sha256(ap.read_bytes()).hexdigest()
+        self._write_revocations({"revocations": [
+            {"approval_sha256": file_sha, "revoked": True,
+             "reason": "owner_changed_mind"}]})
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("approval_revoked" in r
+                            for r in v["reasons"]))
+
+    def test_unreadable_revocations_fail_closed(self):
+        bp = build_bundle(self.root)
+        self._write_revocations("{not json")
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("revocations_unreadable" in r
+                            for r in v["reasons"]))
+    def test_malformed_revocations_schema_rejected(self):
+        for bad in ({"revoked_payload_sha256": "not-a-list"},
+                    {"revoked_payload_sha256": ["zz" * 32]},
+                    {"revocations": "not-a-list"},
+                    {"revocations": [{"approval_sha256": 123}]},
+                    '"just-a-string"'):
+            bp = build_bundle(self.root)
+            self._write_revocations(bad)
+            v = self._inspect(bp)
+            self.assertFalse(v["admission_allowed"], bad)
+            self.assertTrue(any("revocations_malformed" in r
+                                for r in v["reasons"]), bad)
+
+    def test_symlink_revocations_rejected(self):
+        bp = build_bundle(self.root)
+        target = self.root / "evidence" / "real_revocations.json"
+        target.write_text(json.dumps(
+            {"revoked_payload_sha256": ["00" * 32]}))
+        link = self.root / "evidence" / "release_gate_revocations.json"
+        link.symlink_to(target)
+        v = self._inspect(bp)
+        self.assertFalse(v["admission_allowed"])
+        self.assertTrue(any("revocations_untrusted_location" in r
+                            for r in v["reasons"]))
+
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestIncrementalBarsBySymbol(unittest.TestCase):
+    """Item-2 readiness: LOADED consumer output groups into the
+    bars_by_symbol contract the horizon engine consumes, sorted by
+    date, unmodified, and fails closed on non-LOADED results."""
+
+    def test_grouping_sorted_and_unmodified(self):
+        res = {"status": "LOADED", "bars": [
+            {"symbol": "bbb", "date": "2026-01-06", "close": "10"},
+            {"symbol": "AAA", "date": "2026-01-05", "close": "9"},
+            {"symbol": "AAA", "date": "2026-01-06", "close": "11"},
+        ]}
+        g = chc.bars_by_symbol(res)
+        self.assertEqual(sorted(g), ["AAA", "BBB"])
+        self.assertEqual([b["date"] for b in g["AAA"]],
+                         ["2026-01-05", "2026-01-06"])
+        self.assertEqual(g["AAA"][0]["close"], "9")
+
+    def test_blocked_result_yields_empty(self):
+        self.assertEqual(chc.bars_by_symbol(
+            {"status": "BLOCKED", "bars": [{"symbol": "X"}]}), {})
+        self.assertEqual(chc.bars_by_symbol(None), {})
+        self.assertEqual(chc.bars_by_symbol({"status": "LOADED"}), {})

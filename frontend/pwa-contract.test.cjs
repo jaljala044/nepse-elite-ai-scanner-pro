@@ -65,7 +65,12 @@ const shellMatch = sw.match(/const SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, "sw.js must declare a SHELL asset list");
 const shellAssets = [...shellMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 const htmlAssets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+const build = read("build.mjs");
+const copiedAssets = build.match(/for\(const name of \[([^\]]+)\]\)\{/);
+assert.ok(copiedAssets, "build must declare shell copy list");
+const buildAssets = [...copiedAssets[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
 for (const asset of htmlAssets) {
+  assert.ok(buildAssets.includes(asset), "index.html asset missing from build copy list: " + asset);
   assert.ok(shellAssets.includes(asset), "index.html asset missing from service-worker SHELL: " + asset);
   assert.ok(fs.existsSync(path.join(root, asset)), "shell asset missing on disk: " + asset);
 }

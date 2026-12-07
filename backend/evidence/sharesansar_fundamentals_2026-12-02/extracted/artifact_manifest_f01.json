@@ -1,0 +1,24 @@
+{
+ "artifact_sha256": {
+  "extracted/p158_financial_extractions.jsonl": "41378fa78feb6c53a34c8b07f6cf689cbcf62ca188657ebe383a6cf05f097a37",
+  "extracted/p158_financial_extractions_actionable.jsonl": "bb350fe29e00c43ff778b05a7befc40c59caec7a952486a53a6450896f8524b9",
+  "extracted/p158_extraction_verification.jsonl": "20123b9dc2f257352587f37a8ff559822d2fc96876a0f8ef27de5873ad5762bd",
+  "extracted/p158_and_ss_merged_priors.jsonl": "c8bb77315d3539f34ea2ecbb511070d578e96527b055f4255e1023216b24af86",
+  "extracted/prior_conflicts_quarantine.jsonl": "51fd80e3ff3a6ff3cd3cf2ff4030f6407f3c645847ad9f40fc12c78c008d88ae",
+  "extracted/p158_ocr_q1_2082_83.jsonl": "030d14bfb11f82fa76403d0456c98c0ee07413c5c8f45eed97f9e4335642288a",
+  "extracted/p158_ocr_q1_priors.jsonl": "710397742845ecd575d800ccc354923a5761d405e3572351a482506eb44ea485",
+  "extracted/p158_ocr_agent4_tesseract.jsonl": "0466415d06373d85e8428485d031ba06d3ec978616d26c5903c07f9afe4a1bf9",
+  "extracted/p158_ocr_agent4_738.jsonl": "4417fd29aa545de237da85cc813c5378b8617f927351d90f67009e5eb13405d4",
+  "extracted/p158_ocr_738_priors.jsonl": "6e8c2093d5b5cfd0aa7bf8827d74b47cfb2ca9c9dfe75937f66d3c3bf98af3cb",
+  "extracted/p158_ocr_738c_priors.jsonl": "cf7289c8eaeaa34c9d485e673865525ae3143b88cd060583cf3487be34693f60",
+  "extracted/p158_ocr_738d_priors.jsonl": "0ac7ea22b1df149c61f8e9a4b690ab046ad367232f1b5ab7bd03d1627cd1fa2e",
+  "extracted/valuation_observations.jsonl": "6dc0432fae1a7364a80ab77f81bc5037b84b1ab37a14be2a058ea0ca1ea2dfa1",
+  "reviews.jsonl": "5f1b229958d42989174e6abb136c4e9862a3fb7871d820e5fffbfeb9a2ffa03c",
+  "fundamentals_store.duckdb": "40e4252303863546d2665983d42ce3559aa9aae956f8aa43c08ffaad52b27f73",
+  "p158_insert_ledger.json": "fd5355665cb152068034dda61ab5907ce53836aaf08553ebb50bb0b23288d55e",
+  "extracted/p158_ocr_738f_priors.jsonl": "3efd707b7659221b03168aec298f9680ea86fbde8785f8bff452806a5c905e18",
+  "normalized_evidence_records.jsonl": "a5f0e055fcebdae09591c5a7174959b55d6884d5d3eccffcaf98fc759c71b8f8",
+  "extracted/p158_ocr_738g_priors.jsonl": "7b626c9374069e5c4b661d358ae4c56178465d2faf3c1c45af950b66d871ce20"
+ },
+ "generated_for": "F01/F09/F14 delivery integrity"
+}

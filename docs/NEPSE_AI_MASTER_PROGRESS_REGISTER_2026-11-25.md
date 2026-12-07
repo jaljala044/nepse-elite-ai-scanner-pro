@@ -2542,3 +2542,15 @@ Build and validate the effective-dated security identity and corporate-action re
 - TASK 04 physical-device checklist: zero-cost owner checklist for Android Chrome + iPhone Safari install, offline, SW update, stale warnings — PENDING_INDEPENDENT_ACCEPTANCE, emulation not claimed as device testing.
 - TASK 05 freeze: single consolidated RC branch retained, dependency lock + immutable release/rollback artifacts preserved, external dependencies documented. No merge, no deployment, production AI recommendations DISABLED.
 - Status: READY_FOR_INDEPENDENT_REVIEW. Exact-head CI green (7/7 workflows on `0a4f0f29`).
+
+## Agent 8 — Level 4 canonical release integration (2026-12-03, branch agent8/l4-canonical-release-integration + agent8/l4-release-status-panel)
+
+- md repo PR #81 (draft) @48f7c831, CI green; scanner repo PR #565 (draft) @98b96bfb.
+- T08 P349/P350 certification crosswalk: 11,743 records, 4 layers separated; Agent-1 P354 authoritative superset (P355 +440 → 8,014 factual eligible per P359).
+- T09 P341 actual import: versioned `nepse-turnover-corroboration/1` packaging; 8,947 EXACT_AGREE rows imported typed via staging consumer + hash-verified via canonical-history consumer (ADMITTED_FOR_RESEARCH, 16/16 payload).
+- T10 Agent-10 ledger v5: 1,489 rows validated, 30/30 artifact hash spot-checks, all pending release gate.
+- T11 `nepse-turnover-reader/1` certified mode: authenticated sha256 required for sidecar AND ledger; Agent-6 @3cc0fe53 adoption recorded.
+- T12 owner interface qualified: 146 REVIEW_READY + 3 unresolved preserved, default DEFER.
+- T13 release-status API + PWA panel implemented (actual API values; browser test pending Agent-9/11).
+- T14 resilience executed: locks, generation switch, real rollback, tamper, invalid readback.
+- admitted_records=0 throughout; $0 budget; production AI DISABLED.

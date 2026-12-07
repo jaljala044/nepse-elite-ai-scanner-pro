@@ -163,10 +163,17 @@ class QuarantineFailClosedTests(unittest.TestCase):
 
     def test_unconfigured_registry_blocks_verified_mark(self):
         # Default seam consults the runtime registry; with no pinned ledger
-        # configured the mark cannot be authorized.
+        # configured the mark cannot be authorized. Scrub any leaked
+        # NEPSE_QUARANTINE_* environment so the "unconfigured" precondition
+        # holds regardless of test ordering or CI env (T07).
+        from unittest.mock import patch
         provider = lambda eid: {"e1": _record()}.get(eid)
-        r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
-                                        security_master=_master())
+        scrub = {k: v for k, v in os.environ.items()
+                 if not k.startswith("NEPSE_QUARANTINE")}
+        with patch.dict(os.environ, scrub, clear=True):
+            r = evidence.resolve_price_mark(
+                "e1", "NABIL", record_provider=provider,
+                security_master=_master())
         self.assertEqual(r["status"], "unavailable")
         self.assertEqual(r["reason"], "quarantine_registry_unavailable")
 

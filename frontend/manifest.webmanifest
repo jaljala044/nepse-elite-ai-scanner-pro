@@ -1,7 +1,7 @@
 {
-  "name": "NEPSE Scanner — Research Terminal",
-  "short_name": "NEPSE Research",
-  "description": "Evidence-first NEPSE research terminal. Research only; no trade execution or production recommendations.",
+  "name": "NEPSE ELITE AI SCANNER PRO v3.1",
+  "short_name": "NEPSE Elite",
+  "description": "Trade with Intelligence. Invest with Confidence. Evidence-first NEPSE research terminal. Research only; no trade execution or production recommendations.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/terminal/",

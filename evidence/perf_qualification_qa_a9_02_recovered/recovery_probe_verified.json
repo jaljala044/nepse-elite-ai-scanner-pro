@@ -1,0 +1,21 @@
+{
+ "artifact": "recovery_probe_verified",
+ "generated_utc": "2026-12-05T05:00:30Z",
+ "head": "4754d25d30e04c326fa7d9af5ecd08d1cecbc0c9",
+ "method": "stub unavailable -> flip healthy via /__mode; poll /v1/live/market; recovery = first payload whose summary+indices sections report status ok (endpoint always HTTP 200)",
+ "pre_flip_summary_status": "unavailable (verified: degraded payloads honestly labelled, not cached as success)",
+ "time_to_first_200_ms": 8.1,
+ "time_to_first_fresh_payload_ms": 2160.2,
+ "polls": 8,
+ "neg_ttl_s": 2.0,
+ "provider_counts": {
+  "/data/market/summary.json": 2,
+  "/data/market/indices.json": 2,
+  "/data/market/sector_indices.json": 2,
+  "/data/market/top_stocks.json": 2,
+  "/data/market/live.json": 2,
+  "/data/market/supply_demand.json": 2,
+  "/data/indices/monthly/2026-12.json": 2
+ },
+ "note": "fresh payload bounded by NEG_TTL=2s + one single-flight fetch round"
+}

@@ -27,12 +27,12 @@ Run from a trusted operator shell with the staging origin and proxy identity alr
 
 ```bash
 export NEPSE_STAGING_BASE_URL='https://<staging-origin>'
-export NEPSE_STAGING_PROXY_SECRET='<trusted-proxy-secret>'
-export NEPSE_STAGING_SUBJECT='<authorized-subject>'
+export NEPSE_STAGING_USER='<staging-basic-auth-user>'
+export NEPSE_STAGING_PASSWORD='<staging-basic-auth-password>'
 python backend/tools/qualify_nabil_staging_auth.py
 ```
 
-The probe sends unauthenticated and authenticated requests to candidate-history, daily chart and intraday chart. It emits sanitized response status, selected non-secret payload fields and cache headers; it never prints the proxy secret or subject. A 401 on the authenticated call indicates the request did not pass the application authentication boundary. A non-401 response is only evidence that the request reached the route, not evidence that candidate data is available or certified.
+The probe authenticates through the committed Caddy/owner staging reverse proxy using Basic auth. It deliberately does not send client-supplied identity headers: the proxy must strip such headers and inject its trusted subject and app secret. It sends unauthenticated and authenticated requests to candidate-history, daily chart and intraday chart. It emits sanitized response status, selected non-secret payload fields and cache headers; it never prints credentials or proxy identity. A 401 on the authenticated call indicates the request did not pass the proxy/application authentication boundary. A non-401 response is only evidence that the request reached the route, not evidence that candidate data is available or certified.
 
 **Current staging status:** NOT EXECUTED. No staging origin or authorized proxy identity was available to this agent. The prior smoke log on PR #613 is local `127.0.0.1:8793` evidence only: unauthenticated NABIL and SYPNL candidate-history requests returned 401. It is not deployed staging evidence and does not establish root cause.
 

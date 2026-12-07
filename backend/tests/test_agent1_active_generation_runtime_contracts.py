@@ -126,6 +126,19 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         self.assertFalse(payload["production_eligible"])
 
 
+    def test_release_status_does_not_use_legacy_gap_fill_decoy(self):
+        make_db(self.db, gap_view=False)
+        with patch.dict(os.environ, {
+            "NEPSE_STAGING_DB": str(self.db),
+            "NEPSE_RELEASE_STATUS_DB": "",
+            "NEPSE_RELEASE_EVIDENCE_DIR": str(Path(self.tmp.name) / "absent"),
+        }):
+            result = build_release_status()
+        self.assertIsNone(result["turnover_coverage"]["gap_fill_rows"])
+        self.assertEqual(
+            result["turnover_coverage"]["gap_fill_status"],
+            "absent_from_active_generation_manifest")
+
 
 if __name__ == "__main__":
     unittest.main()

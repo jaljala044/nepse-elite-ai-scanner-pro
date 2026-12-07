@@ -85,7 +85,7 @@ def watchlist(owner):
     # sqlite3 connections commit on context exit but never close, so an
     # unclosed handle per request leaks descriptors until the process exhausts
     # them. Always release the connection explicitly.
-    with private_store_session_guard():
+    with private_store_session_guard(Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3"))):
         c=_connect()
         try:
             with c:
@@ -96,7 +96,7 @@ def watchlist(owner):
 def set_watchlist(owner,symbols):
     if len(symbols)>300 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z0-9]{1,20}",s) for s in symbols):
         raise ValueError("Invalid watchlist")
-    with private_store_session_guard():
+    with private_store_session_guard(Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3"))):
         c=_connect()
         try:
             with c:

@@ -492,6 +492,10 @@ def build_release_status() -> dict[str, Any]:
             if evidence.get("status") == "OK"
             else _unavailable("no_evidence_dir")),
         "app_latest_ingest_session": app_session,
+        "app_latest_ingest_session_semantics": "interactive_upload_imports_only",
+        "latest_loaded_session_semantics": "active_generation_physical_ohlcv_max_date",
+        "latest_certified_session_semantics": "certification_ledger_trade_date_only",
+        "latest_admitted_session": None,
     }
 
 

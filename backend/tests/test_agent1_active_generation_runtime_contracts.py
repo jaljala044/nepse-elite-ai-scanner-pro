@@ -106,6 +106,24 @@ class ActiveGenerationRuntimeContracts(unittest.TestCase):
         self.assertTrue(result["research_only"])
         self.assertFalse(result["production_recommendations_enabled"])
 
+    def test_universe_symbols_endpoint_marks_generation_rows_loaded(self):
+        from fastapi.testclient import TestClient
+        make_db(self.db)
+        with patch.dict(os.environ, {"NEPSE_STAGING_DB": str(self.db), "NEPSE_API_DATABASE": ""}):
+            with patch.object(main, "EQUITY_UNIVERSE", {"symbols": ["NABIL", "NICA", "EBL"]}):
+                with patch.object(main, "DATA", {}):
+                    with TestClient(main.app) as client:
+                        response = client.get("/v1/universe/symbols")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["loaded_count"], 2)
+        by_symbol = {row["symbol"]: row for row in payload["symbols"]}
+        self.assertEqual(by_symbol["NABIL"]["price_history"], "loaded")
+        self.assertEqual(by_symbol["NICA"]["price_history"], "loaded")
+        self.assertEqual(by_symbol["EBL"]["price_history"], "candidate_only")
+        self.assertFalse(payload["production_eligible"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

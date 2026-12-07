@@ -115,6 +115,11 @@ class CalendarCoverageMatrixTests(unittest.TestCase):
                 "retrieved_at_utc": "", "verified_at_utc": "",
                 "scope": "project_baseline", "notes": "not exchange-certified"
             })
+        with self.manifest.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({
+                "date": "2026-11-25", "repo_id": "source/A",
+                "path": "floorsheet/2026-11-25.csv", "size_bytes": 10
+            }) + "\n")
         report = build_matrix(
             [self.manifest], self.calendar,
             date(2026, 11, 25), date(2026, 11, 25)
@@ -124,6 +129,7 @@ class CalendarCoverageMatrixTests(unittest.TestCase):
         self.assertEqual(report["days_with_unverified_calendar_candidates"], 1)
         self.assertEqual(report["rows"][0]["calendar_evidence_status"], "unverified_candidate")
         self.assertFalse(report["rows"][0]["is_verified_calendar_evidence"])
+        self.assertIn("source_file_on_unverified_calendar_date", report["rows"][0]["flags"])
 
     def test_reversed_date_range_rejected(self):
         with self.assertRaises(ValueError):

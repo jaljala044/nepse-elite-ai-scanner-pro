@@ -44,7 +44,6 @@ for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
           buyer:{name:"Buyer channel"},seller:{name:"Seller channel"},
           qty:100,rate:55,amount:5500}]
       }}));
-      await page.route("**/v1/live/floorsheet/*",r=>r.fulfill({json:{status:"unavailable",reason:"fixture"}}));
       await page.route("**/v1/research/candidate-history/*",async r=>{
         const symbol=r.request().url().split("/").at(-1);
         if(symbol==="NABIL")await new Promise(resolve=>setTimeout(resolve,250));

@@ -46,9 +46,12 @@ class PrivateFileIdentity(NamedTuple):
     link_count: int
 
 
-# Serializes the (snapshot descriptors -> sqlite3.connect -> verify) section so
-# that descriptors opened during the window belong to this connection, not to
-# another request. The lock is held for the duration of connect only.
+# Serializes descriptor attribution (snapshot -> sqlite3.connect -> verify)
+# and connection closure. private_store_session_guard additionally holds this
+# same RLock across the complete private-store session, including database use.
+# That broader scope prevents descriptor reuse between private-store sessions,
+# but also serializes otherwise independent stores in this process; retain this
+# availability trade-off explicitly until a narrower design is qualified.
 _CONNECT_LOCK = threading.RLock()
 
 

@@ -1514,7 +1514,7 @@ def symbols():
         "count": len(loaded),
         "candidate_universe_count": len(candidate_symbols),
         "universe_status": status if EQUITY_UNIVERSE else "unavailable",
-        "loaded_symbol_source": "active_generation_and_interactive_uploads"
+        "loaded_symbol_source": "active_generation_physical_ohlcv"
             if generation_symbols is not None else status,
         "research_only": True,
         "production_eligible": False,
@@ -1535,8 +1535,21 @@ def universe_symbols():
     import os as _os
     from pathlib import Path as _P
     generation_symbols = _active_generation_price_symbols()
-    loaded = (generation_symbols if generation_symbols is not None
-              else set(DATA.keys()))
+    db_configured = bool(
+        (_os.environ.get("NEPSE_STAGING_DB") or "").strip()
+        or (_os.environ.get("NEPSE_API_DATABASE") or "").strip()
+    )
+    if generation_symbols is not None:
+        loaded = generation_symbols
+        loaded_source = "active_generation_physical_ohlcv"
+    elif db_configured:
+        # A configured but unavailable/invalid generation must fail closed;
+        # upload-cache rows cannot masquerade as generation history.
+        loaded = set()
+        loaded_source = "unavailable"
+    else:
+        loaded = set(DATA.keys())
+        loaded_source = "interactive_upload_cache_only"
     if EQUITY_UNIVERSE:
         loaded &= set(EQUITY_UNIVERSE["symbols"])
     held_reasons: dict[str, list[str]] = {}
@@ -1573,17 +1586,24 @@ def universe_symbols():
             "sector": r.get("sector"),
             "security_id": r.get("security_id"),
             "price_history": "loaded" if has else "candidate_only",
+            "price_history_source": loaded_source if has else "none",
             "held_reasons": held_reasons.get(sym, []),
-            "note": None if has else
-                    "no_admitted_price_history_in_active_generation",
+            "note": (
+                "interactive_upload_only_not_active_generation"
+                if has and loaded_source == "interactive_upload_cache_only"
+                else None if has else
+                "no_admitted_price_history_in_active_generation"
+            ),
         })
-    for sym in sorted(set(DATA.keys()) - manifest_syms):
-        entries.append({
-            "symbol": sym, "name": None, "sector": None,
-            "security_id": None, "price_history": "loaded",
-            "held_reasons": held_reasons.get(sym, []),
-            "note": "loaded_but_not_in_candidate_manifest",
-        })
+    if not db_configured:
+        for sym in sorted(set(DATA.keys()) - manifest_syms):
+            entries.append({
+                "symbol": sym, "name": None, "sector": None,
+                "security_id": None, "price_history": "loaded",
+                "price_history_source": "interactive_upload_cache_only",
+                "held_reasons": held_reasons.get(sym, []),
+                "note": "interactive_upload_only_not_in_active_generation",
+            })
     entries.sort(key=lambda e: e["symbol"])
     return {
         "schema": "nepse-universe-symbols/1",
@@ -1594,6 +1614,7 @@ def universe_symbols():
                             if e["price_history"] == "loaded"),
         "candidate_only_count": sum(1 for e in entries
                                     if e["price_history"] == "candidate_only"),
+        "loaded_symbol_source": loaded_source,
         "symbols": entries,
     }
 

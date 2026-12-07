@@ -1,0 +1,39 @@
+{
+  "source_commit": "e5918e18273fc6279444c9521d6b35f3bc117753",
+  "source_path": "docs/dependency-governance/resolved-metadata-ci.json",
+  "scopes": {
+    "python": {
+      "job": 145817070515,
+      "reported_sha256": "96aca021a2039232d3d8fb0c3fcda5f2429c96f50b43993c479e5be8064c8950",
+      "python": 34,
+      "debian": 0,
+      "npm": 5
+    },
+    "backend": {
+      "job": 145817070713,
+      "reported_sha256": "a136236f1513409147580315efc733d52dc107f272fd8a0c11148dc3dcadb0f8",
+      "python": 34,
+      "debian": 87,
+      "npm": 0
+    },
+    "research": {
+      "job": 145817070743,
+      "reported_sha256": "551f049d5158f31b5e8e2299d647b8a4851ab7ad8337985ae67854c05f7f3928",
+      "python": 34,
+      "debian": 87,
+      "npm": 0
+    },
+    "api": {
+      "job": 145817070871,
+      "reported_sha256": "f46c5a15d7fdd36dfe90b6a56b02be44259a2dc3dc7628541b3838b4d00a9ba6",
+      "python": 34,
+      "debian": 87,
+      "npm": 0
+    }
+  },
+  "limitations": [
+    "Installed metadata from scoped PR #589, not current PR #587.",
+    "Debian inventories remain scoped to PR #589.",
+    "Native ARM64 runtime, OS dependency graph, master-data script inventory and exact-head installed graph unqualified."
+  ]
+}

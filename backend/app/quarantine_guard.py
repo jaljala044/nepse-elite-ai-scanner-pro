@@ -148,9 +148,17 @@ def runtime_quarantine_keys(*, required=False):
             raise ValueError("invalid quarantine source commit pin")
         expected_source_commits = {repo: commit.lower() for repo, commit in expected_source_commits.items()}
     try:
-        return quarantine_keys(path, digest, expected_source_commits=expected_source_commits)
+        keys = quarantine_keys(path, digest, expected_source_commits=expected_source_commits)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise ValueError("invalid runtime quarantine ledger") from exc
+    # Generation consistency (T09): when a runtime generation manifest
+    # is pinned, the ledger digest must match its manifest entry —
+    # a mixed generation fails closed.
+    from . import runtime_generation
+    if keys is not None and not runtime_generation.artifact_authorized(
+            "NEPSE_QUARANTINE_LEDGER", path):
+        raise ValueError("quarantine ledger not in pinned generation")
+    return keys
 
 
 def ledger_blocked(row, keys, symbol=None):
@@ -173,14 +181,39 @@ def filter_quarantined_feature_rows(rows, keys):
     def symbol(row):
         return str(row.get("symbol", "")).strip().upper()
 
+    def lookup(row):
+        """(symbol, canonical_day) for ledger matching, or None when the
+        row cannot be attributed to any (symbol, day) key."""
+        name = symbol(row)
+        if not name:
+            return None
+        day = row.get("session_date", row.get("trade_date", row.get("date")))
+        try:
+            return name, _canonical_day(day)
+        except (TypeError, ValueError):
+            return None
+
     def blocked(row):
-        return is_quarantined(row) or (
-            row.get("record_type") in market_types and ledger_blocked(row, keys))
+        if is_quarantined(row):
+            return True
+        if keys is None or row.get("record_type") not in market_types:
+            return False
+        fields = lookup(row)
+        # Rows the ledger cannot attribute (no symbol or no canonical
+        # session date) cannot match any (symbol, day) key — the ledger
+        # decision is inapplicable, not bypassed. They still face every
+        # downstream admission contract and explicit quarantine markers.
+        return fields is not None and fields in keys
+
+    def gap_fields(row):
+        fields = lookup(row)
+        return (fields,) if fields is not None else ()
 
     affected = {symbol(row) for row in rows
                 if row.get("record_type") in market_types and blocked(row)}
     affected.update(quarantine_gap_symbols(
-        ((symbol(row), row.get("session_date", row.get("trade_date", row.get("date"))))
-         for row in rows if row.get("record_type") in market_types and not is_quarantined(row)), keys))
+        (field for row in rows
+         if row.get("record_type") in market_types and not is_quarantined(row)
+         for field in gap_fields(row)), keys))
     return [row for row in rows if not blocked(row) and not (
         row.get("record_type") in market_types and symbol(row) in affected)]

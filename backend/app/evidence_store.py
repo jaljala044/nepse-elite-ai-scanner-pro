@@ -22,6 +22,7 @@ RECORD_TYPES = {
     "ohlcv", "index_ohlcv", "market_summary", "floorsheet",
     "sector_membership", "sector_price", "corporate_action",
     "broker_observation", "broker",
+    "fundamental_observation", "valuation",
 }
 
 
@@ -40,16 +41,34 @@ def _utc(value: object, field: str) -> str:
 def _database_path(path: str | Path | None) -> Path:
     if path is not None:
         return Path(path).expanduser()
+    # Default to fundamentals store for financial evidence, not trading catalog
+    # Path: backend/app/evidence_store.py -> backend/app -> backend -> backend/evidence/sharesansar_fundamentals_2026-12-02/fundamentals_store.duckdb
+    backend_root = Path(__file__).resolve().parents[1]
+    default_db = backend_root / "evidence" / "sharesansar_fundamentals_2026-12-02" / "fundamentals_store.duckdb"
     return Path(os.getenv(
         "NEPSE_EVIDENCE_DATABASE",
-        str(Path(__file__).resolve().parents[1] / "data" / "evidence.duckdb"),
+        str(default_db),
     )).expanduser()
 
 
 def _connect(path: str | Path | None):
     target = _database_path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(target))
+    # Opt-in storage format pin: NEPSE_DUCKDB_STORAGE_VERSION=e.g.
+    # "v1.5.0" makes duckdb>=2.x emit the older on-disk format so
+    # duckdb 1.x consumers (CI pins duckdb<2) can read the store.
+    # Unset -> library default (latest format). Read paths are
+    # unaffected; the variable only matters at creation time.
+    storage_version = os.getenv("NEPSE_DUCKDB_STORAGE_VERSION")
+    if storage_version:
+        escaped = str(target).replace("'", "''")
+        con = duckdb.connect()
+        con.execute(
+            f"ATTACH '{escaped}' AS evidence_store_db "
+            f"(STORAGE_VERSION '{storage_version}')")
+        con.execute("USE evidence_store_db")
+    else:
+        con = duckdb.connect(str(target))
     con.execute("""
         CREATE TABLE IF NOT EXISTS raw_source_objects (
             source_id VARCHAR NOT NULL,
@@ -240,6 +259,29 @@ def persist_evidence_batch(
     }
 
 
+def load_evidence_record(*, record_id: str, database_path: str | Path | None = None) -> dict[str, Any] | None:
+    """Fetch a single normalized record by primary key without scanning the store."""
+    if not isinstance(record_id, str) or not record_id.strip():
+        raise ValueError("record_id must be a non-empty string")
+    con = _connect(database_path)
+    try:
+        row = con.execute(
+            "SELECT record_json, source_validation_status, finality_status "
+            "FROM normalized_evidence_records WHERE record_id = ?",
+            [record_id.strip()],
+        ).fetchone()
+    finally:
+        con.close()
+    if row is None:
+        return None
+    record = json.loads(row[0])
+    # The primary-key column is authoritative over any embedded claim.
+    record["record_id"] = record_id.strip()
+    record["source_validation_status"] = row[1]
+    record["finality_status"] = row[2]
+    return record
+
+
 def load_evidence_records(
     *, database_path: str | Path | None = None,
     record_type: str | None = None,
@@ -259,10 +301,19 @@ def load_evidence_records(
             clauses.append("source_validation_status = 'verified' AND finality_status = 'final'")
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
         rows = con.execute(
-            "SELECT record_json FROM normalized_evidence_records" + where +
+            "SELECT record_id, record_json, source_validation_status, finality_status "
+            "FROM normalized_evidence_records" + where +
             " ORDER BY session_date, source_id, source_row_number",
             params,
         ).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        records = []
+        for record_id, payload, validation_status, finality_status in rows:
+            record = json.loads(payload)
+            # Column values are authoritative; embedded JSON claims are not.
+            record["record_id"] = record_id
+            record["source_validation_status"] = validation_status
+            record["finality_status"] = finality_status
+            records.append(record)
+        return records
     finally:
         con.close()

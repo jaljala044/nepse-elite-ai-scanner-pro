@@ -1,0 +1,33 @@
+{
+ "prior_records": 8,
+ "symbols": 6,
+ "rejected": {
+  "not_extracted": 174,
+  "missing_period": 3,
+  "missing_unit": 297,
+  "missing_growth_input": 9
+ },
+ "by_symbol_periods": {
+  "BNL": [
+   "4th Quarter 2078/2079"
+  ],
+  "BNT": [
+   "4th Quarter 2078/2079"
+  ],
+  "BPCL": [
+   "4th Quarter 2077/2078",
+   "4th Quarter 2078/2079",
+   "4th Quarter 2079/2080"
+  ],
+  "EBL": [
+   "4th Quarter 2080/2081"
+  ],
+  "MBL": [
+   "4th Quarter 2079/2080"
+  ],
+  "UNL": [
+   "4th Quarter 2078/2079"
+  ]
+ },
+ "output": "evidence/sharesansar_fundamentals_2026-12-02/extracted/p158_prior_fundamentals.jsonl"
+}

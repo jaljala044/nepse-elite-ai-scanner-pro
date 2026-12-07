@@ -1,0 +1,15 @@
+{
+ "documents_inspected": 1921,
+ "classification_counts": {
+  "UNREADABLE_DOCUMENT": 694,
+  "NON_FINANCIAL_NOTICE": 668,
+  "RESTATED_FINANCIAL_STATEMENT": 212,
+  "AUDITED_FINANCIAL_STATEMENT": 147,
+  "QUARTERLY_FINANCIAL_STATEMENT": 106,
+  "ANNUAL_FINANCIAL_REPORT": 26,
+  "DUPLICATE_DOCUMENT": 45,
+  "UNRESOLVED_CLASSIFICATION": 23
+ },
+ "unique_sha256": 1876,
+ "output": "evidence/sharesansar_fundamentals_2026-12-02/extracted/p158_document_classification.jsonl"
+}

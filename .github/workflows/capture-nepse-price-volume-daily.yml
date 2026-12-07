@@ -1,0 +1,185 @@
+name: Capture official NEPSE daily price-volume increment
+
+on:
+  push:
+    branches: [main, p4114/2024-post-boundary-lifecycle-cohort]
+    paths:
+      - "backend/capture_nepse_daily_security_prices.py"
+      - "backend/tests/test_nepse_daily_security_prices.py"
+      - ".github/workflows/capture-nepse-price-volume-daily.yml"
+  workflow_dispatch:
+    inputs:
+      business_date:
+        description: "Single business date to capture (YYYY-MM-DD); default = latest NPT day and the day before"
+        required: false
+        type: string
+  schedule:
+    # 12:30 UTC = 18:15 NPT, after the NEPSE close with a buffer.
+    - cron: "30 12 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nepse-price-volume-daily
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Install pinned NEPSE client
+        run: python -m pip install --disable-pip-version-check "nepse-client==0.1.4"
+      - name: Determine capture dates (Asia/Kathmandu)
+        id: window
+        shell: bash
+        env:
+          INPUT_DATE: ${{ inputs.business_date }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_DATE:-}" ]; then
+            if [[ ! "$INPUT_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo "business_date must be YYYY-MM-DD" >&2
+              exit 2
+            fi
+            python3 - "$INPUT_DATE" <<'PY'
+          from datetime import date
+          import sys
+          date.fromisoformat(sys.argv[1])
+          PY
+            dates=("$INPUT_DATE")
+          else
+            today="$(TZ=Asia/Kathmandu date +%Y-%m-%d)"
+            yesterday="$(TZ=Asia/Kathmandu date -d 'yesterday' +%Y-%m-%d 2>/dev/null || TZ=Asia/Kathmandu date -v-1d +%Y-%m-%d)"
+            dates=("$yesterday" "$today")
+          fi
+          run_date="$(TZ=Asia/Kathmandu date +%Y-%m-%d)"
+          echo "dates=${dates[*]}" >> "$GITHUB_OUTPUT"
+          echo "run_date=$run_date" >> "$GITHUB_OUTPUT"
+          echo "Capturing dates: ${dates[*]}"
+
+      - name: Capture official today-price responses
+        id: capture
+        shell: bash
+        env:
+          CAPTURE_DATES: ${{ steps.window.outputs.dates }}
+          RUN_DATE: ${{ steps.window.outputs.run_date }}
+        run: |
+          set -euo pipefail
+          read -r -a dates <<< "$CAPTURE_DATES"
+          set +e
+          python backend/capture_nepse_daily_security_prices.py \
+            --dates "${dates[@]}" \
+            --output-dir "evidence/nepse-price-volume-daily/$RUN_DATE/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          status=$?
+          set -e
+          echo "capture_exit_code=$status" >> "$GITHUB_OUTPUT"
+          if [ "$status" -ne 0 ]; then
+            echo "::warning::At least one requested date was not verified; inspect capture-report.json. Valid dates can still be archived."
+          fi
+
+      - name: Require at least one verified official response
+        id: validate
+        if: always()
+        shell: bash
+        env:
+          RUN_DATE: ${{ steps.window.outputs.run_date }}
+        run: |
+          set -euo pipefail
+          report="evidence/nepse-price-volume-daily/$RUN_DATE/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}/capture-report.json"
+          if [ ! -f "$report" ]; then
+            echo "Capture report missing: $report" >&2
+            exit 2
+          fi
+          python3 - "$report" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          date_reports = report.get("date_reports", {})
+          verified = []
+          for day, item in sorted(date_reports.items()):
+              event = item.get("capture_event") or {}
+              if (event.get("status") == 200
+                      and event.get("origin_verified") is True
+                      and event.get("query_business_date") == day):
+                  verified.append(day)
+          if not verified:
+              raise SystemExit("No date returned a verified official NEPSE response; raw report remains an artifact.")
+          print(f"Verified official response dates: {verified}")
+          if len(verified) < len(date_reports):
+              print("Partial capture: one or more requested dates remain unavailable/UNKNOWN.")
+          PY
+
+      - name: Commit verified raw price-volume evidence
+        if: steps.validate.outcome == 'success'
+        shell: bash
+        env:
+          RUN_DATE: ${{ steps.window.outputs.run_date }}
+        run: |
+          set -euo pipefail
+          staging="evidence/nepse-price-volume-daily/$RUN_DATE/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          target="data/evidence/raw/nepse/price-volume-history/daily-$RUN_DATE/run-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mapfile -t good < <(python3 - "$staging/capture-report.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          for day, item in sorted(report.get("date_reports", {}).items()):
+              event = item.get("capture_event") or {}
+              analysis = item.get("analysis") or {}
+              raw_file = event.get("raw_file")
+              if (event.get("status") == 200
+                      and event.get("origin_verified") is True
+                      and event.get("query_business_date") == day
+                      and isinstance(analysis.get("row_count"), int)
+                      and analysis["row_count"] > 0
+                      and isinstance(raw_file, str)
+                      and raw_file == day + "-response-body.bin"):
+                  print(f"{day}\t{raw_file}")
+          PY
+          )
+          if [ "${#good[@]}" -eq 0 ]; then
+            echo "No HTTP 200 date returned rows; nothing to archive as price-volume data."
+            exit 0
+          fi
+          if [ -e "$target" ]; then
+            echo "Refusing to overwrite existing evidence run: $target" >&2
+            exit 2
+          fi
+          mkdir -p "$target"
+          : > "$target/SHA256SUMS"
+          for record in "${good[@]}"; do
+            IFS=$'\t' read -r day raw_file <<< "$record"
+            cp "$staging/$raw_file" "$target/$raw_file"
+            parsed="$staging/$day-parsed-response.json"
+            if [ -f "$parsed" ]; then
+              cp "$parsed" "$target/"
+              (cd "$target" && sha256sum "$day-parsed-response.json" >> SHA256SUMS)
+            fi
+            (cd "$target" && sha256sum "$raw_file" >> SHA256SUMS)
+          done
+          cp "$staging/capture-report.json" "$target/capture-report.json"
+          (cd "$target" && sha256sum capture-report.json >> SHA256SUMS)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$target"
+          if ! git diff --cached --quiet; then
+            git commit -m "data: archive official NEPSE daily price-volume increment"
+            git pull --rebase origin HEAD
+            git push
+          else
+            echo "No new official price-volume bytes to commit."
+          fi
+
+      - name: Upload capture artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nepse-price-volume-daily-${{ github.run_id }}
+          path: evidence/nepse-price-volume-daily/
+          if-no-files-found: warn
+          retention-days: 90

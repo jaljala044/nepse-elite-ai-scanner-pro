@@ -1,0 +1,32 @@
+{
+  "record_id": "cert-NEPSE:ABC-gen-2026-12-04a",
+  "entity_type": "OHLCV",
+  "entity_id": "NEPSE:ABC",
+  "certification_status": "PROVISIONAL",
+  "eligibility_status": "ELIGIBLE",
+  "restriction_flags": [],
+  "certification_dimensions": {
+    "identity": "VERIFIED",
+    "lifecycle": "VERIFIED",
+    "session": "VERIFIED",
+    "source_bytes": "VERIFIED",
+    "source_provenance": "VERIFIED",
+    "point_in_time": "VERIFIED",
+    "admission_authority": "UNVERIFIED",
+    "ca_clearance": "VERIFIED",
+    "raw_price_eligible": "VERIFIED",
+    "raw_price_authenticated": "VERIFIED",
+    "adjusted_series_eligible": "UNVERIFIED"
+  },
+  "decision_cutoff_utc": "2026-12-04T10:00:00Z",
+  "reviewer": null,
+  "generation_id": "gen-2026-12-04a",
+  "schema_version": "1.0.0",
+  "source_provenance": {
+    "source_id": "agent8_certification",
+    "source_payload_sha256": "189012345678901234567890abcdef1234567890abcdef1234567890abcdef12",
+    "retrieved_at_utc": "2026-12-04T10:00:00Z"
+  },
+  "created_at_utc": "2026-12-04T10:00:00Z",
+  "admitted_records": 0
+}

@@ -174,9 +174,8 @@ class ReleaseStatusTest(unittest.TestCase):
         self.assertFalse(d["production_recommendations_enabled"])
 
     def test_manifest_db_reports_generation_detail(self):
-        """Agent-8 manifest-driven shape: per-generation digests, ledger
-        via manifest views, turnover sidecar + corroboration, ohlcv
-        session fallback."""
+        """Manifest-driven shape: generation digests, ledger, turnover and
+        corroboration; loaded OHLCV session stays separate from ledger date."""
         with tempfile.TemporaryDirectory() as td:
             db = Path(td) / "staging.duckdb"
             _make_manifest_db(db)
@@ -189,7 +188,8 @@ class ReleaseStatusTest(unittest.TestCase):
         self.assertEqual(
             d["active_generation"],
             "staging_bundle_rel-2026-01-05a_2026-01-05e")
-        self.assertEqual(d["latest_certified_session"], "2015-01-02")
+        self.assertEqual(d["latest_loaded_session"], "2015-01-02")
+        self.assertEqual(d["latest_certified_session"], UNKNOWN)
         self.assertEqual(d["certification"]["eligible_records"], 1)
         self.assertEqual(d["certification"]["blocked_or_unverified"], 1)
         self.assertEqual(d["turnover_coverage"]["sidecar_rows"], 1)

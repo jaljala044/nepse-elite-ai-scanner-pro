@@ -153,12 +153,29 @@ def build_security_coverage_report(
             expected_total += len(expected)
             observed_total += len(matched)
             for day in in_range:
-                if day not in calendar:
+                calendar_entry = calendar.get(day)
+                if calendar_entry is None:
                     unknown_calendar_candidates.add(day.isoformat())
+                    unexpected_observations.append({
+                        "symbol": security["symbol"], "date": day.isoformat(),
+                        "reason": "calendar_evidence_missing",
+                    })
                 elif day in verified_closed:
-                    unexpected_observations.append({"symbol": security["symbol"], "date": day.isoformat(), "reason": "observation_on_verified_closed_date"})
+                    unexpected_observations.append({
+                        "symbol": security["symbol"], "date": day.isoformat(),
+                        "reason": "observation_on_verified_closed_date",
+                    })
+                elif calendar_entry["status"] not in {"verified_open", "verified_exceptional_open"}:
+                    unknown_calendar_candidates.add(day.isoformat())
+                    unexpected_observations.append({
+                        "symbol": security["symbol"], "date": day.isoformat(),
+                        "reason": "calendar_status_not_verified_open",
+                    })
                 elif lifecycle_verified and day not in set(expected):
-                    unexpected_observations.append({"symbol": security["symbol"], "date": day.isoformat(), "reason": "outside_security_effective_interval_or_not_verified_open"})
+                    unexpected_observations.append({
+                        "symbol": security["symbol"], "date": day.isoformat(),
+                        "reason": "outside_security_effective_interval",
+                    })
             per_security.append({
                 "security_id": security["security_id"],
                 "symbol": security["symbol"],

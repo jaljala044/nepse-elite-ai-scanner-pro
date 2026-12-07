@@ -43,8 +43,22 @@ def audit_source_evidence_inventory(manifest_paths: list[str | Path], raw_root: 
                     if not local_path.is_relative_to(root):
                         raise ValueError("local_path escapes raw_root")
                     if not local_path.is_file():
-                        errors.append({"source_id":source_id,"path":relative_path,
-                                       "local_path":str(local_path),"status":"missing_raw_object"})
+                        rights_status = str(row.get("rights_status") or "")
+                        notes = str(row.get("notes") or "")
+                        not_staged = (
+                            row.get("raw_copy_staged") is False
+                            or "raw copy not staged" in rights_status.lower()
+                            or "raw copy not staged" in notes.lower()
+                        )
+                        errors.append({
+                            "source_id": source_id,
+                            "path": relative_path,
+                            "local_path": str(local_path),
+                            "source_blob_oid": row.get("source_blob_oid"),
+                            "expected_sha256": expected_hash,
+                            "rights_status": rights_status or None,
+                            "status": "not_staged_rights_review_pending" if not_staged else "missing_raw_object",
+                        })
                         continue
                     actual_hash = _sha256(local_path)
                     status = "verified" if actual_hash == expected_hash else "sha256_mismatch"
@@ -58,13 +72,23 @@ def audit_source_evidence_inventory(manifest_paths: list[str | Path], raw_root: 
                 except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
                     errors.append({"manifest":str(manifest_path),"line":line_no,
                                    "status":"invalid_manifest_row","error":str(exc)})
+    not_staged_count = sum(
+        row.get("status") == "not_staged_rights_review_pending" for row in errors
+    )
+    hard_error_count = len(errors) - not_staged_count
     return {
         "manifest_object_count": len(seen),
         "verified_raw_object_count": sum(row["status"] == "verified" for row in checked),
-        "missing_or_mismatched_count": len(errors),
+        "not_staged_count": not_staged_count,
+        "missing_or_mismatched_count": hard_error_count,
+        "unresolved_count": len(errors),
         "checked_objects": checked,
         "errors": errors,
-        "status": "passed" if seen and not errors else "failed",
+        "status": (
+            "passed" if seen and not errors
+            else "incomplete_not_staged" if seen and not hard_error_count and not_staged_count
+            else "failed"
+        ),
         "canonical_promotion_allowed": False,
         "policy": "raw_bytes_must_exist_and_match_pinned_sha256_no_auto_repair",
     }
@@ -80,8 +104,8 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({k: report[k] for k in (
-        "manifest_object_count","verified_raw_object_count","missing_or_mismatched_count",
-        "status","canonical_promotion_allowed")}, indent=2))
+        "manifest_object_count","verified_raw_object_count","not_staged_count",
+        "missing_or_mismatched_count","unresolved_count","status","canonical_promotion_allowed")}, indent=2))
     return 0 if report["status"] == "passed" else 2
 
 

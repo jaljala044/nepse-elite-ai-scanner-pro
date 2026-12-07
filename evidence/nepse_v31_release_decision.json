@@ -1,0 +1,76 @@
+{
+ "kind": "nepse_v31_independent_release_decision",
+ "generated_by": "agent11-independent-qa",
+ "date_utc": "2026-12-03",
+ "register_head": "pending-commit",
+ "decisions": {
+  "A_research_only_application": {
+   "decision": "CONDITIONAL",
+   "evidence": [
+    "fail-closed scoring/gates verified (34+12 tests)",
+    "orchestrator 41 tests",
+    "backend smoke 43 routes research_only/insufficient_evidence"
+   ],
+   "conditions": [
+    "complete D21-D77 enumeration",
+    "sector rotation coverage",
+    "Agent 9 physical-device checklist is owner-side not blocking research mode"
+   ]
+  },
+  "B_read_only_market_dashboard": {
+   "decision": "CONDITIONAL",
+   "evidence": [
+    "browser-acceptance CI 43/43 on c304e196 (emulation only)",
+    "API fail-closed verified"
+   ],
+   "conditions": [
+    "physical-device acceptance on Android+iPhone PENDING owner execution",
+    "independent load-test reproduction pending"
+   ]
+  },
+  "C_paper_trading_simulation": {
+   "decision": "CONDITIONAL",
+   "evidence": [
+    "engine v5 141 tests green",
+    "ISA-BT 22 PASS",
+    "deterministic reproduction verified"
+   ],
+   "conditions": [
+    "D-A3-02 settlement-window defect must be repaired and retested",
+    "real certified manifests still absent (synthetic only)"
+   ]
+  },
+  "D_authenticated_canonical_data_release": {
+   "decision": "HOLD",
+   "evidence": [
+    "Agent 8 chain verified incl. D-A8-01 FIX_VERIFIED",
+    "turnover sidecar independently verified 83,534/0 bad",
+    "rehearsal 24/24 synthetic"
+   ],
+   "conditions": [
+    "genuine owner-signed approvals required (0 exist; eligible=0 by design)",
+    "rehearsal should be re-run against post-A88-A94 producer head 59c0902b"
+   ]
+  },
+  "E_production_ai_recommendations": {
+   "decision": "FAILED",
+   "evidence": [
+    "production BUY disabled by design",
+    "ranking_eligible=False / NOT_RATED in research pipeline",
+    "canonical admission=0",
+    "physical acceptance pending",
+    "D-A3-02 open"
+   ],
+   "conditions": [
+    "ALL mandatory gates must pass AND owner explicitly authorizes; not currently authorized"
+   ]
+  }
+ },
+ "financial_declaration": {
+  "additional_dev_expenditure_usd": 0,
+  "additional_monthly_operating_usd": 0,
+  "paid_services": "NONE",
+  "production_ai_recommendations": "DISABLED"
+ },
+ "note": "A release recommendation is not authorization to deploy."
+}

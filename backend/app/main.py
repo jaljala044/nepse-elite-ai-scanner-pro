@@ -35,6 +35,13 @@ from .canonical_history_consumer import load_certified_ohlcv_bars
 from .runtime_generation import artifact_authorized, generation_status as gen_status
 from .ca_research_endpoints import register_ca_research_routes
 
+# Private stores and SQLite journals/WAL/SHM/temp files are created by the
+# kernel with the process umask. A permissive default (022) would expose them
+# between creation and the explicit chmod, so the service starts restrictive.
+# The container command sets the same value for processes that start before
+# this module is imported.
+os.umask(0o077)
+
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
 app.add_middleware(BrokerResearchSecurity)

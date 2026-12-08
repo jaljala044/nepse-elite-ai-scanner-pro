@@ -286,7 +286,7 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         return {"ok": False,
-                "error": f"provider_unreachable:{type(reason).__name__}"}
+                "error": f"provider_unreachable:{type(reason).__name__}", "ambiguous": True}
     if 200 <= status < 300:
         return {"ok": True, "receipt": f"http:{status}", "delivered": False}
     return {"ok": False, "error": f"provider_http_{status}"}
@@ -320,7 +320,7 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
                 server.login(str(cfg["username"]), str(cfg.get("password", "")))
             server.send_message(msg)
     except (smtplib.SMTPException, socket.timeout, TimeoutError, OSError) as exc:
-        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}"}
+        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}", "ambiguous": True}
     return {"ok": True, "receipt": f"smtp:{host}:{port}", "delivered": False}
 
 
@@ -505,6 +505,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                             or not callable(getattr(adapter, "recover", None))):
                 con.execute("""UPDATE notification_outbox
                     SET delivery_state='recovery_required', claimed_until=NULL,
+                        claim_token=NULL, claimed_by=NULL,
                         last_error='provider_result_unconfirmed'
                     WHERE id=?""", (cand["id"],))
                 continue
@@ -521,17 +522,26 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                  token, worker, lease_until, cand["id"], moment_iso, moment_iso))
             if cur.rowcount == 1:
                 claimed.append({"id": cand["id"], "channel": cand["channel"],
-                                "claim_token": token, "adapter": adapter, "recover": recover})
+                                "claim_token": token, "adapter": adapter, "recover": recover,
+                                "scope": scope if recover else None})
         con.commit()
 
     # Deliver outside any database transaction/lock.
-    outcomes = []
     for item in claimed:
         adapter = item["adapter"]
         scope = getattr(adapter, "recovery_scope", None)
         if not callable(getattr(adapter, "recover", None)):
             scope = None
         with service._bound_session(expected_store=store, initialize=False) as (con, _):
+            if item["recover"] and scope != item["scope"]:
+                con.execute("""UPDATE notification_outbox
+                    SET delivery_state='recovery_required', claimed_until=NULL,
+                        claim_token=NULL, claimed_by=NULL,
+                        last_error='provider_result_unconfirmed'
+                    WHERE id=? AND claim_token=? AND status='processing'""",
+                    (item["id"], item["claim_token"]))
+                skipped += 1
+                continue
             # Update authorization immediately before each send; cancellation
             # and a replacement claim both leave this row untouched.
             row = con.execute("""UPDATE notification_outbox
@@ -554,14 +564,13 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                 outcome = deliver(notification)
             except Exception as exc:  # delivery must never crash the worker
                 outcome = {"ok": False,
-                           "error": f"adapter_exception:{type(exc).__name__}"}
-        outcomes.append((item, row, notification, outcome))
-
-    if not outcomes:
-        return _dispatch_result(results, sent, simulated, failed, dead, skipped, worker)
-    with service._bound_session(expected_store=store, initialize=False) as (con, _):
-        con.execute("BEGIN IMMEDIATE")
-        for item, row, notification, outcome in outcomes:
+                           "error": f"adapter_exception:{type(exc).__name__}",
+                           "ambiguous": True}
+        if not isinstance(outcome, dict) or type(outcome.get("ok")) is not bool:
+            outcome = {"ok": False, "ambiguous": True}
+        # Commit each provider result before another external call.
+        with service._bound_session(expected_store=store, initialize=False) as (con, _):
+            con.execute("BEGIN IMMEDIATE")
             attempts = row["attempts"] + 1
             if outcome.get("ok") and outcome.get("simulated"):
                 # Log/simulation transports are never reported as delivery.
@@ -575,12 +584,12 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                           attempts, None, None,
                           str(outcome.get("receipt"))[:500], moment_iso)
                 status = "sent"
-            elif item["recover"]:
+            elif item["recover"] or outcome.get("ambiguous") is True:
                 # A failed lookup or safe replay still leaves delivery
                 # ambiguous. Never transition it into an ordinary resend.
                 retry_after = None
                 status = "recovery_required"
-                if attempts < MAX_ATTEMPTS:
+                if scope and attempts < MAX_ATTEMPTS:
                     delay = _BASE_BACKOFF_SECONDS * (2 ** (attempts - 1))
                     retry_after = (moment + timedelta(seconds=delay)).isoformat()
                     status = "provider_pending"
@@ -593,6 +602,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                     results.append({"id": item["id"], "status": status})
                 else:
                     skipped += 1
+                con.commit()
                 continue
             elif attempts >= MAX_ATTEMPTS:
                 fields = ("dead", "dead_lettered", attempts, None,
@@ -620,7 +630,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                 failed += status == "retry_scheduled"
             else:
                 skipped += 1
-        con.commit()
+            con.commit()
     return _dispatch_result(results, sent, simulated, failed, dead, skipped, worker)
 
 

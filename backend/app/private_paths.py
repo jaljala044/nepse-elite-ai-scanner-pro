@@ -422,6 +422,10 @@ def _secure_sidecar(sidecar: Path) -> None:
             raise PrivatePathError(
                 f"SQLite sidecar must be owned by the service account: {sidecar}"
             )
+        # A concurrent SQLite commit may unlink the journal after open.
+        # An unlinked descriptor has no pathname alias to expose or chmod.
+        if info.st_nlink == 0:
+            return
         if info.st_nlink != 1:
             raise PrivatePathError(f"SQLite sidecar must have exactly one hard link: {sidecar}")
         os.fchmod(descriptor, PRIVATE_FILE_MODE)

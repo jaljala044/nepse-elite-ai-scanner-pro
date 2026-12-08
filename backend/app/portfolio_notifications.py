@@ -308,6 +308,7 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
     msg["To"] = notification["destination"]
     msg["Subject"] = f"NEPSE portfolio alert: {notification['payload'].get('alert_type', 'alert')}"
     msg.set_content(json.dumps(notification["payload"], indent=2, sort_keys=True))
+    submission_started = False
     try:
         if cfg.get("use_ssl"):
             server = smtplib.SMTP_SSL(host, port, timeout=timeout)
@@ -318,9 +319,10 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
                 server.starttls()
             if cfg.get("username"):
                 server.login(str(cfg["username"]), str(cfg.get("password", "")))
+            submission_started = True
             server.send_message(msg)
     except (smtplib.SMTPException, socket.timeout, TimeoutError, OSError) as exc:
-        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}", "ambiguous": True}
+        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}", "ambiguous": submission_started}
     return {"ok": True, "receipt": f"smtp:{host}:{port}", "delivered": False}
 
 

@@ -1,0 +1,32 @@
+{
+  "cutoff": "2015-01-01",
+  "executed_at_utc": "2026-11-30T11:18:05.862336+00:00",
+  "target_equities": 281,
+  "target_equities_with_observation": 281,
+  "repositories": {
+    "smc": {
+      "revision": "17f9fe09814ae6c32032aa82a8d5813678345f3f",
+      "files": 525,
+      "rows": 313357,
+      "invalid": {
+        "low is above open, high or close": 310,
+        "high is below open, low or close": 529,
+        "OHLC prices must be positive": 4
+      },
+      "equity_rows": 244774,
+      "equity_invalid": {
+        "low is above open, high or close": 310,
+        "high is below open, low or close": 527,
+        "OHLC prices must be positive": 4
+      }
+    },
+    "starter": {
+      "revision": "6b8042e6602efad678743fd585c9b1f960dd0d4a",
+      "files": 525,
+      "rows": 301632,
+      "invalid": {},
+      "equity_rows": 233457,
+      "equity_invalid": {}
+    }
+  }
+}

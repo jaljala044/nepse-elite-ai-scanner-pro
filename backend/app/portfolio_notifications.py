@@ -67,6 +67,7 @@ def _ensure_schema(con) -> None:
             recovery_scope TEXT,
             claimed_by TEXT,
             claimed_until TEXT,
+            recovery_due_at TEXT,
             created_at TEXT NOT NULL,
             sent_at TEXT,
             UNIQUE(alert_event_id, channel, destination)
@@ -114,6 +115,7 @@ def _migrate_outbox(con) -> None:
                 recovery_scope TEXT,
                 claimed_by TEXT,
                 claimed_until TEXT,
+                recovery_due_at TEXT,
                 created_at TEXT NOT NULL,
                 sent_at TEXT,
                 UNIQUE(alert_event_id, channel, destination)
@@ -143,7 +145,7 @@ def _migrate_outbox(con) -> None:
     for column, ddl in (("delivery_state", "TEXT NOT NULL DEFAULT 'queued'"),
                         ("claim_token", "TEXT"),
                         ("recovery_scope", "TEXT"), ("claimed_by", "TEXT"),
-                        ("claimed_until", "TEXT")):
+                        ("claimed_until", "TEXT"), ("recovery_due_at", "TEXT")):
         if column not in existing:
             con.execute(f"ALTER TABLE notification_outbox ADD COLUMN {column} {ddl}")
 
@@ -186,7 +188,7 @@ def set_notification_preference(owner: str, portfolio_id: str, *, channel: str,
             # cancel anything still queued or in-flight for this destination.
             con.execute("""UPDATE notification_outbox
                 SET status='cancelled', delivery_state='cancelled',
-                    claim_token=NULL, claimed_by=NULL, claimed_until=NULL
+                    claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
                 WHERE owner=? AND portfolio_id=? AND channel=? AND destination=?
                   AND status IN ('pending','processing')""",
                 (owner, portfolio_id, kind, dest))
@@ -272,7 +274,7 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
     """Bounded JSON POST. Returns {ok, status, receipt?, error?}. Never
     raises; provider bodies are truncated and never echoed into errors."""
     if not isinstance(url, str) or not url.startswith(("http://", "https://")):
-        return {"ok": False, "error": "invalid_api_base"}
+        return {"ok": False, "definite_rejection": True, "error": "invalid_api_base"}
     body = json.dumps(payload, sort_keys=True).encode()
     request = urllib.request.Request(url, data=body, method="POST",
                                      headers={"Content-Type": "application/json",
@@ -282,7 +284,8 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
             status = resp.status
             resp.read(4096)
     except urllib.error.HTTPError as exc:
-        return {"ok": False, "error": f"provider_http_{exc.code}"}
+        return {"ok": False, "definite_rejection": 400 <= exc.code < 500
+                and exc.code not in (408, 409, 425), "error": f"provider_http_{exc.code}"}
     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         return {"ok": False,
@@ -299,15 +302,16 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
     try:
         port = int(cfg.get("port", 25))
     except (TypeError, ValueError):
-        return {"ok": False, "error": "invalid_smtp_port"}
+        return {"ok": False, "definite_rejection": True, "error": "invalid_smtp_port"}
     if not (1 <= port <= 65535):
-        return {"ok": False, "error": "invalid_smtp_port"}
+        return {"ok": False, "definite_rejection": True, "error": "invalid_smtp_port"}
     timeout = _bounded_timeout(cfg)
     msg = EmailMessage()
     msg["From"] = cfg["from_address"]
     msg["To"] = notification["destination"]
     msg["Subject"] = f"NEPSE portfolio alert: {notification['payload'].get('alert_type', 'alert')}"
     msg.set_content(json.dumps(notification["payload"], indent=2, sort_keys=True))
+    sending = accepted = False
     try:
         if cfg.get("use_ssl"):
             server = smtplib.SMTP_SSL(host, port, timeout=timeout)
@@ -318,9 +322,15 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
                 server.starttls()
             if cfg.get("username"):
                 server.login(str(cfg["username"]), str(cfg.get("password", "")))
+            sending = True
             server.send_message(msg)
-    except (smtplib.SMTPException, socket.timeout, TimeoutError, OSError) as exc:
-        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}"}
+            accepted = True
+    except (smtplib.SMTPException, TimeoutError, OSError) as exc:
+        if not accepted:
+            rejected = not sending or isinstance(exc, (
+                smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError))
+            return {"ok": False, "definite_rejection": rejected,
+                    "error": f"smtp_failed:{type(exc).__name__}"}
     return {"ok": True, "receipt": f"smtp:{host}:{port}", "delivered": False}
 
 
@@ -343,7 +353,7 @@ class EmailAdapter(_Adapter):
 
     def send(self, notification: dict) -> dict:
         if not self.configured():
-            return {"ok": False, "error": "adapter_not_configured"}
+            return {"ok": False, "definite_rejection": True, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_SMTP_CONFIG")
         transport = cfg.get("transport", "smtp")
         if transport == "log":
@@ -354,7 +364,7 @@ class EmailAdapter(_Adapter):
             result = _smtp_send(cfg, notification)
             result["adapter"] = "email/smtp"
             return result
-        return {"ok": False, "error": "email_transport_unavailable",
+        return {"ok": False, "definite_rejection": True, "error": "email_transport_unavailable",
                 "adapter": "email"}
 
 
@@ -367,7 +377,7 @@ class SmsAdapter(_Adapter):
 
     def send(self, notification: dict) -> dict:
         if not self.configured():
-            return {"ok": False, "error": "adapter_not_configured"}
+            return {"ok": False, "definite_rejection": True, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_SMS_CONFIG")
         transport = cfg.get("transport", "webhook")
         if transport == "log":
@@ -385,7 +395,7 @@ class SmsAdapter(_Adapter):
                 headers=headers, timeout=_bounded_timeout(cfg))
             result["adapter"] = "sms/webhook"
             return result
-        return {"ok": False, "error": "sms_transport_unavailable",
+        return {"ok": False, "definite_rejection": True, "error": "sms_transport_unavailable",
                 "adapter": "sms"}
 
 
@@ -398,7 +408,7 @@ class PushAdapter(_Adapter):
 
     def send(self, notification: dict) -> dict:
         if not self.configured():
-            return {"ok": False, "error": "adapter_not_configured"}
+            return {"ok": False, "definite_rejection": True, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_PUSH_CONFIG")
         transport = cfg.get("transport", "webhook")
         if transport == "log":
@@ -416,7 +426,7 @@ class PushAdapter(_Adapter):
                 headers=headers, timeout=_bounded_timeout(cfg))
             result["adapter"] = "push/webhook"
             return result
-        return {"ok": False, "error": "push_transport_unavailable",
+        return {"ok": False, "definite_rejection": True, "error": "push_transport_unavailable",
                 "adapter": "push"}
 
 
@@ -428,6 +438,8 @@ def register_adapter(channel: str, adapter) -> None:
     adapter with a stable recovery_scope and recover(notification) contract.
     The scope identifies the original provider/account and deduplication domain.
     The recover method must reconcile or safely replay using idempotency_key.
+    A send failure is ambiguous unless it explicitly returns
+    definite_rejection=True for a confirmed rejection or a pre-send failure.
     """
     kind = str(channel).strip().lower()
     if kind not in CHANNELS:
@@ -443,6 +455,12 @@ def _sanitize_error(error: Any, notification: dict) -> str:
         if secret:
             text = text.replace(str(secret), "[destination]")
     return text[:500]
+
+
+# Only the current protocol reads recovery_due_at. Legacy dispatchers see no
+# claimable lease once a send may have reached a provider.
+_DUE_OUTBOX = """((status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+                  OR (status='processing' AND coalesce(recovery_due_at, claimed_until) < ?))"""
 
 
 def dispatch_pending(*, limit: int = 100, owner: str | None = None,
@@ -475,17 +493,23 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
     with service._bound_session() as (con, store):
         _ensure_schema(con)
         con.execute("BEGIN IMMEDIATE")
+        # Fence claims started by the first recovery protocol. Operators must
+        # pause old workers before this first upgrade of their shared store.
+        con.execute("""UPDATE notification_outbox
+            SET recovery_due_at=claimed_until, claimed_until=NULL,
+                claim_token=NULL, claimed_by=NULL
+            WHERE status='processing' AND delivery_state='provider_pending'
+                AND recovery_due_at IS NULL AND claimed_until IS NOT NULL""")
         # Soft-deleted portfolios must stop producing notifications.
         con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
-                claim_token=NULL, claimed_by=NULL, claimed_until=NULL
+                claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
             WHERE status IN ('pending','processing') AND NOT EXISTS (
                 SELECT 1 FROM portfolios p
                 WHERE p.id = notification_outbox.portfolio_id
                   AND p.owner = notification_outbox.owner
                   AND p.deleted_at IS NULL)""")
-        clauses = ["""((status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-                      OR (status='processing' AND claimed_until < ?))"""]
+        clauses = [_DUE_OUTBOX]
         params: list = [moment_iso, moment_iso]
         if owner is not None:
             clauses.append("owner=?")
@@ -494,51 +518,51 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             clauses.append("portfolio_id=?")
             params.append(portfolio_id)
         candidates = con.execute(
-            "SELECT id,channel,delivery_state,recovery_scope FROM notification_outbox WHERE " +
+            "SELECT id,channel,status,delivery_state,recovery_scope FROM notification_outbox WHERE " +
             " AND ".join(clauses) + " ORDER BY created_at,id LIMIT ?",
             params + [limit]).fetchall()
         for cand in candidates:
             adapter = _ADAPTERS.get(cand["channel"])
-            recover = cand["delivery_state"] in {"provider_pending", "processing"}
+            recover = cand["status"] == "processing" and cand["delivery_state"] != "claimed"
             scope = getattr(adapter, "recovery_scope", None)
+            if not isinstance(scope, str):
+                scope = None
             if recover and (not scope or scope != cand["recovery_scope"]
                             or not callable(getattr(adapter, "recover", None))):
                 con.execute("""UPDATE notification_outbox
                     SET delivery_state='recovery_required', claimed_until=NULL,
-                        last_error='provider_result_unconfirmed'
+                        recovery_due_at=NULL, claim_token=NULL, claimed_by=NULL, last_error='provider_result_unconfirmed'
                     WHERE id=?""", (cand["id"],))
                 continue
             token = str(uuid4())
             # Atomic claim: only one worker can flip a due row to processing.
-            cur = con.execute("""UPDATE notification_outbox
+            cur = con.execute(f"""UPDATE notification_outbox
                 SET status='processing', delivery_state=?,
-                    claim_token=?, claimed_by=?, claimed_until=?
-                WHERE id=? AND (
-                    (status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-                    OR (status='processing' AND claimed_until IS NOT NULL AND claimed_until < ?)
-                )""",
+                    claim_token=?, claimed_by=?, claimed_until=?, recovery_due_at=?
+                WHERE id=? AND {_DUE_OUTBOX}""",
                 ("provider_pending" if recover else "claimed",
-                 token, worker, lease_until, cand["id"], moment_iso, moment_iso))
+                 token, worker, None if recover else lease_until, lease_until if recover else None,
+                 cand["id"], moment_iso, moment_iso))
             if cur.rowcount == 1:
-                claimed.append({"id": cand["id"], "channel": cand["channel"],
-                                "claim_token": token, "adapter": adapter, "recover": recover})
+                claimed.append({"id": cand["id"], "claim_token": token, "adapter": adapter,
+                                "recover": recover, "scope": cand["recovery_scope"] if recover else scope})
         con.commit()
 
     # Deliver outside any database transaction/lock.
-    outcomes = []
     for item in claimed:
         adapter = item["adapter"]
-        scope = getattr(adapter, "recovery_scope", None)
-        if not callable(getattr(adapter, "recover", None)):
-            scope = None
+        scope = item["scope"] if callable(getattr(adapter, "recover", None)) else None
+        send_moment = now or _now()
+        send_lease = (send_moment + timedelta(seconds=lease_seconds)).isoformat()
         with service._bound_session(expected_store=store, initialize=False) as (con, _):
             # Update authorization immediately before each send; cancellation
             # and a replacement claim both leave this row untouched.
             row = con.execute("""UPDATE notification_outbox
-                SET delivery_state='provider_pending', recovery_scope=?
+                SET delivery_state='provider_pending', recovery_scope=?,
+                    claimed_until=NULL, recovery_due_at=?
                 WHERE id=? AND claim_token=? AND status='processing'
                 RETURNING *""",
-                (scope, item["id"], item["claim_token"])).fetchone()
+                (scope, send_lease, item["id"], item["claim_token"])).fetchone()
         if row is None:
             skipped += 1
             continue
@@ -547,21 +571,18 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                         "payload": json.loads(row["payload"]),
                         "alert_event_id": row["alert_event_id"]}
         if adapter is None:
-            outcome = {"ok": False, "error": "no_adapter_registered"}
+            outcome = {"ok": False, "definite_rejection": True, "error": "no_adapter_registered"}
         else:
             try:
                 deliver = adapter.recover if item["recover"] else adapter.send
                 outcome = deliver(notification)
+                if not isinstance(outcome, dict):
+                    outcome = {"ok": False, "error": "invalid_provider_result"}
             except Exception as exc:  # delivery must never crash the worker
                 outcome = {"ok": False,
                            "error": f"adapter_exception:{type(exc).__name__}"}
-        outcomes.append((item, row, notification, outcome))
-
-    if not outcomes:
-        return _dispatch_result(results, sent, simulated, failed, dead, skipped, worker)
-    with service._bound_session(expected_store=store, initialize=False) as (con, _):
-        con.execute("BEGIN IMMEDIATE")
-        for item, row, notification, outcome in outcomes:
+        # Commit this provider result before authorizing another send.
+        with service._bound_session(expected_store=store, initialize=False) as (con, _):
             attempts = row["attempts"] + 1
             if outcome.get("ok") and outcome.get("simulated"):
                 # Log/simulation transports are never reported as delivery.
@@ -575,18 +596,18 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                           attempts, None, None,
                           str(outcome.get("receipt"))[:500], moment_iso)
                 status = "sent"
-            elif item["recover"]:
+            elif item["recover"] or outcome.get("definite_rejection") is not True:
                 # A failed lookup or safe replay still leaves delivery
                 # ambiguous. Never transition it into an ordinary resend.
                 retry_after = None
                 status = "recovery_required"
-                if attempts < MAX_ATTEMPTS:
+                if scope and attempts < MAX_ATTEMPTS:
                     delay = _BASE_BACKOFF_SECONDS * (2 ** (attempts - 1))
-                    retry_after = (moment + timedelta(seconds=delay)).isoformat()
+                    retry_after = ((now or _now()) + timedelta(seconds=delay)).isoformat()
                     status = "provider_pending"
                 cur = con.execute("""UPDATE notification_outbox
                     SET delivery_state=?, attempts=?, last_error='provider_result_unconfirmed',
-                        claimed_until=?, claim_token=NULL, claimed_by=NULL
+                        recovery_due_at=?, claimed_until=NULL, claim_token=NULL, claimed_by=NULL
                     WHERE id=? AND claim_token=? AND status='processing'""",
                     (status, attempts, retry_after, item["id"], item["claim_token"]))
                 if cur.rowcount:
@@ -609,7 +630,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             cur = con.execute("""UPDATE notification_outbox
                 SET status=?, delivery_state=?, attempts=?, next_retry_at=?,
                     last_error=?, receipt=?, sent_at=?,
-                    claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_scope=NULL
+                    claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL, recovery_scope=NULL
                 WHERE id=? AND claim_token=? AND status='processing'""",
                 (*fields, item["id"], item["claim_token"]))
             if cur.rowcount == 1:
@@ -620,7 +641,6 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                 failed += status == "retry_scheduled"
             else:
                 skipped += 1
-        con.commit()
     return _dispatch_result(results, sent, simulated, failed, dead, skipped, worker)
 
 
@@ -642,7 +662,7 @@ def cancel_pending_notifications(owner: str, portfolio_id: str) -> int:
         _ensure_schema(con)
         cur = con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
-                claim_token=NULL, claimed_by=NULL, claimed_until=NULL
+                claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
             WHERE owner=? AND portfolio_id=? AND status IN ('pending','processing')""",
             (owner, portfolio_id))
         return cur.rowcount

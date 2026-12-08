@@ -9,7 +9,7 @@ Dispatch claims and writes run under the verified inode guard. The initial
 phase validates and prepares the schema. Subsequent phases check the same
 store and claim token, skip repeated schema setup and close the SQLite
 connection before provider I/O. Result counters include only committed claim
-updates.
+updates. The worker commits each receipt before it authorizes the next send.
 
 The dispatcher records `provider_pending` before provider I/O. A lost result
 afterward is ambiguous. Restore the original verified store and its safe
@@ -17,7 +17,10 @@ path. A recovery-capable adapter must expose a stable `recovery_scope`
 identifying the provider account and deduplication domain. Its
 `recover(notification)` must query or safely replay with the original outbox
 `idempotency_key`. Recovery uses the same scope and key after lease expiry.
-An inconclusive response remains in recovery, with bounded backoff. Legacy
+A first-send failure also goes through recovery unless the adapter explicitly
+confirms rejection or that transmission never started. An inconclusive
+recovery remains in recovery with bounded backoff. A recovery hold clears
+the lease and claim ownership, fencing any late completion. Legacy
 processing claims or attempts through providers without a verified recovery
 contract surface in `recovery_required` for operator reconciliation. Do not
 resubmit those notifications through an ordinary send operation.
@@ -26,5 +29,19 @@ The shipped SMTP and generic webhook adapters make no provider-deduplication
 guarantee. A provider accepting an HTTP idempotency key does not establish
 exactly-once delivery. Keep provider receipts and instance details private.
 
-Evidence basis: [CodeRabbit exact-head review](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/615#pullrequestreview-6228265137)
-and [independent acceptance review](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/615#issuecomment-7496586546).
+## Upgrade and rollback
+
+Pause dispatch on every worker before the first upgrade. Wait for active
+provider calls to finish. Run the corrected dispatcher on the verified
+store before restarting workers. Its first dispatch migrates any older
+`provider_pending` leases and fences the previous claim tokens.
+
+Once a send is authorized, `claimed_until` is cleared and only the new
+`recovery_due_at` field tracks the lease. Older dispatchers cannot reclaim
+those rows even after that lease expires. Before rollback, pause and drain
+dispatch workers again. Keep the migrated store. Resolve or isolate all
+`provider_pending` and `recovery_required` rows before enabling dispatch on
+the older version. Restoring a pre-migration snapshot can discard the
+recovery fence, so dispatch must stay disabled on such a snapshot.
+
+Evidence basis: [CodeRabbit exact-head review](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/619#pullrequestreview-6230137533).

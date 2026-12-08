@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -27,6 +28,11 @@ from .private_paths import (
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
+
+# SQLite is a single-writer store. Serialize complete portfolio sessions so
+# descriptor attribution cannot mistake a second live connection for a shared
+# SQLite file handle while another request is using the same database.
+_PORTFOLIO_SESSION_LOCK = threading.RLock()
 
 
 def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
@@ -141,12 +147,13 @@ def _session():
     ``with sqlite3.connect(...)`` commits but never closes, so repeated private
     requests leaked one descriptor per call until the process ran out.
     """
-    con = _connect()
-    try:
-        with con:
-            yield con
-    finally:
-        close_connection(con)
+    with _PORTFOLIO_SESSION_LOCK:
+        con = _connect()
+        try:
+            with con:
+                yield con
+        finally:
+            close_connection(con)
 
 
 def _portfolio(row):

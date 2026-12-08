@@ -18,6 +18,12 @@ from uuid import uuid4
 from . import portfolio_service as service
 from . import portfolio_evidence as evidence
 
+
+def _managed_connection():
+    """Use the portfolio service's serialized, close-on-exit DB session."""
+    return service._session()
+
+
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 
 ALERT_TYPES = {
@@ -219,7 +225,7 @@ def portfolio_dashboard(owner: str, portfolio_id: str, *,
     sector = {}
     if isinstance(sector_map, dict):
         sector = {str(k).strip().upper(): str(v) for k, v in sector_map.items()}
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         if not _owns(con, owner, portfolio_id):
             return None
@@ -456,7 +462,7 @@ def set_holding_plan(owner: str, portfolio_id: str, symbol: str, plan) -> dict:
         raise ValueError("symbol must be 1 to 20 uppercase letters or digits")
     validated = _validate_plan(plan)
     now = datetime.now(timezone.utc).isoformat()
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         if not _owns(con, owner, portfolio_id):
             raise LookupError("portfolio not found")
@@ -481,7 +487,7 @@ def set_holding_plan(owner: str, portfolio_id: str, symbol: str, plan) -> dict:
 
 def get_holding_plan(owner: str, portfolio_id: str, symbol: str) -> dict | None:
     ticker = str(symbol).strip().upper()
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         if not _owns(con, owner, portfolio_id):
             return None
@@ -539,7 +545,7 @@ def create_alert(owner: str, portfolio_id: str, *, alert_type: str, symbol=None,
                  params=None) -> dict:
     ticker, extras = _validate_alert(alert_type, symbol, params)
     now = datetime.now(timezone.utc).isoformat()
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         if not _owns(con, owner, portfolio_id):
             raise LookupError("portfolio not found")
@@ -565,7 +571,7 @@ def _alert(row) -> dict:
 
 
 def list_alerts(owner: str, portfolio_id: str, *, state: str | None = None) -> list[dict] | None:
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         if not _owns(con, owner, portfolio_id):
             return None
@@ -584,7 +590,7 @@ def set_alert_state(owner: str, alert_id: str, state: str) -> dict | None:
     if state not in {"active", "paused", "acknowledged"}:
         raise ValueError("state must be active, paused or acknowledged")
     now = datetime.now(timezone.utc).isoformat()
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         row = con.execute("SELECT * FROM portfolio_alerts WHERE id=? AND owner=?",
                           (alert_id, owner)).fetchone()
@@ -598,7 +604,7 @@ def set_alert_state(owner: str, alert_id: str, state: str) -> dict | None:
 
 def acknowledge_event(owner: str, event_id: str) -> dict | None:
     now = datetime.now(timezone.utc).isoformat()
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         row = con.execute(
             "SELECT * FROM portfolio_alert_events WHERE id=? AND owner=?",
@@ -717,7 +723,7 @@ def evaluate_alerts(owner: str, portfolio_id: str, *, marks=None,
                                quarantine_keys=quarantine_keys,
                                security_master=security_master)
     now = datetime.now(timezone.utc).isoformat()
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         if not _owns(con, owner, portfolio_id):
             return None
@@ -783,7 +789,7 @@ def evaluate_alerts(owner: str, portfolio_id: str, *, marks=None,
 
 
 def alert_history(owner: str, portfolio_id: str, *, alert_id: str | None = None) -> list[dict] | None:
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         if not _owns(con, owner, portfolio_id):
             return None
@@ -882,7 +888,7 @@ def portfolio_report(owner: str, portfolio_id: str, *, marks=None,
                                security_master=security_master)
     if dash is None:
         return None
-    with service._connect() as con:
+    with _managed_connection() as con:
         _ensure_schema(con)
         alerts = con.execute(
             "SELECT state, COUNT(*) AS n FROM portfolio_alerts WHERE owner=? AND portfolio_id=? "

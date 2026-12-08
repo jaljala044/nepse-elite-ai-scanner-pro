@@ -1,0 +1,442 @@
+{
+  "started": "2026-12-08T10:42:12.721Z",
+  "head": null,
+  "scenarios": [
+    {
+      "name": "layout-320px",
+      "pass": true,
+      "metrics": {
+        "overflowX": 0,
+        "offenders": [
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A."
+        ],
+        "domNodes": 23583,
+        "desktopNav": "flex",
+        "mobileNav": "flex"
+      },
+      "notes": ""
+    },
+    {
+      "name": "layout-390px",
+      "pass": true,
+      "metrics": {
+        "overflowX": 0,
+        "offenders": [
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A."
+        ],
+        "domNodes": 23583,
+        "desktopNav": "flex",
+        "mobileNav": "flex"
+      },
+      "notes": ""
+    },
+    {
+      "name": "layout-768px",
+      "pass": true,
+      "metrics": {
+        "overflowX": 0,
+        "offenders": [
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A.",
+          "A."
+        ],
+        "domNodes": 23583,
+        "desktopNav": "flex",
+        "mobileNav": "flex"
+      },
+      "notes": ""
+    },
+    {
+      "name": "layout-1024px",
+      "pass": true,
+      "metrics": {
+        "overflowX": 0,
+        "offenders": [],
+        "domNodes": 23583,
+        "desktopNav": "flex",
+        "mobileNav": "none"
+      },
+      "notes": ""
+    },
+    {
+      "name": "layout-1440px",
+      "pass": true,
+      "metrics": {
+        "overflowX": 0,
+        "offenders": [],
+        "domNodes": 23583,
+        "desktopNav": "flex",
+        "mobileNav": "none"
+      },
+      "notes": ""
+    },
+    {
+      "name": "a11y-dom-audit",
+      "pass": true,
+      "metrics": {
+        "noNameButtons": [],
+        "noNameButtonsCount": 0,
+        "noNameLinks": [],
+        "noLabel": [],
+        "inputsTotal": 31,
+        "placeholderOnly": 0,
+        "imgsMissingAlt": 0,
+        "svgMissingLabel": 0,
+        "lang": "en",
+        "tables": 10,
+        "thCount": 41
+      },
+      "notes": "WCAG 4.1.2 name/role checks"
+    },
+    {
+      "name": "a11y-contrast",
+      "pass": true,
+      "metrics": {
+        "checked": 400,
+        "failureCount": 0,
+        "failures": []
+      },
+      "notes": "WCAG 1.4.3 sampled text elements"
+    },
+    {
+      "name": "a11y-keyboard-tab",
+      "pass": true,
+      "metrics": {
+        "steps": 25,
+        "stuckOnBody": 0,
+        "withoutVisibleIndicator": 0,
+        "sequence": [
+          "INPUT#phase1-symbol-search||focusVisible:true",
+          "BUTTON|Open symbol|focusVisible:true",
+          "A|Overview|focusVisible:true",
+          "A|Live market|focusVisible:true",
+          "A|Portfolio|focusVisible:true",
+          "A|Pro Chart|focusVisible:true",
+          "A|Broker|focusVisible:true",
+          "A|Broker intelligence|focusVisible:true",
+          "A|Scanner|focusVisible:true",
+          "A|Research engines|focusVisible:true",
+          "A|V3.1 engines|focusVisible:true",
+          "A|Reliability|focusVisible:true",
+          "A|Unified coverage|focusVisible:true",
+          "A|Data quality|focusVisible:true",
+          "A|Financials|focusVisible:true",
+          "A|Data integrity|focusVisible:true",
+          "A|Equity universe|focusVisible:true",
+          "BUTTON#refresh|Refresh data|focusVisible:true",
+          "INPUT#live-fs-symbol||focusVisible:true",
+          "INPUT#live-fs-date||focusVisible:true",
+          "INPUT#live-fs-date||focusVisible:true",
+          "INPUT#live-fs-date||focusVisible:true",
+          "INPUT#live-fs-date||focusVisible:n/a",
+          "BUTTON#live-fs-run|Load floorsheet|focusVisible:true",
+          "BUTTON#live-refresh|Refresh live data|focusVisible:true"
+        ]
+      },
+      "notes": "Tab traversal order + focus visibility"
+    },
+    {
+      "name": "touch-mobile-nav",
+      "pass": true,
+      "metrics": {
+        "hash": "#live",
+        "scrolled": true,
+        "targetHeight": 57,
+        "targetWidth": 50,
+        "targetOK": true
+      },
+      "notes": "mobile bottom-nav target size >=40px and navigates"
+    },
+    {
+      "name": "resilience-http-500",
+      "pass": true,
+      "metrics": {
+        "cards": [
+          "Unavailable",
+          "Unavailable",
+          "Unavailable",
+          "Unavailable"
+        ],
+        "api": "OFFLINE",
+        "conn": "API health check failed. No live market data is displayed.",
+        "health": "UNKNOWN",
+        "liveStatus": "LIVE DATA UNAVAILABLE — HTTP 500. Certified historical data ",
+        "loadingLeft": []
+      },
+      "notes": "failed/partial payloads must not leave Loading… or stale values"
+    },
+    {
+      "name": "resilience-http-502",
+      "pass": true,
+      "metrics": {
+        "cards": [
+          "Unavailable",
+          "Unavailable",
+          "Unavailable",
+          "Unavailable"
+        ],
+        "api": "OFFLINE",
+        "conn": "API health check failed. No live market data is displayed.",
+        "health": "UNKNOWN",
+        "liveStatus": "LIVE DATA UNAVAILABLE — HTTP 502. Certified historical data ",
+        "loadingLeft": []
+      },
+      "notes": "failed/partial payloads must not leave Loading… or stale values"
+    },
+    {
+      "name": "resilience-http-503",
+      "pass": true,
+      "metrics": {
+        "cards": [
+          "Unavailable",
+          "Unavailable",
+          "Unavailable",
+          "Unavailable"
+        ],
+        "api": "OFFLINE",
+        "conn": "API health check failed. No live market data is displayed.",
+        "health": "UNKNOWN",
+        "liveStatus": "LIVE DATA UNAVAILABLE — HTTP 503. Certified historical data ",
+        "loadingLeft": []
+      },
+      "notes": "failed/partial payloads must not leave Loading… or stale values"
+    },
+    {
+      "name": "resilience-http-429",
+      "pass": true,
+      "metrics": {
+        "cards": [
+          "Unavailable",
+          "Unavailable",
+          "Unavailable",
+          "Unavailable"
+        ],
+        "api": "OFFLINE",
+        "conn": "API health check failed. No live market data is displayed.",
+        "health": "UNKNOWN",
+        "liveStatus": "LIVE DATA UNAVAILABLE — HTTP 429. Certified historical data ",
+        "loadingLeft": []
+      },
+      "notes": "failed/partial payloads must not leave Loading… or stale values"
+    },
+    {
+      "name": "resilience-malformed-json",
+      "pass": true,
+      "metrics": {
+        "cards": [
+          "Unavailable",
+          "Unavailable",
+          "Unavailable",
+          "Unavailable"
+        ],
+        "api": "ONLINE",
+        "conn": "Research API connected · research_only.",
+        "health": "62.4",
+        "liveStatus": "LIVE DATA UNAVAILABLE — Expected property name or '}' in JSO",
+        "loadingLeft": []
+      },
+      "notes": "failed/partial payloads must not leave Loading… or stale values"
+    },
+    {
+      "name": "resilience-partial-json",
+      "pass": true,
+      "metrics": {
+        "cards": [
+          "Unavailable",
+          "Unavailable",
+          "Unavailable",
+          "Unavailable"
+        ],
+        "api": "ONLINE",
+        "conn": "Research API connected · research_only.",
+        "health": "62.4",
+        "liveStatus": "LIVE DATA UNAVAILABLE — Expected ',' or '}' after property v",
+        "loadingLeft": []
+      },
+      "notes": "failed/partial payloads must not leave Loading… or stale values"
+    },
+    {
+      "name": "resilience-api-timeout",
+      "pass": true,
+      "metrics": {
+        "health": "UNKNOWN",
+        "freshness": "UNKNOWN",
+        "elapsedMs": 12326
+      },
+      "notes": "hung endpoint must hit client timeout and report UNKNOWN"
+    },
+    {
+      "name": "resilience-slow-network",
+      "pass": true,
+      "metrics": {
+        "indices": "NEPSE Index +12.44 (+0.51%)Banking Index -4.21 (-0",
+        "elapsedMs": 3955
+      },
+      "notes": "slow responses still render"
+    },
+    {
+      "name": "resilience-offline-recovery",
+      "pass": true,
+      "metrics": {
+        "offline": "Unavailable",
+        "online": "NEPSE Index +12.44 (+0.51%)Banking Index"
+      },
+      "notes": "offline must degrade honestly; reconnect must restore data"
+    },
+    {
+      "name": "resilience-stale-response",
+      "pass": true,
+      "metrics": {
+        "finalStatus": "Loaded NEW — research-only; unavailable values show reasons, quarantined evidence is never verified."
+      },
+      "notes": "superseded request must not overwrite newer result"
+    },
+    {
+      "name": "resilience-concurrent-requests",
+      "pass": true,
+      "metrics": {},
+      "notes": "12 parallel API calls all resolve"
+    },
+    {
+      "name": "resilience-rapid-navigation",
+      "pass": true,
+      "metrics": {
+        "pageErrors": []
+      },
+      "notes": "5 rapid reloads, no uncaught errors"
+    },
+    {
+      "name": "perf-initial-load",
+      "pass": true,
+      "metrics": {
+        "dcl": 560,
+        "load": 1054,
+        "transfer": 29602,
+        "encoded": 29302,
+        "decoded": 29302,
+        "jsHeapMB": 3,
+        "domNodes": 23583,
+        "longtasks": [
+          505
+        ],
+        "topResources": [
+          {
+            "name": "stock-details.js",
+            "dur": 292,
+            "size": 0
+          },
+          {
+            "name": "live.js",
+            "dur": 277,
+            "size": 0
+          },
+          {
+            "name": "financial-dashboard.js",
+            "dur": 275,
+            "size": 0
+          },
+          {
+            "name": "release-status.js",
+            "dur": 274,
+            "size": 0
+          },
+          {
+            "name": "agent6-market.js",
+            "dur": 235,
+            "size": 0
+          },
+          {
+            "name": "portfolio.js",
+            "dur": 229,
+            "size": 0
+          },
+          {
+            "name": "v31-research.js",
+            "dur": 222,
+            "size": 0
+          },
+          {
+            "name": "portfolio-allocation.js",
+            "dur": 197,
+            "size": 0
+          }
+        ],
+        "apiCalls": null,
+        "apiRequests": {
+          "/health": 24,
+          "/v1/research/readiness": 24,
+          "/v1/market-health": 24,
+          "/v1/symbols": 40,
+          "/v1/live/market": 47,
+          "/v1/universe/symbols": 23,
+          "/v1/research/strategy-modes": 23,
+          "/v1/research/reliability": 23,
+          "/v1/research/unified-coverage": 23,
+          "/v1/portfolios": 23,
+          "/v1/release-status": 23,
+          "/v1/live/status": 23,
+          "/v1/research/financial-symbols": 23,
+          "/v1/research/agent6-market-intelligence": 23,
+          "/v1/research/agent6-market-intelligence/snapshot": 23,
+          "/v1/research/financial-overview": 2
+        },
+        "apiTotal": 391
+      },
+      "notes": "navigation timing + heap + longtasks + request inventory"
+    },
+    {
+      "name": "perf-chart-render",
+      "pass": true,
+      "metrics": {
+        "loadMs": [
+          952,
+          1042,
+          1687,
+          309,
+          951,
+          1799,
+          210,
+          1239,
+          1766,
+          2736
+        ],
+        "svgNodes": 258,
+        "heapAfterMB": 2
+      },
+      "notes": "10 chart loads of 400 synthetic candles; watch heap growth"
+    },
+    {
+      "name": "pwa-cache-isolation",
+      "pass": true,
+      "metrics": {
+        "supported": true,
+        "caches": [
+          "nepse-shell-v13"
+        ],
+        "apiCached": []
+      },
+      "notes": "service-worker caches must not store API responses"
+    }
+  ],
+  "finished": "2026-12-08T10:43:53.884Z",
+  "pageErrors": []
+}

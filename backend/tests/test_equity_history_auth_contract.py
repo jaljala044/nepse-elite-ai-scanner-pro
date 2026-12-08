@@ -68,6 +68,23 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
             self.assertIn("no-store", response.headers.get("cache-control", ""))
             read_history.assert_called_once_with("NABIL", "131")
 
+    def test_candidate_policy_is_explicit_on_runtime_response(self):
+        with tempfile.TemporaryDirectory() as td:
+            universe = Path(td) / "universe.csv"
+            universe.write_text("symbol,security_id\nNABIL,131\n", encoding="utf-8")
+            payload = {"status": "RESEARCH_ONLY", "symbol": "NABIL", "rows": [],
+                       "certified": False, "production_promotion_allowed": False,
+                       "admitted_records": 0}
+            with patch.object(main, "_UNIVERSE_PATH", universe), patch.object(
+                main._canonical_runtime, "research_history", return_value=payload
+            ):
+                response = self.client.get("/v1/research/candidate-history/NABIL",
+                    headers={"x-nepse-proxy-secret": "x" * 48,
+                             "x-nepse-subject": "research-user"})
+            self.assertEqual(response.status_code, 200)
+            self.assertIs(response.json()["research_only"], True)
+            self.assertIs(response.json()["production_eligible"], False)
+
     def test_history_and_intraday_chart_routes_fail_closed_without_identity(self):
         for path in (
             "/v1/research/historical/NABIL?decision_cutoff=2026-12-01T00:00:00Z",

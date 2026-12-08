@@ -28,7 +28,7 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 def _safe_payload(payload):
     if not isinstance(payload, dict):
         return {"body_type": type(payload).__name__}
-    safe = {"body_keys": sorted(str(key) for key in payload)[:80]}
+    safe = {}
     status = payload.get("status")
     if isinstance(status, str) and status in {"OK", "ok", "UNAVAILABLE", "RESEARCH_ONLY", "RESEARCH_ONLY_UNAVAILABLE"}:
         safe["status"] = status
@@ -37,6 +37,8 @@ def _safe_payload(payload):
     for key in ("research_only", "certified", "production_eligible", "production_promotion_allowed"):
         if isinstance(payload.get(key), bool):
             safe[key] = payload[key]
+    if type(payload.get("admitted_records")) is int and payload["admitted_records"] == 0:
+        safe["admitted_records"] = 0
     return safe
 
 def request(url: str, authorization: str | None, host_header: str | None = None) -> dict:
@@ -61,10 +63,13 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
             payload = json.loads(raw.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             valid_json = False
+    directives = {part.strip().lower() for value in response_headers.get_all("Cache-Control", [])
+                  for part in value.split(",")}
+    content_types = response_headers.get_all("Content-Type", [])
     return {
         "status": status, "valid_json": valid_json,
-        "cache_control": response_headers.get("Cache-Control"),
-        "content_type": response_headers.get("Content-Type"),
+        "private_no_store": {"private", "no-store"} <= directives and "public" not in directives,
+        "json_content_type": len(content_types) == 1 and content_types[0].split(";", 1)[0].strip().lower() == "application/json",
         "payload": _safe_payload(payload) if valid_json else {
             "body_type": "non_json_or_oversized",
             "body_bytes": min(len(raw), MAX_RESPONSE_BYTES + 1)},
@@ -74,12 +79,18 @@ def _route_contract(name: str, result: dict) -> bool:
     if result.get("valid_json") is not True:
         return False
     payload = result.get("payload") or {}
-    if payload.get("symbol") != "NABIL" or "status" not in payload:
+    if payload.get("symbol") != "NABIL" or payload.get("status") not in ("RESEARCH_ONLY", "UNAVAILABLE"):
+        return False
+    if result.get("json_content_type") is not True:
+        return False
+    if payload.get("certified") is not False or payload.get("production_promotion_allowed") is not False or payload.get("admitted_records") != 0:
+        return False
+    if name == "candidate_history" and (payload.get("research_only") is not True or payload.get("production_eligible") is not False):
         return False
     code = result.get("status")
     if name == "daily_chart":
         return (code == 404 and payload.get("status") == "UNAVAILABLE") or code == 200
-    return code == 200
+    return name in ("candidate_history", "intraday_chart") and code == 200
 
 def main() -> int:
     base = os.environ.get("NEPSE_STAGING_BASE_URL", "").rstrip("/")
@@ -103,7 +114,7 @@ def main() -> int:
         "daily_chart": "/v1/research/historical/NABIL?" + urlencode({"decision_cutoff": datetime.now(timezone.utc).isoformat()}),
         "intraday_chart": "/v1/research/intraday/NABIL",
     }
-    output = {"schema": "nepse-nabil-staging-auth-probe/2",
+    output = {"schema": "nepse-nabil-staging-auth-probe/3",
         "captured_at_utc": datetime.now(timezone.utc).isoformat(),
         "origin_host": parsed.hostname, "credentials_disclosed": False,
         "client_identity_headers_sent": False, "checks": {}}
@@ -111,7 +122,7 @@ def main() -> int:
     for name, path in paths.items():
         unauth, authenticated = request(base + path, None, host_header), request(base + path, authorization, host_header)
         route_ok = _route_contract(name, authenticated)
-        no_store = "no-store" in (authenticated.get("cache_control") or "").lower()
+        no_store = authenticated.get("private_no_store") is True
         output["checks"][name] = {"unauthenticated": unauth, "authenticated": authenticated,
             "auth_boundary_ok": unauth.get("status") == 401,
             "authenticated_request_reached_route": route_ok, "private_no_store": no_store}

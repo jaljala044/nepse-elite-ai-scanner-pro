@@ -73,10 +73,10 @@ def _ensure_schema(con) -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending
             ON notification_outbox(status, next_retry_at);
-        CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim
-            ON notification_outbox(status, claimed_until);
     """)
     _migrate_outbox(con)
+    con.execute("CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim "
+                "ON notification_outbox(status, claimed_until)")
     con.execute("""CREATE INDEX IF NOT EXISTS idx_notification_outbox_owner
         ON notification_outbox(owner, portfolio_id, status)""")
 
@@ -93,7 +93,12 @@ def _migrate_outbox(con) -> None:
         or "'cancelled'" not in sql or "claim_token" not in sql \
         or "delivery_state" not in sql
     if needs_rebuild:
-        con.executescript("""
+        existing = {r[1] for r in con.execute("PRAGMA table_info(notification_outbox)")}
+        scope_expr = "recovery_scope" if "recovery_scope" in existing else "NULL"
+        state_expr = "delivery_state" if "delivery_state" in existing else "'queued'"
+        # Rebuild atomically; legacy in-flight claims cannot prove delivery.
+        con.executescript(f"""
+            BEGIN IMMEDIATE;
             CREATE TABLE notification_outbox_new (
                 id TEXT PRIMARY KEY,
                 owner TEXT NOT NULL,
@@ -121,14 +126,17 @@ def _migrate_outbox(con) -> None:
             INSERT INTO notification_outbox_new
                 (id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
                  payload,status,delivery_state,attempts,next_retry_at,last_error,receipt,
-                 created_at,sent_at)
+                 recovery_scope,created_at,sent_at)
             SELECT id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
                    payload,status,
                    CASE status WHEN 'sent' THEN 'provider_accepted'
                                WHEN 'dead' THEN 'dead_lettered'
                                WHEN 'failed' THEN 'failed'
-                               ELSE 'queued' END,
-                   attempts,next_retry_at,last_error,receipt,created_at,sent_at
+                               WHEN 'processing' THEN 'recovery_required'
+                               WHEN 'simulated' THEN 'simulated'
+                               WHEN 'cancelled' THEN 'cancelled'
+                               ELSE {state_expr} END,
+                   attempts,next_retry_at,last_error,receipt,{scope_expr},created_at,sent_at
             FROM notification_outbox;
             DROP TABLE notification_outbox;
             ALTER TABLE notification_outbox_new RENAME TO notification_outbox;
@@ -136,6 +144,7 @@ def _migrate_outbox(con) -> None:
                 ON notification_outbox(status, next_retry_at);
             CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim
                 ON notification_outbox(status, claimed_until);
+            COMMIT;
         """)
         return
     # Columns may be missing individually on partially migrated tables.
@@ -146,6 +155,13 @@ def _migrate_outbox(con) -> None:
                         ("claimed_until", "TEXT")):
         if column not in existing:
             con.execute(f"ALTER TABLE notification_outbox ADD COLUMN {column} {ddl}")
+    # A partial migration may have lost its lease or delivery marker.
+    con.execute("""UPDATE notification_outbox
+        SET delivery_state='recovery_required', claim_token=NULL,
+            claimed_by=NULL, claimed_until=NULL
+        WHERE status='processing' AND (delivery_state NOT IN
+            ('claimed', 'provider_pending', 'processing', 'recovery_required')
+            OR (claimed_until IS NULL AND delivery_state != 'recovery_required'))""")
 
 
 def _valid_destination(channel: str, destination: str) -> bool:

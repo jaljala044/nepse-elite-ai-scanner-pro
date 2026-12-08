@@ -236,6 +236,67 @@ class PortfolioNotificationTests(unittest.TestCase):
         self.assertEqual([r["destination"] for r in adapter.sent], ["a@example.com"])
         self.assertEqual(notifications.outbox_status("other", other_pid)["pending"], 1)
 
+    def test_first_send_timeout_recovers_original_key(self):
+        self._enqueue_one()
+        keys = []
+
+        class Adapter:
+            recovery_scope = "provider/account"
+
+            def send(self, notification):
+                keys.append(notification["idempotency_key"])
+                raise TimeoutError()
+
+            def recover(self, notification):
+                keys.append(notification["idempotency_key"])
+                return {"ok": True, "receipt": "recovered"}
+
+        notifications.register_adapter("email", Adapter())
+        now = datetime.now(timezone.utc) + timedelta(seconds=1)
+        first = notifications.dispatch_pending(owner=self.owner, now=now)
+        self.assertEqual(first["results"][0]["status"], "provider_pending")
+        second = notifications.dispatch_pending(owner=self.owner, now=now + timedelta(minutes=3))
+        self.assertEqual(second["sent"], 1)
+        self.assertEqual(len(keys), 2)
+        self.assertEqual(keys[0], keys[1])
+
+    def test_hold_fences_expired_worker_completion(self):
+        self._enqueue_one()
+        now = datetime.now(timezone.utc) + timedelta(seconds=1)
+        owner = self.owner
+
+        class Adapter:
+            def send(self, notification):
+                notifications.register_adapter("email", _OkAdapter())
+                notifications.dispatch_pending(owner=owner, now=now + timedelta(minutes=3))
+                return {"ok": False, "error": "late rejection"}
+
+        notifications.register_adapter("email", Adapter())
+        result = notifications.dispatch_pending(owner=self.owner, now=now)
+        self.assertEqual(result["skipped"], 1)
+        with service._session() as con:
+            row = con.execute("SELECT delivery_state, claim_token, claimed_by FROM notification_outbox").fetchone()
+        self.assertEqual(tuple(row), ("recovery_required", None, None))
+
+    def test_first_result_is_durable_before_second_send(self):
+        for destination in ("a@example.com", "b@example.com"):
+            notifications.set_notification_preference(
+                self.owner, self.pid, channel="email", destination=destination)
+        self._trigger()
+        observed = []
+
+        class Adapter:
+            def send(self, notification):
+                with service._session() as con:
+                    observed.append(con.execute(
+                        "SELECT COUNT(*) FROM notification_outbox WHERE status='sent'").fetchone()[0])
+                return {"ok": True, "receipt": "synthetic"}
+
+        notifications.register_adapter("email", Adapter())
+        result = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(result["sent"], 2)
+        self.assertEqual(observed, [0, 1])
+
     def test_active_lease_is_not_stolen(self):
         self._enqueue_one()
         future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()

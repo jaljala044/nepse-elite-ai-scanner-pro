@@ -28,7 +28,7 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 def _safe_payload(payload):
     if not isinstance(payload, dict):
         return {"body_type": type(payload).__name__}
-    safe = {"body_keys": sorted(str(key) for key in payload)[:80]}
+    safe = {"body_keys": sorted(set(payload) & {"symbol", "status", "research_only", "certified", "production_eligible", "production_promotion_allowed", "rows", "candles", "data"})}
     status = payload.get("status")
     if isinstance(status, str) and status in {"OK", "ok", "UNAVAILABLE", "RESEARCH_ONLY", "RESEARCH_ONLY_UNAVAILABLE"}:
         safe["status"] = status
@@ -63,8 +63,8 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
             valid_json = False
     return {
         "status": status, "valid_json": valid_json,
-        "cache_control": response_headers.get("Cache-Control"),
-        "content_type": response_headers.get("Content-Type"),
+        "cache_no_store": any(part.strip().lower() == "no-store" for value in response_headers.get_all("Cache-Control", []) for part in value.split(",")),
+        "content_type_json": response_headers.get("Content-Type", "").split(";", 1)[0].strip().lower() == "application/json",
         "payload": _safe_payload(payload) if valid_json else {
             "body_type": "non_json_or_oversized",
             "body_bytes": min(len(raw), MAX_RESPONSE_BYTES + 1)},
@@ -77,6 +77,8 @@ def _route_contract(name: str, result: dict) -> bool:
     if payload.get("symbol") != "NABIL" or "status" not in payload:
         return False
     code = result.get("status")
+    if name == "candidate_history":
+        return code == 200 and payload.get("research_only") is True and payload.get("production_eligible") is False
     if name == "daily_chart":
         return (code == 404 and payload.get("status") == "UNAVAILABLE") or code == 200
     return code == 200
@@ -111,7 +113,7 @@ def main() -> int:
     for name, path in paths.items():
         unauth, authenticated = request(base + path, None, host_header), request(base + path, authorization, host_header)
         route_ok = _route_contract(name, authenticated)
-        no_store = "no-store" in (authenticated.get("cache_control") or "").lower()
+        no_store = authenticated.get("cache_no_store") is True
         output["checks"][name] = {"unauthenticated": unauth, "authenticated": authenticated,
             "auth_boundary_ok": unauth.get("status") == 401,
             "authenticated_request_reached_route": route_ok, "private_no_store": no_store}

@@ -373,7 +373,7 @@ def _open_parent_directory(path: Path) -> int | None:
 
 def secure_database_file(path: Path, *, create_exclusive: bool = False) -> None:
     """Create or harden the database file itself; never follow a symlink."""
-    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS
+    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS | getattr(os, "O_NONBLOCK", 0)
     if create_exclusive:
         flags |= os.O_EXCL
     parent_fd = _open_parent_directory(path)
@@ -403,7 +403,7 @@ def secure_database_file(path: Path, *, create_exclusive: bool = False) -> None:
 
 def _secure_sidecar(sidecar: Path) -> None:
     try:
-        descriptor = os.open(sidecar, os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS)
+        descriptor = os.open(sidecar, os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS | getattr(os, "O_NONBLOCK", 0))
     except FileNotFoundError:
         return
     except OSError as exc:
@@ -422,6 +422,12 @@ def _secure_sidecar(sidecar: Path) -> None:
             raise PrivatePathError(
                 f"SQLite sidecar must be owned by the service account: {sidecar}"
             )
+        # A concurrent SQLite commit may unlink the journal after open.
+        # An unlinked descriptor has no pathname alias to expose or chmod.
+        if info.st_nlink == 0:
+            return
+        if info.st_nlink != 1:
+            raise PrivatePathError(f"SQLite sidecar must have exactly one hard link: {sidecar}")
         os.fchmod(descriptor, PRIVATE_FILE_MODE)
     finally:
         os.close(descriptor)

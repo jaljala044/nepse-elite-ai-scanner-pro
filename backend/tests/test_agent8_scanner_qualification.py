@@ -142,17 +142,19 @@ class TestTradePlanGeometry(unittest.TestCase):
         del plan["invalidation_conditions"]
         out = build_trade_plan(plan, horizon="swing", eligible=True,
                                as_of="2026-01-10T00:00:00+00:00")
-        self.assertNotEqual(out["status"], "available")
+        self.assertEqual(out["status"], "unavailable")
+        self.assertIn("missing_invalidation_conditions", out["reasons"])
 
     def test_bad_structure_and_low_rr_unavailable(self):
         bad_stop = _plan(structural_stop="105")
         out = build_trade_plan(bad_stop, horizon="swing", eligible=True,
                                as_of="2026-01-10T00:00:00+00:00")
-        self.assertNotEqual(out["status"], "available")
+        self.assertEqual(out["status"], "unavailable")
+        self.assertIn("stop_not_below_entry_zone", out["reasons"])
         tight = _plan(targets=["103", "104", "105"])
         out2 = build_trade_plan(tight, horizon="swing", eligible=True,
                                 as_of="2026-01-10T00:00:00+00:00")
-        self.assertNotEqual(out2["status"], "available")
+        self.assertEqual(out2["status"], "insufficient_reward_risk")
 
     def test_upstream_eligibility_required(self):
         out = build_trade_plan(_plan(), horizon="swing", eligible=False)
@@ -261,6 +263,30 @@ class TestPerformanceMetricsAndSegmentation(unittest.TestCase):
     def test_segmentation_rejects_unknown_dimension(self):
         with self.assertRaises(ValueError):
             segment_performance([], dimensions=("broker",))
+
+    def test_segment_context_supplies_curve_metrics(self):
+        trades = [{"net_return_pct": 2.0, "gross_return_pct": 3.0,
+                   "exit_reason": "target", "horizon": "swing"}
+                  for _ in range(5)]
+        plain = segment_performance(trades, dimensions=("horizon",),
+                                    minimum_sample=1)
+        self.assertIsNone(
+            plain["dimensions"]["horizon"]["segments"]["swing"]
+            ["metrics"]["max_drawdown_pct"])
+        with_curve = segment_performance(
+            trades, dimensions=("horizon",), minimum_sample=1,
+            segment_context={"horizon:swing": {
+                "equity_curve": [100.0, 101.0, 102.0, 101.5, 103.0, 104.0],
+                "periods_per_year": 252}})
+        metrics = with_curve["dimensions"]["horizon"]["segments"]["swing"]["metrics"]
+        self.assertIsNotNone(metrics["max_drawdown_pct"])
+        self.assertIsNotNone(metrics["cagr"])
+
+    def test_segment_context_validated(self):
+        with self.assertRaises(ValueError):
+            segment_performance([], segment_context={"badkey": {}})
+        with self.assertRaises(ValueError):
+            segment_performance([], segment_context={"horizon:x": {"bogus": 1}})
 
 
 if __name__ == "__main__":

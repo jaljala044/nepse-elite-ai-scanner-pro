@@ -103,10 +103,13 @@ excluded from denominators, never zero-filled.
 
 **New in this branch**: `app/performance_segmentation.py` —
 `segment_performance()` produces the required **by-horizon, by-sector
-and by-market-regime** breakdowns by running the full BT09–BT13 metric
-set independently per segment. Segments are never merged; missing
-labels land in `unclassified`; per-segment unresolved/censored counts
-are reported separately; `insufficient_sample` flags preserved.
+and by-market-regime** breakdowns by running the BT09–BT13 trade-level
+metric set independently per segment. Segments are never merged;
+missing labels land in `unclassified`; per-segment unresolved/censored
+counts are reported separately; `insufficient_sample` flags preserved.
+Curve-dependent metrics (drawdown, CAGR, Sharpe, Sortino) are `None`
+unless a per-segment `equity_curve`/`returns`/benchmark context is
+supplied via `segment_context` — they are never fabricated.
 
 ## Phase 6 — Qualification evidence
 
@@ -154,5 +157,8 @@ are reported separately; `insufficient_sample` flags preserved.
 
 - To Agent 9: `performance_segmentation.segment_performance` is
   integration-ready for per-horizon/sector/regime reporting surfaces.
-- To Agent 11 (QA): exact-head test evidence = 2,515 tests green on
-  this branch; rerun `cd backend && python3 -m unittest discover -s tests`.
+- To Agent 11 (QA): exact-head test evidence = 2,515 tests collected,
+  2,500 pass and 15 pre-existing portfolio-evidence failures (Agent
+  3 fixture-correction scope) on this branch; rerun
+  `cd backend && python3 -m unittest discover -s tests`. The 24 Agent-8
+  qualification tests (22 original + 2 segment-context) all pass.

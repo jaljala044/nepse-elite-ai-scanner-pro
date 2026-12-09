@@ -5,9 +5,11 @@ never aggregated across horizons, sectors or regimes. Segment labels are
 caller-supplied metadata on each trade record; missing or blank labels are
 reported as ``unclassified`` — never dropped and never imputed.
 
-Each segment report carries its own sample size and insufficient-sample
-marking. Unresolved/censored trades are counted separately per segment and
-excluded from win/loss denominators by the underlying evaluator.
+Each segment report carries the BT09-BT13 trade-level metric set plus
+caller-supplied curve context where provided; curve-dependent metrics
+remain ``None`` without it. Segments below ``minimum_sample`` are
+flagged via ``insufficient_sample``; no metric is suppressed or
+fabricated.
 
 Research-only: synthetic or uncertified trades must never be presented as
 real investment performance.
@@ -39,7 +41,8 @@ def _segment_trades(trades: list[dict], dimension: str) -> dict[str, list[dict]]
 def segment_performance(trades: list[dict], *,
                         dimensions=DIMENSIONS,
                         minimum_sample: int = pa.MIN_SAMPLE_DEFAULT,
-                        cost_grid_pct=None) -> dict:
+                        cost_grid_pct=None,
+                        segment_context: dict | None = None) -> dict:
     """Evaluate trades independently per segment of each dimension.
 
     ``trades`` are mapping records compatible with
@@ -47,8 +50,16 @@ def segment_performance(trades: list[dict], *,
     ``gross_return_pct``, ``exit_reason``, ``side``, ``outcome`` ...)
     plus optional ``horizon``, ``sector`` and ``market_regime`` labels.
 
+    ``segment_context`` optionally maps ``"<dimension>:<label>"`` (e.g.
+    ``"horizon:swing"``) to keyword arguments forwarded to
+    ``evaluate_trades`` for that segment — ``equity_curve``, ``returns``,
+    ``benchmark_returns``, ``benchmark_dates``, ``strategy_dates``,
+    ``periods_per_year``, ``start_date``, ``end_date``. Curve-dependent
+    metrics (drawdown, CAGR, Sharpe, Sortino) are ``None`` for any
+    segment without a supplied curve; they are never fabricated.
+
     Returns a deterministic report: one entry per requested dimension,
-    segments sorted by label, each with the full BT09-BT13 metric set.
+    segments sorted by label, each with the BT09-BT13 metric set.
     Segments below ``minimum_sample`` are flagged via the evaluator's
     ``insufficient_sample`` field; no metric is suppressed.
     """
@@ -62,6 +73,19 @@ def segment_performance(trades: list[dict], *,
     for trade in trades:
         if not isinstance(trade, dict):
             raise ValueError("every trade must be a mapping")
+    context = segment_context or {}
+    if not isinstance(context, dict):
+        raise ValueError("segment_context must be a mapping")
+    allowed_ctx = {"equity_curve", "returns", "benchmark_returns",
+                   "benchmark_dates", "strategy_dates", "periods_per_year",
+                   "start_date", "end_date"}
+    for key, kwargs in context.items():
+        if not isinstance(key, str) or ":" not in key:
+            raise ValueError("segment_context keys must be 'dimension:label'")
+        if not isinstance(kwargs, dict) or \
+                set(kwargs) - allowed_ctx:
+            raise ValueError("segment_context values must map to "
+                             "evaluate_trades keyword arguments")
 
     report = {
         "methodology_version": METHODOLOGY_VERSION,
@@ -86,7 +110,8 @@ def segment_performance(trades: list[dict], *,
                 "metrics": pa.evaluate_trades(
                     subset,
                     minimum_sample=minimum_sample,
-                    cost_grid_pct=cost_grid_pct),
+                    cost_grid_pct=cost_grid_pct,
+                    **context.get(f"{dimension}:{label}", {})),
             }
         report["dimensions"][dimension] = {
             "segment_count": len(dim_report),

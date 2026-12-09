@@ -1,11 +1,14 @@
 """Regression fixtures from Agent 11 checkpoint 5863cf36."""
+import os
 import sqlite3
 import unittest
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from app import portfolio_notifications as notifications
+from tests.private_store_fixtures import private_temp_directory
 
 
 class OutboxUpgradeTests(unittest.TestCase):
@@ -85,6 +88,20 @@ class OutboxUpgradeTests(unittest.TestCase):
         self.con.rollback()
         self.assertEqual(self.con.execute("SELECT id FROM notification_outbox").fetchall(), [])
         self.assertNotIn("claimed_until", {r[1] for r in self.con.execute("PRAGMA table_info(notification_outbox)")})
+
+    def test_dispatch_commits_interrupted_portfolio_schema_repair_before_claiming(self):
+        service = notifications.service
+        with private_temp_directory() as root, patch.dict(os.environ, {
+                "NEPSE_PORTFOLIO_DB": str(Path(root) / "portfolios.sqlite3")}):
+            pid = service.create_portfolio("owner", "fixture")["id"]
+            with service._session() as con:
+                con.execute("""INSERT INTO portfolio_transactions
+                    (id,owner,portfolio_id,symbol,side,quantity,price,fees,trade_date,created_at)
+                    VALUES ('legacy','owner',?,'NABIL','BUY','1','5','0','2026-01-01','2026-01-01')""",
+                    (pid,))
+            self.assertEqual(notifications.dispatch_pending()["processed"], 0)
+            with service._session() as con:
+                self.assertEqual(con.execute("SELECT ledger_sequence FROM portfolio_transactions").fetchone()[0], 1)
 
     def test_current_recovery_preserves_scope_lease_and_original_provider_key(self):
         self.con.row_factory = sqlite3.Row

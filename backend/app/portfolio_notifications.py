@@ -511,6 +511,9 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
     claimed = []
     with service._bound_session() as (con, store):
         _ensure_schema(con)
+        # This session owns any preceding portfolio schema repairs and the
+        # outbox upgrade. Finish them before opening the claim transaction.
+        con.commit()
         con.execute("BEGIN IMMEDIATE")
         # Soft-deleted portfolios must stop producing notifications.
         con.execute("""UPDATE notification_outbox

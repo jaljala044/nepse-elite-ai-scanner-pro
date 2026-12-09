@@ -27,31 +27,18 @@ CLAIM_LEASE_SECONDS = 120
 MAX_PENDING_PER_DESTINATION = 500
 
 # Coarse lifecycle statuses. ``delivery_state`` carries the finer-grained
-# A14 semantics: queued, processing, simulated, provider_accepted,
-# delivered, retry_scheduled, failed, dead_lettered, cancelled.
+# A14 semantics include claimed, provider_pending and recovery_required.
 _OUTBOX_STATUSES = "('pending','processing','sent','simulated','failed','dead','cancelled')"
-_DELIVERY_STATES = ("queued", "processing", "simulated", "provider_accepted",
-                    "delivered", "retry_scheduled", "failed",
-                    "dead_lettered", "cancelled")
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _ensure_schema(con) -> None:
-    con.executescript(f"""
-        CREATE TABLE IF NOT EXISTS notification_preferences (
-            owner TEXT NOT NULL,
-            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-            channel TEXT NOT NULL CHECK(channel IN ('email','sms','push')),
-            destination TEXT NOT NULL,
-            enabled INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY(owner, portfolio_id, channel, destination)
-        );
-        CREATE TABLE IF NOT EXISTS notification_outbox (
+def _create_outbox(con, table):
+    # Callers supply only the two fixed outbox table names.
+    con.execute(f"""
+        CREATE TABLE {table} (
             id TEXT PRIMARY KEY,
             owner TEXT NOT NULL,
             portfolio_id TEXT NOT NULL,
@@ -68,83 +55,118 @@ def _ensure_schema(con) -> None:
             last_error TEXT,
             receipt TEXT,
             claim_token TEXT,
+            recovery_scope TEXT,
             claimed_by TEXT,
             claimed_until TEXT,
+            recovery_due_at TEXT,
             created_at TEXT NOT NULL,
             sent_at TEXT,
             UNIQUE(alert_event_id, channel, destination)
-        );
-        CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending
-            ON notification_outbox(status, next_retry_at);
-        CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim
-            ON notification_outbox(status, claimed_until);
+        )
+    """)
+
+
+def _ensure_schema(con) -> None:
+    """Commit an upgrade atomically without committing caller-owned writes."""
+    nested = con.in_transaction
+    con.execute("SAVEPOINT notification_schema" if nested else "BEGIN IMMEDIATE")
+    try:
+        _initialize_outbox(con)
+    except BaseException:
+        if nested:
+            con.execute("ROLLBACK TO notification_schema")
+            con.execute("RELEASE notification_schema")
+        else:
+            con.rollback()
+        raise
+    if nested:
+        con.execute("RELEASE notification_schema")
+    else:
+        con.commit()
+
+
+def _initialize_outbox(con):
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS notification_preferences (
+            owner TEXT NOT NULL,
+            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+            channel TEXT NOT NULL CHECK(channel IN ('email','sms','push')),
+            destination TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(owner, portfolio_id, channel, destination)
+        )
     """)
     _migrate_outbox(con)
+    con.execute("CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending "
+                "ON notification_outbox(status, next_retry_at)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim "
+                "ON notification_outbox(status, claimed_until)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_notification_outbox_owner "
+                "ON notification_outbox(owner, portfolio_id, status)")
 
 
 def _migrate_outbox(con) -> None:
-    """Upgrade pre-lease outbox tables in place; never lose queued rows."""
+    """Run inside the schema transaction, before creating indexes."""
     row = con.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='notification_outbox'"
     ).fetchone()
     if row is None:
+        _create_outbox(con, "notification_outbox")
         return
-    sql = row[0] or ""
-    needs_rebuild = "'processing'" not in sql or "'simulated'" not in sql \
-        or "'cancelled'" not in sql or "claim_token" not in sql \
-        or "delivery_state" not in sql
+    sql = row[0]
+    existing = {r[1] for r in con.execute("PRAGMA table_info(notification_outbox)")}
+    lease_columns = ("claim_token", "recovery_scope", "claimed_by", "claimed_until", "recovery_due_at")
+    needs_rebuild = ("delivery_state" not in existing
+                     or any(status not in sql for status in ("'processing'", "'simulated'", "'cancelled'")))
     if needs_rebuild:
-        con.executescript("""
-            CREATE TABLE notification_outbox_new (
-                id TEXT PRIMARY KEY,
-                owner TEXT NOT NULL,
-                portfolio_id TEXT NOT NULL,
-                alert_event_id TEXT NOT NULL,
-                alert_id TEXT NOT NULL,
-                channel TEXT NOT NULL,
-                destination TEXT NOT NULL,
-                payload TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending'
-                    CHECK(status IN ('pending','processing','sent','simulated','failed','dead','cancelled')),
-                delivery_state TEXT NOT NULL DEFAULT 'queued',
-                attempts INTEGER NOT NULL DEFAULT 0,
-                next_retry_at TEXT,
-                last_error TEXT,
-                receipt TEXT,
-                claim_token TEXT,
-                claimed_by TEXT,
-                claimed_until TEXT,
-                created_at TEXT NOT NULL,
-                sent_at TEXT,
-                UNIQUE(alert_event_id, channel, destination)
-            );
+        _create_outbox(con, "notification_outbox_new")
+        state = "delivery_state" if "delivery_state" in existing else """CASE status
+            WHEN 'sent' THEN 'provider_accepted' WHEN 'dead' THEN 'dead_lettered'
+            WHEN 'failed' THEN 'failed' WHEN 'simulated' THEN 'simulated'
+            WHEN 'cancelled' THEN 'cancelled' ELSE 'queued' END"""
+        lease_values = ", ".join(name if name in existing else "NULL" for name in lease_columns)
+        con.execute(f"""
             INSERT INTO notification_outbox_new
                 (id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
                  payload,status,delivery_state,attempts,next_retry_at,last_error,receipt,
-                 created_at,sent_at)
+                 claim_token,recovery_scope,claimed_by,claimed_until,recovery_due_at,created_at,sent_at)
             SELECT id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
                    payload,status,
-                   CASE status WHEN 'sent' THEN 'provider_accepted'
-                               WHEN 'dead' THEN 'dead_lettered'
-                               WHEN 'failed' THEN 'failed'
-                               ELSE 'queued' END,
-                   attempts,next_retry_at,last_error,receipt,created_at,sent_at
-            FROM notification_outbox;
-            DROP TABLE notification_outbox;
-            ALTER TABLE notification_outbox_new RENAME TO notification_outbox;
-            CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending
-                ON notification_outbox(status, next_retry_at);
-            CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim
-                ON notification_outbox(status, claimed_until);
+                   {state},
+                   attempts,next_retry_at,last_error,receipt,{lease_values},created_at,sent_at
+            FROM notification_outbox
         """)
-        return
-    # Columns may be missing individually on partially migrated tables.
-    existing = {r[1] for r in con.execute("PRAGMA table_info(notification_outbox)")}
-    for column, ddl in (("delivery_state", "TEXT NOT NULL DEFAULT 'queued'"),
-                        ("claim_token", "TEXT"), ("claimed_by", "TEXT"),
-                        ("claimed_until", "TEXT")):
-        if column not in existing:
-            con.execute(f"ALTER TABLE notification_outbox ADD COLUMN {column} {ddl}")
+        con.execute("DROP TABLE notification_outbox")
+        con.execute("ALTER TABLE notification_outbox_new RENAME TO notification_outbox")
+    else:
+        for column in lease_columns:
+            if column not in existing:
+                con.execute(f"ALTER TABLE notification_outbox ADD COLUMN {column} TEXT")
+
+    # Older dispatchers interpreted claimed_until as permission to resend.
+    # Move scoped pending recovery to its own lease and fence prior holders.
+    con.execute("""UPDATE notification_outbox
+        SET recovery_due_at=COALESCE(recovery_due_at, claimed_until), claimed_until=NULL,
+            claim_token=NULL, claimed_by=NULL
+        WHERE status='processing' AND delivery_state='provider_pending'
+            AND claimed_until IS NOT NULL""")
+    # Legacy in-flight states and attempted retries cannot establish that
+    # the provider rejected the request. Only the corrected protocol records
+    # retry_confirmed on a definite rejection.
+    con.execute("""UPDATE notification_outbox
+        SET status='processing', delivery_state='recovery_required',
+            claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
+        WHERE (status='pending' AND delivery_state!='retry_confirmed'
+                 AND (attempts>0 OR delivery_state='retry_scheduled'))
+           OR (status='processing' AND (
+                delivery_state NOT IN ('claimed','provider_pending','recovery_required')
+                OR (delivery_state='claimed' AND (claimed_until IS NULL OR claim_token IS NULL))
+                OR (delivery_state='provider_pending' AND recovery_due_at IS NULL)
+                OR (delivery_state='recovery_required' AND (claim_token IS NOT NULL
+                     OR claimed_by IS NOT NULL OR claimed_until IS NOT NULL OR recovery_due_at IS NOT NULL))))
+    """)
 
 
 def _valid_destination(channel: str, destination: str) -> bool:
@@ -185,7 +207,7 @@ def set_notification_preference(owner: str, portfolio_id: str, *, channel: str,
             # cancel anything still queued or in-flight for this destination.
             con.execute("""UPDATE notification_outbox
                 SET status='cancelled', delivery_state='cancelled',
-                    claim_token=NULL, claimed_by=NULL, claimed_until=NULL
+                    claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
                 WHERE owner=? AND portfolio_id=? AND channel=? AND destination=?
                   AND status IN ('pending','processing')""",
                 (owner, portfolio_id, kind, dest))
@@ -271,7 +293,7 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
     """Bounded JSON POST. Returns {ok, status, receipt?, error?}. Never
     raises; provider bodies are truncated and never echoed into errors."""
     if not isinstance(url, str) or not url.startswith(("http://", "https://")):
-        return {"ok": False, "error": "invalid_api_base"}
+        return {"ok": False, "definite_rejection": True, "error": "invalid_api_base"}
     body = json.dumps(payload, sort_keys=True).encode()
     request = urllib.request.Request(url, data=body, method="POST",
                                      headers={"Content-Type": "application/json",
@@ -281,7 +303,8 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
             status = resp.status
             resp.read(4096)
     except urllib.error.HTTPError as exc:
-        return {"ok": False, "error": f"provider_http_{exc.code}"}
+        return {"ok": False, "definite_rejection": 400 <= exc.code < 500
+                and exc.code not in (408, 409, 425), "error": f"provider_http_{exc.code}"}
     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         return {"ok": False,
@@ -298,15 +321,16 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
     try:
         port = int(cfg.get("port", 25))
     except (TypeError, ValueError):
-        return {"ok": False, "error": "invalid_smtp_port"}
+        return {"ok": False, "definite_rejection": True, "error": "invalid_smtp_port"}
     if not (1 <= port <= 65535):
-        return {"ok": False, "error": "invalid_smtp_port"}
+        return {"ok": False, "definite_rejection": True, "error": "invalid_smtp_port"}
     timeout = _bounded_timeout(cfg)
     msg = EmailMessage()
     msg["From"] = cfg["from_address"]
     msg["To"] = notification["destination"]
     msg["Subject"] = f"NEPSE portfolio alert: {notification['payload'].get('alert_type', 'alert')}"
     msg.set_content(json.dumps(notification["payload"], indent=2, sort_keys=True))
+    sending = accepted = False
     try:
         if cfg.get("use_ssl"):
             server = smtplib.SMTP_SSL(host, port, timeout=timeout)
@@ -317,9 +341,15 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
                 server.starttls()
             if cfg.get("username"):
                 server.login(str(cfg["username"]), str(cfg.get("password", "")))
+            sending = True
             server.send_message(msg)
-    except (smtplib.SMTPException, socket.timeout, TimeoutError, OSError) as exc:
-        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}"}
+            accepted = True
+    except (smtplib.SMTPException, TimeoutError, OSError) as exc:
+        if not accepted:
+            rejected = not sending or isinstance(exc, (
+                smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError))
+            return {"ok": False, "definite_rejection": rejected,
+                    "error": f"smtp_failed:{type(exc).__name__}"}
     return {"ok": True, "receipt": f"smtp:{host}:{port}", "delivered": False}
 
 
@@ -342,7 +372,7 @@ class EmailAdapter(_Adapter):
 
     def send(self, notification: dict) -> dict:
         if not self.configured():
-            return {"ok": False, "error": "adapter_not_configured"}
+            return {"ok": False, "definite_rejection": True, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_SMTP_CONFIG")
         transport = cfg.get("transport", "smtp")
         if transport == "log":
@@ -353,7 +383,7 @@ class EmailAdapter(_Adapter):
             result = _smtp_send(cfg, notification)
             result["adapter"] = "email/smtp"
             return result
-        return {"ok": False, "error": "email_transport_unavailable",
+        return {"ok": False, "definite_rejection": True, "error": "email_transport_unavailable",
                 "adapter": "email"}
 
 
@@ -366,7 +396,7 @@ class SmsAdapter(_Adapter):
 
     def send(self, notification: dict) -> dict:
         if not self.configured():
-            return {"ok": False, "error": "adapter_not_configured"}
+            return {"ok": False, "definite_rejection": True, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_SMS_CONFIG")
         transport = cfg.get("transport", "webhook")
         if transport == "log":
@@ -384,7 +414,7 @@ class SmsAdapter(_Adapter):
                 headers=headers, timeout=_bounded_timeout(cfg))
             result["adapter"] = "sms/webhook"
             return result
-        return {"ok": False, "error": "sms_transport_unavailable",
+        return {"ok": False, "definite_rejection": True, "error": "sms_transport_unavailable",
                 "adapter": "sms"}
 
 
@@ -397,7 +427,7 @@ class PushAdapter(_Adapter):
 
     def send(self, notification: dict) -> dict:
         if not self.configured():
-            return {"ok": False, "error": "adapter_not_configured"}
+            return {"ok": False, "definite_rejection": True, "error": "adapter_not_configured"}
         cfg = _env_json("NEPSE_PUSH_CONFIG")
         transport = cfg.get("transport", "webhook")
         if transport == "log":
@@ -415,7 +445,7 @@ class PushAdapter(_Adapter):
                 headers=headers, timeout=_bounded_timeout(cfg))
             result["adapter"] = "push/webhook"
             return result
-        return {"ok": False, "error": "push_transport_unavailable",
+        return {"ok": False, "definite_rejection": True, "error": "push_transport_unavailable",
                 "adapter": "push"}
 
 
@@ -423,7 +453,13 @@ _ADAPTERS = {"email": EmailAdapter(), "sms": SmsAdapter(), "push": PushAdapter()
 
 
 def register_adapter(channel: str, adapter) -> None:
-    """Test/deployment seam: register a custom delivery adapter."""
+    """Register an adapter. Ambiguous outcomes may be recovered only by an
+    adapter with a stable recovery_scope and recover(notification) contract.
+    The scope identifies the original provider/account and deduplication domain.
+    The recover method must reconcile or safely replay using idempotency_key.
+    A send failure is ambiguous unless it explicitly returns
+    definite_rejection=True for a confirmed rejection or a pre-send failure.
+    """
     kind = str(channel).strip().lower()
     if kind not in CHANNELS:
         raise ValueError("unsupported channel")
@@ -440,6 +476,12 @@ def _sanitize_error(error: Any, notification: dict) -> str:
     return text[:500]
 
 
+# Only the current protocol reads recovery_due_at. Legacy dispatchers see no
+# claimable lease once a send may have reached a provider.
+_DUE_OUTBOX = """((status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
+                  OR (status='processing' AND coalesce(recovery_due_at, claimed_until) < ?))"""
+
+
 def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                      portfolio_id: str | None = None,
                      now: datetime | None = None,
@@ -450,11 +492,10 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
     Phase 1 claims rows atomically under a write lock (``BEGIN IMMEDIATE``)
     and commits before any network I/O, so no database lock is held during
     provider calls. Each claim carries a unique ``claim_token``; results are
-    recorded only while the claim is still held. A worker that crashes
-    mid-send leaves an expired lease that another worker reclaims —
-    delivery is at-least-once; providers without idempotency support may
-    observe duplicates, and ``notification['id']`` is the idempotency key
-    adapters must forward.
+    recorded only while the claim is still held. A durable provider_pending
+    marker distinguishes an ambiguous send from a claim that never started.
+    After the lease expires, only the original recovery scope may use the
+    existing outbox idempotency key to reconcile the outcome.
     """
     if limit < 1 or limit > 1000:
         raise ValueError("limit must be between 1 and 1000")
@@ -468,20 +509,22 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
     results = []
 
     claimed = []
-    with service._session() as con:
+    with service._bound_session() as (con, store):
         _ensure_schema(con)
+        # This session owns any preceding portfolio schema repairs and the
+        # outbox upgrade. Finish them before opening the claim transaction.
+        con.commit()
         con.execute("BEGIN IMMEDIATE")
         # Soft-deleted portfolios must stop producing notifications.
         con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
-                claim_token=NULL, claimed_by=NULL, claimed_until=NULL
+                claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
             WHERE status IN ('pending','processing') AND NOT EXISTS (
                 SELECT 1 FROM portfolios p
                 WHERE p.id = notification_outbox.portfolio_id
                   AND p.owner = notification_outbox.owner
                   AND p.deleted_at IS NULL)""")
-        clauses = ["""(status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-                      OR (status='processing' AND claimed_until IS NOT NULL AND claimed_until < ?)"""]
+        clauses = [_DUE_OUTBOX]
         params: list = [moment_iso, moment_iso]
         if owner is not None:
             clauses.append("owner=?")
@@ -490,61 +533,77 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             clauses.append("portfolio_id=?")
             params.append(portfolio_id)
         candidates = con.execute(
-            "SELECT id,channel FROM notification_outbox WHERE " +
+            "SELECT id,channel,status,delivery_state,recovery_scope FROM notification_outbox WHERE " +
             " AND ".join(clauses) + " ORDER BY created_at,id LIMIT ?",
             params + [limit]).fetchall()
         for cand in candidates:
+            adapter = _ADAPTERS.get(cand["channel"])
+            recover = cand["status"] == "processing" and cand["delivery_state"] != "claimed"
+            scope = getattr(adapter, "recovery_scope", None)
+            if not isinstance(scope, str):
+                scope = None
+            if recover and (not scope or scope != cand["recovery_scope"]
+                            or not callable(getattr(adapter, "recover", None))):
+                con.execute("""UPDATE notification_outbox
+                    SET delivery_state='recovery_required', claimed_until=NULL,
+                        recovery_due_at=NULL, claim_token=NULL, claimed_by=NULL, last_error='provider_result_unconfirmed'
+                    WHERE id=?""", (cand["id"],))
+                continue
             token = str(uuid4())
             # Atomic claim: only one worker can flip a due row to processing.
-            cur = con.execute("""UPDATE notification_outbox
-                SET status='processing', delivery_state='processing',
-                    claim_token=?, claimed_by=?, claimed_until=?
-                WHERE id=? AND (
-                    (status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-                    OR (status='processing' AND claimed_until IS NOT NULL AND claimed_until < ?)
-                )""",
-                (token, worker, lease_until, cand["id"], moment_iso, moment_iso))
+            cur = con.execute(f"""UPDATE notification_outbox
+                SET status='processing', delivery_state=?,
+                    claim_token=?, claimed_by=?, claimed_until=?, recovery_due_at=?
+                WHERE id=? AND {_DUE_OUTBOX}""",
+                ("provider_pending" if recover else "claimed",
+                 token, worker, None if recover else lease_until, lease_until if recover else None,
+                 cand["id"], moment_iso, moment_iso))
             if cur.rowcount == 1:
-                claimed.append({"id": cand["id"], "channel": cand["channel"],
-                                "claim_token": token})
+                claimed.append({"id": cand["id"], "claim_token": token, "adapter": adapter,
+                                "recover": recover, "scope": cand["recovery_scope"] if recover else scope})
         con.commit()
 
     # Deliver outside any database transaction/lock.
-    outcomes = []
     for item in claimed:
-        with service._session() as con:
-            _ensure_schema(con)
-            row = con.execute("SELECT * FROM notification_outbox WHERE id=?",
-                              (item["id"],)).fetchone()
-        if row is None or row["claim_token"] != item["claim_token"]:
+        adapter = item["adapter"]
+        scope = item["scope"] if callable(getattr(adapter, "recover", None)) else None
+        send_moment = now or _now()
+        send_lease = (send_moment + timedelta(seconds=lease_seconds)).isoformat()
+        with service._bound_session(expected_store=store, initialize=False) as (con, _):
+            # Update authorization immediately before each send; cancellation
+            # and a replacement claim both leave this row untouched.
+            row = con.execute("""UPDATE notification_outbox
+                SET delivery_state='provider_pending', recovery_scope=?,
+                    claimed_until=NULL, recovery_due_at=?
+                WHERE id=? AND claim_token=? AND status='processing'
+                RETURNING *""",
+                (scope, send_lease, item["id"], item["claim_token"])).fetchone()
+        if row is None:
             skipped += 1
             continue
-        adapter = _ADAPTERS.get(row["channel"])
         notification = {"id": row["id"], "idempotency_key": row["id"],
                         "channel": row["channel"], "destination": row["destination"],
                         "payload": json.loads(row["payload"]),
                         "alert_event_id": row["alert_event_id"]}
         if adapter is None:
-            outcome = {"ok": False, "error": "no_adapter_registered"}
+            outcome = {"ok": False, "definite_rejection": True, "error": "no_adapter_registered"}
         else:
             try:
-                outcome = adapter.send(notification)
+                deliver = adapter.recover if item["recover"] else adapter.send
+                outcome = deliver(notification)
+                if not isinstance(outcome, dict):
+                    outcome = {"ok": False, "error": "invalid_provider_result"}
             except Exception as exc:  # delivery must never crash the worker
                 outcome = {"ok": False,
                            "error": f"adapter_exception:{type(exc).__name__}"}
-        outcomes.append((item, row, notification, outcome))
-
-    with service._session() as con:
-        _ensure_schema(con)
-        con.execute("BEGIN IMMEDIATE")
-        for item, row, notification, outcome in outcomes:
+        # Commit this provider result before authorizing another send.
+        with service._bound_session(expected_store=store, initialize=False) as (con, _):
             attempts = row["attempts"] + 1
             if outcome.get("ok") and outcome.get("simulated"):
                 # Log/simulation transports are never reported as delivery.
                 fields = ("simulated", "simulated", attempts, None,
                           None, str(outcome.get("receipt"))[:500], None)
                 status = "simulated"
-                simulated += 1
             elif outcome.get("ok"):
                 delivered = outcome.get("delivered") is True
                 fields = ("sent",
@@ -552,37 +611,60 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                           attempts, None, None,
                           str(outcome.get("receipt"))[:500], moment_iso)
                 status = "sent"
-                sent += 1
+            elif item["recover"] or outcome.get("definite_rejection") is not True:
+                # A failed lookup or safe replay still leaves delivery
+                # ambiguous. Never transition it into an ordinary resend.
+                retry_after = None
+                status = "recovery_required"
+                if scope and attempts < MAX_ATTEMPTS:
+                    delay = _BASE_BACKOFF_SECONDS * (2 ** (attempts - 1))
+                    retry_after = ((now or _now()) + timedelta(seconds=delay)).isoformat()
+                    status = "provider_pending"
+                cur = con.execute("""UPDATE notification_outbox
+                    SET delivery_state=?, attempts=?, last_error='provider_result_unconfirmed',
+                        recovery_due_at=?, claimed_until=NULL, claim_token=NULL, claimed_by=NULL
+                    WHERE id=? AND claim_token=? AND status='processing'""",
+                    (status, attempts, retry_after, item["id"], item["claim_token"]))
+                if cur.rowcount:
+                    results.append({"id": item["id"], "status": status})
+                else:
+                    skipped += 1
+                continue
             elif attempts >= MAX_ATTEMPTS:
                 fields = ("dead", "dead_lettered", attempts, None,
                           _sanitize_error(outcome.get("error"), notification),
                           None, None)
                 status = "dead"
-                dead += 1
             else:
                 delay = _BASE_BACKOFF_SECONDS * (2 ** (attempts - 1))
                 retry_at = (moment + timedelta(seconds=delay)).isoformat()
-                fields = ("pending", "retry_scheduled", attempts, retry_at,
+                fields = ("pending", "retry_confirmed", attempts, retry_at,
                           _sanitize_error(outcome.get("error"), notification),
                           None, None)
                 status = "retry_scheduled"
-                failed += 1
             cur = con.execute("""UPDATE notification_outbox
                 SET status=?, delivery_state=?, attempts=?, next_retry_at=?,
                     last_error=?, receipt=?, sent_at=?,
-                    claim_token=NULL, claimed_by=NULL, claimed_until=NULL
+                    claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL, recovery_scope=NULL
                 WHERE id=? AND claim_token=? AND status='processing'""",
                 (*fields, item["id"], item["claim_token"]))
             if cur.rowcount == 1:
                 results.append({"id": item["id"], "status": status})
+                simulated += status == "simulated"
+                sent += status == "sent"
+                dead += status == "dead"
+                failed += status == "retry_scheduled"
             else:
                 skipped += 1
-        con.commit()
+    return _dispatch_result(results, sent, simulated, failed, dead, skipped, worker)
+
+
+def _dispatch_result(results, sent, simulated, failed, dead, skipped, worker):
     return {"processed": len(results), "sent": sent, "simulated": simulated,
             "retry_scheduled": failed, "dead": dead, "skipped": skipped,
             "worker_id": worker, "results": results,
-            "note": "Delivery is at-least-once; adapters must forward "
-                    "notification.id as the provider idempotency key. "
+            "note": "Ambiguous sends require reconciliation using the original "
+                    "provider and notification idempotency key. "
                     "Simulated transports are reported as simulated, never "
                     "as delivered. Unconfigured adapters report "
                     "adapter_not_configured; credentials remain an external "
@@ -595,7 +677,7 @@ def cancel_pending_notifications(owner: str, portfolio_id: str) -> int:
         _ensure_schema(con)
         cur = con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
-                claim_token=NULL, claimed_by=NULL, claimed_until=NULL
+                claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
             WHERE owner=? AND portfolio_id=? AND status IN ('pending','processing')""",
             (owner, portfolio_id))
         return cur.rowcount
@@ -610,12 +692,11 @@ def outbox_status(owner: str, portfolio_id: str) -> dict | None:
         if exists is None:
             return None
         rows = con.execute(
-            "SELECT status, COUNT(*) AS n FROM notification_outbox "
-            "WHERE owner=? AND portfolio_id=? GROUP BY status",
+            "SELECT status, COUNT(*) AS n, "
+            "SUM(delivery_state='recovery_required') AS recovery_required "
+            "FROM notification_outbox WHERE owner=? AND portfolio_id=? GROUP BY status",
             (owner, portfolio_id)).fetchall()
-        pending = con.execute(
-            "SELECT COUNT(*) AS n FROM notification_outbox "
-            "WHERE owner=? AND portfolio_id=? AND status='pending'",
-            (owner, portfolio_id)).fetchone()["n"]
+        recovery_required = sum(r["recovery_required"] for r in rows)
+        pending = next((r["n"] for r in rows if r["status"] == "pending"), 0)
     return {"by_status": {r["status"]: r["n"] for r in rows},
-            "pending": pending}
+            "pending": pending, "recovery_required": recovery_required}

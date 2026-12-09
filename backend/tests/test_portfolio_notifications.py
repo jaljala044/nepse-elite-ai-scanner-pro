@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service as service
+from app.private_paths import PrivatePathError
 from app import portfolio_analytics as analytics
 from app import portfolio_notifications as notifications
 
@@ -33,7 +34,7 @@ class _FailAdapter:
     channel = "sms"
 
     def send(self, notification):
-        return {"ok": False, "error": "provider_down"}
+        return {"ok": False, "definite_rejection": True, "error": "provider_down"}
 
 
 class PortfolioNotificationTests(unittest.TestCase):
@@ -162,11 +163,182 @@ class PortfolioNotificationTests(unittest.TestCase):
             con.execute("""UPDATE notification_outbox
                 SET status='processing', claim_token='dead-worker',
                     claimed_by='w-crashed', claimed_until='2000-01-01T00:00:00+00:00',
-                    delivery_state='processing' WHERE id=(
+                    delivery_state='claimed' WHERE id=(
                     SELECT id FROM notification_outbox LIMIT 1)""")
         dispatch = notifications.dispatch_pending(owner=self.owner)
         self.assertEqual(dispatch["sent"], 1)
         self.assertEqual(len(adapter.sent), 1)
+
+    def test_provider_result_recovers_with_original_key_after_store_refusal(self):
+        self._enqueue_one()
+        original = Path(os.environ["NEPSE_PORTFOLIO_DB"])
+        alias = original.with_suffix(".alias")
+        first = datetime.now(timezone.utc) + timedelta(seconds=1)
+
+        class RecoveringAdapter(_OkAdapter):
+            recovery_scope = "synthetic/account-1"
+
+            def send(self, notification):
+                result = super().send(notification)
+                os.link(original, alias)
+                return result
+
+            def recover(self, notification):
+                recovered.append(notification["idempotency_key"])
+                return {"ok": True, "receipt": "existing-provider-receipt"}
+
+        recovered = []
+        adapter = RecoveringAdapter()
+        notifications.register_adapter("email", adapter)
+        try:
+            with self.assertRaisesRegex(PrivatePathError, "exactly one hard link"):
+                notifications.dispatch_pending(owner=self.owner, now=first)
+            with self.assertRaises(PrivatePathError):
+                notifications.dispatch_pending(owner=self.owner, now=first + timedelta(minutes=3))
+        finally:
+            alias.unlink(missing_ok=True)
+        # A new worker/adapter instance shares the original provider domain.
+        notifications.register_adapter("email", RecoveringAdapter())
+        outcome = notifications.dispatch_pending(owner=self.owner, now=first + timedelta(minutes=3))
+        self.assertEqual(outcome["sent"], 1)
+        self.assertEqual(recovered, [adapter.sent[0]["idempotency_key"]])
+        with service._session() as con:
+            row = con.execute("SELECT receipt, delivery_state FROM notification_outbox").fetchone()
+        self.assertEqual(tuple(row), ("existing-provider-receipt", "provider_accepted"))
+
+    def test_unverified_provider_scope_and_legacy_claim_are_held(self):
+        self._enqueue_one()
+        adapter = _OkAdapter()
+        notifications.register_adapter("email", adapter)
+        with service._session() as con:
+            con.execute("""UPDATE notification_outbox SET status='processing',
+                delivery_state='processing', claim_token='legacy-worker',
+                claimed_until='2000-01-01T00:00:00+00:00'""")
+        outcome = notifications.dispatch_pending(owner=self.owner)
+        self.assertEqual(outcome["processed"], 0)
+        self.assertEqual(adapter.sent, [])
+        self.assertEqual(notifications.outbox_status(self.owner, self.pid)["recovery_required"], 1)
+
+    def test_scoped_dispatch_leaves_other_owners_pending(self):
+        self._enqueue_one()
+        other_pid = service.create_portfolio("other", "other")["id"]
+        notifications.set_notification_preference(
+            "other", other_pid, channel="email", destination="other@example.com")
+        with service._session() as con:
+            notifications.enqueue_alert_notification(
+                con, owner="other", portfolio_id=other_pid,
+                alert_event_id="evt-other", alert_id="al-other",
+                alert_type="data_staleness", symbol=None, payload={})
+        adapter = _OkAdapter()
+        notifications.register_adapter("email", adapter)
+        outcome = notifications.dispatch_pending(owner=self.owner, portfolio_id=self.pid)
+        self.assertEqual(outcome["sent"], 1)
+        self.assertEqual([r["destination"] for r in adapter.sent], ["a@example.com"])
+        self.assertEqual(notifications.outbox_status("other", other_pid)["pending"], 1)
+
+    def test_first_send_timeout_recovers_with_same_scope_and_key(self):
+        self._enqueue_one()
+        now = datetime.now(timezone.utc) + timedelta(seconds=1)
+        sent, recovered = [], []
+
+        class Adapter:
+            recovery_scope = "synthetic/original"
+
+            def send(self, notification):
+                sent.append(notification["idempotency_key"])
+                raise TimeoutError()
+
+            def recover(self, notification):
+                recovered.append(notification["idempotency_key"])
+                if len(recovered) == 1:
+                    return {"ok": False, "definite_rejection": True}
+                return {"ok": True, "receipt": "confirmed"}
+
+        notifications.register_adapter("email", Adapter())
+        result = notifications.dispatch_pending(now=now)
+        self.assertEqual(result["results"], [{"id": sent[0], "status": "provider_pending"}])
+        with service._session() as con:
+            row = con.execute("""SELECT recovery_scope, claim_token, claimed_by, claimed_until
+                                  FROM notification_outbox""").fetchone()
+            self.assertEqual(tuple(row), ("synthetic/original", None, None, None))
+            # Both pre-recovery and first-recovery dispatchers use this lease.
+            self.assertIsNone(con.execute("""SELECT id FROM notification_outbox WHERE
+                 status='pending' OR (status='processing' AND claimed_until < ?)""",
+                 ((now + timedelta(days=1)).isoformat(),)).fetchone())
+        second = notifications.dispatch_pending(now=now + timedelta(minutes=2))
+        self.assertEqual(second["results"][0]["status"], "provider_pending")
+        third = notifications.dispatch_pending(now=now + timedelta(minutes=5))
+        self.assertEqual(third["sent"], 1)
+        self.assertEqual(recovered, sent * 2)
+
+    def test_recovery_hold_fences_stale_worker_and_preserves_provider_scope(self):
+        self._enqueue_one()
+        now = datetime.now(timezone.utc) + timedelta(seconds=1)
+        wrong_scope = _OkAdapter()
+        wrong_scope.recovery_scope = "synthetic/other"
+        wrong_scope.recover = wrong_scope.send
+
+        class Adapter:
+            recovery_scope = "synthetic/original"
+
+            def send(self, notification):
+                notifications.register_adapter("email", wrong_scope)
+                notifications.dispatch_pending(now=now + timedelta(minutes=3))
+                return {"ok": True, "receipt": "stale"}
+
+            def recover(self, notification):
+                raise AssertionError("scope must match")
+
+        notifications.register_adapter("email", Adapter())
+        self.assertEqual(notifications.dispatch_pending(now=now)["skipped"], 1)
+        with service._session() as con:
+            row = con.execute("""SELECT delivery_state,recovery_scope,claim_token,claimed_by,receipt
+                                 FROM notification_outbox""").fetchone()
+        self.assertEqual(tuple(row), ("recovery_required", "synthetic/original", None, None, None))
+        self.assertEqual(wrong_scope.sent, [])
+
+    def test_migration_moves_first_protocol_leases_out_of_legacy_dispatch(self):
+        self._enqueue_one()
+        now = datetime.now(timezone.utc)
+        legacy_due = (now + timedelta(hours=1)).isoformat()
+        with service._session() as con:
+            con.execute("""UPDATE notification_outbox SET status='processing',
+                delivery_state='provider_pending', recovery_scope='original',
+                claimed_until=?, claim_token='legacy-token', claimed_by='legacy-worker'""",
+                (legacy_due,))
+        self.assertEqual(notifications.dispatch_pending(now=now)["processed"], 0)
+        with service._session() as con:
+            row = con.execute("""SELECT recovery_due_at,claimed_until,claim_token,claimed_by,recovery_scope
+                                 FROM notification_outbox""").fetchone()
+        self.assertEqual(tuple(row), (legacy_due, None, None, None, "original"))
+
+    def test_each_provider_result_is_committed_before_next_send(self):
+        self._enqueue_one()
+        with service._session() as con:
+            notifications.enqueue_alert_notification(
+                con, owner=self.owner, portfolio_id=self.pid,
+                alert_event_id="evt-2", alert_id="al-1",
+                alert_type="data_staleness", symbol=None, payload={})
+        original = Path(os.environ["NEPSE_PORTFOLIO_DB"])
+        alias = original.with_suffix(".alias")
+        self.addCleanup(alias.unlink, missing_ok=True)
+        ids = []
+
+        class Adapter:
+            def send(self, notification):
+                if ids:
+                    os.link(original, alias)
+                ids.append(notification["id"])
+                return {"ok": True, "receipt": "confirmed"}
+
+        notifications.register_adapter("email", Adapter())
+        with self.assertRaises(PrivatePathError):
+            notifications.dispatch_pending()
+        alias.unlink()
+        with service._session() as con:
+            states = dict(con.execute("SELECT id,delivery_state FROM notification_outbox"))
+        self.assertEqual(len(ids), 2)
+        self.assertEqual([states[key] for key in ids], ["provider_accepted", "provider_pending"])
 
     def test_active_lease_is_not_stolen(self):
         self._enqueue_one()
@@ -223,7 +395,7 @@ class PortfolioNotificationTests(unittest.TestCase):
         class _LeakyAdapter:
             channel = "email"
             def send(self, notification):
-                return {"ok": False,
+                return {"ok": False, "definite_rejection": True,
                         "error": f"smtp rejected {notification['destination']}"}
         notifications.register_adapter("email", _LeakyAdapter())
         self._enqueue_one()
@@ -414,8 +586,8 @@ class RealTransportTests(unittest.TestCase):
         finally:
             server.close()
 
-    def test_webhook_http_error_schedules_retry(self):
-        server = _WebhookServer(status=500)
+    def test_webhook_definite_rejection_schedules_retry(self):
+        server = _WebhookServer(status=429)
         try:
             os.environ["NEPSE_PUSH_CONFIG"] = json.dumps({
                 "provider": "test", "api_base": f"http://127.0.0.1:{server.port}/push",

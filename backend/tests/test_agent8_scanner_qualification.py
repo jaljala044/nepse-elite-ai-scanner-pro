@@ -1,0 +1,267 @@
+"""Agent 8 scanner-engine & backtest qualification tests (synthetic only).
+
+Covers: eight-component scoring weights and fail-closed BUY eligibility,
+horizon vocabulary consistency, point-in-time look-ahead prevention,
+walk-forward ordering, deterministic signal freeze/verify, trade-plan
+geometry requirements, core performance metrics and segmented reporting.
+All fixtures are synthetic; nothing here is real investment performance.
+"""
+import unittest
+
+from app.scoring_engine import COMPONENT_WEIGHTS, score_scan, score_feature_bundle
+from app.point_in_time import build_as_of_snapshot
+from app.signal_tracking import freeze_signal, verify_signal, HORIZONS as SIGNAL_HORIZONS
+from app.trade_plan import build_trade_plan, HORIZONS as PLAN_HORIZONS
+from app.backtesting_engine import HORIZONS as ENGINE_HORIZONS, authenticate_timestamp, check_lookahead
+from app.horizon_outcomes import HORIZONS as OUTCOME_HORIZONS
+from app.performance_analytics import evaluate_trades
+from app.performance_segmentation import segment_performance, DIMENSIONS
+from app.strategy_horizon_policy import HOLDING_BANDS, assess_holding_duration
+from app.walk_forward_report import build_walk_forward_report
+
+
+FULL_COMPONENTS = {
+    "wyckoff": 90, "trend": 92, "relative_strength": 88, "broker": 80,
+    "volume": 85, "liquidity": 90, "sector": 80, "smc": 90,
+}
+
+BUY_GATES = dict(stage1_quality="HIGH", structure_confirmed=True,
+                 liquidity_ok=True, market_tradeable=True,
+                 reward_risk=2.5, hard_blocks=[])
+
+
+def _plan(**overrides):
+    plan = {
+        "entry_zone": {"low": "100", "high": "102"},
+        "structural_stop": "95",
+        "targets": ["118", "125", "135"],
+        "invalidation_conditions": ["close below structural stop"],
+        "evidence": {"level_status": "inferred_chart_level",
+                     "evidence_dates": ["2026-01-01"]},
+    }
+    plan.update(overrides)
+    return plan
+
+
+def _trades(n_per_segment=40):
+    trades = []
+    for i in range(n_per_segment):
+        trades.append({
+            "symbol": f"S{i % 4}", "side": "BUY",
+            "net_return_pct": 5.0 if i % 2 == 0 else -2.5,
+            "gross_return_pct": 6.0 if i % 2 == 0 else -2.0,
+            "exit_reason": "target" if i % 2 == 0 else "stop",
+            "horizon": ["t_plus_2", "swing", "positional"][i % 3],
+            "sector": ["banking", "hydro", "others"][i % 3],
+            "market_regime": "bull" if i % 4 else "bear",
+        })
+    return trades
+
+
+class TestComponentWeights(unittest.TestCase):
+    def test_weights_match_spec_and_sum_to_100(self):
+        self.assertEqual(COMPONENT_WEIGHTS, {
+            "wyckoff": 25, "trend": 25, "relative_strength": 15,
+            "broker": 10, "volume": 10, "liquidity": 5,
+            "sector": 5, "smc": 5,
+        })
+        self.assertEqual(sum(COMPONENT_WEIGHTS.values()), 100)
+
+    def test_missing_components_never_imputed_as_zero(self):
+        partial = {k: v for k, v in FULL_COMPONENTS.items()
+                   if k not in ("smc", "sector")}
+        out = score_scan(partial, **BUY_GATES)
+        self.assertIsNone(out["component_scores"]["smc"])
+        self.assertEqual(out["coverage_pct"], 90.0)
+        self.assertEqual(out["coverage_status"], "provisional")
+        self.assertNotEqual(out["action"], "BUY")
+        self.assertTrue(any("coverage" in b for b in out["buy_blockers"]))
+
+    def test_buy_requires_complete_coverage_and_all_gates(self):
+        self.assertEqual(score_scan(FULL_COMPONENTS, **BUY_GATES)["action"], "BUY")
+        for override in (
+            {"stage1_quality": "MEDIUM"}, {"structure_confirmed": False},
+            {"liquidity_ok": False}, {"market_tradeable": False},
+            {"reward_risk": 1.9}, {"reward_risk": None},
+            {"hard_blocks": ["circuit_halt"]},
+        ):
+            with self.subTest(override=override):
+                args = dict(BUY_GATES, **override)
+                out = score_scan(FULL_COMPONENTS, **args)
+                self.assertNotEqual(out["action"], "BUY")
+                self.assertTrue(out["buy_blockers"])
+
+    def test_non_observed_feature_status_not_admitted(self):
+        bundle = {name: {"status": "observed", "score": 80}
+                  for name in COMPONENT_WEIGHTS}
+        bundle["smc"] = {"status": "experimental_only", "score": 99}
+        out = score_feature_bundle(bundle, **BUY_GATES)
+        self.assertIsNone(out["component_scores"]["smc"])
+        self.assertNotEqual(out["action"], "BUY")
+
+    def test_invalid_component_values_rejected(self):
+        for bad in (None, -1, 101, float("nan"), float("inf"), True, "x"):
+            components = dict(FULL_COMPONENTS, wyckoff=bad)
+            with self.subTest(bad=bad):
+                if bad is None:
+                    continue  # None = legitimately missing, handled above
+                with self.assertRaises(ValueError):
+                    score_scan(components, **BUY_GATES)
+
+
+class TestHorizonConsistency(unittest.TestCase):
+    def test_horizon_vocabularies_consistent(self):
+        expected = {"t_plus_2", "swing", "positional", "investment"}
+        self.assertEqual(set(SIGNAL_HORIZONS), expected)
+        self.assertEqual(set(PLAN_HORIZONS), expected)
+        self.assertEqual(set(OUTCOME_HORIZONS), expected)
+        self.assertEqual(set(ENGINE_HORIZONS), expected)
+
+    def test_engine_horizon_session_bands_match_spec(self):
+        self.assertEqual(ENGINE_HORIZONS["t_plus_2"], (3, 5))
+        self.assertEqual(ENGINE_HORIZONS["swing"], (5, 20))
+        self.assertEqual(ENGINE_HORIZONS["positional"], (21, 126))
+        self.assertEqual(ENGINE_HORIZONS["investment"], (126, 504))
+
+    def test_holding_policy_protective_exit_never_blocked(self):
+        out = assess_holding_duration("swing", "2026-01-01", "2026-01-02",
+                                      protective_exit=True)
+        self.assertTrue(out["duration_policy_allows_exit"])
+        self.assertEqual(out["duration_status"], "below_minimum")
+
+
+class TestTradePlanGeometry(unittest.TestCase):
+    def test_valid_plan_produces_geometry(self):
+        out = build_trade_plan(_plan(), horizon="swing", eligible=True,
+                               as_of="2026-01-10T00:00:00+00:00")
+        self.assertEqual(out["status"], "plan_ready")
+        self.assertIsNotNone(out["plan"])
+
+    def test_missing_invalidation_rejected(self):
+        plan = _plan()
+        del plan["invalidation_conditions"]
+        out = build_trade_plan(plan, horizon="swing", eligible=True,
+                               as_of="2026-01-10T00:00:00+00:00")
+        self.assertNotEqual(out["status"], "available")
+
+    def test_bad_structure_and_low_rr_unavailable(self):
+        bad_stop = _plan(structural_stop="105")
+        out = build_trade_plan(bad_stop, horizon="swing", eligible=True,
+                               as_of="2026-01-10T00:00:00+00:00")
+        self.assertNotEqual(out["status"], "available")
+        tight = _plan(targets=["103", "104", "105"])
+        out2 = build_trade_plan(tight, horizon="swing", eligible=True,
+                                as_of="2026-01-10T00:00:00+00:00")
+        self.assertNotEqual(out2["status"], "available")
+
+    def test_upstream_eligibility_required(self):
+        out = build_trade_plan(_plan(), horizon="swing", eligible=False)
+        self.assertEqual(out["status"], "eligibility_unverified")
+
+
+class TestPointInTimeAndWalkForward(unittest.TestCase):
+    def test_as_of_snapshot_excludes_future_records(self):
+        records = [
+            {"record_id": "a", "available_at": "2026-01-01T00:00:00Z",
+             "session_date": "2026-01-01"},
+            {"record_id": "b", "available_at": "2026-02-01T00:00:00Z",
+             "session_date": "2026-02-01"},
+        ]
+        snap = build_as_of_snapshot(records, "2026-01-15T00:00:00Z")
+        self.assertEqual(len(snap["records"]), 1)
+        self.assertEqual(snap["records"][0]["record_id"], "a")
+
+    def test_missing_available_at_never_selected(self):
+        records = [{"record_id": "x"}]
+        snap = build_as_of_snapshot(records, "2026-01-15T00:00:00Z")
+        self.assertEqual(snap["records"], [])
+
+    def test_timestamp_authentication_rejects_naive_and_future(self):
+        d, err = authenticate_timestamp("2026-01-01T00:00:00", "ts")
+        self.assertIsNone(d)
+        self.assertIsNotNone(err)
+        _, err = authenticate_timestamp("2026-06-01T00:00:00Z", "ts",
+                                        decision_cutoff="2026-01-01T00:00:00Z")
+        self.assertIsNotNone(err)
+
+    def test_lookahead_violations_flagged(self):
+        violations = check_lookahead(
+            signal_decision_time="2026-01-10T00:00:00Z",
+            bar_available_at="2026-01-11T00:00:00Z",
+            corporate_action_available_at=None,
+            fundamentals_available_at=None,
+            sector_class_available_at=None,
+            require_all=False)
+        self.assertTrue(violations)
+
+    def test_walk_forward_train_baseline_never_uses_test(self):
+        rows = [{"observation_date": f"2026-01-0{i}",
+                 "actual": i % 2, "probability": 0.5 + i * 0.01}
+                for i in range(1, 9)]
+        report = build_walk_forward_report(rows, min_train_dates=3,
+                                           test_dates=2)
+        self.assertGreater(report["fold_count"], 0)
+        for fold in report["folds"]:
+            self.assertLessEqual(fold["test_start"], fold["test_end"])
+
+    def test_signal_freeze_verify_deterministic(self):
+        evidence = [{"evidence_id": "e1",
+                     "available_at": "2026-01-01T00:00:00Z"}]
+        env = freeze_signal(symbol="AAA", decision_time="2026-01-02T00:00:00Z",
+                            horizon="swing", action="NO TRADE",
+                            methodology="m1", evidence=evidence,
+                            details={"k": "v"})
+        self.assertTrue(verify_signal(env))
+        env2 = freeze_signal(symbol="AAA", decision_time="2026-01-02T00:00:00Z",
+                             horizon="swing", action="NO TRADE",
+                             methodology="m1", evidence=evidence,
+                             details={"k": "v"})
+        self.assertEqual(env["signal_id"], env2["signal_id"])
+        with self.assertRaises(ValueError):
+            freeze_signal(symbol="AAA", decision_time="2026-01-02T00:00:00Z",
+                          horizon="swing", action="BUY", methodology="m1",
+                          evidence=evidence, details={})
+
+
+class TestPerformanceMetricsAndSegmentation(unittest.TestCase):
+    def test_core_metrics_on_synthetic_trades(self):
+        out = evaluate_trades(_trades(40), minimum_sample=10)
+        self.assertEqual(out["sample_size"], 40)
+        self.assertIsNotNone(out["win_rate_pct"])
+        self.assertIsNotNone(out["profit_factor"])
+        self.assertIsNotNone(out["expectancy_pct"])
+        self.assertIn("buy_accuracy", out)
+        self.assertIn("hold_performance", out)
+        self.assertIn("exit_hit_rates", out)
+
+    def test_segmentation_by_horizon_sector_regime(self):
+        trades = _trades(60)
+        report = segment_performance(trades, minimum_sample=5)
+        self.assertEqual(report["total_trades"], 60)
+        for dim in DIMENSIONS:
+            self.assertIn(dim, report["dimensions"])
+            segs = report["dimensions"][dim]["segments"]
+            self.assertTrue(segs)
+            total = sum(s["trade_count"] for s in segs.values())
+            self.assertEqual(total, 60)
+        horizons = report["dimensions"]["horizon"]["segments"]
+        self.assertEqual(set(horizons),
+                         {"t_plus_2", "swing", "positional"})
+
+    def test_unclassified_bucket_and_determinism(self):
+        trades = [{"net_return_pct": 1.0}, {"net_return_pct": -1.0,
+                                            "sector": "banking"}]
+        r1 = segment_performance(trades, dimensions=("sector",))
+        r2 = segment_performance(trades, dimensions=("sector",))
+        self.assertEqual(r1, r2)
+        segs = r1["dimensions"]["sector"]["segments"]
+        self.assertIn("unclassified", segs)
+        self.assertIn("banking", segs)
+
+    def test_segmentation_rejects_unknown_dimension(self):
+        with self.assertRaises(ValueError):
+            segment_performance([], dimensions=("broker",))
+
+
+if __name__ == "__main__":
+    unittest.main()

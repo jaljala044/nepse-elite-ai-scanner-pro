@@ -1,0 +1,95 @@
+"""Segmented backtest performance: horizon, sector and market regime.
+
+Wraps ``performance_analytics.evaluate_trades`` per segment so results are
+never aggregated across horizons, sectors or regimes. Segment labels are
+caller-supplied metadata on each trade record; missing or blank labels are
+reported as ``unclassified`` — never dropped and never imputed.
+
+Each segment report carries its own sample size and insufficient-sample
+marking. Unresolved/censored trades are counted separately per segment and
+excluded from win/loss denominators by the underlying evaluator.
+
+Research-only: synthetic or uncertified trades must never be presented as
+real investment performance.
+"""
+from __future__ import annotations
+
+from . import performance_analytics as pa
+
+METHODOLOGY_VERSION = "p3-performance-segmentation-1.0.0"
+DIMENSIONS = ("horizon", "sector", "market_regime")
+UNCLASSIFIED = "unclassified"
+
+
+def _label(trade: dict, dimension: str) -> str:
+    value = trade.get(dimension) if isinstance(trade, dict) else None
+    if value is None:
+        return UNCLASSIFIED
+    text = str(value).strip()
+    return text if text else UNCLASSIFIED
+
+
+def _segment_trades(trades: list[dict], dimension: str) -> dict[str, list[dict]]:
+    segments: dict[str, list[dict]] = {}
+    for trade in trades:
+        segments.setdefault(_label(trade, dimension), []).append(trade)
+    return dict(sorted(segments.items()))
+
+
+def segment_performance(trades: list[dict], *,
+                        dimensions=DIMENSIONS,
+                        minimum_sample: int = pa.MIN_SAMPLE_DEFAULT,
+                        cost_grid_pct=None) -> dict:
+    """Evaluate trades independently per segment of each dimension.
+
+    ``trades`` are mapping records compatible with
+    ``performance_analytics.evaluate_trades`` (``net_return_pct``,
+    ``gross_return_pct``, ``exit_reason``, ``side``, ``outcome`` ...)
+    plus optional ``horizon``, ``sector`` and ``market_regime`` labels.
+
+    Returns a deterministic report: one entry per requested dimension,
+    segments sorted by label, each with the full BT09-BT13 metric set.
+    Segments below ``minimum_sample`` are flagged via the evaluator's
+    ``insufficient_sample`` field; no metric is suppressed.
+    """
+    if not isinstance(trades, list):
+        raise ValueError("trades must be a list")
+    if not isinstance(dimensions, (list, tuple)) or not dimensions:
+        raise ValueError("dimensions must be a non-empty list")
+    unknown = sorted(set(dimensions) - set(DIMENSIONS))
+    if unknown:
+        raise ValueError(f"unknown segmentation dimensions: {', '.join(unknown)}")
+    for trade in trades:
+        if not isinstance(trade, dict):
+            raise ValueError("every trade must be a mapping")
+
+    report = {
+        "methodology_version": METHODOLOGY_VERSION,
+        "status": "evaluated" if trades else "insufficient_sample",
+        "total_trades": len(trades),
+        "dimensions": {},
+        "note": ("segments are evaluated independently and never merged; "
+                 "unclassified holds trades missing the segment label; "
+                 "synthetic fixtures are not real performance"),
+    }
+    for dimension in dimensions:
+        segments = _segment_trades(trades, dimension)
+        dim_report = {}
+        for label, subset in segments.items():
+            unresolved = sum(
+                1 for t in subset
+                if str(t.get("status", "COMPLETED")).upper()
+                in ("UNRESOLVED", "CENSORED"))
+            dim_report[label] = {
+                "trade_count": len(subset),
+                "unresolved_or_censored": unresolved,
+                "metrics": pa.evaluate_trades(
+                    subset,
+                    minimum_sample=minimum_sample,
+                    cost_grid_pct=cost_grid_pct),
+            }
+        report["dimensions"][dimension] = {
+            "segment_count": len(dim_report),
+            "segments": dim_report,
+        }
+    return report

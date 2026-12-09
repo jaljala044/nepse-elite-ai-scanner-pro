@@ -1,0 +1,30 @@
+{
+ "artifact": "agent11_a3_defect_retest_2026-12-04",
+ "auditor": "agent11",
+ "producer_head": "8c0bb3fb",
+ "producer_branch": "scanner PR #564 successor",
+ "test_suite": "evidence/agent11_qa/test_agent11_a3_correction_adversarial.py",
+ "suite_result": "12/12 OK at 8c0bb3fb",
+ "admitted_records": 0,
+ "results": {
+  "QA-A3-01": {
+   "status": "FIX_VERIFIED",
+   "detail": "_record_replay_ok revalidates status enum, field, strict date, numeric values, provenance hashes, ALL restriction dims via _restriction_blockers, exclusion marker, and replay_eligible at replay boundary. Forged record applied=0 (close stays 100). Exact enums replace prefix matching (lifecycle in_scope_2015plus only; calendar VERIFIED_OPEN only; value_binding PRIMARY_VALUE_MATCH; CA {none,none_known})."
+  },
+  "QA-A3-02": {
+   "status": "FIX_VERIFIED",
+   "detail": "_valid_date now requires exactly YYYY-MM-DD (len==10, dashes, isdigit, date.fromisoformat). '2024-01-02T99:99' and '2024-01-02GARBAGE' rejected as identity_or_field."
+  },
+  "QA-A3-04": {
+   "status": "FIX_VERIFIED",
+   "detail": "load_staged_corrections requires exclusion artifact; expected_excluded_sha256 enforced: bad sha -> BLOCKED sha256_mismatch, missing artifact -> BLOCKED. Artifact sha256=84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643fe919a2430a. key_set=1397 == REVIEW_READY(1418)-21 exact set difference verified.",
+   "residual_LOW": "expected_excluded_sha256 is optional in load_staged_corrections signature \u2014 caller can omit digest binding and still get OK; recommend requiring it for staged mode."
+  },
+  "bonus_hardening": {
+   "status": "VERIFIED",
+   "detail": "corporate_action_restrictions allowlist tightened to {none, none_known}; empty string now blocks replay (fail-closed). Real ledger unaffected (uses none_known)."
+  }
+ },
+ "population_reconciliation": "1,489 total = 1,423 accepted = 1,397 replay_eligible + 26 inventory_only (5 pre-2015 + 21 invalid-geometry) + 66 rejected; admitted_records=0",
+ "recommendation_to_agent3": "None blocking. Optional: make expected_excluded_sha256 mandatory in load_staged_corrections."
+}

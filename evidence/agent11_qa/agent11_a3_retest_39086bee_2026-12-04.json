@@ -1,0 +1,30 @@
+{
+  "artifact": "agent11_a3_defect_retest_2026-12-04",
+  "auditor": "agent11",
+  "producer_head": "39086bee",
+  "producer_branch": "scanner PR #564 successor",
+  "test_suite": "evidence/agent11_qa/test_agent11_a3_correction_adversarial.py",
+  "suite_result": "11/11 OK at 39086bee",
+  "admitted_records": 0,
+  "results": {
+    "QA-A3-01": {
+      "status": "STILL_OPEN_MEDIUM",
+      "detail": "replay_with_corrections still trusts caller-supplied replay_eligible=True without re-validating restriction dimensions. Forged record (chronology_status=FORGED, lifecycle=pre_2015_reference, CA=CONFLICT, value_binding=FABRICATED, replacement_verified=UNVERIFIED, empty provenance hashes) applied: close 100->101. All enforcement remains inside load_correction_ledger only."
+    },
+    "QA-A3-02": {
+      "status": "FIX_VERIFIED",
+      "detail": "_valid_date now requires exactly YYYY-MM-DD (len==10, dashes, isdigit, date.fromisoformat). '2024-01-02T99:99' and '2024-01-02GARBAGE' rejected as identity_or_field."
+    },
+    "QA-A3-04": {
+      "status": "FIX_VERIFIED_WITH_RESIDUAL",
+      "detail": "load_excluded_geometry_keys + excluded_keys_path demote the 21 invalid-geometry cells to inventory_only with blocker agent10_excluded_invalid_geometry_experiment. With A10 artifact evidence/agent10_l5_excluded_21_keys_2026-12-03.json (origin/agent10/l5-production-consumer-qualification): real v5 ledger -> replay_eligible=1397 (exact owner package), inventory_only=26, excluded_invalid_geometry=21, rejected=66.",
+      "residual_LOW": "excluded_keys_path is opt-in: default load_correction_ledger(path) without it still yields 1418 replay_eligible including the 21. No committed production caller wires the artifact; only tests pass it. Recommend making exclusion mandatory or binding artifact sha in loader."
+    },
+    "bonus_hardening": {
+      "status": "VERIFIED",
+      "detail": "corporate_action_restrictions allowlist tightened to {none, none_known}; empty string now blocks replay (fail-closed). Real ledger unaffected (uses none_known)."
+    }
+  },
+  "population_reconciliation": "1,489 total = 1,423 accepted = 1,397 replay_eligible + 26 inventory_only (5 pre-2015 + 21 invalid-geometry) + 66 rejected; admitted_records=0",
+  "recommendation_to_agent3": "close QA-A3-01 by re-running _restriction_blockers (or equivalent dimension checks) inside replay_with_corrections, or restrict replay input to loader-issued records carrying verified blockers==[]"
+}

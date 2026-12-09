@@ -1,0 +1,35 @@
+{
+ "artifact": "agent11_a3_final_acceptance_cebf2c8c_2026-12-04",
+ "auditor": "agent11",
+ "producer_head": "cebf2c8c",
+ "producer_branch": "agent3/l5-historical-portfolio-validation (PR #564 successor)",
+ "admitted_records": 0,
+ "defect_dispositions": {
+  "QA-A3-01": {
+   "status": "FIX_VERIFIED",
+   "detail": "_record_replay_ok revalidates all dims at replay boundary; forged record applied=0"
+  },
+  "QA-A3-02": {
+   "status": "FIX_VERIFIED",
+   "detail": "strict YYYY-MM-DD via _valid_date"
+  },
+  "QA-A3-04": {
+   "status": "FIX_VERIFIED",
+   "detail": "staged mode: mandatory exclusion artifact; expected_excluded_sha256 default=AGENT10_EXCLUDED21_SHA256 (84375d9e...); bad sha->BLOCKED, missing->BLOCKED, count_mismatch/duplicate/bad-disposition all BLOCKED; key_set=1397==REVIEW_READY(1418)-21 exact"
+  }
+ },
+ "new_residual": {
+  "QA-A3-05": {
+   "severity": "LOW",
+   "status": "OPEN",
+   "detail": "load_staged_corrections accepts caller-supplied expected_excluded_sha256 for ANY artifact \u2014 forged empty exclusion artifact (count=0,keys=[]) + self-computed sha returns status=OK with 1418 keys incl. the 21 invalid-geometry cells (verified live). Default path is safe (canonical digest), but the digest is not pinned to the Agent-10 artifact when caller overrides. Recommend: reject non-canonical digest when ledger is the Agent-10 v5 ledger, or document staged mode as guardrail-not-boundary."
+  }
+ },
+ "revocation_undeclared_payload": {
+  "verify_release_gate_approval": "single-read appr_raw feeds parse+file-sha; revocations trusted-location enforced (<root>/evidence/, regular file, no symlink); strict 64-hex sha lists; unreadable fails closed \u2014 code-verified @cebf2c8c",
+  "producer_suite": "71 tests OK (1 env-gated skip) incl. revoked/expired authorization, forged summary, path traversal, symlink escape, changed-payload",
+  "S03_undeclared_payload_guard": "ported; LIVE on A8 03x bundle: inspect_release_bundle -> status=BLOCKED reasons=[no_eligible_records, gate:unsigned_approval], verified_payload_files=24, zero sha mismatches, zero undeclared_payload \u2014 correct fail-closed for zero-admission research bundle"
+ },
+ "agent9_integration": "NOT_INTEGRATED \u2014 agent9/final-application-integration @8f77d6fe contains consume_scanner_reference_bundle.py (scanner_reference_bundle.v1) but NOT canonical_history_consumer.py or correction_impact.py. A3's staging-bundle consumer is not yet wired into Agent 9's app.",
+ "recommendation": "A3 defects closed. Remaining: QA-A3-05 LOW residual; Agent-9 consumer wiring pending (owner: Agent 9/3 coordination)."
+}

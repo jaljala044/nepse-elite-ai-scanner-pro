@@ -1,0 +1,64 @@
+{
+  "qualification": "Agent 11 — P0 Independent Runtime Qualification (PR #599 @aa5e079e)",
+  "date": "2026-12-06",
+  "budget_usd": 0,
+  "admitted_records": 0,
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED",
+  "head": "aa5e079e892bf38ae0b05c7a2841c3ac804490e7",
+  "hosted_ci": {
+    "verdict": "VERIFIED — 18 check runs, all completed success (CodeRabbit skipped); includes build x2, backend-unit-tests x2, unit-tests, portfolio-tests, browser-acceptance, backup-restore, load-test, monitoring-acceptance, image-build-and-smoke, live-caddy-security, caddy-validate, compose-config, evidence-audit, restart-persistence, tests-and-inventory"
+  },
+  "fingerprint_gate_analysis": {
+    "design": "per-read SQL content fingerprint (count + bit_xor + sum of per-row hash(sha256(row))) over security_id/trading_date/OHLC/volume/provenance-hash/eligibility/restriction_flags; full _verified_typed_rows digest only on fingerprint mismatch; never trusted as proof by itself",
+    "collision_resistance": "PASS — xor+sum over 64-bit sha256-derived hashes; duplicate cancellation requires compensating hash pairs (infeasible); count binds cardinality",
+    "field_coverage_gap": "LOW — adjusted_close, turnover, trades_count, schema_version, created_at_utc are in NEITHER fingerprint NOR receipt digest (_verified_typed_rows covers same 9 fields). Not served in research rows; latent blind spot if future consumers read those columns. Recommend documenting or extending both digests together",
+    "symbol_sql_mirror": "PASS — _SYMBOL_KEY_EXPR verified equivalent to Python derivation across NEPSE:/colon/no-colon/trailing-colon edge cases",
+    "empty_unverified_identities": "PASS — persist rejects empty release/generation/bundle; read nonexistent -> not_found; activate unknown -> no_data"
+  },
+  "adversarial_results": {
+    "covered_field_tamper": "BLOCKED — UPDATE close=999.99 -> read status=blocked reason=typed_verification_receipt_mismatch; restore -> ok (content-addressed)",
+    "uncovered_field_tamper": "NOT_DETECTED — adjusted_close NULL->111.11 leaves fingerprint+receipt unchanged, read ok (documents coverage gap; field not served)",
+    "NEW_DEFECT_QA_599_TOCTOU_01": {
+      "severity": "MEDIUM",
+      "title": "verify-then-fetch TOCTOU serves tampered rows as ok during concurrent external mutation",
+      "reproduction": "8 reader threads + 1 writer flipping gen_historical_ohlcv.close 104<->999 every 5ms for 8s: outcomes {ok:50, blocked:74}; 42 'ok' responses served close=999.0 tampered values",
+      "mechanism": "_research_read_guard computes fingerprint on connection A; row fetch (_load_symbol_from_db / _load_generation_from_db) runs on a NEW connection afterwards — an external commit landing between the two is served under verified status",
+      "pre_existing": "structural gap inherited from verify-then-load design (existed at 6c837209); fingerprint gating does not widen the per-read window but makes warm reads cheap so the pattern is exercised far more often; NOT a regression, now demonstrated",
+      "recommendation": "fetch rows and fingerprint within one connection/snapshot, or re-check fingerprint after fetch and discard+block on mismatch",
+      "owner": "Agent 9 / ChatGPT"
+    }
+  },
+  "authenticated_consumer_lifecycle": {
+    "method": "uvicorn @aa5e079e :8943, isolated NEPSE_API_DATABASE, locally minted operator token (consumer:* scopes) + proxy principal headers",
+    "results": [
+      "GET /consumer/data/gen-stg?symbol=STG -> 200, only 2026-01-05 row (2026-06-01 withheld by persisted cutoff) research_only=true",
+      "POST /consumer/activate same cutoff -> already_activated idempotent",
+      "POST /consumer/activate cutoff 2027 -> 422 decision_cutoff must not be in the future",
+      "POST /consumer/activate wrong release_id -> blocked unverified_import_requires_reconciliation",
+      "POST /consumer/rollback -> rolled_back, certified_data_preserved, generation_data_preserved",
+      "GET data post-rollback -> not_activated state=rolled_back",
+      "GET /consumer/status -> typed table counts correct (gen_historical_ohlcv=2)",
+      "no-auth data -> 401; proxy-without-operator-token -> 401"
+    ],
+    "verdict": "PASS"
+  },
+  "benchmarks_2000row_gen": {
+    "persist_2000_bars": "4.5s",
+    "activate": "0.2s",
+    "cold_symbol_read": "0.15s",
+    "warm_symbol_reads": "p50=58.4ms p95=156.3ms max=245ms",
+    "unfiltered_reads": "p50=58.5ms p95=169.5ms",
+    "concurrent_16x20_symbol_reads": "320/320 ok in 20.2s (per-generation RLock serializes same-gen reads; correctness preserved)",
+    "note": "test gen 2,000 rows vs claimed staging 431,503 — absolute numbers not comparable; fingerprint gating directionally confirmed (warm reads no longer rescan typed table in Python). Producer claim warm symbol ~0.55s at 431k rows plausible but unverified at that scale locally"
+  },
+  "pr597_findings_recheck": {
+    "finding_mixed_evidence_id_typeerror": "STILL_OPEN @aa5e079e — reproduced: event_history with evidence_id int+str same ex_date -> TypeError -> would surface as 500; needs request-boundary validation",
+    "finding_sid_only_correction_impact": "STILL_OPEN @aa5e079e — security_id-only query still permitted; binding is no-op when ledger rows lack security_id; response echoes requested sid making counts appear bound",
+    "severity": "both MINOR per CodeRabbit; CA endpoints return _restricted research-only responses regardless"
+  },
+  "coderabbit_new_findings": "full review triggered 16:43Z on aa5e079e; no new inline findings posted yet at time of qualification",
+  "verdict": "PASS_WITH_FINDINGS",
+  "defects": ["QA-599-TOCTOU-01 MEDIUM (verify-then-fetch race serves tampered rows)", "coverage gap LOW (5 un-fingerprinted typed columns)", "PR597 x2 MINOR carried open"],
+  "constraints_held": ["$0", "no merges", "no self-approval", "admitted_records=0", "production AI/BUY DISABLED"]
+}

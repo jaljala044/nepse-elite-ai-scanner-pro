@@ -33,8 +33,11 @@ exactly-once delivery. Keep provider receipts and instance details private.
 
 Pause dispatch on every worker before the first upgrade. Wait for active
 provider calls to finish. Run the corrected dispatcher on the verified
-store before restarting workers. Its first dispatch migrates any older
-`provider_pending` leases and fences the previous claim tokens.
+store before restarting workers. Its first outbox access migrates older
+`provider_pending` leases and fences the previous claim tokens. The same
+transaction creates indexes after the required columns exist and quarantines
+unverified legacy in-flight rows and attempted retries. A new retry can be
+sent ordinarily only after a definite rejection has been recorded.
 
 Once a send is authorized, `claimed_until` is cleared and only the new
 `recovery_due_at` field tracks the lease. Older dispatchers cannot reclaim

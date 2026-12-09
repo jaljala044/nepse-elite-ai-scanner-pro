@@ -35,19 +35,10 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _ensure_schema(con) -> None:
-    con.executescript(f"""
-        CREATE TABLE IF NOT EXISTS notification_preferences (
-            owner TEXT NOT NULL,
-            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
-            channel TEXT NOT NULL CHECK(channel IN ('email','sms','push')),
-            destination TEXT NOT NULL,
-            enabled INTEGER NOT NULL DEFAULT 1,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY(owner, portfolio_id, channel, destination)
-        );
-        CREATE TABLE IF NOT EXISTS notification_outbox (
+def _create_outbox(con, table):
+    # Callers supply only the two fixed outbox table names.
+    con.execute(f"""
+        CREATE TABLE {table} (
             id TEXT PRIMARY KEY,
             owner TEXT NOT NULL,
             portfolio_id TEXT NOT NULL,
@@ -71,83 +62,111 @@ def _ensure_schema(con) -> None:
             created_at TEXT NOT NULL,
             sent_at TEXT,
             UNIQUE(alert_event_id, channel, destination)
-        );
-        CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending
-            ON notification_outbox(status, next_retry_at);
-        CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim
-            ON notification_outbox(status, claimed_until);
+        )
+    """)
+
+
+def _ensure_schema(con) -> None:
+    """Commit an upgrade atomically without committing caller-owned writes."""
+    nested = con.in_transaction
+    con.execute("SAVEPOINT notification_schema" if nested else "BEGIN IMMEDIATE")
+    try:
+        _initialize_outbox(con)
+    except BaseException:
+        if nested:
+            con.execute("ROLLBACK TO notification_schema")
+            con.execute("RELEASE notification_schema")
+        else:
+            con.rollback()
+        raise
+    if nested:
+        con.execute("RELEASE notification_schema")
+    else:
+        con.commit()
+
+
+def _initialize_outbox(con):
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS notification_preferences (
+            owner TEXT NOT NULL,
+            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+            channel TEXT NOT NULL CHECK(channel IN ('email','sms','push')),
+            destination TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(owner, portfolio_id, channel, destination)
+        )
     """)
     _migrate_outbox(con)
-    con.execute("""CREATE INDEX IF NOT EXISTS idx_notification_outbox_owner
-        ON notification_outbox(owner, portfolio_id, status)""")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending "
+                "ON notification_outbox(status, next_retry_at)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim "
+                "ON notification_outbox(status, claimed_until)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_notification_outbox_owner "
+                "ON notification_outbox(owner, portfolio_id, status)")
 
 
 def _migrate_outbox(con) -> None:
-    """Upgrade pre-lease outbox tables in place; never lose queued rows."""
+    """Run inside the schema transaction, before creating indexes."""
     row = con.execute(
         "SELECT sql FROM sqlite_master WHERE type='table' AND name='notification_outbox'"
     ).fetchone()
     if row is None:
+        _create_outbox(con, "notification_outbox")
         return
-    sql = row[0] or ""
-    needs_rebuild = "'processing'" not in sql or "'simulated'" not in sql \
-        or "'cancelled'" not in sql or "claim_token" not in sql \
-        or "delivery_state" not in sql
+    sql = row[0]
+    existing = {r[1] for r in con.execute("PRAGMA table_info(notification_outbox)")}
+    lease_columns = ("claim_token", "recovery_scope", "claimed_by", "claimed_until", "recovery_due_at")
+    needs_rebuild = ("delivery_state" not in existing
+                     or any(status not in sql for status in ("'processing'", "'simulated'", "'cancelled'")))
     if needs_rebuild:
-        con.executescript("""
-            CREATE TABLE notification_outbox_new (
-                id TEXT PRIMARY KEY,
-                owner TEXT NOT NULL,
-                portfolio_id TEXT NOT NULL,
-                alert_event_id TEXT NOT NULL,
-                alert_id TEXT NOT NULL,
-                channel TEXT NOT NULL,
-                destination TEXT NOT NULL,
-                payload TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending'
-                    CHECK(status IN ('pending','processing','sent','simulated','failed','dead','cancelled')),
-                delivery_state TEXT NOT NULL DEFAULT 'queued',
-                attempts INTEGER NOT NULL DEFAULT 0,
-                next_retry_at TEXT,
-                last_error TEXT,
-                receipt TEXT,
-                claim_token TEXT,
-                recovery_scope TEXT,
-                claimed_by TEXT,
-                claimed_until TEXT,
-                recovery_due_at TEXT,
-                created_at TEXT NOT NULL,
-                sent_at TEXT,
-                UNIQUE(alert_event_id, channel, destination)
-            );
+        _create_outbox(con, "notification_outbox_new")
+        state = "delivery_state" if "delivery_state" in existing else """CASE status
+            WHEN 'sent' THEN 'provider_accepted' WHEN 'dead' THEN 'dead_lettered'
+            WHEN 'failed' THEN 'failed' WHEN 'simulated' THEN 'simulated'
+            WHEN 'cancelled' THEN 'cancelled' ELSE 'queued' END"""
+        lease_values = ", ".join(name if name in existing else "NULL" for name in lease_columns)
+        con.execute(f"""
             INSERT INTO notification_outbox_new
                 (id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
                  payload,status,delivery_state,attempts,next_retry_at,last_error,receipt,
-                 created_at,sent_at)
+                 claim_token,recovery_scope,claimed_by,claimed_until,recovery_due_at,created_at,sent_at)
             SELECT id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
                    payload,status,
-                   CASE status WHEN 'sent' THEN 'provider_accepted'
-                               WHEN 'dead' THEN 'dead_lettered'
-                               WHEN 'failed' THEN 'failed'
-                               ELSE 'queued' END,
-                   attempts,next_retry_at,last_error,receipt,created_at,sent_at
-            FROM notification_outbox;
-            DROP TABLE notification_outbox;
-            ALTER TABLE notification_outbox_new RENAME TO notification_outbox;
-            CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending
-                ON notification_outbox(status, next_retry_at);
-            CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim
-                ON notification_outbox(status, claimed_until);
+                   {state},
+                   attempts,next_retry_at,last_error,receipt,{lease_values},created_at,sent_at
+            FROM notification_outbox
         """)
-        return
-    # Columns may be missing individually on partially migrated tables.
-    existing = {r[1] for r in con.execute("PRAGMA table_info(notification_outbox)")}
-    for column, ddl in (("delivery_state", "TEXT NOT NULL DEFAULT 'queued'"),
-                        ("claim_token", "TEXT"),
-                        ("recovery_scope", "TEXT"), ("claimed_by", "TEXT"),
-                        ("claimed_until", "TEXT"), ("recovery_due_at", "TEXT")):
-        if column not in existing:
-            con.execute(f"ALTER TABLE notification_outbox ADD COLUMN {column} {ddl}")
+        con.execute("DROP TABLE notification_outbox")
+        con.execute("ALTER TABLE notification_outbox_new RENAME TO notification_outbox")
+    else:
+        for column in lease_columns:
+            if column not in existing:
+                con.execute(f"ALTER TABLE notification_outbox ADD COLUMN {column} TEXT")
+
+    # Older dispatchers interpreted claimed_until as permission to resend.
+    # Move scoped pending recovery to its own lease and fence prior holders.
+    con.execute("""UPDATE notification_outbox
+        SET recovery_due_at=COALESCE(recovery_due_at, claimed_until), claimed_until=NULL,
+            claim_token=NULL, claimed_by=NULL
+        WHERE status='processing' AND delivery_state='provider_pending'
+            AND claimed_until IS NOT NULL""")
+    # Legacy in-flight states and attempted retries cannot establish that
+    # the provider rejected the request. Only the corrected protocol records
+    # retry_confirmed on a definite rejection.
+    con.execute("""UPDATE notification_outbox
+        SET status='processing', delivery_state='recovery_required',
+            claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
+        WHERE (status='pending' AND delivery_state!='retry_confirmed'
+                 AND (attempts>0 OR delivery_state='retry_scheduled'))
+           OR (status='processing' AND (
+                delivery_state NOT IN ('claimed','provider_pending','recovery_required')
+                OR (delivery_state='claimed' AND (claimed_until IS NULL OR claim_token IS NULL))
+                OR (delivery_state='provider_pending' AND recovery_due_at IS NULL)
+                OR (delivery_state='recovery_required' AND (claim_token IS NOT NULL
+                     OR claimed_by IS NOT NULL OR claimed_until IS NOT NULL OR recovery_due_at IS NOT NULL))))
+    """)
 
 
 def _valid_destination(channel: str, destination: str) -> bool:
@@ -493,13 +512,6 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
     with service._bound_session() as (con, store):
         _ensure_schema(con)
         con.execute("BEGIN IMMEDIATE")
-        # Fence claims started by the first recovery protocol. Operators must
-        # pause old workers before this first upgrade of their shared store.
-        con.execute("""UPDATE notification_outbox
-            SET recovery_due_at=claimed_until, claimed_until=NULL,
-                claim_token=NULL, claimed_by=NULL
-            WHERE status='processing' AND delivery_state='provider_pending'
-                AND recovery_due_at IS NULL AND claimed_until IS NOT NULL""")
         # Soft-deleted portfolios must stop producing notifications.
         con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
@@ -623,7 +635,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             else:
                 delay = _BASE_BACKOFF_SECONDS * (2 ** (attempts - 1))
                 retry_at = (moment + timedelta(seconds=delay)).isoformat()
-                fields = ("pending", "retry_scheduled", attempts, retry_at,
+                fields = ("pending", "retry_confirmed", attempts, retry_at,
                           _sanitize_error(outcome.get("error"), notification),
                           None, None)
                 status = "retry_scheduled"

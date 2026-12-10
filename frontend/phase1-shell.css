@@ -96,3 +96,9 @@ body.phase1-shell{min-height:100vh}
 .phase1-shell .scan-table{font-size:14px;font-variant-numeric:tabular-nums}
 .phase1-shell #scan-detail:not(:empty){border:1px solid var(--border);border-radius:8px;padding:14px;margin-top:12px}
 .phase1-shell #scan-detail dd{overflow-wrap:anywhere}
+
+/* Home daily ranking cards */
+.phase1-shell .top-movers-card{grid-column:1/-1}
+.phase1-shell .movers-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.phase1-shell .mover-group{border:1px solid var(--border,#334155);border-radius:10px;padding:12px}
+.home-ranking-extra summary{cursor:pointer;padding:10px 0;color:var(--accent);font-weight:600}

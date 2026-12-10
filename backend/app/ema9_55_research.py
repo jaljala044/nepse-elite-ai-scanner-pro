@@ -4,7 +4,7 @@ SMA-seeded EMA is a documented calculation convention, not a claim about
 the original presenter's chart platform. Entry/exit rules remain unverified.
 """
 from datetime import date
-from math import isfinite
+from math import fsum, isfinite
 from numbers import Real
 
 METHOD = "ema9_55_daily_research_v1"
@@ -22,7 +22,7 @@ def ema_series(values, period):
     if len(values) < period:
         return output
     alpha = 2 / (period + 1)
-    output[period - 1] = sum(x / period for x in values[:period])
+    output[period - 1] = fsum(x / period for x in values[:period])
     for i in range(period, len(values)):
         output[i] = alpha * values[i] + (1 - alpha) * output[i - 1]
     return output
@@ -30,11 +30,11 @@ def ema_series(values, period):
 
 def observe_daily(rows, *, as_of, verified_sessions=None,
                   range_bound=None, near_support=None):
-    """Evaluate a strictly causal research observation, not a trade signal.
+    """Evaluate a date-bounded research observation, not a trade signal.
 
     Caller must supply separately verified calendar sessions and context.
     No thresholds for range or support are invented. Context booleans are
-    caller assertions, not verified exchange facts. No admission is inferred.
+    caller assertions, not verified exchange facts. No admission is inferred. Source publication times are not verified here.
     """
     result = dict(method=METHOD, status="unavailable", action="NO TRADE",
                   research_only=True, production_eligible=False,

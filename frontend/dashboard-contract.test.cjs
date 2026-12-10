@@ -116,11 +116,11 @@ test("overview finishes failed cards and preserves missing values", async () => 
   });
   await tick();
   assert.equal(byId("overview-indices").children[0].children[0].textContent, "NEPSE & market");
-  assert.equal(byId("overview-indices").children[0].children[2].textContent, "Unavailable (+1.20%)");
+  assert.equal(byId("overview-indices").children[0].children[2].textContent, "Unavailable · Unavailable (+1.20%)");
   assert.equal(byId("overview-sectors").children[0].children[2].textContent, "Unavailable");
   assert.equal(byId("overview-sectors").children[1].children[2].textContent, "Unavailable");
   assert.equal(byId("overview-breadth").textContent, "Unavailable");
-  assert.equal(byId("overview-tops").children[0].children[0].children[2].textContent, "Unavailable");
+  assert.equal(byId("overview-tops").children[0].children[0].children[1].children[2].textContent, "Unavailable");
   assert.equal(byId("health-gauge").children[0].attributes["aria-label"], "Market health 42.0 of 100");
   live = null;
   await byId("refresh").handlers.click();
@@ -222,4 +222,39 @@ test("unified coverage preserves partial values, empty results and HTTP errors",
 });
 test("unified coverage tracked build is byte-identical to source", () => {
   assert.deepEqual(fs.readFileSync(path.join(root,"unified-coverage.js")),fs.readFileSync(path.join(root,"public-build","unified-coverage.js")));
+});
+
+test("breadth bar requires complete nonnegative counts and actual index levels", async () => {
+  let market = {indices:{data:[{index:"NEPSE",currentValue:2600,change:0,perChange:0}]},
+    breadth:{advancing:120,declining:80,unchanged:20}};
+  const byId=loadPanel(app,async url=>response(url==="/v1/live/market"?market:{}));
+  await tick();
+  const index=byId("overview-indices").children[0].children[2];
+  assert.equal(index.textContent,"2600.00 · +0.00 (+0.00%)");
+  assert.equal(index.className,undefined);
+  const bar=byId("overview-breadth").children[1];
+  assert.equal(bar.attributes["aria-label"],"Advancing: 120, Declining: 80, Unchanged: 20");
+  assert.equal(bar.children.length,3);
+  for(const breadth of [{advancing:12,declining:null,unchanged:0},{advancing:12,declining:-1,unchanged:2},{advancing:0,declining:0,unchanged:0}]){
+    market={breadth};
+    await byId("refresh").handlers.click();
+    assert.equal(byId("overview-breadth").children.length,1);
+  }
+});
+test("invalid health scores do not render a numerical gauge", async () => {
+  for(const value of [-1,101,"42",true,null]){
+    const byId=loadPanel(app,async url=>response(url==="/v1/market-health"?{market_health_score:value}:{}));
+    await tick();
+    assert.match(byId("health-gauge").children[0].textContent,/Gauge unavailable/);
+  }
+});
+test("scanner table never borrows an action from another horizon", () => {
+  const source=fs.readFileSync(path.join(root,"scanner.js"),"utf8");
+  assert.ok(source.includes('result.horizon_actions[horizonMode] ?? "Unavailable"'));
+  assert.ok(!source.includes('result.horizon_actions[horizonMode ==='));
+});
+test("clean market UI tracked assets match source", () => {
+  for(const name of ["app.js","scanner.js","index.html","phase1-shell.css","sw.js"]){
+    assert.deepEqual(fs.readFileSync(path.join(root,name)),fs.readFileSync(path.join(root,"public-build",name)));
+  }
 });

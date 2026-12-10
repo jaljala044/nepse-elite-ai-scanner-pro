@@ -8,7 +8,7 @@
   const form = document.createElement("form");
   form.className = "phase1-search";
   form.setAttribute("role", "search");
-  form.innerHTML = '<label><span class="sr-only">Search an equity symbol</span><input id="phase1-symbol-search" type="search" maxlength="80" placeholder="Search symbol or company name (e.g. CFCL, Nabil)" list="phase1-symbol-options" autocomplete="off" aria-label="Search an equity symbol"></label><datalist id="phase1-symbol-options"></datalist><button type="submit">Open symbol</button><span class="phase1-search-status" id="phase1-search-status" role="status" aria-live="polite" hidden></span>';
+  form.innerHTML = '<label><span class="sr-only">Search an equity symbol</span><input id="phase1-symbol-search" type="search" maxlength="80" placeholder="Search stocks (e.g. NABIL)" list="phase1-symbol-options" autocomplete="off" aria-label="Search an equity symbol"></label><datalist id="phase1-symbol-options"></datalist><button type="submit">Open</button><span class="phase1-search-status" id="phase1-search-status" role="status" aria-live="polite" hidden></span>';
   header.append(form);
 
   const input = form.querySelector("input");
@@ -169,6 +169,8 @@
   const links = [...document.querySelectorAll('nav[aria-label="Dashboard navigation"] a[href^="#"], nav[aria-label="Mobile navigation"] a[href^="#"]')];
   const sections = [...new Set(links.map(link => document.querySelector(link.getAttribute("href"))).filter(Boolean))];
   function activate(id) {
+    const more = nav.querySelector(".shell-more");
+    if (more && [...more.querySelectorAll("a")].some(link => link.hash === "#" + id)) more.open = true;
     links.forEach(link => {
       const active = link.getAttribute("href") === "#" + id;
       if (active) link.setAttribute("aria-current", "location");

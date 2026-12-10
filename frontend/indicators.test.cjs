@@ -18,3 +18,15 @@ const a=Array.from({length:100},(_,i)=>i+1);
 for(const n of [9,55])assert.deepEqual(I.ema(a,n).slice(0,80),I.ema(a.slice(0,80),n));
 for(const name of ["indicators.js","chart.js","index.html","sw.js"])assert.deepEqual(fs.readFileSync(__dirname+"/"+name),fs.readFileSync(__dirname+"/public-build/"+name));
 console.log("Indicator regression assertions passed");
+
+const b=I.bands([2,2,2,2],3,2);
+assert.deepEqual(b.upper,[null,null,2,2]);
+assert.deepEqual(b.lower,b.upper);
+const m=I.macd(Array(40).fill(10));
+assert.equal(m.line[24],null);
+assert.equal(m.line[25],0);
+assert.equal(m.signal[32],null);
+assert.equal(m.signal[33],0);
+assert.equal(m.histogram[39],0);
+assert.throws(()=>I.atr([...rows].reverse(),2),TypeError);
+assert.deepEqual(I.rvol(rows.map(r=>({...r,volume:0})),2),[null,null,null]);

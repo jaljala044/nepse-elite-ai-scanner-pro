@@ -5,7 +5,7 @@ This module does not create technical signals or infer missing evidence.
 """
 from __future__ import annotations
 
-from math import isfinite
+from math import fsum, isfinite
 from typing import Any
 
 COMPONENT_WEIGHTS = {
@@ -73,6 +73,8 @@ def score_scan(
     A BUY requires complete component coverage, HIGH Stage-1 quality, confirmed
     structure, executable liquidity, a tradeable market, >=2R reward/risk and
     no hard-block flags. This is intentionally stricter than the rating band.
+    The decision_score and decision_reward_risk fields retain decision precision;
+    the legacy rounded fields are display values, not independent decision inputs.
     """
     if not isinstance(components, dict):
         raise ValueError("components must be an object")
@@ -113,7 +115,7 @@ def score_scan(
         for name, value in normalized.items()
         if value is not None
     )
-    weighted_total = sum(
+    weighted_total = fsum(
         value * COMPONENT_WEIGHTS[name]
         for name, value in normalized.items()
         if value is not None
@@ -162,6 +164,7 @@ def score_scan(
 
     return {
         "composite_score": round(composite, 2) if composite is not None else None,
+        "decision_score": composite,
         "rating": rating,
         "action": action,
         "component_scores": normalized,
@@ -172,6 +175,7 @@ def score_scan(
         "missing_components": missing,
         "stage1_quality": stage1_quality,
         "reward_risk": round(reward_risk, 3) if reward_risk is not None else None,
+        "decision_reward_risk": reward_risk,
         "buy_blockers": blockers,
         "probability": None,
         "probability_note": "Not estimated; a component score is not a calibrated probability.",

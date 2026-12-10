@@ -46,7 +46,7 @@ for (const endpoint of [
 }
 
 assert.ok(
-  app.includes('score===null||score===undefined?"UNKNOWN":String(score)'),
+  app.includes('Number.isFinite(score)&&score>=0&&score<=100?String(score):"UNKNOWN"'),
   "null market-health score must remain UNKNOWN"
 );
 assert.ok(
@@ -246,6 +246,7 @@ test("invalid health scores do not render a numerical gauge", async () => {
     const byId=loadPanel(app,async url=>response(url==="/v1/market-health"?{market_health_score:value}:{}));
     await tick();
     assert.match(byId("health-gauge").children[0].textContent,/Gauge unavailable/);
+    assert.equal(byId("market-health").textContent,"UNKNOWN");
   }
 });
 test("scanner table never borrows an action from another horizon", () => {
@@ -257,4 +258,21 @@ test("clean market UI tracked assets match source", () => {
   for(const name of ["app.js","scanner.js","index.html","phase1-shell.css","sw.js"]){
     assert.deepEqual(fs.readFileSync(path.join(root,name)),fs.readFileSync(path.join(root,"public-build",name)));
   }
+});
+
+test("daily top lists display up to ten source-published entries without inventing transaction counts", async () => {
+  const rows=Array.from({length:12},(_,i)=>({symbol:"S"+i,percentageChange:12-i,turnover:1000-i,shareTraded:100-i}));
+  const market={top_stocks:{status:"ok",data:{top_gainer:rows,top_loser:[],top_turnover:rows,top_trade:rows}}};
+  const byId=loadPanel(app,async url=>response(url==="/v1/live/market"?market:{}));
+  await tick();
+  const groups=byId("overview-tops").children[0].children;
+  assert.equal(groups.length,5);
+  assert.equal(groups[0].children[1].children[0].textContent,"1. S0");
+  const extra=groups[0].children[6];
+  assert.equal(extra.children[0].textContent,"View all 10");
+  assert.equal(extra.children.length,6);
+  assert.equal(extra.children[5].children[0].textContent,"10. S9");
+  assert.equal(groups[2].children[1].children[2].textContent,"1000.00");
+  assert.equal(groups[3].children[1].children[2].textContent,"100.00");
+  assert.match(groups[4].children[1].textContent,/Unavailable/);
 });

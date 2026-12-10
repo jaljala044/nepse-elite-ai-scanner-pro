@@ -102,3 +102,11 @@ body.phase1-shell{min-height:100vh}
 .phase1-shell .movers-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
 .phase1-shell .mover-group{border:1px solid var(--border,#334155);border-radius:10px;padding:12px}
 .home-ranking-extra summary{cursor:pointer;padding:10px 0;color:var(--accent);font-weight:600}
+
+.home-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;margin:12px 0}
+.home-stat{border:1px solid var(--border,#334155);border-radius:10px;padding:14px;display:grid;gap:8px;min-width:0}
+.home-stat strong{font-size:20px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.home-stat small,#home-market-timestamp{color:var(--muted);font-size:12px}
+.home-symbol-open{display:block;margin:4px 0;min-height:36px;font-size:12px}
+#market-performance .live-table{width:100%}
+#market-performance{scroll-margin-top:24px}

@@ -38,20 +38,20 @@
 </section>
 <section id="overview"><div class="heading"><div><p class="eyebrow">MARKET INTELLIGENCE</p><h1>Market overview</h1><p>Explore the market, research stocks and manage risk. Recommendations are disabled.</p></div><button id="refresh">Refresh data</button></div>
 <p id="connection" role="status" aria-live="polite">Connecting to research API…</p>
-<div class="metrics" aria-label="Research readiness">
+<details class="dashboard-evidence"><summary>Research readiness</summary><div class="metrics" aria-label="Research readiness">
   <article><small>API connection</small><strong id="api-status">UNKNOWN</strong></article>
   <article><small>Candidate equities</small><strong id="equities">—</strong></article>
   <article><small>Canonical reviewed rows</small><strong id="reviewed">—</strong></article>
   <article><small>AI recommendations</small><strong id="ai">OFF</strong></article>
   <article><small>Production rankings</small><strong id="ranking">OFF</strong></article>
-</div>
+</div></details>
 <p class="dashboard-help">Market figures are provisional. Check data freshness before using them.</p><div class="dashboard-grid">
   <div class="dash-card market-indices-card">
     <h3>Market indices</h3><p class="dashboard-help">Index level · point change · percentage change</p>
     <div id="overview-indices">Loading indices…</div>
   </div>
   <div class="dash-card market-breadth-card">
-    <h3>Market breadth</h3><p class="dashboard-help">How many stocks are rising, falling or unchanged.</p>
+    <h3>Who controls the market?</h3><p class="dashboard-help">Breadth describes advancing and declining stocks, not verified buyer or seller flow.</p>
     <div id="overview-breadth">Loading breadth…</div>
   </div>
   <div class="dash-card market-health-card">
@@ -63,7 +63,7 @@
     <div id="overview-freshness"><strong id="market-data-freshness">UNKNOWN</strong><p id="market-data-freshness-note">No verified session date returned.</p><p id="live-freshness-note" class="recon-note"></p></div>
   </div>
   <div class="dash-card top-movers-card">
-    <h3>Top Movers</h3>
+    <h3>Latest session · Top 10</h3><p class="dashboard-help">Source-published provisional rankings; see data freshness before use.</p>
     <div id="overview-tops">Loading top movers…</div>
   </div>
   <div class="dash-card sector-card">
@@ -71,7 +71,7 @@
     <div id="overview-sectors">Loading sectors…</div>
   </div>
 </div>
-<details class="dashboard-evidence"><summary>Market evidence and data coverage</summary><p id="market-health-detail" role="status">Market regime and coverage will appear here only when returned by the API.</p>
+<div class="dash-card"><h3>Next session outlook</h3><p>Unavailable — a qualified forward outlook is not connected. Market-health scores are not probabilities.</p></div><p><a href="#live">Market → Live market and historical research access</a></p><details class="dashboard-evidence"><summary>Market evidence and data coverage</summary><p id="market-health-detail" role="status">Market regime and coverage will appear here only when returned by the API.</p>
 <p id="universe-recon" class="recon-note">Universe reconciliation unavailable.</p>
 <p id="record-counts" class="recon-note">Record counts unavailable.</p></details>
 </section>

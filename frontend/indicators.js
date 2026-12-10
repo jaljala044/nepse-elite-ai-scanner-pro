@@ -17,6 +17,15 @@
   // Strict pivots: a pivot is known only after n subsequent observations.
   function swings(rows,n=3){bars(rows);period(n);const out=[];for(let i=n;i+n<rows.length;i++){const r=rows[i],peers=rows.slice(i-n,i+n+1).filter((_,j)=>j!==n);if(peers.every(p=>p.high<r.high))out.push({type:"high",index:i,date:r.date,price:r.high,confirmedIndex:i+n,confirmedDate:rows[i+n].date});if(peers.every(p=>p.low>r.low))out.push({type:"low",index:i,date:r.date,price:r.low,confirmedIndex:i+n,confirmedDate:rows[i+n].date});}return out;}
   function mfi(rows,n=14){bars(rows);period(n);const typical=rows.map(r=>(r.high+r.low+r.close)/3);const p=typical.map((v,i)=>i?v>typical[i-1]?v*rows[i].volume:0:null),m=typical.map((v,i)=>i?v<typical[i-1]?v*rows[i].volume:0:null);const pos=sma(p,n),neg=sma(m,n);return pos.map((v,i)=>v===null||neg[i]===null?null:neg[i]===0?v===0?50:100:100-100/(1+v/neg[i]));}
-  const api=Object.freeze({sma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi});
+  // Wilder directional movement; first DX uses n completed transitions.
+  function adx(rows,n=14){bars(rows);period(n);const tr=rows.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-rows[i-1].close),Math.abs(r.low-rows[i-1].close)):null);
+    const dm=rows.map((r,i)=>{if(!i)return null;const u=r.high-rows[i-1].high,d=rows[i-1].low-r.low;return [u>d&&u>0?u:0,d>u&&d>0?d:0];});
+    const a=wilder(tr,n),p=wilder(dm.map(v=>v===null?null:v[0]),n),m=wilder(dm.map(v=>v===null?null:v[1]),n);
+    const diPlus=a.map((v,i)=>v===null?null:v===0?0:100*p[i]/v),diMinus=a.map((v,i)=>v===null?null:v===0?0:100*m[i]/v);
+    const dx=diPlus.map((v,i)=>v===null?null:v+diMinus[i]===0?0:100*Math.abs(v-diMinus[i])/(v+diMinus[i]));
+    return {adx:wilder(dx,n),diPlus,diMinus};}
+  // ATR-based research overlay, initialized at the first complete ATR.
+  function supertrend(rows,n=10,m=3){bars(rows);period(n);if(!Number.isFinite(m)||m<=0)throw new RangeError("Invalid multiplier");const a=atr(rows,n);let upper=null,lower=null,bull=false;const direction=[];const line=rows.map((r,i)=>{if(a[i]===null){direction.push(null);return null;}const mid=(r.high+r.low)/2,u=mid+m*a[i],l=mid-m*a[i];if(upper===null){upper=u;lower=l;bull=false;}else{upper=u<upper||rows[i-1].close>upper?u:upper;lower=l>lower||rows[i-1].close<lower?l:lower;bull=bull?r.close>=lower:r.close>upper;}direction.push(bull?"bullish":"bearish");return bull?lower:upper;});return {line,direction};}
+  const api=Object.freeze({sma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
 })(typeof globalThis==="object"?globalThis:this);

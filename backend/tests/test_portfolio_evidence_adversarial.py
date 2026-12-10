@@ -33,6 +33,7 @@ def _record(**overrides):
 
 def _resolve(eid, symbol="NABIL", record=None, **kwargs):
     provider = lambda key: {eid: record if record is not None else _record()}.get(key)
+    kwargs.setdefault("as_of", "2026-11-30")
     kwargs.setdefault("quarantine_keys", None)
     kwargs.setdefault("security_master", _master(str(symbol).strip().upper()))
     return evidence.resolve_price_mark(eid, symbol, record_provider=provider, **kwargs)
@@ -43,6 +44,7 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         return lambda eid: mapping.get(eid)
 
     def _prov(self, eid, symbol="NABIL", **kwargs):
+        kwargs.setdefault("as_of", "2026-11-30")
         kwargs.setdefault("quarantine_keys", None)
         kwargs.setdefault("security_master", _master(symbol))
         return evidence.resolve_price_mark(eid, symbol,
@@ -81,10 +83,10 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
-        old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
+        old = "2026-10-31"
         r = self._prov("e1", record=_record(session_date=old))
         self.assertEqual(r["reason"], "stale_record")
-        future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
+        future_day = "2026-12-02"
         r = self._prov("e1", record=_record(session_date=future_day))
         self.assertEqual(r["reason"], "future_session")
 

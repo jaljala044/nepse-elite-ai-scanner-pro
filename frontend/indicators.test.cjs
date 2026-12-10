@@ -30,3 +30,18 @@ assert.equal(m.signal[33],0);
 assert.equal(m.histogram[39],0);
 assert.throws(()=>I.atr([...rows].reverse(),2),TypeError);
 assert.deepEqual(I.rvol(rows.map(r=>({...r,volume:0})),2),[null,null,null]);
+
+const series=Array.from({length:60},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:10+i,high:12+i,low:9+i,close:11+i,volume:100}));
+assert.equal(I.mfi(series,14)[13],null);
+assert.equal(I.mfi(series,14)[14],100);
+assert.equal(I.adx(series,14).adx[26],null);
+assert.equal(I.adx(series,14).adx[27],100);
+assert.equal(I.supertrend(series).line[8],null);
+assert.ok(I.supertrend(series).line.slice(9).every(Number.isFinite));
+assert.throws(()=>I.supertrend(series,10,0),RangeError);
+for(const fn of [r=>I.adx(r).adx,r=>I.adx(r).diPlus,r=>I.supertrend(r).line,r=>I.mfi(r)])assert.deepEqual(fn(series).slice(0,40),fn(series.slice(0,40)));
+const pivotRows=[10,11,12,20,12,11,10].map((v,i)=>({...series[i],open:v,high:v+1,low:v-1,close:v}));
+assert.deepEqual(I.swings(pivotRows.slice(0,6)),[]);
+assert.deepEqual(I.swings(pivotRows).map(p=>[p.type,p.index,p.confirmedIndex]),[["high",3,6]]);
+assert.throws(()=>I.sma(Array(3),2),TypeError);
+assert.throws(()=>I.adx(Array(3)),TypeError);

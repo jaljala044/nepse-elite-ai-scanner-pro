@@ -109,7 +109,7 @@
       row.append(symbol);
       const horizonMode = element("strategy-mode")?.value || "swing";
       const horizonAction = result.horizon_actions && typeof result.horizon_actions === "object"
-        ? (result.horizon_actions[horizonMode] ?? result.horizon_actions[horizonMode === "positional" ? "investment" : "swing"] ?? "Unavailable")
+        ? (result.horizon_actions[horizonMode] ?? "Unavailable")
         : "Unavailable";
       row.append(
         node("td", Object.hasOwn(bucketLabels, result.result_bucket) ? bucketLabels[result.result_bucket] : "Unclassified"),

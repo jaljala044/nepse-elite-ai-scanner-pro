@@ -35,3 +35,42 @@ body.phase1-shell{min-height:100vh}
  .phase1-shell section[id]{scroll-margin-top:64px}
 }
 @media(prefers-reduced-motion:no-preference){.phase1-shell nav a{transition:background .15s ease,color .15s ease}}
+
+/* Beginner-first visual foundation: preserve every existing module and DOM contract. */
+.phase1-shell{font-size:15px;line-height:1.55}
+.phase1-shell h1{font-size:clamp(24px,3vw,30px);line-height:1.25;letter-spacing:-.02em}
+.phase1-shell h2{font-size:20px;line-height:1.35}
+.phase1-shell h3{line-height:1.4}
+.phase1-shell .brand{letter-spacing:0;font-size:14px;min-width:0}
+.phase1-shell .brand small{font-size:12px}
+.phase1-shell .logo{font-size:20px;padding:7px 12px;flex-shrink:0}
+.phase1-shell .metrics strong{font-size:clamp(22px,2.4vw,28px);overflow-wrap:anywhere}
+.phase1-shell .metrics article,.phase1-shell .dash-card,.phase1-shell .sd-card,.phase1-shell .panel{padding:16px;border-radius:10px}
+.phase1-shell #overview .metrics article{min-height:96px}
+.phase1-shell .dash-card h3,.phase1-shell .sd-card h3{font-size:15px;color:var(--text);letter-spacing:0}
+.phase1-shell .chart-toolbar label,.phase1-shell .live-table th,.phase1-shell .financial-symbol-table th{font-size:13px}
+.phase1-shell .chart-toolbar button,.phase1-shell .chart-toolbar select,.phase1-shell .chart-toolbar input{font-size:14px}
+.phase1-shell .sd-grid,.phase1-shell .v31-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.phase1-shell .dashboard-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.phase1-shell .phase1-search-status{position:static;max-width:none;flex-basis:100%;padding:4px 0;border:0;background:none;font-size:13px;overflow-wrap:anywhere}
+.phase1-shell .phase1-search{flex-wrap:wrap;min-width:0}
+.phase1-shell .phase1-search label{min-width:min(180px,100%)}
+.phase1-shell .phase1-search-status[hidden]{display:none}
+.phase1-shell .phase1-search button{min-height:44px}
+.phase1-shell nav a{font-size:14px;min-height:44px}
+.phase1-shell :is(button,input,select,summary,a):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Keep changing search messages in normal flow without covering content.
+   Nonsticky header avoids variable-height header masking section anchors. */
+.phase1-shell header{position:relative;flex-wrap:wrap;backdrop-filter:none}
+.phase1-shell section[id]{scroll-margin-top:16px}
+@media(max-width:768px){
+ .phase1-shell main{padding:20px 14px calc(90px + env(safe-area-inset-bottom))}
+ .phase1-shell .metrics article,.phase1-shell .dash-card,.phase1-shell .sd-card,.phase1-shell .panel{padding:12px}
+ .phase1-shell .metrics strong{font-size:22px}
+ .phase1-shell .phase1-search{width:100%;min-width:0}
+ .phase1-shell .phase1-search label{flex:1;min-width:0}
+ .phase1-shell .phase1-search input{min-width:0;font-size:16px}
+ .phase1-shell .sd-tab,.phase1-shell .chart-toolbar button,.phase1-shell .chart-toolbar select{min-height:44px}
+ .phase1-shell .mobile-nav a{font-size:12px;min-height:44px}
+ .phase1-shell section[id]{scroll-margin-top:76px}
+}

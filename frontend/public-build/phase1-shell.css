@@ -78,3 +78,21 @@ body.phase1-shell{min-height:100vh}
  .phase1-shell .metrics strong{font-size:22px}
 }
 @media(max-width:360px){.phase1-shell .metrics{grid-template-columns:1fr}.shell-more-links{grid-template-columns:1fr}}
+
+/* Compact market dashboard and readable scanner details. */
+.phase1-shell .dashboard-help{font-size:13px;line-height:1.45;margin:4px 0 10px;color:var(--muted)}
+.phase1-shell .index-item,.phase1-shell .sector-item,.phase1-shell .mover-item{gap:12px;align-items:baseline;font-size:14px}
+.phase1-shell .index-item span,.phase1-shell .sector-item span,.phase1-shell .mover-item span{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.phase1-shell .breadth-item{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:14px}
+.breadth-bar{display:flex;height:10px;overflow:hidden;border-radius:5px;margin:10px 0}
+.breadth-bar span{flex-basis:0;min-width:0}
+.breadth-up{background:#45d6a0}.breadth-down{background:#ef6874}.breadth-flat{background:#98a8bc}
+.mover-group{min-width:0}.mover-group h4{margin:4px 0 8px;font-size:14px;color:var(--text)}
+.phase1-shell .movers-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:14px}
+.dashboard-evidence{border:1px solid var(--border);border-radius:8px;padding:12px;margin:12px 0}
+.dashboard-evidence summary{cursor:pointer;font-weight:600;min-height:24px}
+.dashboard-evidence summary:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.phase1-shell #scan-results{overflow-x:auto}
+.phase1-shell .scan-table{font-size:14px;font-variant-numeric:tabular-nums}
+.phase1-shell #scan-detail:not(:empty){border:1px solid var(--border);border-radius:8px;padding:14px;margin-top:12px}
+.phase1-shell #scan-detail dd{overflow-wrap:anywhere}

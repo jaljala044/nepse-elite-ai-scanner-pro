@@ -35,7 +35,7 @@ function set(id,value){byId(id).textContent=String(value);}
 async function get(path){const response=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error("HTTP "+response.status);return response.json();}
 function renderSymbols(){const q=byId("filter").value.trim().toUpperCase();const fragment=document.createDocumentFragment();for(const symbol of loadedSymbols.filter(s=>s.includes(q))){const el=document.createElement("span");el.textContent=symbol;fragment.append(el);}byId("symbols").replaceChildren(fragment);}
 function resetDashboardCards(){
-  const ids=["overview-indices","overview-breadth","overview-tops","overview-sectors"];
+  const ids=["overview-indices","overview-breadth","overview-tops","overview-sectors","home-summary","home-market-timestamp"];
   for(const id of ids){const el=byId(id);if(el)el.textContent="Loading…";}
 }
 function overviewNumber(value, suffix = "", signed = false){
@@ -61,6 +61,16 @@ function showOverviewCard(id, rows){
   else card.textContent="Unavailable";
 }
 function populateDashboardCards(marketData){
+  const summary=marketData?.summary;
+  const summaryRows=summary?.status==="ok"&&Array.isArray(summary.data)?summary.data.filter(x=>x&&typeof x.detail==="string"&&x.detail.trim()).slice(0,12).map(x=>{
+    const tile=overviewNode("div","","home-stat");
+    tile.append(overviewNode("small",x.detail),overviewNode("strong",Number.isFinite(x.value)&&x.value>=0?x.value.toLocaleString("en-US",{maximumFractionDigits:2}):"Unavailable"));
+    return tile;
+  }):[];
+  showOverviewCard("home-summary",summaryRows);
+  const timestamp=marketData?.generated_at_npt;
+  const ts=typeof timestamp==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:45$/.test(timestamp)?timestamp:null;
+  if(byId("home-market-timestamp"))set("home-market-timestamp",ts?"Snapshot assembled "+ts+" · not a trading-session date":"Snapshot time unavailable");
   const rawIndices=marketData?.indices?.data;
   const indices=Array.isArray(rawIndices)?rawIndices.slice(0,4)
     .filter(i=>i&&typeof i==="object")
@@ -88,7 +98,7 @@ function populateDashboardCards(marketData){
   }
   showOverviewCard("overview-breadth",breadthRows);
 
-  const tops=marketData?.top_stocks?.data;
+  const tops=marketData?.top_stocks?.status==="ok"||marketData?.top_stocks?.status===undefined?marketData?.top_stocks?.data:null;
   const moverGrid=overviewNode("div","","movers-grid");
   let moverCount=0;
   for(const [key,label,metric,suffix,signed] of [["top_gainer","Top gainers","percentageChange","%",true],["top_loser","Top losers","percentageChange","%",true],["top_turnover","Top turnover (NPR)","turnover","",false],["top_trade","Top volume (shares)","shareTraded","",false]]){
@@ -98,7 +108,17 @@ function populateDashboardCards(marketData){
     moverCount+=items.length;
     const extra=overviewNode("details","","home-ranking-extra");
     extra.append(overviewNode("summary","View all "+items.length));
-    items.forEach((s,i)=>{const row=overviewRow("mover-item",(i+1)+". "+(typeof s.symbol==="string"?s.symbol:"Unknown"),overviewNumber(s[metric],suffix,signed),signed?s[metric]:null);if(i<5)group.append(row);else extra.append(row);});
+    items.forEach((s,i)=>{
+      const symbol=typeof s.symbol==="string"?s.symbol:"";
+      const row=overviewRow("mover-item",(i+1)+". "+(symbol||"Unknown"),overviewNumber(s[metric],suffix,signed),signed?s[metric]:null);
+      if(/^[A-Z0-9._-]{1,20}$/.test(symbol)){
+        const open=overviewNode("button","Open "+symbol,"home-symbol-open");
+        open.setAttribute("type","button");
+        open.addEventListener("click",()=>{if(typeof window.__nepseOpenSymbol==="function")window.__nepseOpenSymbol(symbol);else if(byId("chart-symbol")){byId("chart-symbol").value=symbol;window.location.hash="chart";}});
+        row.append(open);
+      }
+      if(i<5)group.append(row);else extra.append(row);
+    });
     if(items.length>5)group.append(extra);
     if(!items.length)group.append(overviewNode("p","Unavailable"));
     moverGrid.append(group);
@@ -107,12 +127,12 @@ function populateDashboardCards(marketData){
   showOverviewCard("overview-tops",moverCount?[moverGrid]:[]);
 
   const rawSectors=marketData?.sector_values;
-  const sectors=Array.isArray(rawSectors)?rawSectors.slice(0,6)
-    .filter(s=>s&&typeof s==="object").map(s=>{
-      const change=Number.isFinite(s.value)&&Number.isFinite(s.previous_value)&&s.previous_value>0
-        ?(s.value-s.previous_value)/s.previous_value*100:null;
-      return overviewRow("sector-item",s.indexName,overviewNumber(change,"%",true),change);
-    }):[];
+  const sectorRows=Array.isArray(rawSectors)?rawSectors.filter(s=>s&&typeof s.indexName==="string"&&s.indexName.trim()).map(s=>({
+    name:s.indexName, change:Number.isFinite(s.value)&&s.value>0&&Number.isFinite(s.previous_value)&&s.previous_value>0?(s.value/s.previous_value-1)*100:null
+  })):[];
+  const sectors=sectorRows.filter(s=>Number.isFinite(s.change)).sort((a,b)=>b.change-a.change||a.name.localeCompare(b.name)).slice(0,10).map((s,i)=>overviewRow("sector-item",(i+1)+". "+s.name,overviewNumber(s.change,"%",true),s.change));
+  const missing=sectorRows.filter(s=>!Number.isFinite(s.change)).length;
+  if(missing)sectors.push(overviewNode("p",missing+" sector values unavailable; excluded from ranking."));
   showOverviewCard("overview-sectors",sectors);
 }
 function renderHealthGauge(score, label="Score"){

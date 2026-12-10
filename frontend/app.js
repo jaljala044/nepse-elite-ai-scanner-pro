@@ -174,4 +174,10 @@ if(market.status==="fulfilled"){const m=market.value||{};const score=m.market_he
 if(symbols.status==="fulfilled"&&Array.isArray(symbols.value?.symbols)){loadedSymbols=[...new Set(symbols.value.symbols.filter(s=>typeof s==="string"))].sort();set("symbol-count",loadedSymbols.length+" loaded symbols");renderSymbols();}else{set("symbol-count","Symbol service unavailable");}
 populateDashboardCards(liveMarket.status==="fulfilled"?liveMarket.value:null);
 }
+function showPerformanceSelection(){
+  const period=byId("performance-period")?.value, category=byId("performance-category")?.value;
+  if(!["1W","1M","3M","6M","1Y"].includes(period)||!category)return;
+  if(byId("performance-status"))set("performance-status",period+" · "+category+" — unavailable: qualified period-wide evidence and ranking endpoint not connected.");
+}
+for(const id of ["performance-period","performance-category"])byId(id)?.addEventListener("change",showPerformanceSelection);
 byId("refresh").addEventListener("click",refresh);byId("filter").addEventListener("input",renderSymbols);refresh();

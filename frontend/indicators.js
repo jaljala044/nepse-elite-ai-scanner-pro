@@ -1,0 +1,19 @@
+"use strict";
+/* Research-only indicators on observed bars. No scanner scoring dependencies. */
+(function(root){
+  function period(n){if(!Number.isInteger(n)||n<1||n>1000)throw new RangeError("Invalid period");return n;}
+  function values(a){if(!Array.isArray(a)||a.some(v=>v!==null&&!Number.isFinite(v)))throw new TypeError("Invalid series");}
+  function sma(a,n){period(n);values(a);let sum=0,count=0;return a.map((v,i)=>{if(v!==null){sum+=v;count++;}if(i>=n&&a[i-n]!==null){sum-=a[i-n];count--;}return count===n?sum/n:null;});}
+  function smooth(a,n,k){period(n);values(a);let count=0,sum=0,prev=null;return a.map(v=>{if(v===null){count=0;sum=0;prev=null;return null;}if(prev===null){sum+=v;if(++count<n)return null;prev=sum/n;}else prev+=k*(v-prev);return prev;});}
+  function ema(a,n){return smooth(a,n,2/(period(n)+1));}
+  function wilder(a,n){return smooth(a,n,1/period(n));}
+  function rsi(a,n=14){period(n);values(a);const delta=a.map((v,i)=>i&&v!==null&&a[i-1]!==null?v-a[i-1]:null);const g=wilder(delta.map(v=>v===null?null:Math.max(v,0)),n),l=wilder(delta.map(v=>v===null?null:Math.max(-v,0)),n);return g.map((v,i)=>v===null||l[i]===null?null:l[i]===0?v===0?50:100:100-100/(1+v/l[i]));}
+  function macd(a,fast=12,slow=26,signal=9){period(fast);period(slow);period(signal);if(fast>=slow)throw new RangeError("Fast period must be smaller");const f=ema(a,fast),s=ema(a,slow),line=f.map((v,i)=>v===null||s[i]===null?null:v-s[i]),sig=ema(line,signal);return {line,signal:sig,histogram:line.map((v,i)=>v===null||sig[i]===null?null:v-sig[i])};}
+  function bands(a,n=20,m=2){if(!Number.isFinite(m)||m<=0)throw new RangeError("Invalid multiplier");const middle=sma(a,n),sd=middle.map((v,i)=>v===null?null:Math.sqrt(a.slice(i-n+1,i+1).reduce((s,x)=>s+(x-v)**2,0)/n));return {middle,upper:middle.map((v,i)=>v===null?null:v+m*sd[i]),lower:middle.map((v,i)=>v===null?null:v-m*sd[i])};}
+  function bars(rows){if(!Array.isArray(rows)||rows.some((r,i)=>!r||!["open","high","low","close","volume"].every(k=>Number.isFinite(r[k]))||r.low<=0||r.high<Math.max(r.open,r.close,r.low)||r.low>Math.min(r.open,r.close)||r.volume<0||typeof r.date!=="string"||(i&&r.date<=rows[i-1].date)))throw new TypeError("Invalid ordered OHLCV");}
+  function atr(rows,n=14){bars(rows);return wilder(rows.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-rows[i-1].close),Math.abs(r.low-rows[i-1].close)):r.high-r.low),n);}
+  function obv(rows){bars(rows);let total=0;return rows.map((r,i)=>{if(i)total+=Math.sign(r.close-rows[i-1].close)*r.volume;return total;});}
+  function rvol(rows,n=20){bars(rows);const mean=sma(rows.map(r=>r.volume),n);return rows.map((r,i)=>i&&mean[i-1]>0?r.volume/mean[i-1]:null);}
+  const api=Object.freeze({sma,ema,wilder,rsi,macd,bands,atr,obv,rvol});
+  if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
+})(typeof globalThis==="object"?globalThis:this);

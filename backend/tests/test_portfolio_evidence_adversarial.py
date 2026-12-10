@@ -175,7 +175,7 @@ class QuarantineFailClosedTests(unittest.TestCase):
         with patch.dict(os.environ, scrub, clear=True):
             r = evidence.resolve_price_mark(
                 "e1", "NABIL", record_provider=provider,
-                security_master=_master())
+                as_of="2026-11-30", security_master=_master())
         self.assertEqual(r["status"], "unavailable")
         self.assertEqual(r["reason"], "quarantine_registry_unavailable")
 
@@ -207,7 +207,7 @@ class IdentityVerificationTests(unittest.TestCase):
         # identities differ; construct via provider path.
         provider = lambda eid: {"e1": _record()}.get(eid)
         r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
-                                        quarantine_keys=None, security_master=master)
+                                        as_of="2026-11-30", quarantine_keys=None, security_master=master)
         self.assertIn(r["reason"], {"ambiguous_security_identity",
                                     "security_identity_mismatch",
                                     "security_identity_unverified"})

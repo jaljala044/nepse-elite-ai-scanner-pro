@@ -50,7 +50,7 @@ function overviewNode(tag, label, className){
 }
 function overviewRow(className, label, value, direction){
   const row=overviewNode("div","",className);
-  const trend=Number.isFinite(direction)?(direction>=0?"up":"down"):"";
+  const trend=Number.isFinite(direction)?(direction>0?"up":direction<0?"down":""):"";
   row.append(overviewNode("strong",label||"Unknown"),document.createTextNode(" "),overviewNode("span",value,trend));
   return row;
 }
@@ -65,27 +65,42 @@ function populateDashboardCards(marketData){
   const indices=Array.isArray(rawIndices)?rawIndices.slice(0,4)
     .filter(i=>i&&typeof i==="object")
     .map(i=>overviewRow("index-item",i.index,
-      overviewNumber(i.change,"",true)+" ("+overviewNumber(i.perChange,"%",true)+")",i.change)):[];
+      overviewNumber(i.currentValue ?? i.close)+" · "+overviewNumber(i.change,"",true)+" ("+overviewNumber(i.perChange,"%",true)+")",i.change)):[];
   showOverviewCard("overview-indices",indices);
 
   const breadth=marketData?.breadth;
   const counts=[breadth?.advancing,breadth?.declining,breadth?.unchanged];
   const breadthRows=[];
-  if(counts.some(Number.isFinite)){
+  const validCount = v => Number.isSafeInteger(v) && v >= 0;
+  if(counts.some(validCount)){
     const row=overviewNode("div","","breadth-item");
     row.append(...counts.map((value,i)=>overviewNode("span",
-      ["▲ ","▼ ","— "][i]+(Number.isFinite(value)?value:"Unavailable"),["up","down",""][i])));
+      ["Advancing: ","Declining: ","Unchanged: "][i]+(validCount(value)?value:"Unavailable"),["up","down",""][i])));
     breadthRows.push(row);
+    if(counts.every(validCount) && counts.reduce((a,b)=>a+b,0)>0){
+      const total=counts.reduce((a,b)=>a+b,0);
+      const bar=overviewNode("div","","breadth-bar");
+      bar.setAttribute("role","img");
+      bar.setAttribute("aria-label",counts.map((v,i)=>["Advancing","Declining","Unchanged"][i]+": "+v).join(", "));
+      counts.forEach((v,i)=>{const segment=overviewNode("span","",["breadth-up","breadth-down","breadth-flat"][i]);segment.setAttribute("style","flex-grow:"+v/total);bar.append(segment);});
+      breadthRows.push(bar);
+    }
   }
   showOverviewCard("overview-breadth",breadthRows);
 
   const tops=marketData?.top_stocks?.data;
-  const movers=["top_gainer","top_loser"].flatMap(key=>Array.isArray(tops?.[key])
-    ?tops[key].slice(0,5).filter(s=>s&&typeof s==="object")
-      .map(s=>overviewRow("mover-item",s.symbol,overviewNumber(s.percentageChange,"%",true),s.percentageChange)) : []);
   const moverGrid=overviewNode("div","","movers-grid");
-  moverGrid.append(...movers);
-  showOverviewCard("overview-tops",movers.length?[moverGrid]:[]);
+  let moverCount=0;
+  for(const [key,label] of [["top_gainer","Top gainers"],["top_loser","Top losers"]]){
+    const group=overviewNode("div","","mover-group");
+    group.append(overviewNode("h4",label));
+    const items=Array.isArray(tops?.[key])?tops[key].filter(s=>s&&typeof s==="object").slice(0,5):[];
+    moverCount+=items.length;
+    for(const s of items)group.append(overviewRow("mover-item",s.symbol,overviewNumber(s.percentageChange,"%",true),s.percentageChange));
+    if(!items.length)group.append(overviewNode("p","Unavailable"));
+    moverGrid.append(group);
+  }
+  showOverviewCard("overview-tops",moverCount?[moverGrid]:[]);
 
   const rawSectors=marketData?.sector_values;
   const sectors=Array.isArray(rawSectors)?rawSectors.slice(0,6)
@@ -99,8 +114,8 @@ function populateDashboardCards(marketData){
 function renderHealthGauge(score, label="Score"){
   const host=byId("health-gauge"); if(!host)return;
   host.replaceChildren();
-  const v=Number(score);
-  if(score===null||score===undefined||score===""||!isFinite(v)){const s=document.createElement("span");s.className="health-gauge-empty";s.textContent="Gauge unavailable — no verified score";host.append(s);return;}
+  const v=score;
+  if(!Number.isFinite(v)||v<0||v>100){const s=document.createElement("span");s.className="health-gauge-empty";s.textContent="Gauge unavailable — no verified score";host.append(s);return;}
   const val=Math.max(0,Math.min(100,v));
   const NS="http://www.w3.org/2000/svg";
   const svg=document.createElementNS(NS,"svg");

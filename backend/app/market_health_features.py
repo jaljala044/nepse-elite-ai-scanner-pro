@@ -72,7 +72,7 @@ def market_health_features(components: dict, *, decision_session: str,
     scores, missing, reasons = {}, [], {}
     for name in COMPONENT_WEIGHTS:
         value, reason = _verified_component(name, components.get(name), decision_session)
-        scores[name] = round(value, 4) if value is not None else None
+        scores[name] = value
         if reason:
             missing.append(name)
             reasons[name] = reason
@@ -90,10 +90,14 @@ def market_health_features(components: dict, *, decision_session: str,
     if regime_ready:
         regime, posture = _regime(scores["trend"], scores["breadth"],
                                   scores["turnover"], health)
+        # Partial evidence can describe a regime, but cannot support an
+        # aggressive posture without all five verified components.
+        if coverage < 100 and posture == "trade_selectively_to_aggressively":
+            posture = "trade_selectively"
     else:
         regime, posture = "unknown", "preserve_capital"
 
-    confidence = "HIGH" if coverage == 100 else ("MEDIUM" if enough_coverage else "LOW")
+    confidence = "HIGH" if coverage == 100 else ("MEDIUM" if regime_ready else "LOW")
     return {
         "status": "observed" if regime_ready else "insufficient_evidence",
         "decision_session": decision_session,
@@ -107,6 +111,7 @@ def market_health_features(components: dict, *, decision_session: str,
         "probability": None,
         "limitations": [
             "Component scores must be independently validated and point-in-time filtered",
+            "Aggressive posture requires complete component coverage",
             "No missing component is imputed as neutral",
             "Market regime is a rules-based classification, not a forecast",
             "No BUY approval or position sizing is produced",

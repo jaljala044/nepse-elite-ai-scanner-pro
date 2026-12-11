@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 import duckdb
 
@@ -304,6 +307,181 @@ class RestrictedCandidateIngestionTests(unittest.TestCase):
             bad_path.write_text(json.dumps(bad))
             with self.assertRaisesRegex(ValueError, pattern):
                 load_handover(bad_path)
+
+    # --- Phase 2 adversarial coverage -------------------------------------
+
+    def test_corrupted_source_database_bytes_rejected(self):
+        self.run_import()  # establish a pinned target from the clean source
+        # Corrupt the DuckDB header, not just the tail, so the file is
+        # unreadable even if an operator re-pins to the tampered bytes.
+        original = self.source.read_bytes()
+        self.source.write_bytes(b"not-a-duckdb-file" + original[18:])
+        stale_pin = self.handover.read_text()
+        with self.assertRaisesRegex(ValueError, "database SHA-256 mismatch"):
+            self.run_import()
+        manifest = json.loads(stale_pin)
+        manifest["source_sha256"] = sha256_file(self.source)
+        self.handover.write_text(json.dumps(manifest))
+        with self.assertRaises(Exception):
+            self.run_import()
+
+    def test_source_mutated_during_read_is_rejected(self):
+        digest = sha256_file(self.source)
+        with patch(
+            "app.restricted_candidate_ingestion.sha256_file",
+            side_effect=[digest, "0" * 64],
+        ):
+            with self.assertRaisesRegex(ValueError, "changed during ingestion"):
+                self.run_import()
+        self.assertFalse(self.target.exists())
+
+    def test_corrupted_manifest_is_rejected(self):
+        self.handover.write_text("{not json")
+        with self.assertRaises(ValueError):
+            load_handover(self.handover)
+
+        valid = {
+            "assigned_agent": "Agent 9",
+            "source_database": str(self.source),
+            "source_sha256": sha256_file(self.source),
+            "table": "restricted_candidates",
+            "records": 3,
+            "certified": 0,
+            "admitted": 0,
+            "production": "HOLD",
+            "ai_buy": "DISABLED",
+            "integration_mode": "RESTRICTED_STAGING_ONLY",
+        }
+        for payload, pattern in (
+            ("[]", "JSON object"),
+            (json.dumps({k: v for k, v in valid.items() if k != "source_sha256"}), "missing keys"),
+            (json.dumps(dict(valid, source_sha256="z" * 64)), "source_sha256"),
+            (json.dumps(dict(valid, records=True)), "record count"),
+        ):
+            self.handover.write_text(payload)
+            with self.subTest(payload=payload[:20]), self.assertRaisesRegex(ValueError, pattern):
+                load_handover(self.handover)
+
+    def test_corrupted_target_database_fails_closed(self):
+        self.target.parent.mkdir(parents=True, exist_ok=True)
+        self.target.write_bytes(b"this is not a duckdb database")
+        with self.assertRaises(Exception):
+            integrity_report(self.target)
+
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        with patch.dict("os.environ", {"NEPSE_RESTRICTED_CANDIDATE_DB": str(self.target)}):
+            with TestClient(app) as client:
+                response = client.get("/v1/research/restricted-candidates/status")
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("candidate_id", response.text)
+
+    def test_atomic_rollback_when_insert_fails_mid_batch(self):
+        from app import restricted_candidate_ingestion as module
+
+        real_insert = module._insert_rows
+
+        def insert_then_fail(con, rows):
+            real_insert(con, rows)
+            raise RuntimeError("simulated interruption after partial write")
+
+        with patch.object(module, "_insert_rows", side_effect=insert_then_fail):
+            with self.assertRaisesRegex(RuntimeError, "simulated interruption"):
+                self.run_import()
+
+        report = integrity_report(self.target)
+        self.assertEqual(report["rows_on_disk"], 0)
+        self.assertEqual(report["batch_count"], 0)
+        self.assertTrue(report["ok"])
+
+    def test_concurrent_imports_are_serialized_and_idempotent(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.run_import(), range(2)))
+        inserted = sorted(r["rows_inserted"] for r in results)
+        duplicates = sorted(r["rows_duplicate"] for r in results)
+        self.assertEqual(inserted, [0, 3])
+        self.assertEqual(duplicates, [0, 3])
+        self.assertEqual(sorted(
+            (r["rows_inserted"], r["rows_duplicate"]) for r in results
+        ), [(0, 3), (3, 0)])
+        report = integrity_report(self.target)
+        self.assertEqual(report["rows_on_disk"], 3)
+        self.assertEqual(report["distinct_candidate_ids"], 3)
+        self.assertEqual(report["batch_count"], 2)
+        self.assertEqual(report["certified"], 0)
+        self.assertEqual(report["admitted"], 0)
+        self.assertTrue(report["ok"])
+
+    def test_malformed_records_are_rejected(self):
+        cases = (
+            ({"trade_date": "20151116"}, "noncanonical trade date"),
+            ({"trade_date": "2015-02-30"}, "noncanonical trade date"),
+            ({"symbol": "   "}, "empty symbol"),
+            ({"symbol": ""}, "empty symbol"),
+            ({"admission_status": "CERTIFIED"}, "claims admission"),
+            ({"admission_status": "admitted"}, "claims admission"),
+        )
+        for overrides, pattern in cases:
+            with self.subTest(overrides=overrides):
+                self.write_source([_row(16, **overrides)])
+                with self.assertRaisesRegex(ValueError, pattern):
+                    self.run_import()
+                self.assertFalse(self.target.exists())
+
+    def test_duplicate_import_from_copied_source_is_idempotent(self):
+        first = self.run_import()
+        self.assertEqual(first["rows_inserted"], 3)
+        copy = self.root / "source-copy.duckdb"
+        copy.write_bytes(self.source.read_bytes())
+        self.assertTrue(copy.exists())
+        handover = load_handover(self.handover)
+        second = import_restricted_candidates(
+            copy,
+            self.target,
+            expected_source_database_sha256=sha256_file(copy),
+            expected_source_sha256=handover["source_sha256"],
+            expected_rows=3,
+        )
+        self.assertEqual(second["rows_inserted"], 0)
+        self.assertEqual(second["rows_duplicate"], 3)
+        report = integrity_report(self.target)
+        self.assertEqual(report["rows_on_disk"], 3)
+        self.assertEqual(report["distinct_candidate_ids"], 3)
+
+    def test_production_api_cannot_reference_candidate_rows(self):
+        from app import main
+
+        source = inspect.getsource(main)
+        for forbidden in (
+            "admitted_candidates",
+            "import_restricted_candidates",
+            "restricted_candidates",
+            "load_handover",
+        ):
+            self.assertNotIn(forbidden, source)
+        restricted_routes = [
+            route.path for route in main.app.routes
+            if "restricted" in getattr(route, "path", "")
+        ]
+        self.assertEqual(
+            restricted_routes, ["/v1/research/restricted-candidates/status"]
+        )
+
+    def test_status_endpoint_exposes_no_candidate_values(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        self.run_import()
+        with patch.dict("os.environ", {"NEPSE_RESTRICTED_CANDIDATE_DB": str(self.target)}):
+            with TestClient(app) as client:
+                body = client.get("/v1/research/restricted-candidates/status").json()
+        serialized = json.dumps(body)
+        for candidate in self.rows:
+            self.assertNotIn(candidate["floorsheet_source_sha256"], serialized)
+            self.assertNotIn(str(candidate["original_candidate_turnover"]), serialized)
+        self.assertEqual(set(body).isdisjoint(
+            {"candidates", "rows", "records", "trade_date", "candidate_id"}), True)
 
 
 if __name__ == "__main__":

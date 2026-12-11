@@ -50,7 +50,16 @@ re-hashed. This limitation is reported as `upstream_artifact_rehashed: false`.
   any certified row. No automatic release path exists.
 - **Production isolation:** `admitted_candidates()` returns only rows marked
   `ADMITTED` *and* certified, so it currently returns nothing. The status
-  endpoint reports counts/checks only and never emits candidate payloads.
+  endpoint reports counts/checks only and never emits candidate payloads. The
+  production API module imports only `integrity_report`; it never imports the
+  row-returning or import functions and exposes exactly one restricted route.
+- **Concurrency control:** importers take an exclusive `flock` on
+  `<database>.lock` for the whole read-verify-write sequence, so concurrent
+  threads or processes serialize instead of racing DuckDB's single writer.
+  Earlier callers insert; later callers observe every row as a duplicate.
+- **Fail-closed corruption handling:** a corrupted source header, a corrupted
+  staging database, a malformed/missing-key handover, a mutated source during
+  read, or a mid-batch failure all raise before committing anything.
 
 ## Usage
 
@@ -77,6 +86,37 @@ Read-only API status: `GET /v1/research/restricted-candidates/status`
 - Replay: 0 inserted, 127777 duplicates, rows on disk unchanged at 127777.
 - Integrity: duplicate-free, no certified records, no admitted records,
   production blocked.
+- Phase 2 independent read-back: source and staging identities recomputed
+  without the ingestion module matched exactly (127777/127777), 0 field
+  mismatches, 0 non-`NOT_ADMITTED` or certified rows. The source database,
+  handover and receipt SHA-256 values were identical before and after
+  read-back, so no original evidence was modified.
+
+## Phase 2 adversarial test matrix
+
+All cases below run against isolated temporary databases.
+
+| Case | Expected result |
+| --- | --- |
+| Production API surface | only the status route mentions restricted data; row-returning functions are not imported; 0 records exposed |
+| Corrupted source header / stale pin | rejected before any target write |
+| Source mutated during read | `changed during ingestion`, no target |
+| Corrupted staging database | integrity raises; status endpoint returns 503 |
+| Malformed handover (bad JSON, missing keys, bad digest, bad record count) | rejected |
+| Duplicate import / replay / copied source | 0 inserted, every row reported duplicate |
+| Concurrent imports (2 threads) | serialized: (3 inserted, 0 dup) + (0 inserted, 3 dup), 2 batches, 3 rows |
+| Interruption after partial insert | transaction rolled back: 0 rows, 0 batches |
+| Malformed records (bad date, empty/blank symbol, CERTIFIED/admitted claim) | rejected before target creation |
+| Canonical admission | 0 certified, 0 admitted after every import and replay |
+
+## Regression note (UTC vs local time)
+
+`BrokerDailyHistoryStore` serializes `TIMESTAMPTZ` columns to text. DuckDB
+rendered those values in the host timezone, so the same row read back as
+`+04` here and `+05:45` in Nepal instead of `+00`. `_connect()` now sets
+`TimeZone = 'UTC'` on the session, making serialization environment-independent.
+The full backend suite (1948 tests) passes with `TZ` unset, `TZ=UTC` and
+`TZ=Asia/Kathmandu`.
 
 The generated database and report are local staging outputs and are not
 committed. Re-imports do not promote or certify any record.

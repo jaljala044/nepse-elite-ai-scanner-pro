@@ -21,12 +21,18 @@ import hashlib
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Iterator, Mapping
 from uuid import uuid4
 
 import duckdb
+
+try:  # POSIX advisory locking; absent on Windows, where DuckDB still locks writes.
+    import fcntl
+except ImportError:  # pragma: no cover - exercised only on non-POSIX hosts
+    fcntl = None
 
 EXPECTED_SOURCE_TABLE = "restricted_candidates"
 EXPECTED_SOURCE_COLUMNS = (
@@ -182,6 +188,28 @@ def _validate_source_row(row: Mapping[str, Any], *, row_number: int) -> None:
         raise ValueError(
             f"source row {row_number} claims admission that the handover does not grant"
         )
+
+
+@contextmanager
+def _exclusive_lock(database_path: str | Path) -> Iterator[None]:
+    """Serialize importers of one target database across threads and processes.
+
+    DuckDB allows a single writer per database file; without this lock two
+    concurrent ingestions would race on table creation or fail mid-transaction.
+    The lock file lives beside the staging database and is never treated as
+    evidence.
+    """
+    lock_path = Path(str(database_path) + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = lock_path.open("a")
+    try:
+        if fcntl is not None:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+    finally:
+        if fcntl is not None:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+        handle.close()
 
 
 def _connect_target(database_path: str | Path) -> duckdb.DuckDBPyConnection:
@@ -367,45 +395,46 @@ def import_restricted_candidates(
         raise ValueError("source candidate database changed during ingestion")
 
     received_at = datetime.now(timezone.utc)
-    target = _connect_target(target_database)
-    try:
-        target.execute("BEGIN TRANSACTION")
+    with _exclusive_lock(target_database):
+        target = _connect_target(target_database)
         try:
-            inserted_count = _insert_rows(target, rows_to_insert)
-            duplicate_count = len(rows_to_insert) - inserted_count
-            target.execute(
-                """
-                INSERT INTO restricted_import_batches VALUES
-                (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
-                """,
-                [
-                    batch_id,
-                    expected_db_digest,
-                    expected_lineage_digest,
-                    table,
-                    received_at,
-                    total,
-                    inserted_count,
-                    duplicate_count,
-                    PRODUCTION_MODE,
-                    AI_BUY,
-                ],
-            )
-            certified = target.execute(
-                "SELECT COUNT(*) FROM restricted_candidates WHERE certified"
-            ).fetchone()[0]
-            admitted = target.execute(
-                "SELECT COUNT(*) FROM restricted_candidates WHERE admission_status = ?",
-                [ADMITTED_STATUS],
-            ).fetchone()[0]
-            if certified or admitted:
-                raise ValueError("certified or admitted records are not permitted")
-            target.execute("COMMIT")
-        except Exception:
-            target.execute("ROLLBACK")
-            raise
-    finally:
-        target.close()
+            target.execute("BEGIN TRANSACTION")
+            try:
+                inserted_count = _insert_rows(target, rows_to_insert)
+                duplicate_count = len(rows_to_insert) - inserted_count
+                target.execute(
+                    """
+                    INSERT INTO restricted_import_batches VALUES
+                    (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
+                    """,
+                    [
+                        batch_id,
+                        expected_db_digest,
+                        expected_lineage_digest,
+                        table,
+                        received_at,
+                        total,
+                        inserted_count,
+                        duplicate_count,
+                        PRODUCTION_MODE,
+                        AI_BUY,
+                    ],
+                )
+                certified = target.execute(
+                    "SELECT COUNT(*) FROM restricted_candidates WHERE certified"
+                ).fetchone()[0]
+                admitted = target.execute(
+                    "SELECT COUNT(*) FROM restricted_candidates WHERE admission_status = ?",
+                    [ADMITTED_STATUS],
+                ).fetchone()[0]
+                if certified or admitted:
+                    raise ValueError("certified or admitted records are not permitted")
+                target.execute("COMMIT")
+            except Exception:
+                target.execute("ROLLBACK")
+                raise
+        finally:
+            target.close()
 
     return {
         "status": "IMPORTED_RESTRICTED_STAGING_ONLY",

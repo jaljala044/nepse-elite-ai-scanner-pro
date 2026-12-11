@@ -18,6 +18,7 @@ class ReportModel(BaseModel):
 class Provenance(ReportModel):
     repository: Literal["jaljala044/Nepse-master-data"]
     commit: SHA
+    workflow_checkout_commit: SHA
     workflow_run: Annotated[int, Field(gt=0)]
     artifact_id: Annotated[int, Field(gt=0)]
     artifact_sha256: Digest

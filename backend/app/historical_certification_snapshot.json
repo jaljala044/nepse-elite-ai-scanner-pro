@@ -3,6 +3,7 @@
   "source": {
     "repository": "jaljala044/Nepse-master-data",
     "commit": "829afe8ed17e3c5d512bf5b09341bdb0459ec64e",
+    "workflow_checkout_commit": "58b1a01a34abbca1eb75e030fbda7a451a10d981",
     "workflow_run": 48861708936,
     "artifact_id": 16561859873,
     "artifact_sha256": "4be8483df0bbdc42ec60dd3f76f5742844f9161c7ae89c483b3ff4678c071734",

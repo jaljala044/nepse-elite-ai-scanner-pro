@@ -62,3 +62,10 @@ assert.equal(I.rvol(series,7)[7],1);
 const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8"),chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
 for(const id of ["chart-period-ema9","chart-period-ema55","chart-period-ema20","chart-period-ema50","chart-period-sma50","chart-period-bands","chart-period-rsi","chart-period-atr","chart-period-rvol","chart-period-macd-fast","chart-period-macd-slow","chart-period-macd-signal","chart-color-ema9","chart-color-ema55","chart-color-ema20","chart-color-ema50","chart-color-sma50","chart-color-bands","chart-band-multiplier","chart-settings-apply","chart-settings-reset","chart-settings-status"])assert.ok(chartHtml.includes('id="'+id+'"'),id);
 assert.ok(chartSource.includes('next["macd-fast"]>=next["macd-slow"]'));
+
+// CH02: RSI smoothing is causal and does not fill warmup gaps.
+const rs=I.rsi(a,14), sm=I.wilder(rs,14);
+assert.equal(sm[26],null);assert.equal(sm[27],100);
+assert.deepEqual(sm.slice(0,80),I.wilder(I.rsi(a.slice(0,80),14),14));
+assert.ok(chartHtml.includes('id="chart-rsi" checked'));
+assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));

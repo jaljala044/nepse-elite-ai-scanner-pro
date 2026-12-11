@@ -1,15 +1,13 @@
 """Experimental multi-exit replay, isolated from production recommendations.
 
-Gross execution scenarios only for partial exits: the existing round-trip
-cost function charges a new buy fee per invocation, so it cannot be used
-per exit without inventing the original acquisition cost. Net partial
-results remain unavailable until a lot-aware dated-cost adapter exists.
+Dated scenario costs allocate a single acquisition across individual sale legs.
 """
 from decimal import Decimal, ROUND_FLOOR
 from math import isfinite
 from .trade_stop_research import _validated, _number, atr
+from .trade_lot_costs import lot_costs
 
-VERSION = "tp-advanced/1"
+VERSION = "tp-advanced/2"
 
 def allocate(quantity, fractions):
     """Largest-remainder whole-share allocation, stable ties by target order."""
@@ -33,7 +31,7 @@ def simulate_advanced(rows, *, decision_date, entry, stop, quantity,
                       permissions, pending_sessions, max_holding_sessions,
                       targets=None, fractions=None, trailing=None,
                       atr_period=14, atr_multiple=3.0, chandelier_window=22,
-                      break_even_after_first=False):
+                      break_even_after_first=False, cost_schedule=None):
     """Caller scenario permissions, not evidence of executable orders.
 
     Targets are fixed at decision time. Trailing updates are computed at
@@ -72,11 +70,11 @@ def simulate_advanced(rows, *, decision_date, entry, stop, quantity,
             "quantity":quantity,"remaining_quantity":0,"status":"pending",
             "entry_date":None,"entry_price":None,"exit_date":None,
             "gross_pnl":None,"net_pnl":None,"net_r":None,
-            "cost_status":"unavailable_lot_aware_cost_model",
+            "cost_status":"unavailable",
             "events":[],"exits":[],"research_only":True,
             "production_eligible":False,"actionable":False,
             "limitations":["No certified settlement, liquidity, or session evidence.",
-                           "Net results withheld pending lot-aware costs.",
+                           "Net results require complete dated cost inputs; tax is a scenario.",
                            "No guaranteed fills; daily-bar sequence is uncertain."]}
     fill=None
     remaining=0
@@ -95,6 +93,15 @@ def simulate_advanced(rows, *, decision_date, entry, stop, quantity,
         result["gross_pnl"]=sum((x["price"]-fill)*x["quantity"] for x in result["exits"])
         if not remaining:
             result.update(status="closed_scenario",exit_date=day,exit_reason=reason)
+            if cost_schedule is not None:
+                try:
+                    costs=lot_costs(fill,quantity,result["entry_date"],result["exits"],cost_schedule)
+                    result.update(cost_details=costs,net_pnl=costs["net_pnl"],
+                                  net_return_pct=costs["net_return_pct"],
+                                  net_r=costs["net_pnl"]/((fill-stop)*quantity),
+                                  cost_status="scenario_only")
+                except (ValueError, TypeError, ArithmeticError, KeyError) as exc:
+                    result["cost_reason"]=str(exc)
     start=days.index(decision_date)
     for i in range(start+1,len(rows)):
         row=rows[i]

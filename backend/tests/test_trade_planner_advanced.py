@@ -48,9 +48,9 @@ class AdvancedReplayTests(unittest.TestCase):
         self.assertEqual([x["price"] for x in r["exits"]],[120,98])
         self.assertEqual(r["gross_pnl"],90)
     def test_trailing_next_observation(self):
-        r=replay([(95,98,94,96),(100,105,96,102),(110,121,109,120),(105,110,104,106)],
+        r=replay([(95,98,94,96),(100,105,96,102),(110,121,109,120),(100,110,99,106)],
                  targets=[],fractions=None,trailing="atr_close",atr_period=1,atr_multiple=1)
-        self.assertEqual(r["exits"][0]["price"],105)
+        self.assertEqual(r["exits"][0]["price"],100)
         self.assertEqual(r["exits"][0]["reason"],"stop")
     def test_time_exit_at_open(self):
         r=replay([(95,98,94,96),(100,105,96,102),(105,130,80,90)],
@@ -62,3 +62,11 @@ class AdvancedReplayTests(unittest.TestCase):
                  overrides={"2025-01-03":{"sell":False}})
         self.assertEqual(r["exits"][0]["price"],110)
         self.assertEqual(r["exit_reason"],"stop")
+
+    def test_chandelier_next_observation(self):
+        r=replay([(95,98,94,96),(100,105,96,102),(110,121,109,120),(100,110,99,106)],
+                 targets=[],fractions=None,trailing="chandelier",atr_period=1,
+                 atr_multiple=1,chandelier_window=2)
+        self.assertEqual(r["exit_date"],"2025-01-04")
+        self.assertEqual(r["exits"][0]["price"],100)
+        self.assertEqual(r["exits"][0]["reason"],"stop")

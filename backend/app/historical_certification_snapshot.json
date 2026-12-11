@@ -1,0 +1,35 @@
+{
+  "schema_version": "nepse-historical-certification/1",
+  "source": {
+    "repository": "jaljala044/Nepse-master-data",
+    "commit": "829afe8ed17e3c5d512bf5b09341bdb0459ec64e",
+    "workflow_run": 48861708936,
+    "artifact_id": 16561859873,
+    "artifact_sha256": "4be8483df0bbdc42ec60dd3f76f5742844f9161c7ae89c483b3ff4678c071734",
+    "summary_sha256": "1fd1b003bd139d583d4a980297fde252d9a18f0ca3dfcfe89ded4a7502d35257",
+    "record_csv_sha256": "25db10d957ae41fd570f14e865ffba54e30a3a95b52fba15b0227edab88001e4",
+    "diagnostic_run_id": "cdcf38101e48e0a1c46cf32c2760b0617ab891cbd82d142494b23feecba7d059"
+  },
+  "ledger_records": 211311,
+  "raw_ohlc_ledger_attested": 211311,
+  "volume_unverified": 211311,
+  "turnover": {
+    "floorsheet_corroborated": 74577,
+    "official_corroborated": 8947,
+    "matched_lineage_pending": 34362,
+    "conflicts": 1714,
+    "rounding_variances": 8,
+    "unverified": 91703
+  },
+  "owner_verified": null,
+  "independent_provider_verified": null,
+  "ca_unverified": 211311,
+  "pit_unverified": 211311,
+  "adjusted_series_unverified": 211311,
+  "production_eligible_records": 0,
+  "blocked_records": 211311,
+  "admitted_records": 0,
+  "production": "HOLD",
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED"
+}

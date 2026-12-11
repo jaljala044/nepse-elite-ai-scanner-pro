@@ -8,6 +8,7 @@ on:
       - "compose*.yaml"
       - "backend/**"
       - "frontend/**"
+      - "e2e/historical-certification.spec.mjs"
       - "requirements*.txt"
       - "package.json"
       - "package-lock.json"
@@ -239,6 +240,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref == 'chatgpt/historical-certification-dashboard' && github.event.pull_request.head.sha || github.sha }}
       - name: Build image
         run: docker build -f Dockerfile.research -t nepse-staging:ci .
       - name: Start app
@@ -260,7 +263,7 @@ jobs:
         env:
           BASE_URL: http://127.0.0.1:18000
           NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
-        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs e2e/open-symbol.spec.mjs e2e/pwa-resilience.spec.mjs --reporter=line
+        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs e2e/open-symbol.spec.mjs e2e/pwa-resilience.spec.mjs e2e/historical-certification.spec.mjs --reporter=line
       - name: Upload screenshots/traces on failure
         if: failure()
         uses: actions/upload-artifact@v4

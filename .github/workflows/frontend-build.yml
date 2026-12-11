@@ -35,6 +35,9 @@ jobs:
         run: |
           npm run check
           npm run build
+          for asset in index.html historical-certification.js sw.js; do
+            cmp "$asset" "public-build/$asset"
+          done
           test -s public-build/vendor/lightweight-charts.standalone.production.mjs
           test -s public-build/vendor/LICENSE
           test -s public-build/vendor/NOTICE

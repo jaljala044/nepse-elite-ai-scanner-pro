@@ -1,3 +1,5 @@
+import duckdb
+import os
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -24,6 +26,7 @@ from .broker_pattern_detector import detect_broker_patterns
 from .index_intelligence import build_verified_index_intelligence
 from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
+from .restricted_candidate_ingestion import integrity_report as restricted_integrity_report
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
@@ -363,6 +366,37 @@ def research_readiness():
             "combined_strategy": "research_test_not_approved",
         },
         "missing_evidence_policy": "UNKNOWN",
+    }
+
+@app.get("/v1/research/restricted-candidates/status")
+def restricted_candidate_status():
+    """Report restricted staging integrity without exposing candidate records.
+
+    Candidates are never admitted, certified or production-eligible, so this
+    endpoint intentionally returns counts and checks only, never price rows or
+    candidate payloads.
+    """
+    path = Path(os.getenv(
+        "NEPSE_RESTRICTED_CANDIDATE_DB",
+        str(Path(__file__).resolve().parents[1] / "data" / "nepse-restricted-candidates.duckdb"),
+    )).expanduser()
+    try:
+        report = restricted_integrity_report(path)
+    except (OSError, ValueError, duckdb.Error) as exc:
+        raise HTTPException(503, "Restricted candidate staging unavailable") from exc
+    return {
+        "schema_version": 1,
+        "mode": "restricted_staging_only",
+        "production": "HOLD",
+        "ai_buy": "DISABLED",
+        "production_eligible": False,
+        "records_exposed": 0,
+        "rows_on_disk": report["rows_on_disk"],
+        "distinct_symbols": report["distinct_symbols"],
+        "certified": report["certified"],
+        "admitted": report["admitted"],
+        "checks": report["checks"],
+        "ok": report["ok"],
     }
 
 @app.get("/v1/symbols")

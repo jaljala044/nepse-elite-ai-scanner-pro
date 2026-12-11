@@ -51,3 +51,14 @@ for(const args of [[100,110,120],[100,90,80],[0,0,1],[NaN,90,120],["100",90,120]
 assert.equal(I.structureLevels(pivotRows.slice(0,6)).resistance,null);
 assert.equal(I.structureLevels(pivotRows).resistance.price,21);
 assert.equal(I.structureLevels(pivotRows).resistance.confirmedDate,pivotRows[6].date);
+
+// Configurable chart periods retain causal prefixes and warmup behavior.
+for(const n of [1,7,31,1000]){for(const fn of [I.ema,I.sma,I.rsi])assert.deepEqual(fn(a,n).slice(0,80),fn(a.slice(0,80),n));}
+assert.deepEqual(I.bands([1,2,3],3,1).middle,[null,null,2]);
+assert.equal(I.macd(a,5,10,3).signal[10],null);
+assert.ok(Number.isFinite(I.macd(a,5,10,3).signal[11]));
+assert.equal(I.atr(series,7)[5],null);
+assert.equal(I.rvol(series,7)[7],1);
+const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8"),chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
+for(const id of ["chart-period-ema9","chart-period-ema55","chart-period-ema20","chart-period-ema50","chart-period-sma50","chart-period-bands","chart-period-rsi","chart-period-atr","chart-period-rvol","chart-period-macd-fast","chart-period-macd-slow","chart-period-macd-signal","chart-color-ema9","chart-color-ema55","chart-color-ema20","chart-color-ema50","chart-color-sma50","chart-color-bands","chart-band-multiplier","chart-settings-apply","chart-settings-reset","chart-settings-status"])assert.ok(chartHtml.includes('id="'+id+'"'),id);
+assert.ok(chartSource.includes('next["macd-fast"]>=next["macd-slow"]'));

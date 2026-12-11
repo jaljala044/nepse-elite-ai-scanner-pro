@@ -30,7 +30,14 @@ for (const [name, viewport] of [
       const dashboardNav = page.getByRole("navigation", { name: "Dashboard navigation", exact: true });
       await expect(dashboardNav).toBeVisible();
       for (const s of [...SECTIONS, "live", "release-status", "financials"]) {
-        await dashboardNav.locator(`a[href="#${s}"]`).click();
+        const link = dashboardNav.locator(`a[href="#${s}"]`);
+        const more = dashboardNav.locator("details.shell-more");
+        if (await more.locator(`a[href="#${s}"]`).count() && !await more.evaluate(d => d.open)) {
+          await more.locator("summary").click();
+          await expect(more).toHaveAttribute("open", "");
+        }
+        await expect(link).toBeVisible();
+        await link.click();
         await expect(page).toHaveURL(new RegExp("#" + s + "$"));
         await expect(page.locator(`#${s}`)).toBeInViewport();
       }

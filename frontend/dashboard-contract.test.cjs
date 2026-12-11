@@ -46,7 +46,7 @@ for (const endpoint of [
 }
 
 assert.ok(
-  app.includes('score===null||score===undefined?"UNKNOWN":String(score)'),
+  app.includes('Number.isFinite(score)&&score>=0&&score<=100?String(score):"UNKNOWN"'),
   "null market-health score must remain UNKNOWN"
 );
 assert.ok(
@@ -116,11 +116,10 @@ test("overview finishes failed cards and preserves missing values", async () => 
   });
   await tick();
   assert.equal(byId("overview-indices").children[0].children[0].textContent, "NEPSE & market");
-  assert.equal(byId("overview-indices").children[0].children[2].textContent, "Unavailable (+1.20%)");
-  assert.equal(byId("overview-sectors").children[0].children[2].textContent, "Unavailable");
-  assert.equal(byId("overview-sectors").children[1].children[2].textContent, "Unavailable");
+  assert.equal(byId("overview-indices").children[0].children[2].textContent, "Unavailable · Unavailable (+1.20%)");
+  assert.match(byId("overview-sectors").children[0].textContent,/2 sector values unavailable/);
   assert.equal(byId("overview-breadth").textContent, "Unavailable");
-  assert.equal(byId("overview-tops").children[0].children[0].children[2].textContent, "Unavailable");
+  assert.equal(byId("overview-tops").children[0].children[0].children[1].children[2].textContent, "Unavailable");
   assert.equal(byId("health-gauge").children[0].attributes["aria-label"], "Market health 42.0 of 100");
   live = null;
   await byId("refresh").handlers.click();
@@ -222,4 +221,97 @@ test("unified coverage preserves partial values, empty results and HTTP errors",
 });
 test("unified coverage tracked build is byte-identical to source", () => {
   assert.deepEqual(fs.readFileSync(path.join(root,"unified-coverage.js")),fs.readFileSync(path.join(root,"public-build","unified-coverage.js")));
+});
+
+test("breadth bar requires complete nonnegative counts and actual index levels", async () => {
+  let market = {indices:{data:[{index:"NEPSE",currentValue:2600,change:0,perChange:0}]},
+    breadth:{advancing:120,declining:80,unchanged:20}};
+  const byId=loadPanel(app,async url=>response(url==="/v1/live/market"?market:{}));
+  await tick();
+  const index=byId("overview-indices").children[0].children[2];
+  assert.equal(index.textContent,"2600.00 · +0.00 (+0.00%)");
+  assert.equal(index.className,undefined);
+  const bar=byId("overview-breadth").children[1];
+  assert.equal(bar.attributes["aria-label"],"Advancing: 120, Declining: 80, Unchanged: 20");
+  assert.equal(bar.children.length,3);
+  for(const breadth of [{advancing:12,declining:null,unchanged:0},{advancing:12,declining:-1,unchanged:2},{advancing:0,declining:0,unchanged:0}]){
+    market={breadth};
+    await byId("refresh").handlers.click();
+    assert.equal(byId("overview-breadth").children.length,1);
+  }
+});
+test("invalid health scores do not render a numerical gauge", async () => {
+  for(const value of [-1,101,"42",true,null]){
+    const byId=loadPanel(app,async url=>response(url==="/v1/market-health"?{market_health_score:value}:{}));
+    await tick();
+    assert.match(byId("health-gauge").children[0].textContent,/Gauge unavailable/);
+    assert.equal(byId("market-health").textContent,"UNKNOWN");
+  }
+});
+test("scanner table never borrows an action from another horizon", () => {
+  const source=fs.readFileSync(path.join(root,"scanner.js"),"utf8");
+  assert.ok(source.includes('result.horizon_actions[horizonMode] ?? "Unavailable"'));
+  assert.ok(!source.includes('result.horizon_actions[horizonMode ==='));
+});
+test("clean market UI tracked assets match source", () => {
+  for(const name of ["app.js","scanner.js","index.html","phase1-shell.css","sw.js"]){
+    assert.deepEqual(fs.readFileSync(path.join(root,name)),fs.readFileSync(path.join(root,"public-build",name)));
+  }
+});
+
+test("daily top lists display up to ten source-published entries without inventing transaction counts", async () => {
+  const rows=Array.from({length:12},(_,i)=>({symbol:"S"+i,percentageChange:12-i,turnover:1000-i,shareTraded:100-i}));
+  const market={top_stocks:{status:"ok",data:{top_gainer:rows,top_loser:[],top_turnover:rows,top_trade:rows}}};
+  const byId=loadPanel(app,async url=>response(url==="/v1/live/market"?market:{}));
+  await tick();
+  const groups=byId("overview-tops").children[0].children;
+  assert.equal(groups.length,5);
+  assert.equal(groups[0].children[1].children[0].textContent,"1. S0");
+  const extra=groups[0].children[6];
+  assert.equal(extra.children[0].textContent,"View all 10");
+  assert.equal(extra.children.length,6);
+  assert.equal(extra.children[5].children[0].textContent,"10. S9");
+  assert.equal(groups[2].children[1].children[2].textContent,"1000.00");
+  assert.equal(groups[3].children[1].children[2].textContent,"100.00");
+  assert.match(groups[4].children[1].textContent,/Unavailable/);
+});
+
+test("home summary uses reported totals and never treats assembly time as a session date", async () => {
+  const market={summary:{status:"ok",data:[{detail:"Total Turnover",value:1000000},{detail:"Total Trades",value:null},{detail:"Total Volume",value:-1}]},generated_at_npt:"2026-12-10T15:00:00+05:45"};
+  const byId=loadPanel(app,async url=>response(url==="/v1/live/market"?market:{}));
+  await tick();
+  const tiles=byId("home-summary").children;
+  assert.equal(tiles.length,3);
+  assert.equal(tiles[0].children[1].textContent,"1,000,000");
+  assert.equal(tiles[1].children[1].textContent,"Unavailable");
+  assert.equal(tiles[2].children[1].textContent,"Unavailable");
+  assert.match(byId("home-market-timestamp").textContent,/not a trading-session date/);
+  market.summary={status:"unavailable",data:[{detail:"Total Turnover",value:1}]};
+  await byId("refresh").handlers.click();
+  assert.equal(byId("home-summary").textContent,"Unavailable");
+});
+test("sector ranking uses percentage change, sorts descending, and caps at ten", async () => {
+  const sector_values=Array.from({length:12},(_,i)=>({indexName:"Sector "+i,value:100+i,previous_value:100}));
+  sector_values.push({indexName:"Invalid",value:100,previous_value:0});
+  const byId=loadPanel(app,async url=>response(url==="/v1/live/market"?{sector_values}:{}));
+  await tick();
+  const rows=byId("overview-sectors").children;
+  assert.equal(rows.length,11);
+  assert.equal(rows[0].children[0].textContent,"1. Sector 11");
+  assert.equal(rows[9].children[0].textContent,"10. Sector 2");
+  assert.match(rows[10].textContent,/1 sector values unavailable/);
+});
+test("home ranking opens the selected stock profile", async () => {
+  let opened=null;
+  const market={top_stocks:{status:"ok",data:{top_gainer:[{symbol:"NABIL",percentageChange:2}]}}};
+  const byId=loadPanel(app,async url=>response(url==="/v1/live/market"?market:{}),{__nepseOpenSymbol:s=>{opened=s;}});
+  await tick();
+  byId("overview-tops").children[0].children[0].children[1].children[3].handlers.click();
+  assert.equal(opened,"NABIL");
+});
+test("historical performance is accessible from Home and Market without fake rows",()=>{
+  assert.match(html,/id="market-performance"/);
+  assert.equal((html.match(/href="#market-performance"/g)||[]).length,2);
+  assert.match(html,/id="performance-period"/);
+  assert.match(html,/No qualified results available/);
 });

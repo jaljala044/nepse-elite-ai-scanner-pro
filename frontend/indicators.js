@@ -1,0 +1,41 @@
+"use strict";
+/* Research-only indicators on observed bars. No scanner scoring dependencies. */
+(function(root){
+  function period(n){if(!Number.isInteger(n)||n<1||n>1000)throw new RangeError("Invalid period");return n;}
+  function values(a){if(!Array.isArray(a)||Array.from(a).some(v=>v!==null&&!Number.isFinite(v)))throw new TypeError("Invalid series");}
+  function sma(a,n){period(n);values(a);let sum=0,count=0;return a.map((v,i)=>{if(v!==null){sum+=v;count++;}if(i>=n&&a[i-n]!==null){sum-=a[i-n];count--;}return count===n?sum/n:null;});}
+  function smooth(a,n,k){period(n);values(a);let count=0,sum=0,prev=null;return a.map(v=>{if(v===null){count=0;sum=0;prev=null;return null;}if(prev===null){sum+=v;if(++count<n)return null;prev=sum/n;}else prev+=k*(v-prev);return prev;});}
+  function ema(a,n){return smooth(a,n,2/(period(n)+1));}
+  function wilder(a,n){return smooth(a,n,1/period(n));}
+  function rsi(a,n=14){period(n);values(a);const delta=a.map((v,i)=>i&&v!==null&&a[i-1]!==null?v-a[i-1]:null);const g=wilder(delta.map(v=>v===null?null:Math.max(v,0)),n),l=wilder(delta.map(v=>v===null?null:Math.max(-v,0)),n);return g.map((v,i)=>v===null||l[i]===null?null:l[i]===0?v===0?50:100:100-100/(1+v/l[i]));}
+  function macd(a,fast=12,slow=26,signal=9){period(fast);period(slow);period(signal);if(fast>=slow)throw new RangeError("Fast period must be smaller");const f=ema(a,fast),s=ema(a,slow),line=f.map((v,i)=>v===null||s[i]===null?null:v-s[i]),sig=ema(line,signal);return {line,signal:sig,histogram:line.map((v,i)=>v===null||sig[i]===null?null:v-sig[i])};}
+  function bands(a,n=20,m=2){if(!Number.isFinite(m)||m<=0)throw new RangeError("Invalid multiplier");const middle=sma(a,n),sd=middle.map((v,i)=>v===null?null:Math.sqrt(a.slice(i-n+1,i+1).reduce((s,x)=>s+(x-v)**2,0)/n));return {middle,upper:middle.map((v,i)=>v===null?null:v+m*sd[i]),lower:middle.map((v,i)=>v===null?null:v-m*sd[i])};}
+  function bars(rows){if(!Array.isArray(rows)||Array.from(rows).some((r,i)=>!r||!["open","high","low","close","volume"].every(k=>Number.isFinite(r[k]))||r.low<=0||r.high<Math.max(r.open,r.close,r.low)||r.low>Math.min(r.open,r.close)||r.volume<0||typeof r.date!=="string"||(i&&r.date<=rows[i-1].date)))throw new TypeError("Invalid ordered OHLCV");}
+  function atr(rows,n=14){bars(rows);return wilder(rows.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-rows[i-1].close),Math.abs(r.low-rows[i-1].close)):r.high-r.low),n);}
+  function obv(rows){bars(rows);let total=0;return rows.map((r,i)=>{if(i)total+=Math.sign(r.close-rows[i-1].close)*r.volume;return total;});}
+  function rvol(rows,n=20){bars(rows);const mean=sma(rows.map(r=>r.volume),n);return rows.map((r,i)=>i&&mean[i-1]>0?r.volume/mean[i-1]:null);}
+  // Strict pivots: a pivot is known only after n subsequent observations.
+  function swings(rows,n=3){bars(rows);period(n);const out=[];for(let i=n;i+n<rows.length;i++){const r=rows[i],peers=rows.slice(i-n,i+n+1).filter((_,j)=>j!==n);if(peers.every(p=>p.high<r.high))out.push({type:"high",index:i,date:r.date,price:r.high,confirmedIndex:i+n,confirmedDate:rows[i+n].date});if(peers.every(p=>p.low>r.low))out.push({type:"low",index:i,date:r.date,price:r.low,confirmedIndex:i+n,confirmedDate:rows[i+n].date});}return out;}
+  function mfi(rows,n=14){bars(rows);period(n);const typical=rows.map(r=>(r.high+r.low+r.close)/3);const p=typical.map((v,i)=>i?v>typical[i-1]?v*rows[i].volume:0:null),m=typical.map((v,i)=>i?v<typical[i-1]?v*rows[i].volume:0:null);const pos=sma(p,n),neg=sma(m,n);return pos.map((v,i)=>v===null||neg[i]===null?null:neg[i]===0?v===0?50:100:100-100/(1+v/neg[i]));}
+  // Wilder directional movement; first DX uses n completed transitions.
+  function adx(rows,n=14){bars(rows);period(n);const tr=rows.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-rows[i-1].close),Math.abs(r.low-rows[i-1].close)):null);
+    const dm=rows.map((r,i)=>{if(!i)return null;const u=r.high-rows[i-1].high,d=rows[i-1].low-r.low;return [u>d&&u>0?u:0,d>u&&d>0?d:0];});
+    const a=wilder(tr,n),p=wilder(dm.map(v=>v===null?null:v[0]),n),m=wilder(dm.map(v=>v===null?null:v[1]),n);
+    const diPlus=a.map((v,i)=>v===null?null:v===0?0:100*p[i]/v),diMinus=a.map((v,i)=>v===null?null:v===0?0:100*m[i]/v);
+    const dx=diPlus.map((v,i)=>v===null?null:v+diMinus[i]===0?0:100*Math.abs(v-diMinus[i])/(v+diMinus[i]));
+    return {adx:wilder(dx,n),diPlus,diMinus};}
+  // ATR-based research overlay, initialized at the first complete ATR.
+  function supertrend(rows,n=10,m=3){bars(rows);period(n);if(!Number.isFinite(m)||m<=0)throw new RangeError("Invalid multiplier");const a=atr(rows,n);let upper=null,lower=null,bull=false;const direction=[];const line=rows.map((r,i)=>{if(a[i]===null){direction.push(null);return null;}const mid=(r.high+r.low)/2,u=mid+m*a[i],l=mid-m*a[i];if(upper===null){upper=u;lower=l;bull=false;}else{upper=u<upper||rows[i-1].close>upper?u:upper;lower=l>lower||rows[i-1].close<lower?l:lower;bull=bull?r.close>=lower:r.close>upper;}direction.push(bull?"bullish":"bearish");return bull?lower:upper;});return {line,direction};}
+  // Nearest confirmed pivots on either side of the latest observed close.
+  // No claim of current order-book liquidity or future support strength.
+  function structureLevels(rows,n=3){bars(rows);period(n);if(!rows.length)return {support:null,resistance:null};const close=rows.at(-1).close,pivots=swings(rows,n);
+    const nearest=(type,side)=>pivots.filter(p=>p.type===type&&side(p.price)).sort((a,b)=>Math.abs(a.price-close)-Math.abs(b.price-close)||b.index-a.index)[0]||null;
+    return {support:nearest("low",v=>v<close),resistance:nearest("high",v=>v>close)};}
+  // User-entered hypothetical long geometry; not an evidence-qualified plan.
+  function scenario(entry,stop,target){if(![entry,stop,target].every(v=>Number.isFinite(v)&&v>0)||!(stop<entry&&entry<target))return null;
+    const risk=entry-stop,reward=target-entry,rr=reward/risk,riskPct=100*risk/entry;
+    if(![risk,reward,rr,riskPct].every(Number.isFinite))return null;
+    return {entry,stop,target,risk,reward,rr,riskPct};}
+  const api=Object.freeze({sma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,structureLevels,scenario});
+  if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
+})(typeof globalThis==="object"?globalThis:this);

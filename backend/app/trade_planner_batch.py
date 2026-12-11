@@ -1,4 +1,4 @@
-"""Fixed-target research comparison; deliberately no automatic strategy selection."""
+"""Research comparison; deliberately no automatic strategy selection."""
 from itertools import product
 from collections import Counter
 from datetime import date
@@ -6,12 +6,14 @@ from .trade_entry_research import entry_candidates, METHODS as ENTRIES, VERSION 
 from .trade_stop_research import _validated, stop_candidates, METHODS as STOPS, VERSION as STOP_VERSION
 from .trade_target_research import target_candidates, METHODS as TARGETS, VERSION as TARGET_VERSION
 from .trade_planner_replay import simulate, summarize, VERSION as REPLAY_VERSION
+from .trade_planner_advanced import simulate_advanced, allocate, VERSION as ADVANCED_VERSION
+from .trade_lot_costs import VERSION as LOT_COST_VERSION
 
-VERSION = "tp-batch/1"
+VERSION = "tp-batch/2"
 
 def registry():
     return [{"id":"/".join((VERSION,e,s,t)), "entry":e,"stop":s,"target":t,
-             "supported":e!="E05" and t not in ("T09","T10")}
+             "supported":e!="E05"}
             for e,s,t in product(ENTRIES,STOPS,TARGETS)]
 
 def run_batch(rows, *, combinations, decision_dates, permissions_by_decision,
@@ -63,14 +65,28 @@ def run_batch(rows, *, combinations, decision_dates, permissions_by_decision,
             if stop is None:
                 counts["stop_unavailable"]+=1
                 continue
-            target=target_candidates(prefix,entry,stop)["methods"][spec["target"]]["target"]
-            if target is None:
+            objective=target_candidates(prefix,entry,stop)["methods"][spec["target"]]
+            params=dict(decision_date=day,entry=entry,stop=stop,
+                        permissions=permissions_by_decision.get(day,{}),quantity=quantity,
+                        pending_sessions=pending_sessions,max_holding_sessions=max_holding_sessions,
+                        cost_schedule=cost_schedule)
+            if spec["target"]=="T09" and objective["status"]=="candidate":
+                fractions=[x["fraction"] for x in objective["objectives"]]
+                try:
+                    allocate(quantity,fractions)
+                except ValueError:
+                    counts["allocation_unavailable"]+=1
+                    continue
+                trade=simulate_advanced(rows,**params,targets=[x["price"] for x in objective["objectives"]],fractions=fractions)
+            elif spec["target"]=="T10":
+                trade=simulate_advanced(rows,**params,trailing="chandelier",
+                                        chandelier_window=objective["parameters"]["window"],
+                                        atr_multiple=objective["parameters"]["multiple"])
+            elif objective["target"] is not None:
+                trade=simulate(rows,**params,target=objective["target"])
+            else:
                 counts["target_unavailable"]+=1
                 continue
-            trade=simulate(rows,decision_date=day,entry=entry,stop=stop,target=target,
-                           permissions=permissions_by_decision.get(day,{}),quantity=quantity,
-                           pending_sessions=pending_sessions,max_holding_sessions=max_holding_sessions,
-                           cost_schedule=cost_schedule)
             regime=(regime_by_decision or {}).get(day,"unknown")
             if regime not in ("bull","sideways","bear","unknown"):
                 regime="unknown"
@@ -87,10 +103,11 @@ def run_batch(rows, *, combinations, decision_dates, permissions_by_decision,
                                           for r in ("bull","sideways","bear","unknown")}})
     return {"version":VERSION,"entry_version":ENTRY_VERSION,"stop_version":STOP_VERSION,
             "target_version":TARGET_VERSION,"replay_version":REPLAY_VERSION,
+            "advanced_version":ADVANCED_VERSION,"lot_cost_version":LOT_COST_VERSION,
             "reports":reports,"research_only":True,"production_eligible":False,
             "actionable":False,"winner":None,
             "limitations":["Caller regime labels and execution permissions are not certified.",
-                           "Fixed targets only; no portfolio or shared-capital simulation.",
+                           "No portfolio or shared-capital simulation.",
                            "No selection or optimization performed."]}
 
 def walk_forward_windows(dates, *, train, test, embargo):

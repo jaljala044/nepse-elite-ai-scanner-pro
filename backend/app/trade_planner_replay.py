@@ -10,7 +10,7 @@ from .trade_stop_research import _validated, _number, stop_candidates
 from .trade_target_research import target_candidates
 from .dated_execution_costs import scheduled_round_trip
 
-VERSION = "tp-replay/1"
+VERSION = "tp-replay/2"
 
 def combine_candidates(prefix, entry, stop_method, target_method, *,
                        stop_options=None, target_options=None):
@@ -40,7 +40,7 @@ def combine_candidates(prefix, entry, stop_method, target_method, *,
                 target_evidence_dates=target["evidence_dates"])
 
 def simulate(rows, *, decision_date, entry, stop, target, permissions,
-             quantity, pending_sessions, cost_schedule=None):
+             quantity, pending_sessions, cost_schedule=None, max_holding_sessions=None):
     """Conservative daily-bar scenario, with explicit execution permissions.
 
     Each future observation requires buy/sell permission, capacity in shares,
@@ -58,6 +58,8 @@ def simulate(rows, *, decision_date, entry, stop, target, permissions,
         raise ValueError("whole positive quantity required")
     if type(pending_sessions) is not int or pending_sessions <= 0:
         raise ValueError("positive pending session limit required")
+    if max_holding_sessions is not None and (type(max_holding_sessions) is not int or max_holding_sessions < 1):
+        raise ValueError("invalid holding limit")
     cutoff = date.fromisoformat(str(decision_date)).isoformat()
     days = [str(r["date"]) for r in rows]
     if cutoff not in days:
@@ -80,6 +82,8 @@ def simulate(rows, *, decision_date, entry, stop, target, permissions,
     stopped = False
     adverse = favorable = 0.0
     observed = 0
+    held = 0
+    timed_out = False
     def event(day, kind, **details):
         out["events"].append({"date": day, "type": kind, **details})
     def finish(day, price, reason):
@@ -137,6 +141,9 @@ def simulate(rows, *, decision_date, entry, stop, target, permissions,
             if observed >= pending_sessions:
                 return dict(out, status="expired")
             continue
+        held += 1
+        if max_holding_sessions is not None and held >= max_holding_sessions:
+            timed_out = True
         can_sell = p["sell"] and capacity and day > entered
         if stopped or l <= stop:
             stopped = True
@@ -145,6 +152,10 @@ def simulate(rows, *, decision_date, entry, stop, target, permissions,
                 previously_blocked = any(e["type"]=="stop_blocked" for e in out["events"])
                 return finish(day, o if previously_blocked else min(o,stop), "stop")
             event(day, "stop_blocked")
+        elif timed_out:
+            if can_sell:
+                return finish(day, o, "holding_limit")
+            event(day, "holding_limit_blocked")
         elif h >= target:
             if can_sell:
                 # No favorable gap improvement assumed.

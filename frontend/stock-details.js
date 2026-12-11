@@ -72,10 +72,28 @@
     make(svg,"text",{x:872,y:331,fill:"#98a8bc","font-size":12,"text-anchor":"end"},data.at(-1).date);
   }
 
+  function renderOverview(rows) {
+    const host=el("sd-session-candle"), range=el("sd-year-range");
+    host.replaceChildren();range.textContent="";
+    const last=rows.at(-1);
+    const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kathmandu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+    const date=Object.fromEntries(today.map(p=>[p.type,p.value]));
+    const current=date.year+"-"+date.month+"-"+date.day;
+    el("sd-session-status").textContent=(last.date===current?"Today's observed candle":"Latest observed candle (not today)")+" · "+last.date+" · uncertified · O "+last.open+" H "+last.high+" L "+last.low+" C "+last.close;
+    render([last],"sd-session-candle","latest observed daily candle");
+    const start=new Date(last.date+"T00:00:00Z");start.setUTCDate(start.getUTCDate()-364);
+    const cutoff=start.toISOString().slice(0,10), sample=rows.filter(r=>r.date>=cutoff);
+    const lo=Math.min(...sample.map(r=>r.low)),hi=Math.max(...sample.map(r=>r.high));
+    range.textContent="Observed 52-week range as of "+last.date+" · "+lo.toFixed(2)+" – "+hi.toFixed(2)+" · "+sample.length+" observations · "+(rows[0].date>cutoff?"partial history":"calendar span covered; completeness unverified");
+    const gauge=make(host,"svg",{viewBox:"0 0 320 35",role:"img","aria-label":"Observed range, close "+last.close});
+    make(gauge,"line",{x1:10,x2:310,y1:17,y2:17,stroke:"#98a8bc","stroke-width":4});
+    make(gauge,"circle",{cx:10+300*(hi===lo?.5:(last.close-lo)/(hi-lo)),cy:17,r:6,fill:"#45d6a0"});
+  }
   async function loadCandidates(sym, id) {
     const status=el("sd-chart-status"), summary=el("sd-candidate-summary"), host=el("sd-chart-container");
     status.textContent=summary.textContent="Loading "+sym+" candidate history…";
     host.replaceChildren();
+    el("sd-session-candle").replaceChildren();el("sd-year-range").textContent="";el("sd-session-status").textContent="Loading observed session…";
     if(pending) pending.abort();
     const request = new AbortController(); pending=request;
     const timeout = setTimeout(()=>request.abort(),12000);
@@ -90,6 +108,7 @@
           d.status!=="RESEARCH_ONLY" || !Array.isArray(d.rows) || !d.rows.length){
         const reason=Array.isArray(d.reasons)?d.reasons.join("; "):"no supported observations";
         status.textContent=summary.textContent="UNAVAILABLE — "+sym+" candidate history: "+reason;
+        el("sd-session-status").textContent="Observed session unavailable";
         return;
       }
       const seen=new Set();
@@ -112,10 +131,10 @@
       const text=sym+" · "+rows.length+" candidate observations · "+rows[0].date+" to "+rows.at(-1).date+
         " · RESEARCH ONLY / UNCERTIFIED · "+conflicts+" conflicting dates withheld"+withheld+missing;
       summary.textContent=text;status.textContent=text+" · showing last "+Math.min(rows.length,120)+" observed candles; no certified session spacing.";
-      render(rows);
+      render(rows);renderOverview(rows);
     } catch(e) {
       if(id!==generation)return;
-      host.replaceChildren();
+      host.replaceChildren();el("sd-session-candle").replaceChildren();el("sd-year-range").textContent="";el("sd-session-status").textContent="Observed session unavailable";
       status.textContent=summary.textContent="UNAVAILABLE — "+sym+" candidate history: "+e.message;
     } finally {clearTimeout(timeout);if(pending===request)pending=null;}
   }

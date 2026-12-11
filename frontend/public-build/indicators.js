@@ -26,6 +26,16 @@
     return {adx:wilder(dx,n),diPlus,diMinus};}
   // ATR-based research overlay, initialized at the first complete ATR.
   function supertrend(rows,n=10,m=3){bars(rows);period(n);if(!Number.isFinite(m)||m<=0)throw new RangeError("Invalid multiplier");const a=atr(rows,n);let upper=null,lower=null,bull=false;const direction=[];const line=rows.map((r,i)=>{if(a[i]===null){direction.push(null);return null;}const mid=(r.high+r.low)/2,u=mid+m*a[i],l=mid-m*a[i];if(upper===null){upper=u;lower=l;bull=false;}else{upper=u<upper||rows[i-1].close>upper?u:upper;lower=l>lower||rows[i-1].close<lower?l:lower;bull=bull?r.close>=lower:r.close>upper;}direction.push(bull?"bullish":"bearish");return bull?lower:upper;});return {line,direction};}
-  const api=Object.freeze({sma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend});
+  // Nearest confirmed pivots on either side of the latest observed close.
+  // No claim of current order-book liquidity or future support strength.
+  function structureLevels(rows,n=3){bars(rows);period(n);if(!rows.length)return {support:null,resistance:null};const close=rows.at(-1).close,pivots=swings(rows,n);
+    const nearest=(type,side)=>pivots.filter(p=>p.type===type&&side(p.price)).sort((a,b)=>Math.abs(a.price-close)-Math.abs(b.price-close)||b.index-a.index)[0]||null;
+    return {support:nearest("low",v=>v<close),resistance:nearest("high",v=>v>close)};}
+  // User-entered hypothetical long geometry; not an evidence-qualified plan.
+  function scenario(entry,stop,target){if(![entry,stop,target].every(v=>Number.isFinite(v)&&v>0)||!(stop<entry&&entry<target))return null;
+    const risk=entry-stop,reward=target-entry,rr=reward/risk,riskPct=100*risk/entry;
+    if(![risk,reward,rr,riskPct].every(Number.isFinite))return null;
+    return {entry,stop,target,risk,reward,rr,riskPct};}
+  const api=Object.freeze({sma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,structureLevels,scenario});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
 })(typeof globalThis==="object"?globalThis:this);

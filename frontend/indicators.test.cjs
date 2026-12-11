@@ -45,3 +45,9 @@ assert.deepEqual(I.swings(pivotRows.slice(0,6)),[]);
 assert.deepEqual(I.swings(pivotRows).map(p=>[p.type,p.index,p.confirmedIndex]),[["high",3,6]]);
 assert.throws(()=>I.sma(Array(3),2),TypeError);
 assert.throws(()=>I.adx(Array(3)),TypeError);
+
+assert.deepEqual(I.scenario(100,90,120),{entry:100,stop:90,target:120,risk:10,reward:20,rr:2,riskPct:10});
+for(const args of [[100,110,120],[100,90,80],[0,0,1],[NaN,90,120],["100",90,120]])assert.equal(I.scenario(...args),null);
+assert.equal(I.structureLevels(pivotRows.slice(0,6)).resistance,null);
+assert.equal(I.structureLevels(pivotRows).resistance.price,21);
+assert.equal(I.structureLevels(pivotRows).resistance.confirmedDate,pivotRows[6].date);

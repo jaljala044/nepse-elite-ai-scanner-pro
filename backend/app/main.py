@@ -4,7 +4,7 @@ import re
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request, Depends
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request, Depends, Response
 from pydantic import BaseModel, Field, ConfigDict
 from .broker_context_server import server_context
 from .broker_mode_research import mode_research
@@ -34,6 +34,8 @@ from .backtest_dashboard_export import build_dashboard_payload
 from .canonical_history_consumer import load_certified_ohlcv_bars
 from .runtime_generation import artifact_authorized, generation_status as gen_status
 from .ca_research_endpoints import register_ca_research_routes
+from . import historical_certification
+from fastapi.responses import JSONResponse
 
 # Private stores and SQLite journals/WAL/SHM/temp files are created by the
 # kernel with the process umask. A permissive default (022) would expose them
@@ -2084,6 +2086,27 @@ def release_status():
     read-only, fail-closed."""
     from . import release_status as _rs
     return _rs.release_status()
+
+
+@app.get(
+    "/v1/research/historical-certification",
+    response_model=historical_certification.HistoricalCertification,
+    responses={503: {"description": "Qualified certification snapshot unavailable"}},
+)
+def historical_certification_report(response: Response):
+    """Return aggregate diagnostic evidence from the pinned hosted run."""
+    try:
+        report = historical_certification.load_historical_certification(
+            historical_certification.REPORT_PATH
+        )
+    except (OSError, ValueError):
+        return JSONResponse(
+            {"detail": "Historical certification snapshot unavailable"},
+            status_code=503,
+            headers={"Cache-Control": "no-store"},
+        )
+    response.headers["Cache-Control"] = "no-store"
+    return report
 
 
 @app.get("/v1/research/financial-symbols")

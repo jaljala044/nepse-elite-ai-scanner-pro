@@ -1,0 +1,7 @@
+# Agent 10 security bundle publication — transport blocker
+
+Physical bundle available in central chat, 111787 bytes, independently calculated SHA256 544e03ee3f09ead6f51296aa4fb5722e52ad67d12c3f2cfc7c7e3175efa048d9. git bundle list-heads confirms aa91779b9ad8cdba7c9a8483297b25e25d1f3766 HEAD; prerequisite 6ffac5a8d067a0735f28bef183e617790d025563. Local git ls-remote reproduced DNS failure. Agent1 reported missing attachment in its separate chat and same Git DNS failure, evidence comment 7470794194 on PR603. Connector cannot import pack preserving original commit IDs. Full bundle verify, tree integrity, source review and hosted qualification outstanding.
+
+Current PR heads: [{"pr":599,"sha":"6ffac5a8d067a0735f28bef183e617790d025563"},{"pr":601,"sha":"f5545d7fda9614aaa2a1d5fa91612509257084f3"},{"pr":602,"sha":"fbe5d19793fcd794efb72409bcc4b44e8732f83e"}].
+
+Decision: hand off only original bundle import and non-force branch publication to existing Agent6 integration environment with authorized Git transport, subject to actual access and zero expenditure. Agent9 coordinates transfer; Agent1/2 retain feasible source review, CI and compatibility tasks; Agent7 independent acceptance. No new Freebuff implementation. No separate Agent2 Git transport attempt established in this turn; same central environment is blocked, so Agent2 can assess any alternative free transport before handoff if available. No security branch published, no merge/deploy, no promotion. Preserve historical evidence. Production HOLD; AI/BUY disabled.

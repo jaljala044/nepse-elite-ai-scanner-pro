@@ -1,0 +1,11 @@
+namespace,owner,original_task_scope,status,evidence
+"v2","agent-1","A01–A50 runtime/regression","OPEN_OR_PARTIAL_RECONCILIATION","PR #600; ed698443; 4/7 workflows; 8 failures"
+"v2","agent-2","B01–B50 PIT certification; retain separate C201+ governance backlog","OPEN_OR_PARTIAL_RECONCILIATION","PR #601 f5545d7f 5/5; master-data #97 bc71c4ae"
+"v2","agent-3","Floorsheet and turnover recovery","OPEN_OR_PARTIAL_RECONCILIATION","Historical evidence; current head unverified"
+"v2","agent-4","Historical manifests and market intelligence","OPEN_OR_PARTIAL_RECONCILIATION","Historical evidence; current head unverified"
+"v2","agent-5","Canonical generation and admission","OPEN_OR_PARTIAL_RECONCILIATION","Historical evidence; current head unverified"
+"v2","agent-6","Application integration and release qualification","OPEN_OR_PARTIAL_RECONCILIATION","PR #599 6ffac5a8 7/7"
+"v2","agent-7","Independent QA and acceptance","OPEN_OR_PARTIAL_RECONCILIATION","docs/AGENT11_MASTER_REGISTER_2026-12-02.md; preserve denominator 40"
+"v2","agent-8","D01–D50 cross-repository data gap audit","OPEN_OR_PARTIAL_RECONCILIATION","User reports active; branch and progress unverified"
+"v2","agent-9","Central register and dependency coordination","OPEN_OR_PARTIAL_RECONCILIATION","This additive register; no independent release approval"
+"v2","agent-10","Phase 7 security closure","OPEN_OR_PARTIAL_RECONCILIATION","Reported local 07869401; publication blocked; not independently reproduced"

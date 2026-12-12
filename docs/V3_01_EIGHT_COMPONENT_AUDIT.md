@@ -41,6 +41,8 @@ The current feature pipeline is deliberately a research-only, fail-closed previe
 - **Weight application:** correctly occurs once in `score_scan()`. Upstream feature functions emit their own 0..100 descriptors; no pre-weighting is visible in the inspected feature pipeline.
 - **Trust boundary:** `score_scan()` accepts caller-supplied gate booleans and Stage-1 quality; it does not independently verify their provenance. The caller must bind these flags to independently verified evidence. The current `build_feature_snapshot()` avoids relying on them by hardcoding fail-closed values.
 
+- **Trust-boundary test gap:** `backend/tests/test_scoring_engine.py::test_complete_high_quality_confirmed_setup_can_buy` supplies `HIGH`, `True` gate flags and `2.5R` directly, then confirms the pure scoring function can return `BUY`. This verifies gate evaluation, not evidence provenance. The inspected tests do not prove that untrusted/request-supplied flags are unable to authorize BUY or that only a server-created, evidence-bound qualification can satisfy the gates. Before production integration, add boundary tests for untrusted flags and missing, stale, mismatched-cutoff or unverifiable evidence; also prove the research-only preview cannot issue BUY. This is a future integration blocker, not evidence that the current hardcoded preview path issues BUY.
+
 **Relevant tests:** `backend/tests/test_scoring_engine.py`, `backend/tests/test_scoring_feature_bundle.py`.
 
 ## Eight-component evidence table
@@ -190,15 +192,16 @@ Existing synthetic tests cover many normal, missing, invalid and duplicate-input
 
 | Rank | Gap | Impact | Required evidence/action |
 |---:|---|---|---|
-| 1 | Current feature pipeline hardcodes Stage-1 UNKNOWN, structure/liquidity/market false, RR unavailable and hard blocks | Prevents all BUY decisions in this path; correctly fail-closed | Separate reviewed integration of real Stage-1, structure, market and trade-plan gates; preserve no-BUY until qualified |
-| 2 | SMC is always experimental/null in production bundle | 5% permanently missing; full 100% coverage and BUY impossible through this pipeline | Separate methodology review, calibration/walk-forward and independent approval before changing status |
-| 3 | Liquidity feature requires quote/depth fields but pipeline passes OHLCV price rows without visible quote join | Likely liquidity component unavailable | Verify canonical quote schema and add timestamped evidence-backed join, or retain null |
-| 4 | Sector membership availability timestamp is not checked against decision_time in the inspected supplied-object gate | Point-in-time membership may be stale/late despite effective-date check | Bind source availability timestamp and review status to decision_time |
-| 5 | RS depends on verified final benchmark and complete eligible universe; official index/universe issues remain open | RS score may be null across the universe | Verify pinned official benchmark and active universe evidence |
-| 6 | Wyckoff score counts related candidate labels separately | Potential event-count amplification; not calibrated | Add event-family weighting/append-invariance research before calibration; no logic change in this audit |
-| 7 | Sector score omits v3.1 volume expansion, broker participation and turnover growth | Partial implementation of requested sector rotation score | Specify and evidence each additional input before adding it |
-| 8 | Broker/VSA scores are uncalibrated descriptive heuristics | Not predictive probabilities or standalone signals | Walk-forward calibration on eligible point-in-time history; keep current descriptive labels |
-| 9 | Unit tests are synthetic and were not run in this audit | No live historical performance or exact-head execution proof | Run exact-head tests in CI; separately qualify historical data before backtest claims |
+| 1 | Scoring API accepts caller-supplied Stage-1/gate flags without binding them to evidence provenance | A future caller could satisfy the pure BUY gate with untrusted booleans; current pipeline itself remains hardcoded fail-closed | Add a server-created evidence-bound qualification boundary and tests for untrusted, stale, mismatched-cutoff and unverifiable evidence before production integration |
+| 2 | Current feature pipeline hardcodes Stage-1 UNKNOWN, structure/liquidity/market false, RR unavailable and hard blocks | Prevents all BUY decisions in this path; correctly fail-closed | Separate reviewed integration of real Stage-1, structure, market and trade-plan gates; preserve no-BUY until qualified |
+| 3 | SMC is always experimental/null in production bundle | 5% permanently missing; full 100% coverage and BUY impossible through this pipeline | Separate methodology review, calibration/walk-forward and independent approval before changing status |
+| 4 | Liquidity feature requires quote/depth fields but pipeline passes OHLCV price rows without visible quote join | Likely liquidity component unavailable | Verify canonical quote schema and add timestamped evidence-backed join, or retain null |
+| 5 | Sector membership availability timestamp is not checked against decision_time in the inspected supplied-object gate | Point-in-time membership may be stale/late despite effective-date check | Bind source availability timestamp and review status to decision_time |
+| 6 | RS depends on verified final benchmark and complete eligible universe; official index/universe issues remain open | RS score may be null across the universe | Verify pinned official benchmark and active universe evidence |
+| 7 | Wyckoff score counts related candidate labels separately | Potential event-count amplification; not calibrated | Add event-family weighting/append-invariance research before calibration; no logic change in this audit |
+| 8 | Sector score omits v3.1 volume expansion, broker participation and turnover growth | Partial implementation of requested sector rotation score | Specify and evidence each additional input before adding it |
+| 9 | Broker/VSA scores are uncalibrated descriptive heuristics | Not predictive probabilities or standalone signals | Walk-forward calibration on eligible point-in-time history; keep current descriptive labels |
+| 10 | Unit tests are synthetic and were not run in this audit | No live historical performance or exact-head execution proof | Run exact-head tests in CI; separately qualify historical data before backtest claims |
 
 ## Acceptance disposition
 

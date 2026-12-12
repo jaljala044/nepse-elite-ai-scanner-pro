@@ -2,14 +2,14 @@
   "schema_version": "nepse-historical-certification/1",
   "source": {
     "repository": "jaljala044/Nepse-master-data",
-    "commit": "829afe8ed17e3c5d512bf5b09341bdb0459ec64e",
-    "workflow_checkout_commit": "58b1a01a34abbca1eb75e030fbda7a451a10d981",
-    "workflow_run": 48861708936,
-    "artifact_id": 16561859873,
-    "artifact_sha256": "4be8483df0bbdc42ec60dd3f76f5742844f9161c7ae89c483b3ff4678c071734",
-    "summary_sha256": "1fd1b003bd139d583d4a980297fde252d9a18f0ca3dfcfe89ded4a7502d35257",
-    "record_csv_sha256": "25db10d957ae41fd570f14e865ffba54e30a3a95b52fba15b0227edab88001e4",
-    "diagnostic_run_id": "cdcf38101e48e0a1c46cf32c2760b0617ab891cbd82d142494b23feecba7d059"
+    "commit": "446a7772d231036852cb4bca6d9293038a622f70",
+    "workflow_checkout_commit": "f2e14c0f4fdaa0b1209d830734bbc02fc319b64b",
+    "workflow_run": 48865074122,
+    "artifact_id": 16563753481,
+    "artifact_sha256": "0626ae2e7a660ae0cb5c28d988281e9b64eac33ebecc631c446867abb86c8fb3",
+    "summary_sha256": "94206e7532a4181c31d7c0a5b4d39bda574894bfea828802f383a61064f067fa",
+    "record_csv_sha256": "2c8b972925308b1c65b7ae61103e26877d405fcf1e4333e8d6cd816499c53d38",
+    "diagnostic_run_id": "559ffa726b560e9dfc943073463e2f9d8e02d8cdf551b8602f5c8aa6028e0566"
   },
   "ledger_records": 211311,
   "raw_ohlc_ledger_attested": 211311,
@@ -21,6 +21,13 @@
     "conflicts": 1714,
     "rounding_variances": 8,
     "unverified": 91703
+  },
+  "owner_dispositions": {
+    "input_sha256": "aff75654434bffb2bf4cde44b581d48f52d86a70665c056a274c171a64c5b821",
+    "supplied_pending": 5,
+    "repeat_holds": 2,
+    "conflict_holds": 1,
+    "no_trade_holds": 1
   },
   "owner_verified": null,
   "independent_provider_verified": null,

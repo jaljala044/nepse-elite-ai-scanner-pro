@@ -48,6 +48,12 @@
         ["Owner verification", report.owner_verified],
         ["Independent provider verification", report.independent_provider_verified],
       ]),
+      group("Owner dispositions under review", [
+        ["Supplied pending verification", report.owner_dispositions.supplied_pending],
+        ["Possible repeats on hold", report.owner_dispositions.repeat_holds],
+        ["Owner value conflicts on hold", report.owner_dispositions.conflict_holds],
+        ["Owner no-trade assertions on hold", report.owner_dispositions.no_trade_holds],
+      ]),
       group("Turnover evidence", [
         ["Floorsheet corroboration", report.turnover.floorsheet_corroborated],
         ["Official corroboration", report.turnover.official_corroborated],

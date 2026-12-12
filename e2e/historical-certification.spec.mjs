@@ -28,6 +28,10 @@ for (const width of [1440, 768, 390]) {
       await expect(valueFor(/^Volume unverified$/)).toHaveText(format.format(report.volume_unverified));
       await expect(valueFor(/^Owner verification$/)).toHaveText("Not reported");
       await expect(valueFor(/^Independent provider verification$/)).toHaveText("Not reported");
+      await expect(valueFor(/^Supplied pending verification$/)).toHaveText(format.format(report.owner_dispositions.supplied_pending));
+      await expect(valueFor(/^Possible repeats on hold$/)).toHaveText(format.format(report.owner_dispositions.repeat_holds));
+      await expect(valueFor(/^Owner value conflicts on hold$/)).toHaveText(format.format(report.owner_dispositions.conflict_holds));
+      await expect(valueFor(/^Owner no-trade assertions on hold$/)).toHaveText(format.format(report.owner_dispositions.no_trade_holds));
       await expect(valueFor(/^Official corroboration$/)).toHaveText(format.format(report.turnover.official_corroborated));
       await expect(valueFor(/^Conflicts$/)).toHaveText(format.format(report.turnover.conflicts));
       await expect(valueFor(/^Corporate action clearance unverified$/)).toHaveText(format.format(report.ca_unverified));

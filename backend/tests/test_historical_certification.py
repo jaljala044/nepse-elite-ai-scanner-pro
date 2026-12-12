@@ -34,6 +34,13 @@ class HistoricalCertificationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(response.json(), self.snapshot)
+        self.assertEqual(response.json()["owner_dispositions"], {
+            "input_sha256": "aff75654434bffb2bf4cde44b581d48f52d86a70665c056a274c171a64c5b821",
+            "supplied_pending": 5,
+            "repeat_holds": 2,
+            "conflict_holds": 1,
+            "no_trade_holds": 1,
+        })
         self.assertIsNone(response.json()["owner_verified"])
         self.assertIsNone(response.json()["independent_provider_verified"])
 
@@ -55,6 +62,8 @@ class HistoricalCertificationTests(unittest.TestCase):
             (("ca_unverified",), True),
             (("turnover", "conflicts"), -1),
             (("turnover", "conflicts"), self.snapshot["turnover"]["conflicts"] + 1),
+            (("owner_dispositions", "no_trade_holds"), self.snapshot["ledger_records"]),
+            (("owner_dispositions", "input_sha256"), "not-a-digest"),
             (("owner_verified",), 0),
             (("independent_provider_verified",), 0),
             (("admitted_records",), 1),

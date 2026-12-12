@@ -36,6 +36,17 @@ class Turnover(ReportModel):
     unverified: Count
 
 
+class OwnerDispositions(ReportModel):
+    input_sha256: Digest
+    supplied_pending: Count
+    repeat_holds: Count
+    conflict_holds: Count
+    no_trade_holds: Count
+
+    def record_count(self) -> int:
+        return self.supplied_pending + self.repeat_holds + self.conflict_holds + self.no_trade_holds
+
+
 class HistoricalCertification(ReportModel):
     schema_version: Literal["nepse-historical-certification/1"]
     source: Provenance
@@ -43,6 +54,7 @@ class HistoricalCertification(ReportModel):
     raw_ohlc_ledger_attested: Count
     volume_unverified: Count
     turnover: Turnover
+    owner_dispositions: OwnerDispositions
     owner_verified: None
     independent_provider_verified: None
     ca_unverified: Count
@@ -62,6 +74,7 @@ class HistoricalCertification(ReportModel):
         if any(count > self.ledger_records for count in (
             self.raw_ohlc_ledger_attested, self.volume_unverified,
             self.ca_unverified, self.pit_unverified, self.adjusted_series_unverified,
+            self.owner_dispositions.record_count(),
         )):
             raise ValueError("Evidence count exceeds ledger records")
         if self.blocked_records != self.ledger_records or (

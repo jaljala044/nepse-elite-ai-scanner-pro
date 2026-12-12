@@ -163,6 +163,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'chatgpt/historical-certification-dashboard' && github.event.pull_request.head.sha || github.sha }}
       - name: Install Caddy
         run: |
           curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -179,7 +181,7 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
       - name: Start Caddy with committed Caddyfile.example
         run: |
-          HASH=$(docker run --rm caddy:2 caddy hash-password --plaintext ci-password)
+          HASH=$(caddy hash-password --algorithm bcrypt --plaintext ci-password)
           # CI-only global options block (admin off); site config is the
           # committed deploy/staging/Caddyfile.example verbatim.
           { echo '{'; echo '  admin off'; echo '}'; cat deploy/staging/Caddyfile.example; } > /tmp/Caddyfile.ci

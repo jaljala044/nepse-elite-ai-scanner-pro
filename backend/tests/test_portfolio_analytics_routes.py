@@ -2,6 +2,7 @@ import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from datetime import datetime, timezone
 
 import hashlib
 import json
@@ -70,6 +71,11 @@ def _write_provenance(directory: Path, master_path: Path) -> tuple[str, str]:
 
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
     def setUp(self):
+        # Freeze only the evidence clock for the dated synthetic marks.
+        clock = patch("app.portfolio_evidence._now",
+                      return_value=datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+        clock.start()
+        self.addCleanup(clock.stop)
         self.tmp = private_temp_directory()
         tmp = Path(self.tmp.name)
         qpath, qsha = _write_quarantine_ledger(tmp)

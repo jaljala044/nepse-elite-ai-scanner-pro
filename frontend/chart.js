@@ -23,14 +23,15 @@ function renderIndicatorPanel(host,p,count){
  host.append(graph);
 }
 const periodDefaults=Object.freeze({"ema9":9,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9}), colorDefaults=Object.freeze({"ema9":"#eab308","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa"});
-let periods={...periodDefaults}, colors={...colorDefaults}, bandMultiplier=2;
+let periods={...periodDefaults}, colors={...colorDefaults}, bandMultiplier=2, rsiSmoothing="SMMA";
 function applyIndicatorSettings(){
  const next={};for(const key of Object.keys(periodDefaults)){const v=Number(el("chart-period-"+key).value);if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return;}next[key]=v;}
  const m=Number(el("chart-band-multiplier").value);if(!Number.isFinite(m)||m<0.1||m>10||next["macd-fast"]>=next["macd-slow"]){status("chart-settings-status","Invalid multiplier or MACD periods. Previous settings retained.");return;}
  const nextColors={};for(const key of Object.keys(colorDefaults)){const v=el("chart-color-"+key).value;if(!/^#[0-9a-f]{6}$/i.test(v)){status("chart-settings-status","Invalid color. Previous settings retained.");return;}nextColors[key]=v;}
- periods=next;colors=nextColors;bandMultiplier=m;status("chart-settings-status","Chart-only settings applied. Scanner strategy unchanged.");draw();
+ const smoothing=el("chart-rsi-smoothing-type").value;if(!["SMMA","SMA","EMA","WMA","VWMA"].includes(smoothing)){status("chart-settings-status","Invalid RSI smoothing. Previous settings retained.");return;}
+ periods=next;colors=nextColors;bandMultiplier=m;rsiSmoothing=smoothing;status("chart-settings-status","Chart-only settings applied. Scanner strategy unchanged.");draw();
 }
-function resetIndicatorSettings(){for(const [key,v] of Object.entries(periodDefaults))el("chart-period-"+key).value=v;for(const [key,v] of Object.entries(colorDefaults))el("chart-color-"+key).value=v;el("chart-band-multiplier").value=2;applyIndicatorSettings();}
+function resetIndicatorSettings(){for(const [key,v] of Object.entries(periodDefaults))el("chart-period-"+key).value=v;for(const [key,v] of Object.entries(colorDefaults))el("chart-color-"+key).value=v;el("chart-band-multiplier").value=2;el("chart-rsi-smoothing-type").value="SMMA";applyIndicatorSettings();}
 function draw(){svg.onclick=svg.onpointermove=svg.onpointerleave=null;svg.replaceChildren();status("chart-readout","");const frame=el("chart-frame").value, history=aggregate(frame), data=history.slice(-Number(el("chart-count").value));
 const I=globalThis.NepseIndicators, overlays=[];
 const close=history.map(r=>r.close);
@@ -48,7 +49,7 @@ if(I&&data.length){for(const [id,fn,n,color] of [["chart-ema9","ema",9,"#eab308"
 if(I&&data.length){
  if(el("chart-bands")?.checked){const b=I.bands(close,periods.bands,bandMultiplier);for(const k of ["upper","middle","lower"])overlays.push({label:"BB "+periods.bands+" / "+bandMultiplier+" "+k,values:b[k].slice(-data.length),color:colors.bands});}
  if(el("chart-supertrend")?.checked){const st=I.supertrend(history);overlays.push({label:"Supertrend 10 / 3",values:st.line.slice(-data.length),color:"#2dd4bf"});}
- if(el("chart-rsi")?.checked){const rsi=I.rsi(close,periods.rsi);panels.push({label:"RSI "+periods.rsi+" / SMMA "+periods["rsi-smoothing"],series:[{label:"RSI",values:rsi,color:"#a78bfa"},{label:"SMMA",values:I.wilder(rsi,periods["rsi-smoothing"]),color:"#eab308"}],bounds:[0,100],guides:[30,70]});}
+ if(el("chart-rsi")?.checked){const rsi=I.rsi(close,periods.rsi), n=periods["rsi-smoothing"], smoothed=rsiSmoothing==="VWMA"?I.vwma(rsi,history.map(r=>r.volume),n):I[{SMMA:"wilder",SMA:"sma",EMA:"ema",WMA:"wma"}[rsiSmoothing]](rsi,n);panels.push({label:"RSI "+periods.rsi+" / "+rsiSmoothing+" "+n,series:[{label:"RSI",values:rsi,color:"#a78bfa"},{label:rsiSmoothing,values:smoothed,color:"#eab308"}],bounds:[0,100],guides:[30,70]});}
  if(el("chart-macd")?.checked){const m=I.macd(close,periods["macd-fast"],periods["macd-slow"],periods["macd-signal"]);panels.push({label:"MACD "+["macd-fast","macd-slow","macd-signal"].map(k=>periods[k]).join(" / "),series:[{label:"MACD",values:m.line,color:"#60a5fa"},{label:"Signal",values:m.signal,color:"#eab308"},{label:"Histogram",values:m.histogram,color:"#94a3b8",histogram:true}],guides:[0]});}
  if(el("chart-atr")?.checked)panels.push({label:"ATR "+periods.atr,series:[{label:"ATR",values:I.atr(history,periods.atr),color:"#f0d78e"}]});
  if(el("chart-rvol")?.checked)panels.push({label:"Relative volume "+periods.rvol,series:[{label:"RVOL",values:I.rvol(history,periods.rvol),color:"#45d6a0"}],guides:[1]});

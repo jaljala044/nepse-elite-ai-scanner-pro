@@ -347,7 +347,8 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
     except (smtplib.SMTPException, TimeoutError, OSError) as exc:
         if not accepted:
             rejected = not sending or isinstance(exc, (
-                smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused, smtplib.SMTPDataError))
+                smtplib.SMTPHeloError, smtplib.SMTPRecipientsRefused,
+                smtplib.SMTPSenderRefused, smtplib.SMTPDataError))
             return {"ok": False, "definite_rejection": rejected,
                     "error": f"smtp_failed:{type(exc).__name__}"}
     return {"ok": True, "receipt": f"smtp:{host}:{port}", "delivered": False}
@@ -533,7 +534,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             clauses.append("portfolio_id=?")
             params.append(portfolio_id)
         candidates = con.execute(
-            "SELECT id,channel,status,delivery_state,recovery_scope FROM notification_outbox WHERE " +
+            "SELECT id,channel,status,delivery_state,recovery_scope,attempts FROM notification_outbox WHERE " +
             " AND ".join(clauses) + " ORDER BY created_at,id LIMIT ?",
             params + [limit]).fetchall()
         for cand in candidates:
@@ -542,7 +543,8 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             scope = getattr(adapter, "recovery_scope", None)
             if not isinstance(scope, str):
                 scope = None
-            if recover and (not scope or scope != cand["recovery_scope"]
+            if recover and (cand["attempts"] >= MAX_ATTEMPTS
+                            or not scope or scope != cand["recovery_scope"]
                             or not callable(getattr(adapter, "recover", None))):
                 con.execute("""UPDATE notification_outbox
                     SET delivery_state='recovery_required', claimed_until=NULL,
@@ -574,7 +576,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             # and a replacement claim both leave this row untouched.
             row = con.execute("""UPDATE notification_outbox
                 SET delivery_state='provider_pending', recovery_scope=?,
-                    claimed_until=NULL, recovery_due_at=?
+                    claimed_until=NULL, recovery_due_at=?, attempts=attempts+1
                 WHERE id=? AND claim_token=? AND status='processing'
                 RETURNING *""",
                 (scope, send_lease, item["id"], item["claim_token"])).fetchone()
@@ -598,7 +600,9 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                            "error": f"adapter_exception:{type(exc).__name__}"}
         # Commit this provider result before authorizing another send.
         with service._bound_session(expected_store=store, initialize=False) as (con, _):
-            attempts = row["attempts"] + 1
+            # The attempt was committed before provider invocation, including
+            # when a worker dies before it can record the provider result.
+            attempts = row["attempts"]
             if outcome.get("ok") and outcome.get("simulated"):
                 # Log/simulation transports are never reported as delivery.
                 fields = ("simulated", "simulated", attempts, None,

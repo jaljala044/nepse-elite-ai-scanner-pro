@@ -271,6 +271,53 @@ class PortfolioNotificationTests(unittest.TestCase):
         self.assertEqual(third["sent"], 1)
         self.assertEqual(recovered, sent * 2)
 
+    def test_smtp_helo_rejection_is_retryable(self):
+        import smtplib
+        from unittest.mock import MagicMock
+
+        server = MagicMock()
+        server.__enter__.return_value = server
+        server.send_message.side_effect = smtplib.SMTPHeloError(501, b"helo rejected")
+        with patch.object(notifications.smtplib, "SMTP", return_value=server):
+            result = notifications._smtp_send(
+                {"host": "localhost", "from_address": "sender@example.com"},
+                {"destination": "a@example.com", "payload": {}})
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["definite_rejection"])
+
+    def test_recovery_budget_survives_worker_interruptions(self):
+        self._enqueue_one()
+        now = datetime.now(timezone.utc) + timedelta(seconds=1)
+        keys = []
+
+        class WorkerInterrupted(BaseException):
+            pass
+
+        class Adapter:
+            recovery_scope = "synthetic/crash-budget"
+
+            def send(self, notification):
+                keys.append(notification["idempotency_key"])
+                raise WorkerInterrupted()
+
+            def recover(self, notification):
+                keys.append(notification["idempotency_key"])
+                raise WorkerInterrupted()
+
+        notifications.register_adapter("email", Adapter())
+        for attempt in range(1, notifications.MAX_ATTEMPTS + 1):
+            with self.assertRaises(WorkerInterrupted):
+                notifications.dispatch_pending(now=now)
+            with service._session() as con:
+                row = con.execute("SELECT attempts,delivery_state FROM notification_outbox").fetchone()
+            self.assertEqual(tuple(row), (attempt, "provider_pending"))
+            now += timedelta(hours=1)
+        result = notifications.dispatch_pending(now=now)
+        self.assertEqual(result["processed"], 0)
+        self.assertEqual(len(keys), notifications.MAX_ATTEMPTS)
+        self.assertEqual(len(set(keys)), 1)
+        self.assertEqual(notifications.outbox_status(self.owner, self.pid)["recovery_required"], 1)
+
     def test_recovery_hold_fences_stale_worker_and_preserves_provider_scope(self):
         self._enqueue_one()
         now = datetime.now(timezone.utc) + timedelta(seconds=1)

@@ -56,3 +56,7 @@ Latest full backend CI: [run 45832612455](https://github.com/jaljala044/nepse-el
 
 
 Final API hardening: the public `/v1/universe` response omits the server-local manifest path. Full backend CI passed again on that final change: [run 45832850787](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45832850787) — SUCCESS.
+
+## Instrument classification clarification — 2026-11-29
+
+Instrument type comes from explicit evidence-backed membership records, never from ticker prefixes or suffixes. SWMF (706) and NMBMF (704) are Microfinance equities in both dated candidate manifests; the MF suffix does not denote mutual-fund units in these cases. The suspected misclassification originated in project analysis, not an identified source-data defect. The 281-equity candidate scope is unchanged; historical identity, effective-dated sector membership and production admission remain separate evidence gates.

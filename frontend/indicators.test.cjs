@@ -107,3 +107,12 @@ assert.equal(I.priceMarkers(sarFixture.slice(0,1),sarFixture.slice(0,1)).previou
 assert.equal(I.priceMarkers([],[]),null);
 assert.equal(I.priceMarkers(sarFixture,[]),null);
 assert.ok(chartHtml.includes('id="chart-price-markers" checked'));
+
+// CH04/05: execute layout validation from the real chart source in an isolated VM.
+const vm=require("node:vm");
+const defaultsCode=chartSource.slice(chartSource.indexOf("const periodDefaults="),chartSource.indexOf("function applyIndicatorSettings"));
+const validationCode=chartSource.slice(chartSource.indexOf("const layoutKey="),chartSource.indexOf("function readLayouts"));
+const layoutTest=vm.runInNewContext(defaultsCode+validationCode+';({validLayout,example:{version:1,frame:"daily",count:80,periods:{...periodDefaults},colors:{...colorDefaults},checks:Object.fromEntries(layoutChecks.map(k=>[k,true])),smoothing:"SMMA",multiplier:2,step:.02,max:.2,width:1.7,opacity:1,height:125,style:"solid"}})');
+assert.equal(layoutTest.validLayout(layoutTest.example),true);
+for(const patch of [{version:2},{frame:"unknown"},{count:201},{opacity:0},{width:NaN},{height:99},{style:"invalid"},{step:.3,max:.2},{checks:{}},{periods:{}},{colors:{}}])assert.equal(layoutTest.validLayout({...layoutTest.example,...patch}),false);
+for(const id of ["chart-layout-save","chart-layout-load","chart-layout-delete","chart-line-width","chart-line-opacity","chart-line-style","chart-panel-height"])assert.ok(chartHtml.includes('id="'+id+'"'));

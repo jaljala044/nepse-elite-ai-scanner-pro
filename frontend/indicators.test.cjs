@@ -88,3 +88,12 @@ assert.ok(chartHtml.includes('id="chart-rsi-smoothing-type"'));
 for(const method of ["SMMA","SMA","EMA","WMA","VWMA"])assert.ok(chartHtml.includes(">"+method+"</option>"));
 for(const fn of [I.wilder,I.sma,I.ema,I.wma]){const smoothed=fn(rs,14);assert.ok(smoothed.slice(0,27).every(v=>v===null));assert.deepEqual(smoothed.slice(0,80),fn(rs.slice(0,80),14));}
 const weightedRsi=I.vwma(rs,weights,14);assert.ok(weightedRsi.slice(0,27).every(v=>v===null));assert.deepEqual(weightedRsi.slice(0,80),I.vwma(rs.slice(0,80),weights.slice(0,80),14));
+
+// CH03: EMA 21/200 and PSAR synthetic regression fixtures.
+const emaLongFixture=Array.from({length:250},(_,i)=>i+1);
+for(const n of [21,200]){const result=I.ema(emaLongFixture,n);assert.ok(result.slice(0,n-1).every(v=>v===null));assert.equal(result[n-1],(n+1)/2);assert.deepEqual(result.slice(0,220),I.ema(emaLongFixture.slice(0,220),n));}
+const sarFixture=[10,11,12,13,8,7,15,16].map((v,i)=>({date:"2025-01-"+String(i+1).padStart(2,"0"),open:v,close:v,high:v+1,low:v-1,volume:100}));
+const sarResult=I.psar(sarFixture);assert.equal(sarResult.line[0],null);assert.equal(sarResult.direction[1],"bullish");assert.equal(sarResult.line[1],9);assert.equal(sarResult.direction[4],"bearish");assert.equal(sarResult.direction[6],"bullish");
+for(let i=1;i<=sarFixture.length;i++){const prefix=I.psar(sarFixture.slice(0,i));assert.deepEqual(prefix.line,sarResult.line.slice(0,i));assert.deepEqual(prefix.direction,sarResult.direction.slice(0,i));}
+assert.throws(()=>I.psar(sarFixture,0.3,0.2),RangeError);
+for(const id of ["chart-ema21","chart-ema200","chart-psar","chart-psar-step","chart-psar-max"])assert.ok(chartHtml.includes('id="'+id+'"'));

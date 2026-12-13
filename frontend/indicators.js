@@ -32,6 +32,16 @@
     return {adx:wilder(dx,n),diPlus,diMinus};}
   // ATR-based research overlay, initialized at the first complete ATR.
   function supertrend(rows,n=10,m=3){bars(rows);period(n);if(!Number.isFinite(m)||m<=0)throw new RangeError("Invalid multiplier");const a=atr(rows,n);let upper=null,lower=null,bull=false;const direction=[];const line=rows.map((r,i)=>{if(a[i]===null){direction.push(null);return null;}const mid=(r.high+r.low)/2,u=mid+m*a[i],l=mid-m*a[i];if(upper===null){upper=u;lower=l;bull=false;}else{upper=u<upper||rows[i-1].close>upper?u:upper;lower=l>lower||rows[i-1].close<lower?l:lower;bull=bull?r.close>=lower:r.close>upper;}direction.push(bull?"bullish":"bearish");return bull?lower:upper;});return {line,direction};}
+  // Wilder-style PSAR, initialized from two observed bars. No backfilling.
+  function psar(rows,step=0.02,max=0.2){bars(rows);if(!Number.isFinite(step)||!Number.isFinite(max)||step<=0||max<step||max>1)throw new RangeError("Invalid PSAR acceleration");
+    const line=Array(rows.length).fill(null),direction=Array(rows.length).fill(null);if(rows.length<2)return {line,direction};
+    let bull=rows[1].close>=rows[0].close,sar=bull?Math.min(rows[0].low,rows[1].low):Math.max(rows[0].high,rows[1].high),ep=bull?Math.max(rows[0].high,rows[1].high):Math.min(rows[0].low,rows[1].low),af=step;
+    line[1]=sar;direction[1]=bull?"bullish":"bearish";
+    for(let i=2;i<rows.length;i++){const r=rows[i],p=rows[i-1],q=rows[i-2];let next=sar+af*(ep-sar);
+      if(bull){next=Math.min(next,p.low,q.low);if(r.low<next){bull=false;next=Math.max(ep,r.high);ep=r.low;af=step;}else if(r.high>ep){ep=r.high;af=Math.min(max,af+step);}}
+      else{next=Math.max(next,p.high,q.high);if(r.high>next){bull=true;next=Math.min(ep,r.low);ep=r.high;af=step;}else if(r.low<ep){ep=r.low;af=Math.min(max,af+step);}}
+      sar=next;line[i]=sar;direction[i]=bull?"bullish":"bearish";
+    }return {line,direction};}
   // Nearest confirmed pivots on either side of the latest observed close.
   // No claim of current order-book liquidity or future support strength.
   function structureLevels(rows,n=3){bars(rows);period(n);if(!rows.length)return {support:null,resistance:null};const close=rows.at(-1).close,pivots=swings(rows,n);
@@ -42,6 +52,6 @@
     const risk=entry-stop,reward=target-entry,rr=reward/risk,riskPct=100*risk/entry;
     if(![risk,reward,rr,riskPct].every(Number.isFinite))return null;
     return {entry,stop,target,risk,reward,rr,riskPct};}
-  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,structureLevels,scenario});
+  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,psar,structureLevels,scenario});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
 })(typeof globalThis==="object"?globalThis:this);

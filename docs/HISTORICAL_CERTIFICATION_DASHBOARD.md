@@ -14,3 +14,7 @@ python backend/tools/export_historical_certification_snapshot.py /path/to/qualif
 ```
 
 The exporter checks the hosted ZIP SHA-256, verifies the row CSV against the producer summary, and reconciles row-level value classifications, blocked dispositions, and owner records and counts against that summary. It also verifies the owner input digest from the pinned revision. It writes the aggregate projection to stdout. A future diagnostic requires explicit qualification and a new provenance pin before replacing this snapshot.
+
+## Final T04 physical snapshot
+
+The collection closure panel is administrative evidence. The final physical snapshot remains not reported until a verified record-level producer artifact is available. Refresh certification evidence performs a new no-store request, clears old values and never serves an old success on failure. Static shell cache version v27 is synchronized with the tracked build.

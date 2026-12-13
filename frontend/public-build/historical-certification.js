@@ -1,8 +1,9 @@
-(async () => {
+(() => {
   const status = document.getElementById("historical-certification-status");
   const results = document.getElementById("historical-certification-results");
   const provenance = document.getElementById("historical-certification-source");
-  if (!status || !results || !provenance) return;
+  const refresh = document.getElementById("historical-certification-refresh");
+  if (!status || !results || !provenance || !refresh) return;
 
   const format = new Intl.NumberFormat("en");
   const display = (value) => {
@@ -27,6 +28,15 @@
     return section;
   }
 
+  let pending = false;
+  async function load() {
+    if (pending) return;
+    pending = true;
+    refresh.disabled = true;
+    results.replaceChildren();
+    provenance.replaceChildren();
+    provenance.hidden = true;
+    status.textContent = "Loading qualified diagnostic…";
   try {
     const response = await fetch("/v1/research/historical-certification", {
       cache: "no-store", signal: AbortSignal.timeout(15000),
@@ -48,6 +58,7 @@
       ["Reported Phase 7 candidate records", update.phase7_reported_candidates],
       ["Previously uncovered identities closed", update.closed_previously_uncovered],
       ["Technical certification", update.technical_certification],
+      ["Final T04 physical snapshot", null],
     ])] : [];
     results.replaceChildren(
       ...collectionPanel,
@@ -103,5 +114,11 @@
     provenance.replaceChildren();
     provenance.hidden = true;
     status.textContent = "Historical certification evidence unavailable.";
+  } finally {
+    pending = false;
+    refresh.disabled = false;
   }
+  }
+  refresh.addEventListener("click", load);
+  void load();
 })();

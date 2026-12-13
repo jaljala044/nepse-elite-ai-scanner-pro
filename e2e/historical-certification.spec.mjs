@@ -58,3 +58,18 @@ test("shows an unavailable state without evidence counts on API failure", async 
   await expect(panel.locator("dd")).toHaveCount(0);
   await expect(panel.getByRole("link")).toHaveCount(0);
 });
+
+
+test("refresh requests fresh evidence and clears prior values on failure", async ({ page }) => {
+  await page.goto(`${base}/terminal#historical-certification`, { waitUntil: "domcontentloaded" });
+  const panel = page.getByRole("region", { name: "Historical certification evidence" });
+  await expect(panel.getByRole("link", { name: /Master-data diagnostic/ })).toBeVisible();
+  await page.route(`**${endpoint}`, route => route.fulfill({ status: 503 }));
+  const response = page.waitForResponse(r => new URL(r.url()).pathname === endpoint);
+  await panel.getByRole("button", { name: "Refresh certification evidence" }).click();
+  expect((await response).status()).toBe(503);
+  await expect(panel.getByRole("status")).toHaveText("Historical certification evidence unavailable.");
+  await expect(panel.locator("dd")).toHaveCount(0);
+  await expect(panel.getByRole("link")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Refresh certification evidence" })).toBeEnabled();
+});

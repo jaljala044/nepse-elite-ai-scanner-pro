@@ -39,5 +39,15 @@
   "admitted_records": 0,
   "production": "HOLD",
   "production_ai": "DISABLED",
-  "production_buy": "DISABLED"
+  "production_buy": "DISABLED",
+  "collection_update": {
+    "source_commit": "37a89d9ec17d30b31a3e4b61fbd12983db58fa6f",
+    "phase7_reported_candidates": 127775,
+    "original_source_turnover": 83534,
+    "closed_previously_uncovered": 2,
+    "collection": "CLOSED",
+    "owner_review": "CLOSED",
+    "technical_certification": "PENDING",
+    "evidence_level": "OWNER_REPORTED_PHASE7_PLUS_GITHUB_CLOSURE"
+  }
 }

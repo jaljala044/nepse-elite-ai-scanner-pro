@@ -47,6 +47,19 @@ class OwnerDispositions(ReportModel):
         return self.supplied_pending + self.repeat_holds + self.conflict_holds + self.no_trade_holds
 
 
+class CollectionUpdate(ReportModel):
+    """Administrative closure, separate from independently certified coverage."""
+    source_commit: SHA
+    phase7_reported_candidates: Count
+    original_source_turnover: Count
+    closed_previously_uncovered: Count
+    collection: Literal["CLOSED"]
+    owner_review: Literal["CLOSED"]
+    technical_certification: Literal["PENDING"]
+    # Phase 7 physical counts are owner-reported, not the hosted diagnostic.
+    evidence_level: Literal["OWNER_REPORTED_PHASE7_PLUS_GITHUB_CLOSURE"]
+
+
 class HistoricalCertification(ReportModel):
     schema_version: Literal["nepse-historical-certification/1"]
     source: Provenance
@@ -55,6 +68,7 @@ class HistoricalCertification(ReportModel):
     volume_unverified: Count
     turnover: Turnover
     owner_dispositions: OwnerDispositions
+    collection_update: CollectionUpdate | None = None
     owner_verified: None
     independent_provider_verified: None
     ca_unverified: Count
@@ -69,6 +83,11 @@ class HistoricalCertification(ReportModel):
 
     @model_validator(mode="after")
     def reconcile(self):
+        if self.collection_update:
+            update = self.collection_update
+            if (update.original_source_turnover + update.phase7_reported_candidates
+                    + update.closed_previously_uncovered != self.ledger_records):
+                raise ValueError("Collection update does not reconcile with ledger")
         if sum(self.turnover.model_dump().values()) != self.ledger_records:
             raise ValueError("Turnover buckets do not partition the ledger")
         if any(count > self.ledger_records for count in (

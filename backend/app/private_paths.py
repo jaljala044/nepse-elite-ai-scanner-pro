@@ -36,6 +36,7 @@ ALLOW_SHARED_PARENT_ENV = "NEPSE_PRIVATE_DB_ALLOW_SHARED_PARENT"
 _UNSAFE_DIRECTORY_BITS = 0o077
 _OPEN_FLAGS = getattr(os, "O_CLOEXEC", 0)
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 
 
 class PrivateFileIdentity(NamedTuple):
@@ -373,7 +374,7 @@ def _open_parent_directory(path: Path) -> int | None:
 
 def secure_database_file(path: Path, *, create_exclusive: bool = False) -> None:
     """Create or harden the database file itself; never follow a symlink."""
-    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS
+    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
     if create_exclusive:
         flags |= os.O_EXCL
     parent_fd = _open_parent_directory(path)
@@ -403,7 +404,7 @@ def secure_database_file(path: Path, *, create_exclusive: bool = False) -> None:
 
 def _secure_sidecar(sidecar: Path) -> None:
     try:
-        descriptor = os.open(sidecar, os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS)
+        descriptor = os.open(sidecar, os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK)
     except FileNotFoundError:
         return
     except OSError as exc:
@@ -422,6 +423,11 @@ def _secure_sidecar(sidecar: Path) -> None:
             raise PrivatePathError(
                 f"SQLite sidecar must be owned by the service account: {sidecar}"
             )
+        # SQLite may unlink a journal between open and fstat.
+        if info.st_nlink == 0:
+            return
+        if info.st_nlink != 1:
+            raise PrivatePathError(f"SQLite sidecar must have exactly one hard link: {sidecar}")
         os.fchmod(descriptor, PRIVATE_FILE_MODE)
     finally:
         os.close(descriptor)
@@ -451,7 +457,7 @@ def private_file_identity(path: Path) -> PrivateFileIdentity:
     parent_fd = _open_parent_directory(absolute)
     try:
         try:
-            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS
+            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
             descriptor = (os.open(absolute, flags) if parent_fd is None
                           else os.open(absolute.name, flags, dir_fd=parent_fd))
         except OSError as exc:
@@ -549,7 +555,7 @@ def verify_private_sqlite(path: Path) -> Path:
     parent_fd = _open_parent_directory(absolute)
     try:
         try:
-            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS
+            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
             if parent_fd is None:
                 descriptor = os.open(absolute, flags)
             else:

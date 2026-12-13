@@ -82,3 +82,9 @@ assert.throws(()=>I.wma([1],0),RangeError);
 assert.deepEqual(I.wma(a,7).slice(0,80),I.wma(a.slice(0,80),7));
 const weights=a.map(x=>x%7);
 assert.deepEqual(I.vwma(a,weights,7).slice(0,80),I.vwma(a.slice(0,80),weights.slice(0,80),7));
+
+// CH03 RSI smoothing options preserve null warmup and source/build parity.
+assert.ok(chartHtml.includes('id="chart-rsi-smoothing-type"'));
+for(const method of ["SMMA","SMA","EMA","WMA","VWMA"])assert.ok(chartHtml.includes(">"+method+"</option>"));
+for(const fn of [I.wilder,I.sma,I.ema,I.wma]){const smoothed=fn(rs,14);assert.ok(smoothed.slice(0,27).every(v=>v===null));assert.deepEqual(smoothed.slice(0,80),fn(rs.slice(0,80),14));}
+const weightedRsi=I.vwma(rs,weights,14);assert.ok(weightedRsi.slice(0,27).every(v=>v===null));assert.deepEqual(weightedRsi.slice(0,80),I.vwma(rs.slice(0,80),weights.slice(0,80),14));

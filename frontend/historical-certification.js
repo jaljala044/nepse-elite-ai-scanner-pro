@@ -7,7 +7,7 @@
   const format = new Intl.NumberFormat("en");
   const display = (value) => {
     if (Number.isSafeInteger(value) && value >= 0) return format.format(value);
-    if (value === "HOLD" || value === "DISABLED") return value;
+    if (["HOLD", "DISABLED", "CLOSED", "PENDING"].includes(value)) return value;
     return "Not reported";
   };
 
@@ -40,7 +40,17 @@
         || !Number.isSafeInteger(source.workflow_run)) {
       throw new Error("Unrecognized certification evidence");
     }
+    const update = report.collection_update;
+    const collectionPanel = update ? [group("Collection closure — owner-reported Phase 7", [
+      ["Collection", update.collection],
+      ["Owner review", update.owner_review],
+      ["Original source turnover records", update.original_source_turnover],
+      ["Reported Phase 7 candidate records", update.phase7_reported_candidates],
+      ["Previously uncovered identities closed", update.closed_previously_uncovered],
+      ["Technical certification", update.technical_certification],
+    ])] : [];
     results.replaceChildren(
+      ...collectionPanel,
       group("Raw historical evidence", [
         ["Records assessed", report.ledger_records],
         ["Raw OHLC with existing ledger attestation", report.raw_ohlc_ledger_attested],
@@ -54,7 +64,7 @@
         ["Owner value conflicts on hold", report.owner_dispositions.conflict_holds],
         ["Owner no-trade assertions on hold", report.owner_dispositions.no_trade_holds],
       ]),
-      group("Turnover evidence", [
+      group("Turnover evidence — pinned hosted snapshot (not current collection backlog)", [
         ["Floorsheet corroboration", report.turnover.floorsheet_corroborated],
         ["Official corroboration", report.turnover.official_corroborated],
         ["Exact matches awaiting independent lineage", report.turnover.matched_lineage_pending],
@@ -80,6 +90,12 @@
     link.href = `https://github.com/${source.repository}/actions/runs/${source.workflow_run}`;
     link.textContent = `Master-data diagnostic · ${source.commit.slice(0, 12)}`;
     provenance.replaceChildren(link);
+    if (update) {
+      const closure = document.createElement("a");
+      closure.href = `https://github.com/${source.repository}/blob/${update.source_commit}/evidence/issue109_owner_collection_closure_2026-12-13.json`;
+      closure.textContent = "Owner collection closure — December 13";
+      provenance.append(document.createTextNode(" · "), closure);
+    }
     provenance.hidden = false;
     status.textContent = "Research-only snapshot from a qualified hosted run. Evidence categories can overlap across panels.";
   } catch {

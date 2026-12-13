@@ -49,5 +49,22 @@
     "owner_review": "CLOSED",
     "technical_certification": "PENDING",
     "evidence_level": "OWNER_REPORTED_PHASE7_PLUS_GITHUB_CLOSURE"
+  },
+  "physical_t04": {
+    "evidence_level": "MACBOOK_REPORTED_CHECKSUM_PASS",
+    "snapshot_csv_sha256": "412068ec77a0415bf79e959c9817458adb294b4b035c926d5f6b3c12676dae7c",
+    "triage_csv_sha256": "c08b7ac19d2d2ddf9f92cc63372d3fca15a4e2d3d0ffb1ac6b9507b96c5287fb",
+    "source_present": 83534,
+    "candidate_present": 127777,
+    "missing": 0,
+    "owner_collection_closed_keys": 7,
+    "distinct_amount_conflicts": 3322,
+    "baseline_multi_source": 1634,
+    "rounding": 8,
+    "floorsheet": 2,
+    "owner_closed_segment": 1,
+    "review_flags": 4967,
+    "newly_certified": 0,
+    "technical_certification": "PENDING"
   }
 }

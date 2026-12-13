@@ -8,7 +8,7 @@
   const format = new Intl.NumberFormat("en");
   const display = (value) => {
     if (Number.isSafeInteger(value) && value >= 0) return format.format(value);
-    if (["HOLD", "DISABLED", "CLOSED", "PENDING"].includes(value)) return value;
+    if (["HOLD", "DISABLED", "CLOSED", "PENDING", "GENERATED"].includes(value)) return value;
     return "Not reported";
   };
 
@@ -58,9 +58,25 @@
       ["Reported Phase 7 candidate records", update.phase7_reported_candidates],
       ["Previously uncovered identities closed", update.closed_previously_uncovered],
       ["Technical certification", update.technical_certification],
-      ["Final T04 physical snapshot", null],
+      ["Final T04 physical snapshot", report.physical_t04 ? "GENERATED" : null],
+    ])] : [];
+    const t = report.physical_t04;
+    const physicalPanel = t ? [group("T04 physical review — MacBook reported, checksum checks passed locally", [
+      ["Turnover evidence coverage (%)", Math.floor(100 * (t.source_present + t.candidate_present) / report.ledger_records)],
+      ["Original source records", t.source_present],
+      ["Recovered candidate records", t.candidate_present],
+      ["Missing evidence", t.missing],
+      ["Technical review flags", t.review_flags],
+      ["Distinct amount conflicts", t.distinct_amount_conflicts],
+      ["Historical multi-source flags", t.baseline_multi_source],
+      ["Rounding flags", t.rounding],
+      ["Floorsheet flags", t.floorsheet],
+      ["Owner-closed segment restriction", t.owner_closed_segment],
+      ["Newly certified", t.newly_certified],
+      ["Technical certification", t.technical_certification],
     ])] : [];
     results.replaceChildren(
+      ...physicalPanel,
       ...collectionPanel,
       group("Raw historical evidence", [
         ["Records assessed", report.ledger_records],

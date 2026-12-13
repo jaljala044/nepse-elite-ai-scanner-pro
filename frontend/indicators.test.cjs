@@ -97,3 +97,13 @@ const sarResult=I.psar(sarFixture);assert.equal(sarResult.line[0],null);assert.e
 for(let i=1;i<=sarFixture.length;i++){const prefix=I.psar(sarFixture.slice(0,i));assert.deepEqual(prefix.line,sarResult.line.slice(0,i));assert.deepEqual(prefix.direction,sarResult.direction.slice(0,i));}
 assert.throws(()=>I.psar(sarFixture,0.3,0.2),RangeError);
 for(const id of ["chart-ema21","chart-ema200","chart-psar","chart-psar-step","chart-psar-max"])assert.ok(chartHtml.includes('id="'+id+'"'));
+
+// CH06: daily session must not be confused with visible aggregated range.
+const markerFixture=I.priceMarkers(sarFixture,sarFixture.slice(0,4));
+assert.deepEqual(markerFixture.session,{date:"2025-01-08",high:17,low:15,close:16});
+assert.deepEqual(markerFixture.previous,{date:"2025-01-07",close:15});
+assert.deepEqual(markerFixture.visible,{high:14,highIndex:3,low:9,lowIndex:0,lastClose:13,lastDate:"2025-01-04"});
+assert.equal(I.priceMarkers(sarFixture.slice(0,1),sarFixture.slice(0,1)).previous,null);
+assert.equal(I.priceMarkers([],[]),null);
+assert.equal(I.priceMarkers(sarFixture,[]),null);
+assert.ok(chartHtml.includes('id="chart-price-markers" checked'));

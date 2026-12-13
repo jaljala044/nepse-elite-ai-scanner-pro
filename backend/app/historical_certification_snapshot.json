@@ -41,7 +41,7 @@
   "production_ai": "DISABLED",
   "production_buy": "DISABLED",
   "collection_update": {
-    "source_commit": "37a89d9ec17d30b31a3e4b61fbd12983db58fa6f",
+    "source_commit": "9cdbb545297eeb0ae05d279babad72b164b0a84b",
     "phase7_reported_candidates": 127775,
     "original_source_turnover": 83534,
     "closed_previously_uncovered": 2,

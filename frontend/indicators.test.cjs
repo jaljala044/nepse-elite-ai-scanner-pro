@@ -69,3 +69,16 @@ assert.equal(sm[26],null);assert.equal(sm[27],100);
 assert.deepEqual(sm.slice(0,80),I.wilder(I.rsi(a.slice(0,80),14),14));
 assert.ok(chartHtml.includes('id="chart-rsi" checked'));
 assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
+
+// CH03: trailing weighted averages, zero-volume windows and causal prefixes.
+assert.deepEqual(I.wma([1,2,3,4],3),[null,null,14/6,20/6]);
+assert.deepEqual(I.wma([1,null,3,4],2),[null,null,null,11/3]);
+assert.deepEqual(I.vwma([10,20,30],[1,3,2],2),[null,17.5,24]);
+assert.deepEqual(I.vwma([10,20,30],[0,0,2],2),[null,null,30]);
+assert.deepEqual(I.vwma([10,20,30],[1,null,2],2),[null,null,null]);
+assert.throws(()=>I.vwma([1],[1,2],1),TypeError);
+assert.throws(()=>I.vwma([1],[-1],1),TypeError);
+assert.throws(()=>I.wma([1],0),RangeError);
+assert.deepEqual(I.wma(a,7).slice(0,80),I.wma(a.slice(0,80),7));
+const weights=a.map(x=>x%7);
+assert.deepEqual(I.vwma(a,weights,7).slice(0,80),I.vwma(a.slice(0,80),weights.slice(0,80),7));

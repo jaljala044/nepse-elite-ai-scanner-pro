@@ -60,6 +60,24 @@ class CollectionUpdate(ReportModel):
     evidence_level: Literal["OWNER_REPORTED_PHASE7_PLUS_GITHUB_CLOSURE"]
 
 
+class PhysicalT04(ReportModel):
+    evidence_level: Literal["MACBOOK_REPORTED_CHECKSUM_PASS"]
+    snapshot_csv_sha256: Digest
+    triage_csv_sha256: Digest
+    source_present: Count
+    candidate_present: Count
+    missing: Count
+    owner_collection_closed_keys: Count
+    distinct_amount_conflicts: Count
+    baseline_multi_source: Count
+    rounding: Count
+    floorsheet: Count
+    owner_closed_segment: Count
+    review_flags: Count
+    newly_certified: Literal[0]
+    technical_certification: Literal["PENDING"]
+
+
 class HistoricalCertification(ReportModel):
     schema_version: Literal["nepse-historical-certification/1"]
     source: Provenance
@@ -69,6 +87,7 @@ class HistoricalCertification(ReportModel):
     turnover: Turnover
     owner_dispositions: OwnerDispositions
     collection_update: CollectionUpdate | None = None
+    physical_t04: PhysicalT04 | None = None
     owner_verified: None
     independent_provider_verified: None
     ca_unverified: Count
@@ -88,6 +107,15 @@ class HistoricalCertification(ReportModel):
             if (update.original_source_turnover + update.phase7_reported_candidates
                     + update.closed_previously_uncovered != self.ledger_records):
                 raise ValueError("Collection update does not reconcile with ledger")
+        if self.physical_t04:
+            t = self.physical_t04
+            if t.source_present + t.candidate_present + t.missing != self.ledger_records:
+                raise ValueError("Physical T04 coverage does not reconcile")
+            if (t.distinct_amount_conflicts + t.baseline_multi_source + t.rounding
+                    + t.floorsheet + t.owner_closed_segment != t.review_flags
+                    or t.review_flags > self.ledger_records
+                    or t.owner_collection_closed_keys > self.ledger_records):
+                raise ValueError("Physical T04 triage does not reconcile")
         if sum(self.turnover.model_dump().values()) != self.ledger_records:
             raise ValueError("Turnover buckets do not partition the ledger")
         if any(count > self.ledger_records for count in (

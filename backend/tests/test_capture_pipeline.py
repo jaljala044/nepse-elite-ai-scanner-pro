@@ -125,5 +125,27 @@ class CapturePipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(len(load_evidence_records(database_path=database)), 1)
 
 
+    def test_malformed_symbol_returns_partial_features_with_capture_receipt(self):
+        payload = json.dumps([
+            {"record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-23",
+             "close": True, "previous_close": 9, "volume": 100},
+            {"record_type": "ohlcv", "symbol": "BBB", "session_date": "2026-11-23",
+             "close": 10, "previous_close": 9, "volume": 100},
+        ], separators=(",", ":")).encode("utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            result = capture_normalize_and_build_features(
+                payload, storage_root=tmp, evidence_database_path=Path(tmp) / "evidence.duckdb",
+                decision_time="2026-11-24T12:00:00Z", expected_symbols=["AAA", "BBB"],
+                **self.manifest_args()
+            )
+            self.assertEqual(result["feature_status"], "partial")
+            self.assertIsNone(result["feature_error"])
+            self.assertEqual(result["capture"]["evidence_status"], "stored_review_required")
+            self.assertEqual(Path(result["capture"]["payload_path"]).read_bytes(), payload)
+            self.assertIn("AAA", result["feature_snapshot"]["feature_input_failures"])
+            self.assertIn("BBB", result["feature_snapshot"]["security_features"])
+            self.assertEqual(result["feature_snapshot"]["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+
+
 if __name__ == "__main__":
     unittest.main()

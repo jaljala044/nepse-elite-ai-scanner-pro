@@ -25,10 +25,10 @@ def volume_vsa_features(rows: list[dict], lookback: int = 20) -> dict:
                 "score": None,
                 "history_sessions": len(rows),
             }
+        if any(isinstance(row[key], bool) for key in required[1:]):
+            raise ValueError(f"row {i}: boolean OHLCV values are invalid")
         try:
             day = date.fromisoformat(str(row["session_date"])).isoformat()
-            if any(isinstance(row[key], bool) for key in required[1:]):
-                raise ValueError("boolean OHLCV values are invalid")
             values = {key: float(row[key]) for key in required[1:]}
         except (TypeError, ValueError, OverflowError) as exc:
             raise ValueError(f"row {i}: invalid date or OHLCV value") from exc
@@ -84,7 +84,7 @@ def volume_vsa_features(rows: list[dict], lookback: int = 20) -> dict:
     volume_climax_candidate = (
         relative_volume is not None and relative_volume >= 2.0
         and relative_spread is not None and relative_spread >= 1.5
-        and (strong_close or weak_close)
+        and close_location is not None
     )
     stopping_volume_candidate = (
         volume_climax_candidate and prior_downtrend

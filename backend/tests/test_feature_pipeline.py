@@ -426,5 +426,39 @@ class FeaturePipelineTests(unittest.TestCase):
         self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
 
 
+    def test_boolean_volume_is_contained_to_affected_symbol(self):
+        from unittest.mock import patch
+
+        rows = [
+            {
+                "record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-23",
+                "available_at": "2026-11-23T16:00:00Z",
+                "open": 10, "high": 11, "low": 9, "close": 10,
+                "previous_close": 9, "volume": True,
+            },
+            {
+                "record_type": "ohlcv", "symbol": "BBB", "session_date": "2026-11-23",
+                "available_at": "2026-11-23T16:00:00Z",
+                "open": 10, "high": 11, "low": 9, "close": 10,
+                "previous_close": 9, "volume": 100,
+            },
+        ]
+        with patch("app.feature_pipeline.runtime_quarantine_keys", return_value=None):
+            result = build_feature_snapshot(
+                rows, "2026-11-24T12:00:00Z", ["AAA", "BBB"]
+            )
+
+        self.assertEqual(
+            result["feature_input_failures"]["AAA"][0]["fields"], ["volume"]
+        )
+        self.assertNotIn("BBB", result["feature_input_failures"])
+        self.assertEqual(result["security_features"]["AAA"]["reason"], "invalid_input")
+        self.assertIn("BBB", result["security_features"])
+        self.assertEqual(result["market_breadth"]["observed_symbols"], 1)
+        self.assertEqual(result["market_breadth"]["status"], "insufficient_coverage")
+        self.assertIsNone(result["component_candidates"]["AAA"]["volume"])
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -190,13 +190,6 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},
     }
-    for symbol in feature_input_failures:
-        if symbol in input_contracts["ohlcv"]["symbols"]:
-            input_contracts["ohlcv"]["symbols"][symbol]["score_eligible"] = False
-    input_contracts["ohlcv"]["score_eligible"] = (
-        input_contracts["ohlcv"]["score_eligible"] and not feature_input_failures
-    )
-    input_contracts["ohlcv"]["feature_validation_failures"] = feature_input_failures
     by_symbol = {}
     for row in prices:
         by_symbol.setdefault(str(row.get("symbol", "")).upper(), []).append(row)
@@ -300,6 +293,14 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             smc_features_by_symbol[symbol] = run_symbol_feature(
                 symbol, "smc_features", smc_features, items, extra=smc_fallback,
             )
+    for symbol in feature_input_failures:
+        if symbol in input_contracts["ohlcv"]["symbols"]:
+            input_contracts["ohlcv"]["symbols"][symbol]["score_eligible"] = False
+    input_contracts["ohlcv"]["score_eligible"] = (
+        input_contracts["ohlcv"]["score_eligible"] and not feature_input_failures
+    )
+    input_contracts["ohlcv"]["feature_validation_failures"] = feature_input_failures
+
     broker_footprint = broker_footprint_features(broker_rows)
     if expected_symbols:
         expected_rs_symbols = [str(symbol).strip().upper() for symbol in expected_symbols]

@@ -291,6 +291,7 @@ def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
     """
     if not (
         isinstance(envelope, QualificationEnvelope)
+        and isinstance(envelope._seal, _EnvelopeSeal)
         and _ISSUED_ENVELOPES.get(envelope._seal) == envelope.envelope_id
         and envelope.trusted_eligible is True
         and envelope.evidence

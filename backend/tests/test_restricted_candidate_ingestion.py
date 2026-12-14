@@ -174,6 +174,25 @@ class RestrictedCandidateIngestionTests(unittest.TestCase):
             self.run_import()
         self.assertFalse(self.target.exists())
 
+    def test_nonfinite_nonpositive_and_fractional_numeric_fields_are_rejected(self):
+        cases = (
+            ("owner_turnover", "NaN", "invalid finite positive decimal"),
+            ("owner_turnover", "Infinity", "invalid finite positive decimal"),
+            ("owner_turnover", "0", "invalid finite positive decimal"),
+            ("owner_turnover", "-1", "invalid finite positive decimal"),
+            ("reconstructed_volume", "NaN", "invalid finite positive decimal"),
+            ("reconstructed_volume", "Infinity", "invalid finite positive decimal"),
+            ("reconstructed_volume", "0", "invalid finite positive decimal"),
+            ("reconstructed_volume", "-1", "invalid finite positive decimal"),
+            ("reconstructed_volume", "1.5", "non-integral positive volume"),
+        )
+        for field, value, message in cases:
+            with self.subTest(field=field, value=value):
+                self.write_source([_row(16, **{field: value})])
+                with self.assertRaisesRegex(ValueError, message):
+                    self.run_import()
+                self.assertFalse(self.target.exists())
+
     def test_source_claiming_admission_is_rejected(self):
         self.write_source([_row(16, admission_status="ADMITTED")])
         with self.assertRaisesRegex(ValueError, "claims admission"):

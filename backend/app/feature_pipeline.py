@@ -190,11 +190,57 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},
     }
+    for symbol in feature_input_failures:
+        if symbol in input_contracts["ohlcv"]["symbols"]:
+            input_contracts["ohlcv"]["symbols"][symbol]["score_eligible"] = False
+    input_contracts["ohlcv"]["score_eligible"] = (
+        input_contracts["ohlcv"]["score_eligible"] and not feature_input_failures
+    )
+    input_contracts["ohlcv"]["feature_validation_failures"] = feature_input_failures
     by_symbol = {}
     for row in prices:
         by_symbol.setdefault(str(row.get("symbol", "")).upper(), []).append(row)
+
+    # A malformed numeric OHLCV value invalidates that symbol's feature
+    # evidence, not the entire multi-symbol snapshot. In particular, bool is
+    # a Python int subclass and must never be interpreted as a price/volume.
+    feature_input_failures = {}
+    numeric_ohlcv_fields = ("open", "high", "low", "close", "previous_close", "volume")
+    for symbol, items in by_symbol.items():
+        boolean_fields = sorted({
+            field for item in items for field in numeric_ohlcv_fields
+            if isinstance(item.get(field), bool)
+        })
+        if boolean_fields:
+            feature_input_failures[symbol] = [{
+                "component": "ohlcv_validation",
+                "error_type": "boolean_numeric_value",
+                "fields": boolean_fields,
+            }]
+
+    def invalid_feature(items, error_type):
+        return {
+            "status": "insufficient_evidence",
+            "reason": "invalid_input",
+            "score": None,
+            "history_sessions": len(items),
+            "validation_error_type": error_type,
+        }
+
+    def run_symbol_feature(symbol, component, function, items, extra=None):
+        if symbol in feature_input_failures:
+            return {**invalid_feature(items, "invalid_ohlcv_input"), **(extra or {})}
+        try:
+            return function(items)
+        except (TypeError, ValueError, KeyError, OverflowError) as exc:
+            feature_input_failures.setdefault(symbol, []).append({
+                "component": component,
+                "error_type": type(exc).__name__,
+            })
+            return {**invalid_feature(items, type(exc).__name__), **(extra or {})}
+
     security_features = {
-        symbol: security_footprint(items)
+        symbol: run_symbol_feature(symbol, "security_footprint", security_footprint, items)
         for symbol, items in sorted(by_symbol.items()) if symbol
     }
     trend_features = {}
@@ -206,7 +252,9 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             index for index, item in enumerate(items)
             if any(key not in item or item[key] is None for key in required_ohlc)
         ]
-        if missing_rows:
+        if symbol in feature_input_failures:
+            trend_features[symbol] = {**invalid_feature(items, "invalid_ohlcv_input"), "checks": {}}
+        elif missing_rows:
             trend_features[symbol] = {
                 "status": "insufficient_evidence",
                 "reason": "required_ohlc_fields_missing",
@@ -216,13 +264,16 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                 "checks": {},
             }
         else:
-            trend_features[symbol] = minervini_trend_template(items)
+            trend_features[symbol] = run_symbol_feature(
+                symbol, "minervini_trend_template", minervini_trend_template, items,
+                extra={"checks": {}},
+            )
     volume_features = {
-        symbol: volume_vsa_features(items)
+        symbol: run_symbol_feature(symbol, "volume_vsa_features", volume_vsa_features, items)
         for symbol, items in sorted(by_symbol.items()) if symbol
     }
     wyckoff_features = {
-        symbol: wyckoff_event_features(items)
+        symbol: run_symbol_feature(symbol, "wyckoff_event_features", wyckoff_event_features, items)
         for symbol, items in sorted(by_symbol.items()) if symbol
     }
     smc_features_by_symbol = {}
@@ -232,16 +283,23 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         required_smc_ohlc = ("session_date", "open", "high", "low", "close")
         missing_smc_rows = [index for index, item in enumerate(items)
                             if any(key not in item or item[key] is None for key in required_smc_ohlc)]
-        if missing_smc_rows:
+        smc_fallback = {"timeframes": {}, "fvg": [], "liquidity_sweeps": []}
+        if symbol in feature_input_failures:
+            smc_features_by_symbol[symbol] = {
+                **invalid_feature(items, "invalid_ohlcv_input"), **smc_fallback,
+            }
+        elif missing_smc_rows:
             smc_features_by_symbol[symbol] = {
                 "status": "insufficient_evidence",
                 "reason": "required_ohlc_fields_missing",
                 "missing_row_count": len(missing_smc_rows),
                 "history_sessions": len(items),
-                "timeframes": {}, "fvg": [], "liquidity_sweeps": [], "score": None,
+                **smc_fallback, "score": None,
             }
         else:
-            smc_features_by_symbol[symbol] = smc_features(items)
+            smc_features_by_symbol[symbol] = run_symbol_feature(
+                symbol, "smc_features", smc_features, items, extra=smc_fallback,
+            )
     broker_footprint = broker_footprint_features(broker_rows)
     if expected_symbols:
         expected_rs_symbols = [str(symbol).strip().upper() for symbol in expected_symbols]
@@ -308,11 +366,15 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         # partial and experimental outputs remain missing.
         price_score_gate = input_contracts["ohlcv"]["symbols"].get(symbol, {}).get("score_eligible", False)
         broker_score_gate = input_contracts["broker_floorsheet"]["symbols"].get(symbol, {}).get("score_eligible", False)
+        def gated_price_feature(feature):
+            if symbol in feature_input_failures:
+                return {**feature, "status": "insufficient_evidence", "score": None}
+            if not price_score_gate:
+                return {**feature, "status": "input_contract_unverified", "score": None}
+            return feature
         feature_bundle = {
-            "wyckoff": ({**wyckoff_features[symbol], "status": "input_contract_unverified", "score": None}
-                        if not price_score_gate else wyckoff_features[symbol]),
-            "trend": ({**trend_features[symbol], "status": "input_contract_unverified", "score": None}
-                      if not price_score_gate else trend_features[symbol]),
+            "wyckoff": gated_price_feature(wyckoff_features[symbol]),
+            "trend": gated_price_feature(trend_features[symbol]),
             "relative_strength": {
                 "status": (rs_item.get("score_status", "insufficient_evidence")
                            if price_score_gate else "input_contract_unverified"),
@@ -322,10 +384,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             },
             "broker": ({**broker_item, "status": "floorsheet_coverage_unverified", "score": None}
                        if not broker_score_gate else broker_item),
-            "volume": ({**volume_features[symbol], "status": "input_contract_unverified", "score": None}
-                       if not price_score_gate else volume_features[symbol]),
-            "liquidity": ({**liquidity_item, "status": "input_contract_unverified", "score": None}
-                          if not price_score_gate else liquidity_item),
+            "volume": gated_price_feature(volume_features[symbol]),
+            "liquidity": gated_price_feature(liquidity_item),
             "sector": {
                 "status": (sector_item.get("score_status", "insufficient_evidence")
                            if input_contracts["ohlcv"]["score_eligible"] and sector_membership_contract_ok else "membership_validity_unverified"),
@@ -335,7 +395,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             },
             "smc": {
                 **smc_features_by_symbol[symbol],
-                "status": "experimental_only",
+                "status": "insufficient_evidence" if symbol in feature_input_failures else "experimental_only",
                 "score": None,
                 "score_note": "uncalibrated directional heuristic is retained as descriptive evidence but excluded from weighted production scoring",
             },
@@ -369,10 +429,13 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
 
     latest_by_symbol = []
     for symbol, items in by_symbol.items():
+        if symbol in feature_input_failures:
+            continue
         latest = sorted(items, key=lambda r: (r.get("session_date", ""), r.get("available_at", "")))[-1]
         latest_by_symbol.append(latest)
     return {
         "quarantine_checked": keys is not None,
+        "feature_input_failures": feature_input_failures,
         "quarantined_input_count": quarantined_input_count,
         "decision_time": snapshot["decision_time"],
         "input_contracts": input_contracts,

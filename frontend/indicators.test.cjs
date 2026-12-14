@@ -118,6 +118,7 @@ for(const patch of [{version:2},{frame:"unknown"},{count:201},{opacity:0},{width
 for(const id of ["chart-layout-save","chart-layout-load","chart-layout-delete","chart-line-width","chart-line-opacity","chart-line-style","chart-panel-height"])assert.ok(chartHtml.includes('id="'+id+'"'));
 
 assert.ok(chartSource.includes("step<0.001"),"SAR Apply must enforce the saved-layout minimum");
+assert.ok(chartSource.includes('el("chart-frame").dispatchEvent(new Event("change",{bubbles:true}))'),"loading a different saved timeframe must persist the preference and run the frame-change reset");
 const smoothingCode=chartSource.slice(chartSource.indexOf("function smoothingMethod"),chartSource.indexOf("const periodDefaults="));
 const smoothingApi=vm.runInNewContext(smoothingCode+";({smoothingMethod,hasSmoothingMethod})");
 const oldIndicatorApi={wilder(){},sma(){},ema(){}};

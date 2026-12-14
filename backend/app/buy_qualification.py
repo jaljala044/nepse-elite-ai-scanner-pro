@@ -25,7 +25,9 @@ _ACTIVE_POLICY_VERSION = "v3.1.1"
 _POLICY_FRESHNESS = MappingProxyType({
     "v3.1.1": timedelta(days=7),
 })
-_ENVELOPE_SEAL = object()
+# Issuance registry prevents dataclasses.replace/copy from minting a new digest.
+# The registry stores only opaque per-envelope capabilities, never caller data.
+_ISSUED_ENVELOPES: dict[str, object] = {}
 
 
 class QualificationError(ValueError):
@@ -134,7 +136,8 @@ def _create_qualification_envelope(
         raise QualificationError("canonical_security_not_found")
     symbol = identity.get("symbol")
     security_id = identity.get("security_id")
-    if not isinstance(symbol, str) or not isinstance(security_id, str):
+    if (not isinstance(symbol, str) or not symbol.strip()
+            or not isinstance(security_id, str) or not security_id.strip()):
         raise QualificationError("canonical_identity_incomplete")
     if symbol != requested_symbol.strip().upper():
         raise QualificationError("canonical_symbol_mismatch")
@@ -196,7 +199,11 @@ def _create_qualification_envelope(
         if record.get("trust_tier") not in {"authenticated", "producer_manifest_verified"}:
             raise QualificationError("evidence_not_authenticated")
         records.append(record)
-        evidence_refs.append(MappingProxyType({"record_id": record_id, "sha256": digest}))
+        evidence_refs.append(MappingProxyType({
+            "record_id": record_id, "sha256": digest,
+            "available_at": record["available_at"],
+            "source_id": record["source_id"],
+        }))
 
     gates = resolve_named_gates(symbol, security_id, requested_horizon, records)
     if not isinstance(gates, Mapping) or set(gates) != set(_REQUIRED_GATES):
@@ -231,12 +238,14 @@ def _create_qualification_envelope(
         trusted_eligible=True, created_at=created,
     )
     envelope_id = sha256(_canonical_json(material)).hexdigest()
+    seal = object()
+    _ISSUED_ENVELOPES[envelope_id] = seal
     return QualificationEnvelope(
         envelope_id=envelope_id, symbol=symbol, security_id=security_id,
         horizon=requested_horizon, decision_cutoff=decision_cutoff,
         policy_version=policy_version, evidence=frozen_evidence,
         gates=frozen_gates, trusted_eligible=True, created_at=created,
-        _seal=_ENVELOPE_SEAL,
+        _seal=seal,
     )
 
 
@@ -266,10 +275,14 @@ def create_qualification_envelope(
 
 
 def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
-    """Reject forged, mutated, incomplete or no-longer-consistent envelopes."""
+    """Recheck current eligibility for an issued, immutable point-in-time envelope.
+
+    Evidence older than the active policy freshness window is no longer BUY
+    eligible, even if the original decision envelope was valid when issued.
+    """
     if not (
         isinstance(envelope, QualificationEnvelope)
-        and envelope._seal is _ENVELOPE_SEAL
+        and _ISSUED_ENVELOPES.get(envelope.envelope_id) is envelope._seal
         and envelope.trusted_eligible is True
         and envelope.evidence
         and set(envelope.gates) == set(_REQUIRED_GATES)
@@ -289,10 +302,20 @@ def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
             gates=envelope.gates, trusted_eligible=envelope.trusted_eligible,
             created_at=envelope.created_at,
         )
-        return (
-            envelope.policy_version in _POLICY_FRESHNESS
-            and _SHA256.fullmatch(envelope.envelope_id) is not None
-            and sha256(_canonical_json(material)).hexdigest() == envelope.envelope_id
-        )
+        freshness = _POLICY_FRESHNESS.get(envelope.policy_version)
+        if freshness is None or _SHA256.fullmatch(envelope.envelope_id) is None:
+            return False
+        if sha256(_canonical_json(material)).hexdigest() != envelope.envelope_id:
+            return False
+        now = datetime.now(timezone.utc)
+        cutoff = _timestamp(envelope.decision_cutoff, "decision_cutoff")
+        created = _timestamp(envelope.created_at, "envelope_created_at")
+        if cutoff > created or created > now:
+            return False
+        for evidence_ref in envelope.evidence:
+            available = _timestamp(evidence_ref.get("available_at"), "evidence_available_at")
+            if available > cutoff or available > now or now - available > freshness:
+                return False
+        return True
     except (TypeError, ValueError):
         return False

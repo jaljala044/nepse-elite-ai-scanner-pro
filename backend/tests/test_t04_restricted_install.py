@@ -79,6 +79,44 @@ class T04RestrictedInstallTests(unittest.TestCase):
             installer.install(self.artifact, self.ledger)
         self.assertEqual(installer.importer.sha256_file(database), installed["database_sha256"])
 
+    def test_inputs_are_parsed_from_verified_private_snapshots(self):
+        real_snapshot = installer.snapshot_input
+
+        def snapshot_then_mutate(source, target, digest):
+            snapshot = real_snapshot(source, target, digest)
+            if Path(source) == self.approved:
+                self.approved.write_text(
+                    "symbol,security_id,trade_date,amount,volume\\n"
+                    "NMB,238,2015-11-16,999.99,1\\n",
+                    encoding="utf-8",
+                )
+            return snapshot
+
+        with patch.object(installer, "snapshot_input", side_effect=snapshot_then_mutate):
+            installed = installer.install(self.artifact, self.ledger)
+
+        self.assertEqual(installed["corrections_sha256"], installer.CORRECTIONS_SHA)
+        with duckdb.connect(installed["database"], read_only=True) as store:
+            amount = store.execute(
+                "SELECT owner_turnover FROM restricted_candidates"
+            ).fetchone()[0]
+        self.assertEqual(amount, "123.45")
+
+    def test_publication_failure_leaves_no_partial_release_and_retry_is_possible(self):
+        with patch.object(
+            installer, "publish_directory",
+            side_effect=OSError("simulated atomic publication failure"),
+        ):
+            with self.assertRaisesRegex(OSError, "simulated atomic publication failure"):
+                installer.install(self.artifact, self.ledger)
+
+        self.assertFalse(self.destination.exists())
+        installed = installer.install(self.artifact, self.ledger)
+        self.assertTrue(self.destination.is_dir())
+        self.assertEqual(installed["read_back"], 1)
+        self.assertTrue((self.destination / "installation-receipt.json").is_file())
+        self.assertTrue((self.destination / "restricted_candidates.duckdb").is_file())
+
     def test_rejects_mismatched_security_id_and_protected_keys(self):
         with self.replace_correction(security_id="239", symbol="NMB", date="2015-11-16"):
             with self.assertRaisesRegex(ValueError, "exact canonical identity"):

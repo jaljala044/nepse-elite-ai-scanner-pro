@@ -25,7 +25,9 @@ class BuyQualificationTests(unittest.TestCase):
         self.record = {
             **self.metadata, "payload_bytes": self.payload,
             "source_payload_sha256": hashlib.sha256(self.payload).hexdigest(),
-            "trust_tier": "authenticated",
+            "trust_tier": "authenticated_store",
+            "source_validation_status": "verified",
+            "finality_status": "final",
         }
         self.gates = self.make_gates()
 
@@ -122,6 +124,18 @@ class BuyQualificationTests(unittest.TestCase):
                 "payload_bytes": altered,
                 "source_payload_sha256": hashlib.sha256(altered).hexdigest(),
             })
+
+    def test_rejects_provisional_store_record_even_with_trusted_tier(self):
+        with self.assertRaisesRegex(QualificationError, "independently_verified_and_final"):
+            self.build(record={"source_validation_status": "review_required",
+                               "finality_status": "provisional",
+                               "trust_tier": "authenticated_store"})
+
+    def test_rejects_verified_but_nonfinal_store_record(self):
+        with self.assertRaisesRegex(QualificationError, "independently_verified_and_final"):
+            self.build(record={"source_validation_status": "verified",
+                               "finality_status": "provisional",
+                               "trust_tier": "authenticated_store"})
 
     def test_rejects_untrusted_evidence(self):
         with self.assertRaisesRegex(QualificationError, "not_authenticated"):

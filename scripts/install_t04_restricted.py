@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import argparse
 import csv
+import fcntl
 import json
+import os
+import shutil
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -41,6 +45,39 @@ def require(condition, message):
 
 def require_digest(path, digest):
     require(importer.sha256_file(path) == digest, f"SHA-256 mismatch: {path}")
+
+
+def snapshot_input(source, target, digest):
+    """Copy once to a private file, verify those bytes, and parse only that snapshot."""
+    source = Path(source)
+    require(not source.is_symlink() and source.is_file(), f"Input must be a regular non-symlink file: {source}")
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with source.open("rb") as reader, target.open("xb") as writer:
+        shutil.copyfileobj(reader, writer, 1024 * 1024)
+    target.chmod(0o400)
+    require_digest(target, digest)
+    return target
+
+
+@contextmanager
+def publication_lock(destination):
+    """Serialize publishers while keeping the release path absent until commit."""
+    lock_path = destination.parent / f".{destination.name}.publish.lock"
+    require(not lock_path.is_symlink(), f"Publication lock must not be a symlink: {lock_path}")
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(lock_path, flags, 0o600)
+    with os.fdopen(descriptor, "r+b") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def publish_directory(staged_release, destination):
+    """Atomically publish the already complete sibling directory."""
+    os.rename(staged_release, destination)
 
 
 def overlay_directory(root):
@@ -121,23 +158,39 @@ def install(root, ledger_path=None):
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"Version already exists: {destination}")
     overlay = overlay_directory(root)
-    require_digest(overlay / MANIFEST, MANIFEST_SHA)
-    require_digest(overlay / PROVENANCE, PROVENANCE_SHA)
-    require_digest(overlay / CORRECTIONS, CORRECTIONS_SHA)
-    provenance = json.loads((overlay / PROVENANCE).read_bytes())
-    corrections = index(overlay / CORRECTIONS)
-    protected = {tuple(identity) for identity in provenance["protected_owner_closed_keys"]}
-    require(len(corrections) == CORRECTION_ROWS and not protected.intersection(corrections),
-            "Correction count or protected owner decision mismatch")
 
+    # Hash and parse the same private bytes. Caller-controlled source paths are
+    # never reopened for parsing after their pinned digest has been checked.
     with TemporaryDirectory(prefix=".t04-restricted-", dir=destination.parent) as directory:
         work = Path(directory)
+        snapshots = work / "verified-inputs"
+        snapshots.mkdir(mode=0o700)
+        manifest_snapshot = snapshot_input(
+            overlay / MANIFEST, snapshots / MANIFEST, MANIFEST_SHA
+        )
+        provenance_snapshot = snapshot_input(
+            overlay / PROVENANCE, snapshots / PROVENANCE, PROVENANCE_SHA
+        )
+        corrections_snapshot = snapshot_input(
+            overlay / CORRECTIONS, snapshots / CORRECTIONS, CORRECTIONS_SHA
+        )
+        provenance = json.loads(provenance_snapshot.read_bytes())
+        corrections = index(corrections_snapshot)
+        protected = {tuple(identity) for identity in provenance["protected_owner_closed_keys"]}
+        require(len(corrections) == CORRECTION_ROWS and not protected.intersection(corrections),
+                "Correction count or protected owner decision mismatch")
+
         if ledger_path is None:
-            ledger_path = work / "ledger.csv"
-            with urlopen(LEDGER_URL, timeout=90) as response:
-                ledger_path.write_bytes(response.read(48 * 1024 * 1024))
-        require_digest(ledger_path, LEDGER_SHA)
-        ledger = index(ledger_path)
+            ledger_snapshot = snapshots / "ledger.csv"
+            with urlopen(LEDGER_URL, timeout=90) as response, ledger_snapshot.open("xb") as writer:
+                shutil.copyfileobj(response, writer, 1024 * 1024)
+            ledger_snapshot.chmod(0o400)
+            require_digest(ledger_snapshot, LEDGER_SHA)
+        else:
+            ledger_snapshot = snapshot_input(
+                ledger_path, snapshots / "ledger.csv", LEDGER_SHA
+            )
+        ledger = index(ledger_snapshot)
         require(len(ledger) == LEDGER_ROWS and all(row["eligible"] == "BLOCKED" for row in ledger.values()),
                 "Canonical baseline row count or disposition mismatch")
         require(corrections.keys() <= ledger.keys(), "Correction without an exact canonical identity")
@@ -156,8 +209,12 @@ def install(root, ledger_path=None):
         require(first["rows_inserted"] == CORRECTION_ROWS and replay["rows_inserted"] == 0
                 and replay["rows_duplicate"] == CORRECTION_ROWS, "Import or idempotent replay count mismatch")
         report = verify_readback(target, corrections, arguments)
-        for path, digest in ((ledger_path, LEDGER_SHA), (overlay / CORRECTIONS, CORRECTIONS_SHA),
-                             (overlay / MANIFEST, MANIFEST_SHA), (overlay / PROVENANCE, PROVENANCE_SHA)):
+        for path, digest in (
+            (ledger_snapshot, LEDGER_SHA),
+            (corrections_snapshot, CORRECTIONS_SHA),
+            (manifest_snapshot, MANIFEST_SHA),
+            (provenance_snapshot, PROVENANCE_SHA),
+        ):
             require_digest(path, digest)
 
         receipt = work / "installation-receipt.json"
@@ -179,9 +236,17 @@ def install(root, ledger_path=None):
             "ai_buy": report["ai_buy"],
         }
         receipt.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        destination.mkdir(mode=0o700)
-        target.rename(destination / target.name)
-        receipt.rename(destination / receipt.name)
+
+        # Stage both deliverables before publication. The final destination is
+        # created by one same-filesystem directory rename, never piecemeal.
+        staged_release = work / "complete-release"
+        staged_release.mkdir(mode=0o700)
+        target.rename(staged_release / target.name)
+        receipt.rename(staged_release / receipt.name)
+        with publication_lock(destination):
+            if destination.exists() or destination.is_symlink():
+                raise FileExistsError(f"Version already exists: {destination}")
+            publish_directory(staged_release, destination)
     return result
 
 

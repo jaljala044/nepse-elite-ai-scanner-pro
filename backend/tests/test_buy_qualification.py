@@ -28,6 +28,7 @@ class BuyQualificationTests(unittest.TestCase):
         record = dict(self.record)
         record.update(overrides.pop("record", {}))
         cutoff = overrides.pop("decision_cutoff", self.cutoff)
+        policy = overrides.pop("policy_version", "v3.1.1")
         return create_qualification_envelope(
             requested_symbol="NABIL", requested_horizon="swing",
             decision_cutoff=cutoff, evidence_record_ids=["ev-1"],
@@ -36,7 +37,7 @@ class BuyQualificationTests(unittest.TestCase):
             },
             evidence_record_lookup=lambda record_id: record,
             resolve_named_gates=lambda *args: self.gates,
-            policy_version="v3.1.1",
+            policy_version=policy,
             supported_policy_versions={"v3.1.1"},
             now=self.now, **overrides,
         )

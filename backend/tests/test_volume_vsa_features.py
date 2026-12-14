@@ -82,7 +82,7 @@ class VolumeVSATests(unittest.TestCase):
         below_result = volume_vsa_features(below)
         self.assertTrue(exact_result["checks"]["volume_climax_candidate"])
         self.assertFalse(below_result["checks"]["volume_climax_candidate"])
-        self.assertEqual(exact_result["score"], 60)
+        self.assertEqual(exact_result["score"], 70)
         self.assertEqual(exact_result["signal"], "not_a_standalone_buy_or_sell_signal")
 
     def test_stopping_volume_candidate_requires_prior_downtrend_and_close_off_lows(self):

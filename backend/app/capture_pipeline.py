@@ -73,6 +73,8 @@ def capture_normalize_and_build_features(
     feature_error = None
     try:
         feature_snapshot = build_feature_snapshot(rows, decision_time, expected_symbols)
+        if feature_snapshot.get("feature_input_failures"):
+            feature_status = "partial"
     except Exception as exc:
         feature_status = "failed"
         feature_error = {

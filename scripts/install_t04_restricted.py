@@ -8,7 +8,6 @@ import ctypes
 import fcntl
 import json
 import os
-import shutil
 import sys
 from contextlib import contextmanager
 from pathlib import Path

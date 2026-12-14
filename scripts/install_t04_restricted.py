@@ -37,6 +37,7 @@ LEDGER_URL = (
 LEDGER_ROWS = 211311
 CORRECTION_ROWS = 590
 KEY = ("symbol", "security_id", "trade_date")
+MAX_INPUT_BYTES = 64 * 1024 * 1024
 
 
 def require(condition, message):
@@ -48,6 +49,18 @@ def require_digest(path, digest):
     require(importer.sha256_file(path) == digest, f"SHA-256 mismatch: {path}")
 
 
+def copy_bounded(reader, writer):
+    total = 0
+    while True:
+        chunk = reader.read(min(1024 * 1024, MAX_INPUT_BYTES + 1 - total))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_INPUT_BYTES:
+            raise ValueError(f"Input exceeds {MAX_INPUT_BYTES} byte safety limit")
+        writer.write(chunk)
+
+
 def snapshot_input(source, target, digest):
     """Copy once to a private file, verify those bytes, and parse only that snapshot."""
     source = Path(source)
@@ -55,7 +68,7 @@ def snapshot_input(source, target, digest):
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     with source.open("rb") as reader, target.open("xb") as writer:
-        shutil.copyfileobj(reader, writer, 1024 * 1024)
+        copy_bounded(reader, writer)
     target.chmod(0o400)
     require_digest(target, digest)
     return target
@@ -208,7 +221,7 @@ def install(root, ledger_path=None):
         if ledger_path is None:
             ledger_snapshot = snapshots / "ledger.csv"
             with urlopen(LEDGER_URL, timeout=90) as response, ledger_snapshot.open("xb") as writer:
-                shutil.copyfileobj(response, writer, 1024 * 1024)
+                copy_bounded(response, writer)
             ledger_snapshot.chmod(0o400)
             require_digest(ledger_snapshot, LEDGER_SHA)
         else:

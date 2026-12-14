@@ -1,4 +1,4 @@
-"""Synthetic regression fixtures; no historical performance claims."""
+"""Synthetic-only tests for the independent daily EMA9/55 reference."""
 import unittest
 from datetime import date, timedelta
 
@@ -7,14 +7,29 @@ from app.ema9_55_research import ema_series, observe_daily
 
 def fixture(closes):
     start = date(2020, 1, 1)
-    return [{"date": (start + timedelta(days=i)).isoformat(), "close": close}
-            for i, close in enumerate(closes)]
+    return [
+        {"date": (start + timedelta(days=i)).isoformat(), "close": close}
+        for i, close in enumerate(closes)
+    ]
+
+
+def sessions(rows, extra=1):
+    start = date.fromisoformat(rows[0]["date"])
+    return [
+        (start + timedelta(days=i)).isoformat()
+        for i in range(len(rows) + extra)
+    ]
 
 
 def observe(rows, **kwargs):
-    options = dict(as_of=rows[-1]["date"],
-                   verified_sessions=[row["date"] for row in rows],
-                   range_bound=True, near_support=True)
+    options = dict(
+        as_of=rows[-1]["date"],
+        verified_sessions=sessions(rows),
+        range_bound=True,
+        not_near_resistance=True,
+        support_reference_price=108.0,
+        latest_candle_complete=True,
+    )
     options.update(kwargs)
     return observe_daily(rows, **options)
 
@@ -23,74 +38,163 @@ class EMAResearchTests(unittest.TestCase):
     def test_seed_and_recursive_step(self):
         self.assertEqual(ema_series([1, 2, 3, 4], 3), [None, None, 2, 3])
 
-    def test_bullish_cross(self):
-        rows = fixture([100] * 55 + [110])
+    def test_bullish_cross_confirmation_and_next_session(self):
+        rows = fixture([100] * 55 + [110, 111])
         result = observe(rows)
-        self.assertEqual(result["crossover_date"], rows[-1]["date"])
-        self.assertEqual(result["ema9"], 102)
-        self.assertAlmostEqual(result["ema55"], 100 + 10 / 28)
+        self.assertEqual(result["crossover_date"], rows[-2]["date"])
+        self.assertEqual(result["confirmation_date"], rows[-1]["date"])
+        self.assertEqual(result["next_entry_session"], sessions(rows)[-1])
+        self.assertTrue(result["above"])
+        self.assertTrue(result["support_aligned"])
         self.assertTrue(result["known_conditions_met"])
         self.assertEqual(result["action"], "NO TRADE")
         self.assertIsNone(result["probability"])
-        self.assertFalse(result["production_eligible"])
-        self.assertFalse(result["signals_enabled"])
+        self.assertIsNone(result["entry_price"])
+        self.assertEqual(result["exit_rules_status"], "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT")
+
+    def test_support_distance_exactly_three_percent_is_included(self):
+        rows = fixture([100] * 55 + [103, 103])
+        result = observe(rows, support_reference_price=100)
+        self.assertAlmostEqual(result["support_distance_pct"], 3.0)
+        self.assertTrue(result["support_aligned"])
+        self.assertTrue(result["known_conditions_met"])
+
+    def test_support_distance_above_three_percent_is_rejected(self):
+        rows = fixture([100] * 55 + [103, 103.01])
+        result = observe(rows, support_reference_price=100)
+        self.assertGreater(result["support_distance_pct"], 3.0)
+        self.assertFalse(result["support_aligned"])
+        self.assertFalse(result["known_conditions_met"])
+        self.assertEqual(result["reason"], "support_broken_or_distance_exceeds_3_percent")
+
+    def test_price_below_confirmed_support_is_rejected(self):
+        rows = fixture([100] * 55 + [110, 111])
+        result = observe(rows, support_reference_price=112)
+        self.assertLess(result["support_distance_pct"], 0)
+        self.assertFalse(result["support_aligned"])
+
+    def test_support_must_be_a_positive_numeric_reference(self):
+        rows = fixture([100] * 55 + [110, 111])
+        for value in (None, 0, -1, True, "108", float("nan"), float("inf")):
+            with self.subTest(value=value):
+                result = observe(rows, support_reference_price=value)
+                self.assertFalse(result["support_aligned"])
+                self.assertEqual(result["reason"], "owner_confirmed_support_reference_missing")
+
+    def test_range_bound_context_must_be_explicit_true(self):
+        rows = fixture([100] * 55 + [110, 111])
+        for value in (False, None, "true", 1):
+            with self.subTest(value=value):
+                result = observe(rows, range_bound=value)
+                self.assertFalse(result["known_conditions_met"])
+
+    def test_resistance_context_must_be_explicit_true(self):
+        rows = fixture([100] * 55 + [110, 111])
+        result = observe(rows, not_near_resistance=False)
+        self.assertFalse(result["known_conditions_met"])
+        self.assertEqual(result["reason"], "resistance_context_not_confirmed")
+
+    def test_latest_candle_must_be_complete(self):
+        rows = fixture([100] * 55 + [110, 111])
+        result = observe(rows, latest_candle_complete=False)
+        self.assertIsNone(result["confirmation_date"])
+        self.assertFalse(result["known_conditions_met"])
+
+    def test_close_must_be_above_ema9_on_confirmation_candle(self):
+        rows = fixture([100] * 55 + [110, 101])
+        result = observe(rows)
+        self.assertTrue(result["above"])
+        self.assertIsNone(result["confirmation_date"])
+        self.assertFalse(result["known_conditions_met"])
+
+    def test_latest_close_must_be_after_crossover(self):
+        rows = fixture([100] * 55 + [110])
+        result = observe(rows)
+        self.assertEqual(result["crossover_date"], rows[-1]["date"])
+        self.assertIsNone(result["confirmation_date"])
 
     def test_no_cross_on_flat_history(self):
-        self.assertFalse(observe(fixture([100] * 60))["known_conditions_met"])
+        result = observe(fixture([100] * 60))
+        self.assertIsNone(result["crossover_date"])
+        self.assertFalse(result["known_conditions_met"])
 
-    def test_preexisting_above_not_observed_cross(self):
-        result = observe(fixture(list(range(1, 61))))
+    def test_preexisting_above_without_observed_cross(self):
+        result = observe(fixture(list(range(1, 62))))
         self.assertTrue(result["above"])
         self.assertIsNone(result["crossover_date"])
 
-    def test_cross_invalidated(self):
-        rows = fixture([100] * 55 + [110, 50])
-        self.assertIsNone(observe(rows)["crossover_date"])
-
-    def test_context_unknown(self):
-        result = observe(fixture([100] * 55 + [110]), near_support=None)
-        self.assertFalse(result["context_complete"])
+    def test_cross_invalidated_by_later_ema9_below_ema55(self):
+        result = observe(fixture([100] * 55 + [110, 50]))
+        self.assertIsNone(result["crossover_date"])
         self.assertFalse(result["known_conditions_met"])
 
-    def test_context_false_and_truthy_string(self):
-        rows = fixture([100] * 55 + [110])
-        for value in (False, "true", 1):
-            with self.subTest(value=value):
-                self.assertFalse(observe(rows, range_bound=value)["known_conditions_met"])
-
-    def test_future_rows_do_not_change_result(self):
-        rows = fixture([100] * 55 + [110, 50])
-        prefix = rows[:-1]
-        self.assertEqual(observe(prefix), observe(rows, as_of=prefix[-1]["date"]))
+    def test_future_rows_do_not_change_cutoff_result(self):
+        rows = fixture([100] * 55 + [110, 111])
+        cutoff = rows[-1]["date"]
+        baseline = observe(rows)
+        extended = rows + fixture([999])[-1:]
+        calendar = sessions(rows, extra=2)
+        changed = observe_daily(
+            extended,
+            as_of=cutoff,
+            verified_sessions=calendar,
+            range_bound=True,
+            not_near_resistance=True,
+            support_reference_price=108.0,
+            latest_candle_complete=True,
+        )
+        self.assertEqual(baseline, changed)
 
     def test_insufficient_warmup(self):
-        self.assertEqual(observe(fixture([100] * 55))["reason"],
-                         "insufficient_ema_warmup")
+        rows = fixture([100] * 55)
+        self.assertEqual(observe(rows)["reason"], "insufficient_ema_warmup")
 
-    def test_duplicate_rows(self):
+    def test_duplicate_rows_rejected(self):
         rows = fixture([100] * 56)
         self.assertEqual(observe(rows + [rows[-1]])["reason"], "invalid_input")
 
-    def test_missing_calendar(self):
-        self.assertEqual(observe(fixture([100] * 56), verified_sessions=None)["reason"],
-                         "missing_verified_calendar")
+    def test_missing_calendar_rejected(self):
+        rows = fixture([100] * 56)
+        self.assertEqual(
+            observe(rows, verified_sessions=None)["reason"],
+            "missing_verified_calendar",
+        )
 
-    def test_missing_session(self):
+    def test_missing_session_rejected(self):
         rows = fixture([100] * 57)
-        self.assertEqual(observe(rows[:20] + rows[21:],
-                                 verified_sessions=[r["date"] for r in rows])["reason"],
-                         "incomplete_or_mismatched_calendar")
+        incomplete = rows[:20] + rows[21:]
+        result = observe(
+            incomplete,
+            verified_sessions=[row["date"] for row in rows] + [sessions(rows)[-1]],
+        )
+        self.assertEqual(result["reason"], "incomplete_or_mismatched_calendar")
 
-    def test_invalid_close(self):
+    def test_duplicate_calendar_rejected(self):
+        rows = fixture([100] * 56)
+        calendar = sessions(rows)
+        calendar.append(calendar[-1])
+        self.assertEqual(
+            observe(rows, verified_sessions=calendar)["reason"], "invalid_input"
+        )
+
+    def test_next_verified_session_required(self):
+        rows = fixture([100] * 55 + [110, 111])
+        result = observe(rows, verified_sessions=[row["date"] for row in rows])
+        self.assertIsNone(result["next_entry_session"])
+        self.assertFalse(result["known_conditions_met"])
+        self.assertEqual(result["reason"], "next_verified_session_unavailable")
+
+    def test_invalid_close_rejected(self):
         for value in (0, -1, float("nan"), float("inf"), True, "100"):
             with self.subTest(value=value):
-                self.assertEqual(observe(fixture([100] * 55 + [value]))["reason"],
-                                 "invalid_input")
+                rows = fixture([100] * 55 + [value])
+                self.assertEqual(observe(rows)["reason"], "invalid_input")
 
-    def test_duplicate_calendar(self):
-        rows = fixture([100] * 56)
-        self.assertEqual(observe(rows, verified_sessions=[r["date"] for r in rows]
-                                 + [rows[-1]["date"]])["reason"], "invalid_input")
+    def test_invalid_period_rejected(self):
+        for period in (0, -1, True, 1.5):
+            with self.subTest(period=period):
+                with self.assertRaises(ValueError):
+                    ema_series([1, 2, 3], period)
 
 
 if __name__ == "__main__":

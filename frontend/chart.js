@@ -78,7 +78,7 @@ function restoreLayout(x){if(!validLayout(x))throw Error("Invalid layout");if(!h
  for(const [id,v] of Object.entries({"rsi-smoothing-type":x.smoothing,"band-multiplier":x.multiplier,"psar-step":x.step,"psar-max":x.max,"line-width":x.width,"line-opacity":x.opacity,"panel-height":x.height,"line-style":x.style}))el("chart-"+id).value=v;
  for(const k of layoutChecks)el("chart-"+k).checked=x.checks[k];
  if(el("chart-frame").value!==x.frame){anchor=null;resetScenario();}
- el("chart-frame").value=x.frame;el("chart-count").value=x.count;if(applyIndicatorSettings()!==true)throw Error("Saved layout could not be applied; previous applied settings remain active.");
+ const previousFrame=el("chart-frame").value;el("chart-frame").value=x.frame;el("chart-count").value=x.count;if(applyIndicatorSettings()!==true)throw Error("Saved layout could not be applied; previous applied settings remain active.");if(previousFrame!==x.frame)el("chart-frame").dispatchEvent(new Event("change",{bubbles:true}));
 }
 function layoutAction(action){try{
  const entries=readLayouts(),list=el("chart-layout-list"),selected=list.value;

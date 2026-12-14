@@ -61,11 +61,23 @@ class T04RestrictedInstallTests(unittest.TestCase):
             writer.writerow((symbol, security_id, date, "123.45", "1"))
         return patch.object(installer, "CORRECTIONS_SHA", installer.importer.sha256_file(self.approved))
 
+    def test_atomic_publish_refuses_existing_empty_destination(self):
+        staged = self.root / "staged-release"
+        staged.mkdir()
+        (staged / "installation-receipt.json").write_text("{}\\n", encoding="utf-8")
+        self.destination.mkdir()
+        with self.assertRaises(FileExistsError):
+            installer.publish_directory(staged, self.destination)
+        self.assertTrue(staged.is_dir())
+        self.assertEqual(list(self.destination.iterdir()), [])
+
     def test_restricted_readback_rollback_replay_and_no_overwrite(self):
         installed = installer.install(self.artifact, self.ledger)
         self.assertEqual((installed["read_back"], installed["replay_duplicates"]), (1, 1))
         self.assertTrue(installed["transaction_rollback_verified"])
         self.assertEqual((installed["certified"], installed["admitted"]), (0, 0))
+        self.assertEqual(installed["manifest_sha256"], installer.MANIFEST_SHA)
+        self.assertTrue(installed["input_snapshots_verified"])
         self.assertEqual((installed["production"], installed["ai_buy"]), ("HOLD", "DISABLED"))
         database = Path(installed["database"])
         with duckdb.connect(str(database), read_only=True) as store:

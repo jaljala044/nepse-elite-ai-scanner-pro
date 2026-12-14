@@ -13,6 +13,7 @@ from types import MappingProxyType
 import json
 import re
 from typing import Any, Callable, Mapping
+from weakref import WeakValueDictionary
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _REQUIRED_GATES = (
@@ -25,9 +26,12 @@ _ACTIVE_POLICY_VERSION = "v3.1.1"
 _POLICY_FRESHNESS = MappingProxyType({
     "v3.1.1": timedelta(days=7),
 })
-# Issuance registry prevents dataclasses.replace/copy from minting a new digest.
-# The registry stores only opaque per-envelope capabilities, never caller data.
-_ISSUED_ENVELOPES: dict[str, object] = {}
+class _EnvelopeSeal:
+    """Weak-referenceable, unforgeable in-process issuance capability."""
+
+
+# Weak values avoid retaining every historical envelope for process lifetime.
+_ISSUED_ENVELOPES: WeakValueDictionary[str, _EnvelopeSeal] = WeakValueDictionary()
 
 
 class QualificationError(ValueError):
@@ -238,7 +242,7 @@ def _create_qualification_envelope(
         trusted_eligible=True, created_at=created,
     )
     envelope_id = sha256(_canonical_json(material)).hexdigest()
-    seal = object()
+    seal = _EnvelopeSeal()
     _ISSUED_ENVELOPES[envelope_id] = seal
     return QualificationEnvelope(
         envelope_id=envelope_id, symbol=symbol, security_id=security_id,

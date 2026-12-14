@@ -65,7 +65,20 @@ def capture_normalize_and_build_features(
         payload, manifest, rows, storage_root=storage_root,
         database_path=evidence_database_path,
     )
-    features = build_feature_snapshot(rows, decision_time, expected_symbols)
+    # Persistence is the capture boundary. Feature construction is a
+    # separate downstream step and must not erase the durable capture receipt
+    # if a producer rejects malformed provisional evidence.
+    feature_snapshot = None
+    feature_status = "complete"
+    feature_error = None
+    try:
+        feature_snapshot = build_feature_snapshot(rows, decision_time, expected_symbols)
+    except Exception as exc:
+        feature_status = "failed"
+        feature_error = {
+            "type": type(exc).__name__,
+            "message": str(exc),
+        }
     return {
         "capture": {
             "payload_sha256": stored["payload_sha256"],
@@ -77,5 +90,7 @@ def capture_normalize_and_build_features(
             "production_eligible": stored["production_eligible"],
         },
         "normalized_record_count": len(rows),
-        "feature_snapshot": features,
+        "feature_status": feature_status,
+        "feature_error": feature_error,
+        "feature_snapshot": feature_snapshot,
     }

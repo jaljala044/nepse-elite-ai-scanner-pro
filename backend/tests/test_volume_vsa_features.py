@@ -67,5 +67,61 @@ class VolumeVSATests(unittest.TestCase):
             volume_vsa_features(data)
 
 
+    def test_boolean_ohlcv_values_are_rejected(self):
+        data = rows(21)
+        data[-1]["volume"] = True
+        with self.assertRaisesRegex(ValueError, "boolean OHLCV values are invalid"):
+            volume_vsa_features(data)
+
+    def test_volume_climax_candidate_uses_two_thresholds_without_score_promotion(self):
+        exact = rows(21, final_volume=2000)
+        exact[-1].update(open=102.0, high=104.0, low=101.0, close=103.4)
+        below = rows(21, final_volume=1999)
+        below[-1].update(open=102.0, high=104.0, low=101.0, close=103.4)
+        exact_result = volume_vsa_features(exact)
+        below_result = volume_vsa_features(below)
+        self.assertTrue(exact_result["checks"]["volume_climax_candidate"])
+        self.assertFalse(below_result["checks"]["volume_climax_candidate"])
+        self.assertEqual(exact_result["score"], 60)
+        self.assertEqual(exact_result["signal"], "not_a_standalone_buy_or_sell_signal")
+
+    def test_stopping_volume_candidate_requires_prior_downtrend_and_close_off_lows(self):
+        declining = rows(21, final_volume=2500)
+        for i in range(20):
+            close = 110 - i * 0.2
+            declining[i].update(open=close + 0.2, high=close + 1.0,
+                                low=close - 1.0, close=close)
+        previous = declining[-2]["close"]
+        declining[-1].update(open=previous - 0.2, high=previous + 2.8,
+                             low=previous - 3.2, close=previous - 0.1)
+        stopping = volume_vsa_features(declining)
+        self.assertLess(stopping["prior_trend_change_pct"], 0)
+        self.assertGreaterEqual(stopping["close_location_value"], 0.5)
+        self.assertTrue(stopping["checks"]["stopping_volume_candidate"])
+
+        rising = rows(21, final_volume=2500)
+        rising[-1].update(open=102.0, high=105.0, low=99.0, close=102.1)
+        non_stopping = volume_vsa_features(rising)
+        self.assertGreater(non_stopping["prior_trend_change_pct"], 0)
+        self.assertFalse(non_stopping["checks"]["stopping_volume_candidate"])
+
+    def test_effort_vs_result_candidates_do_not_change_directional_score(self):
+        narrow = rows(21, final_volume=2500)
+        center = narrow[-1]["close"]
+        narrow[-1].update(open=center, high=center + 0.25,
+                          low=center - 0.25, close=center)
+        wide = rows(21, final_volume=2500)
+        center = wide[-1]["close"]
+        wide[-1].update(open=center, high=center + 1.5,
+                        low=center - 1.5, close=center)
+        narrow_result = volume_vsa_features(narrow)
+        wide_result = volume_vsa_features(wide)
+        self.assertEqual(narrow_result["effort_vs_result"],
+                         "high_effort_low_result_absorption_candidate")
+        self.assertEqual(wide_result["effort_vs_result"], "high_effort_high_result")
+        self.assertEqual(narrow_result["score"], 50)
+        self.assertEqual(wide_result["score"], 50)
+
+
 if __name__ == "__main__":
     unittest.main()

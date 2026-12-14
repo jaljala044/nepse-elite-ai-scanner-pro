@@ -255,6 +255,7 @@ class BrokerFootprintBoundaryTests(unittest.TestCase):
             self.party("2026-12-01", "buy", "A", 100),
             self.party("2026-12-01", "sell", None, 900, status="unmapped"),
         ]
+        rows[1]["quantity"] = "9"
         daily = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]["1D"]
         self.assertEqual(daily["verified_amount_coverage_pct"], 10.0)
         self.assertEqual(daily["verified_observation_coverage_pct"], 50.0)

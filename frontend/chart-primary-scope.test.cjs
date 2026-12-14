@@ -14,7 +14,7 @@ function el(id) {
 const events = [];
 let responseRows = [];
 const document = {
-    getElementById: el, createElementNS: () => ({setAttribute(){}}),
+    getElementById: el, createElement: () => ({value:"",textContent:""}), createElementNS: () => ({setAttribute(){}}),
     listeners: {},
     addEventListener(type, fn) { this.listeners[type] = fn; },
     dispatchEvent(e) { events.push(e); this.listeners[e.type]?.(e); },

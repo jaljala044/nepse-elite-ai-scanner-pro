@@ -116,3 +116,36 @@ const layoutTest=vm.runInNewContext(defaultsCode+validationCode+';({validLayout,
 assert.equal(layoutTest.validLayout(layoutTest.example),true);
 for(const patch of [{version:2},{frame:"unknown"},{count:201},{opacity:0},{width:NaN},{height:99},{style:"invalid"},{step:.3,max:.2},{checks:{}},{periods:{}},{colors:{}}])assert.equal(layoutTest.validLayout({...layoutTest.example,...patch}),false);
 for(const id of ["chart-layout-save","chart-layout-load","chart-layout-delete","chart-line-width","chart-line-opacity","chart-line-style","chart-panel-height"])assert.ok(chartHtml.includes('id="'+id+'"'));
+
+assert.ok(chartSource.includes("step<0.001"),"SAR Apply must enforce the saved-layout minimum");
+const smoothingCode=chartSource.slice(chartSource.indexOf("function smoothingMethod"),chartSource.indexOf("const periodDefaults="));
+const smoothingApi=vm.runInNewContext(smoothingCode+";({smoothingMethod,hasSmoothingMethod})");
+const oldIndicatorApi={wilder(){},sma(){},ema(){}};
+assert.equal(smoothingApi.hasSmoothingMethod(oldIndicatorApi,"SMMA"),true);
+assert.equal(smoothingApi.hasSmoothingMethod(oldIndicatorApi,"WMA"),false);
+assert.equal(smoothingApi.hasSmoothingMethod(oldIndicatorApi,"VWMA"),false);
+assert.equal(smoothingApi.hasSmoothingMethod(I,"WMA"),true);
+assert.equal(smoothingApi.hasSmoothingMethod(I,"VWMA"),true);
+
+// A stale tab must not delete a replacement layout with the same name.
+const layoutRuntimeCode=chartSource.slice(chartSource.indexOf("const layoutKey="),chartSource.indexOf("function draw()"));
+const storedLayouts={value:JSON.stringify([{id:"original-id",name:"Primary",layout:layoutTest.example}])};
+const layoutList={value:"",options:[],replaceChildren(){this.options=[];this.value="";},append(option){this.options.push(option);}};
+const layoutElements={"chart-layout-list":layoutList,"chart-layout-name":{value:""}};
+const layoutMessages=[];
+const layoutRuntime=vm.runInNewContext(layoutRuntimeCode+";({refreshLayouts,layoutAction})",{
+ periodDefaults:layoutTest.example.periods,colorDefaults:layoutTest.example.colors,
+ el:id=>layoutElements[id],document:{createElement:()=>({})},
+ localStorage:{getItem:()=>storedLayouts.value,setItem:(key,value)=>{storedLayouts.value=value;}},
+ status:(id,message)=>layoutMessages.push(message),crypto:{randomUUID:()=>"generated-id"}
+});
+layoutRuntime.refreshLayouts();
+layoutList.value="original-id";
+storedLayouts.value=JSON.stringify([{id:"replacement-id",name:"Primary",layout:layoutTest.example}]);
+layoutRuntime.layoutAction("delete");
+assert.equal(JSON.parse(storedLayouts.value)[0].id,"replacement-id");
+assert.match(layoutMessages.at(-1),/changed in another tab/);
+assert.equal(layoutList.value,"");
+layoutList.value="replacement-id";
+layoutRuntime.layoutAction("delete");
+assert.deepEqual(JSON.parse(storedLayouts.value),[]);

@@ -175,17 +175,34 @@ def verify_rollback(source, target, arguments):
         raise ValueError("Rollback drill did not interrupt the transaction")
 
 
-def verify_readback(target, corrections, arguments):
+def verify_readback(target, corrections, ledger, sessions, arguments):
     report = importer.integrity_report(target, **arguments)
     require(report["ok"] and importer.admitted_candidates(target) == [],
             "Persisted restricted integrity or admission check failed")
+    persisted_fields = (
+        "original_candidate_turnover", "local_turnover", "reconstructed_turnover",
+        "owner_turnover", "candidate_volume", "canonical_volume", "reconstructed_volume",
+        "canonical_low", "canonical_high", "floorsheet_source_sha256",
+        "source_consolidated_status", "source_ca_clearance", "source_admission_status",
+        "admission_status", "certified",
+    )
+    query = ", ".join(("symbol", "security_id", "trade_date") + persisted_fields)
     with duckdb.connect(str(target), read_only=True) as connection:
         rows = connection.execute(
-            "SELECT symbol, security_id, trade_date, owner_turnover FROM restricted_candidates"
+            f"SELECT {query} FROM restricted_candidates"
         ).fetchall()
-    expected = {identity: row["amount"] for identity, row in corrections.items()}
-    require(len(rows) == len(expected) and {tuple(row[:3]): row[3] for row in rows} == expected,
-            "Persisted exact-key turnover read-back did not match the pinned overlay")
+    actual = {tuple(row[:3]): tuple(row[3:]) for row in rows}
+    expected = {}
+    for identity, correction in corrections.items():
+        day = identity[2]
+        expected[identity] = (
+            None, None, None, correction["amount"], None, None, correction["volume"],
+            None, None, sessions[day]["evidence_sha256"],
+            "OWNER_APPROVED_TURNOVER_ONLY", ledger[identity]["ca_clearance"],
+            "NOT_ADMITTED", "NOT_ADMITTED", False,
+        )
+    require(len(rows) == len(expected) and actual == expected,
+            "Persisted exact-key restricted fields did not match the pinned correction, ledger and session inputs")
     return report
 
 
@@ -245,7 +262,7 @@ def install(root, ledger_path=None):
         replay = importer.import_restricted_candidates(source, target, **arguments)
         require(first["rows_inserted"] == CORRECTION_ROWS and replay["rows_inserted"] == 0
                 and replay["rows_duplicate"] == CORRECTION_ROWS, "Import or idempotent replay count mismatch")
-        report = verify_readback(target, corrections, arguments)
+        report = verify_readback(target, corrections, ledger, provenance["sessions"], arguments)
         for path, digest in (
             (ledger_snapshot, LEDGER_SHA),
             (corrections_snapshot, CORRECTIONS_SHA),

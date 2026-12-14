@@ -5,7 +5,7 @@ an owner-confirmed reference price, not an automatically detected level.
 The full original stop/target/exit specification is not source-verified.
 """
 from datetime import date
-from math import fsum, isfinite
+from math import fsum, isfinite, isclose
 from numbers import Real
 
 METHOD = "ema9_55_daily_research_v2"
@@ -160,7 +160,10 @@ def observe_daily(
     support_aligned = False
     if _positive_real(support_reference_price):
         support_distance = 100 * (latest_close / support_reference_price - 1)
-        support_aligned = 0 <= support_distance <= MAX_SUPPORT_DISTANCE_PCT
+        support_aligned = (support_distance >= 0 and (
+            support_distance <= MAX_SUPPORT_DISTANCE_PCT
+            or isclose(support_distance, MAX_SUPPORT_DISTANCE_PCT, rel_tol=0.0, abs_tol=1e-9)
+        ))
 
     context_complete = (
         type(range_bound) is bool

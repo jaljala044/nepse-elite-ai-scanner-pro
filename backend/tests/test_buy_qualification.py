@@ -1,10 +1,12 @@
 import hashlib
+import json
 import unittest
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from app.buy_qualification import (
     QualificationEnvelope, QualificationError, buy_authorized,
-    create_qualification_envelope, _REQUIRED_GATES,
+    _create_qualification_envelope, _REQUIRED_GATES,
 )
 
 
@@ -12,24 +14,37 @@ class BuyQualificationTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
         self.cutoff = "2026-12-14T11:00:00Z"
-        self.payload = b'{"close":"500","symbol":"NABIL"}'
+        self.metadata = {
+            "schema_version": "nepse.evidence/v1", "record_id": "ev-1",
+            "symbol": "NABIL", "security_id": "123", "horizon": "swing",
+            "decision_cutoff": self.cutoff, "available_at": "2026-12-14T10:00:00Z",
+            "source_id": "source-1",
+        }
+        self.payload = json.dumps({**self.metadata, "close": "500"}).encode()
         self.record = {
-            "record_id": "ev-1", "symbol": "NABIL", "security_id": "123",
-            "horizon": "swing", "decision_cutoff": self.cutoff,
-            "available_at": "2026-12-14T10:00:00Z",
-            "payload_bytes": self.payload,
+            **self.metadata, "payload_bytes": self.payload,
             "source_payload_sha256": hashlib.sha256(self.payload).hexdigest(),
             "trust_tier": "authenticated",
         }
-        self.gates = {name: {"eligible": True, "trusted_eligible": True}
-                      for name in _REQUIRED_GATES}
+        self.gates = self.make_gates()
+
+    def make_gates(self):
+        return {
+            name: {
+                "eligible": True, "trusted_eligible": True,
+                "symbol": "NABIL", "security_id": "123", "horizon": "swing",
+                "decision_cutoff": self.cutoff, "policy_version": "v3.1.1",
+                "evidence_record_ids": ["ev-1"],
+                "evidence_sha256s": [hashlib.sha256(self.payload).hexdigest()],
+            }
+            for name in _REQUIRED_GATES
+        }
 
     def build(self, **overrides):
         record = dict(self.record)
         record.update(overrides.pop("record", {}))
         cutoff = overrides.pop("decision_cutoff", self.cutoff)
-        policy = overrides.pop("policy_version", "v3.1.1")
-        return create_qualification_envelope(
+        return _create_qualification_envelope(
             requested_symbol="NABIL", requested_horizon="swing",
             decision_cutoff=cutoff, evidence_record_ids=["ev-1"],
             canonical_security_lookup=lambda symbol: {
@@ -37,12 +52,11 @@ class BuyQualificationTests(unittest.TestCase):
             },
             evidence_record_lookup=lambda record_id: record,
             resolve_named_gates=lambda *args: self.gates,
-            policy_version=policy,
-            supported_policy_versions={"v3.1.1"},
-            now=self.now, **overrides,
+            policy_version=overrides.pop("policy_version", "v3.1.1"),
+            now=overrides.pop("now", self.now), **overrides,
         )
 
-    def test_server_envelope_authorizes_only_complete_trusted_gates(self):
+    def test_server_envelope_authorizes_only_complete_bound_gates(self):
         envelope = self.build()
         self.assertTrue(buy_authorized(envelope))
         self.assertEqual(envelope.security_id, "123")
@@ -58,7 +72,8 @@ class BuyQualificationTests(unittest.TestCase):
         forged = QualificationEnvelope(
             envelope_id="0" * 64, symbol="NABIL", security_id="123",
             horizon="swing", decision_cutoff=self.cutoff,
-            policy_version="v3.1.1", evidence=({"record_id": "fake", "sha256": "0" * 64},),
+            policy_version="v3.1.1",
+            evidence=({"record_id": "fake", "sha256": "0" * 64},),
             gates=self.gates, trusted_eligible=True, created_at=self.cutoff,
         )
         self.assertFalse(buy_authorized(forged))
@@ -70,6 +85,10 @@ class BuyQualificationTests(unittest.TestCase):
     def test_rejects_cross_horizon_replay(self):
         with self.assertRaisesRegex(QualificationError, "cross_horizon"):
             self.build(record={"horizon": "investment"})
+
+    def test_rejects_security_id_mismatch(self):
+        with self.assertRaisesRegex(QualificationError, "security_id_mismatch"):
+            self.build(record={"security_id": "999"})
 
     def test_rejects_cutoff_mismatch(self):
         with self.assertRaisesRegex(QualificationError, "cutoff_mismatch"):
@@ -87,6 +106,22 @@ class BuyQualificationTests(unittest.TestCase):
         with self.assertRaisesRegex(QualificationError, "digest_mismatch"):
             self.build(record={"payload_bytes": b"tampered"})
 
+    def test_rejects_payload_metadata_replay(self):
+        altered = json.dumps({**self.metadata, "symbol": "NICA"}).encode()
+        with self.assertRaisesRegex(QualificationError, "payload_record_mismatch"):
+            self.build(record={
+                "payload_bytes": altered,
+                "source_payload_sha256": hashlib.sha256(altered).hexdigest(),
+            })
+
+    def test_rejects_payload_source_or_schema_missing(self):
+        altered = json.dumps({"symbol": "NABIL"}).encode()
+        with self.assertRaisesRegex(QualificationError, "payload_record_mismatch|payload_binding_missing"):
+            self.build(record={
+                "payload_bytes": altered,
+                "source_payload_sha256": hashlib.sha256(altered).hexdigest(),
+            })
+
     def test_rejects_untrusted_evidence(self):
         with self.assertRaisesRegex(QualificationError, "not_authenticated"):
             self.build(record={"trust_tier": "caller_attested"})
@@ -101,13 +136,52 @@ class BuyQualificationTests(unittest.TestCase):
             self.build()
 
     def test_rejects_untrusted_gate_even_if_eligible(self):
-        self.gates["broker_trust"] = {"eligible": True, "trusted_eligible": False}
+        self.gates["broker_trust"]["trusted_eligible"] = False
         with self.assertRaisesRegex(QualificationError, "not_trusted_eligible"):
+            self.build()
+
+    def test_rejects_gate_replay_from_other_cutoff(self):
+        self.gates["market_regime"]["decision_cutoff"] = "2026-12-13T11:00:00Z"
+        with self.assertRaisesRegex(QualificationError, "risk_gate_binding_mismatch"):
+            self.build()
+
+    def test_rejects_gate_evidence_digest_mismatch(self):
+        self.gates["data_quality"]["evidence_sha256s"] = ["0" * 64]
+        with self.assertRaisesRegex(QualificationError, "risk_gate_binding_mismatch"):
             self.build()
 
     def test_rejects_future_decision_cutoff(self):
         with self.assertRaisesRegex(QualificationError, "future_decision_cutoff"):
             self.build(decision_cutoff="2026-12-15T00:00:00Z")
+
+    def test_rejects_caller_supplied_policy_and_clock_on_public_api(self):
+        from app.buy_qualification import create_qualification_envelope
+        with self.assertRaises(TypeError):
+            create_qualification_envelope(
+                requested_symbol="NABIL", requested_horizon="swing",
+                decision_cutoff=self.cutoff, evidence_record_ids=["ev-1"],
+                canonical_security_lookup=lambda _: {"symbol": "NABIL", "security_id": "123"},
+                evidence_record_lookup=lambda _: self.record,
+                resolve_named_gates=lambda *args: self.gates,
+                policy_version="attacker-policy", now=self.now,
+            )
+
+    def test_envelope_nested_mappings_are_immutable(self):
+        envelope = self.build()
+        with self.assertRaises(TypeError):
+            envelope.gates["data_quality"]["eligible"] = False
+        with self.assertRaises(TypeError):
+            envelope.evidence[0]["sha256"] = "0" * 64
+        self.assertTrue(buy_authorized(envelope))
+
+    def test_authorization_rechecks_sealed_digest(self):
+        envelope = self.build()
+        mutated = replace(envelope, envelope_id="0" * 64)
+        self.assertFalse(buy_authorized(mutated))
+        changed_gate = dict(envelope.gates)
+        changed_gate["data_quality"] = {**envelope.gates["data_quality"], "eligible": False}
+        tampered = replace(envelope, gates=changed_gate)
+        self.assertFalse(buy_authorized(tampered))
 
 
 if __name__ == "__main__":

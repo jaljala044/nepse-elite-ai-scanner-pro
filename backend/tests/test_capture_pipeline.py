@@ -75,5 +75,55 @@ class CapturePipelineIntegrationTests(unittest.TestCase):
             normalize_json_payload(b'[{"record_type":"mystery"}]', "2026-11-24T10:00:00Z")
 
 
+    def test_capture_receipt_survives_feature_failure_and_exact_replay(self):
+        from unittest.mock import patch
+
+        payload = (
+            b'[{"record_type":"ohlcv","symbol":"AAA",'
+            b'"session_date":"2026-11-23","close":10,'
+            b'"previous_close":9,"volume":100}]'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            database = Path(tmp) / "evidence.duckdb"
+            with patch(
+                "app.capture_pipeline.build_feature_snapshot",
+                side_effect=ValueError("synthetic feature validation failure"),
+            ):
+                first = capture_normalize_and_build_features(
+                    payload, storage_root=tmp, evidence_database_path=database,
+                    decision_time="2026-11-24T12:00:00Z", **self.manifest_args()
+                )
+
+            self.assertEqual(first["feature_status"], "failed")
+            self.assertIsNone(first["feature_snapshot"])
+            self.assertEqual(first["feature_error"]["type"], "ValueError")
+            self.assertEqual(
+                first["feature_error"]["message"],
+                "synthetic feature validation failure",
+            )
+            self.assertEqual(first["capture"]["evidence_status"], "stored_review_required")
+            self.assertTrue(Path(first["capture"]["payload_path"]).is_file())
+            self.assertEqual(Path(first["capture"]["payload_path"]).read_bytes(), payload)
+            first_records = load_evidence_records(database_path=database)
+            self.assertEqual(len(first_records), 1)
+
+            with patch(
+                "app.capture_pipeline.build_feature_snapshot",
+                side_effect=ValueError("synthetic feature validation failure"),
+            ):
+                replay = capture_normalize_and_build_features(
+                    payload, storage_root=tmp, evidence_database_path=database,
+                    decision_time="2026-11-24T12:00:00Z", **self.manifest_args()
+                )
+
+            self.assertEqual(replay["feature_status"], "failed")
+            self.assertTrue(replay["capture"]["idempotent"])
+            self.assertEqual(
+                replay["capture"]["payload_sha256"],
+                first["capture"]["payload_sha256"],
+            )
+            self.assertEqual(len(load_evidence_records(database_path=database)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

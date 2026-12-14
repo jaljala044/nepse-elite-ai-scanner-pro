@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import ctypes
 import fcntl
 import json
 import os
@@ -76,8 +77,32 @@ def publication_lock(destination):
 
 
 def publish_directory(staged_release, destination):
-    """Atomically publish the already complete sibling directory."""
-    os.rename(staged_release, destination)
+    """Atomically publish a complete sibling directory without replacing a path."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        rename = getattr(libc, "renameatx_np", None)
+        if rename is None:
+            raise OSError("renameatx_np is required for atomic no-replace publication")
+        at_fdcwd, flags = -2, 0x00000004  # AT_FDCWD, RENAME_EXCL
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                           ctypes.c_char_p, ctypes.c_uint]
+    elif sys.platform.startswith("linux"):
+        rename = getattr(libc, "renameat2", None)
+        if rename is None:
+            raise OSError("renameat2 is required for atomic no-replace publication")
+        at_fdcwd, flags = -100, 0x00000001  # AT_FDCWD, RENAME_NOREPLACE
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int,
+                           ctypes.c_char_p, ctypes.c_uint]
+    else:
+        raise OSError(f"Atomic no-replace directory publication unsupported on {sys.platform}")
+    rename.restype = ctypes.c_int
+    result = rename(
+        at_fdcwd, os.fsencode(staged_release),
+        at_fdcwd, os.fsencode(destination), flags,
+    )
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(destination))
 
 
 def overlay_directory(root):
@@ -223,6 +248,8 @@ def install(root, ledger_path=None):
             "database": str(destination / target.name),
             "database_sha256": importer.sha256_file(target),
             "ledger_sha256": LEDGER_SHA,
+            "manifest_sha256": MANIFEST_SHA,
+            "input_snapshots_verified": True,
             "ledger_identities": LEDGER_ROWS,
             "corrections_sha256": CORRECTIONS_SHA,
             "provenance_sha256": PROVENANCE_SHA,

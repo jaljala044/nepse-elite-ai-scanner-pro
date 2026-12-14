@@ -58,13 +58,17 @@ def liquidity_fixture(symbols=("AAA", "BBB", "CCC")):
 
 
 class RelativeStrengthBoundaryTests(unittest.TestCase):
-    def test_boolean_close_is_rejected(self):
+    def test_boolean_close_excludes_symbol_fail_closed(self):
         benchmark = rs_rows(benchmark=True)
         aaa = rs_rows()
         aaa[0]["close"] = True
-        with self.assertRaisesRegex(ValueError, "invalid session_date or close"):
-            relative_strength_universe({"AAA": aaa, "BBB": rs_rows()},
-                                       benchmark, expected_symbols=["AAA", "BBB"])
+        result = relative_strength_universe({"AAA": aaa, "BBB": rs_rows()},
+                                            benchmark, expected_symbols=["AAA", "BBB"])
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertEqual(result["excluded_symbols"]["AAA"], "invalid_stock_price_rows")
+        self.assertNotIn("AAA", result["results"])
+        self.assertEqual(result["eligible_symbols"], 1)
+        self.assertIsNone(result["results"]["BBB"]["score"])
 
     def test_invalid_benchmark_digest_withholds_relative_strength(self):
         benchmark = rs_rows(benchmark=True)
@@ -75,13 +79,17 @@ class RelativeStrengthBoundaryTests(unittest.TestCase):
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertEqual(result["eligible_symbols"], 0)
 
-    def test_duplicate_stock_session_is_rejected(self):
+    def test_duplicate_stock_session_excludes_symbol_fail_closed(self):
         benchmark = rs_rows(benchmark=True)
         aaa = rs_rows()
         aaa.append(dict(aaa[-1]))
-        with self.assertRaisesRegex(ValueError, "duplicate session_date"):
-            relative_strength_universe({"AAA": aaa, "BBB": rs_rows()},
-                                       benchmark, expected_symbols=["AAA", "BBB"])
+        result = relative_strength_universe({"AAA": aaa, "BBB": rs_rows()},
+                                            benchmark, expected_symbols=["AAA", "BBB"])
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertEqual(result["excluded_symbols"]["AAA"], "invalid_stock_price_rows")
+        self.assertNotIn("AAA", result["results"])
+        self.assertEqual(result["eligible_symbols"], 1)
+        self.assertIsNone(result["results"]["BBB"]["score"])
 
     def test_universe_coverage_threshold_is_exact(self):
         benchmark = rs_rows(benchmark=True)

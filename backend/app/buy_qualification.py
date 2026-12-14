@@ -30,7 +30,7 @@ class _EnvelopeSeal:
     """Weak-referenceable, unforgeable in-process issuance capability."""
 
 
-# Weak values avoid retaining every historical envelope for process lifetime.
+# Weak keys avoid retaining issuance capabilities after their envelopes are discarded.
 _ISSUED_ENVELOPES: WeakKeyDictionary[_EnvelopeSeal, str] = WeakKeyDictionary()
 
 

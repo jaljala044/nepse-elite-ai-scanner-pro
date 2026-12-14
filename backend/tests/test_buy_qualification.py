@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from app.buy_qualification import (
     QualificationEnvelope, QualificationError, buy_authorized,
     _create_qualification_envelope, _REQUIRED_GATES,
+    _canonical_json, _envelope_material,
 )
 
 
@@ -165,6 +166,77 @@ class BuyQualificationTests(unittest.TestCase):
                 resolve_named_gates=lambda *args: self.gates,
                 policy_version="attacker-policy", now=self.now,
             )
+
+    def test_rejects_blank_canonical_security_id(self):
+        with self.assertRaisesRegex(QualificationError, "canonical_identity_incomplete"):
+            _create_qualification_envelope(
+                requested_symbol="NABIL", requested_horizon="swing",
+                decision_cutoff=self.cutoff, evidence_record_ids=["ev-1"],
+                canonical_security_lookup=lambda _: {"symbol": "NABIL", "security_id": "   "},
+                evidence_record_lookup=lambda _: self.record,
+                resolve_named_gates=lambda *args: self.gates,
+                policy_version="v3.1.1", now=self.now,
+            )
+
+    def test_rejects_recomputed_digest_on_replaced_identity(self):
+        envelope = self.build()
+        changed = replace(envelope, symbol="NICA")
+        material = _envelope_material(
+            symbol=changed.symbol, security_id=changed.security_id,
+            horizon=changed.horizon, decision_cutoff=changed.decision_cutoff,
+            policy_version=changed.policy_version, evidence=changed.evidence,
+            gates=changed.gates, trusted_eligible=changed.trusted_eligible,
+            created_at=changed.created_at,
+        )
+        forged = replace(changed, envelope_id=hashlib.sha256(_canonical_json(material)).hexdigest())
+        self.assertFalse(buy_authorized(forged))
+
+    def test_rejects_recomputed_digest_on_replaced_evidence(self):
+        envelope = self.build()
+        altered_evidence = (dict(envelope.evidence[0], record_id="ev-forged"),)
+        changed = replace(envelope, evidence=altered_evidence)
+        material = _envelope_material(
+            symbol=changed.symbol, security_id=changed.security_id,
+            horizon=changed.horizon, decision_cutoff=changed.decision_cutoff,
+            policy_version=changed.policy_version, evidence=changed.evidence,
+            gates=changed.gates, trusted_eligible=changed.trusted_eligible,
+            created_at=changed.created_at,
+        )
+        forged = replace(changed, envelope_id=hashlib.sha256(_canonical_json(material)).hexdigest())
+        self.assertFalse(buy_authorized(forged))
+
+    def test_authorization_rejects_envelope_after_policy_freshness_expiry(self):
+        issued_at = datetime.now(timezone.utc) - __import__("datetime").timedelta(days=8)
+        available_at = (issued_at - __import__("datetime").timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+        cutoff = issued_at.isoformat().replace("+00:00", "Z")
+        metadata = {
+            **self.metadata, "decision_cutoff": cutoff, "available_at": available_at,
+        }
+        payload = json.dumps({**metadata, "close": "500"}).encode()
+        record = {
+            **metadata, "payload_bytes": payload,
+            "source_payload_sha256": hashlib.sha256(payload).hexdigest(),
+            "trust_tier": "authenticated",
+        }
+        gates = {
+            name: {
+                "eligible": True, "trusted_eligible": True,
+                "symbol": "NABIL", "security_id": "123", "horizon": "swing",
+                "decision_cutoff": cutoff, "policy_version": "v3.1.1",
+                "evidence_record_ids": ["ev-1"],
+                "evidence_sha256s": [hashlib.sha256(payload).hexdigest()],
+            }
+            for name in _REQUIRED_GATES
+        }
+        envelope = _create_qualification_envelope(
+            requested_symbol="NABIL", requested_horizon="swing",
+            decision_cutoff=cutoff, evidence_record_ids=["ev-1"],
+            canonical_security_lookup=lambda _: {"symbol": "NABIL", "security_id": "123"},
+            evidence_record_lookup=lambda _: record,
+            resolve_named_gates=lambda *args: gates,
+            policy_version="v3.1.1", now=issued_at,
+        )
+        self.assertFalse(buy_authorized(envelope))
 
     def test_envelope_nested_mappings_are_immutable(self):
         envelope = self.build()

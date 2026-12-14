@@ -117,6 +117,17 @@ class VolumeVSATests(unittest.TestCase):
         self.assertIsNone(result["relative_spread"])
         self.assertEqual(result["effort_vs_result"], "unavailable_spread_context")
 
+
+    def test_missing_volume_baseline_is_unavailable_not_no_high_effort(self):
+        data = rows(21, final_volume=2000)
+        for row in data[:-1]:
+            row["volume"] = 0
+        result = volume_vsa_features(data)
+        self.assertIsNone(result["relative_volume"])
+        self.assertFalse(result["checks"]["volume_expansion"])
+        self.assertEqual(result["effort_vs_result"], "unavailable_volume_context")
+        self.assertEqual(result["score"], 50)
+
     def test_effort_vs_result_candidates_do_not_change_directional_score(self):
         narrow = rows(21, final_volume=2500)
         center = narrow[-1]["close"]

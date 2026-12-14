@@ -12,9 +12,13 @@ import math
 def _validated_rows(rows: list[dict], required: tuple[str, ...]) -> list[dict]:
     if not isinstance(rows, list):
         raise ValueError("rows must be a list")
+    if any(not isinstance(row, dict) for row in rows):
+        raise ValueError("rows must contain objects")
     ordered = sorted(rows, key=lambda row: str(row.get("session_date", "")))
     dates = []
     for i, row in enumerate(ordered):
+        if any(isinstance(row.get(key), bool) for key in required):
+            raise ValueError(f"row {i}: boolean OHLC values are invalid")
         try:
             session = date.fromisoformat(str(row["session_date"]))
             values = {key: float(row[key]) for key in required}

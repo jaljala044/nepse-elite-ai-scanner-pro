@@ -111,7 +111,11 @@ def relative_strength_universe(
             row for row in rows
             if isinstance(row, dict) and str(row.get("session_date", "")) in required_date_set
         ]
-        stock, stock_excluded = _close_series(window_rows, symbol, benchmark=False)
+        try:
+            stock, stock_excluded = _close_series(window_rows, symbol, benchmark=False)
+        except ValueError:
+            excluded[symbol] = "invalid_stock_price_rows"
+            continue
         if stock_excluded["unverified_rows"] or stock_excluded["invalid_provenance_rows"]:
             excluded[symbol] = "stock_price_provenance_or_price_basis_unverified"
             continue

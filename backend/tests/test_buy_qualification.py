@@ -3,8 +3,8 @@ import unittest
 from datetime import datetime, timezone
 
 from app.buy_qualification import (
-    QualificationError, buy_authorized, create_qualification_envelope,
-    _REQUIRED_GATES,
+    QualificationEnvelope, QualificationError, buy_authorized,
+    create_qualification_envelope, _REQUIRED_GATES,
 )
 
 
@@ -53,6 +53,15 @@ class BuyQualificationTests(unittest.TestCase):
             "eligible": True, "trusted_eligible": True,
             "require_authenticated": False,
         }))
+
+    def test_manually_constructed_envelope_is_not_server_sealed(self):
+        forged = QualificationEnvelope(
+            envelope_id="0" * 64, symbol="NABIL", security_id="123",
+            horizon="swing", decision_cutoff=self.cutoff,
+            policy_version="v3.1.1", evidence=({"record_id": "fake", "sha256": "0" * 64},),
+            gates=self.gates, trusted_eligible=True, created_at=self.cutoff,
+        )
+        self.assertFalse(buy_authorized(forged))
 
     def test_rejects_cross_symbol_replay(self):
         with self.assertRaisesRegex(QualificationError, "cross_symbol"):

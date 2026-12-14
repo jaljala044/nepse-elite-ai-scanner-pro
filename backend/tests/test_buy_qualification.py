@@ -221,7 +221,7 @@ class BuyQualificationTests(unittest.TestCase):
 
     def test_authorization_rejects_envelope_after_policy_freshness_expiry(self):
         issued_at = datetime.now(timezone.utc) - timedelta(days=8)
-        available_at = (issued_at - __import__("datetime").timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+        available_at = (issued_at - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
         cutoff = issued_at.isoformat().replace("+00:00", "Z")
         metadata = {
             **self.metadata, "decision_cutoff": cutoff, "available_at": available_at,
@@ -230,7 +230,9 @@ class BuyQualificationTests(unittest.TestCase):
         record = {
             **metadata, "payload_bytes": payload,
             "source_payload_sha256": hashlib.sha256(payload).hexdigest(),
-            "trust_tier": "authenticated",
+            "trust_tier": "authenticated_store",
+            "source_validation_status": "verified",
+            "finality_status": "final",
         }
         gates = {
             name: {

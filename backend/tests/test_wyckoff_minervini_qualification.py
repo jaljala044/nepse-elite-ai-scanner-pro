@@ -59,6 +59,14 @@ class WyckoffQualification(unittest.TestCase):
         with self.assertRaises(ValueError):
             wyckoff_event_features(rows)
 
+    def test_boolean_ohlcv_values_are_rejected(self):
+        for field in ("open", "high", "low", "close", "volume"):
+            with self.subTest(field=field):
+                rows = bars(41)
+                rows[-1][field] = True
+                with self.assertRaisesRegex(ValueError, "boolean OHLCV"):
+                    wyckoff_event_features(rows)
+
 
 class MinerviniQualification(unittest.TestCase):
     def test_flat_and_declining(self):
@@ -81,6 +89,14 @@ class MinerviniQualification(unittest.TestCase):
         del rows[-1]["high"]
         with self.assertRaises(ValueError):
             minervini_trend_template(rows)
+
+    def test_boolean_ohlc_values_are_rejected(self):
+        for field in ("close", "high", "low"):
+            with self.subTest(field=field):
+                rows = bars(252)
+                rows[-1][field] = True
+                with self.assertRaisesRegex(ValueError, "boolean OHLC"):
+                    minervini_trend_template(rows)
 
 
 class AsOfQualification(unittest.TestCase):

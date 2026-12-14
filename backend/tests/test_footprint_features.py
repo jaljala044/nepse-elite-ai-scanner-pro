@@ -211,5 +211,96 @@ class FootprintFeatureTests(unittest.TestCase):
         self.assertIsNone(daily["score"])
         self.assertEqual(daily["status"], "insufficient_identity_coverage_or_history")
 
+
+class BrokerFootprintBoundaryTests(unittest.TestCase):
+    @staticmethod
+    def party(day, side, broker, amount, status="verified"):
+        return {
+            "trade_date": day, "symbol": "NABIL", "side": side,
+            "amount": str(amount), "quantity": "1",
+            "identity_status": status,
+            "broker_entity_id": broker if status == "verified" else None,
+            "source_broker_code": broker if status == "verified" else "UNRESOLVED",
+        }
+
+    def test_top_buyers_and_sellers_are_ordered_by_net_amount(self):
+        rows = []
+        for buyer, seller, amount in (
+            ("A", "X", 100), ("B", "X", 60),
+            ("Y", "C", 90), ("Y", "D", 30),
+        ):
+            rows.extend([
+                self.party("2026-12-01", "buy", buyer, amount),
+                self.party("2026-12-01", "sell", seller, amount),
+            ])
+        daily = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]["1D"]
+        self.assertEqual([x["broker_entity_id"] for x in daily["top_net_buyers"][:3]],
+                         ["Y", "A", "B"])
+        self.assertEqual([x["broker_entity_id"] for x in daily["top_net_sellers"][:3]],
+                         ["X", "C", "D"])
+
+    def test_top_three_gross_concentration_uses_verified_gross_amount(self):
+        rows = []
+        for broker, amount in (("A", 200), ("B", 150), ("C", 100), ("D", 50)):
+            rows.extend([
+                self.party("2026-12-01", "buy", broker, amount),
+                self.party("2026-12-01", "sell", broker, amount),
+            ])
+        daily = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]["1D"]
+        self.assertEqual(daily["gross_amount_verified"], "1000")
+        self.assertEqual(daily["top3_gross_concentration_pct"], 90.0)
+
+    def test_amount_observation_and_quantity_coverage_are_separate(self):
+        rows = [
+            self.party("2026-12-01", "buy", "A", 100),
+            self.party("2026-12-01", "sell", None, 900, status="unmapped"),
+        ]
+        daily = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]["1D"]
+        self.assertEqual(daily["verified_amount_coverage_pct"], 10.0)
+        self.assertEqual(daily["verified_observation_coverage_pct"], 50.0)
+        self.assertEqual(daily["verified_quantity_coverage_pct"], 10.0)
+
+    def test_exact_80_percent_amount_coverage_passes_but_79_9_fails(self):
+        def make_rows(verified, unresolved):
+            return [
+                self.party("2026-12-01", "buy", "A", verified),
+                self.party("2026-12-01", "sell", None, unresolved, status="unmapped"),
+            ]
+        passed = broker_footprint_features(make_rows(800, 200), minimum_sessions=1)
+        failed = broker_footprint_features(make_rows(799, 201), minimum_sessions=1)
+        passed_daily = passed["security_features"]["NABIL"]["1D"]
+        failed_daily = failed["security_features"]["NABIL"]["1D"]
+        self.assertEqual(passed_daily["verified_amount_coverage_pct"], 80.0)
+        self.assertIsNotNone(passed_daily["score"])
+        self.assertEqual(failed_daily["verified_amount_coverage_pct"], 79.9)
+        self.assertIsNone(failed_daily["score"])
+
+    def test_1d_and_1w_windows_use_exact_latest_observed_sessions(self):
+        rows = []
+        for day in range(1, 7):
+            trade_date = f"2026-12-{day:02d}"
+            rows.extend([
+                self.party(trade_date, "buy", "A", 100),
+                self.party(trade_date, "sell", "B", 100),
+            ])
+        result = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]
+        self.assertEqual(result["1D"]["observed_sessions"], 1)
+        self.assertEqual(result["1D"]["gross_amount_all_identities"], "200")
+        self.assertEqual(result["1W"]["observed_sessions"], 5)
+        self.assertEqual(result["1W"]["gross_amount_all_identities"], "1000")
+
+    def test_high_concentration_is_descriptive_not_a_manipulation_finding(self):
+        rows = []
+        for broker, amount in (("A", 200), ("B", 150), ("C", 100), ("D", 50)):
+            rows.extend([
+                self.party("2026-12-01", "buy", broker, amount),
+                self.party("2026-12-01", "sell", broker, amount),
+            ])
+        daily = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]["1D"]
+        self.assertEqual(daily["top3_gross_concentration_pct"], 90.0)
+        self.assertNotIn("manipulation", str(daily).lower())
+        self.assertNotIn("circular_trading", daily)
+
+
 if __name__ == "__main__":
     unittest.main()

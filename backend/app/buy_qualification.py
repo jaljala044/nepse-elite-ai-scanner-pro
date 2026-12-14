@@ -6,7 +6,7 @@ policy and evidence-store adapters. Missing adapters/evidence fail closed.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
@@ -20,6 +20,7 @@ _REQUIRED_GATES = (
     "liquidity_execution", "corporate_action", "reward_risk",
 )
 _ALLOWED_HORIZONS = {"t_plus_2", "swing", "positional", "investment"}
+_ENVELOPE_SEAL = object()
 
 
 class QualificationError(ValueError):
@@ -38,6 +39,7 @@ class QualificationEnvelope:
     gates: Mapping[str, Mapping[str, Any]]
     trusted_eligible: bool
     created_at: str
+    _seal: object = field(default=None, repr=False, compare=False)
 
 
 def _timestamp(value: Any, field: str) -> datetime:
@@ -167,6 +169,7 @@ def create_qualification_envelope(
         horizon=requested_horizon, decision_cutoff=decision_cutoff,
         policy_version=policy_version, evidence=tuple(evidence_refs),
         gates=dict(gates), trusted_eligible=True, created_at=created,
+        _seal=_ENVELOPE_SEAL,
     )
 
 
@@ -174,6 +177,7 @@ def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
     """Only a server-created, fully trusted envelope can authorize BUY."""
     return bool(
         isinstance(envelope, QualificationEnvelope)
+        and envelope._seal is _ENVELOPE_SEAL
         and envelope.trusted_eligible is True
         and envelope.evidence
         and set(envelope.gates) == set(_REQUIRED_GATES)

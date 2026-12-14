@@ -255,11 +255,11 @@ class BrokerFootprintBoundaryTests(unittest.TestCase):
             self.party("2026-12-01", "buy", "A", 100),
             self.party("2026-12-01", "sell", None, 900, status="unmapped"),
         ]
-        rows[1]["quantity"] = "9"
+        rows[1]["quantity"] = "3"
         daily = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]["1D"]
         self.assertEqual(daily["verified_amount_coverage_pct"], 10.0)
         self.assertEqual(daily["verified_observation_coverage_pct"], 50.0)
-        self.assertEqual(daily["verified_quantity_coverage_pct"], 10.0)
+        self.assertEqual(daily["verified_quantity_coverage_pct"], 25.0)
 
     def test_exact_80_percent_amount_coverage_passes_but_79_9_fails(self):
         def make_rows(verified, unresolved):
@@ -281,14 +281,14 @@ class BrokerFootprintBoundaryTests(unittest.TestCase):
         for day in range(1, 7):
             trade_date = f"2026-12-{day:02d}"
             rows.extend([
-                self.party(trade_date, "buy", "A", 100),
-                self.party(trade_date, "sell", "B", 100),
+                self.party(trade_date, "buy", "A", day * 100),
+                self.party(trade_date, "sell", "B", day * 100),
             ])
         result = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]
         self.assertEqual(result["1D"]["observed_sessions"], 1)
-        self.assertEqual(result["1D"]["gross_amount_all_identities"], "200")
+        self.assertEqual(result["1D"]["gross_amount_all_identities"], "1200")
         self.assertEqual(result["1W"]["observed_sessions"], 5)
-        self.assertEqual(result["1W"]["gross_amount_all_identities"], "1000")
+        self.assertEqual(result["1W"]["gross_amount_all_identities"], "4000")
 
     def test_high_concentration_is_descriptive_not_a_manipulation_finding(self):
         rows = []

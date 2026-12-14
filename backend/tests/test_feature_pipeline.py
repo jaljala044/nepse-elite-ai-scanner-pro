@@ -25,6 +25,51 @@ def calendar_evidence(days, available_at=None):
     } for day in days]
 
 
+def sector_pipeline_fixture(effective_from_index=0):
+    from datetime import date, timedelta
+
+    start = date(2025, 1, 1)
+    dates = [(start + timedelta(days=i)).isoformat() for i in range(127)]
+    groups = {
+        "BANK": [("AAA", 0.8), ("BBB", 0.6)],
+        "HYDRO": [("CCC", 0.4), ("DDD", 0.2)],
+    }
+    rows = []
+    membership = {}
+    for sector, members in groups.items():
+        for symbol, rate in members:
+            membership[symbol] = {
+                "sector_code": sector,
+                "status": "verified",
+                "as_of_status": "verified",
+                "effective_from": dates[effective_from_index],
+                "effective_to": None,
+                "source_id": "security-master-test",
+                "source_payload_sha256": DIGEST,
+            }
+            for index, day in enumerate(dates):
+                close = 100 + index * rate
+                rows.append({
+                    "record_type": "ohlcv",
+                    "symbol": symbol,
+                    "session_date": day,
+                    "available_at": day + "T16:00:00Z",
+                    "open": close,
+                    "high": close + 1,
+                    "low": close - 1,
+                    "close": close,
+                    "previous_close": close - rate,
+                    "volume": 1000,
+                    "source_validation_status": "verified",
+                    "source_id": "ohlcv-sector-test",
+                    "source_payload_sha256": DIGEST,
+                    "price_basis_status": "verified_unadjusted_no_actions",
+                    "corporate_action_status": "clear",
+                })
+    expected = {sector: [symbol for symbol, _ in members] for sector, members in groups.items()}
+    return dates, rows, membership, expected
+
+
 class FeaturePipelineTests(unittest.TestCase):
     def test_runtime_quarantine_withholds_entire_symbol_history(self):
         from unittest.mock import patch
@@ -381,6 +426,47 @@ class FeaturePipelineTests(unittest.TestCase):
         self.assertNotIn("AAA", result["security_features"])
         self.assertIn("BBB", result["security_features"])
         self.assertEqual(result["quarantined_input_count"], 3)
+
+
+    def test_sector_membership_starting_inside_six_month_window_is_withheld(self):
+        dates, rows, membership, expected = sector_pipeline_fixture(effective_from_index=1)
+        result = build_feature_snapshot(
+            rows, dates[-1] + "T18:00:00Z", ["AAA", "BBB", "CCC", "DDD"],
+            sector_membership=membership, expected_sector_members=expected,
+            session_dates=dates,
+            session_calendar_evidence=calendar_evidence(dates),
+            session_calendar_manifest=calendar_manifest(dates),
+        )
+        self.assertFalse(result["input_contracts"]["sector_membership"]["score_eligible"])
+        self.assertEqual(
+            result["input_contracts"]["sector_membership"]["reason"],
+            "membership_not_valid_for_full_sector_window:AAA",
+        )
+        self.assertEqual(result["sector_strength"]["status"], "insufficient_evidence")
+        self.assertEqual(
+            result["sector_strength"]["reason"],
+            "membership_not_valid_for_full_sector_window:AAA",
+        )
+        self.assertEqual(
+            result["component_feature_bundles"]["AAA"]["sector"]["status"],
+            "membership_validity_unverified",
+        )
+        self.assertIsNone(result["component_candidates"]["AAA"]["sector"])
+
+    def test_sector_membership_covering_full_six_month_window_is_eligible(self):
+        dates, rows, membership, expected = sector_pipeline_fixture(effective_from_index=0)
+        result = build_feature_snapshot(
+            rows, dates[-1] + "T18:00:00Z", ["AAA", "BBB", "CCC", "DDD"],
+            sector_membership=membership, expected_sector_members=expected,
+            session_dates=dates,
+            session_calendar_evidence=calendar_evidence(dates),
+            session_calendar_manifest=calendar_manifest(dates),
+        )
+        self.assertTrue(result["input_contracts"]["sector_membership"]["score_eligible"])
+        self.assertEqual(result["input_contracts"]["sector_membership"]["reason"], None)
+        self.assertEqual(result["sector_strength"]["status"], "observed")
+        self.assertEqual(result["component_feature_bundles"]["AAA"]["sector"]["status"], "observed")
+        self.assertIsNotNone(result["component_candidates"]["AAA"]["sector"])
 
 
 if __name__ == "__main__":

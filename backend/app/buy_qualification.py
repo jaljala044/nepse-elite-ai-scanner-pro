@@ -200,7 +200,12 @@ def _create_qualification_envelope(
         if any(payload_record.get(key) != value
                for key, value in expected_payload_fields.items()):
             raise QualificationError("evidence_payload_record_mismatch")
-        if record.get("trust_tier") not in {"authenticated", "producer_manifest_verified"}:
+        # Trust labels alone are not proof. The current bronze evidence store
+        # stamps captures review_required/provisional and must never authorize BUY.
+        if (record.get("source_validation_status") != "verified"
+                or record.get("finality_status") != "final"):
+            raise QualificationError("evidence_not_independently_verified_and_final")
+        if record.get("trust_tier") not in {"authenticated_store", "producer_manifest"}:
             raise QualificationError("evidence_not_authenticated")
         records.append(record)
         evidence_refs.append(MappingProxyType({

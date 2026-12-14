@@ -254,6 +254,14 @@ class BuyQualificationTests(unittest.TestCase):
         )
         self.assertFalse(buy_authorized(envelope))
 
+    def test_identical_envelope_digests_keep_independent_issuance_seals(self):
+        first = self.build()
+        second = self.build()
+        self.assertEqual(first.envelope_id, second.envelope_id)
+        self.assertIsNot(first._seal, second._seal)
+        self.assertTrue(buy_authorized(first))
+        self.assertTrue(buy_authorized(second))
+
     def test_envelope_nested_mappings_are_immutable(self):
         envelope = self.build()
         with self.assertRaises(TypeError):

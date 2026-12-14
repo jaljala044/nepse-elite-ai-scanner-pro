@@ -2,7 +2,7 @@ import hashlib
 import json
 import unittest
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from app.buy_qualification import (
     QualificationEnvelope, QualificationError, buy_authorized,
@@ -206,7 +206,7 @@ class BuyQualificationTests(unittest.TestCase):
         self.assertFalse(buy_authorized(forged))
 
     def test_authorization_rejects_envelope_after_policy_freshness_expiry(self):
-        issued_at = datetime.now(timezone.utc) - __import__("datetime").timedelta(days=8)
+        issued_at = datetime.now(timezone.utc) - timedelta(days=8)
         available_at = (issued_at - __import__("datetime").timedelta(hours=1)).isoformat().replace("+00:00", "Z")
         cutoff = issued_at.isoformat().replace("+00:00", "Z")
         metadata = {

@@ -13,7 +13,7 @@ from types import MappingProxyType
 import json
 import re
 from typing import Any, Callable, Mapping
-from weakref import WeakValueDictionary
+from weakref import WeakKeyDictionary
 
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _REQUIRED_GATES = (
@@ -31,7 +31,7 @@ class _EnvelopeSeal:
 
 
 # Weak values avoid retaining every historical envelope for process lifetime.
-_ISSUED_ENVELOPES: WeakValueDictionary[str, _EnvelopeSeal] = WeakValueDictionary()
+_ISSUED_ENVELOPES: WeakKeyDictionary[_EnvelopeSeal, str] = WeakKeyDictionary()
 
 
 class QualificationError(ValueError):
@@ -248,7 +248,7 @@ def _create_qualification_envelope(
     )
     envelope_id = sha256(_canonical_json(material)).hexdigest()
     seal = _EnvelopeSeal()
-    _ISSUED_ENVELOPES[envelope_id] = seal
+    _ISSUED_ENVELOPES[seal] = envelope_id
     return QualificationEnvelope(
         envelope_id=envelope_id, symbol=symbol, security_id=security_id,
         horizon=requested_horizon, decision_cutoff=decision_cutoff,
@@ -291,7 +291,7 @@ def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
     """
     if not (
         isinstance(envelope, QualificationEnvelope)
-        and _ISSUED_ENVELOPES.get(envelope.envelope_id) is envelope._seal
+        and _ISSUED_ENVELOPES.get(envelope._seal) == envelope.envelope_id
         and envelope.trusted_eligible is True
         and envelope.evidence
         and set(envelope.gates) == set(_REQUIRED_GATES)

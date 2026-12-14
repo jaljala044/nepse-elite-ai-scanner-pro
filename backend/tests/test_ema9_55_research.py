@@ -132,7 +132,8 @@ class EMAResearchTests(unittest.TestCase):
         rows = fixture([100] * 55 + [110, 111])
         cutoff = rows[-1]["date"]
         baseline = observe(rows)
-        extended = rows + fixture([999])[-1:]
+        future_day = (date.fromisoformat(cutoff) + timedelta(days=1)).isoformat()
+        extended = rows + [{"date": future_day, "close": 999}]
         calendar = sessions(rows, extra=2)
         changed = observe_daily(
             extended,

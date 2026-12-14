@@ -12,7 +12,7 @@
  *   presented as current market signals.
  */
 "use strict";
-const CACHE = "nepse-shell-v29";
+const CACHE = "nepse-shell-v30";
 const SHELL = [
   "./",
   "index.html",
@@ -65,12 +65,14 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (!url.pathname.startsWith(SCOPE)) return; // API and other routes untouched
 
-  // Navigation remains network-first; offline fallback is scoped to this
-  // worker's own shell cache, never an unrelated origin-wide cache.
+  // Navigation and shell assets are served from this worker's versioned
+  // cache. A controller change reloads the page so one document never keeps
+  // chart code from a previous shell generation after takeover.
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).catch(() => caches.open(CACHE).then((cache) =>
-        cache.match(new URL("index.html", self.registration.scope))))
+      caches.open(CACHE).then((cache) =>
+        cache.match(new URL("index.html", self.registration.scope)).then((hit) => hit || fetch(req))
+      )
     );
     return;
   }

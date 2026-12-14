@@ -21,6 +21,8 @@ def _validate(rows: list[dict]) -> list[dict]:
     seen = set()
     result = []
     for i, row in enumerate(ordered):
+        if any(isinstance(row.get(key), bool) for key in ("open", "high", "low", "close")):
+            raise ValueError(f"row {i}: boolean OHLC values are invalid")
         try:
             day = date.fromisoformat(str(row["session_date"])).isoformat()
             values = {key: float(row[key]) for key in ("open", "high", "low", "close")}

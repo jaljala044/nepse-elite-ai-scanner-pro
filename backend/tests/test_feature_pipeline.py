@@ -383,5 +383,48 @@ class FeaturePipelineTests(unittest.TestCase):
         self.assertEqual(result["quarantined_input_count"], 3)
 
 
+    def test_invalid_symbol_feature_input_does_not_abort_other_symbol_diagnostics(self):
+        from unittest.mock import patch
+
+        rows = [
+            {
+                "record_type": "ohlcv", "symbol": "AAA", "session_date": "2026-11-23",
+                "available_at": "2026-11-23T16:00:00Z",
+                "close": True, "high": 11, "low": 9, "previous_close": 9, "volume": 100,
+                # Deliberately missing open: the invalid boolean close must be
+                # contained for AAA without aborting the complete snapshot.
+            },
+            {
+                "record_type": "ohlcv", "symbol": "BBB", "session_date": "2026-11-23",
+                "available_at": "2026-11-23T16:00:00Z",
+                "open": 10, "high": 11, "low": 9, "close": 10,
+                "previous_close": 9, "volume": 100,
+            },
+        ]
+        with patch("app.feature_pipeline.runtime_quarantine_keys", return_value=None):
+            result = build_feature_snapshot(
+                rows, "2026-11-24T12:00:00Z", ["AAA", "BBB"]
+            )
+
+        self.assertIn("AAA", result["security_features"])
+        self.assertIn("BBB", result["security_features"])
+        self.assertEqual(result["security_features"]["AAA"]["status"], "insufficient_evidence")
+        self.assertEqual(result["security_features"]["AAA"]["reason"], "invalid_input")
+        self.assertEqual(
+            result["feature_input_failures"]["AAA"][0]["error_type"],
+            "boolean_numeric_value",
+        )
+        self.assertNotIn("BBB", result["feature_input_failures"])
+        self.assertEqual(result["market_breadth"]["observed_symbols"], 1)
+        self.assertEqual(result["market_breadth"]["eligible_symbols"], 2)
+        self.assertEqual(result["market_breadth"]["status"], "insufficient_coverage")
+        self.assertIsNone(result["component_candidates"]["AAA"]["trend"])
+        self.assertEqual(
+            result["component_feature_bundles"]["AAA"]["trend"]["status"],
+            "insufficient_evidence",
+        )
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+
+
 if __name__ == "__main__":
     unittest.main()

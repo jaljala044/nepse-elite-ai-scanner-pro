@@ -135,7 +135,8 @@ class LiquidityBoundaryTests(unittest.TestCase):
         result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
                                                  session_dates=dates)
         self.assertEqual(result["symbols"]["AAA"]["observed_sessions"], 19)
-        self.assertEqual(result["symbols"]["AAA"]["score_status"], "insufficient_evidence")
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertIsNone(result["symbols"]["AAA"]["score"])
 
     def test_universe_coverage_80_percent_boundary(self):
         dates, rows = liquidity_fixture(("AAA", "BBB", "CCC", "DDD", "EEE"))

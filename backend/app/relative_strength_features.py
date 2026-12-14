@@ -50,6 +50,8 @@ def _close_series(rows: list[dict], label: str, *, benchmark: bool = False) -> t
             continue
         try:
             session = date.fromisoformat(str(row["session_date"])).isoformat()
+            if isinstance(row.get("close"), bool):
+                raise ValueError("boolean close is not a valid price")
             close = float(row["close"])
         except (KeyError, TypeError, ValueError, OverflowError) as exc:
             raise ValueError(f"{label} row {i}: invalid session_date or close") from exc

@@ -82,9 +82,15 @@ class T04RestrictedInstallTests(unittest.TestCase):
         database = Path(installed["database"])
         with duckdb.connect(str(database), read_only=True) as store:
             actual = store.execute(
-                "SELECT security_id, symbol, trade_date, owner_turnover, admission_status FROM restricted_candidates"
+                "SELECT security_id, symbol, trade_date, owner_turnover, candidate_volume, "
+                "reconstructed_volume, floorsheet_source_sha256, source_consolidated_status, "
+                "source_ca_clearance, source_admission_status, admission_status, certified "
+                "FROM restricted_candidates"
             ).fetchall()
-        self.assertEqual(actual, [("238", "NMB", "2015-11-16", "123.45", "NOT_ADMITTED")])
+        self.assertEqual(actual, [(
+            "238", "NMB", "2015-11-16", "123.45", None, "1", "f" * 64,
+            "OWNER_APPROVED_TURNOVER_ONLY", "UNVERIFIED", "NOT_ADMITTED", "NOT_ADMITTED", False,
+        )])
         self.assertEqual(self.ledger.read_bytes(), self.ledger_before)
         self.assertEqual(json.loads((self.destination / "installation-receipt.json").read_bytes()), installed)
         with self.assertRaises(FileExistsError):

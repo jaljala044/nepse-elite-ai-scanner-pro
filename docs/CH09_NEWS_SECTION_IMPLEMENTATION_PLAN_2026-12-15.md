@@ -66,3 +66,24 @@ Initial categories: AGM/SGM, dividend, bonus, rights, book closure, financial re
 - Free/open-source tools and publicly accessible sources only.
 - No paid APIs, subscriptions, licenses, hosting, or services.
 - No modifications to historical archives or canonical datasets.
+
+
+## Initial source verification (2026-12-15)
+
+- NEPSE's public data-search page is discoverable at `https://www.nepalstock.com.np/datasearch.php`; it is JavaScript-driven and was not readable through the text fetch interface. A direct machine-readable first-party feed contract has not yet been independently established.
+- The YONEPSE developer documentation describes public, unauthenticated JSON mirror endpoints:
+  - `https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/notify/disclosures.json`
+  - `https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/notify/notices.json`
+  - `https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/notify/exchange_messages.json`
+- The disclosures mirror was reachable and contained current-looking rows with symbol, title, body, source text, `publishedAt`, and direct NEPSE-hosted PDF attachment URLs (sample record: SSHL, published 2026-12-14). This proves the mirror endpoint is accessible, not that the mirror is a first-party NEPSE feed.
+- The notices sample contains `expiresAt` but not a reliable publication timestamp. Expiry must never be substituted for publication time.
+- Exchange-message records may omit `publishedAt`; missing timestamps must remain explicitly missing.
+- ShareSansar's public news and announcement pages and Merolagani's announcement listing are discoverable and readable, but remain secondary sources. The first implementation must link out rather than republish full article text.
+- ShareHub's announcements endpoint is documented behind an authenticated account and enabled service package; it is excluded.
+
+## Outstanding source gates
+
+1. Verify whether the current NEPSE site exposes a stable, first-party JSON contract for disclosures/notices and test the original attachment fetch path.
+2. Check source terms and permitted automated access before adding recurring collection.
+3. Establish source freshness metadata independently of client retrieval time; a successful HTTP fetch alone does not prove that a mirror has refreshed.
+4. Only after those checks, implement a resilient adapter/cache and add exact schema fixtures. Until then, mirror-derived records remain visibly third-party and research-only.

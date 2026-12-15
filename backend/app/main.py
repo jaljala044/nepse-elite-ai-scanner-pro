@@ -47,7 +47,11 @@ app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
 app.add_middleware(BrokerResearchSecurity)
 register_ca_research_routes(app)
-app.include_router(news_router)
+for _news_route in news_router.routes:
+    app.add_api_route(_news_route.path, _news_route.endpoint,
+                      methods=sorted(_news_route.methods),
+                      status_code=_news_route.status_code,
+                      tags=_news_route.tags, name=_news_route.name)
 
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:

@@ -111,3 +111,50 @@ class FailedBreakoutLifecycleTests(unittest.TestCase):
                        dict(minimum_reentry_pct=-1),dict(continuation_invalidation_pct=0)):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 FailedBreakoutConfig(**kwargs)
+
+    def test_exact_percentage_boundaries(self):
+        # Use integer pivots so 13%, 7%, and 10% equality is unambiguous.
+        for bearish in (False, True):
+            def rows(tail):
+                values = [(90,91,89,90)] * 2 + [(90,100,89,90),
+                    (90,94,89,90),(90,93,89,90)]
+                values += [(c,c+1,c-1,c) for c in tail]
+                if bearish:
+                    values = [(200-o,200-l,200-h,200-c) for o,h,l,c in values]
+                return [dict(session_date=(date(2026,1,1)+timedelta(days=i)).isoformat(),
+                             open=o,high=h,low=l,close=c,volume=10000,completed=True,
+                             available_at=(date(2026,1,1)+timedelta(days=i)).isoformat()+"T12:00:00Z")
+                        for i,(o,h,l,c) in enumerate(values)]
+            with self.subTest(bearish=bearish):
+                cfg = FailedBreakoutConfig(minimum_breakout_pct=13, continuation_invalidation_pct=20)
+                self.assertEqual(scan(rows([113]), config=cfg)["candidates"], [])
+                self.assertEqual(scan(rows([114]), config=cfg)["candidates"][0]["state"], "triggered")
+                cfg = FailedBreakoutConfig(minimum_reentry_pct=7, continuation_invalidation_pct=10)
+                self.assertEqual(scan(rows([101,93]), config=cfg)["candidates"][0]["state"], "monitoring")
+                self.assertEqual(scan(rows([101,92]), config=cfg)["candidates"][0]["state"], "failure_confirmed")
+                self.assertEqual(scan(rows([101,110]), config=cfg)["candidates"][0]["state"], "invalidated")
+
+    def test_overflowing_threshold_returns_unavailable_strict_json(self):
+        import json
+        rows = fixture()
+        # Finite prices, but the confirmed pivot's 5% continuation level overflows.
+        for row in rows:
+            for key in ("open", "high", "low", "close"):
+                row[key] *= 1.59e306
+        result = scan(rows)
+        self.assertEqual(result["reason"], "invalid_derived_values")
+        self.assertEqual(result["candidates"], [])
+        self.assertFalse(result["recommendation_enabled"])
+        json.dumps(result, allow_nan=False)
+
+    def test_overflowing_excursion_returns_unavailable_strict_json(self):
+        import json
+        rows = fixture()
+        for row in rows:
+            for key in ("open", "high", "low", "close"):
+                row[key] *= 1e-300
+        rows[-1]["high"] = 1e308
+        result = scan(rows)
+        self.assertEqual(result["reason"], "invalid_derived_values")
+        self.assertEqual(result["candidates"], [])
+        json.dumps(result, allow_nan=False)

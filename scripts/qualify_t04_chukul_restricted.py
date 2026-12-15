@@ -6,6 +6,7 @@ from pathlib import Path
 import argparse
 import json
 import tempfile
+from unittest.mock import patch
 
 from install_t04_restricted import (
     snapshot_input, index, require, KEY, LEDGER_SHA, LEDGER_ROWS,
@@ -46,6 +47,7 @@ def validate(policy, overlay, corrections, ledger):
     require(all(r["independently_certified"] == r["admitted"] == "false" for r in policy.values()),
             "Policy contains promoted row")
     for key, row in corrections.items():
+        require(policy[key]["owner_approval_status"] == "APPROVED_BY_OWNER_DIRECTIVE_2026_12_14", "Correction approval differs")
         require(amount(row["amount"]) == amount(policy[key]["effective_turnover_npr"]), "Correction amount differs")
     rows = []
     for key, row in sorted(overlay.items()):
@@ -79,6 +81,24 @@ def qualify(evidence, ledger_path):
                             ", ".join("?" for _ in importer.EXPECTED_SOURCE_COLUMNS) + ")", rows)
         args = dict(expected_source_database_sha256=importer.sha256_file(source),
                     expected_source_sha256=OVERLAY_SHA, expected_rows=1044)
+        class RollbackProbe(Exception):
+            pass
+
+        original = importer._insert_rows
+        def interrupt(con, candidates):
+            require(original(con, candidates) == 1044, "Rollback insert count differs")
+            raise RollbackProbe()
+
+        rollback_target = work / "rollback.duckdb"
+        try:
+            with patch.object(importer, "_insert_rows", side_effect=interrupt):
+                importer.import_restricted_candidates(source, rollback_target, **args)
+        except RollbackProbe:
+            rollback = importer.integrity_report(rollback_target)
+            require(rollback["ok"] and rollback["rows_on_disk"] == rollback["batch_count"] == 0,
+                    "Rollback left persisted rows or batches")
+        else:
+            raise ValueError("Rollback probe did not interrupt the insert")
         first = importer.import_restricted_candidates(source, target, **args)
         replay = importer.import_restricted_candidates(source, target, **args)
         report = importer.integrity_report(target, **args)
@@ -100,7 +120,7 @@ def qualify(evidence, ledger_path):
                 "preserved_corrections": len(corrections), "unresolved": 3319,
                 "prior": 14, "readback": len(actual), "replay_duplicates": replay["rows_duplicate"],
                 "certified": 0, "admitted": 0, "production": "HOLD", "ai_buy": "DISABLED",
-                "owner_overlay_sha256": OVERLAY_SHA, "raw_chukul_bytes_verified": False}
+                "owner_overlay_sha256": OVERLAY_SHA, "raw_chukul_bytes_verified": False, "rollback_verified": True}
 
 
 if __name__ == "__main__":

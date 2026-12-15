@@ -506,5 +506,54 @@ class FeaturePipelineTests(unittest.TestCase):
         self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
 
 
+    def test_sector_scores_isolate_unrelated_invalid_symbol_but_not_constituent(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+        dates = [(date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(130)]
+        members = {"X": ["AAA"], "Y": ["BBB"]}
+        membership = {
+            symbol: {"sector_code": sector, "status": "verified", "as_of_status": "verified",
+                     "effective_from": dates[0], "source_id": "test", "source_payload_sha256": DIGEST}
+            for sector, symbols in members.items() for symbol in symbols
+        }
+        rows = []
+        for i, day in enumerate(dates):
+            for symbol, slope in (("AAA", 0.1), ("BBB", 0.2), ("CCC", 0.0)):
+                close = 100 + i * slope
+                rows.append({
+                    "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:00:00Z", "open": close, "high": close + 1,
+                    "low": close - 1, "close": close, "previous_close": close, "volume": 1000,
+                    "source_validation_status": "verified", "source_id": "test",
+                    "source_payload_sha256": DIGEST,
+                    "price_basis_status": "verified_unadjusted_no_actions", "corporate_action_status": "clear",
+                })
+        def snapshot(data):
+            with patch("app.feature_pipeline.runtime_quarantine_keys", return_value=None):
+                return build_feature_snapshot(
+                    data, "2026-01-01T12:00:00Z", ["AAA", "BBB", "CCC"],
+                    sector_membership=membership, expected_sector_members=members,
+                    session_dates=dates, session_calendar_evidence=calendar_evidence(dates),
+                    session_calendar_manifest=calendar_manifest(dates))
+        baseline = snapshot(rows)
+        self.assertIsNotNone(baseline["component_candidates"]["AAA"]["sector"])
+        for field, value in (("previous_close", True), ("source_validation_status", "unverified")):
+            with self.subTest(field=field):
+                unrelated = [dict(row) for row in rows]
+                unrelated[-1][field] = value
+                isolated = snapshot(unrelated)
+                self.assertFalse(isolated["input_contracts"]["ohlcv"]["score_eligible"])
+                for symbol in ("AAA", "BBB"):
+                    self.assertEqual(isolated["component_candidates"][symbol]["sector"],
+                                     baseline["component_candidates"][symbol]["sector"])
+                self.assertIsNone(isolated["component_candidates"]["CCC"]["sector"])
+                constituent = [dict(row) for row in rows]
+                constituent[-2][field] = value
+                blocked = snapshot(constituent)
+                self.assertIsNone(blocked["component_candidates"]["AAA"]["sector"])
+                self.assertIsNone(blocked["component_candidates"]["BBB"]["sector"])
+                self.assertEqual(blocked["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+
+
 if __name__ == "__main__":
     unittest.main()

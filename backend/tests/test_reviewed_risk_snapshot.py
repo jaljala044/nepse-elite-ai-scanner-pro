@@ -211,3 +211,39 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def test_investment_needs_additional_slot(self):
         self.assertEqual(self.evaluate(horizon="investment")["reason"],
                          "incomplete_gate_inputs")
+
+
+    def test_result_binds_review_and_both_evidence_digests(self):
+        result = self.evaluate()
+        self.assertEqual(result["manifest_sha256"], self.manifest_sha)
+        self.assertEqual(result["registry_sha256"], self.registry_sha)
+        self.assertEqual(result["ledger_head"], self.head)
+        self.assertEqual(result["ledger_sha256"], self.ledger_sha)
+        for ref in result["evidence"]:
+            validation = self.attestations[ref["record_id"]]["validation"]
+            self.assertEqual(ref["raw_sha256"], validation["payload_sha256"])
+            self.assertEqual(ref["normalized_sha256"], validation["normalized_record_sha256"])
+            self.assertEqual(ref["promotion_decision_id"], validation["decision_id"])
+            self.assertEqual(ref["validation_id"], validation["validation_id"])
+            self.assertEqual(ref["reviewer"], validation["reviewer"])
+            self.assertEqual(ref["validated_at"], validation["validated_at"])
+        self.assertEqual(len({r["normalized_sha256"] for r in result["evidence"]}), 15)
+        self.assertEqual(len({r["raw_sha256"] for r in result["evidence"]}), 1)
+
+    def test_ledger_change_during_evaluation_denies_snapshot(self):
+        from unittest.mock import patch
+        from app.risk_gates import evaluate_risk_gates
+        original = self.ledger.read_bytes()
+
+        def changed(*args, **kwargs):
+            outcome = evaluate_risk_gates(*args, **kwargs)
+            self.ledger.write_bytes(original + b" ")
+            return outcome
+
+        try:
+            with patch("app.reviewed_risk_snapshot.evaluate_risk_gates", side_effect=changed):
+                result = self.evaluate()
+            self.assertEqual(result["reason"], "promotion_snapshot_changed")
+            self.assertIsNone(result["legacy_risk_result"])
+        finally:
+            self.ledger.write_bytes(original)

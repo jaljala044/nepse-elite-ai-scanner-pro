@@ -121,6 +121,51 @@ class PortfolioNotificationTests(unittest.TestCase):
         status = notifications.outbox_status(self.owner, self.pid)
         self.assertEqual(status["by_status"].get("dead"), 1)
 
+    def test_recovery_holds_do_not_consume_active_destination_capacity(self):
+        destination = "shared@example.com"
+        other = service.create_portfolio("other-owner", "Other")["id"]
+        for owner, pid in ((self.owner, self.pid), ("other-owner", other)):
+            notifications.set_notification_preference(
+                owner, pid, channel="email", destination=destination)
+
+        def enqueue(con, owner, pid, key):
+            return notifications.enqueue_alert_notification(
+                con, owner=owner, portfolio_id=pid,
+                alert_event_id=key, alert_id="al", alert_type="data_staleness",
+                symbol=None, payload={})
+
+        with patch.object(notifications, "MAX_PENDING_PER_DESTINATION", 2):
+            with service._session() as con:
+                self.assertEqual(enqueue(con, self.owner, self.pid, "held-1"), 1)
+                self.assertEqual(enqueue(con, self.owner, self.pid, "held-2"), 1)
+                self.assertEqual(enqueue(con, "other-owner", other, "full"), 0)
+                con.execute("""UPDATE notification_outbox
+                    SET status='processing', delivery_state='recovery_required',
+                        attempts=1, claim_token=NULL, claimed_by=NULL,
+                        claimed_until=NULL, recovery_due_at=NULL""")
+                self.assertEqual(enqueue(con, "other-owner", other, "fresh-1"), 1)
+                self.assertEqual(enqueue(con, self.owner, self.pid, "fresh-2"), 1)
+                self.assertEqual(enqueue(con, "other-owner", other, "still-full"), 0)
+                # A live provider recovery still consumes the active quota.
+                con.execute("""UPDATE notification_outbox
+                    SET status='processing', delivery_state='provider_pending',
+                        recovery_due_at=?, attempts=1, recovery_scope='test'
+                    WHERE alert_event_id='fresh-1'""",
+                    ((datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),))
+                self.assertEqual(enqueue(con, "other-owner", other, "live-full"), 0)
+            adapter = _OkAdapter()
+            notifications.register_adapter("email", adapter)
+            result = notifications.dispatch_pending(owner=self.owner)
+            self.assertEqual(result["sent"], 1)
+            self.assertEqual(len(adapter.sent), 1)
+            with service._session() as con:
+                rows = con.execute("""SELECT alert_event_id,delivery_state,attempts
+                    FROM notification_outbox WHERE alert_event_id LIKE 'held-%'
+                    ORDER BY alert_event_id""").fetchall()
+                self.assertEqual([tuple(row) for row in rows], [
+                    ("held-1", "recovery_required", 1),
+                    ("held-2", "recovery_required", 1)])
+
     def test_duplicate_enqueue_is_idempotent(self):
         notifications.set_notification_preference(
             self.owner, self.pid, channel="email", destination="a@example.com")

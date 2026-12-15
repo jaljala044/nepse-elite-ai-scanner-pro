@@ -3,7 +3,7 @@ import tempfile
 import shutil
 import json
 from pathlib import Path
-from audit_issue632_transcripts import audit, check_citation, strict_json_loads, ROOT, FILES
+from audit_issue632_transcripts import audit, check_citation, strict_json_loads, json_equal, ROOT, FILES
 
 
 class TranscriptAuditTests(unittest.TestCase):
@@ -33,6 +33,15 @@ class TranscriptAuditTests(unittest.TestCase):
         file.write_text(json.dumps(obj))
         with self.assertRaisesRegex(ValueError, "Raw/parsed mismatch"):
             audit(root)
+
+    def test_json_equivalence_preserves_numbers_not_booleans(self):
+        self.assertTrue(json_equal({"a": [885.0, 0, True]}, {"a": [885, 0.0, True]}))
+        for left, right in [(True, 1), (False, 0), ("1", 1),
+                            ({"a": [True]}, {"a": [1]}),
+                            ({"a": None}, {}), ([1], [1, 2])]:
+            with self.subTest(left=left, right=right):
+                self.assertFalse(json_equal(left, right))
+                self.assertFalse(json_equal(right, left))
 
     def test_preserved_corpus(self):
         result = audit()

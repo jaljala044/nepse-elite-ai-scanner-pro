@@ -75,11 +75,15 @@ class EMAResearchTests(unittest.TestCase):
 
     def test_support_must_be_a_positive_numeric_reference(self):
         rows = fixture([100] * 55 + [110, 111])
-        for value in (None, 0, -1, True, "108", float("nan"), float("inf")):
+        for value in (None, 0, -1, True, "108", float("nan"), float("inf"), 10**400):
             with self.subTest(value=value):
                 result = observe(rows, support_reference_price=value)
                 self.assertFalse(result["support_aligned"])
                 self.assertEqual(result["reason"], "owner_confirmed_support_reference_missing")
+                self.assertIsNone(result["support_reference_price"])
+                self.assertIsNone(result["support_distance_pct"])
+                self.assertFalse(result["known_conditions_met"])
+                self.assertFalse(result["production_eligible"])
 
     def test_range_bound_context_must_be_explicit_true(self):
         rows = fixture([100] * 55 + [110, 111])

@@ -8,8 +8,8 @@ const script=fs.readFileSync(path.join(__dirname,"public-build","chart-drawing-t
 const html='<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="chart-panel"><svg id="price-chart" viewBox="0 0 1000 440" style="display:block;width:100%;height:auto"></svg></div><script src="/drawing.js"></script>';
 const server=http.createServer((req,res)=>{if(req.url==="/drawing.js"){res.setHeader("Content-Type","application/javascript");res.end(script);}else{res.setHeader("Content-Type","text/html");res.end(html);}});
 const rows=Array.from({length:10},(_,i)=>({date:"2026-06-"+String(i+1).padStart(2,"0"),high:120,low:80,close:100}));
-async function load(page,symbol="AAA",frame="daily"){
-  await page.evaluate(({rows,symbol,frame})=>document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{rows,symbol,frame}})),{rows,symbol,frame});
+async function load(page,symbol="AAA",frame="daily",data=rows){
+  await page.evaluate(({rows,symbol,frame})=>document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{rows,symbol,frame}})),{rows:data,symbol,frame});
 }
 const layer=page=>page.locator('svg[aria-label="Interactive chart drawing layer"]');
 const count=page=>layer(page).locator("g[data-id]").count();
@@ -44,8 +44,26 @@ async function main(){
   await b.mouse.move(start.x,start.y);await b.mouse.down();await b.mouse.move(end.x,end.y,{steps:5});await b.mouse.up();
   await saved(b,"BBB",1);assert.equal(await count(b),1);
   const brush=(await read(b,"BBB"))[0];assert.deepEqual(brush.points,[brush.path[0],brush.path.at(-1)]);
-  await load(b,"AAA","weekly");assert.equal(await count(b),2);
-  await load(b,"AAA","monthly");assert.equal(await count(b),2);
+  // Completed aggregate buckets; the final incomplete bucket is excluded.
+  const aggregateRows=dates=>dates.map(date=>({date,high:120,low:80,close:100}));
+  const dailySaved=await read(b,"AAA");
+  const trend=dailySaved.find(d=>d.tool==="trend");
+  assert.ok(trend);
+  for(const [frame,data] of [
+    ["weekly",aggregateRows(["2026-05-29","2026-06-05","2026-06-12"])],
+    ["monthly",aggregateRows(["2026-04-30","2026-05-31","2026-06-30"])]
+  ]){
+    await load(b,"AAA",frame,data);
+    assert.equal(await count(b),2);
+    const line=layer(b).locator('g[data-id="'+trend.id+'"] line').first();
+    assert.ok(await line.count());
+    for(const [i,p] of trend.points.entries()){
+      const nearest=data.reduce((best,r,j)=>Math.abs(Date.parse(r.date)-Date.parse(p.date))<Math.abs(Date.parse(data[best].date)-Date.parse(p.date))?j:best,0);
+      assert.ok(Math.abs(Number(await line.getAttribute("x"+(i+1)))-(10+(nearest+.5)*920/data.length))<.01);
+      assert.ok(Math.abs(Number(await line.getAttribute("y"+(i+1)))-(310-(p.price-80)/40*290))<.01);
+    }
+    assert.deepEqual(await read(b,"AAA"),dailySaved);
+  }
   await b.reload();await load(b,"AAA");assert.equal(await count(b),2);
   assert.deepEqual(errors,[]);await context.close();
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});

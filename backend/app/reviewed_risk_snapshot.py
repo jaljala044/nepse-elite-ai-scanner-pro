@@ -19,6 +19,7 @@ from .instrument_manifest import load_pinned_security_lookup
 from .reviewed_capture_readback import read_reviewed_capture
 from .reviewed_capture_verification import normalized_record_sha256
 from .risk_gates import evaluate_risk_gates
+from .reviewed_price_features import reviewed_price_features
 from .source_trust_registry import _utc
 
 _HEX = re.compile(r"[0-9a-f]{64}")
@@ -121,7 +122,7 @@ def evaluate_reviewed_risk_snapshot(
         allowed_slots = _BASE_SLOTS | (
             {"fundamental_evidence"} if horizon == "investment" else set()
         )
-        if len(record_ids) != len(allowed_slots):
+        if len(record_ids) not in (len(allowed_slots), len(allowed_slots) + 1):
             return _denied("incomplete_gate_inputs")
         identity = load_pinned_security_lookup(
             manifest_path, trusted_sha256=manifest_sha256,
@@ -133,6 +134,7 @@ def evaluate_reviewed_risk_snapshot(
         security_id = identity["security_id"]
         inputs = {}
         refs = []
+        price_features = None
         # Copy server-held context to avoid aliasing mutable caller objects.
         registry = deepcopy(registry)
         reviewer_keys = dict(reviewer_keys)
@@ -144,8 +146,8 @@ def evaluate_reviewed_risk_snapshot(
             if not isinstance(validation, dict):
                 return _denied("review_attestation_invalid")
             slot = validation.get("risk_gate_slot")
-            if (not isinstance(slot, str) or slot not in allowed_slots
-                    or slot in inputs
+            if (not isinstance(slot, str) or slot not in (allowed_slots | {"price_history"})
+                    or slot in inputs or (slot == "price_history" and price_features is not None)
                     or validation.get("risk_gate_input_status") != "verified"):
                 return _denied("gate_slot_not_uniquely_reviewed")
             capture = read_reviewed_capture(
@@ -168,17 +170,21 @@ def evaluate_reviewed_risk_snapshot(
             if (available > cutoff or available > now
                     or now - available > _POLICY_FRESHNESS[_ACTIVE_POLICY_VERSION]):
                 return _denied("stale_or_future_gate_input")
+            if slot == "price_history":
+                price_features = reviewed_price_features(record, symbol=canonical_symbol,
+                                                         security_id=security_id, cutoff=decision_cutoff)
             data = record.get("risk_gate_input")
-            if (not isinstance(data, dict) or not data
+            if slot != "price_history" and (not isinstance(data, dict) or not data
                     or not set(data) <= _INPUT_FIELDS):
                 return _denied("invalid_gate_input_schema")
             # Only the verified bridge stamps trust. Never copy inline
             # status, eligibility, or trust-tier labels from evidence inputs.
-            inputs[slot] = {
-                **deepcopy(data), "status": "verified",
-                "trust_tier": "authenticated_store",
-                "available_at": record["available_at"],
-            }
+            if slot != "price_history":
+                inputs[slot] = {
+                    **deepcopy(data), "status": "verified",
+                    "trust_tier": "authenticated_store",
+                    "available_at": record["available_at"],
+                }
             refs.append({
                 "slot": slot, "record_id": rid,
                 "raw_sha256": record["source_payload_sha256"],
@@ -210,6 +216,7 @@ def evaluate_reviewed_risk_snapshot(
             "registry_sha256": registry_sha256,
             "ledger_head": ledger_head, "ledger_sha256": ledger_sha256,
             "legacy_risk_result": legacy, "evidence": refs,
+            "reviewed_price_features": price_features,
             "named_gate_research": _describe_named_gates(legacy),
             "unmapped_risk_checks": {
                 name: legacy["gates"][name] for name in _UNMAPPED_RISK_CHECKS

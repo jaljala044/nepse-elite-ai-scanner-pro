@@ -43,15 +43,18 @@ def artifact_provenance_errors(artifact: Any) -> list[str]:
     if host.lower() not in ALLOWED_HOSTS:
         errors.append("source_host_not_permitted")
     digest = artifact.get("sha256") or artifact.get("payload_sha256")
-    if not isinstance(digest, str) or not _SHA256_RE.match(digest):
+    if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest):
         errors.append("payload_sha256_invalid")
-    payload = artifact.get("payload_bytes") or artifact.get("content")
-    if payload is not None:
-        if isinstance(payload, str):
-            payload = payload.encode()
-        actual = sha256(payload).hexdigest()
-        if isinstance(digest, str) and actual != digest:
-            errors.append("payload_sha256_mismatch")
+    payload = artifact.get("payload_bytes", artifact.get("content"))
+    if isinstance(payload, str):
+        try:
+            payload = payload.encode("utf-8")
+        except UnicodeError:
+            payload = None
+    if not isinstance(payload, bytes) or not payload:
+        errors.append("payload_bytes_missing_or_invalid")
+    elif isinstance(digest, str) and sha256(payload).hexdigest() != digest:
+        errors.append("payload_sha256_mismatch")
     for field in ("fetched_at", "available_at", "published_at"):
         if artifact.get(field):
             break
@@ -79,11 +82,8 @@ def build_fundamental_item(artifact: dict, *, kind: str,
         return None, errors
     item = {
         "status": "verified",
-        # producer_manifest tier requires a verified producer manifest;
-        # unverified acquisitions stay caller_attested.
-        "trust_tier": ("producer_manifest"
-                       if artifact.get("manifest_verified") is True
-                       else "caller_attested"),
+        # A caller boolean is not proof of a verified producer manifest.
+        "trust_tier": "caller_attested",
         "symbol": symbol,
         "source_ids": [artifact.get("source_id") or
                        str(artifact.get("source_url") or artifact.get("url"))],

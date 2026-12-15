@@ -1,0 +1,213 @@
+"""Physical synthetic end-to-end risk snapshot tests; never authorize trades."""
+import copy
+import hashlib
+import hmac
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from app.evidence_store import persist_evidence_batch
+from app.raw_capture import build_capture_manifest
+from app.reviewed_capture_readback import read_bronze_capture
+from app.reviewed_capture_verification import normalized_record_sha256
+from app.reviewed_risk_snapshot import evaluate_reviewed_risk_snapshot
+from app.source_trust_registry import (
+    SourcePolicy, REQUIRED_CHECKS, build_source_registry,
+    build_promotion_event, append_promotion_event,
+)
+
+
+class ReviewedRiskSnapshotTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        root = Path(cls.tmp.name)
+        cls.db = root / "evidence.duckdb"
+        cls.captures = root / "captures"
+        cls.ledger = root / "ledger.jsonl"
+        cls.manifest = root / "manifest.json"
+        cls.key = b"synthetic-review-key-not-for-production"
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=1)
+        cls.cutoff = cutoff.isoformat().replace("+00:00", "Z")
+        available = (cutoff - timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
+        requested = (cutoff - timedelta(minutes=6)).isoformat().replace("+00:00", "Z")
+        session = cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date().isoformat()
+        records = []
+        for base, count, kind in ((0, 281, "equity"), (1000, 47, "mutual_fund")):
+            for i in range(base, base + count):
+                records.append({
+                    "security_id": f"SEC{i}", "symbol": f"SYM{i}",
+                    "instrument_type": kind, "status": "active",
+                    "valid_from": "2020-01-01", "valid_to": None,
+                    "evidence_id": f"E{i}", "source_id": "synthetic-source",
+                    "source_tier": "primary", "source_record_id": f"R{i}",
+                })
+        manifest = {"schema_version": 1, "as_of": session,
+                    "published_at": requested, "records": records}
+        cls.manifest.write_text(json.dumps(manifest))
+        cls.manifest_sha = hashlib.sha256(cls.manifest.read_bytes()).hexdigest()
+        cls.registry = build_source_registry([SourcePolicy(
+            source_id="synthetic-source", publisher_name="Synthetic test",
+            trust_tier="exchange_primary", allowed_record_types=("ohlcv",),
+            canonical_record_types=("ohlcv",), status="active",
+            effective_from="2020-01-01", effective_to=None,
+            reviewer="synthetic-reviewer", reviewed_at="2020-01-01T00:00:00Z",
+            evidence_refs=("synthetic-only",),
+        )])
+        cls.registry_sha = cls.registry["registry_sha256"]
+        slots = {
+            "market_regime": {"value": "bull"},
+            "sector_participation": {"value": "leading", "excess_return": "0.05"},
+            "candidate_classification": {"value": "early_accumulation_candidate"},
+            "late_stage_advance": {"value": False},
+            "false_breakout": {"value": False},
+            "relative_strength": {"value": "0.03"},
+            "reward_risk": {"value": "2.5"},
+            "position_concentration_pct": {"value": "5"},
+            "corporate_action_status": {"value": "clear"},
+            "data_freshness": {"value": cutoff.date().isoformat()},
+            "chronology_status": {"value": "verified"},
+            "quarantine_status": {"value": "clean"},
+            "broker_identity_status": {"value": "verified"},
+            "execution_constraints": {"value": "clear"},
+            "liquidity": {"value": {"turnover": "5000000", "spread_pct": "1.0"}},
+        }
+        # This fixture demonstrates binding, NOT an approved mapping from
+        # actual OHLCV to every risk slot. All rows and signatures are synthetic.
+        payload = json.dumps(slots, sort_keys=True).encode()
+        capture_manifest = build_capture_manifest(
+            payload, source_id="synthetic-source", source_url="https://example.invalid",
+            request_method="GET", request_metadata={}, requested_at=requested,
+            received_at=available, claimed_session_date=session,
+            fetch_id="synthetic-fetch", parser_version="test-v1",
+        )
+        rows = []
+        for i, (slot, value) in enumerate(slots.items(), 1):
+            rows.append({
+                "record_type": "ohlcv", "session_date": session, "source_row_number": i,
+                "symbol": "SYM1", "security_id": "SEC1", "horizon": "swing",
+                "decision_cutoff": cls.cutoff, "policy_version": "v3.1.1",
+                "schema_version": "test-v1", "risk_gate_slot": slot,
+                "risk_gate_input": value,
+            })
+        persist_evidence_batch(payload, capture_manifest, rows,
+                               storage_root=cls.captures, database_path=cls.db)
+        raw_sha = capture_manifest["payload_sha256"]
+        cls.ids = []
+        cls.attestations = {}
+        for i, slot in enumerate(slots, 1):
+            rid = hashlib.sha256(
+                f"synthetic-fetch:synthetic-source:{raw_sha}:{i}:test-v1".encode()
+            ).hexdigest()
+            cls.ids.append(rid)
+            record, raw = read_bronze_capture(rid, database_path=cls.db,
+                                              capture_root=cls.captures)
+            decision_id = f"synthetic-promotion-{i}"
+            validation = {
+                **{k: record[k] for k in (
+                    "symbol", "security_id", "horizon", "decision_cutoff",
+                    "policy_version", "record_id", "source_id", "record_type",
+                    "parser_version", "schema_version",
+                )},
+                "payload_sha256": raw_sha,
+                "normalized_record_sha256": normalized_record_sha256(record),
+                "registry_sha256": cls.registry_sha, "decision_id": decision_id,
+                "validation_id": f"validation-{i}", "reviewer": "synthetic-reviewer",
+                "validated_at": cls.cutoff, "risk_gate_slot": slot,
+                "risk_gate_input_status": "verified",
+                "checks": {k: "passed" for k in REQUIRED_CHECKS["ohlcv"]},
+                "evidence_refs": {k: ["synthetic-only"] for k in REQUIRED_CHECKS["ohlcv"]},
+            }
+            validation["signature"] = hmac.new(
+                cls.key, json.dumps(validation, sort_keys=True, separators=(",", ":")).encode(),
+                hashlib.sha256,
+            ).hexdigest()
+            event = build_promotion_event(
+                decision_id=decision_id, action="promote", record=record,
+                registry=cls.registry, raw_payload_sha256=hashlib.sha256(raw).hexdigest(),
+                validation=validation, decision_time=cls.cutoff,
+                trusted_registry_sha256=cls.registry_sha,
+                reviewer_keys={"synthetic-reviewer": cls.key},
+            )
+            if not event["accepted"]:
+                raise AssertionError(event)
+            cls.head = append_promotion_event(cls.ledger, event)["event"]["event_sha256"]
+            cls.attestations[rid] = {"decision_id": decision_id, "validation": validation}
+        cls.ledger_sha = hashlib.sha256(cls.ledger.read_bytes()).hexdigest()
+
+    def evaluate(self, **overrides):
+        args = dict(
+            symbol="SYM1", horizon="swing", decision_cutoff=self.cutoff,
+            record_ids=list(self.ids), manifest_path=self.manifest,
+            manifest_sha256=self.manifest_sha, database_path=self.db,
+            capture_root=self.captures, registry=self.registry,
+            registry_sha256=self.registry_sha, ledger_path=self.ledger,
+            ledger_head=self.head, ledger_sha256=self.ledger_sha,
+            reviewer_keys={"synthetic-reviewer": self.key}, attestations=self.attestations,
+        )
+        args.update(overrides)
+        result = evaluate_reviewed_risk_snapshot(**args)
+        self.assertEqual(result["decision"], "NO_TRADE")
+        self.assertFalse(result["production_eligible"])
+        self.assertFalse(result["buy_authorized"])
+        self.assertTrue(result["research_only"])
+        return result
+
+    def test_signed_physical_snapshot_reuses_risk_math_but_never_buy(self):
+        result = self.evaluate()
+        self.assertEqual(result["reason"], "production_gate_mapping_not_qualified")
+        self.assertTrue(result["legacy_risk_result"]["trusted_eligible"])
+        self.assertEqual(len(result["evidence"]), 15)
+        self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})
+
+    def test_missing_record(self):
+        self.assertEqual(self.evaluate(record_ids=self.ids[:-1])["reason"], "incomplete_gate_inputs")
+
+    def test_duplicate_record(self):
+        self.assertEqual(self.evaluate(record_ids=self.ids[:-1]+self.ids[:1])["reason"],
+                         "invalid_or_duplicate_record_ids")
+
+    def test_missing_review_attestation(self):
+        self.assertEqual(self.evaluate(attestations={})["reason"], "review_attestation_missing")
+
+    def test_forged_slot(self):
+        a = copy.deepcopy(self.attestations)
+        a[self.ids[0]]["validation"]["risk_gate_slot"] = "reward_risk"
+        self.assertIsNone(self.evaluate(attestations=a)["legacy_risk_result"])
+
+    def test_forged_review_status(self):
+        a = copy.deepcopy(self.attestations)
+        a[self.ids[0]]["validation"]["risk_gate_input_status"] = "unreviewed"
+        self.assertIsNone(self.evaluate(attestations=a)["legacy_risk_result"])
+
+    def test_wrong_symbol(self):
+        self.assertIsNone(self.evaluate(symbol="SYM2")["legacy_risk_result"])
+
+    def test_wrong_horizon(self):
+        self.assertIsNone(self.evaluate(horizon="positional")["legacy_risk_result"])
+
+    def test_wrong_cutoff(self):
+        earlier = (datetime.fromisoformat(self.cutoff.replace("Z", "+00:00"))
+                   - timedelta(seconds=1)).isoformat()
+        self.assertIsNone(self.evaluate(decision_cutoff=earlier)["legacy_risk_result"])
+
+    def test_future_cutoff(self):
+        self.assertEqual(self.evaluate(decision_cutoff="2099-01-01T00:00:00Z")["reason"],
+                         "future_cutoff")
+
+    def test_wrong_manifest_digest(self):
+        self.assertEqual(self.evaluate(manifest_sha256="0"*64)["reason"],
+                         "canonical_identity_unavailable")
+
+    def test_wrong_ledger_digest(self):
+        self.assertIsNone(self.evaluate(ledger_sha256="0"*64)["legacy_risk_result"])
+
+    def test_wrong_reviewer(self):
+        self.assertIsNone(self.evaluate(reviewer_keys={})["legacy_risk_result"])
+
+    def test_investment_needs_additional_slot(self):
+        self.assertEqual(self.evaluate(horizon="investment")["reason"],
+                         "incomplete_gate_inputs")

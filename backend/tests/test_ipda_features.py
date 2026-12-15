@@ -59,3 +59,32 @@ class IPDARangeTests(unittest.TestCase):
                         self.assertEqual(zones[0][key], shared[key])
                 self.assertIsNone(result["production_score"])
                 self.assertEqual(result["action"], "NO TRADE")
+
+
+    def test_active_liquidity_pivot_retirement_and_reconfirmation(self):
+        for side in ("high", "low"):
+            with self.subTest(side=side):
+                rows = [dict(date=(date(2025,1,1)+timedelta(days=i)).isoformat(),
+                             open=100, high=101, low=99, close=100, volume=100)
+                        for i in range(32)]
+                level = 110 if side == "high" else 90
+                rows[22][side] = level
+                rows[26][side] = 111 if side == "high" else 89
+                rows[27].update(close=level, high=level if side=="high" else 101,
+                                low=99 if side=="high" else level)
+                rows[28].update(close=112 if side=="high" else 88,
+                                high=113 if side=="high" else 101,
+                                low=99 if side=="high" else 87)
+                kind = "swing_" + side
+                def view(n):
+                    return ipda_ranges(rows[:n], eligible=True)["windows"]["20"]
+                def pivots(window, key):
+                    return [e for e in window[key] if e["type"] == kind]
+                self.assertEqual(pivots(view(24), "active_liquidity_levels"), [])
+                self.assertEqual([e["level"] for e in pivots(view(25), "active_liquidity_levels")], [level])
+                self.assertEqual([e["level"] for e in pivots(view(28), "active_liquidity_levels")], [level])
+                self.assertEqual(pivots(view(29), "active_liquidity_levels"), [])
+                self.assertIn(level, [e["level"] for e in pivots(view(29), "liquidity_candidates")])
+                self.assertEqual(pivots(view(30), "active_liquidity_levels"), [])
+                self.assertEqual([e["level"] for e in pivots(view(31), "active_liquidity_levels")],
+                                 [113 if side=="high" else 87])

@@ -1,0 +1,116 @@
+"""Read-only verification of a reviewed normalized row and its raw capture.
+
+Reuses the existing source registry, reviewer HMAC, and promotion ledger.
+This is an isolated prerequisite, not a BUY adapter or a promotion writer.
+Deployment must supply the registry and ledger-head pins and reviewer keys
+from trusted configuration, never from a request or a bronze record.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+from .source_trust_registry import (
+    _utc, build_promotion_event, verify_promotion_ledger,
+    verify_reviewer_signature, verify_source_registry,
+)
+
+
+def normalized_record_sha256(record: dict[str, Any]) -> str:
+    """Digest the complete normalized object, including its catalog record ID."""
+    return hashlib.sha256(json.dumps(
+        record, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+
+
+def verify_reviewed_capture(
+    *,
+    record: dict[str, Any],
+    raw_payload: bytes,
+    validation: dict[str, Any],
+    registry: dict[str, Any],
+    trusted_registry_sha256: str,
+    ledger_path: str | Path,
+    trusted_ledger_head: str,
+    reviewer_keys: dict[str, bytes],
+    expected_symbol: str,
+    expected_security_id: str,
+    expected_horizon: str,
+    expected_cutoff: str,
+    expected_policy_version: str,
+    decision_id: str,
+) -> bool:
+    """Verify a pinned promotion without changing any bronze status or issuing BUY.
+
+    The reviewer signature must bind BOTH the exact original capture digest
+    and the complete normalized record digest, plus the decision context.
+    The latest ledger decision for this record must be the reconstructed,
+    accepted promotion. Missing configuration or malformed evidence fails closed.
+    The caller must independently resolve canonical identity and current policy.
+    """
+    try:
+        if not isinstance(record, dict) or not isinstance(validation, dict):
+            return False
+        if not isinstance(raw_payload, bytes) or not raw_payload:
+            return False
+        context = {
+            "symbol": expected_symbol, "security_id": expected_security_id,
+            "horizon": expected_horizon, "decision_cutoff": expected_cutoff,
+            "policy_version": expected_policy_version,
+        }
+        if any(not isinstance(v, str) or not v.strip() for v in context.values()):
+            return False
+        if any(record.get(k) != v for k, v in context.items()):
+            return False
+        if not all(isinstance(record.get(k), str) and record[k].strip()
+                   for k in ("record_id", "source_id", "parser_version", "schema_version")):
+            return False
+        raw_digest = hashlib.sha256(raw_payload).hexdigest()
+        if record.get("source_payload_sha256") != raw_digest:
+            return False
+        binding = {
+            **context,
+            "record_id": record["record_id"],
+            "source_id": record["source_id"],
+            "record_type": record.get("record_type"),
+            "parser_version": record["parser_version"],
+            "schema_version": record["schema_version"],
+            "payload_sha256": raw_digest,
+            "normalized_record_sha256": normalized_record_sha256(record),
+            "registry_sha256": trusted_registry_sha256,
+            "decision_id": decision_id,
+        }
+        if any(validation.get(k) != v for k, v in binding.items()):
+            return False
+        if not verify_source_registry(registry, trusted_registry_sha256):
+            return False
+        if not verify_reviewer_signature(validation, reviewer_keys):
+            return False
+        if _utc(validation["validated_at"], "validated_at") < _utc(
+            record["available_at"], "available_at"
+        ):
+            return False
+        audit = verify_promotion_ledger(ledger_path)
+        if (not audit["valid"] or not trusted_ledger_head
+                or audit["last_event_sha256"] != trusted_ledger_head):
+            return False
+        events = [event for event in audit["events"]
+                  if event.get("record_id") == record["record_id"]]
+        if not events:
+            return False
+        latest = events[-1]
+        expected = build_promotion_event(
+            decision_id=decision_id, action="promote", record=record,
+            registry=registry, raw_payload_sha256=raw_digest,
+            validation=validation, decision_time=expected_cutoff,
+            trusted_registry_sha256=trusted_registry_sha256,
+            reviewer_keys=reviewer_keys,
+        )
+        actual = {k: v for k, v in latest.items()
+                  if k not in {"event_sha256", "previous_event_sha256"}}
+        return expected.get("accepted") is True and actual == expected
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError):
+        return False

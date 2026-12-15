@@ -53,6 +53,20 @@ class QualificationEnvelope:
     _seal: object = field(default=None, repr=False, compare=False)
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous signed JSON, including duplicate nested members."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_json_member")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> Any:
+    raise ValueError("nonfinite_json_constant")
+
+
 def _timestamp(value: Any, field: str) -> datetime:
     if not isinstance(value, str):
         raise QualificationError(field + "_invalid")
@@ -177,8 +191,9 @@ def _create_qualification_envelope(
         if sha256(payload).hexdigest() != digest:
             raise QualificationError("evidence_payload_digest_mismatch")
         try:
-            payload_record = json.loads(payload)
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            payload_record = json.loads(payload, object_pairs_hook=_unique_json_object,
+                                        parse_constant=_reject_json_constant)
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise QualificationError("evidence_payload_schema_invalid") from exc
         if not isinstance(payload_record, dict):
             raise QualificationError("evidence_payload_schema_invalid")

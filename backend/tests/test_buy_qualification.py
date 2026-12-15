@@ -286,6 +286,23 @@ class BuyQualificationTests(unittest.TestCase):
         tampered = replace(envelope, gates=changed_gate)
         self.assertFalse(buy_authorized(tampered))
 
+    def test_rejects_duplicate_payload_members_even_with_valid_digest(self):
+        for suffix in (b', "symbol": "NABIL"}',
+                       b', "nested": {"value": 1, "value": 2}}'):
+            with self.subTest(suffix=suffix):
+                payload = self.payload[:-1] + suffix
+                with self.assertRaisesRegex(QualificationError, "payload_schema_invalid"):
+                    self.build(record={"payload_bytes": payload,
+                                       "source_payload_sha256": hashlib.sha256(payload).hexdigest()})
+
+    def test_rejects_nonstandard_json_constants_even_with_valid_digest(self):
+        for constant in (b"NaN", b"Infinity", b"-Infinity"):
+            with self.subTest(constant=constant):
+                payload = self.payload[:-1] + b', "metric": ' + constant + b"}"
+                with self.assertRaisesRegex(QualificationError, "payload_schema_invalid"):
+                    self.build(record={"payload_bytes": payload,
+                                       "source_payload_sha256": hashlib.sha256(payload).hexdigest()})
+
 
 if __name__ == "__main__":
     unittest.main()

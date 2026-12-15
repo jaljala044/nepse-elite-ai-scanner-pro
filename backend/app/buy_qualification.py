@@ -89,17 +89,23 @@ def _timestamp(value: Any, field: str) -> datetime:
 
 def _freeze(value: Any) -> Any:
     if isinstance(value, Mapping):
-        return MappingProxyType({str(k): _freeze(v) for k, v in value.items()})
+        if any(type(k) is not str for k in value):
+            raise QualificationError("envelope_nonstring_key")
+        return MappingProxyType({k: _freeze(v) for k, v in value.items()})
     if isinstance(value, (list, tuple)):
         return tuple(_freeze(v) for v in value)
-    if isinstance(value, (str, int, float, bool)) or value is None:
+    if type(value) is float and not math.isfinite(value):
+        raise QualificationError("envelope_nonfinite_value")
+    if type(value) in (str, int, float, bool) or value is None:
         return value
     raise QualificationError("envelope_contains_unsupported_value")
 
 
 def _thaw(value: Any) -> Any:
     if isinstance(value, Mapping):
-        return {str(k): _thaw(v) for k, v in value.items()}
+        if any(type(k) is not str for k in value):
+            raise QualificationError("envelope_nonstring_key")
+        return {k: _thaw(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [_thaw(v) for v in value]
     return value
@@ -157,6 +163,8 @@ def _create_qualification_envelope(
     if len(evidence_record_ids) != len(set(evidence_record_ids)):
         raise QualificationError("duplicate_evidence_record_id")
 
+    # Freeze selectors before invoking any deployment callback.
+    selected_ids = tuple(evidence_record_ids)
     identity = canonical_security_lookup(requested_symbol.strip().upper())
     if not isinstance(identity, Mapping):
         raise QualificationError("canonical_security_not_found")
@@ -170,7 +178,7 @@ def _create_qualification_envelope(
 
     records: list[Mapping[str, Any]] = []
     evidence_refs: list[Mapping[str, str]] = []
-    for record_id in evidence_record_ids:
+    for record_id in selected_ids:
         record = evidence_record_lookup(record_id)
         if not isinstance(record, Mapping):
             raise QualificationError("evidence_record_missing")
@@ -251,14 +259,14 @@ def _create_qualification_envelope(
             "policy_version": policy_version,
         }))
 
-    gates = resolve_named_gates(symbol, security_id, requested_horizon, list(records))
+    gates = _freeze(resolve_named_gates(symbol, security_id, requested_horizon, list(records)))
     if not isinstance(gates, Mapping) or set(gates) != set(_REQUIRED_GATES):
         raise QualificationError("named_risk_gates_incomplete")
     expected_gate_binding = {
         "symbol": symbol, "security_id": security_id,
         "horizon": requested_horizon, "decision_cutoff": decision_cutoff,
         "policy_version": policy_version,
-        "evidence_record_ids": tuple(evidence_record_ids),
+        "evidence_record_ids": selected_ids,
         "evidence_sha256s": tuple(ref["sha256"] for ref in evidence_refs),
     }
     for name in _REQUIRED_GATES:
@@ -350,7 +358,7 @@ def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
             created_at=envelope.created_at,
         )
         freshness = _POLICY_FRESHNESS.get(envelope.policy_version)
-        if freshness is None or _SHA256.fullmatch(envelope.envelope_id) is None:
+        if envelope.policy_version != _ACTIVE_POLICY_VERSION or freshness is None or _SHA256.fullmatch(envelope.envelope_id) is None:
             return False
         if sha256(_canonical_json(material)).hexdigest() != envelope.envelope_id:
             return False

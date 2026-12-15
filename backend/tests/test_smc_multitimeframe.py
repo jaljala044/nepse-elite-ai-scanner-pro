@@ -34,6 +34,34 @@ class MultiTimeframeTests(unittest.TestCase):
         self.assertEqual(a,b)
 
 
+    def test_future_invalid_ohlcv_and_duplicate_do_not_change_cutoff(self):
+        rows, days = self.fixture()
+        baseline = evaluate_multitimeframe(rows[:-4], eligible=True,
+            verified_sessions=days, as_of=days[-5])
+        self.assertEqual(baseline["status"], "research_only")
+        future_bad = [dict(row) for row in rows]
+        future_bad[-1]["high"] = -1
+        future_bad.append(dict(future_bad[-2]))
+        self.assertEqual(evaluate_multitimeframe(future_bad, eligible=True,
+            verified_sessions=days, as_of=days[-5]), baseline)
+
+    def test_invalid_observed_candle_still_fails_closed(self):
+        rows, days = self.fixture()
+        rows[-5]["high"] = -1
+        result = evaluate_multitimeframe(rows, eligible=True,
+            verified_sessions=days, as_of=days[-5])
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reason"], "invalid_history")
+        self.assertIsNone(result["production_score"])
+
+    def test_unparseable_date_fails_closed(self):
+        rows, days = self.fixture()
+        rows[-1]["date"] = "not-a-date"
+        result = evaluate_multitimeframe(rows, eligible=True,
+            verified_sessions=days, as_of=days[-5])
+        self.assertEqual(result["reason"], "invalid_history")
+
+
 class NumericalFrameTests(unittest.TestCase):
     # Synthetic sessions isolate the calculation, not actual NEPSE calendars.
     def fixture(self, period, values):

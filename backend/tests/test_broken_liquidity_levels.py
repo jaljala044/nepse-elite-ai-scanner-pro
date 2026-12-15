@@ -13,3 +13,41 @@ class BrokenLiquidityTests(unittest.TestCase):
                 rows[8].update(open=100, high=111, low=99, close=100) if side == "high" else rows[8].update(open=100, high=101, low=89, close=100)
                 label = "buy_side_liquidity_sweep" if side == "high" else "sell_side_liquidity_sweep"
                 self.assertFalse(any(e["event"] == label and e["session_date"] == rows[8]["session_date"] for e in smc_features(rows)["liquidity_sweeps"]))
+
+
+    def test_candidate_invalidates_only_after_strict_subsequent_close(self):
+        for side in ("high", "low"):
+            with self.subTest(side=side):
+                rows = [{"session_date": (date(2026,1,1)+timedelta(days=i)).isoformat(),
+                         "open":100, "high":101, "low":99, "close":100} for i in range(14)]
+                level = 110 if side == "high" else 90
+                rows[4][side] = level
+                rows[9][side] = 111 if side == "high" else 89
+                rows[10].update(close=level, high=level if side == "high" else 101,
+                                low=99 if side == "high" else level)
+                rows[11].update(close=111 if side == "high" else 89,
+                                high=112 if side == "high" else 101,
+                                low=99 if side == "high" else 88)
+                label = "buy_side_liquidity_sweep" if side == "high" else "sell_side_liquidity_sweep"
+                def original(result, key):
+                    return [e for e in result[key] if e["event"] == label
+                            and e["session_date"] == rows[9]["session_date"]]
+                prefix = smc_features(rows[:10])
+                self.assertEqual(len(original(prefix, "liquidity_sweeps")), 1)
+                self.assertEqual(original(prefix, "liquidity_sweeps")[0]["status"], "candidate")
+                self.assertIsNone(original(prefix, "liquidity_sweeps")[0]["invalidated_session"])
+                equal = smc_features(rows[:11])
+                self.assertEqual(len(original(equal, "active_liquidity_sweeps")), 1)
+                result = smc_features(rows)
+                event = original(result, "liquidity_sweeps")[0]
+                self.assertEqual(event["status"], "invalidated")
+                self.assertEqual(event["invalidated_session"], rows[11]["session_date"])
+                self.assertEqual(event["invalidation_reason"], event["invalidation"])
+                self.assertEqual(original(result, "active_liquidity_sweeps"), [])
+                self.assertEqual(event["level"], level)
+                self.assertEqual(original(prefix, "liquidity_sweeps")[0]["status"], "candidate")
+
+    def test_insufficient_history_has_no_active_sweeps(self):
+        result = smc_features([])
+        self.assertEqual(result["active_liquidity_sweeps"], [])
+        self.assertEqual(result["liquidity_sweeps"], [])

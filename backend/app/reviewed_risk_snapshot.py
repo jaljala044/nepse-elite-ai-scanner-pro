@@ -244,6 +244,10 @@ def evaluate_reviewed_risk_snapshot(
             qualification_reason = "unexpected_envelope_withheld"
         except QualificationError as exc:
             qualification_reason = str(exc)
+        # The envelope check can itself take time: verify the pinned ledger
+        # again after it returns, before publishing any research results.
+        if hashlib.sha256(Path(ledger_path).read_bytes()).hexdigest() != ledger_sha256:
+            return _denied("promotion_snapshot_changed")
         # No descriptive status can confer production authorization.
         return {
             **_denied("production_gate_mapping_not_qualified"),

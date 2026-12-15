@@ -228,6 +228,8 @@ class BrokerFootprintBoundaryTests(unittest.TestCase):
         for buyer, seller, amount in (
             ("A", "X", 100), ("B", "X", 60),
             ("Y", "C", 90), ("Y", "D", 30),
+            # Two-sided flow reverses gross buy and gross sell rankings.
+            ("C", "Y", 80), ("X", "A", 90),
         ):
             rows.extend([
                 self.party("2026-12-01", "buy", buyer, amount),
@@ -235,9 +237,9 @@ class BrokerFootprintBoundaryTests(unittest.TestCase):
             ])
         daily = broker_footprint_features(rows, minimum_sessions=1)["security_features"]["NABIL"]["1D"]
         self.assertEqual([x["broker_entity_id"] for x in daily["top_net_buyers"][:3]],
-                         ["Y", "A", "B"])
+                         ["B", "Y", "A"])
         self.assertEqual([x["broker_entity_id"] for x in daily["top_net_sellers"][:3]],
-                         ["X", "C", "D"])
+                         ["X", "D", "C"])
 
     def test_top_three_gross_concentration_uses_verified_gross_amount(self):
         rows = []

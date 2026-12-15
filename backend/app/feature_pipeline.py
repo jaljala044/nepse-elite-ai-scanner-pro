@@ -8,6 +8,7 @@ from app.trend_features import minervini_trend_template
 from app.volume_vsa_features import volume_vsa_features
 from app.wyckoff_features import wyckoff_event_features
 from app.smc_features import smc_features
+from app.failed_breakout import detect_failed_breakouts
 from app.sector_strength_features import sector_strength_features
 from app.liquidity_features import liquidity_tradability_features
 from app.scoring_engine import score_feature_bundle
@@ -242,6 +243,21 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             }
         else:
             smc_features_by_symbol[symbol] = smc_features(items)
+    # Research-only breakout observations use the verified input contract,
+    # explicit completion markers and the same PIT calendar/cutoff. Never
+    # feed them into component candidates or aggregate scoring.
+    failed_breakout_by_symbol = {}
+    for symbol, items in sorted(by_symbol.items()):
+        if not symbol:
+            continue
+        contract = price_contract_by_symbol.get(symbol, {})
+        failed_breakout_by_symbol[symbol] = detect_failed_breakouts(
+            items,
+            eligible=bool(valid_calendar and contract.get("score_eligible") is True),
+            verified_sessions=canonical_session_list,
+            as_of=canonical_session_list[-1] if canonical_session_list else None,
+            decision_at=decision_time,
+        )
     broker_footprint = broker_footprint_features(broker_rows)
     if expected_symbols:
         expected_rs_symbols = [str(symbol).strip().upper() for symbol in expected_symbols]
@@ -386,6 +402,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "volume_features": volume_features,
         "wyckoff_features": wyckoff_features,
         "smc_features": smc_features_by_symbol,
+        "failed_breakout_features": failed_breakout_by_symbol,
         "component_candidates": component_candidates,
         "component_feature_bundles": component_feature_bundles,
         "aggregate_scores": aggregate_scores,

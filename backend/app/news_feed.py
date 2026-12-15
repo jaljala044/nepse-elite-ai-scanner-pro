@@ -1,198 +1,348 @@
-"""Read-only NEPSE news/disclosure feed via a clearly labeled third-party mirror.
+"""Headline-only aggregation from seven public Nepal financial-news publishers.
 
-No source payload is promoted into the canonical market-data store. Missing or
-timezone-naive publication timestamps remain unqualified and are never guessed.
+This adapter fetches publisher RSS/HTML listing pages, stores no article bodies,
+and links every headline to its publisher's original article. It does not use
+NEPSE APIs, official documents, or any mirror feed.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone, date
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, datetime, timezone
+from email.utils import parsedate_to_datetime
+from html import unescape
+from html.parser import HTMLParser
 from threading import Lock
 from time import monotonic
 from typing import Any
+from urllib.parse import urljoin, urlparse
+import hashlib
 import re
+import xml.etree.ElementTree as ET
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
 
-BASE = "https://raw.githubusercontent.com/Shubhamnpk/yonepse/main/data/notify"
-SOURCE_URLS = {
-    "disclosures": f"{BASE}/disclosures.json",
-    "exchange_messages": f"{BASE}/exchange_messages.json",
-    "notices": f"{BASE}/notices.json",
-}
-SOURCE_ID = "yonepse_public_mirror"
-SOURCE_NAME = "YONEPSE public JSON mirror (third-party; not NEPSE)"
-SOURCE_TIER = "third_party_mirror"
-CACHE_TTL_SECONDS = 300
-MAX_RESPONSE_BYTES = 12 * 1024 * 1024
-SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,12}$")
-CATEGORY_RULES = (
-    ("AGM/SGM", re.compile(r"\b(agm|sgm|annual general meeting|special general meeting)\b", re.I)),
-    ("Dividend", re.compile(r"\b(dividend|cash dividend|bonus share)\b", re.I)),
-    ("Rights", re.compile(r"\b(right share|rights share|right offering)\b", re.I)),
-    ("Book closure", re.compile(r"\b(book close|book closure)\b", re.I)),
-    ("Financial reports", re.compile(r"\b(financial result|financial statement|quarterly report)\b", re.I)),
-    ("Trading halt/resumption", re.compile(r"\b(suspend|suspension|halt|resume|resumption|revoke)\b", re.I)),
-    ("Listing/delisting", re.compile(r"\b(listing|listed|delist|delisting)\b", re.I)),
-    ("Appointment", re.compile(r"\b(appoint|appointment|director|ceo|auditor)\b", re.I)),
-    ("NEPSE circular/news", re.compile(r"\b(circular|notice|nepse news|exchange message)\b", re.I)),
+CACHE_TTL_SECONDS = 180
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024
+MAX_ITEMS_PER_SOURCE = 40
+USER_AGENT = "NEPSE-Elite-News-Headlines/1.0 (publisher-linked headline index)"
+SOURCES: tuple[dict[str, str], ...] = (
+    {"id": "artha_kendra", "name": "Artha Kendra", "kind": "html",
+     "url": "https://arthakendra.com/category/nepse", "host": "arthakendra.com",
+     "article": r"/news/\d+"},
+    {"id": "mero_lagani", "name": "Mero Lagani", "kind": "html",
+     "url": "https://merolagani.com/NewsList.aspx?id=0&popular=false", "host": "merolagani.com",
+     "article": r"/NewsDetail\.aspx"},
+    {"id": "share_sansar", "name": "ShareSansar", "kind": "html",
+     "url": "https://www.sharesansar.com/news-page", "host": "www.sharesansar.com",
+     "article": r"/newsdetail/"},
+    {"id": "nepali_paisa", "name": "Nepali Paisa", "kind": "html",
+     "url": "https://nepalipaisa.com/news", "host": "nepalipaisa.com",
+     "article": r"/news-detail/\d+"},
+    {"id": "insurance_khabar", "name": "Insurance Khabar", "kind": "rss",
+     "url": "https://english.insurancekhabar.com/feed/", "host": "english.insurancekhabar.com",
+     "article": r"/"},
+    {"id": "bajarko_chirfar", "name": "Bajarko Chirfar", "kind": "rss",
+     "url": "https://bajarkochirfar.com/feed/", "host": "bajarkochirfar.com",
+     "article": r"/"},
+    {"id": "nepse_bajar", "name": "Nepse Bajar", "kind": "rss",
+     "url": "https://www.nepsebajar.com/feed/", "host": "www.nepsebajar.com",
+     "article": r"/"},
 )
+SOURCE_BY_ID = {source["id"]: source for source in SOURCES}
+SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,12}$")
+DATE_PATTERNS = (
+    re.compile(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}(?:[,\s]+\d{1,2}:\d{2}\s*(?:AM|PM))?", re.I),
+    re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?"),
+    re.compile(r"२०८[०-९]{1,2}\s+[^\s,]+(?:\s+\d{1,2}\s+गते)?(?:\s+\d{1,2}:\d{2})?"),
+)
+CATEGORY_RULES = (
+    ("Dividend / bonus", re.compile(r"dividend|लाभांश|बोनस", re.I)),
+    ("AGM / SGM", re.compile(r"\bAGM\b|\bSGM\b|साधारण सभा", re.I)),
+    ("Rights shares", re.compile(r"right share|हकप्रद", re.I)),
+    ("IPO / FPO", re.compile(r"\bIPO\b|\bFPO\b|आइपीओ|आईपीओ", re.I)),
+    ("Financial results", re.compile(r"financial result|quarterly|वित्तीय विवरण|नाफा|घाटा", re.I)),
+    ("Insurance", re.compile(r"insurance|बीमा|बिमक", re.I)),
+    ("Banking", re.compile(r"bank|बैंक|बैंकिङ", re.I)),
+    ("NEPSE / market", re.compile(r"NEPSE|नेप्से|सेयर बजार|शेयर बजार|stock market", re.I)),
+)
+
 router = APIRouter()
 _cache_lock = Lock()
-_cache: dict[str, Any] = {"expires": 0.0, "items": [], "sources": [], "errors": []}
+_cache: dict[str, Any] = {"expires": 0.0}
 
 
-def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+class _Node:
+    __slots__ = ("tag", "attrs", "parent", "children")
+    def __init__(self, tag: str, attrs: dict[str, str], parent: "_Node | None"):
+        self.tag, self.attrs, self.parent, self.children = tag, attrs, parent, []
+
+    def text(self) -> str:
+        return " ".join(child if isinstance(child, str) else child.text() for child in self.children)
 
 
-def _qualified_timestamp(value: Any) -> tuple[str | None, str]:
-    if not isinstance(value, str) or not value.strip():
-        return None, "missing"
+class _TreeParser(HTMLParser):
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+            "meta", "param", "source", "track", "wbr"}
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = _Node("document", {}, None)
+        self.stack = [self.root]
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]):
+        node = _Node(tag.lower(), {k.lower(): (v or "") for k, v in attrs}, self.stack[-1])
+        self.stack[-1].children.append(node)
+        if tag.lower() not in self.VOID:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]):
+        self.handle_starttag(tag, attrs)
+        if tag.lower() not in self.VOID:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag: str):
+        tag = tag.lower()
+        for index in range(len(self.stack) - 1, 0, -1):
+            if self.stack[index].tag == tag:
+                del self.stack[index:]
+                return
+
+    def handle_data(self, data: str):
+        if data.strip():
+            self.stack[-1].children.append(data)
+
+
+def _walk(node: _Node):
+    for child in node.children:
+        if isinstance(child, _Node):
+            yield child
+            yield from _walk(child)
+
+
+def _clean(value: str) -> str:
+    return re.sub(r"\s+", " ", unescape(value or "")).strip()
+
+
+def _canonical_url(value: str, source: dict[str, str]) -> str | None:
+    parsed = urlparse(value)
+    if parsed.scheme != "https" or parsed.hostname != source["host"]:
+        return None
+    if parsed.username or parsed.password or parsed.port not in (None, 443):
+        return None
+    return value.split("#", 1)[0]
+
+
+def _date_label(value: str, article_url: str = "") -> str | None:
+    for pattern in DATE_PATTERNS:
+        match = pattern.search(value or "")
+        if match:
+            return _clean(match.group(0))
+    # ShareSansar places a Gregorian publication date in its canonical slug.
+    match = re.search(r"-(20\d{2}-\d{2}-\d{2})$", urlparse(article_url).path.rstrip("/"))
+    return match.group(1) if match else None
+
+
+def _parse_date(value: str | None) -> tuple[str | None, str | None]:
+    if not value:
+        return None, None
+    raw = value.strip()
     try:
-        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return parsed.isoformat(), parsed.date().isoformat()
     except ValueError:
-        return None, "invalid"
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        return None, "timezone_missing"
-    return parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z"), "qualified"
-
-
-def _category(title: str, body: str) -> str:
-    text = f"{title} {body}"
-    for name, pattern in CATEGORY_RULES:
-        if pattern.search(text):
-            return name
-    return "General"
-
-
-def _safe_http_url(value: Any, *, allowed_hosts: set[str] | None = None) -> str | None:
-    if not isinstance(value, str) or len(value) > 2048:
-        return None
+        pass
     try:
-        parsed = httpx.URL(value)
-    except Exception:
-        return None
-    if parsed.scheme != "https" or not parsed.host or parsed.username or parsed.password:
-        return None
-    if parsed.port not in (None, 443):
-        return None
-    if allowed_hosts is not None and parsed.host.lower() not in allowed_hosts:
-        return None
-    return str(parsed)
+        parsed = parsedate_to_datetime(raw)
+        return parsed.isoformat(), parsed.date().isoformat()
+    except (TypeError, ValueError, OverflowError):
+        pass
+    for fmt in ("%b %d, %Y %I:%M %p", "%b %d %Y %I:%M %p", "%b %d, %Y", "%B %d, %Y"):
+        try:
+            parsed = datetime.strptime(raw, fmt)
+            return parsed.isoformat(), parsed.date().isoformat()
+        except ValueError:
+            continue
+    return None, None
 
 
-def _normalise(kind: str, row: dict[str, Any]) -> dict[str, Any] | None:
-    raw_id = row.get("id")
-    if not isinstance(raw_id, (str, int)) or not str(raw_id).strip():
-        return None
-    title = row.get("title")
-    if not isinstance(title, str) or not title.strip():
-        return None
-    body = row.get("body") if isinstance(row.get("body"), str) else ""
-    symbol = row.get("symbol")
-    if symbol is not None:
-        symbol = str(symbol).strip().upper()
-        if not SYMBOL_RE.fullmatch(symbol):
-            symbol = None
-    raw_published = row.get("publishedAt")
-    published_at, timestamp_status = _qualified_timestamp(raw_published)
-    published_date = raw_published[:10] if isinstance(raw_published, str) and re.match(r"^\d{4}-\d{2}-\d{2}", raw_published) else None
+def _category(title: str) -> str:
+    for label, pattern in CATEGORY_RULES:
+        if pattern.search(title):
+            return label
+    return "General market news"
 
-    attachment = None
-    if kind == "disclosures":
-        docs = row.get("documents")
-        if isinstance(docs, list):
-            for doc in docs:
-                if isinstance(doc, dict):
-                    attachment = _safe_http_url(doc.get("fileUrl"), allowed_hosts={"www.nepalstock.com.np", "nepalstock.com.np"})
-                    if attachment:
-                        break
-    elif kind == "exchange_messages":
-        attachment = _safe_http_url(row.get("fileUrl"), allowed_hosts={"www.nepalstock.com.np", "nepalstock.com.np"})
 
+def _item(source: dict[str, str], title: str, url: str, published_raw: str | None,
+          source_index: int, item_index: int) -> dict[str, Any] | None:
+    title = _clean(title)
+    safe_url = _canonical_url(url, source)
+    if not safe_url or len(title) < 8 or title.lower() in {"read more", "continue reading"}:
+        return None
+    if len(title) > 500:
+        title = title[:497].rstrip() + "..."
+    published_at, published_date = _parse_date(published_raw)
+    stable = hashlib.sha256(safe_url.encode("utf-8")).hexdigest()[:24]
     return {
-        "id": f"{SOURCE_ID}:{kind}:{raw_id}",
-        "source_record_id": str(raw_id),
-        "source": SOURCE_NAME,
-        "source_id": SOURCE_ID,
-        "source_tier": SOURCE_TIER,
-        "record_type": kind,
-        "symbol": symbol,
-        "title": title.strip()[:500],
-        "category": _category(title, body),
+        "id": f"{source['id']}:{stable}",
+        "publisher_id": source["id"],
+        "publisher": source["name"],
+        "source_tier": "secondary_publisher",
+        "source_url": safe_url,
+        "publisher_listing_url": source["url"],
+        "title": title,
+        "category": _category(title),
+        "symbol": None,
         "published_at": published_at,
-        "published_at_raw": raw_published if isinstance(raw_published, str) else None,
         "published_date": published_date,
-        "timestamp_status": timestamp_status,
+        "published_label": published_raw,
+        "timestamp_status": "parsed" if published_at else ("source_label_unparsed" if published_raw else "missing"),
         "retrieved_at": None,
-        "source_record_url": SOURCE_URLS[kind],
-        "attachment_url": attachment,
-        "attachment_label": "NEPSE-hosted document link (not independently verified)" if attachment else None,
-        "expires_at": row.get("expiresAt") if isinstance(row.get("expiresAt"), str) else None,
+        "_source_index": source_index,
+        "_item_index": item_index,
+        "_sort_at": published_at or published_date or "",
     }
 
 
-def _fetch_json(client: httpx.Client, url: str) -> Any:
-    response = client.get(url)
-    response.raise_for_status()
-    if len(response.content) > MAX_RESPONSE_BYTES:
-        raise ValueError("news source response exceeds size limit")
-    return response.json()
+def parse_rss_feed(source: dict[str, str], payload: bytes, source_index: int = 0) -> list[dict[str, Any]]:
+    root = ET.fromstring(payload)
+    rows = []
+    items = [node for node in root.iter() if node.tag.rsplit("}", 1)[-1].lower() in {"item", "entry"}]
+    for index, node in enumerate(items[:MAX_ITEMS_PER_SOURCE]):
+        fields = {}
+        for child in list(node):
+            key = child.tag.rsplit("}", 1)[-1].lower()
+            fields[key] = child
+        title_node = fields.get("title")
+        link_node = fields.get("link")
+        title = "".join(title_node.itertext()).strip() if title_node is not None else ""
+        link = ""
+        if link_node is not None:
+            link = link_node.attrib.get("href", "") or (link_node.text or "").strip()
+        link = urljoin(source["url"], link)
+        published_node = fields.get("pubdate") or fields.get("published") or fields.get("updated")
+        published = "".join(published_node.itertext()).strip() if published_node is not None else None
+        item = _item(source, title, link, published, source_index, index)
+        if item:
+            rows.append(item)
+    return rows
 
 
-def fetch_news_payloads(client: httpx.Client) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
-    items: list[dict[str, Any]] = []
-    errors: list[dict[str, str]] = []
-    for kind, url in SOURCE_URLS.items():
-        try:
-            payload = _fetch_json(client, url)
-            if kind == "notices":
-                rows = payload.get("general", []) if isinstance(payload, dict) else None
+def parse_html_feed(source: dict[str, str], payload: bytes, source_index: int = 0) -> list[dict[str, Any]]:
+    parser = _TreeParser()
+    parser.feed(payload.decode("utf-8", errors="replace"))
+    pattern = re.compile(source["article"], re.I)
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for node in _walk(parser.root):
+        if node.tag != "a":
+            continue
+        href = node.attrs.get("href", "")
+        absolute = urljoin(source["url"], href)
+        parsed = urlparse(absolute)
+        if not pattern.search(parsed.path + ("?" + parsed.query if parsed.query else "")):
+            continue
+        safe_url = _canonical_url(absolute, source)
+        if not safe_url or safe_url in seen:
+            continue
+        seen.add(safe_url)
+        title = node.attrs.get("title") or _clean(node.text())
+        parent = node.parent
+        context = ""
+        for _ in range(4):
+            if parent is None:
+                break
+            context = _clean(parent.text())
+            if len(context) > len(title) + 5:
+                break
+            parent = parent.parent
+        if len(title) < 8 or title.lower() in {"read more", "continue reading"}:
+            title = context
+        # Trim common card metadata after a useful title; article bodies are never retained.
+        title = re.split(r"\b(?:Published On|Read More|Continue Reading)\b", title, maxsplit=1, flags=re.I)[0]
+        published = _date_label(context, safe_url) or _date_label(title, safe_url)
+        item = _item(source, title, safe_url, published, source_index, len(rows))
+        if item:
+            rows.append(item)
+        if len(rows) >= MAX_ITEMS_PER_SOURCE:
+            break
+    return rows
+
+
+def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    try:
+        with httpx.Client(timeout=httpx.Timeout(10.0, connect=4.0),
+                          headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/rss+xml,application/atom+xml,*/*"},
+                          follow_redirects=True) as client:
+            response = client.get(source["url"])
+            response.raise_for_status()
+            if len(response.content) > MAX_RESPONSE_BYTES:
+                raise ValueError("response_too_large")
+            final_host = urlparse(str(response.url)).hostname
+            if final_host != source["host"]:
+                raise ValueError("unexpected_final_host")
+            if source["kind"] == "rss":
+                items = parse_rss_feed(source, response.content, source_index)
             else:
-                rows = payload
-            if not isinstance(rows, list):
-                raise ValueError("unexpected feed shape")
-            for row in rows:
-                if not isinstance(row, dict):
-                    continue
-                item = _normalise(kind, row)
-                if item:
-                    items.append(item)
-        except (httpx.HTTPError, ValueError, TypeError) as exc:
-            errors.append({"source_id": SOURCE_ID, "feed": kind, "error": type(exc).__name__})
-    return items, errors
+                items = parse_html_feed(source, response.content, source_index)
+        return items, {"publisher_id": source["id"], "publisher": source["name"],
+                       "status": "available" if items else "empty",
+                       "headline_count": len(items), "retrieved_at": None}
+    except Exception as exc:
+        return [], {"publisher_id": source["id"], "publisher": source["name"],
+                    "status": "unavailable", "headline_count": 0,
+                    "error": type(exc).__name__, "retrieved_at": None}
 
 
 def get_news(*, force_refresh: bool = False) -> dict[str, Any]:
     now = monotonic()
     with _cache_lock:
-        if not force_refresh and _cache["expires"] > now:
-            return {k: v for k, v in _cache.items() if k != "expires"}
-    retrieved_at = _utc_now()
-    headers = {"User-Agent": "NEPSE-Elite-AI-Scanner/1.0 (read-only news research)"}
-    with httpx.Client(timeout=httpx.Timeout(12.0, connect=5.0), headers=headers,
-                      follow_redirects=False) as client:
-        items, errors = fetch_news_payloads(client)
+        if not force_refresh and _cache.get("expires", 0) > now:
+            return {key: value for key, value in _cache.items() if key != "expires"}
+    retrieved_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    gathered: dict[int, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
+    with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
+        futures = {pool.submit(_fetch_source, source, index): index
+                   for index, source in enumerate(SOURCES)}
+        for future in as_completed(futures):
+            index = futures[future]
+            try:
+                gathered[index] = future.result()
+            except Exception as exc:
+                source = SOURCES[index]
+                gathered[index] = ([], {"publisher_id": source["id"], "publisher": source["name"],
+                                        "status": "unavailable", "headline_count": 0,
+                                        "error": type(exc).__name__, "retrieved_at": None})
+    items: list[dict[str, Any]] = []
+    statuses: list[dict[str, Any]] = []
+    for index in range(len(SOURCES)):
+        rows, status = gathered.get(index, ([], {"publisher_id": SOURCES[index]["id"],
+            "publisher": SOURCES[index]["name"], "status": "unavailable", "headline_count": 0}))
+        for item in rows:
+            item["retrieved_at"] = retrieved_at
+            items.append(item)
+        status["retrieved_at"] = retrieved_at
+        statuses.append(status)
+    # Sort known publisher timestamps newest-first. For undated records preserve
+    # publisher order and the publisher's own listing order.
+    items.sort(key=lambda item: (bool(item["_sort_at"]), item["_sort_at"],
+                                 -item["_source_index"], -item["_item_index"]), reverse=True)
     for item in items:
-        item["retrieved_at"] = retrieved_at
-    # Deduplicate only by source + record ID, never by headline similarity.
-    unique = {item["id"]: item for item in items}
-    ordered = list(unique.values())
-    # Only fully timezone-qualified timestamps participate in chronological sorting.
-    ordered.sort(key=lambda x: (x["published_at"] is not None, x["published_at"] or ""), reverse=True)
+        item.pop("_source_index", None)
+        item.pop("_item_index", None)
+        item.pop("_sort_at", None)
+    available = sum(1 for source in statuses if source["status"] == "available")
     result = {
-        "status": "available" if ordered else "unavailable",
-        "source_id": SOURCE_ID,
-        "source": SOURCE_NAME,
-        "source_tier": SOURCE_TIER,
+        "status": "available" if items and available == len(SOURCES) else ("partial" if items else "unavailable"),
+        "publisher_count": len(SOURCES),
+        "available_publishers": available,
         "retrieved_at": retrieved_at,
         "cache_ttl_seconds": CACHE_TTL_SECONDS,
-        "freshness": "source_freshness_unverified",
-        "items": ordered,
-        "errors": errors,
+        "freshness": "publisher_listing_checked_at_retrieval",
+        "publishers": statuses,
+        "items": items,
     }
     with _cache_lock:
+        _cache.clear()
         _cache.update(result)
         _cache["expires"] = monotonic() + CACHE_TTL_SECONDS
     return result
@@ -201,34 +351,38 @@ def get_news(*, force_refresh: bool = False) -> dict[str, Any]:
 @router.get("/v1/news")
 def news_feed(
     symbol: str | None = Query(default=None, min_length=2, max_length=12),
-    category: str | None = Query(default=None, max_length=40),
-    record_type: str | None = Query(default=None, pattern="^(disclosures|exchange_messages|notices)$"),
+    source: str | None = Query(default=None, alias="publisher"),
+    category: str | None = Query(default=None, max_length=60),
     date_from: date | None = None,
     date_to: date | None = None,
     limit: int = Query(default=100, ge=1, le=300),
 ):
     if symbol is not None and not SYMBOL_RE.fullmatch(symbol.strip().upper()):
         raise HTTPException(422, "Invalid symbol")
+    if source and source not in SOURCE_BY_ID:
+        raise HTTPException(422, "Unknown publisher")
     if date_from and date_to and date_from > date_to:
         raise HTTPException(422, "date_from cannot be after date_to")
     result = get_news()
     rows = result["items"]
+    if source:
+        rows = [item for item in rows if item["publisher_id"] == source]
     if symbol:
-        rows = [x for x in rows if x["symbol"] == symbol.strip().upper()]
+        token = symbol.strip().upper()
+        rows = [item for item in rows if item.get("symbol") == token or
+                re.search(rf"(?<![A-Z0-9]){re.escape(token)}(?![A-Z0-9])", item["title"].upper())]
     if category:
-        rows = [x for x in rows if x["category"].casefold() == category.casefold()]
-    if record_type:
-        rows = [x for x in rows if x["record_type"] == record_type]
+        rows = [item for item in rows if item["category"].casefold() == category.casefold()]
     if date_from:
-        rows = [x for x in rows if x["published_date"] and x["published_date"] >= date_from.isoformat()]
+        rows = [item for item in rows if item["published_date"] and item["published_date"] >= date_from.isoformat()]
     if date_to:
-        rows = [x for x in rows if x["published_date"] and x["published_date"] <= date_to.isoformat()]
-    return {**{k: v for k, v in result.items() if k != "items"},
+        rows = [item for item in rows if item["published_date"] and item["published_date"] <= date_to.isoformat()]
+    return {**{key: value for key, value in result.items() if key != "items"},
             "count": len(rows), "items": rows[:limit]}
 
 
 @router.get("/v1/news/status")
 def news_status():
     result = get_news()
-    return {k: result[k] for k in ("status", "source_id", "source", "source_tier",
-                                    "retrieved_at", "cache_ttl_seconds", "freshness", "errors")}
+    return {key: result[key] for key in ("status", "publisher_count", "available_publishers",
+        "retrieved_at", "cache_ttl_seconds", "freshness", "publishers")}

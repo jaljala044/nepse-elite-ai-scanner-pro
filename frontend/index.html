@@ -36,20 +36,20 @@
   <div id="sd-tab-financials" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-financials" hidden><p>View reporting periods, provenance, fundamentals, valuation and unavailable reasons.</p><button type="button" data-jump="financials" data-run="financial-run">Open financial evidence for symbol</button></div>
   <div id="sd-tab-broker" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-broker" hidden><p>Open broker transaction evidence. Broker codes identify execution channels, not ownership.</p><button type="button" data-jump="broker" data-run="broker-load">Open broker analytics for symbol</button></div>
   <div id="sd-tab-floorsheet" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-floorsheet" hidden><p>Open the provisional floorsheet and available executed contracts.</p><button type="button" data-jump="live" data-run="live-fs-run">Open floorsheet for symbol</button></div>
-  <div id="sd-tab-news" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-news" hidden><h3>Company news &amp; disclosures</h3><p>Source-linked records from a third-party mirror. Publication times without a timezone are not treated as exact timestamps.</p><p id="sd-news-status" role="status">Select News to load notices for this symbol.</p><div id="sd-news-items" class="news-list"></div></div>
+  <div id="sd-tab-news" class="sd-tab-content" role="tabpanel" aria-labelledby="sd-button-news" hidden><h3>Company news headlines</h3><p>Headline matches from the seven selected publishers. Open each original article on its publisher website.</p><p id="sd-news-status" role="status">Select News to load headlines for this symbol.</p><div id="sd-news-items" class="news-list"></div></div>
 </section>
 <section id="news" class="news-section">
-  <div class="heading"><div><p class="eyebrow">MARKET INTELLIGENCE</p><h2>News &amp; Announcements</h2><p>Company disclosures, exchange messages and notices. Source freshness is not independently verified.</p></div><button type="button" id="news-refresh">Refresh news</button></div>
-  <div class="news-source-notice" role="note"><strong>Source classification:</strong> The current feed is a third-party YONEPSE JSON mirror, not a direct NEPSE API. NEPSE-hosted attachment links are not independently verified by this display. No article text is copied from secondary publishers.</div>
+  <div class="heading"><div><p class="eyebrow">MARKET INTELLIGENCE</p><h2>News &amp; Headlines</h2><p>Latest headlines from seven Nepal financial-news publishers. Original articles open on publisher websites.</p></div><button type="button" id="news-refresh">Refresh headlines</button></div>
+  <div class="news-source-notice" role="note"><strong>Publisher sources:</strong> Artha Kendra · Mero Lagani · ShareSansar · Nepali Paisa · Insurance Khabar · Bajarko Chirfar · Nepse Bajar. Headlines only; article text remains on the publisher's site.</div>
   <div class="news-filters" aria-label="News filters">
     <label>Symbol <input id="news-symbol" type="text" maxlength="12" placeholder="e.g. NABIL" autocomplete="off"></label>
     <label>Category <select id="news-category"><option value="">All categories</option></select></label>
-    <label>Record type <select id="news-type"><option value="">All types</option><option value="disclosures">Company disclosures</option><option value="exchange_messages">Exchange messages</option><option value="notices">General notices</option></select></label>
+    <label>Publisher <select id="news-publisher"><option value="">All publishers</option></select></label>
     <label>From <input id="news-from" type="date"></label>
     <label>To <input id="news-to" type="date"></label>
     <button type="button" id="news-apply">Apply filters</button>
   </div>
-  <p id="news-status" role="status" aria-live="polite">Loading news feed…</p>
+  <p id="news-status" role="status" aria-live="polite">Checking publisher headlines…</p>
   <div id="news-items" class="news-list"></div>
 </section>
 <section id="overview"><div class="heading"><div><p class="eyebrow">MARKET INTELLIGENCE</p><h1>Market overview</h1><p>Explore the market, research stocks and manage risk. Recommendations are disabled.</p></div><button id="refresh">Refresh data</button></div>

@@ -9,7 +9,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from .reviewed_risk_snapshot import evaluate_reviewed_risk_snapshot
+from .v31_orchestrator import evaluate_reviewed_candidate
 
 
 class ReviewedRiskProvider:
@@ -34,19 +34,7 @@ class ReviewedRiskProvider:
 
     def evaluate(self, *, symbol: str, horizon: str, decision_cutoff: str,
                  record_ids: list[str]) -> dict[str, Any]:
-        result = evaluate_reviewed_risk_snapshot(
+        return evaluate_reviewed_candidate(
             symbol=symbol, horizon=horizon, decision_cutoff=decision_cutoff,
             record_ids=list(record_ids), **deepcopy(self._config),
         )
-        # Do not leak reviewer identities, deployment pins, or internal details
-        # through the HTTP response. Return descriptive statuses only.
-        return {
-            "reason": result["reason"],
-            "named_gate_research": {
-                name: item["research_status"]
-                for name, item in result["named_gate_research"].items()
-            },
-            "evidence_count": len(result["evidence"]),
-            "decision": "NO_TRADE", "research_only": True,
-            "production_eligible": False, "buy_authorized": False,
-        }

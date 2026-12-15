@@ -83,9 +83,9 @@ async function testPersistenceBehavior() {
   }};
   function tab(symbol, api=locks){
     const key="nepse-chart-drawings-v2:"+symbol;
-    const ctx={localStorage,navigator:{locks:api},status:{textContent:""},S:{symbol,lastStored:"[]"},snap:()=>ctx.next,next:"[]"};
+    const ctx={storageSessions:new Map(),localStorage,navigator:{locks:api},status:{textContent:""},S:{symbol,lastStored:"[]"},snap:()=>ctx.next,next:"[]"};
     vm.createContext(ctx);
-    vm.runInContext(source+"\nthis.storageSession={key:"+JSON.stringify(key)+",symbol:"+JSON.stringify(symbol)+",expected:readStored("+JSON.stringify(key)+","+JSON.stringify(symbol)+"),queue:Promise.resolve()};this.saveDrawing=save;",ctx);
+    vm.runInContext(source+"\nthis.storageSession={key:"+JSON.stringify(key)+",symbol:"+JSON.stringify(symbol)+",expected:readStored("+JSON.stringify(key)+","+JSON.stringify(symbol)+"),queue:Promise.resolve(),pending:0,latest:\"[]\"};this.saveDrawing=save;",ctx);
     return ctx;
   }
   const a=tab("AAA"),b=tab("AAA");
@@ -126,6 +126,7 @@ function testGestureCancellation() {
   assert.equal(ctx.S.drag,null);
   assert.equal(ctx.brush,null);
   assert.equal(ctx.S.pending.length,0);
+  assert.equal(vm.runInContext("suppressClick",ctx),true);
   assert.deepEqual(ctx.S.undo,["prior"]);
   assert.deepEqual(ctx.S.redo,["future"]);
   assert.equal(ctx.renders,1);
@@ -146,3 +147,27 @@ function testGestureCancellation() {
   console.log("Drawing gesture cancellation and completion regressions passed.");
 }
 testGestureCancellation();
+
+async function testPendingReload(){
+  const source=drawing.slice(drawing.indexOf("  function key()"),drawing.indexOf("  function translateAnchor("));
+  const store=new Map(), waiting=[];
+  const ctx={STORE:"test:",S:{symbol:"AAA",drawings:[]},status:{},render(){},snap:()=>JSON.stringify(ctx.S.drawings),localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},navigator:{locks:{request(k,opts,fn){return new Promise(resolve=>waiting.push(()=>{fn();resolve();}));}}}};
+  vm.createContext(ctx);
+  vm.runInContext(source,ctx);
+  ctx.loadSaved();
+  ctx.S.drawings=[{id:"a",points:[{date:"2026-06-05",price:100}]}];
+  ctx.save();
+  const session=vm.runInContext("storageSession",ctx);
+  ctx.S.symbol="BBB";ctx.loadSaved();
+  ctx.S.symbol="AAA";ctx.loadSaved();
+  assert.equal(vm.runInContext("storageSession",ctx),session);
+  assert.equal(ctx.S.drawings[0].id,"a");
+  await Promise.resolve();waiting.shift()();await session.queue;
+  assert.equal(session.pending,0);
+  assert.equal(store.get("test:AAA"),ctx.snap());
+  ctx.S.drawings.push({id:"b",points:[{date:"2026-06-08",price:105}]});
+  ctx.save();await Promise.resolve();waiting.shift()();await session.queue;
+  assert.equal(JSON.parse(store.get("test:AAA")).length,2);
+}
+testPendingReload().catch(error=>{console.error(error);process.exitCode=1;});
+assert.ok(drawing.includes('d.points=[{...d.path[0]},{...d.path[d.path.length-1]}]'));

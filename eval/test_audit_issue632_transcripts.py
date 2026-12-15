@@ -56,6 +56,16 @@ class TranscriptAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Prompt header mismatch"):
             audit(root)
 
+    def test_integral_json_float_matches_js_literal(self):
+        for value in (885.0, 860.0, 450.0, 600.0, 550.0, 636.0, 50.0, 36.0, 2.0):
+            with self.subTest(value=value):
+                self.assertTrue(check_citation(dict(field="chart.close", source="chart", value=str(int(value))), {"chart": {"close": value}}))
+
+    def test_numeric_strings_and_fractional_values_not_coerced(self):
+        for actual, cited in [("885.0", "885"), (885.01, "885"), (True, "1"), (float("inf"), "inf"), (float("nan"), "nan")]:
+            with self.subTest(actual=actual, cited=cited):
+                self.assertFalse(check_citation(dict(field="chart.close", source="chart", value=cited), {"chart": {"close": actual}}))
+
     def test_field_identity_not_global_number_matching(self):
         context = {"chart": {"latest_close": 720}, "broker": {"id": "BROKER_22"}}
         for field, value, source in [

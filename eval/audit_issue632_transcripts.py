@@ -1,5 +1,6 @@
 """Independent offline transcript integrity audit; no SDK, network or model calls."""
 import hashlib
+import math
 import json
 import re
 import subprocess
@@ -33,7 +34,17 @@ def check_citation(citation, context):
         return False
     if isinstance(value, (dict, list)):
         return False
-    literal = json.dumps(value, ensure_ascii=False) if value is None or isinstance(value, bool) else str(value)
+    # JSON numbers have no separate integer/float identity in the original JS
+    # harness: 885.0 is serialized as "885". Do not normalize numeric strings,
+    # round fractional values, or accept nonfinite numbers.
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return False
+        literal = str(int(value)) if value.is_integer() else str(value)
+    elif value is None or isinstance(value, bool):
+        literal = json.dumps(value, ensure_ascii=False)
+    else:
+        literal = str(value)
     return citation["value"] == literal
 
 
@@ -68,9 +79,10 @@ def audit(root=ROOT):
             require(raw == case["parsed_response"], "Raw/parsed mismatch: " + identity)
             citations = (raw or {}).get("citations", [])
             require(isinstance(citations, list), "Invalid citation collection")
-            verified = sum(check_citation(c, f["context"]) for c in citations)
+            rejected = [c for c in citations if not check_citation(c, f["context"])]
+            verified = len(citations) - len(rejected)
             row = dict(id=identity, transcript=name, api_error=case["api_error"],
-                       emitted=len(citations), verified=verified,
+                       emitted=len(citations), verified=verified, rejected_citations=rejected,
                        citation_grounding_pass=bool(citations) and verified == len(citations),
                        prose_claim_grounding="NOT_EVALUATED",
                        schema_contract_missing_required="UNKNOWN",

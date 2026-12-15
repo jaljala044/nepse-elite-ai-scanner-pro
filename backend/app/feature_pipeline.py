@@ -193,7 +193,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     }
     by_symbol = {}
     for row in prices:
-        by_symbol.setdefault(str(row.get("symbol", "")).upper(), []).append(row)
+        symbol = str(row.get("symbol", "")).strip().upper()
+        by_symbol.setdefault(symbol, []).append({**row, "symbol": symbol})
     security_features = {
         symbol: security_footprint(items)
         for symbol, items in sorted(by_symbol.items()) if symbol

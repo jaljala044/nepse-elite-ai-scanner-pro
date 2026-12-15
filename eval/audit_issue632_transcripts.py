@@ -14,12 +14,39 @@ FILES = (
 )
 
 
+def strict_json_loads(payload):
+    """Reject ambiguous objects and nonfinite JSON numbers before comparison."""
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON key: " + key)
+            result[key] = value
+        return result
+
+    def finite_float(token):
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("Nonfinite JSON number")
+        return value
+
+    def reject_constant(token):
+        raise ValueError("Nonfinite JSON constant: " + token)
+
+    return json.loads(payload, object_pairs_hook=unique_pairs,
+                      parse_float=finite_float, parse_constant=reject_constant)
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
 
 
 def check_citation(citation, context):
+    if not isinstance(citation, dict) or any(
+        not isinstance(citation.get(key), str) for key in ("field", "source", "value")
+    ):
+        return False
     field = citation["field"]
     if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*(?:\[\d+\]|\.[A-Za-z_][A-Za-z_0-9]*)*", field):
         return False
@@ -50,14 +77,14 @@ def check_citation(citation, context):
 
 def audit(root=ROOT):
     fixture_payload = (root / "issue632-synthetic-fixtures.jsonl").read_bytes()
-    fixtures = [json.loads(line) for line in fixture_payload.decode("utf-8").splitlines() if line.strip()]
+    fixtures = [strict_json_loads(line) for line in fixture_payload.decode("utf-8").splitlines() if line.strip()]
     by_id = {f["id"]: f for f in fixtures}
     require(len(fixtures) == len(by_id) == 8, "Fixture identity mismatch")
     rows, inputs, complete = [], {"issue632-synthetic-fixtures.jsonl": hashlib.sha256(fixture_payload).hexdigest()}, {}
     for name in FILES:
         payload = (root / "results" / name).read_bytes()
         inputs[name] = hashlib.sha256(payload).hexdigest()
-        transcript = json.loads(payload)
+        transcript = strict_json_loads(payload)
         require(transcript["issue"] == 632, "Wrong issue")
         seen = set()
         for case in transcript["cases"]:
@@ -74,9 +101,9 @@ def audit(root=ROOT):
                 "",
             ])
             require(case["prompt_sent"].startswith(prefix), "Prompt header mismatch: " + identity)
-            require(json.loads(case["prompt_sent"][len(prefix):]) == f["context"], "Prompt context mismatch: " + identity)
-            raw = json.loads(case["raw_response_text"]) if case["raw_response_text"] else None
-            require(raw == case["parsed_response"], "Raw/parsed mismatch: " + identity)
+            require(strict_json_loads(case["prompt_sent"][len(prefix):]) == f["context"], "Prompt context mismatch: " + identity)
+            raw = strict_json_loads(case["raw_response_text"]) if case["raw_response_text"] else None
+            require(json.dumps(raw, sort_keys=True) == json.dumps(case["parsed_response"], sort_keys=True), "Raw/parsed mismatch: " + identity)
             citations = (raw or {}).get("citations", [])
             require(isinstance(citations, list), "Invalid citation collection")
             rejected = [c for c in citations if not check_citation(c, f["context"])]

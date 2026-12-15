@@ -791,3 +791,44 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                                              "invalid_review_configuration_or_evidence")
         finally:
             self.ledger.write_bytes(original)
+
+    def test_ledger_parsed_once_per_evaluation(self):
+        from unittest.mock import patch
+        from app.source_trust_registry import verify_promotion_ledger_text
+        with patch("app.reviewed_capture_verification.verify_promotion_ledger_text",
+                   wraps=verify_promotion_ledger_text) as parser:
+            result = self.evaluate()
+            self.assertEqual(len(result["evidence"]), 15)
+            self.assertEqual(parser.call_count, 1)
+            self.assertFalse(result["buy_authorized"])
+
+    def test_ledger_snapshot_not_shared_between_evaluations(self):
+        from unittest.mock import patch
+        from app.source_trust_registry import verify_promotion_ledger_text
+        with patch("app.reviewed_capture_verification.verify_promotion_ledger_text",
+                   wraps=verify_promotion_ledger_text) as parser:
+            for _ in range(2):
+                self.assertEqual(len(self.evaluate()["evidence"]), 15)
+            self.assertEqual(parser.call_count, 2)
+
+    def test_ledger_changed_during_first_capture_read(self):
+        from unittest.mock import patch
+        from app.reviewed_capture_readback import read_reviewed_capture
+        original = self.ledger.read_bytes()
+        def changed(*args, **kwargs):
+            self.ledger.write_bytes(original + b" ")
+            return read_reviewed_capture(*args, **kwargs)
+        try:
+            with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=changed):
+                self._assert_snapshot_denied(self.evaluate(), "promotion_snapshot_changed")
+        finally:
+            self.ledger.write_bytes(original)
+
+    def test_ledger_index_is_read_only(self):
+        from app.reviewed_capture_verification import load_verified_ledger_snapshot
+        snapshot = load_verified_ledger_snapshot(
+            self.ledger, trusted_ledger_sha256=self.ledger_sha, trusted_ledger_head=self.head)
+        with self.assertRaises(TypeError):
+            snapshot.latest_by_record[self.ids[0]] = b"{}"
+        self.assertIsInstance(snapshot.latest_by_record[self.ids[0]], bytes)
+        self.assertEqual(json.loads(snapshot.latest_by_record[self.ids[0]])["record_id"], self.ids[0])

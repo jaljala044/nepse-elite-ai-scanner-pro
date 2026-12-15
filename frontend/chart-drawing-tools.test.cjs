@@ -18,7 +18,7 @@ const requiredTools = [
 ];
 for (const tool of requiredTools) assert.ok(drawing.includes('"'+tool+'"'), "missing drawing tool: "+tool);
 for (const behavior of [
-  'localStorage.setItem(key()', 'localStorage.getItem(key()', 'pointermove',
+  'localStorage.setItem(session.key,next)', 'localStorage.getItem(storageKey)', 'pointermove',
   'pointerup', 'data-handle', 'function styleSelected', 'function history',
   'function reorder', 'function beginDrag', 'nepse-chart-data',
   'extendLeft', 'extendRight', 'STORE+S.symbol', 'panel.insertBefore(toolbar,wrap)',
@@ -58,3 +58,9 @@ const horizontal = translate(anchor,7,7*86400000,0);
 assert.equal(horizontal.date,"2026-11-10");
 assert.equal(horizontal.price,100);
 assert.ok(drawing.includes("i===S.drag.handle?move(v):v"));
+
+assert.ok(drawing.includes('navigator.locks.request(session.key,{mode:"exclusive"}'));
+assert.ok(drawing.includes('readStored(session.key,session.symbol)!==session.expected'));
+assert.ok(drawing.includes('session.queue=session.queue.then'));
+assert.ok(drawing.includes('if(storageSession===session)'));
+assert.ok(drawing.includes('Safe cross-tab storage unavailable'));

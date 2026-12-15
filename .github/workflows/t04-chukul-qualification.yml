@@ -1,0 +1,58 @@
+name: T04 Chukul restricted qualification
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/qualify_t04_chukul_restricted.py'
+      - 'scripts/install_t04_restricted.py'
+      - 'backend/app/restricted_candidate_ingestion.py'
+      - 'backend/tests/test_t04_chukul_restricted.py'
+      - '.github/workflows/t04-chukul-qualification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-real-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Checkout exact producer evidence
+        uses: actions/checkout@v4
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 44576f73cac468da2e127186dff066822303941c
+          path: producer
+          sparse-checkout: evidence/t04_owner_turnover_2026_12_14
+          persist-credentials: false
+      - name: Checkout exact canonical ledger
+        uses: actions/checkout@v4
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 49b9e8bf41611386372569fa4f5df5d51050f506
+          path: ledger
+          sparse-checkout: evidence/canonical_record_certification_2026-12-05a.csv
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Qualify pinned owner-selected records in temporary database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qualification
+          python scripts/qualify_t04_chukul_restricted.py \
+            producer/evidence/t04_owner_turnover_2026_12_14 \
+            ledger/evidence/canonical_record_certification_2026-12-05a.csv \
+            | tee qualification/receipt.json
+      - name: Publish qualification receipt only
+        uses: actions/upload-artifact@v4
+        with:
+          name: t04-chukul-restricted-qualification
+          path: qualification/receipt.json
+          if-no-files-found: error
+          retention-days: 14

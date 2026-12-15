@@ -288,6 +288,12 @@ def _bounded_timeout(cfg: dict, default: int = 10) -> float:
     return min(max(value, 1.0), 60.0)
 
 
+class _NoProviderRedirect(urllib.request.HTTPRedirectHandler):
+    """Never use a redirected request as evidence of POST submission."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _post_json(url: str, payload: dict, *, headers: dict | None = None,
                timeout: float = 10.0) -> dict:
     """Bounded JSON POST. Returns {ok, status, receipt?, error?}. Never
@@ -299,7 +305,7 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
                                      headers={"Content-Type": "application/json",
                                               **(headers or {})})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as resp:
+        with urllib.request.build_opener(_NoProviderRedirect()).open(request, timeout=timeout) as resp:
             status = resp.status
             resp.read(4096)
     except urllib.error.HTTPError as exc:
@@ -308,6 +314,7 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         return {"ok": False,
+                "definite_rejection": isinstance(reason, ConnectionRefusedError),
                 "error": f"provider_unreachable:{type(reason).__name__}"}
     if 200 <= status < 300:
         return {"ok": True, "receipt": f"http:{status}", "delivered": False}
@@ -331,6 +338,7 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
     msg["Subject"] = f"NEPSE portfolio alert: {notification['payload'].get('alert_type', 'alert')}"
     msg.set_content(json.dumps(notification["payload"], indent=2, sort_keys=True))
     sending = accepted = False
+    submission_failure = None
     try:
         if cfg.get("use_ssl"):
             server = smtplib.SMTP_SSL(host, port, timeout=timeout)
@@ -342,15 +350,28 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
             if cfg.get("username"):
                 server.login(str(cfg["username"]), str(cfg.get("password", "")))
             sending = True
-            server.send_message(msg)
-            accepted = True
-    except (smtplib.SMTPException, TimeoutError, OSError) as exc:
-        if not accepted:
-            rejected = not sending or isinstance(exc, (
-                smtplib.SMTPHeloError, smtplib.SMTPRecipientsRefused,
-                smtplib.SMTPSenderRefused, smtplib.SMTPDataError))
-            return {"ok": False, "definite_rejection": rejected,
+            try:
+                server.send_message(msg)
+            except (smtplib.SMTPException, TimeoutError, OSError) as exc:
+                # Capture the original submission outcome before QUIT can
+                # replace the exception. Unknown outcomes remain ambiguous.
+                submission_failure = {
+                    "ok": False,
+                    "definite_rejection": isinstance(exc, (
+                        smtplib.SMTPHeloError, smtplib.SMTPRecipientsRefused,
+                        smtplib.SMTPSenderRefused, smtplib.SMTPDataError,
+                        smtplib.SMTPNotSupportedError)),
                     "error": f"smtp_failed:{type(exc).__name__}"}
+            else:
+                accepted = True
+    except (smtplib.SMTPException, TimeoutError, OSError) as exc:
+        if submission_failure is not None:
+            return submission_failure
+        if not accepted:
+            return {"ok": False, "definite_rejection": not sending,
+                    "error": f"smtp_failed:{type(exc).__name__}"}
+    if submission_failure is not None:
+        return submission_failure
     return {"ok": True, "receipt": f"smtp:{host}:{port}", "delivered": False}
 
 

@@ -84,7 +84,10 @@ def _timestamp(value: Any, field: str) -> datetime:
         raise QualificationError(field + "_invalid") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise QualificationError(field + "_timezone_required")
-    return parsed.astimezone(timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
+        raise QualificationError(field + "_invalid") from exc
 
 
 def _freeze(value: Any) -> Any:
@@ -259,7 +262,10 @@ def _create_qualification_envelope(
             "policy_version": policy_version,
         }))
 
-    gates = _freeze(resolve_named_gates(symbol, security_id, requested_horizon, list(records)))
+    try:
+        gates = _freeze(resolve_named_gates(symbol, security_id, requested_horizon, list(records)))
+    except RecursionError as exc:
+        raise QualificationError("risk_gate_nesting_invalid") from exc
     if not isinstance(gates, Mapping) or set(gates) != set(_REQUIRED_GATES):
         raise QualificationError("named_risk_gates_incomplete")
     expected_gate_binding = {
@@ -291,7 +297,10 @@ def _create_qualification_envelope(
         evidence=frozen_evidence, gates=frozen_gates,
         trusted_eligible=True, created_at=created,
     )
-    envelope_id = sha256(_canonical_json(material)).hexdigest()
+    try:
+        envelope_id = sha256(_canonical_json(material)).hexdigest()
+    except (ValueError, TypeError, OverflowError, RecursionError) as exc:
+        raise QualificationError("envelope_serialization_invalid") from exc
     seal = _EnvelopeSeal()
     _ISSUED_ENVELOPES[seal] = envelope_id
     return QualificationEnvelope(
@@ -334,22 +343,26 @@ def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
     Evidence older than the active policy freshness window is no longer BUY
     eligible, even if the original decision envelope was valid when issued.
     """
-    if not (
-        isinstance(envelope, QualificationEnvelope)
-        and isinstance(envelope._seal, _EnvelopeSeal)
-        and _ISSUED_ENVELOPES.get(envelope._seal) == envelope.envelope_id
-        and envelope.trusted_eligible is True
-        and envelope.evidence
-        and set(envelope.gates) == set(_REQUIRED_GATES)
-        and all(
-            isinstance(envelope.gates[name], Mapping)
-            and envelope.gates[name].get("trusted_eligible") is True
-            and envelope.gates[name].get("eligible") is True
-            for name in _REQUIRED_GATES
-        )
-    ):
-        return False
     try:
+        if not (
+            type(envelope) is QualificationEnvelope
+            and type(envelope._seal) is _EnvelopeSeal
+            and type(envelope.envelope_id) is str
+            and _ISSUED_ENVELOPES.get(envelope._seal) == envelope.envelope_id
+            and envelope.trusted_eligible is True
+            and type(envelope.evidence) is tuple
+            and envelope.evidence
+            and all(isinstance(ref, Mapping) for ref in envelope.evidence)
+            and isinstance(envelope.gates, Mapping)
+            and set(envelope.gates) == set(_REQUIRED_GATES)
+            and all(
+                isinstance(envelope.gates[name], Mapping)
+                and envelope.gates[name].get("trusted_eligible") is True
+                and envelope.gates[name].get("eligible") is True
+                for name in _REQUIRED_GATES
+            )
+        ):
+            return False
         material = _envelope_material(
             symbol=envelope.symbol, security_id=envelope.security_id,
             horizon=envelope.horizon, decision_cutoff=envelope.decision_cutoff,
@@ -372,5 +385,5 @@ def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
             if available > cutoff or available > now or now - available > freshness:
                 return False
         return True
-    except (TypeError, ValueError):
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError, RecursionError):
         return False

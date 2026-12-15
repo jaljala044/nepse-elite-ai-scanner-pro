@@ -44,10 +44,15 @@ def evaluate_multitimeframe(rows, *, eligible=False, verified_sessions=None, as_
     sessions = [date.fromisoformat(str(d)) for d in verified_sessions]
     if sessions != sorted(set(sessions)):
         raise ValueError("calendar must be unique and ascending")
-    if quality_errors(rows):
+    # Dates must be parseable to establish the cutoff. Validate OHLCV only
+    # within the observable prefix so later malformed bars cannot alter it.
+    try:
+        prefix = [r for r in rows if date.fromisoformat(str(r["date"])) <= cutoff]
+    except (TypeError, ValueError, KeyError):
         return dict(base, reason="invalid_history")
-    bars = sorted((r for r in rows if date.fromisoformat(str(r["date"])) <= cutoff),
-                  key=lambda r: str(r["date"]))
+    if quality_errors(prefix):
+        return dict(base, reason="invalid_history")
+    bars = sorted(prefix, key=lambda r: str(r["date"]))
     if not bars or cutoff not in sessions or str(bars[-1]["date"]) != str(cutoff):
         return dict(base, reason="missing_current_session")
     observed = {date.fromisoformat(str(r["date"])) for r in bars}

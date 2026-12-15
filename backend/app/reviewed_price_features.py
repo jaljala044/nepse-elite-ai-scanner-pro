@@ -8,6 +8,7 @@ from datetime import date, timedelta, timezone
 from math import isfinite
 
 from .market_structure import detect_structure
+from .scanner import quality_errors
 from .trend_features import minervini_trend_template
 from .volume_vsa_features import volume_vsa_features
 from .source_trust_registry import _utc
@@ -32,7 +33,10 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff):
         day = date.fromisoformat(row["session_date"])
         if day.isoformat() != row["session_date"] or day > local_day:
             raise ValueError("invalid_history_date")
-        if _utc(row["available_at"], "available_at") > boundary:
+        available = _utc(row["available_at"], "available_at")
+        if available.astimezone(timezone(timedelta(hours=5, minutes=45))).date() < day:
+            raise ValueError("history_available_before_session")
+        if available > boundary:
             raise ValueError("future_history_row")
         if row.get("completed") is not True:
             raise ValueError("incomplete_candle")
@@ -52,11 +56,22 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff):
     days = [row["session_date"] for row in normalized]
     if len(set(days)) != len(days) or sessions != days:
         raise ValueError("history_session_mismatch")
+    if quality_errors(normalized):
+        raise ValueError("history_structural_quality_failed")
     trend = minervini_trend_template(normalized)
     volume = volume_vsa_features(normalized)
     structure = detect_structure(normalized)
     return {
         "history_sessions": len(days), "last_session": days[-1],
         "trend": trend, "volume": volume, "structure": structure,
+        "research_checks": {
+            "data_quality": "pass",
+            "trend_structure": ("unavailable" if trend["status"] != "observed" or structure["status"] != "screened"
+                                else "pass" if all(trend["checks"].values()) and structure["bias"] == "bullish"
+                                else "block" if structure["bias"] == "bearish" else "warn"),
+            "volume_confirmation": ("unavailable" if volume["status"] != "observed"
+                                    else "pass" if volume["interpretation"] == "demand_response_observed"
+                                    else "block" if volume["interpretation"] == "supply_response_observed" else "warn"),
+        },
         "production_eligible": False,
     }

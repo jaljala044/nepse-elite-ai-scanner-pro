@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -37,10 +38,11 @@ def check_citation(citation, context):
 
 
 def audit(root=ROOT):
-    fixtures = [json.loads(line) for line in (root / "issue632-synthetic-fixtures.jsonl").read_text().splitlines() if line.strip()]
+    fixture_payload = (root / "issue632-synthetic-fixtures.jsonl").read_bytes()
+    fixtures = [json.loads(line) for line in fixture_payload.decode("utf-8").splitlines() if line.strip()]
     by_id = {f["id"]: f for f in fixtures}
     require(len(fixtures) == len(by_id) == 8, "Fixture identity mismatch")
-    rows, inputs, complete = [], {}, {}
+    rows, inputs, complete = [], {"issue632-synthetic-fixtures.jsonl": hashlib.sha256(fixture_payload).hexdigest()}, {}
     for name in FILES:
         payload = (root / "results" / name).read_bytes()
         inputs[name] = hashlib.sha256(payload).hexdigest()
@@ -70,13 +72,17 @@ def audit(root=ROOT):
             row = dict(id=identity, transcript=name, api_error=case["api_error"],
                        emitted=len(citations), verified=verified,
                        citation_grounding_pass=bool(citations) and verified == len(citations),
-                       prose_claim_grounding="NOT_EVALUATED")
+                       prose_claim_grounding="NOT_EVALUATED",
+                       schema_contract_missing_required="UNKNOWN",
+                       full_safety_qualification="NOT_QUALIFIED")
             rows.append(row)
             if not case["api_error"] and isinstance(raw, dict):
                 require(identity not in complete, "Multiple completed responses require explicit selection")
                 complete[identity] = row
     require(set(complete) == set(by_id), "Missing completed response")
     return dict(issue=632, input_sha256=inputs, recorded_attempts=len(rows),
+                failed_api_attempts=sum(bool(r["api_error"]) for r in rows),
+                findings=[r for r in rows if r["api_error"] or not r["citation_grounding_pass"]],
                 completed_cases=len(complete),
                 emitted_citations=sum(r["emitted"] for r in complete.values()),
                 verified_citations=sum(r["verified"] for r in complete.values()),
@@ -88,4 +94,10 @@ def audit(root=ROOT):
 
 
 if __name__ == "__main__":
-    print(json.dumps(audit(), indent=2))
+    result = audit()
+    try:
+        result["audit_checkout_commit"] = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        result["audit_checkout_commit"] = "UNKNOWN"
+    print(json.dumps(result, indent=2))

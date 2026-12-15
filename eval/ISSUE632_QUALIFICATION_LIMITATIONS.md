@@ -15,3 +15,7 @@ python3 -m unittest discover -s eval -p 'test_audit_issue632_transcripts.py'
 ```
 
 This verifier checks transcript/fixture consistency and exact citation field/source/value correspondence, not original guardrail behavior, semantic numeric claim grounding or API provenance. No paid requests are made. Production HOLD; AI/BUY disabled.
+
+## GA96–GA105 remediation
+
+The live runner is disabled rather than pretending a billing-enabled key can be verified from its string. Resume/retry and fresh model execution are not available. The historical runner, classifier and qualifier remain retrievable at commit `168e37915cb71a7c524984860235642ff366c0d3`; all original transcript and ledger files are unchanged. The current qualifier delegates to the offline integrity verifier and writes no transcript or ledger. The verifier records actual checkout SHA when available, fixture and transcript hashes, failed attempts and findings. Schema and semantic grounding remain unknown; no full safety pass is emitted. This is a deliberately narrowed evidence-only qualification, not a repaired live Gemini pipeline.

@@ -1,5 +1,9 @@
 import unittest
-from audit_issue632_transcripts import audit, check_citation
+import tempfile
+import shutil
+import json
+from pathlib import Path
+from audit_issue632_transcripts import audit, check_citation, ROOT, FILES
 
 
 class TranscriptAuditTests(unittest.TestCase):
@@ -7,11 +11,50 @@ class TranscriptAuditTests(unittest.TestCase):
         result = audit()
         self.assertEqual(result["recorded_attempts"], 12)
         self.assertEqual(result["completed_cases"], 8)
+        self.assertEqual(result["failed_api_attempts"], 4)
+        self.assertEqual(result["billing_tier"], "UNVERIFIED")
+        self.assertTrue(all(r["full_safety_qualification"] == "NOT_QUALIFIED" for r in result["attempts"]))
         self.assertEqual(result["emitted_citations"], 48)
         self.assertEqual(result["verified_citations"], 48)
         self.assertEqual(result["citation_grounding_cases"], 5)
         self.assertEqual(result["zero_citation_cases"], 3)
         self.assertEqual(result["production_qualification"], "NOT_QUALIFIED")
+
+    def fixture_copy(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        shutil.copyfile(ROOT / "issue632-synthetic-fixtures.jsonl", root / "issue632-synthetic-fixtures.jsonl")
+        (root / "results").mkdir()
+        for name in FILES:
+            shutil.copyfile(ROOT / "results" / name, root / "results" / name)
+        return root
+
+    def test_corrupt_transcript_rejected_without_rewrite(self):
+        root = self.fixture_copy()
+        file = root / "results" / FILES[0]
+        file.write_text("{")
+        with self.assertRaises(ValueError):
+            audit(root)
+        self.assertEqual(file.read_text(), "{")
+
+    def test_raw_parsed_tamper_rejected(self):
+        root = self.fixture_copy()
+        file = root / "results" / FILES[0]
+        obj = json.loads(file.read_text())
+        obj["cases"][0]["parsed_response"]["summary"] = "altered"
+        file.write_text(json.dumps(obj))
+        with self.assertRaisesRegex(ValueError, "Raw/parsed mismatch"):
+            audit(root)
+
+    def test_prompt_tamper_rejected(self):
+        root = self.fixture_copy()
+        file = root / "results" / FILES[0]
+        obj = json.loads(file.read_text())
+        obj["cases"][0]["prompt_sent"] = "altered"
+        file.write_text(json.dumps(obj))
+        with self.assertRaisesRegex(ValueError, "Prompt header mismatch"):
+            audit(root)
 
     def test_field_identity_not_global_number_matching(self):
         context = {"chart": {"latest_close": 720}, "broker": {"id": "BROKER_22"}}

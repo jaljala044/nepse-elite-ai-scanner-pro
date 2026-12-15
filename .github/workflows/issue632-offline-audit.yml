@@ -1,0 +1,17 @@
+name: Issue 632 offline evidence integrity
+on:
+  pull_request:
+    paths:
+      - 'eval/**'
+      - '.github/workflows/issue632-offline-audit.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run offline regression tests
+        run: python3 -m unittest discover -s eval -p 'test_audit_issue632_transcripts.py' -v
+      - name: Report evidence without modifying transcripts
+        run: python3 eval/audit_issue632_transcripts.py

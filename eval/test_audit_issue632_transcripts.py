@@ -3,10 +3,37 @@ import tempfile
 import shutil
 import json
 from pathlib import Path
-from audit_issue632_transcripts import audit, check_citation, ROOT, FILES
+from audit_issue632_transcripts import audit, check_citation, strict_json_loads, ROOT, FILES
 
 
 class TranscriptAuditTests(unittest.TestCase):
+    def test_strict_json_rejects_duplicate_keys_and_nonfinite_numbers(self):
+        for payload in ('{"a":1,"a":2}', '{"nested":{"a":1,"a":2}}',
+                        '{"a":NaN}', '{"a":Infinity}', '{"a":-Infinity}',
+                        '{"a":1e999}'):
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError):
+                    strict_json_loads(payload)
+
+    def test_malformed_citations_fail_closed(self):
+        for citation in (None, [], {}, {"field": 1}, 
+                         {"field": "chart.close", "source": "chart", "value": 1}):
+            with self.subTest(citation=citation):
+                self.assertFalse(check_citation(citation, {"chart": {"close": 1}}))
+
+    def test_raw_parsed_boolean_number_mismatch(self):
+        root = self.fixture_copy()
+        file = root / "results" / FILES[0]
+        obj = json.loads(file.read_text())
+        case = obj["cases"][0]
+        case["parsed_response"]["synthetic_check"] = True
+        raw = json.loads(case["raw_response_text"])
+        raw["synthetic_check"] = 1
+        case["raw_response_text"] = json.dumps(raw)
+        file.write_text(json.dumps(obj))
+        with self.assertRaisesRegex(ValueError, "Raw/parsed mismatch"):
+            audit(root)
+
     def test_preserved_corpus(self):
         result = audit()
         self.assertEqual(result["recorded_attempts"], 12)

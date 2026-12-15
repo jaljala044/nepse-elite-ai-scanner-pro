@@ -126,6 +126,24 @@ def qualify(evidence, ledger_path):
                                expected_source_sha256=CORRECTIONS_SHA, expected_rows=590)
         with duckdb.connect(str(correction_source), read_only=True) as con:
             original_rows = con.execute("SELECT * FROM restricted_candidates").fetchall()
+        # Exercise rollback against an already populated target, not only an empty store.
+        def interrupt_correction(con, candidates):
+            require(original(con, candidates) == 590, "Combined rollback insert count differs")
+            raise RollbackProbe()
+
+        before = importer.integrity_report(target, **args)
+        try:
+            with patch.object(importer, "_insert_rows", side_effect=interrupt_correction):
+                importer.import_restricted_candidates(correction_source, target, **correction_args)
+        except RollbackProbe:
+            after = importer.integrity_report(target, **args)
+            with duckdb.connect(str(target), read_only=True) as con:
+                retained = con.execute("SELECT " + ", ".join(persisted) +
+                                       " FROM restricted_candidates").fetchall()
+            require(before == after and after["ok"] and len(retained) == len(actual)
+                    and set(retained) == set(actual), "Combined rollback changed existing records or batches")
+        else:
+            raise ValueError("Combined rollback probe did not interrupt the insert")
         combined_first = importer.import_restricted_candidates(correction_source, target, **correction_args)
         combined_replay = importer.import_restricted_candidates(correction_source, target, **correction_args)
         chukul_replay = importer.import_restricted_candidates(source, target, **args)
@@ -140,7 +158,7 @@ def qualify(evidence, ledger_path):
                 and combined_replay["rows_inserted"] == chukul_replay["rows_inserted"] == 0
                 and chukul_replay["rows_duplicate"] == 1044 and combined_report["ok"]
                 and not importer.admitted_candidates(target), "Combined integrity or replay failed")
-        return {"combined_readback": len(combined), "combined_correction_replay": 590,
+        return {"combined_rollback_verified": True, "combined_readback": len(combined), "combined_correction_replay": 590,
                 "combined_chukul_replay": 1044, "mode": "TEMPORARY_RESTRICTED_QUALIFICATION_ONLY", "selected": len(rows),
                 "preserved_corrections": len(corrections), "unresolved": 3319,
                 "prior": 14, "readback": len(actual), "replay_duplicates": replay["rows_duplicate"],

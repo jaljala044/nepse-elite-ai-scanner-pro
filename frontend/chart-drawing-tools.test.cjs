@@ -1,0 +1,28 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = __dirname;
+const drawing = fs.readFileSync(path.join(root, "chart-drawing-tools.js"), "utf8");
+const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const build = fs.readFileSync(path.join(root, "build.mjs"), "utf8");
+const requiredTools = [
+  "trend","ray","extended","horizontal","h-ray","vertical","info-line","angle",
+  "channel","disjoint-channel","reg-channel","fib","fib-ext","fib-fan","fib-arc","fib-circle","fib-channel","fib-speed","fib-wedge","fib-time",
+  "rectangle","rotated-rectangle","ellipse","triangle","polygon","polyline","brush",
+  "price-range","date-range","date-price","long","short",
+  "text","anchored-text","price-label","arrow","callout","pin",
+  "sr-zone","sd-zone","order-block","breaker-block","mitigation-block","fvg","ifvg","liquidity","pd-array","inducement","swing","structure",
+  "elliott","elliott-abc","abcd","xabcd","three-drives","cypher","hs"
+];
+for (const tool of requiredTools) assert.ok(drawing.includes('"'+tool+'"'), "missing drawing tool: "+tool);
+for (const behavior of [
+  'localStorage.setItem(key()', 'localStorage.getItem(key()', 'pointermove',
+  'pointerup', 'data-handle', 'function styleSelected', 'function history',
+  'function reorder', 'function beginDrag', 'nepse-chart-data',
+  'extendLeft', 'extendRight', 'STORE+S.symbol'
+]) assert.ok(drawing.includes(behavior), "missing drawing behavior: "+behavior);
+assert.ok(!drawing.includes('d.frame===S.frame'), "drawings must remain visible across timeframes");
+assert.ok(html.includes('src="chart-drawing-tools.js"'), "drawing module must load in the app");
+assert.ok(build.includes('"chart-drawing-tools.js"'), "drawing module must be included in production build");
+console.log("Chart drawing toolkit contract: "+requiredTools.length+" tools and persistence/editing contracts passed.");

@@ -15,8 +15,21 @@ const layer=page=>page.locator('svg[aria-label="Interactive chart drawing layer"
 const count=page=>layer(page).locator("g[data-id]").count();
 async function coords(page,x,y){const b=await layer(page).boundingBox();assert.ok(b);return {x:b.x+b.width*x/1000,y:b.y+b.height*y/440};}
 async function click(page,x,y){const p=await coords(page,x,y);await page.mouse.click(p.x,p.y);}
-async function tool(page,value){await page.getByLabel("Drawing tool",{exact:true}).selectOption(value);}
-async function saved(page,symbol,n){await page.waitForFunction(({symbol,n})=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:"+symbol)||"[]").length===n,{symbol,n});}
+async function tool(page,value){
+  await page.bringToFront();
+  await page.getByLabel("Drawing tool",{exact:true}).selectOption(value);
+}
+async function saved(page,symbol,n){
+  try {
+    await page.waitForFunction(({symbol,n}) =>
+      JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:"+symbol)||"[]").length===n,
+    {symbol,n},{polling:50});
+  } catch (cause) {
+    const status=await page.getByRole("status").textContent({timeout:1000});
+    const rendered=await count(page);
+    throw new Error(`Expected ${n} saved drawings for ${symbol}; rendered ${rendered}; status: ${status}`,{cause});
+  }
+}
 async function read(page,symbol){return page.evaluate(symbol=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:"+symbol)||"[]"),symbol);}
 async function main(){
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));

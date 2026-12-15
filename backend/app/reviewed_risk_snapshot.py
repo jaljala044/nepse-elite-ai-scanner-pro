@@ -136,6 +136,10 @@ def evaluate_reviewed_risk_snapshot(
                 "slot": slot, "record_id": rid,
                 "raw_sha256": record["source_payload_sha256"],
                 "normalized_sha256": normalized_record_sha256(record),
+                "promotion_decision_id": validation["decision_id"],
+                "validation_id": validation["validation_id"],
+                "reviewer": validation["reviewer"],
+                "validated_at": validation["validated_at"],
             })
         if set(inputs) != allowed_slots:
             return _denied("incomplete_gate_inputs")
@@ -143,6 +147,11 @@ def evaluate_reviewed_risk_snapshot(
             inputs, horizon=horizon, as_of=decision_cutoff,
             require_authenticated=True, requires_broker_evidence=True,
         )
+        # Recheck the pinned ledger after all reads; do not return a mixed
+        # snapshot if a promotion/revocation arrived during evaluation.
+        import hashlib
+        if hashlib.sha256(Path(ledger_path).read_bytes()).hexdigest() != ledger_sha256:
+            return _denied("promotion_snapshot_changed")
         # Report descriptive legacy gates, but never synthesize the missing
         # production gate definitions or claim qualification eligibility.
         return {
@@ -151,6 +160,8 @@ def evaluate_reviewed_risk_snapshot(
             "horizon": horizon, "decision_cutoff": decision_cutoff,
             "policy_version": _ACTIVE_POLICY_VERSION,
             "manifest_sha256": manifest_sha256,
+            "registry_sha256": registry_sha256,
+            "ledger_head": ledger_head, "ledger_sha256": ledger_sha256,
             "legacy_risk_result": legacy, "evidence": refs,
         }
     except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError):

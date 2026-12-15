@@ -298,3 +298,54 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(set(g["research_status"] for g in
                              result["named_gate_research"].values()), {"unavailable"})
         self.assertEqual(result["unmapped_risk_checks"], {})
+
+    def test_authenticated_http_uses_physical_reviewed_provider(self):
+        import os
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from app.main import app
+        from app.reviewed_risk_provider import ReviewedRiskProvider
+
+        provider = ReviewedRiskProvider(
+            manifest_path=self.manifest, manifest_sha256=self.manifest_sha,
+            database_path=self.db, capture_root=self.captures,
+            registry=self.registry, registry_sha256=self.registry_sha,
+            ledger_path=self.ledger, ledger_head=self.head,
+            ledger_sha256=self.ledger_sha,
+            reviewer_keys={"synthetic-reviewer": self.key},
+            attestations=self.attestations,
+        )
+        secret = "synthetic-http-test-" + "a" * 32
+        headers = {"x-nepse-proxy-secret": secret,
+                   "x-nepse-subject": "synthetic-user"}
+        payload = {"symbol": "SYM1", "horizon": "swing",
+                   "decision_cutoff": self.cutoff,
+                   "evidence_record_ids": list(self.ids)}
+        with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": secret,
+                                     "NEPSE_DEPLOYMENT_MODE": "development"}):
+            with patch.object(app.state, "reviewed_risk_provider", provider, create=True):
+                with TestClient(app) as client:
+                    url = "/v1/research/horizon-screen"
+                    response = client.post(url, json=payload, headers=headers)
+                    self.assertEqual(response.status_code, 200, response.text)
+                    data = response.json()
+                    self.assertEqual(data["evidence_count"], 15)
+                    self.assertEqual(data["reason"], "production_gate_mapping_not_qualified")
+                    self.assertEqual(data["decision"], "NO_TRADE")
+                    self.assertFalse(data["buy_authorized"])
+                    self.assertFalse(data["production_eligible"])
+                    self.assertIn("no-store", response.headers["cache-control"])
+                    for forbidden in ("reviewer", "ledger_sha256", "manifest_sha256",
+                                      "reviewer_keys", "legacy_risk_result"):
+                        self.assertNotIn(forbidden, data)
+                    for change in ({"symbol": "SYM2"}, {"horizon": "positional"},
+                                   {"evidence_record_ids": self.ids[:-1]},
+                                   {"decision_cutoff": "2099-01-01T00:00:00Z"}):
+                        with self.subTest(change=change):
+                            denied = client.post(url, json={**payload, **change}, headers=headers)
+                            self.assertEqual(denied.status_code, 200, denied.text)
+                            self.assertFalse(denied.json()["buy_authorized"])
+                            self.assertEqual(denied.json().get("evidence_count", 0), 0)
+                    self.assertEqual(client.post(url, json=payload).status_code, 401)
+                    self.assertEqual(client.post(url, json={**payload, "reviewer_keys": {}},
+                                                 headers=headers).status_code, 422)

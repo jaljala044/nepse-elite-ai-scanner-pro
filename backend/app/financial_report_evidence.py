@@ -15,7 +15,7 @@ from hashlib import sha256
 from typing import Any
 from urllib.parse import urlparse
 
-from .fundamental_evidence import validate_fundamental_item
+from .fundamental_evidence import _aware, validate_fundamental_item
 
 # Permitted official/regulatory hosts for financial reports.
 ALLOWED_HOSTS = {
@@ -37,14 +37,18 @@ def artifact_provenance_errors(artifact: Any) -> list[str]:
         return ["artifact_missing"]
     url = artifact.get("source_url") or artifact.get("url")
     try:
-        host = urlparse(str(url)).hostname or ""
-    except Exception:
+        parsed = urlparse(url) if isinstance(url, str) else None
+        host = parsed.hostname if parsed and parsed.scheme == "https" and not parsed.username and not parsed.password else ""
+    except (ValueError, TypeError):
         host = ""
-    if host.lower() not in ALLOWED_HOSTS:
+    if not host or host.lower() not in ALLOWED_HOSTS:
         errors.append("source_host_not_permitted")
+    digests = [artifact[key] for key in ("sha256", "payload_sha256") if key in artifact]
     digest = artifact.get("sha256") or artifact.get("payload_sha256")
-    if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest):
+    if not digests or any(not isinstance(v, str) or not _SHA256_RE.fullmatch(v) for v in digests):
         errors.append("payload_sha256_invalid")
+    elif len(set(digests)) != 1:
+        errors.append("payload_sha256_conflict")
     payload = artifact.get("payload_bytes", artifact.get("content"))
     if isinstance(payload, str):
         try:
@@ -55,11 +59,11 @@ def artifact_provenance_errors(artifact: Any) -> list[str]:
         errors.append("payload_bytes_missing_or_invalid")
     elif isinstance(digest, str) and sha256(payload).hexdigest() != digest:
         errors.append("payload_sha256_mismatch")
-    for field in ("fetched_at", "available_at", "published_at"):
-        if artifact.get(field):
-            break
-    else:
+    timestamps = [artifact[key] for key in ("fetched_at", "available_at", "published_at") if key in artifact]
+    if not timestamps:
         errors.append("acquisition_timestamp_missing")
+    elif any(_aware(value) is None for value in timestamps):
+        errors.append("acquisition_timestamp_invalid")
     if not artifact.get("reporting_period"):
         errors.append("reporting_period_missing")
     if not isinstance(artifact.get("metrics"), dict) or \
@@ -77,6 +81,8 @@ def build_fundamental_item(artifact: dict, *, kind: str,
     valid and, when ``cutoff`` is supplied, it passes the full
     ``validate_fundamental_item`` contract.
     """
+    if kind not in ("fundamentals", "valuation"):
+        return None, ["unsupported_fundamental_kind"]
     errors = artifact_provenance_errors(artifact)
     if errors:
         return None, errors
@@ -89,9 +95,10 @@ def build_fundamental_item(artifact: dict, *, kind: str,
                        str(artifact.get("source_url") or artifact.get("url"))],
         "coverage": artifact.get("coverage", "1.0"),
         "reporting_period": artifact["reporting_period"],
-        "available_at": artifact.get("fetched_at") or
-                        artifact.get("available_at") or
-                        artifact.get("published_at"),
+        "available_at": max(_aware(artifact[key]) for key in
+                            ("fetched_at", "available_at", "published_at")
+                            if key in artifact).isoformat(),
+        **{key: artifact[key] for key in ("fetched_at", "published_at") if key in artifact},
         "source_payload_sha256": artifact.get("sha256") or
                                 artifact.get("payload_sha256"),
         "metrics": dict(artifact["metrics"]),
@@ -103,8 +110,7 @@ def build_fundamental_item(artifact: dict, *, kind: str,
     }
     if cutoff is not None:
         contract_errors = validate_fundamental_item(
-            item, kind=kind if kind in ("fundamentals", "valuation")
-            else "fundamentals", cutoff=cutoff)
+            item, kind=kind, cutoff=cutoff)
         if contract_errors:
             return None, contract_errors
     return item, []

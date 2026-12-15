@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/qualify_t04_chukul_restricted.py'
       - 'scripts/install_t04_restricted.py'
+      - 'scripts/install_t04_chukul_successor.py'
+      - 'backend/tests/test_t04_chukul_successor.py'
       - 'backend/app/restricted_candidate_ingestion.py'
       - 'backend/tests/test_t04_chukul_restricted.py'
       - '.github/workflows/t04-chukul-qualification.yml'
@@ -49,10 +51,50 @@ jobs:
             producer/evidence/t04_owner_turnover_2026_12_14 \
             ledger/evidence/canonical_record_certification_2026-12-05a.csv \
             | tee qualification/receipt.json
-      - name: Publish qualification receipt only
+      - name: Verify versioned physical publication in isolated runner directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p physical
+          python scripts/install_t04_chukul_successor.py \
+            producer/evidence/t04_owner_turnover_2026_12_14 \
+            ledger/evidence/canonical_record_certification_2026-12-05a.csv \
+            physical
+          python - <<'PY'
+          import json, hashlib, pathlib, sys
+          sys.path.insert(0, "backend")
+          from app import restricted_candidate_ingestion as importer
+          root = pathlib.Path("physical/t04-restricted-successor-2026-12-15-v2")
+          receipt = json.loads((root / "installation-receipt.json").read_text())
+          database = root / receipt["database"]
+          assert receipt["combined_readback"] == 1634
+          assert receipt["combined_rollback_verified"] and receipt["reopened"]
+          assert receipt["certified"] == receipt["admitted"] == 0
+          assert receipt["production"] == "HOLD" and receipt["ai_buy"] == "DISABLED"
+          assert importer.sha256_file(database) == receipt["database_sha256"]
+          assert importer.integrity_report(database, expected_rows=1634)["ok"]
+          assert not importer.admitted_candidates(database)
+          assert {p.name for p in root.iterdir()} == {"restricted_candidates.duckdb", "installation-receipt.json"}
+          pathlib.Path("qualification/physical-receipt.json").write_text(json.dumps(receipt, indent=2))
+          PY
+          if python scripts/install_t04_chukul_successor.py \
+            producer/evidence/t04_owner_turnover_2026_12_14 \
+            ledger/evidence/canonical_record_certification_2026-12-05a.csv \
+            physical; then
+            echo "ERROR: duplicate installation unexpectedly succeeded"
+            exit 1
+          fi
+          python - <<'PY'
+          import json, pathlib, hashlib
+          root = pathlib.Path("physical/t04-restricted-successor-2026-12-15-v2")
+          receipt = json.loads(pathlib.Path("qualification/physical-receipt.json").read_text())
+          assert json.loads((root / "installation-receipt.json").read_text()) == receipt
+          assert hashlib.sha256((root / receipt["database"]).read_bytes()).hexdigest() == receipt["database_sha256"]
+          PY
+      - name: Publish qualification receipts only
         uses: actions/upload-artifact@v4
         with:
           name: t04-chukul-restricted-qualification
-          path: qualification/receipt.json
+          path: qualification/*.json
           if-no-files-found: error
           retention-days: 14

@@ -22,6 +22,7 @@ def detect_structure(rows: list[dict], pivot_width: int = 2, equal_tolerance: fl
     bias = "neutral"
     levels: dict[str, tuple[float, int, int]] = {}
     broken_levels = set()
+    latest_breaks = {}
     last_opposing: dict[str, int] = {}
     open_zones: dict[str, dict] = {}
     retested_zones = set()
@@ -68,6 +69,17 @@ def detect_structure(rows: list[dict], pivot_width: int = 2, equal_tolerance: fl
                      observed_low=low, observed_high=high)
                 retested_zones.add(zone_id)
 
+        # Observe later strict re-entry against the latest break on each side.
+        # This is a descriptive failure observation, not a new trade rule.
+        for side, breakout in list(latest_breaks.items()):
+            failed = close < breakout["level"] if side == "high" else close > breakout["level"]
+            if failed:
+                emit("failed_breakout", day, breakout["evidence_dates"],
+                     side=side, direction=breakout["direction"], level=breakout["level"],
+                     breakout_date=breakout["date"], pivot_date=breakout["pivot_date"],
+                     observed_close=close, classification="strict_close_reentry_observation")
+                del latest_breaks[side]
+
         # A swing confirmed by the current bar is eligible to break only on
         # subsequent bars.
         for side, direction in (("high", "bullish"), ("low", "bearish")):
@@ -90,6 +102,7 @@ def detect_structure(rows: list[dict], pivot_width: int = 2, equal_tolerance: fl
                 kind = "choch" if bias not in ("neutral", direction) else "bos"
                 emit(kind, day, evidence_dates, direction=direction, level=price,
                      observed_close=close, **references)
+                latest_breaks[side] = events[-1]
                 bias = direction
                 broken_levels.add(key)
                 origin = last_opposing.get(direction)

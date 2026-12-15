@@ -105,6 +105,31 @@ class SecurityCoverageReportTests(unittest.TestCase):
         self.assertIn("2026-01-05", report["source_specific_reports"][0]["unverified_calendar_observation_dates"])
         self.assertEqual(report["verified_open_session_count"], 2)
 
+    def test_project_accepted_open_is_reported_as_unverified_calendar_candidate(self):
+        self.write_inputs()
+        with self.calendar.open("a", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=[
+                "date","status","source_id","evidence_uri","raw_evidence_sha256",
+                "published_at","retrieved_at_utc","verified_at_utc","scope","notes"
+            ])
+            writer.writerow({
+                "date":"2026-01-05","status":"project_accepted_open",
+                "source_id":"secondary_archive","evidence_uri":"https://example.invalid/archive",
+                "raw_evidence_sha256":"","published_at":"","retrieved_at_utc":"",
+                "verified_at_utc":"","scope":"project_baseline","notes":"not exchange-certified"
+            })
+        with self.data.open("a", encoding="utf-8") as stream:
+            stream.write("publisher-a,AAA,2026-01-05\n")
+        report = build_security_coverage_report(
+            self.universe, self.calendar, [self.data], date(2026,1,1), date(2026,1,5)
+        )
+        source = report["source_specific_reports"][0]
+        self.assertEqual(report["verified_open_session_count"], 2)
+        self.assertIn("2026-01-05", source["unverified_calendar_observation_dates"])
+        self.assertIn({
+            "symbol":"AAA","date":"2026-01-05","reason":"calendar_status_not_verified_open"
+        }, source["unexpected_observations"])
+
     def test_duplicate_source_rows_do_not_inflate_coverage(self):
         self.write_inputs()
         with self.data.open("a", encoding="utf-8") as stream:

@@ -259,13 +259,15 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                 if v is not None and (best is None or str(v) > str(best)):
                     best = v
             if best is not None:
+                # Loaded research coverage is not certification-ledger
+                # coverage. Keep the two dates independent; absence of a
+                # ledger session remains UNKNOWN rather than borrowing OHLCV.
                 out["latest_loaded_session"] = str(best)
-                if out["latest_certified_session"] == UNKNOWN:
-                    out["latest_certified_session"] = str(best)
 
         # turnover: sidecar + corroboration views of the active generation
         tview = next((i.get("table") for n, i in active_views.items()
-                      if "turnover" in n and i.get("table")), None)
+                      if "turnover" in n and "gap_fill" not in n
+                      and i.get("table")), None)
         cview = next((i.get("table") for n, i in active_views.items()
                       if "corroboration" in n and i.get("table")), None)
         if tview is None:
@@ -289,6 +291,20 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                      "WHERE verdict='EXACT_AGREE'")
         else:
             to["corroboration_status"] = "absent_from_generation"
+        gap_info = active_views.get("turnover_gap_fill")
+        gap_table = (gap_info or {}).get("table") if isinstance(
+            gap_info, dict) else None
+        if isinstance(gap_table, str) and gap_table.isidentifier() \
+                and _table_exists(con, gap_table):
+            to["gap_fill_rows"] = _count(
+                con, f'SELECT count(*) FROM "{gap_table}"')
+            to["gap_fill_table"] = gap_table
+        else:
+            to["gap_fill_rows"] = None
+            to["gap_fill_status"] = (
+                "manifest_table_missing_or_invalid"
+                if "turnover_gap_fill" in active_views
+                else "absent_from_active_generation_manifest")
         out["turnover_coverage"] = to
 
         held = _find_view(con, "held_records")
@@ -491,6 +507,10 @@ def build_release_status() -> dict[str, Any]:
             if evidence.get("status") == "OK"
             else _unavailable("no_evidence_dir")),
         "app_latest_ingest_session": app_session,
+        "app_latest_ingest_session_semantics": "interactive_upload_imports_only",
+        "latest_loaded_session_semantics": "active_generation_physical_ohlcv_max_date",
+        "latest_certified_session_semantics": "certification_ledger_trade_date_only",
+        "latest_admitted_session": None,
     }
 
 

@@ -40,6 +40,18 @@ class NepseHolidayApiArchiveAuditTests(unittest.TestCase):
             self.assertEqual(result["years"][0]["duplicate_dates"][0]["record_count"], 2)
             self.assertFalse(result["canonical_calendar_promotion_allowed"])
 
+    def test_report_serializes_as_single_valid_json_document(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._capture(root, 2025, [
+                {"holidayDate": "2025-01-01", "holidayDescription": "Holiday"},
+            ])
+            result = audit_archive(root)
+            output = root / "report.json"
+            output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            loaded = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(loaded["capture_count"], 1)
+
     def test_hash_mismatch_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -106,7 +106,7 @@ def main() -> int:
     args = parser.parse_args()
     result = audit_archive(args.input_root)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({
         "capture_count": result["capture_count"],
         "valid_year_count": result["valid_year_count"],

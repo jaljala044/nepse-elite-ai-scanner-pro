@@ -8,6 +8,8 @@ on:
       - "compose*.yaml"
       - "backend/**"
       - "frontend/**"
+      # Playwright specs are first-class staging acceptance inputs.
+      - "e2e/**"
       - "requirements*.txt"
       - "package.json"
       - "package-lock.json"

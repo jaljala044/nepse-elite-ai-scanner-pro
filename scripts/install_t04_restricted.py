@@ -112,6 +112,15 @@ def publication_lock(destination):
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
 
+def sync_path(path):
+    """Flush a regular file or directory; fail closed on unsupported storage."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
 def publish_directory(staged_release, destination):
     """Atomically publish a complete sibling directory without replacing a path."""
     libc = ctypes.CDLL(None, use_errno=True)
@@ -319,7 +328,16 @@ def install(root, ledger_path=None):
         with publication_lock(destination):
             if destination.exists() or destination.is_symlink():
                 raise FileExistsError(f"Version already exists: {destination}")
+            # Flush both deliverables and their directory before the atomic rename.
+            # Flush the destination parent afterwards to persist the new name.
+            # If that final flush fails, preserve the published pair for inspection;
+            # never delete or overwrite a possibly complete release.
+            sync_path(staged_release / target.name)
+            sync_path(staged_release / receipt.name)
+            sync_path(staged_release)
+            sync_path(destination.parent)
             publish_directory(staged_release, destination)
+            sync_path(destination.parent)
     return result
 
 

@@ -178,6 +178,54 @@ class T04RestrictedInstallTests(unittest.TestCase):
         self.assertTrue((self.destination / "installation-receipt.json").is_file())
         self.assertTrue((self.destination / "restricted_candidates.duckdb").is_file())
 
+    def test_publication_flush_order_and_failure_boundaries(self):
+        real_sync = installer.sync_path
+        real_publish = installer.publish_directory
+        events = []
+
+        def sync(path):
+            events.append(("sync", Path(path).name))
+            real_sync(path)
+
+        def publish(staged, destination):
+            events.append(("publish", Path(destination).name))
+            real_publish(staged, destination)
+
+        with patch.object(installer, "sync_path", side_effect=sync), \
+             patch.object(installer, "publish_directory", side_effect=publish):
+            installer.install(self.artifact, self.ledger)
+        self.assertEqual(events, [
+            ("sync", "restricted_candidates.duckdb"),
+            ("sync", "installation-receipt.json"),
+            ("sync", "complete-release"),
+            ("sync", self.root.name),
+            ("publish", self.destination.name),
+            ("sync", self.root.name),
+        ])
+
+    def test_prepublication_flush_failure_does_not_create_release(self):
+        with patch.object(installer, "sync_path", side_effect=OSError("flush failed")):
+            with self.assertRaisesRegex(OSError, "flush failed"):
+                installer.install(self.artifact, self.ledger)
+        self.assertFalse(self.destination.exists())
+
+    def test_postpublication_flush_failure_preserves_pair(self):
+        real_sync = installer.sync_path
+
+        def fail_after_publish(path):
+            if self.destination.exists():
+                raise OSError("publication durability not confirmed")
+            real_sync(path)
+
+        with patch.object(installer, "sync_path", side_effect=fail_after_publish):
+            with self.assertRaisesRegex(OSError, "publication durability not confirmed"):
+                installer.install(self.artifact, self.ledger)
+        receipt = json.loads((self.destination / "installation-receipt.json").read_bytes())
+        database = self.destination / "restricted_candidates.duckdb"
+        self.assertEqual(installer.importer.sha256_file(database), receipt["database_sha256"])
+        with self.assertRaises(FileExistsError):
+            installer.install(self.artifact, self.ledger)
+
     def test_rejects_mismatched_security_id_and_protected_keys(self):
         with self.replace_correction(security_id="239", symbol="NMB", date="2015-11-16"):
             with self.assertRaisesRegex(ValueError, "exact canonical identity"):

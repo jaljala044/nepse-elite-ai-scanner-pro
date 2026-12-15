@@ -1,0 +1,68 @@
+# CH09 — News and corporate-actions section
+Date: 2026-12-15
+Status: implementation in progress; research-only
+
+## Parent task and branch relationship
+
+- Owner-approved task: issue #628, CH09 (P1 — news/corporate actions).
+- Frontend dependency: draft PR #627, branch `chatgpt/phase8-clean-ui-foundation`.
+- This work is isolated on `feat/ch09-news-section-20261215`, based on PR #627 head `41fe49d9cc49ebd8e784d852375f077917d6133b`.
+- Do not edit PR #627 or its branch. This is a stacked feature slice.
+- Prior notice research PR #174 is closed unmerged; preserve that disposition.
+
+## Existing foundations to reuse
+
+- `backend/app/corporate_action_policy.py`
+- Existing official notice capture tooling and `backend/tests/test_capture_official_notice.py`
+- `backend/app/source_provenance.py`, `source_trust_registry.py`, and `source_collector.py`
+- Existing stock-detail tabs in `frontend/index.html` and `frontend/stock-details.js`
+- Existing build parity under `frontend/public-build/`
+
+No second corporate-action ledger, generic scraper framework, or parallel provenance registry should be introduced.
+
+## Product scope
+
+1. A market-wide News & Announcements destination.
+2. A News tab in the selected-stock detail view, filtered to that symbol.
+3. Separate lanes for:
+   - NEPSE/company disclosures and exchange notices;
+   - secondary market news and reporting.
+4. Filters for symbol, category, source tier, and date; newest-first ordering only where publication timestamps are valid.
+5. Each item shows headline, symbol when supplied, category when safely classified, publisher/source tier, publication timestamp, retrieval timestamp, and original-source/document link.
+6. Mobile and desktop share the same data contract and behavior.
+
+Initial categories: AGM/SGM, dividend, bonus, rights, book closure, financial reports, board/CEO/auditor appointments, trading halt/resumption, listing/delisting, exchange circular/news, and general market news.
+
+## Source policy
+
+- First-party NEPSE pages and original NEPSE-hosted attachments are the authority for exchange/company disclosures.
+- The YONEPSE public JSON archive is a third-party mirror/discovery source. Its records may carry direct NEPSE attachment URLs, but must remain labeled as mirror-derived until the original document is fetched and verified. Do not label the mirror itself as NEPSE.
+- ShareSansar and Merolagani are secondary publishers. Display them as secondary sources and link to the original article. Do not present their reporting as official filings.
+- Exclude ShareHub's authenticated API because its documentation requires an account/token and an enabled service package; no paid service is authorized.
+- Respect source terms, robots/access controls, request limits, and copyright. Prefer headline + source link; do not republish full article text.
+
+## Evidence and safety contract
+
+- Preserve stable source identity, source URL, publisher, source tier, symbol, published time as supplied, fetched time, and attachment URL where present.
+- Keep publication time distinct from retrieval time. Do not invent or silently normalize dates, amounts, ratios, or event facts.
+- Deduplicate on stable source identity (source + record/document ID); do not merge records on headline similarity alone.
+- A mirrored notice is not an official attestation. Original NEPSE PDF bytes/hash and source response metadata are separate evidence.
+- Do not automatically write news into the corporate-action ledger, adjust OHLC, change chart history, or alter scanner decisions.
+- No sentiment score, price-impact prediction, or BUY/SELL inference in this slice.
+- Missing, stale, malformed, or unreachable sources must render an explicit unavailable/stale state, never fabricated content or zero-valued substitutes.
+
+## Acceptance gates
+
+- Schema validation rejects malformed records, invalid URLs, unknown source tiers, invalid symbols, and non-timezone-qualified timestamps where a timestamp is required.
+- Tests cover stable-ID deduplication, source-tier labeling, missing timestamps, source outage, stale cache, symbol/category/date filtering, HTML escaping, and attachment link safety.
+- Frontend tests cover empty/loading/error/stale states, keyboard-accessible filters/tabs, mobile layout, and stock-symbol isolation.
+- Build/source parity is maintained for every changed frontend asset.
+- Exact-head hosted CI and independent review must pass before merge.
+- No merge, deployment, production activation, or data promotion is authorized by this task.
+
+## Cost and operational constraints
+
+- $0 additional project spend.
+- Free/open-source tools and publicly accessible sources only.
+- No paid APIs, subscriptions, licenses, hosting, or services.
+- No modifications to historical archives or canonical datasets.

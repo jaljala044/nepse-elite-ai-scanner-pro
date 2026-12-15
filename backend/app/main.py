@@ -28,6 +28,8 @@ from .sector_intelligence_confluence import build_sector_intelligence_confluence
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
 app.add_middleware(BrokerResearchSecurity)
+from .horizon_research_api import router as horizon_research_router
+app.include_router(horizon_research_router)
 
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:
@@ -698,7 +700,8 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
 async def private_deployment_gate(request: Request, call_next):
     # Portfolio and account payloads contain private financial information.
     # Apply no-store to successful and rejected responses, including auth failures.
-    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios"))
+    private_path = (request.url.path.startswith(("/v1/account/", "/v1/portfolios"))
+                    or request.url.path == "/v1/research/horizon-screen")
     def protect_private_response(response):
         if private_path:
             response.headers["Cache-Control"] = "private, no-store, max-age=0"

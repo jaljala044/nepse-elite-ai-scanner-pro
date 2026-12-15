@@ -23,6 +23,7 @@ import os
 import tempfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Iterator, Mapping
 from uuid import uuid4
@@ -170,6 +171,24 @@ def _validate_source_schema(con: duckdb.DuckDBPyConnection, table: str) -> None:
         )
 
 
+def _validate_positive_decimal(
+    row: Mapping[str, Any], field: str, *, row_number: int, integral: bool = False
+) -> None:
+    raw = row.get(field)
+    if raw is None:
+        return
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError(f"source row {row_number} has invalid finite positive decimal in {field}")
+    try:
+        value = Decimal(raw.strip())
+    except InvalidOperation:
+        raise ValueError(f"source row {row_number} has invalid finite positive decimal in {field}") from None
+    if not value.is_finite() or value <= 0:
+        raise ValueError(f"source row {row_number} has invalid finite positive decimal in {field}")
+    if integral and value != value.to_integral_value():
+        raise ValueError(f"source row {row_number} has non-integral positive volume in {field}")
+
+
 def _validate_source_row(row: Mapping[str, Any], *, row_number: int) -> None:
     symbol = row.get("symbol")
     if not isinstance(symbol, str) or not symbol.strip():
@@ -183,6 +202,14 @@ def _validate_source_row(row: Mapping[str, Any], *, row_number: int) -> None:
         raise ValueError(f"source row {row_number} has a noncanonical trade date") from None
     if parsed.isoformat() != trade_date:
         raise ValueError(f"source row {row_number} has a noncanonical trade date")
+    for field in (
+        "original_candidate_turnover", "local_turnover",
+        "reconstructed_turnover", "owner_turnover",
+        "canonical_low", "canonical_high",
+    ):
+        _validate_positive_decimal(row, field, row_number=row_number)
+    for field in ("candidate_volume", "canonical_volume", "reconstructed_volume"):
+        _validate_positive_decimal(row, field, row_number=row_number, integral=True)
     status = str(row.get("admission_status") or "").strip().upper()
     if status in {ADMITTED_STATUS, CERTIFIED_STATUS}:
         raise ValueError(

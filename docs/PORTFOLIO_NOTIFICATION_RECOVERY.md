@@ -29,6 +29,17 @@ The shipped SMTP and generic webhook adapters make no provider-deduplication
 guarantee. A provider accepting an HTTP idempotency key does not establish
 exactly-once delivery. Keep provider receipts and instance details private.
 
+## Active delivery capacity and recovery holds
+
+The destination-wide 500-row cap applies to queued deliveries, claims and
+scheduled provider recovery. Fenced terminal recovery holds with no claim
+token or deadline remain in the outbox for reconciliation but do not consume
+active delivery capacity. This preserves the global active cap across owners;
+it is not a total historical-storage cap. No held row is automatically
+deleted, retried or marked delivered. Monitor accumulated recovery holds
+and storage usage; a separate audited retention policy is required before
+any historical evidence can be purged.
+
 ## Upgrade and rollback
 
 Pause dispatch on every worker before the first upgrade. Wait for active

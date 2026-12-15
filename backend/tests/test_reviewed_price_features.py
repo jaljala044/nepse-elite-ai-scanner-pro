@@ -15,7 +15,7 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
             "completed": True,
             "open": 500, "high": 510, "low": 490, "close": 505, "volume": 1000,
         }
-        self.record = {"history": [self.row], "reviewed_sessions": ["2026-12-13"]}
+        self.record = {"available_at": "2026-12-14T09:00:00Z", "history": [self.row], "reviewed_sessions": ["2026-12-13"]}
 
     def evaluate(self, record=None):
         return reviewed_price_features(
@@ -43,7 +43,7 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
                     self.evaluate(record)
 
     def test_rejects_duplicate_sessions(self):
-        record = {"history": [self.row, self.row],
+        record = {"available_at": self.record["available_at"], "history": [self.row, self.row],
                   "reviewed_sessions": ["2026-12-13", "2026-12-13"]}
         with self.assertRaisesRegex(ValueError, "history_session_mismatch"):
             self.evaluate(record)
@@ -65,3 +65,20 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
         self.assertEqual(result["research_checks"]["trend_structure"], "pass")
         self.assertEqual(result["research_checks"]["volume_confirmation"], "pass")
         self.assertIs(result["production_eligible"], False)
+
+
+    def test_row_availability_cannot_postdate_capture(self):
+        self.row["available_at"] = "2026-12-14T09:30:00Z"
+        with self.assertRaisesRegex(ValueError, "history_row_after_capture"):
+            self.evaluate()
+
+    def test_capture_cannot_postdate_decision(self):
+        self.record["available_at"] = "2026-12-14T11:00:00Z"
+        with self.assertRaisesRegex(ValueError, "future_history_capture"):
+            self.evaluate()
+
+    def test_equal_capture_and_row_availability_is_valid(self):
+        self.record["available_at"] = self.row["available_at"]
+        result = self.evaluate()
+        self.assertEqual(result["history_sessions"], 1)
+        self.assertFalse(result["production_eligible"])

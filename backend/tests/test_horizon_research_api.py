@@ -90,3 +90,15 @@ class HorizonResearchApiTests(unittest.TestCase):
                               "evidence_record_ids": ids})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertFalse(response.json()["buy_authorized"])
+
+    def test_utc_cutoff_overflow_is_validation_error(self):
+        for stamp in ("0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"):
+            with self.subTest(stamp=stamp):
+                response = self.post({**self.payload, "decision_cutoff": stamp})
+                self.assertEqual(response.status_code, 422, response.text)
+
+    def test_utc_cutoff_lower_bound_remains_research_only(self):
+        response = self.post({**self.payload, "decision_cutoff": "0001-01-01T00:00:00Z"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["decision"], "NO_TRADE")
+        self.assertFalse(response.json()["buy_authorized"])

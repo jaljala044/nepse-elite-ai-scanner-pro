@@ -70,7 +70,11 @@
   function point(ev){if(!S.rows.length)return null;const p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());if(q.x<10||q.x>930||q.y<20||q.y>310)return null;const i=Math.max(0,Math.min(S.rows.length-1,Math.floor((q.x-10)*S.rows.length/920))),b=bounds();return {date:S.rows[i].date,price:b.lo+(310-q.y)/290*b.span};}
   function se(tag,attrs={},txt){const n=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));if(txt!==undefined)n.textContent=txt;return n;}
   function render(){
-    svg.replaceChildren();objects.replaceChildren();
+    // Keep the empty plot interactive before there are any drawing shapes.
+    svg.replaceChildren(se("rect", {
+      x:10, y:20, width:920, height:290, fill:"transparent", "pointer-events":"all"
+    }));
+    objects.replaceChildren();
     S.drawings.filter(d=>!d.hidden).forEach(d=>{
       const pts=d.points.map(xy);if(pts.some(p=>!p)||(d.path||[]).some(p=>!xy(p)))return;const a=pts[0],b=pts[1]||a,c=pts[2]||b,x1=a.x,y1=a.y,x2=b.x,y2=b.y,mx=Math.min(x1,x2),my=Math.min(y1,y2),w=Math.abs(x2-x1),h=Math.abs(y2-y1),col=d.color||"#b2a5ff";
       const g=se("g",{"data-id":d.id,opacity:d.id===S.selected?1:.88}),sty={stroke:col,"stroke-width":d.width||2,"stroke-dasharray":d.dash||"none","vector-effect":"non-scaling-stroke",opacity:(d.opacity||70)/100,fill:"none"};

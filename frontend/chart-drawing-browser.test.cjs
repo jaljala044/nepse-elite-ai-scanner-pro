@@ -40,7 +40,8 @@ async function saved(page,symbol,n){
   } catch (cause) {
     const status=await page.getByRole("status").textContent({timeout:1000});
     const rendered=await count(page);
-    throw new Error(`Expected ${n} saved drawings for ${symbol}; rendered ${rendered}; status: ${status}`,{cause});
+    const events=await page.evaluate(()=>window.drawingFixtureEvents ?? []);
+    throw new Error(`Expected ${n} saved drawings for ${symbol}; rendered ${rendered}; status: ${status}; events: ${JSON.stringify(events)}`,{cause});
   }
 }
 async function read(page,symbol){return page.evaluate(symbol=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:"+symbol)||"[]"),symbol);}
@@ -51,7 +52,25 @@ async function main(){
  try{
   const context=await browser.newContext({viewport:{width:1200,height:900}});
   const a=await context.newPage(),b=await context.newPage(),errors=[];
-  for(const p of [a,b])p.on("pageerror",e=>errors.push(e.message));
+  for(const p of [a,b]){
+    p.on("pageerror",e=>errors.push(e.message));
+    await p.addInitScript(()=>{
+      window.drawingFixtureEvents=[];
+      const log=event=>{
+        window.drawingFixtureEvents.push(event);
+        if(window.drawingFixtureEvents.length>8) window.drawingFixtureEvents.shift();
+      };
+      for(const type of ["pointerdown","pointerup","click"]) document.addEventListener(type,event=>{
+        const overlay=event.target instanceof Element &&
+          event.target.closest('svg[aria-label="Interactive chart drawing layer"]');
+        if(!overlay) return;
+        const matrix=overlay.getScreenCTM();
+        const point=matrix && new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+        log({type,isPrimary:event.isPrimary,tag:event.target.localName,x:point?.x,y:point?.y});
+      },true);
+      window.addEventListener("error",event=>log({error:event.message}));
+    });
+  }
   await a.goto(url);await b.goto(url);await load(a);await load(b);
   await tool(a,"trend");await click(a,150,120);await click(a,350,180);await saved(a,"AAA",1);
   assert.equal(await count(a),1);

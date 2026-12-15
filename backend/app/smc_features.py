@@ -112,7 +112,9 @@ def _structure(bars: list[dict], timeframe: str) -> dict:
     # Current dealing range from the latest confirmed swing high/low pair.
     dealing_range = None
     location = "unavailable"
-    if last_high and last_low and last_high["price"] > last_low["price"]:
+    if (last_high and last_low and not broken_high and not broken_low
+            and last_low["price"] <= bars[-1]["close"] <= last_high["price"]
+            and last_high["price"] > last_low["price"]):
         low, high = last_low["price"], last_high["price"]
         midpoint = (low + high) / 2
         close = bars[-1]["close"]

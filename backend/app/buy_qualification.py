@@ -224,6 +224,9 @@ def _create_qualification_envelope(
         if any(payload_record.get(key) != value
                for key, value in expected_payload_fields.items()):
             raise QualificationError("evidence_payload_record_mismatch")
+        if (record.get("policy_version") != policy_version
+                or payload_record.get("policy_version") != policy_version):
+            raise QualificationError("evidence_policy_version_mismatch")
         # Trust labels alone are not proof. The current bronze evidence store
         # stamps captures review_required/provisional and must never authorize BUY.
         if (record.get("source_validation_status") != "verified"
@@ -236,6 +239,7 @@ def _create_qualification_envelope(
             "record_id": record_id, "sha256": digest,
             "available_at": record["available_at"],
             "source_id": record["source_id"],
+            "policy_version": policy_version,
         }))
 
     gates = resolve_named_gates(symbol, security_id, requested_horizon, records)

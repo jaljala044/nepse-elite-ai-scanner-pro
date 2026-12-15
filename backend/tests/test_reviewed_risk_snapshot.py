@@ -247,3 +247,54 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             self.assertIsNone(result["legacy_risk_result"])
         finally:
             self.ledger.write_bytes(original)
+
+
+    def test_named_research_gate_mapping_never_promotes(self):
+        result = self.evaluate()
+        gates = result["named_gate_research"]
+        self.assertEqual(len(gates), 10)
+        for name in ("trend_structure", "volume_confirmation"):
+            self.assertEqual(gates[name]["research_status"], "unavailable")
+        for name in ("data_quality", "market_regime", "sector_strength",
+                     "relative_strength", "broker_trust", "liquidity_execution",
+                     "corporate_action", "reward_risk"):
+            self.assertEqual(gates[name]["research_status"], "pass", name)
+        for gate in gates.values():
+            self.assertFalse(gate["eligible"])
+            self.assertFalse(gate["trusted_eligible"])
+            self.assertEqual(gate["production_status"], "unavailable")
+
+    def test_named_mapping_preserves_block_warn_and_missing(self):
+        from app.reviewed_risk_snapshot import _describe_named_gates
+        legacy = {"gates": {
+            "stale_or_invalid_data": {"status": "warn"},
+            "unresolved_chronology": {"status": "pass"},
+            "quarantined_records": {"status": "pass"},
+            "illiquidity": {"status": "block"},
+            "execution_settlement": {"status": "pass"},
+            "market_regime": {"status": "pass"},
+        }}
+        gates = _describe_named_gates(legacy)
+        self.assertEqual(gates["data_quality"]["research_status"], "warn")
+        self.assertEqual(gates["liquidity_execution"]["research_status"], "block")
+        self.assertEqual(gates["relative_strength"]["research_status"], "unavailable")
+        self.assertEqual(gates["market_regime"]["research_status"], "pass")
+        self.assertFalse(any(g["eligible"] for g in gates.values()))
+
+    def test_partial_group_cannot_pass(self):
+        from app.reviewed_risk_snapshot import _describe_named_gates
+        gates = _describe_named_gates({"gates": {"illiquidity": {"status": "pass"}}})
+        self.assertEqual(gates["liquidity_execution"]["research_status"], "unavailable")
+
+    def test_extra_legacy_risk_checks_are_not_discarded(self):
+        result = self.evaluate()
+        for name in ("distribution_risk", "late_stage_advance",
+                     "false_breakout", "position_concentration"):
+            self.assertEqual(result["unmapped_risk_checks"][name],
+                             result["legacy_risk_result"]["gates"][name])
+
+    def test_denied_snapshot_never_reports_research_pass(self):
+        result = self.evaluate(attestations={})
+        self.assertEqual(set(g["research_status"] for g in
+                             result["named_gate_research"].values()), {"unavailable"})
+        self.assertEqual(result["unmapped_risk_checks"], {})

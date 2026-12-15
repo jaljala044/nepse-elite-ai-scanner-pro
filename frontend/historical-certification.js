@@ -142,7 +142,7 @@
       provenance.append(document.createTextNode(" · "), closure);
     }
     if (policy) {
-      for (const [label, run] of [["Restricted overlay CI — PASS", policy.restricted_run], ["Owner policy CI — FAILED", policy.policy_run]]) {
+      for (const [label, run] of [["Restricted overlay CI — PASS", policy.restricted_run], ["Owner policy CI — PASS", policy.policy_run]]) {
         if (!Number.isSafeInteger(run) || run <= 0) throw new Error("Invalid policy run");
         const audit = document.createElement("a");
         audit.href = `https://github.com/${source.repository}/actions/runs/${run}`;

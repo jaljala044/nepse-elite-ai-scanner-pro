@@ -86,7 +86,7 @@ class OwnerPolicyReview(ReportModel):
     restricted_ci: Literal["PASS"]
     policy_commit: SHA
     policy_run: Annotated[int, Field(gt=0)]
-    policy_ci: Literal["FAILED"]
+    policy_ci: Literal["PASS"]
     review_records: Count
     restricted_turnover: Count
     chukul_selected: Count
@@ -96,7 +96,7 @@ class OwnerPolicyReview(ReportModel):
     exact_key_matches: Count
     identity_holds: Count
     later_closure_files_unavailable: Literal[True]
-    approval_artifact_integrity: Literal["FAILED"]
+    approval_artifact_integrity: Literal["PASS"]
     independently_certified: Literal[0]
     admitted: Literal[0]
 

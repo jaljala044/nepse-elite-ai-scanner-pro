@@ -59,10 +59,10 @@ class HistoricalCertificationTests(unittest.TestCase):
         variants = [
             (("owner_policy_review", "review_records"), 4968),
             (("owner_policy_review", "restricted_turnover"), 591),
-            (("owner_policy_review", "identity_holds"), 0),
+            (("owner_policy_review", "identity_holds"), 2),
             (("owner_policy_review", "specific_approvals"), 1045),
-            (("owner_policy_review", "policy_ci"), "PASS"),
-            (("owner_policy_review", "approval_artifact_integrity"), "PASS"),
+            (("owner_policy_review", "policy_ci"), "FAILED"),
+            (("owner_policy_review", "approval_artifact_integrity"), "FAILED"),
             (("owner_policy_review", "later_closure_files_unavailable"), False),
             (("owner_policy_review", "independently_certified"), 1),
             (("owner_policy_review", "admitted"), 1),

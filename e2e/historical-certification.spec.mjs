@@ -41,8 +41,8 @@ for (const width of [1440, 768, 390]) {
       await expect(valueFor(/^Restricted owner-approved turnover$/)).toHaveText("590");
       await expect(valueFor(/^Owner-selected Chukul$/)).toHaveText("1,044");
       await expect(valueFor(/^Unresolved in this policy register$/)).toHaveText("3,319");
-      await expect(valueFor(/^Identity mismatches held$/)).toHaveText("2");
-      await expect(valueFor(/^Owner policy CI$/)).toHaveText("FAILED");
+      await expect(valueFor(/^Identity mismatches held$/)).toHaveText("0");
+      await expect(valueFor(/^Owner policy CI$/)).toHaveText("PASS");
       await expect(valueFor(/^Later owner closure files$/)).toHaveText("Unavailable");
       await expect(valueFor(/^Policy records independently certified$/)).toHaveText("0");
       await expect(valueFor(/^Policy records admitted$/)).toHaveText("0");

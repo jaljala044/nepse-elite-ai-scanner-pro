@@ -18,7 +18,23 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from enum import Enum
+from fractions import Fraction
 from math import isfinite
+
+
+def _threshold(price: float, pct: float, sign: int) -> Fraction:
+    # Decimal spellings of validated floats preserve exact percentage boundaries.
+    return Fraction(str(price)) * (1 + sign * Fraction(str(pct)) / 100)
+
+
+def _finite_derived(value) -> float:
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError("nonfinite_derived_breakout_value") from exc
+    if not isfinite(result):
+        raise ValueError("nonfinite_derived_breakout_value")
+    return result
 
 
 class Direction(str, Enum):
@@ -306,19 +322,10 @@ class FailedBreakoutEngine:
         bullish = level.side == "high"
         direction = Direction.BULLISH.value if bullish else Direction.BEARISH.value
 
-        extension = self.config.continuation_invalidation_pct / 100
-        reentry = self.config.minimum_reentry_pct / 100
-
-        invalidation_level = (
-            level.price * (1 + extension)
-            if bullish
-            else level.price * (1 - extension)
-        )
-        reentry_level = (
-            level.price * (1 - reentry)
-            if bullish
-            else level.price * (1 + reentry)
-        )
+        invalidation_level = _finite_derived(_threshold(
+            level.price, self.config.continuation_invalidation_pct, 1 if bullish else -1))
+        reentry_level = _finite_derived(_threshold(
+            level.price, self.config.minimum_reentry_pct, -1 if bullish else 1))
 
         identity = (
             f"{direction}:{level.pivot_session}:{level.price:.6f}:"
@@ -370,8 +377,8 @@ class FailedBreakoutEngine:
             extension = ((level - candle.low) / level) * 100
             reentry = ((candle.close - level) / level) * 100
 
-        extension = max(extension, 0.0)
-        reentry = max(reentry, 0.0)
+        extension = _finite_derived(max(extension, 0.0))
+        reentry = _finite_derived(max(reentry, 0.0))
 
         if extension > candidate.maximum_extension_pct:
             candidate.maximum_extension_pct = extension
@@ -386,18 +393,20 @@ class FailedBreakoutEngine:
         candidate: BreakoutCandidate,
         candle: Candle,
     ) -> bool:
-        if candidate.direction == Direction.BULLISH.value:
-            return candle.close < candidate.reentry_level
-        return candle.close > candidate.reentry_level
+        bullish = candidate.direction == Direction.BULLISH.value
+        boundary = _threshold(candidate.level, self.config.minimum_reentry_pct, -1 if bullish else 1)
+        close = Fraction(str(candle.close))
+        return close < boundary if bullish else close > boundary
 
     def _continuation_invalidated(
         self,
         candidate: BreakoutCandidate,
         candle: Candle,
     ) -> bool:
-        if candidate.direction == Direction.BULLISH.value:
-            return candle.close >= candidate.invalidation_level
-        return candle.close <= candidate.invalidation_level
+        bullish = candidate.direction == Direction.BULLISH.value
+        boundary = _threshold(candidate.level, self.config.continuation_invalidation_pct, 1 if bullish else -1)
+        close = Fraction(str(candle.close))
+        return close >= boundary if bullish else close <= boundary
 
     def _process_existing(
         self,
@@ -457,8 +466,6 @@ class FailedBreakoutEngine:
         candle: Candle,
         index: int,
     ) -> None:
-        tolerance = self.config.minimum_breakout_pct / 100
-
         for side, level in list(self.active_levels.items()):
             level_key = (side, level.pivot_session, level.price)
             if level_key in self.consumed_levels:
@@ -467,10 +474,9 @@ class FailedBreakoutEngine:
             if candle.session_date <= level.confirmed_session:
                 continue
 
-            if side == "high":
-                crossed = candle.close > level.price * (1 + tolerance)
-            else:
-                crossed = candle.close < level.price * (1 - tolerance)
+            boundary = _threshold(level.price, self.config.minimum_breakout_pct, 1 if side == "high" else -1)
+            close = Fraction(str(candle.close))
+            crossed = close > boundary if side == "high" else close < boundary
 
             if not crossed:
                 continue
@@ -666,7 +672,10 @@ def detect_failed_breakouts(
         }
 
     engine = FailedBreakoutEngine(config)
-    for candle in candles:
-        engine.process(candle)
+    try:
+        for candle in candles:
+            engine.process(candle)
+    except (ValueError, OverflowError) as exc:
+        return {**base, "reason": "invalid_derived_values", "detail": str(exc)}
 
     return engine.snapshot()

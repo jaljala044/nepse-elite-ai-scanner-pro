@@ -7,11 +7,12 @@ trust configuration is independently accepted. This route cannot issue BUY.
 """
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .private_accounts import principal
 from .source_trust_registry import _utc
+from .reviewed_risk_provider import ReviewedRiskProvider
 
 router = APIRouter()
 
@@ -41,7 +42,7 @@ class HorizonResearchRequest(BaseModel):
 
 
 @router.post("/v1/research/horizon-screen")
-def horizon_screen(payload: HorizonResearchRequest, response: Response,
+def horizon_screen(payload: HorizonResearchRequest, request: Request, response: Response,
                    owner: str = Depends(principal)):
     """Authenticated research boundary; no production provider is configured."""
     from datetime import datetime, timezone
@@ -50,6 +51,18 @@ def horizon_screen(payload: HorizonResearchRequest, response: Response,
     cutoff = _utc(payload.decision_cutoff, "decision_cutoff")
     reason = ("future_cutoff" if cutoff > datetime.now(timezone.utc)
               else "trusted_server_evidence_not_configured")
+    provider = getattr(request.app.state, "reviewed_risk_provider", None)
+    if cutoff <= datetime.now(timezone.utc) and type(provider) is ReviewedRiskProvider:
+        try:
+            result = provider.evaluate(symbol=payload.symbol, horizon=payload.horizon,
+                                       decision_cutoff=payload.decision_cutoff,
+                                       record_ids=payload.evidence_record_ids)
+            return {**result, "symbol": payload.symbol, "horizon": payload.horizon,
+                    "decision_cutoff": payload.decision_cutoff, "decision": "NO_TRADE",
+                    "research_only": True, "production_eligible": False,
+                    "buy_authorized": False}
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            reason = "trusted_server_evidence_unavailable"
     return {
         "symbol": payload.symbol, "horizon": payload.horizon,
         "decision_cutoff": payload.decision_cutoff,

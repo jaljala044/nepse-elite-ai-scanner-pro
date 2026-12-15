@@ -61,7 +61,7 @@ class BuyQualificationTests(unittest.TestCase):
                 "symbol": "NABIL", "security_id": "123"
             },
             evidence_record_lookup=lambda record_id: record,
-            resolve_named_gates=lambda *args: self.gates,
+            resolve_named_gates=overrides.pop("resolve_named_gates", lambda *args: self.gates),
             policy_version=overrides.pop("policy_version", "v3.1.1"),
             now=overrides.pop("now", self.now), **overrides,
         )
@@ -326,6 +326,69 @@ class BuyQualificationTests(unittest.TestCase):
         with self.assertRaisesRegex(QualificationError, "evidence_policy_version_mismatch"):
             self.build(record={"payload_bytes": self.payload,
                                "source_payload_sha256": hashlib.sha256(self.payload).hexdigest()})
+
+
+    def test_unsigned_adapter_metrics_never_reach_gate_resolver(self):
+        def resolve(symbol, security_id, horizon, records):
+            self.assertEqual(records[0]["close"], "500")
+            self.assertNotIn("fabricated_signal", records[0])
+            return self.gates
+        envelope = self.build(record={"close": "9999", "fabricated_signal": True},
+                              resolve_named_gates=resolve)
+        self.assertTrue(buy_authorized(envelope))
+
+    def test_raw_payload_cannot_override_authoritative_trust(self):
+        payload = json.dumps({**self.metadata, "trust_tier": "caller_attested",
+                              "finality_status": "provisional",
+                              "source_validation_status": "unverified"}).encode()
+        self.payload = payload
+        self.gates = self.make_gates()
+        def resolve(symbol, security_id, horizon, records):
+            self.assertEqual(records[0]["trust_tier"], "authenticated_store")
+            self.assertEqual(records[0]["finality_status"], "final")
+            self.assertEqual(records[0]["source_validation_status"], "verified")
+            return self.gates
+        self.assertTrue(buy_authorized(self.build(
+            record={"payload_bytes": payload,
+                    "source_payload_sha256": hashlib.sha256(payload).hexdigest()},
+            resolve_named_gates=resolve)))
+
+    def test_gate_resolver_cannot_mutate_verified_payload(self):
+        payload = json.dumps({**self.metadata, "metrics": {"series": [1, 2]}}).encode()
+        self.payload = payload
+        self.gates = self.make_gates()
+        def resolve(symbol, security_id, horizon, records):
+            with self.assertRaises(TypeError):
+                records[0]["symbol"] = "NICA"
+            with self.assertRaises(TypeError):
+                records[0]["metrics"]["series"][0] = 999
+            self.assertEqual(records[0]["metrics"]["series"], (1, 2))
+            return self.gates
+        self.assertTrue(buy_authorized(self.build(
+            record={"payload_bytes": payload,
+                    "source_payload_sha256": hashlib.sha256(payload).hexdigest()},
+            resolve_named_gates=resolve)))
+
+    def test_resolver_receives_exact_digest_not_embedded_digest(self):
+        payload = json.dumps({**self.metadata, "source_payload_sha256": "0"*64}).encode()
+        self.payload = payload
+        self.gates = self.make_gates()
+        digest = hashlib.sha256(payload).hexdigest()
+        def resolve(symbol, security_id, horizon, records):
+            self.assertEqual(records[0]["source_payload_sha256"], digest)
+            return self.gates
+        self.assertTrue(buy_authorized(self.build(
+            record={"payload_bytes": payload, "source_payload_sha256": digest},
+            resolve_named_gates=resolve)))
+
+    def test_missing_finality_cannot_be_supplied_by_raw_payload(self):
+        payload = json.dumps({**self.metadata, "finality_status": "final",
+                              "source_validation_status": "verified",
+                              "trust_tier": "authenticated_store"}).encode()
+        with self.assertRaisesRegex(QualificationError, "independently_verified_and_final"):
+            self.build(record={"payload_bytes": payload,
+                               "source_payload_sha256": hashlib.sha256(payload).hexdigest(),
+                               "finality_status": None})
 
 
 if __name__ == "__main__":

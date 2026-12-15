@@ -104,5 +104,115 @@ class CaptureReadbackTests(unittest.TestCase):
             "' OR 1=1 --", database_path=self.db, capture_root=self.root))
 
 
+    def _replace_json_field(self, field, literal, *, manifest=False):
+        table, column = ("source_captures", "manifest_json") if manifest else (
+            "normalized_evidence_records", "record_json")
+        record = self.manifest if manifest else self.read()[0]
+        raw = json.dumps(record)[:-1] + ", " + json.dumps(field) + ": " + literal + "}"
+        self.change(f"UPDATE {table} SET {column}=?", [raw])
+
+    def test_nonfinite_normalized_nan(self):
+        self._replace_json_field("test_metric", "NaN")
+        self.assertIsNone(self.read())
+
+    def test_nonfinite_normalized_positive_infinity(self):
+        self._replace_json_field("test_metric", "Infinity")
+        self.assertIsNone(self.read())
+
+    def test_nonfinite_normalized_negative_infinity(self):
+        self._replace_json_field("test_metric", "-Infinity")
+        self.assertIsNone(self.read())
+
+    def test_normalized_float_overflow(self):
+        self._replace_json_field("test_metric", "1e999")
+        self.assertIsNone(self.read())
+
+    def test_manifest_nested_nonfinite(self):
+        self._replace_json_field("test_metric", '{"nested":[NaN]}', manifest=True)
+        self.assertIsNone(self.read())
+
+    def test_manifest_float_overflow(self):
+        self._replace_json_field("test_metric", "-1e999", manifest=True)
+        self.assertIsNone(self.read())
+
+    def test_duplicate_nested_json_keys(self):
+        self._replace_json_field("test_metric", '{"value":1,"value":2}')
+        self.assertIsNone(self.read())
+
+    def test_duplicate_manifest_keys(self):
+        self._replace_json_field("fetch_id", '"test-fetch"', manifest=True)
+        self.assertIsNone(self.read())
+
+    def test_nonpositive_catalog_row_number(self):
+        self.change("UPDATE normalized_evidence_records SET source_row_number=0")
+        self.assertIsNone(self.read())
+
+    def test_blank_catalog_record_type(self):
+        self.change("UPDATE normalized_evidence_records SET record_type=' '")
+        self.assertIsNone(self.read())
+
+    def test_payload_limit_exact_size(self):
+        record, payload = self.read(max_payload_bytes=len(self.payload))
+        self.assertEqual(record["record_id"], self.record_id)
+        self.assertEqual(payload, self.payload)
+
+    def test_boolean_payload_limit(self):
+        self.assertIsNone(self.read(max_payload_bytes=True))
+
+    def test_zero_payload_limit(self):
+        self.assertIsNone(self.read(max_payload_bytes=0))
+
+    def test_negative_payload_limit(self):
+        self.assertIsNone(self.read(max_payload_bytes=-1))
+
+    def test_trailing_raw_byte_rejected(self):
+        self.path.write_bytes(self.payload + b"x")
+        self.assertIsNone(self.read())
+
+    def test_truncated_raw_file_rejected(self):
+        self.path.write_bytes(self.payload[:-1])
+        self.assertIsNone(self.read())
+
+    def test_fifo_rejected_without_read(self):
+        import os
+        if not hasattr(os, "mkfifo") or not hasattr(os, "O_NONBLOCK"):
+            self.skipTest("FIFO unsupported")
+        self.path.unlink()
+        os.mkfifo(self.path)
+        self.assertIsNone(self.read())
+
+    def test_directory_payload_rejected(self):
+        self.path.unlink()
+        self.path.mkdir()
+        self.assertIsNone(self.read())
+
+    def test_descriptor_metadata_change_during_read(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import os
+        original_fstat = os.fstat
+        def metadata(fd):
+            st = original_fstat(fd)
+            return SimpleNamespace(st_mode=st.st_mode, st_size=st.st_size,
+                                   st_mtime_ns=st.st_mtime_ns, st_ctime_ns=st.st_ctime_ns)
+        def changed(fd):
+            st = metadata(fd)
+            st.st_mtime_ns += 1
+            return st
+        calls = 0
+        def changing_fstat(fd):
+            nonlocal calls
+            calls += 1
+            return changed(fd) if calls == 2 else metadata(fd)
+        with patch("app.reviewed_capture_readback.os.fstat", side_effect=changing_fstat):
+            self.assertIsNone(self.read())
+
+    def test_naive_catalog_timestamp_rejected(self):
+        from datetime import datetime
+        from app.reviewed_capture_readback import _utc
+        with self.assertRaisesRegex(ValueError, "naive catalog timestamp"):
+            _utc(datetime(2026, 1, 5, 10, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -37,8 +37,21 @@
   function history(dir){const from=dir==="undo"?S.undo:S.redo,to=dir==="undo"?S.redo:S.undo;if(!from.length)return;to.push(snap());S.drawings=JSON.parse(from.pop());S.selected=null;save();render();}
   function mutateSelected(fn){if(S.locked)return;const d=S.drawings.find(x=>x.id===S.selected);if(!d)return;commit();fn(d);save();render();}
   function reorder(delta){if(S.locked||!S.selected)return;const i=S.drawings.findIndex(d=>d.id===S.selected),j=Math.max(0,Math.min(S.drawings.length-1,i+delta));if(i<0||i===j)return;commit();const [d]=S.drawings.splice(i,1);S.drawings.splice(j,0,d);save();render();}
-  function key(){return STORE+S.symbol;}function save(){if(!S.symbol)return false;try{const current=localStorage.getItem(key())??"[]";if(current!==S.lastStored){status.textContent="Save blocked: drawings changed in another tab. Reload this chart before editing to avoid overwriting newer work.";return false;}const next=JSON.stringify(S.drawings);localStorage.setItem(key(),next);S.lastStored=next;status.textContent="Saved in this browser for "+S.symbol+" (not synced to other devices).";return true;}catch(e){status.textContent="Browser storage unavailable or full; drawing is only in memory and may be lost on reload.";return false;}}
-  function loadSaved(){try{let raw=localStorage.getItem(key());if(raw===null){const legacy=localStorage.getItem("nepse-chart-drawings-v1:"+S.symbol);if(legacy!==null){raw=legacy;localStorage.setItem(key(),legacy);}}if(raw===null)raw="[]";S.lastStored=raw;const v=JSON.parse(raw);S.drawings=Array.isArray(v)?v.filter(d=>d&&typeof d.id==="string"&&Array.isArray(d.points)&&d.points.length):[];}catch(e){S.drawings=[];S.lastStored="[]";status.textContent="Could not read saved drawings; existing stored data was left untouched.";}S.selected=null;S.pending=[];S.undo=[];S.redo=[];render();}
+  function key(){return STORE+S.symbol;}
+  let storageSession=null;
+  function readStored(storageKey,symbol){return localStorage.getItem(storageKey)??localStorage.getItem("nepse-chart-drawings-v1:"+symbol)??"[]";}
+  function save(){
+    if(!S.symbol||!storageSession)return false;
+    const session=storageSession,next=snap();
+    if(!navigator.locks?.request){status.textContent="Safe cross-tab storage unavailable; changes are in memory only.";return false;}
+    session.queue=session.queue.then(()=>navigator.locks.request(session.key,{mode:"exclusive"},()=>{
+      if(readStored(session.key,session.symbol)!==session.expected){if(storageSession===session)status.textContent="Save blocked: drawings changed in another tab. Reload this chart before editing to avoid overwriting newer work.";return;}
+      localStorage.setItem(session.key,next);session.expected=next;
+      if(storageSession===session){S.lastStored=next;status.textContent="Saved in this browser for "+session.symbol+" (not synced to other devices).";}
+    })).catch(()=>{if(storageSession===session)status.textContent="Browser storage unavailable or full; drawing is only in memory and may be lost on reload.";});
+    return false;
+  }
+  function loadSaved(){try{let raw=readStored(key(),S.symbol);S.lastStored=raw;const v=JSON.parse(raw);S.drawings=Array.isArray(v)?v.filter(d=>d&&typeof d.id==="string"&&Array.isArray(d.points)&&d.points.length):[];}catch(e){S.drawings=[];S.lastStored="[]";status.textContent="Could not read saved drawings; existing stored data was left untouched.";}storageSession={key:key(),symbol:S.symbol,expected:S.lastStored,queue:Promise.resolve()};S.selected=null;S.pending=[];S.undo=[];S.redo=[];render();}
   function bounds(){if(!S.rows.length)return {lo:0,span:1};const lo=Math.min(...S.rows.map(r=>r.low)),hi=Math.max(...S.rows.map(r=>r.high));return {lo,span:(hi-lo)||Math.max(1,hi*.01)};}
   function indexForDate(date){if(!S.rows.length)return 0;let best=0,dist=Infinity;S.rows.forEach((r,i)=>{const d=Math.abs(Date.parse(r.date+"T00:00:00Z")-Date.parse(date+"T00:00:00Z"));if(d<dist){dist=d;best=i;}});return best;}
   function xy(p){if(!S.rows.length||p.date<S.rows[0].date||p.date>S.rows[S.rows.length-1].date)return null;const i=indexForDate(p.date),b=bounds();return {x:10+(i+.5)*920/Math.max(1,S.rows.length),y:310-(p.price-b.lo)/b.span*290};}

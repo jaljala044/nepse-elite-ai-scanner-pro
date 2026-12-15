@@ -24,7 +24,7 @@ for (const behavior of [
   'extendLeft', 'extendRight', 'STORE+S.symbol', 'panel.insertBefore(toolbar,wrap)',
   'flat-channel', 'S.lastStored', 'drawings changed in another tab', 'nextSymbol',
   'ev.detail.symbol', 'suppressClick', 'pointercancel', 'points.length!==required()',
-  'p.date<S.rows[0].date', 'dateDelta'
+  'p.date<S.rows[0].date', 'translateAnchor'
 ]) assert.ok(drawing.includes(behavior), "missing drawing behavior: "+behavior);
 assert.ok(!drawing.includes('d.frame===S.frame'), "drawings must remain visible across timeframes");
 assert.ok(html.includes('src="chart-drawing-tools.js"'), "drawing module must load in the app");
@@ -45,18 +45,20 @@ function fanLines(x1,y1,x2,y2) {
 }
 assert.deepEqual(fanLines(10,20,30,60).at(-1), [10,20,30,60]);
 assert.notDeepEqual(fanLines(10,20,30,60), fanLines(10,20,40,80));
-const translation = drawing.match(/const move=(old=>\(\{date:shift===0\?old\.date:[^\n]+?price:old\.price\+delta\}\));/);
-assert.ok(translation, "canonical anchor translation must be present");
-function translate(old, shift, dateDelta, delta) {
-  return vm.runInNewContext(translation[1], {shift,dateDelta,delta})(old);
-}
-const anchor = {date:"2026-11-03",price:100};
-const vertical = translate(anchor,0,0,5);
+const translation = drawing.slice(drawing.indexOf("  function translateAnchor("),drawing.indexOf("  function xy("));
+const translate = vm.runInNewContext(translation+"\ntranslateAnchor");
+const daily = ["2026-06-05","2026-06-08","2026-06-09","2026-06-10"].map(date=>({date}));
+const nearest = rows=>date=>rows.reduce((best,row,i)=>Math.abs(Date.parse(row.date)-Date.parse(date))<Math.abs(Date.parse(rows[best].date)-Date.parse(date))?i:best,0);
+const anchor={date:"2026-06-05",price:100};
+const vertical=translate(anchor,0,5,daily,"daily",nearest(daily));
 assert.equal(vertical.date,anchor.date);
 assert.equal(vertical.price,105);
-const horizontal = translate(anchor,7,7*86400000,0);
-assert.equal(horizontal.date,"2026-11-10");
-assert.equal(horizontal.price,100);
+assert.equal(translate(anchor,1,0,daily,"daily",nearest(daily)).date,"2026-06-08");
+assert.equal(translate({date:"2026-06-08",price:100},1,0,daily,"daily",nearest(daily)).date,"2026-06-09");
+const weekly=["2026-06-05","2026-06-12","2026-06-19"].map(date=>({date}));
+assert.equal(translate({date:"2026-06-10",price:100},1,0,weekly,"weekly",nearest(weekly)).date,"2026-06-17");
+const monthly=["2026-04-30","2026-05-31","2026-06-30"].map(date=>({date}));
+assert.equal(translate({date:"2026-05-29",price:100},1,0,monthly,"monthly",nearest(monthly)).date,"2026-06-28");
 assert.ok(drawing.includes("i===S.drag.handle?move(v):v"));
 
 assert.ok(drawing.includes('navigator.locks.request(session.key,{mode:"exclusive"}'));

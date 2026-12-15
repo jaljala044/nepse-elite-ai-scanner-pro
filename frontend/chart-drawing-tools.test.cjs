@@ -31,3 +31,30 @@ assert.ok(html.includes('src="chart-drawing-tools.js"'), "drawing module must lo
 assert.ok(build.includes('"chart-drawing-tools.js"'), "drawing module must be included in production build");
 assert.ok(chart.includes("frame,symbol"), "chart data event must publish the loaded symbol identity");
 console.log("Chart drawing toolkit contract: "+requiredTools.length+" tools and persistence/editing contracts passed.");
+
+
+/* Exercise the actual rendering/translation expressions from the drawing module.
+ * These are narrow geometry checks, not browser interaction acceptance. */
+const vm = require("node:vm");
+const fan = drawing.match(/case "fib-fan":case "fib-speed":case "fib-wedge":\{([^}]+\}\);)break;\}/);
+assert.ok(fan, "Fibonacci guide renderer must be present");
+function fanLines(x1,y1,x2,y2) {
+  const lines = [];
+  vm.runInNewContext(fan[1], {x1,y1,x2,y2,line:(...args)=>lines.push(args)});
+  return lines;
+}
+assert.deepEqual(fanLines(10,20,30,60).at(-1), [10,20,30,60]);
+assert.notDeepEqual(fanLines(10,20,30,60), fanLines(10,20,40,80));
+const translation = drawing.match(/const move=(old=>\(\{date:shift===0\?old\.date:[^\n]+?price:old\.price\+delta\}\));/);
+assert.ok(translation, "canonical anchor translation must be present");
+function translate(old, shift, dateDelta, delta) {
+  return vm.runInNewContext(translation[1], {shift,dateDelta,delta})(old);
+}
+const anchor = {date:"2026-11-03",price:100};
+const vertical = translate(anchor,0,0,5);
+assert.equal(vertical.date,anchor.date);
+assert.equal(vertical.price,105);
+const horizontal = translate(anchor,7,7*86400000,0);
+assert.equal(horizontal.date,"2026-11-10");
+assert.equal(horizontal.price,100);
+assert.ok(drawing.includes("i===S.drag.handle?move(v):v"));

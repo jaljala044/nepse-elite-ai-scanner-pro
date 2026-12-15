@@ -391,5 +391,46 @@ class BuyQualificationTests(unittest.TestCase):
                                "finality_status": None})
 
 
+    def test_selector_mutation_during_lookup_does_not_change_bound_ids(self):
+        ids = ["ev-1"]
+        def lookup(record_id):
+            ids.append("unreviewed")
+            return self.record
+        envelope = _create_qualification_envelope(
+            requested_symbol="NABIL", requested_horizon="swing",
+            decision_cutoff=self.cutoff, evidence_record_ids=ids,
+            canonical_security_lookup=lambda _: {"symbol": "NABIL", "security_id": "123"},
+            evidence_record_lookup=lookup, resolve_named_gates=lambda *args: self.gates,
+            policy_version="v3.1.1", now=self.now,
+        )
+        self.assertEqual(tuple(r["record_id"] for r in envelope.evidence), ("ev-1",))
+        self.assertTrue(buy_authorized(envelope))
+
+    def test_gate_result_is_independent_of_resolver_mutations(self):
+        envelope = self.build()
+        self.gates["data_quality"]["eligible"] = False
+        self.gates["data_quality"]["evidence_record_ids"].append("unreviewed")
+        self.assertTrue(buy_authorized(envelope))
+        self.assertEqual(envelope.gates["data_quality"]["evidence_record_ids"], ("ev-1",))
+
+    def test_ambiguous_gate_keys_rejected_without_coercion(self):
+        self.gates["data_quality"]["metrics"] = {1: "first", "1": "second"}
+        with self.assertRaisesRegex(QualificationError, "envelope_nonstring_key"):
+            self.build()
+
+    def test_nonfinite_gate_metrics_rejected_before_issuance(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                self.gates["data_quality"]["metrics"] = {"value": value}
+                with self.assertRaisesRegex(QualificationError, "envelope_nonfinite_value"):
+                    self.build()
+
+    def test_retired_policy_envelope_cannot_authorize(self):
+        from unittest.mock import patch
+        envelope = self.build()
+        with patch("app.buy_qualification._ACTIVE_POLICY_VERSION", "v3.2"):
+            self.assertFalse(buy_authorized(envelope))
+
+
 if __name__ == "__main__":
     unittest.main()

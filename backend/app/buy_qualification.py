@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from types import MappingProxyType
 import json
+import math
 import re
 from typing import Any, Callable, Mapping
 from weakref import WeakKeyDictionary
@@ -65,6 +66,13 @@ def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def _reject_json_constant(value: str) -> Any:
     raise ValueError("nonfinite_json_constant")
+
+
+def _finite_json_float(value: str) -> float:
+    parsed = float(value)
+    if not math.isfinite(parsed):
+        raise ValueError("nonfinite_json_number")
+    return parsed
 
 
 def _timestamp(value: Any, field: str) -> datetime:
@@ -170,7 +178,7 @@ def _create_qualification_envelope(
             raise QualificationError("evidence_record_id_mismatch")
         if record.get("symbol") != symbol:
             raise QualificationError("cross_symbol_evidence_replay")
-        if str(record.get("security_id")) != security_id:
+        if record.get("security_id") != security_id:
             raise QualificationError("security_id_mismatch")
         if record.get("horizon") != requested_horizon:
             raise QualificationError("cross_horizon_evidence_replay")
@@ -192,7 +200,8 @@ def _create_qualification_envelope(
             raise QualificationError("evidence_payload_digest_mismatch")
         try:
             payload_record = json.loads(payload, object_pairs_hook=_unique_json_object,
-                                        parse_constant=_reject_json_constant)
+                                        parse_constant=_reject_json_constant,
+                                        parse_float=_finite_json_float)
         except (UnicodeDecodeError, ValueError, RecursionError) as exc:
             raise QualificationError("evidence_payload_schema_invalid") from exc
         if not isinstance(payload_record, dict):

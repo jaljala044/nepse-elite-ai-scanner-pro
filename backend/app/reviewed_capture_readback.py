@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import os
+import stat
 import re
 from datetime import timezone
 from pathlib import Path
@@ -28,7 +31,25 @@ def _unique_object(pairs):
     return result
 
 
+def _reject_constant(value):
+    raise ValueError("nonfinite JSON constant")
+
+
+def _finite_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("nonfinite JSON number")
+    return number
+
+
+def _parse_object(value):
+    return json.loads(value, object_pairs_hook=_unique_object,
+                      parse_constant=_reject_constant, parse_float=_finite_float)
+
+
 def _utc(value):
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("naive catalog timestamp")
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
@@ -69,6 +90,10 @@ def read_bronze_capture(
             return None
         if validation != "review_required" or finality != "provisional":
             return None
+        if type(row_number) is not int or row_number < 1:
+            return None
+        if not all(isinstance(v, str) and v.strip() for v in (fetch_id, source, parser, kind)):
+            return None
         if parser != capture_parser or available != received:
             return None
         expected_id = hashlib.sha256(
@@ -76,8 +101,8 @@ def read_bronze_capture(
         ).hexdigest()
         if record_id != expected_id:
             return None
-        record = json.loads(record_json, object_pairs_hook=_unique_object)
-        manifest = json.loads(manifest_json, object_pairs_hook=_unique_object)
+        record = _parse_object(record_json)
+        manifest = _parse_object(manifest_json)
         expected = {
             "fetch_id": fetch_id, "source_id": source,
             "source_payload_sha256": digest, "source_row_number": row_number,
@@ -106,14 +131,24 @@ def read_bronze_capture(
         parts = relative.parts
         if len(parts) != 4 or parts[0] != source or parts[2:] != (digest, "payload.bin"):
             return None
-        if not path.is_file():
-            return None
-        with path.open("rb") as stream:
+        # Open the resolved path without following a replacement final symlink.
+        # Nonblocking open plus fstat prevents FIFO/device reads and verifies
+        # the size of the same descriptor from which bytes are obtained.
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(path, flags)
+        with os.fdopen(fd, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_size != size:
+                return None
             payload = stream.read(size + 1)
+            after = os.fstat(stream.fileno())
+            if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                    after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                return None
         if len(payload) != size or hashlib.sha256(payload).hexdigest() != digest:
             return None
         return {**record, "record_id": record_id}, payload
-    except (duckdb.Error, OSError, ValueError, TypeError, AttributeError, OverflowError):
+    except (duckdb.Error, OSError, ValueError, TypeError, AttributeError, OverflowError, RecursionError):
         return None
 
 

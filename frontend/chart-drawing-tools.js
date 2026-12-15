@@ -36,7 +36,9 @@
  case "channel":line(x1,y1,x2,y2);line(x1,y1+Math.max(12,h*.25),x2,y2+Math.max(12,h*.25));break;
  case "fib":[0,.236,.382,.5,.618,.786,1].forEach(f=>{const y=y2+(y1-y2)*f,price=d.points[1].price+(d.points[0].price-d.points[1].price)*f;line(mx,y,930,y);label(mx+3,y-4,(f*100).toFixed(1)+"% "+price.toFixed(2));});break;
  case "fib-ext":[0,.618,1,1.272,1.618,2,2.618].forEach(f=>{const price=d.points[2].price+(d.points[1].price-d.points[0].price)*f,y=xy({date:d.points[2].date,price:price}).y;line(x2,y,930,y);label(x2+3,y-4,f+" "+price.toFixed(2));});break;
- case "fib-fan":case "fib-speed":case "fib-wedge":[0,.382,.5,.618,1].forEach(f=>line(x1,y1,930,y1+(310-y1)*f));break;\n case "fib-arc":case "fib-circle":g.appendChild(se("circle",{cx:x1,cy:y1,r:Math.max(8,Math.hypot(x2-x1,y2-y1)),...sty}));break;\n case "fib-channel":line(x1,y1,x2,y2);line(x1,y1+Math.max(12,h*.5),x2,y2+Math.max(12,h*.5));break;
+ case "fib-fan":case "fib-speed":case "fib-wedge":[0,.382,.5,.618,1].forEach(f=>line(x1,y1,930,y1+(310-y1)*f));break;
+ case "fib-arc":case "fib-circle":g.appendChild(se("circle",{cx:x1,cy:y1,r:Math.max(8,Math.hypot(x2-x1,y2-y1)),...sty}));break;
+ case "fib-channel":line(x1,y1,x2,y2);line(x1,y1+Math.max(12,h*.5),x2,y2+Math.max(12,h*.5));break;
  case "fib-time":[1,2,3,5,8,13,21].forEach(n=>{const x=x1+(x2-x1)*n;line(x,20,x,410);label(x+2,32,String(n));});break;
  case "rectangle":case "rotated-rectangle":case "sr-zone":case "sd-zone":case "order-block":case "breaker-block":case "mitigation-block":case "fvg":case "ifvg":case "liquidity":case "pd-array":case "inducement":case "swing":rect(mx,my,w,h);label(mx+4,my+14,({"sr-zone":"S/R","sd-zone":"Supply / demand","order-block":"Order block","breaker-block":"Breaker block","mitigation-block":"Mitigation block","fvg":"FVG","ifvg":"Inverse FVG","liquidity":"BSL / SSL","pd-array":"Premium / Discount / EQ","inducement":"Inducement","swing":"Swing high / low"}[d.tool]||"Zone"));break;
  case "ellipse":g.appendChild(se("ellipse",{cx:(x1+x2)/2,cy:(y1+y2)/2,rx:Math.max(2,w/2),ry:Math.max(2,h/2),...sty,fill:col,opacity:.15}));break;

@@ -2,7 +2,7 @@
 
 Reuses the existing source registry, reviewer HMAC, and promotion ledger.
 This is an isolated prerequisite, not a BUY adapter or a promotion writer.
-Deployment must supply the registry and ledger-head pins and reviewer keys
+Deployment must supply the registry, ledger-head and full ledger snapshot pins and reviewer keys
 from trusted configuration, never from a request or a bronze record.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .source_trust_registry import (
-    _utc, build_promotion_event, verify_promotion_ledger,
+    _utc, build_promotion_event, verify_promotion_ledger_text,
     verify_reviewer_signature, verify_source_registry,
 )
 
@@ -35,6 +35,7 @@ def verify_reviewed_capture(
     trusted_registry_sha256: str,
     ledger_path: str | Path,
     trusted_ledger_head: str,
+    trusted_ledger_sha256: str,
     reviewer_keys: dict[str, bytes],
     expected_symbol: str,
     expected_security_id: str,
@@ -93,7 +94,10 @@ def verify_reviewed_capture(
             record["available_at"], "available_at"
         ):
             return False
-        audit = verify_promotion_ledger(ledger_path)
+        snapshot = Path(ledger_path).read_bytes()
+        if hashlib.sha256(snapshot).hexdigest() != trusted_ledger_sha256:
+            return False
+        audit = verify_promotion_ledger_text(snapshot.decode('utf-8'))
         if (not audit["valid"] or not trusted_ledger_head
                 or audit["last_event_sha256"] != trusted_ledger_head):
             return False

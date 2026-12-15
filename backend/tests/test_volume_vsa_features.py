@@ -100,10 +100,33 @@ class VolumeVSATests(unittest.TestCase):
         self.assertTrue(stopping["checks"]["stopping_volume_candidate"])
 
         rising = rows(21, final_volume=2500)
-        rising[-1].update(open=102.0, high=105.0, low=99.0, close=102.1)
+        rising[-1].update(open=102.0, high=103.8, low=99.8, close=101.9)
         non_stopping = volume_vsa_features(rising)
         self.assertGreater(non_stopping["prior_trend_change_pct"], 0)
+        self.assertTrue(non_stopping["checks"]["volume_climax_candidate"])
+        self.assertGreaterEqual(non_stopping["close_location_value"], 0.5)
+        self.assertLessEqual(non_stopping["price_change_pct"], 0)
         self.assertFalse(non_stopping["checks"]["stopping_volume_candidate"])
+
+    def test_missing_spread_is_unavailable_not_moderate_effort(self):
+        data = rows(21, final_volume=2000)
+        for row in data[:-1]:
+            row.update(open=100, high=100, low=100, close=100)
+        data[-1].update(open=100, high=102, low=98, close=101)
+        result = volume_vsa_features(data)
+        self.assertIsNone(result["relative_spread"])
+        self.assertEqual(result["effort_vs_result"], "unavailable_spread_context")
+
+
+    def test_missing_volume_baseline_is_unavailable_not_no_high_effort(self):
+        data = rows(21, final_volume=2000)
+        for row in data[:-1]:
+            row["volume"] = 0
+        result = volume_vsa_features(data)
+        self.assertIsNone(result["relative_volume"])
+        self.assertFalse(result["checks"]["volume_expansion"])
+        self.assertEqual(result["effort_vs_result"], "unavailable_volume_context")
+        self.assertEqual(result["score"], 50)
 
     def test_effort_vs_result_candidates_do_not_change_directional_score(self):
         narrow = rows(21, final_volume=2500)

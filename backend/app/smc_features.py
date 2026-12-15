@@ -149,27 +149,34 @@ def smc_features(rows: list[dict]) -> dict:
                      "mitigation_rule": "subsequent bar range overlaps the gap"})
     gaps = gaps[-20:]
 
-    # Liquidity sweeps use only previously confirmed pivot levels.
+    # Process previously confirmed levels before confirming new pivots.
+    # A close through a level retires it until a new pivot is confirmed.
     sweeps = []
-    for i in range(PIVOT_WING * 2 + 1, len(bars)):
-        history = bars[:i]
-        pivot_highs = []
-        pivot_lows = []
-        for p in range(PIVOT_WING, len(history) - PIVOT_WING):
-            window = history[p-PIVOT_WING:p+PIVOT_WING+1]
-            if history[p]["high"] == max(x["high"] for x in window) and sum(x["high"] == history[p]["high"] for x in window) == 1:
-                pivot_highs.append(history[p]["high"])
-            if history[p]["low"] == min(x["low"] for x in window) and sum(x["low"] == history[p]["low"] for x in window) == 1:
-                pivot_lows.append(history[p]["low"])
-        bar = bars[i]
-        if pivot_highs and bar["high"] > pivot_highs[-1] and bar["close"] < pivot_highs[-1]:
-            sweeps.append({"event": "buy_side_liquidity_sweep", "session_date": bar["session_date"],
-                           "level": round(pivot_highs[-1], 4), "status": "candidate",
-                           "invalidation": "subsequent close above swept level"})
-        if pivot_lows and bar["low"] < pivot_lows[-1] and bar["close"] > pivot_lows[-1]:
-            sweeps.append({"event": "sell_side_liquidity_sweep", "session_date": bar["session_date"],
-                           "level": round(pivot_lows[-1], 4), "status": "candidate",
-                           "invalidation": "subsequent close below swept level"})
+    active = {}
+    for i, bar in enumerate(bars):
+        for side, label in (("high", "buy_side"), ("low", "sell_side")):
+            level = active.get(side)
+            if level is None:
+                continue
+            broken = bar["close"] > level if side == "high" else bar["close"] < level
+            swept = (bar["high"] > level > bar["close"] if side == "high"
+                     else bar["low"] < level < bar["close"])
+            if broken:
+                del active[side]
+            elif swept:
+                sweeps.append({"event": label + "_liquidity_sweep",
+                               "session_date": bar["session_date"],
+                               "level": round(level, 4), "status": "candidate",
+                               "invalidation": "subsequent close above swept level" if side == "high"
+                               else "subsequent close below swept level"})
+        p = i - PIVOT_WING
+        if p >= PIVOT_WING:
+            window = bars[p-PIVOT_WING:i+1]
+            for side in ("high", "low"):
+                price = bars[p][side]
+                neighbors = [x[side] for j, x in enumerate(window) if j != PIVOT_WING]
+                if (price > max(neighbors) if side == "high" else price < min(neighbors)):
+                    active[side] = price
 
     bullish_structure = sum(1 for event in daily["events"] if event["direction"] == "bullish")
     bearish_structure = sum(1 for event in daily["events"] if event["direction"] == "bearish")

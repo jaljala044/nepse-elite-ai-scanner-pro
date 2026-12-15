@@ -358,10 +358,15 @@ def verify_promotion_ledger(path: str | Path) -> dict[str, Any]:
     target = Path(path)
     if not target.exists():
         return {"valid": True, "events": [], "last_event_sha256": None, "errors": []}
+    return verify_promotion_ledger_text(target.read_text(encoding="utf-8"))
+
+
+def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:
+    """Verify an already-read snapshot, without reopening its source file."""
     events = []
     errors = []
     previous = None
-    for number, line in enumerate(target.read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(snapshot.splitlines(), start=1):
         try:
             event = json.loads(line)
             if event.get("previous_event_sha256") != previous:

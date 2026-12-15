@@ -6,6 +6,7 @@ from pathlib import Path
 import argparse
 import json
 import tempfile
+import os
 from unittest.mock import patch
 
 from install_t04_restricted import (
@@ -62,7 +63,7 @@ def validate(policy, overlay, corrections, ledger):
     return rows
 
 
-def qualify(evidence, ledger_path):
+def qualify(evidence, ledger_path, *, staged_database=None):
     # Temporary sandbox only; no existing release or canonical database is written.
     with tempfile.TemporaryDirectory(prefix="t04-chukul-qualification-") as directory:
         work = Path(directory)
@@ -158,6 +159,14 @@ def qualify(evidence, ledger_path):
                 and combined_replay["rows_inserted"] == chukul_replay["rows_inserted"] == 0
                 and chukul_replay["rows_duplicate"] == 1044 and combined_report["ok"]
                 and not importer.admitted_candidates(target), "Combined integrity or replay failed")
+        if staged_database is not None:
+            # Caller owns a private staging directory on the destination filesystem.
+            with target.open("rb") as reader, Path(staged_database).open("xb") as writer:
+                while chunk := reader.read(1024 * 1024):
+                    writer.write(chunk)
+                writer.flush()
+                os.fsync(writer.fileno())
+            require(importer.sha256_file(target) == importer.sha256_file(staged_database), "Staged database copy differs")
         return {"combined_rollback_verified": True, "combined_readback": len(combined), "combined_correction_replay": 590,
                 "combined_chukul_replay": 1044, "mode": "TEMPORARY_RESTRICTED_QUALIFICATION_ONLY", "selected": len(rows),
                 "preserved_corrections": len(corrections), "unresolved": 3319,

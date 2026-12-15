@@ -74,7 +74,7 @@ class HorizonResearchApiTests(unittest.TestCase):
         self.assertFalse(response.json()["buy_authorized"])
 
     def test_invalid_record_ids(self):
-        for ids in ([], ["unknown"], ["a"*64, "a"*64], ["a"*64]*17):
+        for ids in ([], ["unknown"], ["a"*64, "a"*64], [f"{i:064x}" for i in range(18)]):
             with self.subTest(ids=ids):
                 self.assertEqual(self.post({**self.payload, "evidence_record_ids": ids}).status_code, 422)
 
@@ -83,3 +83,10 @@ class HorizonResearchApiTests(unittest.TestCase):
 
     def test_invalid_symbol(self):
         self.assertEqual(self.post({**self.payload, "symbol": "../NABIL"}).status_code, 422)
+
+    def test_investment_history_selector_capacity(self):
+        ids = [f"{i:064x}" for i in range(17)]
+        response = self.post({**self.payload, "horizon": "investment",
+                              "evidence_record_ids": ids})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertFalse(response.json()["buy_authorized"])

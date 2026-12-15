@@ -22,7 +22,7 @@ class HorizonResearchRequest(BaseModel):
     symbol: str = Field(pattern=r"^[A-Z0-9]{1,20}$")
     horizon: Literal["t_plus_2", "swing", "positional", "investment"]
     decision_cutoff: str = Field(min_length=20, max_length=40)
-    evidence_record_ids: list[str] = Field(min_length=1, max_length=16)
+    evidence_record_ids: list[str] = Field(min_length=1, max_length=17)
 
     @field_validator("decision_cutoff")
     @classmethod

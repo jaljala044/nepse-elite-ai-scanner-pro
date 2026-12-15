@@ -73,7 +73,9 @@ def _safe_http_url(value: Any, *, allowed_hosts: set[str] | None = None) -> str 
         parsed = httpx.URL(value)
     except Exception:
         return None
-    if parsed.scheme != "https" or not parsed.host:
+    if parsed.scheme != "https" or not parsed.host or parsed.username or parsed.password:
+        return None
+    if parsed.port not in (None, 443):
         return None
     if allowed_hosts is not None and parsed.host.lower() not in allowed_hosts:
         return None

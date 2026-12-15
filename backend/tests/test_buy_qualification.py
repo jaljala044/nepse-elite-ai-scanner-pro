@@ -14,6 +14,13 @@ from app.buy_qualification import (
 class BuyQualificationTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
+        # Freeze the authorization clock for dated positive fixtures. Expiry
+        # tests below explicitly move that clock beyond the policy window.
+        from unittest.mock import patch
+        clock_patch = patch("app.buy_qualification.datetime", wraps=datetime)
+        self.clock = clock_patch.start()
+        self.addCleanup(clock_patch.stop)
+        self.clock.now.return_value = self.now
         self.cutoff = "2026-12-14T11:00:00Z"
         self.metadata = {
             "schema_version": "nepse.evidence/v1", "record_id": "ev-1",
@@ -220,7 +227,7 @@ class BuyQualificationTests(unittest.TestCase):
         self.assertFalse(buy_authorized(forged))
 
     def test_authorization_rejects_envelope_after_policy_freshness_expiry(self):
-        issued_at = datetime.now(timezone.utc) - timedelta(days=8)
+        issued_at = self.now - timedelta(days=8)
         available_at = (issued_at - timedelta(hours=1)).isoformat().replace("+00:00", "Z")
         cutoff = issued_at.isoformat().replace("+00:00", "Z")
         metadata = {

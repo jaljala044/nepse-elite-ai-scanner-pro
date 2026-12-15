@@ -163,3 +163,26 @@ class LiquidityRangeTests(unittest.TestCase):
         for value in (-0.1,0.1,float("nan")):
             with self.assertRaises(ValueError):
                 detect_structure([],1,value)
+
+
+class FailedBreakoutTests(unittest.TestCase):
+    def test_strict_reentry_is_causal_and_emitted_once(self):
+        for side in ("high", "low"):
+            with self.subTest(side=side):
+                values = [(10,8,9),(12,9,11),(11,8,10),
+                          (14,11,13),(13,11,12),(13,10,11),(12,9,10)]
+                if side == "low":
+                    values = [(24-l,24-h,24-c) for h,l,c in values]
+                rows = bars(values)
+                full = detect_structure(rows,1)["events"]
+                failed = [e for e in full if e["type"] == "failed_breakout"
+                          and e["side"] == side]
+                self.assertEqual(len(failed), 1)
+                self.assertEqual(failed[0]["breakout_date"], "2025-01-04")
+                self.assertEqual(failed[0]["date"], "2025-01-06")
+                self.assertEqual(failed[0]["pivot_date"], "2025-01-02")
+                self.assertIn("2025-01-04", failed[0]["evidence_dates"])
+                for n in range(1,len(rows)+1):
+                    cutoff = str(rows[n-1]["date"])
+                    self.assertEqual(detect_structure(rows[:n],1)["events"],
+                                     [e for e in full if e["date"] <= cutoff])

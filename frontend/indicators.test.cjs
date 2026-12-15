@@ -1,0 +1,64 @@
+"use strict";
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const I=require("./indicators.js");
+assert.deepEqual(I.sma([1,2,3,4],3),[null,null,2,3]);
+assert.deepEqual(I.ema([1,2,3,4],3),[null,null,2,3]);
+assert.deepEqual(I.rsi([1,2,3,4],2),[null,null,100,100]);
+assert.deepEqual(I.rsi([4,3,2,1],2),[null,null,0,0]);
+assert.deepEqual(I.rsi([2,2,2,2],2),[null,null,50,50]);
+assert.deepEqual(I.ema([1,2,null,3,4],2),[null,1.5,null,null,3.5]);
+assert.throws(()=>I.sma([1,2],0),RangeError);
+assert.throws(()=>I.macd([1,2],5,3,2),RangeError);
+const rows=[{date:"2025-01-01",open:10,high:12,low:9,close:11,volume:100},{date:"2025-01-02",open:15,high:16,low:14,close:15,volume:200},{date:"2025-01-03",open:15,high:16,low:13,close:14,volume:300}];
+assert.deepEqual(I.atr(rows,2),[null,4,3.5]);
+assert.deepEqual(I.obv(rows),[0,200,-100]);
+assert.deepEqual(I.rvol(rows,2),[null,null,2]);
+const a=Array.from({length:100},(_,i)=>i+1);
+for(const n of [9,55])assert.deepEqual(I.ema(a,n).slice(0,80),I.ema(a.slice(0,80),n));
+for(const name of ["indicators.js","chart.js","index.html","sw.js"])assert.deepEqual(fs.readFileSync(__dirname+"/"+name),fs.readFileSync(__dirname+"/public-build/"+name));
+console.log("Indicator regression assertions passed");
+
+const b=I.bands([2,2,2,2],3,2);
+assert.deepEqual(b.upper,[null,null,2,2]);
+assert.deepEqual(b.lower,b.upper);
+const m=I.macd(Array(40).fill(10));
+assert.equal(m.line[24],null);
+assert.equal(m.line[25],0);
+assert.equal(m.signal[32],null);
+assert.equal(m.signal[33],0);
+assert.equal(m.histogram[39],0);
+assert.throws(()=>I.atr([...rows].reverse(),2),TypeError);
+assert.deepEqual(I.rvol(rows.map(r=>({...r,volume:0})),2),[null,null,null]);
+
+const series=Array.from({length:60},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:10+i,high:12+i,low:9+i,close:11+i,volume:100}));
+assert.equal(I.mfi(series,14)[13],null);
+assert.equal(I.mfi(series,14)[14],100);
+assert.equal(I.adx(series,14).adx[26],null);
+assert.equal(I.adx(series,14).adx[27],100);
+assert.equal(I.supertrend(series).line[8],null);
+assert.ok(I.supertrend(series).line.slice(9).every(Number.isFinite));
+assert.throws(()=>I.supertrend(series,10,0),RangeError);
+for(const fn of [r=>I.adx(r).adx,r=>I.adx(r).diPlus,r=>I.supertrend(r).line,r=>I.mfi(r)])assert.deepEqual(fn(series).slice(0,40),fn(series.slice(0,40)));
+const pivotRows=[10,11,12,20,12,11,10].map((v,i)=>({...series[i],open:v,high:v+1,low:v-1,close:v}));
+assert.deepEqual(I.swings(pivotRows.slice(0,6)),[]);
+assert.deepEqual(I.swings(pivotRows).map(p=>[p.type,p.index,p.confirmedIndex]),[["high",3,6]]);
+assert.throws(()=>I.sma(Array(3),2),TypeError);
+assert.throws(()=>I.adx(Array(3)),TypeError);
+
+assert.deepEqual(I.scenario(100,90,120),{entry:100,stop:90,target:120,risk:10,reward:20,rr:2,riskPct:10});
+for(const args of [[100,110,120],[100,90,80],[0,0,1],[NaN,90,120],["100",90,120]])assert.equal(I.scenario(...args),null);
+assert.equal(I.structureLevels(pivotRows.slice(0,6)).resistance,null);
+assert.equal(I.structureLevels(pivotRows).resistance.price,21);
+assert.equal(I.structureLevels(pivotRows).resistance.confirmedDate,pivotRows[6].date);
+
+// Configurable chart periods retain causal prefixes and warmup behavior.
+for(const n of [1,7,31,1000]){for(const fn of [I.ema,I.sma,I.rsi])assert.deepEqual(fn(a,n).slice(0,80),fn(a.slice(0,80),n));}
+assert.deepEqual(I.bands([1,2,3],3,1).middle,[null,null,2]);
+assert.equal(I.macd(a,5,10,3).signal[10],null);
+assert.ok(Number.isFinite(I.macd(a,5,10,3).signal[11]));
+assert.equal(I.atr(series,7)[5],null);
+assert.equal(I.rvol(series,7)[7],1);
+const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8"),chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
+for(const id of ["chart-period-ema9","chart-period-ema55","chart-period-ema20","chart-period-ema50","chart-period-sma50","chart-period-bands","chart-period-rsi","chart-period-atr","chart-period-rvol","chart-period-macd-fast","chart-period-macd-slow","chart-period-macd-signal","chart-color-ema9","chart-color-ema55","chart-color-ema20","chart-color-ema50","chart-color-sma50","chart-color-bands","chart-band-multiplier","chart-settings-apply","chart-settings-reset","chart-settings-status"])assert.ok(chartHtml.includes('id="'+id+'"'),id);
+assert.ok(chartSource.includes('next["macd-fast"]>=next["macd-slow"]'));

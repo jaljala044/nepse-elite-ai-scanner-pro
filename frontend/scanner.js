@@ -86,7 +86,8 @@
     host.append(summary);
 
     const filter = element("scan-filter").value;
-    const visibleRows = filter === "all" ? results : results.filter(row => row.result_bucket === filter);
+    const query=(element("scan-result-search")?.value||"").trim().toUpperCase();
+    const visibleRows = results.filter(row => (filter==="all"||row.result_bucket===filter)&&row.symbol.includes(query));
     if (!visibleRows.length) {
       host.append(node("p", results.length ? "No results in this category." : "No symbols were returned for this scan."));
       return;
@@ -109,7 +110,7 @@
       row.append(symbol);
       const horizonMode = element("strategy-mode")?.value || "swing";
       const horizonAction = result.horizon_actions && typeof result.horizon_actions === "object"
-        ? (result.horizon_actions[horizonMode] ?? result.horizon_actions[horizonMode === "positional" ? "investment" : "swing"] ?? "Unavailable")
+        ? (result.horizon_actions[horizonMode] ?? "Unavailable")
         : "Unavailable";
       row.append(
         node("td", Object.hasOwn(bucketLabels, result.result_bucket) ? bucketLabels[result.result_bucket] : "Unclassified"),
@@ -123,6 +124,7 @@
       inspect.setAttribute("aria-label", "Inspect " + result.symbol + " evidence");
       inspect.addEventListener("click", () => renderDetail(result));
       details.append(inspect);
+      if(typeof window.__nepseOpenSymbol==="function"){const open=node("button","Open profile");open.type="button";open.addEventListener("click",()=>window.__nepseOpenSymbol(result.symbol));details.append(open);}
       row.append(details);
     }
     host.append(table);
@@ -131,6 +133,7 @@
   function setBusy(busy) {
     element("scan-results").setAttribute("aria-busy", String(busy));
     element("scan-run").disabled = busy;
+    if(element("scan-cancel"))element("scan-cancel").disabled=!busy;
   }
 
   function invalidate() {
@@ -175,7 +178,7 @@
       }
       if (current !== generation) return;
       if (data?.mode !== "research_only" || !Array.isArray(data.results) ||
-          data.results.some(row => typeof row?.symbol !== "string" || !/^[A-Z0-9]{1,20}$/.test(row.symbol))) {
+          data.results.some(row => typeof row?.symbol !== "string" || !/^[A-Z0-9]{1,20}$/.test(row.symbol)) || new Set(data.results.map(row=>row.symbol)).size!==data.results.length) {
         throw Error("Unexpected scanner response");
       }
       results = data.results;
@@ -198,6 +201,8 @@
   }
 
   element("scan-filter").addEventListener("change", renderResults);
+  element("scan-result-search")?.addEventListener("input",renderResults);
+  element("scan-cancel")?.addEventListener("click",()=>{invalidate();setStatus("Scan cancelled. Run scan again.");});
   const strategyMode = element("strategy-mode");
   if (strategyMode) strategyMode.addEventListener("change", renderResults);
   for (const id of ["scan-symbols", "scan-date"]) element(id).addEventListener("input", invalidate);

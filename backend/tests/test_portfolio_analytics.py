@@ -143,7 +143,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         self.assertEqual(hypo["status"], "hypothetical_simulation_not_verified")
         # resolved verified price -> review-only suggestion
         good = analytics.position_sizing(self.owner, self.pid, "NABIL",
-                                         target_weight="0.9", evidence_id="ev-9",
+                                         target_weight="0.9", evidence_id="ev-9", as_of="2026-11-30",
                                          record_provider=provider,
                                          **self._ekwargs())
         self.assertEqual(good["status"], "verified_price_resolved_review_only")

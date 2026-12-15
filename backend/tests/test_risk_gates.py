@@ -189,4 +189,57 @@ class RiskGateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate_risk_gates({}, horizon="swing", as_of="not-a-date")
 
+    def test_missing_timestamp_denied(self):
+        evidence = self._clear_evidence()
+        del evidence["market_regime"]["available_at"]
+        self.assertIn("market_regime", self._eval(evidence)["hard_blocks"])
+
+    def test_malformed_timestamp_denied(self):
+        for stamp in ("invalid", "", None, 123, "2026-01-09"):
+            with self.subTest(stamp=stamp):
+                result = self._eval(self._clear_evidence(
+                    market_regime=_Ev.item(value="bull", available_at=stamp)))
+                self.assertIn("market_regime", result["hard_blocks"])
+
+    def test_secondary_future_timestamp_denied(self):
+        for key in ("as_of", "decision_time"):
+            with self.subTest(key=key):
+                evidence = self._clear_evidence(market_regime=_Ev.item(
+                    value="bull", **{key: "2027-01-01T00:00:00Z"}))
+                self.assertIn("market_regime", self._eval(evidence)["hard_blocks"])
+
+    def test_secondary_malformed_timestamp_denied(self):
+        evidence = self._clear_evidence(market_regime=_Ev.item(
+            value="bull", as_of="garbage"))
+        self.assertIn("market_regime", self._eval(evidence)["hard_blocks"])
+
+    def test_future_session_denied(self):
+        evidence = self._clear_evidence(market_regime=_Ev.item(
+            value="bull", session_date="2027-01-01"))
+        self.assertIn("market_regime", self._eval(evidence)["hard_blocks"])
+
+    def test_invalid_session_type_denied(self):
+        evidence = self._clear_evidence(market_regime=_Ev.item(
+            value="bull", session_date=[]))
+        self.assertIn("market_regime", self._eval(evidence)["hard_blocks"])
+
+    def test_invalid_trust_type_denied(self):
+        evidence = self._clear_evidence(market_regime=_Ev.item(
+            value="bull", trust=[]))
+        self.assertIn("market_regime", self._eval(evidence)["hard_blocks"])
+
+    def test_invalid_status_type_denied(self):
+        evidence = self._clear_evidence(market_regime=_Ev.item(
+            value="bull", status=[]))
+        self.assertIn("market_regime", self._eval(evidence)["hard_blocks"])
+
+    def test_equal_cutoff_is_allowed(self):
+        evidence = self._clear_evidence(market_regime=_Ev.item(
+            value="bull", available_at=AS_OF))
+        self.assertEqual(self._eval(evidence)["gates"]["market_regime"]["status"], "pass")
+
+    def test_timezone_equivalent_cutoff(self):
+        evidence = self._clear_evidence(market_regime=_Ev.item(
+            value="bull", available_at="2026-01-10T17:45:00+05:45"))
+        self.assertEqual(self._eval(evidence)["gates"]["market_regime"]["status"], "pass")
 

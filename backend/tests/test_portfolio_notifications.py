@@ -647,5 +647,73 @@ class RealTransportTests(unittest.TestCase):
             server.close()
 
 
+
+class ProviderSubmissionBoundaryTests(unittest.TestCase):
+    def test_redirect_never_follows_or_authorizes_retry(self):
+        calls = []
+
+        class RedirectHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                calls.append(("POST", self.path))
+                self.send_response(303)
+                self.send_header("Location", "/receipt")
+                self.end_headers()
+
+            def do_GET(self):
+                calls.append(("GET", self.path))
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        with HTTPServer(("127.0.0.1", 0), RedirectHandler) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                result = notifications._post_json(
+                    f"http://127.0.0.1:{server.server_port}/submit", {})
+                self.assertFalse(result["ok"])
+                self.assertFalse(result["definite_rejection"])
+                self.assertEqual(calls, [("POST", "/submit")])
+            finally:
+                server.shutdown()
+                worker.join(timeout=5)
+
+    def test_connection_refusal_distinguished_from_timeout(self):
+        from unittest.mock import MagicMock
+        import urllib.error
+        opener = MagicMock()
+        for reason, expected in ((ConnectionRefusedError(), True),
+                                 (TimeoutError(), False)):
+            opener.open.side_effect = urllib.error.URLError(reason)
+            with patch.object(notifications.urllib.request, "build_opener",
+                              return_value=opener):
+                result = notifications._post_json("http://example.invalid", {})
+            self.assertFalse(result["ok"])
+            self.assertIs(result["definite_rejection"], expected)
+
+    def test_smtp_submission_outcome_survives_cleanup_failure(self):
+        import smtplib
+        from unittest.mock import MagicMock
+        cfg = {"host": "example.invalid", "from_address": "a@example.invalid"}
+        notification = {"destination": "b@example.invalid", "payload": {}}
+        for error, expected in (
+            (smtplib.SMTPRecipientsRefused({"b@example.invalid": (450, b"no")}), True),
+            (smtplib.SMTPNotSupportedError("SMTPUTF8 unsupported"), True),
+            (TimeoutError(), False),
+        ):
+            with self.subTest(error=type(error).__name__):
+                server = MagicMock()
+                server.__enter__.return_value = server
+                server.__exit__.side_effect = smtplib.SMTPResponseException(421, b"quit failed")
+                server.send_message.side_effect = error
+                with patch.object(notifications.smtplib, "SMTP", return_value=server):
+                    result = notifications._smtp_send(cfg, notification)
+                self.assertFalse(result["ok"])
+                self.assertIs(result["definite_rejection"], expected)
+                self.assertEqual(result["error"], "smtp_failed:" + type(error).__name__)
+
+
 if __name__ == "__main__":
     unittest.main()

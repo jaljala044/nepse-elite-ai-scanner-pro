@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Validate and stage owner-selected turnover; never claim raw floorsheet lineage."""
+from collections import Counter
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+import argparse
+import json
+import tempfile
+
+from install_t04_restricted import (
+    snapshot_input, index, require, KEY, LEDGER_SHA, LEDGER_ROWS,
+    CORRECTIONS_SHA, importer, duckdb,
+)
+
+POLICY_SHA = "0fd29cd91b46f0097b79ede27e31c0c5b57998f224e1870f7ca20ab34ed71612"
+OVERLAY_SHA = "df3e1ae55621570926683d0f9e1ce72a234b37210254403a1451bb79293affbb"
+SELECTED = "OWNER_SELECTED_CHUKUL_NO_FURTHER_VERIFICATION"
+CORRECTED = "OWNER_APPROVED_FINAL_TURNOVER"
+UNRESOLVED = "UNRESOLVED_EXISTING_VALUE_RETAINED"
+PRIOR = "COMPLETED_PREVIOUSLY_SKIPPED_"
+COUNTS = {SELECTED: 1044, CORRECTED: 590, UNRESOLVED: 3319,
+          PRIOR + "MAINTAIN_PRIOR_DISPOSITION": 13, PRIOR + "OWNER_DECISION": 1}
+
+
+def amount(raw):
+    try:
+        value = Decimal(raw)
+    except (InvalidOperation, TypeError):
+        raise ValueError("Invalid turnover") from None
+    require(value.is_finite() and value > 0, "Invalid turnover")
+    return value
+
+
+def validate(policy, overlay, corrections, ledger):
+    require(Counter(r["final_disposition"] for r in policy.values()) == COUNTS,
+            "Policy disposition counts differ")
+    require(len(ledger) == LEDGER_ROWS and all(r["eligible"] == "BLOCKED" for r in ledger.values()),
+            "Ledger denominator or gate differs")
+    require(policy.keys() <= ledger.keys(), "Orphan policy identity")
+    require(overlay.keys() == {k for k, r in policy.items() if r["final_disposition"] == SELECTED},
+            "Chukul cohort differs")
+    require(corrections.keys() == {k for k, r in policy.items() if r["final_disposition"] == CORRECTED},
+            "Correction cohort differs")
+    require(policy.get(("CYCL", "8065", "2022-06-22"), {}).get("final_disposition") == PRIOR + "OWNER_DECISION",
+            "Protected CYCL decision differs")
+    require(all(r["independently_certified"] == r["admitted"] == "false" for r in policy.values()),
+            "Policy contains promoted row")
+    for key, row in corrections.items():
+        require(amount(row["amount"]) == amount(policy[key]["effective_turnover_npr"]), "Correction amount differs")
+    rows = []
+    for key, row in sorted(overlay.items()):
+        p = policy[key]
+        require(row["provider"] == "Chukul" and row["owner_disposition"] == SELECTED
+                and p["owner_approval_status"] == "OWNER_SELECTED_CHUKUL", "Invalid owner selection")
+        require(row["independently_certified"] == row["admitted"] == "false", "Promoted selection")
+        require(amount(row["amount"]) == amount(p["effective_turnover_npr"]), "Selection amount differs")
+        # The overlay digest belongs to batch lineage, not to a raw floorsheet.
+        rows.append((*key, None, None, None, row["amount"], None, None, None,
+                     None, None, None, SELECTED, ledger[key]["ca_clearance"], "NOT_ADMITTED"))
+    return rows
+
+
+def qualify(evidence, ledger_path):
+    # Temporary sandbox only; no existing release or canonical database is written.
+    with tempfile.TemporaryDirectory(prefix="t04-chukul-qualification-") as directory:
+        work = Path(directory)
+        def read(path, digest):
+            return index(snapshot_input(path, work / path.name, digest), path.name)
+        policy = read(evidence / "owner_policy_register_4967.csv", POLICY_SHA)
+        overlay = read(evidence / "owner_selected_chukul_overlay_1044.csv", OVERLAY_SHA)
+        corrections = read(evidence / "owner_approved_floorsheet.csv", CORRECTIONS_SHA)
+        ledger = read(ledger_path, LEDGER_SHA)
+        rows = validate(policy, overlay, corrections, ledger)
+        source, target = work / "source.duckdb", work / "restricted.duckdb"
+        fields = ", ".join(f"{c} VARCHAR" for c in importer.EXPECTED_SOURCE_COLUMNS)
+        with duckdb.connect(str(source)) as con:
+            con.execute(f"CREATE TABLE restricted_candidates ({fields})")
+            con.executemany("INSERT INTO restricted_candidates VALUES (" +
+                            ", ".join("?" for _ in importer.EXPECTED_SOURCE_COLUMNS) + ")", rows)
+        args = dict(expected_source_database_sha256=importer.sha256_file(source),
+                    expected_source_sha256=OVERLAY_SHA, expected_rows=1044)
+        first = importer.import_restricted_candidates(source, target, **args)
+        replay = importer.import_restricted_candidates(source, target, **args)
+        report = importer.integrity_report(target, **args)
+        require(first["rows_inserted"] == replay["rows_duplicate"] == 1044
+                and replay["rows_inserted"] == 0 and report["ok"], "Import/replay failed")
+        persisted = ("symbol", "security_id", "trade_date", "original_candidate_turnover",
+                     "local_turnover", "reconstructed_turnover", "owner_turnover",
+                     "candidate_volume", "canonical_volume", "reconstructed_volume",
+                     "canonical_low", "canonical_high", "floorsheet_source_sha256",
+                     "source_consolidated_status", "source_ca_clearance", "source_admission_status",
+                     "admission_status", "certified")
+        with duckdb.connect(str(target), read_only=True) as con:
+            actual = con.execute("SELECT " + ", ".join(persisted) +
+                                 " FROM restricted_candidates").fetchall()
+        require(len(actual) == len(rows) and set(actual) == {r + ("NOT_ADMITTED", False) for r in rows},
+                "Exact persisted row mismatch")
+        require(importer.admitted_candidates(target) == [], "Unexpected admission")
+        return {"mode": "TEMPORARY_RESTRICTED_QUALIFICATION_ONLY", "selected": len(rows),
+                "preserved_corrections": len(corrections), "unresolved": 3319,
+                "prior": 14, "readback": len(actual), "replay_duplicates": replay["rows_duplicate"],
+                "certified": 0, "admitted": 0, "production": "HOLD", "ai_buy": "DISABLED",
+                "owner_overlay_sha256": OVERLAY_SHA, "raw_chukul_bytes_verified": False}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("evidence", type=Path)
+    parser.add_argument("ledger", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(qualify(args.evidence, args.ledger), indent=2))

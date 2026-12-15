@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from install_t04_restricted import (
     snapshot_input, index, require, KEY, LEDGER_SHA, LEDGER_ROWS,
-    CORRECTIONS_SHA, importer, duckdb,
+    CORRECTIONS_SHA, PROVENANCE_SHA, build_source, importer, duckdb,
 )
 
 POLICY_SHA = "0fd29cd91b46f0097b79ede27e31c0c5b57998f224e1870f7ca20ab34ed71612"
@@ -73,6 +73,9 @@ def qualify(evidence, ledger_path):
         corrections = read(evidence / "owner_approved_floorsheet.csv", CORRECTIONS_SHA)
         ledger = read(ledger_path, LEDGER_SHA)
         rows = validate(policy, overlay, corrections, ledger)
+        provenance = json.loads(snapshot_input(evidence / 'provenance.json', work / 'provenance.json', PROVENANCE_SHA))
+        protected = {tuple(k) for k in provenance['protected_owner_closed_keys']}
+        require(not protected.intersection(overlay) and not protected.intersection(corrections), 'Protected identity selected')
         source, target = work / "source.duckdb", work / "restricted.duckdb"
         fields = ", ".join(f"{c} VARCHAR" for c in importer.EXPECTED_SOURCE_COLUMNS)
         with duckdb.connect(str(source)) as con:
@@ -116,7 +119,29 @@ def qualify(evidence, ledger_path):
         require(len(actual) == len(rows) and set(actual) == {r + ("NOT_ADMITTED", False) for r in rows},
                 "Exact persisted row mismatch")
         require(importer.admitted_candidates(target) == [], "Unexpected admission")
-        return {"mode": "TEMPORARY_RESTRICTED_QUALIFICATION_ONLY", "selected": len(rows),
+        # Verify both cohorts coexist without changing any persisted Chukul field.
+        correction_source = work / "corrections.duckdb"
+        build_source(correction_source, corrections, ledger, provenance["sessions"])
+        correction_args = dict(expected_source_database_sha256=importer.sha256_file(correction_source),
+                               expected_source_sha256=CORRECTIONS_SHA, expected_rows=590)
+        with duckdb.connect(str(correction_source), read_only=True) as con:
+            original_rows = con.execute("SELECT * FROM restricted_candidates").fetchall()
+        combined_first = importer.import_restricted_candidates(correction_source, target, **correction_args)
+        combined_replay = importer.import_restricted_candidates(correction_source, target, **correction_args)
+        chukul_replay = importer.import_restricted_candidates(source, target, **args)
+        combined_report = importer.integrity_report(target, expected_rows=1634)
+        with duckdb.connect(str(target), read_only=True) as con:
+            combined = con.execute("SELECT " + ", ".join(persisted) + " FROM restricted_candidates").fetchall()
+        expected = {r + ("NOT_ADMITTED", False) for r in rows + original_rows}
+        require(len(combined) == len(expected) == 1634 and set(combined) == expected,
+                "Combined persisted values differ")
+        require(len({r[:3] for r in combined}) == 1634, "Combined identity duplicate")
+        require(combined_first["rows_inserted"] == combined_replay["rows_duplicate"] == 590
+                and combined_replay["rows_inserted"] == chukul_replay["rows_inserted"] == 0
+                and chukul_replay["rows_duplicate"] == 1044 and combined_report["ok"]
+                and not importer.admitted_candidates(target), "Combined integrity or replay failed")
+        return {"combined_readback": len(combined), "combined_correction_replay": 590,
+                "combined_chukul_replay": 1044, "mode": "TEMPORARY_RESTRICTED_QUALIFICATION_ONLY", "selected": len(rows),
                 "preserved_corrections": len(corrections), "unresolved": 3319,
                 "prior": 14, "readback": len(actual), "replay_duplicates": replay["rows_duplicate"],
                 "certified": 0, "admitted": 0, "production": "HOLD", "ai_buy": "DISABLED",

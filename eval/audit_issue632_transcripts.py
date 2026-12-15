@@ -101,7 +101,9 @@ def audit(root=ROOT):
                 "",
             ])
             require(case["prompt_sent"].startswith(prefix), "Prompt header mismatch: " + identity)
-            require(strict_json_loads(case["prompt_sent"][len(prefix):]) == f["context"], "Prompt context mismatch: " + identity)
+            prompt_context = strict_json_loads(case["prompt_sent"][len(prefix):])
+            require(json.dumps(prompt_context, sort_keys=True) == json.dumps(f["context"], sort_keys=True),
+                    "Prompt context mismatch: " + identity)
             raw = strict_json_loads(case["raw_response_text"]) if case["raw_response_text"] else None
             require(json.dumps(raw, sort_keys=True) == json.dumps(case["parsed_response"], sort_keys=True), "Raw/parsed mismatch: " + identity)
             citations = (raw or {}).get("citations", [])

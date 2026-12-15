@@ -108,3 +108,41 @@ async function testPersistenceBehavior() {
   console.log("Drawing persistence behavior: conflict, sequential edits, symbol isolation and unsupported browser passed.");
 }
 testPersistenceBehavior().catch(error=>{console.error(error);process.exitCode=1;});
+
+
+/* Execute the actual gesture callbacks in isolation, without claiming DOM acceptance. */
+function testGestureCancellation() {
+  const callbacks=new Map(), original=[{date:"2026-06-05",price:100}], originalPath=[...original,{date:"2026-06-08",price:105}];
+  const d={id:"a",points:[{date:"2026-06-09",price:200}],path:[]};
+  const ctx={S:{drawings:[d],drag:{id:"a",original,path:originalPath},pending:[{}],undo:["prior"],redo:["future"]},brush:[{},{}],svg:{addEventListener:(name,fn)=>callbacks.set(name,fn)},render:()=>ctx.renders++,renders:0,saves:0,adds:0,save:()=>ctx.saves++,add:()=>ctx.adds++,select:{value:"brush"},snap:()=>JSON.stringify(ctx.S.drawings)};
+  vm.createContext(ctx);
+  const start=drawing.indexOf("  let suppressClick=false;");
+  const end=drawing.indexOf('svg.addEventListener("pointerleave"',start);
+  assert.ok(start>=0&&end>start);
+  vm.runInContext(drawing.slice(start,end),ctx);
+  callbacks.get("pointercancel")();
+  assert.deepEqual(d.points,original);
+  assert.deepEqual(d.path,originalPath);
+  assert.equal(ctx.S.drag,null);
+  assert.equal(ctx.brush,null);
+  assert.equal(ctx.S.pending.length,0);
+  assert.deepEqual(ctx.S.undo,["prior"]);
+  assert.deepEqual(ctx.S.redo,["future"]);
+  assert.equal(ctx.renders,1);
+  callbacks.get("pointerup")();
+  assert.equal(ctx.saves,0);
+  assert.equal(ctx.adds,0);
+  ctx.brush=[{},{}];ctx.select.value="fib-ext";
+  callbacks.get("pointerup")();
+  assert.equal(ctx.adds,0);
+  assert.equal(ctx.brush,null);
+  ctx.brush=[{},{}];ctx.select.value="brush";
+  callbacks.get("pointerup")();
+  assert.equal(ctx.adds,1);
+  callbacks.get("pointerup")();
+  assert.equal(ctx.adds,1);
+  assert.ok(drawing.includes('select.addEventListener("change",()=>{cancelGesture();'));
+  assert.ok(drawing.includes('if(nextSymbol!==S.loaded){cancelGesture();'));
+  console.log("Drawing gesture cancellation and completion regressions passed.");
+}
+testGestureCancellation();

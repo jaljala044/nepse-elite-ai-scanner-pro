@@ -461,3 +461,48 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                 self.assertNotIn("registry_sha256", data)
             finally:
                 del app.state.reviewed_risk_provider
+
+
+    def test_ledger_change_during_envelope_check_denies_snapshot(self):
+        from unittest.mock import patch
+        from app.buy_qualification import create_qualification_envelope
+        original = self.ledger.read_bytes()
+
+        def changed(*args, **kwargs):
+            try:
+                return create_qualification_envelope(*args, **kwargs)
+            finally:
+                self.ledger.write_bytes(original + b" ")
+
+        try:
+            with patch("app.reviewed_risk_snapshot.create_qualification_envelope", side_effect=changed):
+                result = self.evaluate(record_ids=[*self.ids, self.history_id])
+            self.assertEqual(result["reason"], "promotion_snapshot_changed")
+            self.assertIsNone(result["legacy_risk_result"])
+            self.assertEqual(result["evidence"], [])
+            self.assertTrue(all(g["research_status"] == "unavailable"
+                                for g in result["named_gate_research"].values()))
+        finally:
+            self.ledger.write_bytes(original)
+
+    def test_provider_copies_server_configuration_and_does_not_leak(self):
+        from app.reviewed_risk_provider import ReviewedRiskProvider
+        attestations = copy.deepcopy(self.attestations)
+        keys = {"synthetic-reviewer": self.key}
+        provider = ReviewedRiskProvider(
+            manifest_path=self.manifest, manifest_sha256=self.manifest_sha,
+            database_path=self.db, capture_root=self.captures,
+            registry=self.registry, registry_sha256=self.registry_sha,
+            ledger_path=self.ledger, ledger_head=self.head, ledger_sha256=self.ledger_sha,
+            reviewer_keys=keys, attestations=attestations,
+        )
+        attestations.clear()
+        keys.clear()
+        result = provider.evaluate(symbol="SYM1", horizon="swing",
+                                   decision_cutoff=self.cutoff,
+                                   record_ids=[*self.ids, self.history_id])
+        self.assertEqual(result["evidence_count"], 16)
+        self.assertFalse(result["buy_authorized"])
+        self.assertEqual(set(result), {"reason", "named_gate_research", "evidence_count",
+                                       "decision", "research_only", "production_eligible",
+                                       "buy_authorized"})

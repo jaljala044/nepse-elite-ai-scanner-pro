@@ -388,13 +388,13 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             else None
         )
         sector_item = sector_features.get("sectors", {}).get(sector_code, {}) if sector_code else {}
-        sector_score_gate = (price_score_gate and sector_membership_contract_ok
-                             and sector_price_contract_ok and symbol in sector_expected_symbols)
 
         # Preserve complete upstream evidence objects. The scoring adapter
         # accepts only status='observed' plus a numeric score; unavailable,
         # partial and experimental outputs remain missing.
         price_score_gate = input_contracts["ohlcv"]["symbols"].get(symbol, {}).get("score_eligible", False)
+        sector_score_gate = (price_score_gate and sector_membership_contract_ok
+                             and sector_price_contract_ok and symbol in sector_expected_symbols)
         broker_score_gate = input_contracts["broker_floorsheet"]["symbols"].get(symbol, {}).get("score_eligible", False)
         def gated_price_feature(feature):
             if symbol in feature_input_failures:

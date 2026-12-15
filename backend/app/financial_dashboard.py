@@ -143,7 +143,9 @@ def _records(record_type: str, as_of: str | None = None):
     for row in res["records"]:
         rec = row.get("record")
         if isinstance(rec, dict):
-            yield rec
+            # The query's authoritative availability column, not a duplicate
+            # timestamp embedded in record_json, defines the PIT boundary.
+            yield {**rec, "available_at": row["available_at"]}
 
 
 def _rec_symbol(rec: dict) -> str:
@@ -227,8 +229,8 @@ def _valuation_view(rec: dict | None) -> dict[str, Any]:
         "timestamps": {
             "published_at": ts.get("published_at")
                 or inputs.get("fundamentals_published_at"),
-            "acquired_at": rec.get("available_at")
-                or p.get("available_at"),
+            "acquired_at": ts.get("acquired_at"),
+            "available_at": rec.get("available_at"),
             "decision_at": ts.get("decision_at"),
         },
         "authentication": p.get("authentication") or {},
@@ -385,11 +387,12 @@ def financial_overview(symbol: str, as_of: str | None = None
             "review": _unavailable("reviews_file_missing"),
         })
         return base
+    cutoff = as_of or datetime.now(timezone.utc).isoformat()
     try:
         fund_rec = _latest(r for r in _records("fundamental_observation",
-                                               as_of)
+                                               cutoff)
                            if _rec_symbol(r) == sym)
-        val_rec = _latest(r for r in _records("valuation", as_of)
+        val_rec = _latest(r for r in _records("valuation", cutoff)
                           if _rec_symbol(r) == sym)
     except FinancialDataServiceError as exc:
         base["fundamentals"] = _unavailable(f"evidence_integrity_{exc}")

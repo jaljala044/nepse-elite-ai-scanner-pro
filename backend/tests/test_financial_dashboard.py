@@ -6,6 +6,7 @@ quarantine counts and review classification — and never fabricates.
 """
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -90,6 +91,38 @@ class FinancialDashboardTest(unittest.TestCase):
         # And the unfiltered view still resolves real records.
         d2 = fd.financial_overview("EBL")
         self.assertEqual(d2["fundamentals"]["status"], "OK")
+
+    def test_authoritative_availability_and_acquisition_are_distinct(self):
+        available = "2026-12-03 01:00:00+00:00"
+        embedded = "2026-12-02T00:00:00Z"
+        acquired = "2026-12-02T12:00:00Z"
+        record = {"available_at": embedded, "payload": {
+            "valuation_detail": {"timestamps": {"acquired_at": acquired}}
+        }}
+        with patch("app.financial_data_service.FinancialDataService") as svc:
+            svc.return_value.query.return_value = {"records": [
+                {"record": record, "available_at": available}
+            ]}
+            row = next(fd._records("valuation", "2026-12-04T00:00:00Z"))
+        self.assertEqual(row["available_at"], available)
+        self.assertEqual(record["available_at"], embedded)
+        ts = fd._valuation_view(row)["timestamps"]
+        self.assertEqual(ts["available_at"], available)
+        self.assertEqual(ts["acquired_at"], acquired)
+        self.assertIsNone(fd._valuation_view({"available_at": available})
+                          ["timestamps"]["acquired_at"])
+
+    def test_overview_uses_one_cutoff_for_both_queries(self):
+        with patch.object(fd, "_store_available", return_value=True), \
+             patch.object(fd, "_records", return_value=[]) as records, \
+             patch.object(fd, "_load_reviews", return_value={}), \
+             patch.object(fd, "_quarantine_counts", return_value=({}, {}, {})), \
+             patch.object(fd, "_manifest_verification", return_value={}):
+            fd.financial_overview("EBL")
+        self.assertEqual(records.call_count, 2)
+        cutoffs = [call.args[1] for call in records.call_args_list]
+        self.assertTrue(cutoffs[0])
+        self.assertEqual(cutoffs[0], cutoffs[1])
 
     def test_quarantine_counts_nonneg_and_labeled(self):
         q, c, summary = fd._quarantine_counts()

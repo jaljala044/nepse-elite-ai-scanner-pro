@@ -118,7 +118,6 @@ def _normalise(kind: str, row: dict[str, Any]) -> dict[str, Any] | None:
         "record_type": kind,
         "symbol": symbol,
         "title": title.strip()[:500],
-        "body": body[:4000],
         "category": _category(title, body),
         "published_at": published_at,
         "published_at_raw": raw_published if isinstance(raw_published, str) else None,

@@ -102,3 +102,90 @@ class HorizonResearchApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["decision"], "NO_TRADE")
         self.assertFalse(response.json()["buy_authorized"])
+
+    def provider_response(self, **changes):
+        from app.buy_qualification import _REQUIRED_GATES
+        return dict({"reason": "production_gate_mapping_not_qualified",
+                     "named_gate_research": {name: "unavailable" for name in _REQUIRED_GATES},
+                     "evidence_count": 1}, **changes)
+
+    def post_with_provider(self, result=None, error=None, payload=None, headers=None):
+        from app.reviewed_risk_provider import ReviewedRiskProvider
+        provider = object.__new__(ReviewedRiskProvider)
+        with patch.object(app.state, "reviewed_risk_provider", provider, create=True):
+            with patch.object(ReviewedRiskProvider, "evaluate", return_value=result,
+                              side_effect=error) as evaluate:
+                response = self.post(payload=payload, headers=headers)
+                return response, evaluate.call_count
+
+    def assert_provider_denied(self, result=None, error=None):
+        response, count = self.post_with_provider(result=result, error=error)
+        self.assertEqual(count, 1)
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(data["reason"], "trusted_server_evidence_unavailable")
+        self.assertEqual(data["decision"], "NO_TRADE")
+        self.assertFalse(data["buy_authorized"])
+        self.assertFalse(data["production_eligible"])
+        self.assertIn("no-store", response.headers["cache-control"])
+
+    def test_provider_valid_response_projection(self):
+        response, count = self.post_with_provider(self.provider_response(
+            reviewer_keys="synthetic-secret", decision="BUY", buy_authorized=True,
+            production_eligible=True, symbol="OTHER", probability=1))
+        self.assertEqual(count, 1)
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(data["reason"], "production_gate_mapping_not_qualified")
+        self.assertEqual(data["symbol"], "NABIL")
+        self.assertEqual(data["decision"], "NO_TRADE")
+        self.assertFalse(data["buy_authorized"])
+        self.assertFalse(data["production_eligible"])
+        self.assertNotIn("reviewer_keys", data)
+        self.assertNotIn("probability", data)
+        self.assertNotIn("synthetic-secret", response.text)
+
+    def test_provider_unknown_reason_denied(self):
+        self.assert_provider_denied(self.provider_response(reason="/private/synthetic-key"))
+
+    def test_provider_missing_gate_denied(self):
+        result = self.provider_response()
+        result["named_gate_research"].pop(next(iter(result["named_gate_research"])))
+        self.assert_provider_denied(result)
+
+    def test_provider_extra_gate_denied(self):
+        result = self.provider_response()
+        result["named_gate_research"]["unrecognized"] = "pass"
+        self.assert_provider_denied(result)
+
+    def test_provider_invalid_gate_status_denied(self):
+        for value in ("BUY", True, None, {}, []):
+            result = self.provider_response()
+            result["named_gate_research"][next(iter(result["named_gate_research"]))] = value
+            self.assert_provider_denied(result)
+
+    def test_provider_invalid_count_denied(self):
+        for value in (-1, 2, True, "1", None, 1.0):
+            self.assert_provider_denied(self.provider_response(evidence_count=value))
+
+    def test_provider_zero_evidence_pass_denied(self):
+        result = self.provider_response(evidence_count=0)
+        result["named_gate_research"][next(iter(result["named_gate_research"]))] = "pass"
+        self.assert_provider_denied(result)
+
+    def test_provider_malformed_result_denied(self):
+        for value in (None, [], "invalid", {}):
+            self.assert_provider_denied(value)
+
+    def test_provider_exception_details_not_exposed(self):
+        for error in (OverflowError("synthetic-secret"), RecursionError("synthetic-secret")):
+            self.assert_provider_denied(error=error)
+
+    def test_provider_not_called_without_auth_or_for_future_cutoff(self):
+        response, count = self.post_with_provider(self.provider_response(), headers={})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(count, 0)
+        response, count = self.post_with_provider(self.provider_response(),
+            payload={**self.payload, "decision_cutoff": "2099-01-01T00:00:00Z"})
+        self.assertEqual(count, 0)
+        self.assertEqual(response.json()["reason"], "future_cutoff")

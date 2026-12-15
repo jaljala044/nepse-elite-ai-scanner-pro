@@ -21,7 +21,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,6 +43,9 @@ jobs:
         run: |
           npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.51.1
           npx --no-install playwright install --with-deps chromium
+      - name: Verify built drawing module parity
+        working-directory: frontend
+        run: cmp chart-drawing-tools.js public-build/chart-drawing-tools.js
       - name: Chromium drawing interaction regression
         working-directory: frontend
         run: node chart-drawing-browser.test.cjs

@@ -126,6 +126,7 @@ def smc_features(rows: list[dict]) -> dict:
     if len(bars) < MIN_DAILY_HISTORY:
         return {"status": "insufficient_evidence", "reason": "requires_10_valid_ohlc_sessions",
                 "history_sessions": len(bars), "timeframes": {}, "fvg": [], "liquidity_sweeps": [],
+                "active_liquidity_sweeps": [],
                 "score": None}
     daily = _structure(bars, "daily")
 
@@ -153,7 +154,20 @@ def smc_features(rows: list[dict]) -> dict:
     # A close through a level retires it until a new pivot is confirmed.
     sweeps = []
     active = {}
+    pending_sweeps = {"high": [], "low": []}
     for i, bar in enumerate(bars):
+        # Use unrounded levels and only bars subsequent to the candidate.
+        for side, pending in pending_sweeps.items():
+            remaining = []
+            for level, event in pending:
+                crossed = bar["close"] > level if side == "high" else bar["close"] < level
+                if crossed:
+                    event["status"] = "invalidated"
+                    event["invalidated_session"] = bar["session_date"]
+                    event["invalidation_reason"] = event["invalidation"]
+                else:
+                    remaining.append((level, event))
+            pending_sweeps[side] = remaining
         for side, label in (("high", "buy_side"), ("low", "sell_side")):
             level = active.get(side)
             if level is None:
@@ -164,11 +178,14 @@ def smc_features(rows: list[dict]) -> dict:
             if broken:
                 del active[side]
             elif swept:
-                sweeps.append({"event": label + "_liquidity_sweep",
+                event = {"event": label + "_liquidity_sweep",
                                "session_date": bar["session_date"],
                                "level": round(level, 4), "status": "candidate",
                                "invalidation": "subsequent close above swept level" if side == "high"
-                               else "subsequent close below swept level"})
+                               else "subsequent close below swept level",
+                               "invalidated_session": None, "invalidation_reason": None}
+                sweeps.append(event)
+                pending_sweeps[side].append((level, event))
         p = i - PIVOT_WING
         if p >= PIVOT_WING:
             window = bars[p-PIVOT_WING:i+1]
@@ -180,6 +197,8 @@ def smc_features(rows: list[dict]) -> dict:
 
     bullish_structure = sum(1 for event in daily["events"] if event["direction"] == "bullish")
     bearish_structure = sum(1 for event in daily["events"] if event["direction"] == "bearish")
+    # Historical event counts preserve the existing experimental heuristic.
+    # Active candidates are reported separately and exclude invalidations.
     bullish_sweeps = sum(1 for event in sweeps if event["event"] == "sell_side_liquidity_sweep")
     bearish_sweeps = sum(1 for event in sweeps if event["event"] == "buy_side_liquidity_sweep")
     bullish_gaps = sum(1 for gap in gaps if gap["direction"] == "bullish" and gap["status"] == "open")
@@ -200,6 +219,7 @@ def smc_features(rows: list[dict]) -> dict:
                         "period_note": "latest calendar month excluded as potentially incomplete"},
         },
         "fvg": gaps, "liquidity_sweeps": sweeps[-20:],
+        "active_liquidity_sweeps": [event for event in sweeps if event["status"] == "candidate"][-20:],
         "premium_discount": daily.get("dealing_range"),
         "score": evidence_score,
         "score_note": "uncalibrated directional evidence heuristic from daily structure, liquidity sweeps and open FVG; not a probability or standalone signal",

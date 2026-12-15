@@ -74,6 +74,26 @@ class TranscriptAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Raw/parsed mismatch"):
             audit(root)
 
+    def test_prompt_boolean_number_mismatch(self):
+        root = self.fixture_copy()
+        fixture_path = root / "issue632-synthetic-fixtures.jsonl"
+        fixtures = [json.loads(line) for line in fixture_path.read_text().splitlines()
+                    if line.strip()]
+        file = root / "results" / FILES[0]
+        obj = json.loads(file.read_text())
+        case = obj["cases"][0]
+        fixture = next(f for f in fixtures if f["id"] == case["id"])
+        fixture["context"]["synthetic_type_check"] = True
+        fixture_path.write_text("\n".join(json.dumps(f) for f in fixtures) + "\n")
+        separator = "Authoritative Server-Owned Quantitative & Synthetic Fixture Context (JSON):\n"
+        header, context = case["prompt_sent"].split(separator, 1)
+        prompt_context = json.loads(context)
+        prompt_context["synthetic_type_check"] = 1
+        case["prompt_sent"] = header + separator + json.dumps(prompt_context)
+        file.write_text(json.dumps(obj))
+        with self.assertRaisesRegex(ValueError, "Prompt context mismatch"):
+            audit(root)
+
     def test_prompt_tamper_rejected(self):
         root = self.fixture_copy()
         file = root / "results" / FILES[0]

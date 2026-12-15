@@ -8,10 +8,10 @@ const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const build = fs.readFileSync(path.join(root, "build.mjs"), "utf8");
 const requiredTools = [
   "trend","ray","extended","horizontal","h-ray","vertical","info-line","angle",
-  "channel","disjoint-channel","reg-channel","fib","fib-ext","fib-fan","fib-arc","fib-circle","fib-channel","fib-speed","fib-wedge","fib-time",
+  "channel","disjoint-channel","reg-channel","flat-channel","fib","fib-ext","fib-fan","fib-arc","fib-circle","fib-channel","fib-speed","fib-wedge","fib-time",
   "rectangle","rotated-rectangle","ellipse","triangle","polygon","polyline","brush",
-  "price-range","date-range","date-price","long","short",
-  "text","anchored-text","price-label","arrow","callout","pin",
+  "price-range","date-range","date-price","forecast-range","bar-pattern","long","short",
+  "text","anchored-text","price-label","arrow","callout","flag","icon","pin","image",
   "sr-zone","sd-zone","order-block","breaker-block","mitigation-block","fvg","ifvg","liquidity","pd-array","inducement","swing","structure",
   "elliott","elliott-abc","abcd","xabcd","three-drives","cypher","hs"
 ];

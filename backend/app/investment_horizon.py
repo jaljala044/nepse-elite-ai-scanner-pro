@@ -9,9 +9,10 @@ probability or fabricated valuation.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone, timedelta
+import re
 
-from .fundamental_evidence import (fundamental_dependencies_status,
+from .fundamental_evidence import (_aware, fundamental_dependencies_status,
                                    validate_fundamental_item)
 from .research_trust import stamp_mapping
 
@@ -39,11 +40,12 @@ def generate_investment_review(snapshot: dict, *, as_of_date: str,
         return {**base, "reasons": ["snapshot_required"]}
     try:
         cutoff_date = date.fromisoformat(str(as_of_date))
-        cutoff = datetime.fromisoformat(
-            str(as_of_timestamp).replace("Z", "+00:00"))
-        if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+        cutoff = _aware(as_of_timestamp)
+        if cutoff is None or cutoff > datetime.now(timezone.utc):
             raise ValueError
-    except (TypeError, ValueError):
+        if cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date() != cutoff_date:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
         return {**base, "reasons": ["invalid_as_of"]}
     symbol = snapshot.get("symbol")
     base["symbol"] = symbol if isinstance(symbol, str) else None
@@ -52,12 +54,21 @@ def generate_investment_review(snapshot: dict, *, as_of_date: str,
                              if k in ("fundamentals", "valuation",
                                       "technical")})
     reasons = []
+    if not isinstance(symbol, str) or not re.fullmatch(r"[A-Z0-9]{1,20}", symbol):
+        reasons.append("invalid_snapshot_symbol")
     for name in ("fundamentals", "valuation"):
-        reasons.extend(validate_fundamental_item(
-            stamped.get(name), kind=name, cutoff=cutoff))
-    if snapshot.get("as_of_date") and \
-            str(snapshot["as_of_date"]) > str(cutoff_date):
-        reasons.append("snapshot_after_cutoff")
+        item = stamped.get(name)
+        reasons.extend(validate_fundamental_item(item, kind=name, cutoff=cutoff))
+        if isinstance(item, dict) and item.get("symbol") != symbol:
+            reasons.append(f"{name}_symbol_mismatch")
+        if isinstance(item, dict) and "horizon" in item and item["horizon"] != HORIZON:
+            reasons.append(f"{name}_horizon_mismatch")
+    if "as_of_date" in snapshot:
+        try:
+            if date.fromisoformat(snapshot["as_of_date"]) > cutoff_date:
+                reasons.append("snapshot_after_cutoff")
+        except (TypeError, ValueError):
+            reasons.append("snapshot_date_invalid")
     deps = fundamental_dependencies_status(snapshot)
     if reasons:
         return {**base, "reasons": sorted(set(reasons)),

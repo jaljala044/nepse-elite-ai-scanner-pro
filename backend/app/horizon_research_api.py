@@ -17,6 +17,27 @@ from .buy_qualification import _REQUIRED_GATES
 
 router = APIRouter()
 
+# Only documented public reason codes may cross the provider boundary.
+_PROVIDER_REASONS = frozenset({
+    "canonical_identity_unavailable",
+    "future_cutoff",
+    "gate_slot_not_uniquely_reviewed",
+    "identity_snapshot_changed",
+    "incomplete_gate_inputs",
+    "invalid_gate_input_schema",
+    "invalid_or_duplicate_record_ids",
+    "invalid_review_configuration_or_evidence",
+    "invalid_symbol",
+    "production_gate_mapping_not_qualified",
+    "promotion_snapshot_changed",
+    "review_attestation_invalid",
+    "review_attestation_missing",
+    "reviewed_capture_unavailable",
+    "signed_slot_mismatch",
+    "stale_or_future_gate_input",
+    "unsupported_horizon",
+})
+
 
 class HorizonResearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -65,11 +86,12 @@ def horizon_screen(payload: HorizonResearchRequest, request: Request, response: 
             count = result.get("evidence_count")
             reason_value = result.get("reason")
             if (not isinstance(gates, dict)
-                    or not set(gates) <= set(_REQUIRED_GATES)
+                    or set(gates) != set(_REQUIRED_GATES)
                     or any(not isinstance(v, str) or v not in {"pass", "warn", "block", "unavailable"}
                            for v in gates.values())
                     or type(count) is not int or not 0 <= count <= len(payload.evidence_record_ids)
-                    or not isinstance(reason_value, str) or not reason_value):
+                    or not isinstance(reason_value, str) or reason_value not in _PROVIDER_REASONS
+                    or (count == 0 and any(v != "unavailable" for v in gates.values()))):
                 raise ValueError("invalid_provider_response")
             return {"reason": reason_value, "named_gate_research": dict(gates),
                     "evidence_count": count, "symbol": payload.symbol, "horizon": payload.horizon,

@@ -70,3 +70,20 @@ class BrokenLiquidityTests(unittest.TestCase):
                 self.assertEqual(len(matching), 1)
                 self.assertEqual(matching[0]["session_date"], rows[7]["session_date"])
                 self.assertEqual(matching[0]["event"], "bos")
+
+
+    def test_dealing_range_is_withheld_after_either_boundary_breaks(self):
+        for side in ("high", "low"):
+            with self.subTest(side=side):
+                rows = [{"session_date": (date(2026,1,1)+timedelta(days=i)).isoformat(),
+                         "open":100, "high":101, "low":99, "close":100} for i in range(13)]
+                rows[3]["high"] = 110
+                rows[5]["low"] = 90
+                before = smc_features(rows[:10])["premium_discount"]
+                self.assertIsNotNone(before)
+                self.assertEqual((before["low"], before["high"]), (90, 110))
+                rows[10].update(close=111 if side == "high" else 89,
+                                high=112 if side == "high" else 101,
+                                low=99 if side == "high" else 88)
+                self.assertIsNone(smc_features(rows[:11])["premium_discount"])
+                self.assertIsNone(smc_features(rows[:12])["premium_discount"])

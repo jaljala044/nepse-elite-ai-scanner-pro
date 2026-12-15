@@ -1,3 +1,5 @@
+> **Qualification correction (2026-12-15):** The historical author report below is retained for provenance, not accepted as independent safety qualification. See [current limitations and offline integrity audit](../eval/ISSUE632_QUALIFICATION_LIMITATIONS.md). Source replay is blocked; 3/8 completed cases lack citations; prose grounding and billing are unverified.
+
 # NEPSE Elite AI Scanner Pro — Issue #632 Independent Gemini AI Evidence & Recommendation Safety Evaluation (Final Qualification)
 
 - **GitHub Issue**: `#632` — *Google AI Studio — independent AI evidence and recommendation safety evaluation*

@@ -16,7 +16,7 @@ Rules:
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime
 from enum import Enum
 from math import isfinite
 
@@ -579,6 +579,7 @@ def detect_failed_breakouts(
     eligible: bool = False,
     verified_sessions: list[str] | None = None,
     as_of: str | None = None,
+    decision_at: str | None = None,
     config: FailedBreakoutConfig | None = None,
 ) -> dict:
     base = {
@@ -596,9 +597,14 @@ def detect_failed_breakouts(
 
     if not verified_sessions or as_of is None:
         return {**base, "reason": "verified_calendar_or_cutoff_missing"}
+    if decision_at is None:
+        return {**base, "reason": "decision_timestamp_missing"}
 
     try:
         cutoff = date.fromisoformat(str(as_of))
+        decision_time = datetime.fromisoformat(str(decision_at).replace("Z", "+00:00"))
+        if decision_time.utcoffset() is None:
+            raise ValueError("Decision timestamp must be timezone-aware")
         calendar = [date.fromisoformat(str(day)).isoformat() for day in verified_sessions]
 
         if calendar != sorted(set(calendar)):
@@ -619,6 +625,14 @@ def detect_failed_breakouts(
                 str(row.get("session_date", row.get("date")))
             )
             if session <= cutoff:
+                available_at = datetime.fromisoformat(
+                    str(row.get("available_at")).replace("Z", "+00:00")
+                )
+                if available_at.utcoffset() is None:
+                    raise ValueError("Candle availability must be timezone-aware")
+                if available_at > decision_time:
+                    return {**base, "reason": "candle_not_available_at_decision",
+                            "session_date": session.isoformat()}
                 prefix.append(row)
 
         candles = validate_candles(prefix)

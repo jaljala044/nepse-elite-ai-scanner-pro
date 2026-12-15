@@ -27,7 +27,10 @@ class HorizonResearchRequest(BaseModel):
     @field_validator("decision_cutoff")
     @classmethod
     def validate_cutoff(cls, value):
-        _utc(value, "decision_cutoff")
+        try:
+            _utc(value, "decision_cutoff")
+        except OverflowError as exc:
+            raise ValueError("decision_cutoff_out_of_range") from exc
         return value
 
     @field_validator("evidence_record_ids")

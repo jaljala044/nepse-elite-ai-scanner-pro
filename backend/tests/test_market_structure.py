@@ -170,7 +170,7 @@ class FailedBreakoutTests(unittest.TestCase):
         for side in ("high", "low"):
             with self.subTest(side=side):
                 values = [(10,8,9),(12,9,11),(11,8,10),
-                          (14,11,13),(13,11,12),(13,10,11),(12,9,10)]
+                          (12.3,11,12.2),(12.3,11,12),(12.3,10,11),(12,9,10)]
                 if side == "low":
                     values = [(24-l,24-h,24-c) for h,l,c in values]
                 rows = bars(values)
@@ -186,3 +186,27 @@ class FailedBreakoutTests(unittest.TestCase):
                     cutoff = str(rows[n-1]["date"])
                     self.assertEqual(detect_structure(rows[:n],1)["events"],
                                      [e for e in full if e["date"] <= cutoff])
+
+
+class SharedBreakoutLifecycleTests(unittest.TestCase):
+    def test_v2_parity_for_both_directions_and_terminal_states(self):
+        from app.failed_breakout import Candle, FailedBreakoutConfig, FailedBreakoutEngine
+        for bearish in (False, True):
+            for tail in ([12.1,11.9], [12.5,11.9], [12.1]*5+[11.9],
+                         [12.1]*4+[11.9], [12,12,11.9]):
+                values = [(10,8,9),(12,9,11),(11,8,10),(12.3,11,12.2)]
+                values += [(c+0.05,c-0.05,c) for c in tail]
+                if bearish:
+                    values = [(24-l,24-h,24-c) for h,l,c in values]
+                rows = bars(values)
+                engine = FailedBreakoutEngine(FailedBreakoutConfig(pivot_width=1))
+                for row in rows:
+                    engine.process(Candle(str(row["date"]),float(row["open"]),
+                        float(row["high"]),float(row["low"]),float(row["close"]),
+                        float(row["volume"])))
+                expected = {(c.candidate_id,c.resolution_session) for c in engine.candidates.values()
+                            if c.state.value == "failure_confirmed"}
+                events = [e for e in detect_structure(rows,1)["events"] if e["type"]=="failed_breakout"]
+                self.assertEqual({(e["candidate_id"],e["date"]) for e in events},expected)
+                self.assertEqual(len(events),len(expected))
+                self.assertTrue(all(e["calendar_verified"] is False for e in events))

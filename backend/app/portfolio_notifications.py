@@ -253,7 +253,11 @@ def enqueue_alert_notification(con, *, owner: str, portfolio_id: str,
     for pref in prefs:
         pending = con.execute(
             "SELECT COUNT(*) AS n FROM notification_outbox "
-            "WHERE channel=? AND destination=? AND status IN ('pending','processing')",
+            # Terminal recovery holds retain evidence but cannot be dispatched.
+            # Keep the global active-delivery cap, including live recovery leases.
+            "WHERE channel=? AND destination=? AND status IN ('pending','processing') "
+            "AND NOT (status='processing' AND delivery_state='recovery_required' "
+            "AND claim_token IS NULL AND claimed_until IS NULL AND recovery_due_at IS NULL)",
             (pref["channel"], pref["destination"])).fetchone()["n"]
         if pending >= MAX_PENDING_PER_DESTINATION:
             continue  # abuse/rate guard: drop rather than grow unboundedly

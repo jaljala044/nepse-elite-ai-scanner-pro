@@ -26,7 +26,7 @@ class BuyQualificationTests(unittest.TestCase):
             "schema_version": "nepse.evidence/v1", "record_id": "ev-1",
             "symbol": "NABIL", "security_id": "123", "horizon": "swing",
             "decision_cutoff": self.cutoff, "available_at": "2026-12-14T10:00:00Z",
-            "source_id": "source-1",
+            "source_id": "source-1", "policy_version": "v3.1.1",
         }
         self.payload = json.dumps({**self.metadata, "close": "500"}).encode()
         self.record = {
@@ -310,3 +310,23 @@ class BuyQualificationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_rejects_record_policy_replay(self):
+        with self.assertRaisesRegex(QualificationError, "evidence_policy_version_mismatch"):
+            self.build(record={"policy_version": "v3.0"})
+
+    def test_rejects_original_payload_policy_replay(self):
+        self.payload = json.dumps({**self.metadata, "policy_version": "v3.0"}).encode()
+        self.gates = self.make_gates()
+        with self.assertRaisesRegex(QualificationError, "evidence_policy_version_mismatch"):
+            self.build(record={"payload_bytes": self.payload,
+                               "source_payload_sha256": hashlib.sha256(self.payload).hexdigest()})
+
+    def test_rejects_missing_payload_policy(self):
+        metadata = {k: v for k, v in self.metadata.items() if k != "policy_version"}
+        self.payload = json.dumps(metadata).encode()
+        self.gates = self.make_gates()
+        with self.assertRaisesRegex(QualificationError, "evidence_policy_version_mismatch"):
+            self.build(record={"payload_bytes": self.payload,
+                               "source_payload_sha256": hashlib.sha256(self.payload).hexdigest()})

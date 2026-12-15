@@ -77,7 +77,19 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         }
         # This fixture demonstrates binding, NOT an approved mapping from
         # actual OHLCV to every risk slot. All rows and signatures are synthetic.
-        payload = json.dumps(slots, sort_keys=True).encode()
+        history = []
+        last = cutoff.date() - timedelta(days=1)
+        for index in range(252):
+            day = last - timedelta(days=251-index)
+            close = 100 + index
+            history.append({
+                "symbol": "SYM1", "security_id": "SEC1",
+                "session_date": day.isoformat(), "available_at": day.isoformat()+"T12:00:00Z",
+                "completed": True, "open": close-0.5, "high": close+0.1,
+                "low": close-1, "close": close,
+                "volume": 30000 if index == 251 else 10000,
+            })
+        payload = json.dumps({"slots": slots, "history": history}, sort_keys=True).encode()
         capture_manifest = build_capture_manifest(
             payload, source_id="synthetic-source", source_url="https://example.invalid",
             request_method="GET", request_metadata={}, requested_at=requested,
@@ -93,16 +105,23 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                 "schema_version": "test-v1", "risk_gate_slot": slot,
                 "risk_gate_input": value,
             })
+        rows.append({
+            **rows[0], "source_row_number": 16, "risk_gate_slot": "price_history",
+            "history": history, "reviewed_sessions": [r["session_date"] for r in history],
+        })
         persist_evidence_batch(payload, capture_manifest, rows,
                                storage_root=cls.captures, database_path=cls.db)
         raw_sha = capture_manifest["payload_sha256"]
         cls.ids = []
         cls.attestations = {}
-        for i, slot in enumerate(slots, 1):
+        for i, slot in enumerate([*slots, "price_history"], 1):
             rid = hashlib.sha256(
                 f"synthetic-fetch:synthetic-source:{raw_sha}:{i}:test-v1".encode()
             ).hexdigest()
-            cls.ids.append(rid)
+            if slot == "price_history":
+                cls.history_id = rid
+            else:
+                cls.ids.append(rid)
             record, raw = read_bronze_capture(rid, database_path=cls.db,
                                               capture_root=cls.captures)
             decision_id = f"synthetic-promotion-{i}"
@@ -349,3 +368,62 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                     self.assertEqual(client.post(url, json=payload).status_code, 401)
                     self.assertEqual(client.post(url, json={**payload, "reviewer_keys": {}},
                                                  headers=headers).status_code, 422)
+
+
+    def test_signed_history_reaches_all_ten_named_research_gates(self):
+        result = self.evaluate(record_ids=[*self.ids, self.history_id])
+        self.assertEqual(result["reason"], "production_gate_mapping_not_qualified")
+        self.assertEqual(len(result["evidence"]), 16)
+        features = result["reviewed_price_features"]
+        self.assertEqual(features["history_sessions"], 252)
+        self.assertEqual(features["trend"]["status"], "observed")
+        self.assertEqual(features["volume"]["status"], "observed")
+        self.assertEqual(features["structure"]["status"], "screened")
+        self.assertEqual(len(result["named_gate_research"]), 10)
+        for name in ("data_quality", "trend_structure", "volume_confirmation"):
+            gate = result["named_gate_research"][name]
+            self.assertEqual(gate["price_history_record_id"], self.history_id)
+            self.assertEqual(gate["research_status"], features["research_checks"][name])
+            self.assertFalse(gate["trusted_eligible"])
+            self.assertFalse(gate["eligible"])
+
+    def test_history_attestation_tamper_denies_entire_snapshot(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.history_id]["validation"]["normalized_record_sha256"] = "0"*64
+        result = self.evaluate(record_ids=[*self.ids, self.history_id], attestations=attestations)
+        self.assertIsNone(result["legacy_risk_result"])
+        self.assertEqual(result["evidence"], [])
+
+    def test_real_provider_and_http_path_with_signed_history(self):
+        import os
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from app.main import app
+        from app.reviewed_risk_provider import ReviewedRiskProvider
+        provider = ReviewedRiskProvider(
+            manifest_path=self.manifest, manifest_sha256=self.manifest_sha,
+            database_path=self.db, capture_root=self.captures,
+            registry=self.registry, registry_sha256=self.registry_sha,
+            ledger_path=self.ledger, ledger_head=self.head, ledger_sha256=self.ledger_sha,
+            reviewer_keys={"synthetic-reviewer": self.key}, attestations=self.attestations,
+        )
+        secret = "synthetic-test-secret-" + "a"*32
+        payload = {"symbol": "SYM1", "horizon": "swing", "decision_cutoff": self.cutoff,
+                   "evidence_record_ids": [*self.ids, self.history_id]}
+        with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": secret, "NEPSE_DEPLOYMENT_MODE": "development"}):
+            app.state.reviewed_risk_provider = provider
+            try:
+                with TestClient(app) as client:
+                    response = client.post("/v1/research/horizon-screen", json=payload,
+                        headers={"x-nepse-proxy-secret": secret, "x-nepse-subject": "synthetic-user"})
+                self.assertEqual(response.status_code, 200, response.text)
+                data = response.json()
+                self.assertEqual(data["evidence_count"], 16)
+                self.assertEqual(data["decision"], "NO_TRADE")
+                self.assertFalse(data["buy_authorized"])
+                self.assertFalse(data["production_eligible"])
+                self.assertEqual(len(data["named_gate_research"]), 10)
+                self.assertNotIn("reviewer_keys", data)
+                self.assertNotIn("registry_sha256", data)
+            finally:
+                del app.state.reviewed_risk_provider

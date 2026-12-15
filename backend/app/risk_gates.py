@@ -212,11 +212,13 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
                 ok_excess = excess is None or \
                     _decimal(excess, "sector_excess", signed=True) > 0
             except ValueError:
-                ok_excess = False
-            gates["sector_participation"] = _gate(
-                "pass" if ok_excess else "warn",
-                "sector_alignment_supportive"
-                if ok_excess else "sector_excess_return_not_positive")
+                gates["sector_participation"] = _gate(
+                    "unavailable", "sector_excess_return_invalid")
+            else:
+                gates["sector_participation"] = _gate(
+                    "pass" if ok_excess else "warn",
+                    "sector_alignment_supportive"
+                    if ok_excess else "sector_excess_return_not_positive")
         else:
             gates["sector_participation"] = _gate(
                 "block", f"sector_alignment_{alignment or 'unknown'}")
@@ -371,9 +373,17 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
                 "unavailable", fund["_error"])
         else:
             metrics = fund.get("metrics")
-            has_metrics = isinstance(metrics, dict) and any(
-                isinstance(v, (int, float, str)) and str(v).strip()
-                for v in metrics.values())
+            has_metrics = False
+            if isinstance(metrics, dict):
+                for value in metrics.values():
+                    if isinstance(value, bool) or not isinstance(value, (int, float, str, Decimal)):
+                        continue
+                    try:
+                        _decimal(value, "fundamental_metric", signed=True)
+                    except ValueError:
+                        continue
+                    has_metrics = True
+                    break
             gates["fundamental_valuation_evidence"] = _gate(
                 "pass" if has_metrics else "unavailable",
                 "fundamental_metrics_present" if has_metrics

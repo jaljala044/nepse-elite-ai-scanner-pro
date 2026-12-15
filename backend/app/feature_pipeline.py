@@ -357,6 +357,21 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "reason": "expected_universe_and_canonical_calendar_not_supplied",
             "symbols": {},
         }
+    # Sector ranks depend on the entire configured sector universe, not on
+    # unrelated symbols in this batch. Keep the existing fail-closed veto
+    # for observed constituent provenance or numeric failures.
+    sector_expected_symbols = {
+        str(member).strip().upper()
+        for members in (expected_sector_members or {}).values()
+        for member in members
+    } if isinstance(expected_sector_members, dict) else set()
+    sector_price_contract_ok = bool(sector_expected_symbols) and all(
+        contract["score_eligible"]
+        for symbol, contract in price_contract_by_symbol.items()
+        if symbol in sector_expected_symbols
+    )
+    input_contracts["sector_membership"]["price_contract_eligible"] = sector_price_contract_ok
+
     component_candidates = {}
     component_feature_bundles = {}
     for symbol in sorted(by_symbol):
@@ -373,6 +388,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             else None
         )
         sector_item = sector_features.get("sectors", {}).get(sector_code, {}) if sector_code else {}
+        sector_score_gate = (price_score_gate and sector_membership_contract_ok
+                             and sector_price_contract_ok and symbol in sector_expected_symbols)
 
         # Preserve complete upstream evidence objects. The scoring adapter
         # accepts only status='observed' plus a numeric score; unavailable,
@@ -401,8 +418,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "liquidity": gated_price_feature(liquidity_item),
             "sector": {
                 "status": (sector_item.get("score_status", "insufficient_evidence")
-                           if input_contracts["ohlcv"]["score_eligible"] and sector_membership_contract_ok else "membership_validity_unverified"),
-                "score": sector_item.get("score") if input_contracts["ohlcv"]["score_eligible"] and sector_membership_contract_ok else None,
+                           if sector_score_gate else ("membership_validity_unverified" if not sector_membership_contract_ok else "input_contract_unverified")),
+                "score": sector_item.get("score") if sector_score_gate else None,
                 "sector_code": sector_code,
                 "score_coverage_pct": sector_item.get("score_coverage_pct"),
             },

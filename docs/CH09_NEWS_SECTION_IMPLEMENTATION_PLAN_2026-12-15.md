@@ -87,3 +87,25 @@ Initial categories: AGM/SGM, dividend, bonus, rights, book closure, financial re
 2. Check source terms and permitted automated access before adding recurring collection.
 3. Establish source freshness metadata independently of client retrieval time; a successful HTTP fetch alone does not prove that a mirror has refreshed.
 4. Only after those checks, implement a resilient adapter/cache and add exact schema fixtures. Until then, mirror-derived records remain visibly third-party and research-only.
+
+
+## Implementation delivered on the isolated branch (2026-12-15)
+
+- Added `backend/app/news_feed.py`: read-only, five-minute in-memory cached adapter for YONEPSE disclosures, exchange messages and general notices.
+- Added `GET /v1/news` with symbol, category, record-type, date-range and bounded limit filters; added `GET /v1/news/status`.
+- Registered the router in `backend/app/main.py`.
+- Added stable IDs scoped by source/feed/record ID; no headline-similarity deduplication.
+- Added explicit third-party mirror labeling; only HTTPS attachment links on the NEPSE host are surfaced, with a warning that the linked attachment has not been independently verified.
+- Naive source publication timestamps remain unqualified; notices' `expiresAt` is not treated as a publication date. Only timezone-qualified timestamps are used for precise chronological ordering.
+- The API exposes headline/category/metadata and links, not copied body/article text.
+- Added a market-wide News & Announcements page, symbol/category/type/date filters, and a selected-company News tab. UI renders source content with `textContent`, not HTML injection.
+- Added `frontend/news.js` to the static build copy list and registered syntax/contract checks in `frontend/package.json`.
+- Added backend normalization/source-safety tests and frontend static contract tests.
+
+## Validation state
+
+- Code and tests are committed on the isolated feature branch.
+- Tests have **not yet been executed** in a repository runtime. The draft PR is intended to trigger the hosted checks.
+- No first-party NEPSE JSON contract has been independently established. Current records are mirror-derived only.
+- Source terms/rights review remains open. The feature is not authorized for production distribution or automated scheduled harvesting until that review is completed.
+- No canonical store, corporate-action ledger, OHLCV history, scanner output, or deployment configuration is modified.

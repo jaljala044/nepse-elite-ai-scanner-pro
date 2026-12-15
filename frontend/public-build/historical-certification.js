@@ -8,7 +8,7 @@
   const format = new Intl.NumberFormat("en");
   const display = (value) => {
     if (Number.isSafeInteger(value) && value >= 0) return format.format(value);
-    if (["HOLD", "DISABLED", "CLOSED", "PENDING", "GENERATED"].includes(value)) return value;
+    if (["HOLD", "DISABLED", "CLOSED", "PENDING", "GENERATED", "PASS", "FAILED", "Unavailable"].includes(value)) return value;
     return "Not reported";
   };
 
@@ -75,7 +75,25 @@
       ["Newly certified", t.newly_certified],
       ["Technical certification", t.technical_certification],
     ])] : [];
+    const policy = report.owner_policy_review;
+    const policyPanel = policy ? [group("Owner policy review — December 15, 2026 (draft PR reports, not certified)", [
+      ["Policy register identities", policy.review_records],
+      ["Restricted owner-approved turnover", policy.restricted_turnover],
+      ["Owner-selected Chukul", policy.chukul_selected],
+      ["Unresolved in this policy register", policy.unresolved_retained],
+      ["Prior decisions preserved", policy.prior_preserved],
+      ["November 29 approvals (subset of Chukul)", policy.specific_approvals],
+      ["Reported exact-key matches", policy.exact_key_matches],
+      ["Identity mismatches held", policy.identity_holds],
+      ["Restricted overlay CI", policy.restricted_ci],
+      ["Owner policy CI", policy.policy_ci],
+      ["Approval artifact integrity", policy.approval_artifact_integrity],
+      ["Later owner closure files", policy.later_closure_files_unavailable === true ? "Unavailable" : null],
+      ["Policy records independently certified", policy.independently_certified],
+      ["Policy records admitted", policy.admitted],
+    ])] : [];
     results.replaceChildren(
+      ...policyPanel,
       ...physicalPanel,
       ...collectionPanel,
       group("Raw historical evidence", [
@@ -123,8 +141,17 @@
       closure.textContent = "Owner collection closure — December 13";
       provenance.append(document.createTextNode(" · "), closure);
     }
+    if (policy) {
+      for (const [label, run] of [["Restricted overlay CI — PASS", policy.restricted_run], ["Owner policy CI — FAILED", policy.policy_run]]) {
+        if (!Number.isSafeInteger(run) || run <= 0) throw new Error("Invalid policy run");
+        const audit = document.createElement("a");
+        audit.href = `https://github.com/${source.repository}/actions/runs/${run}`;
+        audit.textContent = label;
+        provenance.append(document.createTextNode(" · "), audit);
+      }
+    }
     provenance.hidden = false;
-    status.textContent = "Research-only snapshot from a qualified hosted run. Evidence categories can overlap across panels.";
+    status.textContent = "Research-only evidence: pinned hosted snapshot and dated review updates. Draft owner-policy figures are not independently certified. Categories can overlap across panels.";
   } catch {
     results.replaceChildren();
     provenance.replaceChildren();

@@ -78,6 +78,39 @@ class PhysicalT04(ReportModel):
     technical_certification: Literal["PENDING"]
 
 
+class OwnerPolicyReview(ReportModel):
+    """Dated PR-reported reconciliation, not a certified producer snapshot."""
+    evidence_level: Literal["DRAFT_PR_REPORTED_RECONCILIATION"]
+    restricted_commit: SHA
+    restricted_run: Annotated[int, Field(gt=0)]
+    restricted_ci: Literal["PASS"]
+    policy_commit: SHA
+    policy_run: Annotated[int, Field(gt=0)]
+    policy_ci: Literal["FAILED"]
+    review_records: Count
+    restricted_turnover: Count
+    chukul_selected: Count
+    unresolved_retained: Count
+    prior_preserved: Count
+    specific_approvals: Count
+    exact_key_matches: Count
+    identity_holds: Count
+    later_closure_files_unavailable: Literal[True]
+    approval_artifact_integrity: Literal["FAILED"]
+    independently_certified: Literal[0]
+    admitted: Literal[0]
+
+    @model_validator(mode="after")
+    def partition(self):
+        if (self.restricted_turnover + self.chukul_selected +
+                self.unresolved_retained + self.prior_preserved != self.review_records):
+            raise ValueError("Owner policy counts do not partition the review register")
+        if (self.exact_key_matches + self.identity_holds != self.specific_approvals
+                or self.specific_approvals > self.chukul_selected):
+            raise ValueError("Specific approvals must be a subset of Chukul selections")
+        return self
+
+
 class HistoricalCertification(ReportModel):
     schema_version: Literal["nepse-historical-certification/1"]
     source: Provenance
@@ -88,6 +121,7 @@ class HistoricalCertification(ReportModel):
     owner_dispositions: OwnerDispositions
     collection_update: CollectionUpdate | None = None
     physical_t04: PhysicalT04 | None = None
+    owner_policy_review: OwnerPolicyReview | None = None
     owner_verified: None
     independent_provider_verified: None
     ca_unverified: Count
@@ -116,6 +150,10 @@ class HistoricalCertification(ReportModel):
                     or t.review_flags > self.ledger_records
                     or t.owner_collection_closed_keys > self.ledger_records):
                 raise ValueError("Physical T04 triage does not reconcile")
+        if self.owner_policy_review:
+            if (not self.physical_t04 or self.owner_policy_review.review_records
+                    != self.physical_t04.review_flags):
+                raise ValueError("Owner policy denominator does not match T04 review")
         if sum(self.turnover.model_dump().values()) != self.ledger_records:
             raise ValueError("Turnover buckets do not partition the ledger")
         if any(count > self.ledger_records for count in (

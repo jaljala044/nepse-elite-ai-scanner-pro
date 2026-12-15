@@ -38,6 +38,14 @@ for (const width of [1440, 768, 390]) {
       await expect(valueFor(/^Point-in-time availability unverified$/)).toHaveText(format.format(report.pit_unverified));
       await expect(valueFor(/^Adjusted series unverified$/)).toHaveText(format.format(report.adjusted_series_unverified));
       await expect(valueFor(/^Diagnostic clear candidates$/)).toHaveText("0");
+      await expect(valueFor(/^Restricted owner-approved turnover$/)).toHaveText("590");
+      await expect(valueFor(/^Owner-selected Chukul$/)).toHaveText("1,044");
+      await expect(valueFor(/^Unresolved in this policy register$/)).toHaveText("3,319");
+      await expect(valueFor(/^Identity mismatches held$/)).toHaveText("2");
+      await expect(valueFor(/^Owner policy CI$/)).toHaveText("FAILED");
+      await expect(valueFor(/^Later owner closure files$/)).toHaveText("Unavailable");
+      await expect(valueFor(/^Policy records independently certified$/)).toHaveText("0");
+      await expect(valueFor(/^Policy records admitted$/)).toHaveText("0");
       await expect(valueFor(/^Admitted$/)).toHaveText("0");
       await expect(valueFor(/^Production$/)).toHaveText("HOLD");
       await expect(valueFor(/^Production AI$/)).toHaveText("DISABLED");

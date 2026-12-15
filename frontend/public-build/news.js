@@ -1,12 +1,18 @@
-/* NEPSE news and notices: source-linked, read-only, fail-closed rendering. */
+/* Multi-publisher NEPSE news headlines. Article text stays on publisher sites. */
 "use strict";
 (() => {
   const $ = id => document.getElementById(id);
   const panel = $("news-items");
   const status = $("news-status");
   if (!panel || !status) return;
-  const categories = ["AGM/SGM","Dividend","Rights","Book closure","Financial reports",
-    "Trading halt/resumption","Listing/delisting","Appointment","NEPSE circular/news","General"];
+  const categories = ["Dividend / bonus","AGM / SGM","Rights shares","IPO / FPO",
+    "Financial results","Insurance","Banking","NEPSE / market","General market news"];
+  const publishers = [
+    ["artha_kendra","Artha Kendra"],["mero_lagani","Mero Lagani"],
+    ["share_sansar","ShareSansar"],["nepali_paisa","Nepali Paisa"],
+    ["insurance_khabar","Insurance Khabar"],["bajarko_chirfar","Bajarko Chirfar"],
+    ["nepse_bajar","Nepse Bajar"]
+  ];
   let activeSymbol = "";
   let stockRequest = null;
   let marketRequest = null;
@@ -16,10 +22,10 @@
     node.value = value; node.textContent = label; return node;
   }
   function addFilters() {
-    const select = $("news-category");
-    if (select && select.options.length <= 1) {
-      categories.forEach(value => select.append(option(value, value)));
-    }
+    const category = $("news-category");
+    if (category && category.options.length <= 1) categories.forEach(value => category.append(option(value, value)));
+    const publisher = $("news-publisher");
+    if (publisher && publisher.options.length <= 1) publishers.forEach(([id, name]) => publisher.append(option(name, id)));
   }
   function textNode(tag, className, value) {
     const node = document.createElement(tag);
@@ -30,7 +36,7 @@
   function renderItems(host, rows, emptyMessage) {
     host.replaceChildren();
     if (!rows.length) {
-      host.append(textNode("p", "news-empty", emptyMessage || "No matching news records are available."));
+      host.append(textNode("p", "news-empty", emptyMessage || "No matching headlines are currently available."));
       return;
     }
     const fragment = document.createDocumentFragment();
@@ -38,107 +44,110 @@
       const article = document.createElement("article");
       article.className = "news-card";
       const meta = textNode("div", "news-meta",
-        [item.symbol || "MARKET", item.category || "General",
-          item.record_type || "notice", "THIRD-PARTY MIRROR"].join(" · "));
-      const heading = textNode("h3", "", item.title);
-      const timing = item.published_at
-        ? "Published " + item.published_at
-        : item.timestamp_status === "timezone_missing"
-          ? "Source supplied a publication time, but no timezone; exact time is unverified."
-          : item.published_date
-            ? "Source date " + item.published_date + " (time not supplied)."
-            : "Publication time/date not supplied by source.";
-      const retrieved = textNode("p", "news-timing", timing + " · Retrieved " + (item.retrieved_at || "unknown"));
-      const links = document.createElement("div");
-      links.className = "news-links";
-      if (item.attachment_url) {
-        const a = textNode("a", "", "Open NEPSE-hosted attachment (not independently verified)");
-        a.href = item.attachment_url; a.target = "_blank"; a.rel = "noopener noreferrer";
-        links.append(a);
-      }
-      const source = textNode("a", "", "View source dataset");
-      source.href = item.source_record_url; source.target = "_blank"; source.rel = "noopener noreferrer";
-      links.append(source);
-      article.append(meta, heading);
-      article.append(retrieved, links);
+        [item.publisher || "Publisher", item.category || "General market news", "SECONDARY PUBLISHER"].join(" · "));
+      const heading = document.createElement("h3");
+      const link = textNode("a", "news-headline", item.title);
+      link.href = item.source_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      heading.append(link);
+      const timing = item.published_label
+        ? "Published: " + item.published_label
+        : "Publisher did not provide a publication date.";
+      const retrieved = textNode("p", "news-timing",
+        timing + " · Checked " + (item.retrieved_at || "unknown"));
+      const source = document.createElement("a");
+      source.className = "news-source-link";
+      source.href = item.publisher_listing_url;
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+      source.textContent = "More from " + (item.publisher || "publisher");
+      article.append(meta, heading, retrieved, source);
       fragment.append(article);
     });
     host.append(fragment);
   }
-  async function requestFeed(query, requestOwner) {
+  async function requestFeed(query, owner) {
     const controller = new AbortController();
-    if (requestOwner === "stock") {
+    if (owner === "stock") {
       if (stockRequest) stockRequest.abort();
       stockRequest = controller;
     } else {
       if (marketRequest) marketRequest.abort();
       marketRequest = controller;
     }
-    const timeout = setTimeout(() => controller.abort(), 15000);
+    const timeout = setTimeout(() => controller.abort(), 20000);
     try {
       const response = await fetch("/v1/news?" + query.toString(), {
         cache: "no-store", signal: controller.signal, headers: {"Accept":"application/json"}
       });
       if (!response.ok) throw new Error("News service returned HTTP " + response.status);
       const data = await response.json();
-      if (data.status !== "available" || !Array.isArray(data.items)) {
-        throw new Error("News feed is unavailable; no records are being displayed as current.");
-      }
+      if (!Array.isArray(data.items)) throw new Error("News response is incomplete.");
       return data;
     } finally {
       clearTimeout(timeout);
-      if (requestOwner === "stock" && stockRequest === controller) stockRequest = null;
-      if (requestOwner === "market" && marketRequest === controller) marketRequest = null;
+      if (owner === "stock" && stockRequest === controller) stockRequest = null;
+      if (owner === "market" && marketRequest === controller) marketRequest = null;
     }
   }
-  async function loadMarket() {
+  function queryFilters() {
     const q = new URLSearchParams({limit:"300"});
     const symbol = $("news-symbol")?.value.trim().toUpperCase();
     const category = $("news-category")?.value;
-    const type = $("news-type")?.value;
+    const publisher = $("news-publisher")?.value;
     const from = $("news-from")?.value, to = $("news-to")?.value;
     if (symbol) q.set("symbol", symbol);
     if (category) q.set("category", category);
-    if (type) q.set("record_type", type);
+    if (publisher) q.set("publisher", publisher);
     if (from) q.set("date_from", from);
     if (to) q.set("date_to", to);
-    status.textContent = "Loading source-linked notices and disclosures…";
+    return q;
+  }
+  function sourceStatus(data) {
+    const publishers = Array.isArray(data.publishers) ? data.publishers : [];
+    const ready = publishers.filter(item => item.status === "available").length;
+    const failed = publishers.filter(item => item.status !== "available");
+    return ready + "/7 publishers available · " + (data.count ?? data.items.length) +
+      " headlines · checked " + (data.retrieved_at || "unknown") +
+      (failed.length ? " · unavailable/empty: " + failed.map(item => item.publisher).join(", ") : "");
+  }
+  async function loadMarket() {
+    const q = queryFilters();
+    status.textContent = "Checking the seven news publishers…";
     panel.replaceChildren();
     try {
       const data = await requestFeed(q, "market");
-      const count = data.count ?? data.items.length;
-      const failedFeeds = Array.isArray(data.errors) ? data.errors.length : 0;
-      status.textContent = count + " records · " + data.source + " · retrieved " + data.retrieved_at +
-        " · source freshness not independently verified" + (failedFeeds ? " · " + failedFeeds + " source feed(s) unavailable" : "") + ".";
-      renderItems(panel, data.items, "No records match these filters.");
+      status.textContent = sourceStatus(data) + ". Publisher timestamps are displayed as supplied.";
+      renderItems(panel, data.items, "No headlines match these filters.");
     } catch (error) {
       if (error.name === "AbortError") return;
       status.textContent = "UNAVAILABLE — " + error.message;
-      renderItems(panel, [], "No news data is being shown because the feed could not be verified.");
+      renderItems(panel, [], "No headlines are displayed because the news service could not be reached.");
     }
   }
   async function loadStock() {
     const host = $("sd-news-items"), stockStatus = $("sd-news-status");
     if (!host || !stockStatus || !activeSymbol) return;
     const q = new URLSearchParams({symbol:activeSymbol,limit:"300"});
-    stockStatus.textContent = "Loading disclosures for " + activeSymbol + "…";
+    stockStatus.textContent = "Searching publisher headlines for " + activeSymbol + "…";
     host.replaceChildren();
     try {
       const data = await requestFeed(q, "stock");
-      const failedFeeds = Array.isArray(data.errors) ? data.errors.length : 0;
-      stockStatus.textContent = data.count + " records for " + activeSymbol +
-        " · source freshness not independently verified" + (failedFeeds ? " · " + failedFeeds + " source feed(s) unavailable" : "") + ".";
-      renderItems(host, data.items, "No notices for " + activeSymbol + " are available in this feed.");
+      stockStatus.textContent = data.count + " matching headlines · checked " + data.retrieved_at + ".";
+      renderItems(host, data.items, "No publisher headline contains the exact symbol " + activeSymbol + ".");
     } catch (error) {
       if (error.name === "AbortError") return;
       stockStatus.textContent = "UNAVAILABLE — " + error.message;
-      renderItems(host, [], "No stock-specific news is being shown.");
+      renderItems(host, [], "Company headlines are unavailable.");
     }
   }
   addFilters();
   $("news-apply")?.addEventListener("click", loadMarket);
   $("news-refresh")?.addEventListener("click", loadMarket);
-  $("news-symbol")?.addEventListener("keydown", e => { if (e.key === "Enter") loadMarket(); });
+  $("news-symbol")?.addEventListener("keydown", event => { if (event.key === "Enter") loadMarket(); });
+  $("news-publisher")?.addEventListener("change", loadMarket);
+  $("news-category")?.addEventListener("change", loadMarket);
   $("sd-button-news")?.addEventListener("click", loadStock);
   document.addEventListener("nepse:symbol-open", event => {
     activeSymbol = String(event.detail?.symbol || "").trim().toUpperCase();
@@ -146,7 +155,7 @@
     stockRequest = null;
     const stockStatus = $("sd-news-status"), host = $("sd-news-items");
     if (stockStatus) stockStatus.textContent = activeSymbol
-      ? "News for " + activeSymbol + " loads when the News tab is opened."
+      ? "Publisher headlines for " + activeSymbol + " load when the News tab is opened."
       : "Select a valid symbol.";
     if (host) host.replaceChildren();
   });

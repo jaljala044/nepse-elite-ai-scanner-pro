@@ -14,8 +14,11 @@ EXIT_RULES_STATUS = "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT"
 
 
 def _positive_real(value):
-    return (not isinstance(value, bool) and isinstance(value, Real)
-            and isfinite(value) and value > 0)
+    try:
+        return (not isinstance(value, bool) and isinstance(value, Real)
+                and isfinite(value) and value > 0)
+    except (OverflowError, TypeError, ValueError):
+        return False
 
 
 def ema_series(values, period):

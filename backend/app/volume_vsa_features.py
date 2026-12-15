@@ -91,7 +91,11 @@ def volume_vsa_features(rows: list[dict], lookback: int = 20) -> dict:
         and close_location is not None and close_location >= 0.50
         and price_change_pct <= 0
     )
-    if expansion and narrow_spread:
+    if relative_volume is None:
+        effort_vs_result = "unavailable_volume_context"
+    elif expansion and relative_spread is None:
+        effort_vs_result = "unavailable_spread_context"
+    elif expansion and narrow_spread:
         effort_vs_result = "high_effort_low_result_absorption_candidate"
     elif expansion and wide_spread:
         effort_vs_result = "high_effort_high_result"

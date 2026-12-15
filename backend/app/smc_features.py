@@ -72,6 +72,8 @@ def _structure(bars: list[dict], timeframe: str) -> dict:
     last_high = None
     last_low = None
     previous_close = None
+    broken_high = False
+    broken_low = False
     for i, bar in enumerate(bars):
         # A pivot at i-wing is confirmed only after its right-hand bars exist.
         pivot_index = i - PIVOT_WING
@@ -82,25 +84,29 @@ def _structure(bars: list[dict], timeframe: str) -> dict:
                 last_high = {"price": pivot["high"], "pivot_session": pivot["session_date"],
                              "confirmed_session": bar["session_date"]}
                 swings_high.append(last_high)
+                broken_high = False
             if pivot["low"] == min(x["low"] for x in window) and sum(x["low"] == pivot["low"] for x in window) == 1:
                 last_low = {"price": pivot["low"], "pivot_session": pivot["session_date"],
                             "confirmed_session": bar["session_date"]}
                 swings_low.append(last_low)
+                broken_low = False
 
-        if previous_close is not None and last_high and previous_close <= last_high["price"] < bar["close"]:
+        if previous_close is not None and last_high and not broken_high and previous_close <= last_high["price"] < bar["close"]:
             kind = "bos" if bias in ("bullish", "neutral") else "choch"
             events.append({"event": kind, "direction": "bullish", "timeframe": timeframe,
                            "session_date": bar["session_date"], "level": round(last_high["price"], 4),
                            "pivot_session": last_high["pivot_session"],
                            "confirmation": "close crossed above latest confirmed swing high"})
             bias = "bullish"
-        if previous_close is not None and last_low and previous_close >= last_low["price"] > bar["close"]:
+            broken_high = True
+        if previous_close is not None and last_low and not broken_low and previous_close >= last_low["price"] > bar["close"]:
             kind = "bos" if bias in ("bearish", "neutral") else "choch"
             events.append({"event": kind, "direction": "bearish", "timeframe": timeframe,
                            "session_date": bar["session_date"], "level": round(last_low["price"], 4),
                            "pivot_session": last_low["pivot_session"],
                            "confirmation": "close crossed below latest confirmed swing low"})
             bias = "bearish"
+            broken_low = True
         previous_close = bar["close"]
 
     # Current dealing range from the latest confirmed swing high/low pair.

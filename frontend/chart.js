@@ -24,13 +24,44 @@ function renderIndicatorPanel(host,p,count){
 }
 const periodDefaults=Object.freeze({"ema9":9,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9}), colorDefaults=Object.freeze({"ema9":"#eab308","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa"});
 let periods={...periodDefaults}, colors={...colorDefaults}, bandMultiplier=2;
+const settingsKey="nepse-chart-indicator-settings-v1";
+const visibilityIds=["chart-ema9","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-swings","chart-adx","chart-supertrend","chart-levels","chart-profile"];
+const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>[id,id==="chart-rsi"])));
+function validSettings(record){
+ if(!record||record.version!==1||!record.periods||!record.colors||!record.visibility)return false;
+ return Object.keys(periodDefaults).every(k=>Number.isInteger(record.periods[k])&&record.periods[k]>=1&&record.periods[k]<=1000)
+ &&record.periods["macd-fast"]<record.periods["macd-slow"]
+ &&Object.keys(colorDefaults).every(k=>typeof record.colors[k]==="string"&&/^#[0-9a-f]{6}$/i.test(record.colors[k]))
+ &&Number.isFinite(record.bandMultiplier)&&record.bandMultiplier>=0.1&&record.bandMultiplier<=10
+ &&visibilityIds.every(id=>typeof record.visibility[id]==="boolean");
+}
+function saveIndicatorSettings(){
+ const record={version:1,periods,colors,bandMultiplier,visibility:Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked]))};
+ try{localStorage.setItem(settingsKey,JSON.stringify(record));return true;}catch{return false;}
+}
+function restoreIndicatorSettings(){
+ try{
+  const raw=localStorage.getItem(settingsKey);if(raw===null)return;
+  const record=JSON.parse(raw);
+  if(!validSettings(record)){status("chart-settings-status","Saved indicator settings invalid or unsupported; factory defaults retained.");return;}
+  periods=Object.fromEntries(Object.keys(periodDefaults).map(k=>[k,record.periods[k]]));
+  colors=Object.fromEntries(Object.keys(colorDefaults).map(k=>[k,record.colors[k]]));bandMultiplier=record.bandMultiplier;
+  for(const [key,v] of Object.entries(periods))el("chart-period-"+key).value=v;
+  for(const [key,v] of Object.entries(colors))el("chart-color-"+key).value=v;
+  el("chart-band-multiplier").value=bandMultiplier;
+  for(const id of visibilityIds)if(el(id))el(id).checked=record.visibility[id];
+  status("chart-settings-status","Saved browser indicator settings restored. Scanner strategy unchanged.");
+ }catch{status("chart-settings-status","Saved indicator settings unavailable; factory defaults retained.");}
+}
+function visibilityChanged(){const saved=saveIndicatorSettings();status("chart-settings-status",saved?"Chart visibility saved in this browser.":"Chart visibility applied in memory; browser storage unavailable.");draw();}
+
 function applyIndicatorSettings(){
  const next={};for(const key of Object.keys(periodDefaults)){const v=Number(el("chart-period-"+key).value);if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return;}next[key]=v;}
  const m=Number(el("chart-band-multiplier").value);if(!Number.isFinite(m)||m<0.1||m>10||next["macd-fast"]>=next["macd-slow"]){status("chart-settings-status","Invalid multiplier or MACD periods. Previous settings retained.");return;}
  const nextColors={};for(const key of Object.keys(colorDefaults)){const v=el("chart-color-"+key).value;if(!/^#[0-9a-f]{6}$/i.test(v)){status("chart-settings-status","Invalid color. Previous settings retained.");return;}nextColors[key]=v;}
- periods=next;colors=nextColors;bandMultiplier=m;status("chart-settings-status","Chart-only settings applied. Scanner strategy unchanged.");draw();
+ periods=next;colors=nextColors;bandMultiplier=m;status("chart-settings-status",saveIndicatorSettings()?"Chart-only settings saved in this browser. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();
 }
-function resetIndicatorSettings(){for(const [key,v] of Object.entries(periodDefaults))el("chart-period-"+key).value=v;for(const [key,v] of Object.entries(colorDefaults))el("chart-color-"+key).value=v;el("chart-band-multiplier").value=2;applyIndicatorSettings();}
+function resetIndicatorSettings(){for(const [key,v] of Object.entries(periodDefaults))el("chart-period-"+key).value=v;for(const [key,v] of Object.entries(colorDefaults))el("chart-color-"+key).value=v;el("chart-band-multiplier").value=2;for(const id of visibilityIds)if(el(id))el(id).checked=visibilityDefaults[id];applyIndicatorSettings();}
 function draw(){svg.onclick=svg.onpointermove=svg.onpointerleave=null;svg.replaceChildren();status("chart-readout","");const frame=el("chart-frame").value, history=aggregate(frame), data=history.slice(-Number(el("chart-count").value));
 const I=globalThis.NepseIndicators, overlays=[];
 const close=history.map(r=>r.close);
@@ -80,7 +111,7 @@ async function load(){clearHistory();const id=generation;const s=el("chart-symbo
 async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 el("chart-settings-apply").addEventListener("click",applyIndicatorSettings);
 el("chart-settings-reset").addEventListener("click",resetIndicatorSettings);
-el("chart-levels")?.addEventListener("change",draw);
+
 el("chart-plan-run")?.addEventListener("click",()=>{
   scenarioPlan=null;
   const values=["chart-plan-entry","chart-plan-stop","chart-plan-target"].map(id=>Number(el(id)?.value));
@@ -92,6 +123,7 @@ el("chart-plan-run")?.addEventListener("click",()=>{
 });
 el("chart-plan-clear")?.addEventListener("click",()=>{resetScenario();draw();});
 for(const id of ["chart-plan-entry","chart-plan-stop","chart-plan-target"])el(id)?.addEventListener("input",()=>{scenarioPlan=null;status("chart-plan-status","Inputs changed — recalculate hypothetical geometry.");draw();});
-for(const id of ["chart-ema9","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-swings","chart-adx","chart-supertrend"])el(id)?.addEventListener("change",draw);
-el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-profile").addEventListener("change",draw);el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;resetScenario();});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
+for(const id of visibilityIds)el(id)?.addEventListener("change",visibilityChanged);
+el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;resetScenario();});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
+restoreIndicatorSettings();
 })();

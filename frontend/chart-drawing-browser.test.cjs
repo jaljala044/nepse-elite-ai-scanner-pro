@@ -13,7 +13,20 @@ async function load(page,symbol="AAA",frame="daily",data=rows){
 }
 const layer=page=>page.locator('svg[aria-label="Interactive chart drawing layer"]');
 const count=page=>layer(page).locator("g[data-id]").count();
-async function coords(page,x,y){const b=await layer(page).boundingBox();assert.ok(b);return {x:b.x+b.width*x/1000,y:b.y+b.height*y/440};}
+async function coords(page,x,y){
+  const overlay=layer(page);
+  await overlay.scrollIntoViewIfNeeded();
+  const point=await overlay.evaluate((svg,{x,y})=>{
+    const matrix=svg.getScreenCTM();
+    if(!matrix) throw new Error("Drawing layer has no screen transform");
+    const screen=new DOMPoint(x,y).matrixTransform(matrix);
+    const target=document.elementFromPoint(screen.x,screen.y);
+    return {x:screen.x,y:screen.y,hit:svg.contains(target),
+      target:target?.outerHTML.slice(0,220),bounds:svg.getBoundingClientRect().toJSON()};
+  },{x,y});
+  assert.ok(point.hit,`Drawing point (${x}, ${y}) misses overlay: ${JSON.stringify(point)}`);
+  return {x:point.x,y:point.y};
+}
 async function click(page,x,y){const p=await coords(page,x,y);await page.mouse.click(p.x,p.y);}
 async function tool(page,value){
   await page.bringToFront();

@@ -13,6 +13,8 @@ def week_key(day):
     return day - timedelta(days=day.weekday())
 
 def aggregate_complete(rows, sessions, as_of, period):
+    if period not in ("weekly", "monthly"):
+        raise ValueError("unsupported aggregation period")
     key = week_key if period == "weekly" else lambda d: d.replace(day=1)
     expected, actual = {}, {}
     for d in sessions:
@@ -20,14 +22,15 @@ def aggregate_complete(rows, sessions, as_of, period):
             expected.setdefault(key(d), set()).add(d)
     for row in rows:
         day = date.fromisoformat(str(row["date"]))
-        actual.setdefault(key(day), []).append(row)
+        if day <= as_of:
+            actual.setdefault(key(day), []).append(row)
     output, excluded = [], []
     for bucket, dates in sorted(expected.items()):
         if bucket == key(as_of):
             excluded.append(str(bucket))
             continue
-        group = actual.get(bucket, [])
-        if {date.fromisoformat(str(r["date"])) for r in group} != dates:
+        group = sorted(actual.get(bucket, []), key=lambda r: date.fromisoformat(str(r["date"])))
+        if len(group) != len(dates) or {date.fromisoformat(str(r["date"])) for r in group} != dates:
             output = []
             excluded.append(str(bucket))
             continue
@@ -70,8 +73,9 @@ def evaluate_multitimeframe(rows, *, eligible=False, verified_sessions=None, as_
     frames = {"daily":daily}
     excluded = {}
     # Include the full first calendar bucket in expected coverage, never infer it.
-    relevant = [d for d in sessions if week_key(d) >= week_key(min(observed)) or d.replace(day=1) >= min(observed).replace(day=1)]
     for period in ("weekly","monthly"):
+        key = week_key if period == "weekly" else lambda d: d.replace(day=1)
+        relevant = [d for d in sessions if key(d) >= key(min(observed))]
         frames[period], excluded[period] = aggregate_complete(bars, relevant, cutoff, period)
     for name, series in frames.items():
         structure = detect_structure(series)

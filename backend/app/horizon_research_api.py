@@ -1,0 +1,59 @@
+"""Authenticated, fail-closed horizon research request boundary.
+
+Only selectors are accepted from HTTP. No caller evidence, credentials,
+policy versions, booleans, scores or filesystem paths enter the evaluator.
+The default server provider is intentionally unavailable until deployment
+trust configuration is independently accepted. This route cannot issue BUY.
+"""
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .private_accounts import principal
+from .source_trust_registry import _utc
+
+router = APIRouter()
+
+
+class HorizonResearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    symbol: str = Field(pattern=r"^[A-Z0-9]{1,20}$")
+    horizon: Literal["t_plus_2", "swing", "positional", "investment"]
+    decision_cutoff: str = Field(min_length=20, max_length=40)
+    evidence_record_ids: list[str] = Field(min_length=1, max_length=16)
+
+    @field_validator("decision_cutoff")
+    @classmethod
+    def validate_cutoff(cls, value):
+        _utc(value, "decision_cutoff")
+        return value
+
+    @field_validator("evidence_record_ids")
+    @classmethod
+    def validate_ids(cls, values):
+        import re
+        if len(set(values)) != len(values) or any(
+            not re.fullmatch(r"[0-9a-f]{64}", value) for value in values
+        ):
+            raise ValueError("invalid_or_duplicate_evidence_ids")
+        return values
+
+
+@router.post("/v1/research/horizon-screen")
+def horizon_screen(payload: HorizonResearchRequest, response: Response,
+                   owner: str = Depends(principal)):
+    """Authenticated research boundary; no production provider is configured."""
+    from datetime import datetime, timezone
+    response.headers["Cache-Control"] = "private, no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    cutoff = _utc(payload.decision_cutoff, "decision_cutoff")
+    reason = ("future_cutoff" if cutoff > datetime.now(timezone.utc)
+              else "trusted_server_evidence_not_configured")
+    return {
+        "symbol": payload.symbol, "horizon": payload.horizon,
+        "decision_cutoff": payload.decision_cutoff,
+        "decision": "NO_TRADE", "research_only": True,
+        "production_eligible": False, "buy_authorized": False,
+        "reason": reason, "evidence": [],
+    }

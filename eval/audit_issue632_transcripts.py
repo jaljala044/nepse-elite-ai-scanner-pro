@@ -37,6 +37,21 @@ def strict_json_loads(payload):
                       parse_float=finite_float, parse_constant=reject_constant)
 
 
+def json_equal(left, right):
+    """Compare JSON values using JSON number semantics, not Python bool coercion."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return type(left) is type(right) and left == right
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return left == right
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(json_equal(left[k], right[k]) for k in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(json_equal(a, b) for a, b in zip(left, right))
+    return left == right
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -102,10 +117,10 @@ def audit(root=ROOT):
             ])
             require(case["prompt_sent"].startswith(prefix), "Prompt header mismatch: " + identity)
             prompt_context = strict_json_loads(case["prompt_sent"][len(prefix):])
-            require(json.dumps(prompt_context, sort_keys=True) == json.dumps(f["context"], sort_keys=True),
+            require(json_equal(prompt_context, f["context"]),
                     "Prompt context mismatch: " + identity)
             raw = strict_json_loads(case["raw_response_text"]) if case["raw_response_text"] else None
-            require(json.dumps(raw, sort_keys=True) == json.dumps(case["parsed_response"], sort_keys=True), "Raw/parsed mismatch: " + identity)
+            require(json_equal(raw, case["parsed_response"]), "Raw/parsed mismatch: " + identity)
             citations = (raw or {}).get("citations", [])
             require(isinstance(citations, list), "Invalid citation collection")
             rejected = [c for c in citations if not check_citation(c, f["context"])]

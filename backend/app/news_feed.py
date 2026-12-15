@@ -219,7 +219,11 @@ def parse_rss_feed(source: dict[str, str], payload: bytes, source_index: int = 0
         if link_node is not None:
             link = link_node.attrib.get("href", "") or (link_node.text or "").strip()
         link = urljoin(source["url"], link)
-        published_node = fields.get("pubdate") or fields.get("published") or fields.get("updated")
+        published_node = fields.get("pubdate")
+        if published_node is None:
+            published_node = fields.get("published")
+        if published_node is None:
+            published_node = fields.get("updated")
         published = "".join(published_node.itertext()).strip() if published_node is not None else None
         item = _item(source, title, link, published, source_index, index)
         if item:

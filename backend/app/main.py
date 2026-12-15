@@ -34,6 +34,7 @@ from .backtest_dashboard_export import build_dashboard_payload
 from .canonical_history_consumer import load_certified_ohlcv_bars
 from .runtime_generation import artifact_authorized, generation_status as gen_status
 from .ca_research_endpoints import register_ca_research_routes
+from .news_feed import router as news_router
 
 # Private stores and SQLite journals/WAL/SHM/temp files are created by the
 # kernel with the process umask. A permissive default (022) would expose them
@@ -46,6 +47,7 @@ app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
 app.add_middleware(BrokerResearchSecurity)
 register_ca_research_routes(app)
+app.include_router(news_router)
 
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:

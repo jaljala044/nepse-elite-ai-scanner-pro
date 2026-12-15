@@ -10,6 +10,9 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from types import MappingProxyType
+from dataclasses import dataclass
+from typing import Mapping
 from typing import Any
 
 from .source_trust_registry import (
@@ -24,6 +27,37 @@ def normalized_record_sha256(record: dict[str, Any]) -> str:
         record, sort_keys=True, separators=(",", ":"),
         ensure_ascii=False, allow_nan=False,
     ).encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class _VerifiedLedgerSnapshot:
+    """Internal evaluation-local index; never accept from HTTP or catalog rows."""
+    path: Path
+    sha256: str
+    head: str
+    latest_by_record: Mapping[str, bytes]
+
+
+def load_verified_ledger_snapshot(
+    ledger_path: str | Path, *, trusted_ledger_sha256: str, trusted_ledger_head: str,
+) -> _VerifiedLedgerSnapshot:
+    """Read and verify exactly one pinned byte snapshot, then index latest events."""
+    path = Path(ledger_path)
+    snapshot = path.read_bytes()
+    if hashlib.sha256(snapshot).hexdigest() != trusted_ledger_sha256:
+        raise ValueError("promotion_snapshot_digest_mismatch")
+    audit = verify_promotion_ledger_text(snapshot.decode("utf-8"))
+    if (not audit["valid"] or not trusted_ledger_head
+            or audit["last_event_sha256"] != trusted_ledger_head):
+        raise ValueError("promotion_snapshot_invalid")
+    latest = {}
+    for event in audit["events"]:
+        record_id = event.get("record_id")
+        if not isinstance(record_id, str) or not record_id:
+            raise ValueError("promotion_snapshot_record_id_invalid")
+        latest[record_id] = json.dumps(event, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return _VerifiedLedgerSnapshot(path, trusted_ledger_sha256, trusted_ledger_head,
+                                   MappingProxyType(latest))
 
 
 def verify_reviewed_capture(
@@ -43,6 +77,7 @@ def verify_reviewed_capture(
     expected_cutoff: str,
     expected_policy_version: str,
     decision_id: str,
+    _ledger_snapshot: _VerifiedLedgerSnapshot | None = None,
 ) -> bool:
     """Verify a pinned promotion without changing any bronze status or issuing BUY.
 
@@ -94,18 +129,21 @@ def verify_reviewed_capture(
             record["available_at"], "available_at"
         ):
             return False
-        snapshot = Path(ledger_path).read_bytes()
-        if hashlib.sha256(snapshot).hexdigest() != trusted_ledger_sha256:
+        snapshot = _ledger_snapshot
+        if snapshot is None:
+            snapshot = load_verified_ledger_snapshot(
+                ledger_path, trusted_ledger_sha256=trusted_ledger_sha256,
+                trusted_ledger_head=trusted_ledger_head,
+            )
+        if (type(snapshot) is not _VerifiedLedgerSnapshot
+                or snapshot.path != Path(ledger_path)
+                or snapshot.sha256 != trusted_ledger_sha256
+                or snapshot.head != trusted_ledger_head):
             return False
-        audit = verify_promotion_ledger_text(snapshot.decode('utf-8'))
-        if (not audit["valid"] or not trusted_ledger_head
-                or audit["last_event_sha256"] != trusted_ledger_head):
+        event_bytes = snapshot.latest_by_record.get(record["record_id"])
+        if event_bytes is None:
             return False
-        events = [event for event in audit["events"]
-                  if event.get("record_id") == record["record_id"]]
-        if not events:
-            return False
-        latest = events[-1]
+        latest = json.loads(event_bytes)
         expected = build_promotion_event(
             decision_id=decision_id, action="promote", record=record,
             registry=registry, raw_payload_sha256=raw_digest,

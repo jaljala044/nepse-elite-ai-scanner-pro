@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from .private_accounts import principal
 from .source_trust_registry import _utc
 from .reviewed_risk_provider import ReviewedRiskProvider
+from .buy_qualification import _REQUIRED_GATES
 
 router = APIRouter()
 
@@ -60,11 +61,22 @@ def horizon_screen(payload: HorizonResearchRequest, request: Request, response: 
             result = provider.evaluate(symbol=payload.symbol, horizon=payload.horizon,
                                        decision_cutoff=payload.decision_cutoff,
                                        record_ids=payload.evidence_record_ids)
-            return {**result, "symbol": payload.symbol, "horizon": payload.horizon,
+            gates = result.get("named_gate_research")
+            count = result.get("evidence_count")
+            reason_value = result.get("reason")
+            if (not isinstance(gates, dict)
+                    or not set(gates) <= set(_REQUIRED_GATES)
+                    or any(not isinstance(v, str) or v not in {"pass", "warn", "block", "unavailable"}
+                           for v in gates.values())
+                    or type(count) is not int or not 0 <= count <= len(payload.evidence_record_ids)
+                    or not isinstance(reason_value, str) or not reason_value):
+                raise ValueError("invalid_provider_response")
+            return {"reason": reason_value, "named_gate_research": dict(gates),
+                    "evidence_count": count, "symbol": payload.symbol, "horizon": payload.horizon,
                     "decision_cutoff": payload.decision_cutoff, "decision": "NO_TRADE",
                     "research_only": True, "production_eligible": False,
                     "buy_authorized": False}
-        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
             reason = "trusted_server_evidence_unavailable"
     return {
         "symbol": payload.symbol, "horizon": payload.horizon,

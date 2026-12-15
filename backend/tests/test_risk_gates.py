@@ -243,3 +243,43 @@ class RiskGateTests(unittest.TestCase):
             value="bull", available_at="2026-01-10T17:45:00+05:45"))
         self.assertEqual(self._eval(evidence)["gates"]["market_regime"]["status"], "pass")
 
+    def test_invalid_sector_excess_blocks_trusted_eligibility(self):
+        for value in ("invalid", "NaN", "Infinity", True, [], {}):
+            with self.subTest(value=value):
+                evidence = self._clear_evidence()
+                for item in evidence.values():
+                    item["trust_tier"] = "authenticated_store"
+                evidence["sector_participation"]["excess_return"] = value
+                result = self._eval(evidence, require_authenticated=True)
+                self.assertEqual(result["gates"]["sector_participation"]["status"], "unavailable")
+                self.assertFalse(result["eligible"])
+                self.assertFalse(result["trusted_eligible"])
+
+    def test_valid_nonpositive_sector_excess_remains_warning(self):
+        for value in ("0", "-0.05"):
+            evidence = self._clear_evidence()
+            evidence["sector_participation"]["excess_return"] = value
+            result = self._eval(evidence)
+            self.assertEqual(result["gates"]["sector_participation"]["status"], "warn")
+            self.assertTrue(result["eligible"])
+
+    def test_invalid_fundamental_metrics_block_trusted_eligibility(self):
+        for value in (True, False, "NaN", "Infinity", "-Infinity", "garbage", "", [], {}, None):
+            with self.subTest(value=value):
+                evidence = self._clear_evidence(
+                    fundamental_evidence=_Ev.item(metrics={"pe_ratio": value}))
+                for item in evidence.values():
+                    item["trust_tier"] = "authenticated_store"
+                result = self._eval(evidence, horizon="investment", require_authenticated=True)
+                self.assertEqual(result["gates"]["fundamental_valuation_evidence"]["status"], "unavailable")
+                self.assertFalse(result["eligible"])
+                self.assertFalse(result["trusted_eligible"])
+
+    def test_finite_fundamental_metrics_still_pass(self):
+        for value in ("10", 10, 10.5, Decimal("10.5")):
+            with self.subTest(value=value):
+                evidence = self._clear_evidence(
+                    fundamental_evidence=_Ev.item(metrics={"pe_ratio": value}))
+                result = self._eval(evidence, horizon="investment")
+                self.assertTrue(result["eligible"])
+                self.assertEqual(result["gates"]["fundamental_valuation_evidence"]["status"], "pass")

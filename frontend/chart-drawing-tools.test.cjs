@@ -64,3 +64,45 @@ assert.ok(drawing.includes('readStored(session.key,session.symbol)!==session.exp
 assert.ok(drawing.includes('session.queue=session.queue.then'));
 assert.ok(drawing.includes('if(storageSession===session)'));
 assert.ok(drawing.includes('Safe cross-tab storage unavailable'));
+
+
+/* Execute the actual persistence functions under a deterministic shared-lock
+ * scheduler. This tests conflicting writes, not the browser's lock implementation. */
+async function testPersistenceBehavior() {
+  const source = drawing.slice(drawing.indexOf("  function readStored("),drawing.indexOf("  function loadSaved("));
+  assert.ok(source.includes("function save()"));
+  const store = new Map(), queues = new Map();
+  const localStorage = {getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+  const locks = {request(k,options,fn){
+    assert.equal(options.mode,"exclusive");
+    const task=(queues.get(k)||Promise.resolve()).then(fn);
+    queues.set(k,task.catch(()=>{}));
+    return task;
+  }};
+  function tab(symbol, api=locks){
+    const key="nepse-chart-drawings-v2:"+symbol;
+    const ctx={localStorage,navigator:{locks:api},status:{textContent:""},S:{symbol,lastStored:"[]"},snap:()=>ctx.next,next:"[]"};
+    vm.createContext(ctx);
+    vm.runInContext(source+"\nthis.storageSession={key:"+JSON.stringify(key)+",symbol:"+JSON.stringify(symbol)+",expected:readStored("+JSON.stringify(key)+","+JSON.stringify(symbol)+"),queue:Promise.resolve()};this.saveDrawing=save;",ctx);
+    return ctx;
+  }
+  const a=tab("AAA"),b=tab("AAA");
+  a.next='[{"id":"a"}]';b.next='[{"id":"b"}]';
+  a.saveDrawing();b.saveDrawing();
+  await Promise.all([a.storageSession.queue,b.storageSession.queue]);
+  assert.equal(store.get("nepse-chart-drawings-v2:AAA"),a.next);
+  assert.match(b.status.textContent,/Save blocked/);
+  a.next='[{"id":"a2"}]';a.saveDrawing();
+  a.next='[{"id":"a3"}]';a.saveDrawing();
+  await a.storageSession.queue;
+  assert.equal(store.get("nepse-chart-drawings-v2:AAA"),a.next);
+  const c=tab("BBB");c.next='[{"id":"c"}]';c.saveDrawing();
+  await c.storageSession.queue;
+  assert.equal(store.get("nepse-chart-drawings-v2:BBB"),c.next);
+  assert.equal(store.get("nepse-chart-drawings-v2:AAA"),a.next);
+  const unsupported=tab("CCC",null);unsupported.next='[{"id":"u"}]';unsupported.saveDrawing();
+  assert.equal(store.has("nepse-chart-drawings-v2:CCC"),false);
+  assert.match(unsupported.status.textContent,/memory only/);
+  console.log("Drawing persistence behavior: conflict, sequential edits, symbol isolation and unsupported browser passed.");
+}
+testPersistenceBehavior().catch(error=>{console.error(error);process.exitCode=1;});

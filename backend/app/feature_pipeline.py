@@ -192,7 +192,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     }
     by_symbol = {}
     for row in prices:
-        by_symbol.setdefault(str(row.get("symbol", "")).upper(), []).append(row)
+        symbol = str(row.get("symbol", "")).strip().upper()
+        by_symbol.setdefault(symbol, []).append({**row, "symbol": symbol})
 
     # A malformed numeric OHLCV value invalidates that symbol's feature
     # evidence, not the entire multi-symbol snapshot. In particular, bool is
@@ -293,7 +294,15 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             smc_features_by_symbol[symbol] = run_symbol_feature(
                 symbol, "smc_features", smc_features, items, extra=smc_fallback,
             )
+    # A later producer failure invalidates all earlier diagnostics for that symbol.
     for symbol in feature_input_failures:
+        items = by_symbol[symbol]
+        fallback = invalid_feature(items, "invalid_ohlcv_input")
+        security_features[symbol] = dict(fallback)
+        trend_features[symbol] = {**fallback, "checks": {}}
+        volume_features[symbol] = dict(fallback)
+        wyckoff_features[symbol] = dict(fallback)
+        smc_features_by_symbol[symbol] = {**fallback, "timeframes": {}, "fvg": [], "liquidity_sweeps": []}
         if symbol in input_contracts["ohlcv"]["symbols"]:
             input_contracts["ohlcv"]["symbols"][symbol]["score_eligible"] = False
     input_contracts["ohlcv"]["score_eligible"] = (
@@ -301,6 +310,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     )
     input_contracts["ohlcv"]["feature_validation_failures"] = feature_input_failures
 
+    valid_prices = [row for symbol, items in by_symbol.items()
+                    if symbol and symbol not in feature_input_failures for row in items]
     broker_footprint = broker_footprint_features(broker_rows)
     if expected_symbols:
         expected_rs_symbols = [str(symbol).strip().upper() for symbol in expected_symbols]
@@ -311,7 +322,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             and str(row.get("session_date", "")) in canonical_sessions
         ]
         relative_strength = relative_strength_universe(
-            {symbol: by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
+            {symbol: by_symbol.get(symbol, []) for symbol in expected_rs_symbols
+             if symbol not in feature_input_failures},
             benchmark_rows,
             expected_symbols=expected_rs_symbols,
         )
@@ -325,7 +337,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         }
     if sector_membership is not None and expected_sector_members is not None and valid_calendar:
         sector_features = sector_strength_features(
-            prices, sector_membership=sector_membership,
+            valid_prices, sector_membership=sector_membership,
             expected_sector_members=expected_sector_members,
             session_dates=canonical_session_list,
         )
@@ -337,7 +349,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         }
     if expected_symbols is not None and valid_calendar:
         liquidity_snapshot = liquidity_tradability_features(
-            prices, expected_symbols=expected_symbols, session_dates=canonical_session_list,
+            valid_prices, expected_symbols=expected_symbols, session_dates=canonical_session_list,
         )
     else:
         liquidity_snapshot = {

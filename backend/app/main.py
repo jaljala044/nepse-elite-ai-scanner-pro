@@ -2181,6 +2181,8 @@ def candidate_history(symbol: str, request: Request):
     if len(ids) != 1:
         raise HTTPException(404, "Candidate identity unavailable")
     response = _canonical_runtime.research_history(symbol, next(iter(ids)))
+    # Explicitly publish the candidate endpoint policy; never promote research data.
+    response = {**response, "research_only": True, "production_eligible": False}
     return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
 
 @app.get("/v1/research/historical/{symbol}")

@@ -184,6 +184,14 @@ def _fundamentals_view(rec: dict | None) -> dict[str, Any]:
         "finality_status": rec.get("finality_status"),
         "source_validation_status": rec.get("source_validation_status"),
         "coverage": p.get("coverage"),
+        # P158 "unit" can originate from a normalized prior, not the
+        # publisher's metric-level source. Withhold until the mapping is
+        # independently verified; never present it as source truth.
+        "unit": None,
+        "unit_hint": p.get("unit_hint"),
+        "unit_normalization_factor": p.get("unit_normalization_factor"),
+        "unit_status": "unresolved_source_unit_mapping",
+        "figures_basis": p.get("figures_basis"),
     }
 
 

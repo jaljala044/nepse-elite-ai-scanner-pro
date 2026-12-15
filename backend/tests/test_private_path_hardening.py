@@ -119,6 +119,51 @@ class PrivatePathHardeningTests(unittest.TestCase):
             self.assertEqual(mode_of(decoy), 0o644,
                              "a symlinked sidecar must not chmod its target")
 
+    def test_hard_linked_sidecars_do_not_modify_alias_target(self):
+        with private_temp_directory() as base:
+            path = Path(base) / "accounts.sqlite3"
+            target = Path(base) / "unrelated.txt"
+            target.write_bytes(b"unrelated content")
+            target.chmod(0o644)
+            for suffix in ("-wal", "-journal", "-shm"):
+                with self.subTest(suffix=suffix):
+                    sidecar = path.with_name(path.name + suffix)
+                    os.link(target, sidecar)
+                    try:
+                        with self.assertRaises(PrivatePathError):
+                            secure_sidecars(path)
+                        self.assertEqual(mode_of(target), 0o644)
+                        self.assertEqual(target.read_bytes(), b"unrelated content")
+                    finally:
+                        sidecar.unlink()
+
+    @unittest.skipUnless(hasattr(os, "mkfifo") and hasattr(os, "O_NONBLOCK"),
+                         "requires POSIX FIFO and nonblocking open")
+    def test_fifo_paths_are_rejected_with_nonblocking_open(self):
+        from app import private_paths
+
+        with private_temp_directory() as base:
+            path = Path(base) / "accounts.sqlite3"
+            sidecar = path.with_name(path.name + "-wal")
+            os.mkfifo(path)
+            os.mkfifo(sidecar)
+            original_open = os.open
+
+            def guarded_open(name, flags, *args, **kwargs):
+                if Path(name).name in (path.name, sidecar.name):
+                    self.assertTrue(flags & os.O_NONBLOCK,
+                                    "FIFO open must never block")
+                return original_open(name, flags, *args, **kwargs)
+
+            with patch.object(private_paths.os, "open", side_effect=guarded_open):
+                for action in (private_paths.secure_database_file,
+                               private_paths.private_file_identity,
+                               private_paths.verify_private_sqlite,
+                               private_paths.secure_sidecars):
+                    with self.subTest(action=action.__name__):
+                        with self.assertRaises(PrivatePathError):
+                            action(path)
+
     def test_symlinked_database_file_itself_is_rejected(self):
         with private_temp_directory() as base:
             private = Path(base) / "private"

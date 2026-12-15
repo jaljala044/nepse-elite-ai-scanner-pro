@@ -103,7 +103,10 @@ const tick = () => new Promise(setImmediate);
 test("overview finishes failed cards and preserves missing values", async () => {
   let live = {
     indices: {data: [{index: "NEPSE & market", change: null, perChange: 1.2}]},
-    sector_values: [{indexName: "Banking", value: null, previous_value: 100}],
+    sector_values: [
+      {indexName: "Banking", value: null, previous_value: 100},
+      {indexName: "NegativePrev", value: 10, previous_value: -5}
+    ],
     top_stocks: {data: {top_gainer: [{symbol: "EBL", percentageChange: null}]}}
   };
   const byId = loadPanel(app, async url => {
@@ -115,6 +118,7 @@ test("overview finishes failed cards and preserves missing values", async () => 
   assert.equal(byId("overview-indices").children[0].children[0].textContent, "NEPSE & market");
   assert.equal(byId("overview-indices").children[0].children[2].textContent, "Unavailable (+1.20%)");
   assert.equal(byId("overview-sectors").children[0].children[2].textContent, "Unavailable");
+  assert.equal(byId("overview-sectors").children[1].children[2].textContent, "Unavailable");
   assert.equal(byId("overview-breadth").textContent, "Unavailable");
   assert.equal(byId("overview-tops").children[0].children[0].children[2].textContent, "Unavailable");
   assert.equal(byId("health-gauge").children[0].attributes["aria-label"], "Market health 42.0 of 100");
@@ -185,4 +189,37 @@ test("historical client accepts decimal-string bars only within the bound resear
   assert.equal(result.admitted_records, 0);
   payload.generation_id = "wrong";
   assert.equal((await window.Agent6History.fetchDaily("ABCD", opts)).rows.length, 0);
+});
+
+test("unified coverage rejects malformed rows before rendering", async () => {
+  const source = fs.readFileSync(path.join(root, "unified-coverage.js"), "utf8");
+  for (const rows of [[null], [{symbol: 123}], [{symbol:"NABIL",as_of:"2026-12-01",trend_status:{bad:true}}], [{symbol:"NABIL",as_of:"2026-12-02"}], [{symbol:"NABIL",as_of:"2026-12-01"},{symbol:"NABIL",as_of:"2026-12-01"}]]) {
+    const byId = loadPanel(source, async () => response({status:"archive_research_only",production_eligible:false,summary:{as_of:"2026-12-01"},rows}));
+    await tick();
+    assert.match(byId("unified-status").textContent,/^UNKNOWN/);
+    assert.equal(byId("unified-results").children.length,0);
+    assert.doesNotThrow(() => byId("unified-filter").handlers.input());
+  }
+});
+test("unified coverage preserves partial values, empty results and HTTP errors", async () => {
+  const source = fs.readFileSync(path.join(root, "unified-coverage.js"), "utf8");
+  const payload = {status:"archive_research_only",production_eligible:false,summary:{as_of:"2026-12-01"},rows:[{symbol:"NABIL",as_of:"2026-12-01",contiguous_observed_rows:0}]};
+  const byId = loadPanel(source, async () => response(payload));
+  await tick();
+  const cells = byId("unified-results").children[0].children[1].children;
+  assert.equal(cells[0].textContent,"NABIL");
+  assert.equal(cells[1].textContent,"0");
+  assert.equal(cells[2].textContent,"UNKNOWN");
+  byId("unified-filter").value="OTHER";
+  byId("unified-filter").handlers.input();
+  assert.equal(byId("unified-results").textContent,"No matching symbols.");
+  const empty = loadPanel(source, async () => response({...payload,rows:[]}));
+  await tick();
+  assert.match(empty("unified-status").textContent,/^No candidate equity rows/);
+  const failed = loadPanel(source, async () => ({ok:false,status:503}));
+  await tick();
+  assert.match(failed("unified-status").textContent,/UNKNOWN.*HTTP 503/);
+});
+test("unified coverage tracked build is byte-identical to source", () => {
+  assert.deepEqual(fs.readFileSync(path.join(root,"unified-coverage.js")),fs.readFileSync(path.join(root,"public-build","unified-coverage.js")));
 });

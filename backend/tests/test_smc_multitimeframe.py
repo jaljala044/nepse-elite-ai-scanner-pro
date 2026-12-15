@@ -161,3 +161,29 @@ class NumericalFrameTests(unittest.TestCase):
     def test_ipda_equilibrium(self):
         window=self.frame("weekly",[(100,110,90,100)]*20)["ipda"]["windows"]["20"]
         self.assertEqual((window["equilibrium"],window["location"]),(100,"equilibrium"))
+
+
+    def test_calendar_aggregation_orders_input_and_rejects_duplicate_sessions(self):
+        days = [date(2025,1,5), date(2025,1,6), date(2025,1,12)]
+        rows = [dict(date=str(d),open=o,high=h,low=l,close=c,volume=v)
+                for d,(o,h,l,c,v) in zip(days,[(10,13,9,12,100),(12,15,11,14,200),(14,16,13,15,300)])]
+        expected, _ = aggregate_complete(rows, days, days[-1], "weekly")
+        actual, _ = aggregate_complete(list(reversed(rows)), days, days[-1], "weekly")
+        self.assertEqual(actual, expected)
+        actual, excluded = aggregate_complete(rows + [rows[0]], days, days[-1], "weekly")
+        self.assertEqual(actual, [])
+        self.assertIn("2025-01-05", excluded)
+
+    def test_weekly_exclusions_do_not_include_earlier_month_only_buckets(self):
+        rows, days = self.fixture()
+        first = next(i for i,d in enumerate(days) if d >= "2026-03-16")
+        result = evaluate_multitimeframe(rows[first:], eligible=True,
+            verified_sessions=days, as_of=days[-1])
+        self.assertEqual(result["status"], "research_only")
+        first_week = str(week_key(date.fromisoformat(days[first])))
+        self.assertTrue(all(d >= first_week for d in result["excluded_periods"]["weekly"]))
+        self.assertIn("2026-03-01", result["excluded_periods"]["monthly"])
+
+    def test_unknown_aggregation_period_rejected(self):
+        with self.assertRaises(ValueError):
+            aggregate_complete([], [], date(2025,1,1), "unknown")

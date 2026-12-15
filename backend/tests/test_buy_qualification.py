@@ -100,6 +100,10 @@ class BuyQualificationTests(unittest.TestCase):
         with self.assertRaisesRegex(QualificationError, "security_id_mismatch"):
             self.build(record={"security_id": "999"})
 
+    def test_rejects_numeric_security_id_coercion(self):
+        with self.assertRaisesRegex(QualificationError, "security_id_mismatch"):
+            self.build(record={"security_id": 123})
+
     def test_rejects_cutoff_mismatch(self):
         with self.assertRaisesRegex(QualificationError, "cutoff_mismatch"):
             self.build(record={"decision_cutoff": "2026-12-13T11:00:00Z"})
@@ -296,7 +300,7 @@ class BuyQualificationTests(unittest.TestCase):
                                        "source_payload_sha256": hashlib.sha256(payload).hexdigest()})
 
     def test_rejects_nonstandard_json_constants_even_with_valid_digest(self):
-        for constant in (b"NaN", b"Infinity", b"-Infinity"):
+        for constant in (b"NaN", b"Infinity", b"-Infinity", b"1e999", b"-1e999"):
             with self.subTest(constant=constant):
                 payload = self.payload[:-1] + b', "metric": ' + constant + b"}"
                 with self.assertRaisesRegex(QualificationError, "payload_schema_invalid"):

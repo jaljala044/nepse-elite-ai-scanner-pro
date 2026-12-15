@@ -234,7 +234,16 @@ def _create_qualification_envelope(
             raise QualificationError("evidence_not_independently_verified_and_final")
         if record.get("trust_tier") not in {"authenticated_store", "producer_manifest"}:
             raise QualificationError("evidence_not_authenticated")
-        records.append(record)
+        # Gate math must consume the exact digest-bound payload, not unsigned
+        # convenience fields from the storage adapter. Keep authoritative trust
+        # metadata separate and override any conflicting raw labels.
+        records.append(_freeze({
+            **payload_record,
+            "source_payload_sha256": digest,
+            "source_validation_status": record["source_validation_status"],
+            "finality_status": record["finality_status"],
+            "trust_tier": record["trust_tier"],
+        }))
         evidence_refs.append(MappingProxyType({
             "record_id": record_id, "sha256": digest,
             "available_at": record["available_at"],
@@ -242,7 +251,7 @@ def _create_qualification_envelope(
             "policy_version": policy_version,
         }))
 
-    gates = resolve_named_gates(symbol, security_id, requested_horizon, records)
+    gates = resolve_named_gates(symbol, security_id, requested_horizon, list(records))
     if not isinstance(gates, Mapping) or set(gates) != set(_REQUIRED_GATES):
         raise QualificationError("named_risk_gates_incomplete")
     expected_gate_binding = {

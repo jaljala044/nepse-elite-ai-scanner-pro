@@ -460,5 +460,51 @@ class FeaturePipelineTests(unittest.TestCase):
         self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
 
 
+
+    def test_late_producer_failure_clears_diagnostics_and_peer_inputs(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+        dates = [(date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(260)]
+        rows = []
+        for day in dates:
+            for symbol in (" AAA ", "BBB"):
+                rows.append({
+                    "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:00:00Z",
+                    "open": 100, "high": 102, "low": 98, "close": 100,
+                    "previous_close": 100, "volume": 1000,
+                    "source_validation_status": "verified", "source_id": "test",
+                    "source_payload_sha256": DIGEST,
+                    "price_basis_status": "verified_unadjusted_no_actions",
+                    "corporate_action_status": "clear",
+                })
+        rows[-2]["open"] = -1
+        from app import feature_pipeline as pipeline
+        with patch.object(pipeline, "runtime_quarantine_keys", return_value=None), \
+             patch.object(pipeline, "relative_strength_universe", wraps=pipeline.relative_strength_universe) as rs, \
+             patch.object(pipeline, "sector_strength_features", return_value={"sectors": {}}) as sector, \
+             patch.object(pipeline, "liquidity_tradability_features", return_value={"symbols": {}}) as liquidity:
+            result = build_feature_snapshot(
+                rows, "2026-01-01T12:00:00Z", ["AAA", "BBB"],
+                sector_membership={}, expected_sector_members={"X": ["AAA", "BBB"]},
+                session_dates=dates, session_calendar_evidence=calendar_evidence(dates),
+                session_calendar_manifest=calendar_manifest(dates))
+        self.assertIn("AAA", result["feature_input_failures"])
+        self.assertNotIn(" AAA ", result["feature_input_failures"])
+        self.assertNotIn("BBB", result["feature_input_failures"])
+        self.assertFalse(result["input_contracts"]["ohlcv"]["symbols"]["AAA"]["score_eligible"])
+        for feature in ("security_features", "trend_features", "volume_features", "wyckoff_features", "smc_features"):
+            self.assertEqual(result[feature]["AAA"]["status"], "insufficient_evidence")
+            self.assertIsNone(result[feature]["AAA"]["score"])
+            self.assertIn("BBB", result[feature])
+        self.assertEqual(set(rs.call_args.args[0]), {"BBB"})
+        self.assertEqual(rs.call_args.kwargs["expected_symbols"], ["AAA", "BBB"])
+        for call in (sector, liquidity):
+            self.assertEqual({row["symbol"] for row in call.call_args.args[0]}, {"BBB"})
+        self.assertEqual(liquidity.call_args.kwargs["expected_symbols"], ["AAA", "BBB"])
+        self.assertEqual(sector.call_args.kwargs["expected_sector_members"], {"X": ["AAA", "BBB"]})
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+
+
 if __name__ == "__main__":
     unittest.main()

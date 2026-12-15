@@ -383,5 +383,84 @@ class FeaturePipelineTests(unittest.TestCase):
         self.assertEqual(result["quarantined_input_count"], 3)
 
 
+
+class FailedBreakoutPipelineTests(unittest.TestCase):
+    def fixture(self):
+        from datetime import date, timedelta
+        values = [(100,101,99,100)] * 2 + [
+            (100,110,99,100),(100,104,99,100),(100,103,99,100),
+            (110,112,109,111),(112,113,111,112),(109,110,108,109),
+        ]
+        rows = []
+        for i,(o,h,l,c) in enumerate(values):
+            day = (date(2026,1,1)+timedelta(days=i)).isoformat()
+            rows.append(dict(record_type="ohlcv",symbol="AAA",session_date=day,
+                             open=o,high=h,low=l,close=c,previous_close=values[max(0,i-1)][3],
+                             volume=10000,completed=True,available_at=day+"T16:00:00Z",
+                             source_validation_status="verified",source_id="test",
+                             source_payload_sha256=DIGEST,
+                             price_basis_status="verified_unadjusted_no_actions",
+                             corporate_action_status="clear"))
+        return rows
+
+    def scan(self, rows, days=None, verified=True):
+        days = days or sorted({r["session_date"] for r in rows})
+        return build_feature_snapshot(
+            rows,days[-1]+"T17:00:00Z",["AAA"],
+            session_dates=days,
+            session_calendar_evidence=calendar_evidence(days) if verified else None,
+            session_calendar_manifest=calendar_manifest(days) if verified else None,
+        )
+
+    def test_breakout_research_output_isolated_from_score(self):
+        result = self.scan(self.fixture())
+        output = result["failed_breakout_features"]["AAA"]
+        self.assertEqual(output["status"],"research_only")
+        self.assertEqual(output["candidates"][0]["state"],"failure_confirmed")
+        self.assertIsNone(output["production_score"])
+        self.assertFalse(output["recommendation_enabled"])
+        self.assertNotIn("failed_breakout",result["component_candidates"]["AAA"])
+        self.assertIsNone(result["component_candidates"]["AAA"]["smc"])
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"],"NO_TRADE")
+
+    def test_missing_completion_is_not_promoted_by_price_contract(self):
+        rows = self.fixture()
+        del rows[-1]["completed"]
+        output = self.scan(rows)["failed_breakout_features"]["AAA"]
+        self.assertEqual(output["status"],"unavailable")
+
+    def test_unverified_price_and_calendar_block_breakout(self):
+        rows = self.fixture()
+        self.assertEqual(self.scan(rows,verified=False)["failed_breakout_features"]["AAA"]["reason"],
+                         "eligibility_unverified")
+        rows[-1]["source_validation_status"] = "unverified"
+        self.assertEqual(self.scan(rows)["failed_breakout_features"]["AAA"]["reason"],
+                         "eligibility_unverified")
+
+    def test_missing_session_and_stale_last_candle_block_breakout(self):
+        rows = self.fixture()
+        days = [r["session_date"] for r in rows]
+        self.assertEqual(self.scan(rows[:3]+rows[4:],days)["failed_breakout_features"]["AAA"]["reason"],
+                         "calendar_coverage_mismatch")
+        self.assertEqual(self.scan(rows[:-1],days)["failed_breakout_features"]["AAA"]["reason"],
+                         "missing_current_session")
+
+    def test_future_price_cannot_change_observable_breakout(self):
+        rows = self.fixture()
+        days = [r["session_date"] for r in rows]
+        expected = self.scan(rows)["failed_breakout_features"]["AAA"]
+        future = dict(rows[-1],session_date="2026-01-09",available_at="2026-01-09T16:00:00Z",
+                      open=1000,high=1001,low=999,close=1000)
+        self.assertEqual(self.scan(rows+[future],days)["failed_breakout_features"]["AAA"],expected)
+
+    def test_quarantine_gap_blocks_entire_symbol(self):
+        from unittest.mock import patch
+        rows = self.fixture()
+        with patch("app.feature_pipeline.runtime_quarantine_keys",
+                   return_value=frozenset({("AAA",rows[3]["session_date"])})):
+            result = self.scan(rows)
+        self.assertNotIn("AAA",result["failed_breakout_features"])
+
+
 if __name__ == "__main__":
     unittest.main()

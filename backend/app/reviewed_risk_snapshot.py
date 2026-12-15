@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 import re
+import hashlib
 
 from .buy_qualification import (
     _ACTIVE_POLICY_VERSION, _ALLOWED_HORIZONS, _POLICY_FRESHNESS, _REQUIRED_GATES,
@@ -120,6 +121,9 @@ def evaluate_reviewed_risk_snapshot(
                        for rid in record_ids)
                 or len(set(record_ids)) != len(record_ids)):
             return _denied("invalid_or_duplicate_record_ids")
+        record_ids = tuple(record_ids)
+        # Freeze selected attestations before invoking any external reader.
+        attestations = {rid: deepcopy(attestations.get(rid)) for rid in record_ids}
         allowed_slots = _BASE_SLOTS | (
             {"fundamental_evidence"} if horizon == "investment" else set()
         )
@@ -205,9 +209,10 @@ def evaluate_reviewed_risk_snapshot(
         )
         # Recheck the pinned ledger after all reads; do not return a mixed
         # snapshot if a promotion/revocation arrived during evaluation.
-        import hashlib
         if hashlib.sha256(Path(ledger_path).read_bytes()).hexdigest() != ledger_sha256:
             return _denied("promotion_snapshot_changed")
+        if hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest() != manifest_sha256:
+            return _denied("identity_snapshot_changed")
         # Bind calculated research results to the same reviewed evidence set.
         named = _describe_named_gates(legacy)
         if price_features is not None:
@@ -248,6 +253,8 @@ def evaluate_reviewed_risk_snapshot(
         # again after it returns, before publishing any research results.
         if hashlib.sha256(Path(ledger_path).read_bytes()).hexdigest() != ledger_sha256:
             return _denied("promotion_snapshot_changed")
+        if hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest() != manifest_sha256:
+            return _denied("identity_snapshot_changed")
         # No descriptive status can confer production authorization.
         return {
             **_denied("production_gate_mapping_not_qualified"),
@@ -267,5 +274,5 @@ def evaluate_reviewed_risk_snapshot(
                 if name in legacy["gates"]
             },
         }
-    except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError):
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError, RecursionError):
         return _denied("invalid_review_configuration_or_evidence")

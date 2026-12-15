@@ -223,13 +223,18 @@ class ReplacementAttackTests(unittest.TestCase):
             assert_private_file_identity(self.path, identity)
 
     def test_hard_link_cannot_redirect_the_store_path(self):
-        # A hard link to the store is another name for the same inode; it is
-        # not a redirect. Replacing the path with a *different* inode reached
-        # through a hard link is still refused by the identity check.
+        # Pin the original before adding a link. A second name can produce
+        # different SQLite journal paths, so both names must fail validation.
+        identity = identity_of(self.path)
         alias = self.base / "alias.sqlite3"
         os.link(self.path, alias)
         self.assertEqual(os.stat(alias).st_ino, os.stat(self.path).st_ino)
-        identity = identity_of(self.path)
+        for path in (self.path, alias):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(PrivatePathError, "exactly one hard link"):
+                    identity_of(path)
+        with self.assertRaisesRegex(PrivatePathError, "exactly one hard link"):
+            assert_private_file_identity(self.path, identity)
         other = self.base / "other.sqlite3"
         sqlite3.connect(other).close()
         os.replace(other, self.path)

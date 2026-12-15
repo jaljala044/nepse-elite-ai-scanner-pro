@@ -163,6 +163,8 @@ def observe_daily(
     support_aligned = False
     if _positive_real(support_reference_price):
         support_distance = 100 * (latest_close / support_reference_price - 1)
+        if not isfinite(support_distance):
+            return dict(result, reason="nonfinite_support_distance")
         support_aligned = (support_distance >= 0 and (
             support_distance <= MAX_SUPPORT_DISTANCE_PCT
             or isclose(support_distance, MAX_SUPPORT_DISTANCE_PCT, rel_tol=0.0, abs_tol=1e-9)

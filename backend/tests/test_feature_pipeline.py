@@ -423,6 +423,15 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
         self.assertIsNone(result["component_candidates"]["AAA"]["smc"])
         self.assertEqual(result["aggregate_scores"]["AAA"]["action"],"NO_TRADE")
 
+    def test_padded_symbol_breakout_matches_normalized_eligibility(self):
+        rows = self.fixture()
+        expected = self.scan(rows)["failed_breakout_features"]["AAA"]
+        rows[5]["symbol"] = " AAA "
+        result = self.scan(rows)
+        self.assertEqual(result["failed_breakout_features"], {"AAA": expected})
+        self.assertEqual(expected["candidates"][0]["state"], "failure_confirmed")
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+
     def test_missing_completion_is_not_promoted_by_price_contract(self):
         rows = self.fixture()
         del rows[-1]["completed"]

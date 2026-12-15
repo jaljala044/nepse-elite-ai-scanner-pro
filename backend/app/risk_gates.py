@@ -72,20 +72,18 @@ def _parse_cutoff(as_of: str | None) -> datetime | None:
     return cutoff
 
 
-def _item_timestamp(item: dict) -> datetime | None:
-    """Latest declared availability timestamp on an evidence item."""
+def _item_timestamp(item: dict) -> datetime:
+    """Require availability and validate every supplied temporal claim."""
+    stamps = []
     for key in ("available_at", "as_of", "decision_time"):
+        if key not in item and key != "available_at":
+            continue
         raw = item.get(key)
-        if raw is None:
-            continue
-        try:
-            parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
-        except (TypeError, ValueError):
-            continue
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed
-    return None
+        if not isinstance(raw, str):
+            raise ValueError("invalid_evidence_timestamp")
+        parsed = _parse_cutoff(raw)
+        stamps.append(parsed.astimezone(timezone.utc))
+    return max(stamps)
 
 
 def _gate(status: str, detail: str, **extra) -> dict:
@@ -139,14 +137,23 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
         if not isinstance(item, dict):
             return {"_error": f"{name}_evidence_missing"}
         tier = item.get("trust_tier", TRUST_CALLER_ATTESTED)
+        if not isinstance(tier, str):
+            return {"_error": f"{name}_invalid_trust_tier"}
         trust_seen.append(tier)
         if require_authenticated and tier not in TRUSTED_TIERS:
             return {"_error": f"{name}_caller_attested_not_trusted"}
-        if item.get("status") not in {"verified", "observed"}:
+        if item.get("status") not in ("verified", "observed"):
             return {"_error": f"{name}_not_verified"}
         if cutoff is not None:
-            stamp = _item_timestamp(item)
-            if stamp is not None and stamp > cutoff:
+            try:
+                stamp = _item_timestamp(item)
+                if "session_date" in item:
+                    session = date.fromisoformat(item["session_date"])
+                    if session > cutoff.date():
+                        return {"_error": f"{name}_evidence_after_cutoff"}
+            except (TypeError, ValueError, OverflowError):
+                return {"_error": f"{name}_invalid_evidence_timestamp"}
+            if stamp > cutoff:
                 return {"_error": f"{name}_evidence_after_cutoff"}
         return item
 
@@ -377,7 +384,7 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
     warnings = sorted(name for name, g in gates.items()
                       if g["status"] == "warn")
     eligible = not hard_blocks
-    all_trusted = bool(trust_seen) and all(
+    all_trusted = cutoff is not None and bool(trust_seen) and all(
         tier in TRUSTED_TIERS for tier in trust_seen)
     return {
         "horizon": horizon,

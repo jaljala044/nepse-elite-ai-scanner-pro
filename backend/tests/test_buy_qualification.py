@@ -432,5 +432,46 @@ class BuyQualificationTests(unittest.TestCase):
             self.assertFalse(buy_authorized(envelope))
 
 
+    def test_null_gate_mapping_denied(self):
+        self.assertFalse(buy_authorized(replace(self.build(), gates=None)))
+
+    def test_scalar_gate_mapping_denied(self):
+        self.assertFalse(buy_authorized(replace(self.build(), gates=1)))
+
+    def test_unhashable_gate_members_denied(self):
+        self.assertFalse(buy_authorized(replace(self.build(), gates=[{}])))
+
+    def test_nonmapping_evidence_reference_denied(self):
+        self.assertFalse(buy_authorized(replace(self.build(), evidence=(1,))))
+
+    def test_mutable_evidence_container_denied(self):
+        envelope = self.build()
+        self.assertFalse(buy_authorized(replace(envelope, evidence=list(envelope.evidence))))
+
+    def test_unhashable_policy_version_denied(self):
+        self.assertFalse(buy_authorized(replace(self.build(), policy_version=[])))
+
+    def test_nonstring_envelope_digest_denied(self):
+        self.assertFalse(buy_authorized(replace(self.build(), envelope_id=b"0"*64)))
+
+    def test_utc_conversion_overflow_rejected(self):
+        from app.buy_qualification import _timestamp
+        for value in ("0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(QualificationError, "cutoff_invalid"):
+                    _timestamp(value, "cutoff")
+
+    def test_recursive_gate_result_rejected(self):
+        self.gates["data_quality"]["metrics"] = cycle = {}
+        cycle["self"] = cycle
+        with self.assertRaisesRegex(QualificationError, "risk_gate_nesting_invalid"):
+            self.build()
+
+    def test_unpaired_surrogate_gate_result_rejected(self):
+        self.gates["data_quality"]["metrics"] = {"label": "\ud800"}
+        with self.assertRaisesRegex(QualificationError, "envelope_serialization_invalid"):
+            self.build()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -182,6 +182,40 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(len(result["evidence"]), 15)
         self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})
 
+    def test_real_envelope_boundary_rejects_reviewed_bronze(self):
+        from unittest.mock import patch
+        from app.buy_qualification import create_qualification_envelope
+
+        with patch("app.reviewed_risk_snapshot.create_qualification_envelope",
+                   wraps=create_qualification_envelope) as issue:
+            result = self.evaluate(record_ids=[*self.ids, self.history_id])
+        issue.assert_called_once()
+        args = issue.call_args.kwargs
+        self.assertEqual(args["requested_symbol"], "SYM1")
+        self.assertEqual(args["requested_horizon"], "swing")
+        self.assertEqual(args["decision_cutoff"], self.cutoff)
+        self.assertEqual(args["evidence_record_ids"], [*self.ids, self.history_id])
+        for rid in args["evidence_record_ids"]:
+            record = args["evidence_record_lookup"](rid)
+            self.assertEqual(hashlib.sha256(record["payload_bytes"]).hexdigest(),
+                             record["source_payload_sha256"])
+            self.assertEqual(record["source_validation_status"], "review_required")
+            self.assertEqual(record["finality_status"], "provisional")
+        self.assertEqual(result["qualification_status"], "withheld")
+        self.assertEqual(result["qualification_reason"], "evidence_payload_record_mismatch")
+
+    def test_unexpected_envelope_result_still_cannot_authorize(self):
+        from unittest.mock import patch
+
+        with patch("app.reviewed_risk_snapshot.create_qualification_envelope",
+                   return_value=object()) as issue:
+            result = self.evaluate(record_ids=[*self.ids, self.history_id])
+        issue.assert_called_once()
+        self.assertEqual(result["qualification_status"], "withheld")
+        self.assertEqual(result["qualification_reason"], "unexpected_envelope_withheld")
+        self.assertFalse(result["buy_authorized"])
+        self.assertFalse(result["production_eligible"])
+
     def test_missing_record(self):
         self.assertEqual(self.evaluate(record_ids=self.ids[:-1])["reason"], "incomplete_gate_inputs")
 

@@ -1,6 +1,7 @@
 """Research-only ICT-style dealing ranges; not authenticated IPDA or order-book liquidity."""
 from .scanner import quality_errors
 from .market_structure import detect_structure
+from .zone_lifecycle import zone_lifecycle
 
 LOOKBACKS = (20, 40, 60)
 
@@ -14,15 +15,27 @@ def ipda_ranges(rows, *, eligible=False):
         return dict(result, reason="invalid_or_empty_history", errors=errors)
     bars = sorted(rows, key=lambda r: str(r["date"]))
     events = detect_structure(bars)["events"]
+    # Keep the existing formation-event schema, but derive lifecycle from
+    # the shared engine rather than maintaining a second touch-only tracker.
+    lifecycle = zone_lifecycle(bars, eligible=True)
+    if lifecycle["status"] != "research_only":
+        return dict(result, reason="zone_lifecycle_unavailable")
+    states = {zone["zone_id"]: zone for zone in lifecycle["zones"]}
     active = {}
     for event in events:
-        key = event.get("zone_id")
-        if event["type"] in ("fvg", "order_block") and key:
-            active[key] = dict(event, lifecycle="untested")
-        elif event["type"] == "zone_invalidated":
-            active.pop(key, None)
-        elif event["type"] == "zone_retest" and key in active:
-            active[key]["lifecycle"] = "touched"
+        if event["type"] not in ("fvg", "order_block"):
+            continue
+        key = event["zone_id"]
+        zone = states.get(key)
+        if zone is None:
+            return dict(result, reason="zone_lifecycle_identity_mismatch")
+        if zone["state"] == "invalidated":
+            continue
+        active[key] = dict(event, lifecycle=zone["state"],
+                           max_penetration=zone["max_penetration"],
+                           touch_count=zone["touch_count"],
+                           first_touch_date=zone["first_touch_date"],
+                           last_touch_date=zone["last_touch_date"])
     close = float(bars[-1]["close"])
     for n in LOOKBACKS:
         if len(bars) < n:
@@ -44,5 +57,5 @@ def ipda_ranges(rows, *, eligible=False):
     return dict(result, status="research_only", as_of=str(bars[-1]["date"]),
                 limitations=["Observed bars, not certified contiguous exchange sessions.",
                              "Chart levels are inferred, not verified orders.",
-                             "Zone touch does not establish full mitigation.",
+                             "Zone lifecycle penetration is an OHLC proxy, not proof of continuous fills.",
                              "No predictive calibration or production recommendation."])

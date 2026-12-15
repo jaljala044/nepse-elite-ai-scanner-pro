@@ -1,0 +1,157 @@
+"""Research-only bridge from signed capture review to the existing risk evaluator.
+
+Not a BUY qualification adapter: the existing engine lacks reviewed production
+trend/structure and volume confirmation rules. All outputs remain NO_TRADE.
+Configuration and attestations must be provided by the server, never HTTP.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping
+import re
+
+from .buy_qualification import (
+    _ACTIVE_POLICY_VERSION, _ALLOWED_HORIZONS, _POLICY_FRESHNESS, _REQUIRED_GATES,
+)
+from .instrument_manifest import load_pinned_security_lookup
+from .reviewed_capture_readback import read_reviewed_capture
+from .reviewed_capture_verification import normalized_record_sha256
+from .risk_gates import evaluate_risk_gates
+from .source_trust_registry import _utc
+
+_HEX = re.compile(r"[0-9a-f]{64}")
+_BASE_SLOTS = frozenset({
+    "market_regime", "sector_participation", "candidate_classification",
+    "late_stage_advance", "false_breakout", "relative_strength", "reward_risk",
+    "position_concentration_pct", "corporate_action_status", "data_freshness",
+    "chronology_status", "quarantine_status", "broker_identity_status",
+    "execution_constraints", "liquidity",
+})
+_INPUT_FIELDS = frozenset({"value", "alignment", "excess_return", "metrics",
+                           "reward_risk", "as_of", "turnover", "spread_pct"})
+
+
+def _denied(reason: str) -> dict:
+    return {
+        "decision": "NO_TRADE", "production_eligible": False,
+        "buy_authorized": False, "research_only": True,
+        "reason": reason, "legacy_risk_result": None, "evidence": [],
+        "named_gate_status": {name: "unavailable" for name in _REQUIRED_GATES},
+    }
+
+
+def evaluate_reviewed_risk_snapshot(
+    *, symbol: str, horizon: str, decision_cutoff: str, record_ids: list[str],
+    manifest_path: str | Path, manifest_sha256: str,
+    database_path: str | Path, capture_root: str | Path,
+    registry: dict[str, Any], registry_sha256: str,
+    ledger_path: str | Path, ledger_head: str, ledger_sha256: str,
+    reviewer_keys: dict[str, bytes],
+    attestations: Mapping[str, Mapping[str, Any]],
+) -> dict:
+    """Resolve signed, explicitly named evidence and reuse existing gate math.
+
+    A record ID selects a stored reviewed row, not its slot or trust tier.
+    The signed validation must expressly attest the slot and its review status.
+    A verified raw capture is not itself a production recommendation input.
+    """
+    try:
+        if horizon not in _ALLOWED_HORIZONS:
+            return _denied("unsupported_horizon")
+        cutoff = _utc(decision_cutoff, "decision_cutoff")
+        now = datetime.now(timezone.utc)
+        if cutoff > now:
+            return _denied("future_cutoff")
+        if not isinstance(symbol, str) or not symbol.strip():
+            return _denied("invalid_symbol")
+        if (not isinstance(record_ids, list) or not record_ids
+                or any(not isinstance(rid, str) or not _HEX.fullmatch(rid)
+                       for rid in record_ids)
+                or len(set(record_ids)) != len(record_ids)):
+            return _denied("invalid_or_duplicate_record_ids")
+        allowed_slots = _BASE_SLOTS | (
+            {"fundamental_evidence"} if horizon == "investment" else set()
+        )
+        if len(record_ids) != len(allowed_slots):
+            return _denied("incomplete_gate_inputs")
+        identity = load_pinned_security_lookup(
+            manifest_path, trusted_sha256=manifest_sha256,
+            decision_cutoff=decision_cutoff,
+        )(symbol.strip().upper())
+        if not identity:
+            return _denied("canonical_identity_unavailable")
+        canonical_symbol = identity["symbol"]
+        security_id = identity["security_id"]
+        inputs = {}
+        refs = []
+        # Copy server-held context to avoid aliasing mutable caller objects.
+        registry = deepcopy(registry)
+        reviewer_keys = dict(reviewer_keys)
+        for rid in record_ids:
+            attestation = deepcopy(attestations.get(rid))
+            if not isinstance(attestation, dict):
+                return _denied("review_attestation_missing")
+            validation = attestation.get("validation")
+            if not isinstance(validation, dict):
+                return _denied("review_attestation_invalid")
+            slot = validation.get("risk_gate_slot")
+            if (not isinstance(slot, str) or slot not in allowed_slots
+                    or slot in inputs
+                    or validation.get("risk_gate_input_status") != "verified"):
+                return _denied("gate_slot_not_uniquely_reviewed")
+            capture = read_reviewed_capture(
+                rid, database_path=database_path, capture_root=capture_root,
+                validation=validation, registry=registry,
+                trusted_registry_sha256=registry_sha256,
+                ledger_path=ledger_path, trusted_ledger_head=ledger_head,
+                trusted_ledger_sha256=ledger_sha256, reviewer_keys=reviewer_keys,
+                expected_symbol=canonical_symbol, expected_security_id=security_id,
+                expected_horizon=horizon, expected_cutoff=decision_cutoff,
+                expected_policy_version=_ACTIVE_POLICY_VERSION,
+                decision_id=attestation.get("decision_id"),
+            )
+            if capture is None:
+                return _denied("reviewed_capture_unavailable")
+            record, _ = capture
+            if record.get("risk_gate_slot") != slot:
+                return _denied("signed_slot_mismatch")
+            available = _utc(record["available_at"], "available_at")
+            if (available > cutoff or available > now
+                    or now - available > _POLICY_FRESHNESS[_ACTIVE_POLICY_VERSION]):
+                return _denied("stale_or_future_gate_input")
+            data = record.get("risk_gate_input")
+            if (not isinstance(data, dict) or not data
+                    or not set(data) <= _INPUT_FIELDS):
+                return _denied("invalid_gate_input_schema")
+            # Only the verified bridge stamps trust. Never copy inline
+            # status, eligibility, or trust-tier labels from evidence inputs.
+            inputs[slot] = {
+                **deepcopy(data), "status": "verified",
+                "trust_tier": "authenticated_store",
+                "available_at": record["available_at"],
+            }
+            refs.append({
+                "slot": slot, "record_id": rid,
+                "raw_sha256": record["source_payload_sha256"],
+                "normalized_sha256": normalized_record_sha256(record),
+            })
+        if set(inputs) != allowed_slots:
+            return _denied("incomplete_gate_inputs")
+        legacy = evaluate_risk_gates(
+            inputs, horizon=horizon, as_of=decision_cutoff,
+            require_authenticated=True, requires_broker_evidence=True,
+        )
+        # Report descriptive legacy gates, but never synthesize the missing
+        # production gate definitions or claim qualification eligibility.
+        return {
+            **_denied("production_gate_mapping_not_qualified"),
+            "symbol": canonical_symbol, "security_id": security_id,
+            "horizon": horizon, "decision_cutoff": decision_cutoff,
+            "policy_version": _ACTIVE_POLICY_VERSION,
+            "manifest_sha256": manifest_sha256,
+            "legacy_risk_result": legacy, "evidence": refs,
+        }
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError):
+        return _denied("invalid_review_configuration_or_evidence")

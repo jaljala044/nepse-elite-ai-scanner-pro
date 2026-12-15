@@ -1,9 +1,10 @@
 import unittest
-from unittest.mock import Mock
-import httpx
+from unittest.mock import Mock, patch
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from app.news_feed import (
-    SOURCE_URLS, _normalise, _qualified_timestamp, fetch_news_payloads,
+    SOURCE_URLS, _normalise, _qualified_timestamp, fetch_news_payloads, router,
 )
 
 
@@ -61,6 +62,50 @@ class NewsFeedTests(unittest.TestCase):
         items, errors = fetch_news_payloads(FakeClient())
         self.assertTrue(any(x["feed"] == "disclosures" for x in errors))
         self.assertIsInstance(items, list)
+
+
+class NewsRouteTests(unittest.TestCase):
+    def setUp(self):
+        app = FastAPI()
+        app.include_router(router)
+        self.client = TestClient(app)
+        self.payload = {
+            "status": "available", "source": "YONEPSE mirror",
+            "source_id": "yonepse_public_mirror", "source_tier": "third_party_mirror",
+            "retrieved_at": "2026-12-15T12:00:00Z", "cache_ttl_seconds": 300,
+            "freshness": "source_freshness_unverified", "errors": [],
+            "items": [
+                {"id": "mirror:disclosures:1", "symbol": "NABIL", "category": "Dividend",
+                 "record_type": "disclosures", "published_date": "2026-12-14"},
+                {"id": "mirror:exchange_messages:2", "symbol": "EBL", "category": "AGM/SGM",
+                 "record_type": "exchange_messages", "published_date": "2026-12-15"},
+            ],
+        }
+
+    def test_symbol_category_and_type_filters(self):
+        with patch("app.news_feed.get_news", return_value=self.payload):
+            response = self.client.get("/v1/news", params={
+                "symbol": "NABIL", "category": "Dividend", "record_type": "disclosures"
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["items"][0]["symbol"], "NABIL")
+
+    def test_date_filter_excludes_rows_without_source_date(self):
+        with patch("app.news_feed.get_news", return_value=self.payload):
+            response = self.client.get("/v1/news", params={"date_from": "2026-12-15"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+        self.assertEqual(response.json()["items"][0]["symbol"], "EBL")
+
+    def test_invalid_symbol_and_reversed_date_range_rejected(self):
+        with patch("app.news_feed.get_news", return_value=self.payload):
+            invalid_symbol = self.client.get("/v1/news", params={"symbol": "bad-symbol"})
+            reversed_dates = self.client.get("/v1/news", params={
+                "date_from": "2026-12-16", "date_to": "2026-12-15"
+            })
+        self.assertEqual(invalid_symbol.status_code, 422)
+        self.assertEqual(reversed_dates.status_code, 422)
 
 
 if __name__ == "__main__":

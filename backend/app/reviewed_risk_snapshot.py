@@ -14,6 +14,7 @@ import re
 
 from .buy_qualification import (
     _ACTIVE_POLICY_VERSION, _ALLOWED_HORIZONS, _POLICY_FRESHNESS, _REQUIRED_GATES,
+    QualificationError, create_qualification_envelope,
 )
 from .instrument_manifest import load_pinned_security_lookup
 from .reviewed_capture_readback import read_reviewed_capture
@@ -134,6 +135,7 @@ def evaluate_reviewed_risk_snapshot(
         security_id = identity["security_id"]
         inputs = {}
         refs = []
+        envelope_records = {}
         price_features = None
         # Copy server-held context to avoid aliasing mutable caller objects.
         registry = deepcopy(registry)
@@ -163,7 +165,8 @@ def evaluate_reviewed_risk_snapshot(
             )
             if capture is None:
                 return _denied("reviewed_capture_unavailable")
-            record, _ = capture
+            record, raw_payload = capture
+            envelope_records[rid] = {**deepcopy(record), "payload_bytes": raw_payload}
             if record.get("risk_gate_slot") != slot:
                 return _denied("signed_slot_mismatch")
             available = _utc(record["available_at"], "available_at")
@@ -219,6 +222,28 @@ def evaluate_reviewed_risk_snapshot(
                 gate["research_status"] = state
                 gate["price_history_record_id"] = history_ref["record_id"]
                 gate["price_history_normalized_sha256"] = history_ref["normalized_sha256"]
+        # Exercise the real qualification boundary using original stored
+        # bytes and unchanged authoritative statuses. Research review is
+        # NOT final certification; no envelope should issue from bronze.
+        def resolve_gates(symbol, security_id, horizon, records):
+            binding = {
+                "symbol": symbol, "security_id": security_id, "horizon": horizon,
+                "decision_cutoff": decision_cutoff, "policy_version": _ACTIVE_POLICY_VERSION,
+                "evidence_record_ids": tuple(record_ids),
+                "evidence_sha256s": tuple(r["source_payload_sha256"] for r in records),
+            }
+            return {name: {**gate, **binding} for name, gate in named.items()}
+
+        try:
+            create_qualification_envelope(
+                requested_symbol=canonical_symbol, requested_horizon=horizon,
+                decision_cutoff=decision_cutoff, evidence_record_ids=list(record_ids),
+                canonical_security_lookup=lambda symbol: identity if symbol == canonical_symbol else None,
+                evidence_record_lookup=envelope_records.get, resolve_named_gates=resolve_gates,
+            )
+            qualification_reason = "unexpected_envelope_withheld"
+        except QualificationError as exc:
+            qualification_reason = str(exc)
         # No descriptive status can confer production authorization.
         return {
             **_denied("production_gate_mapping_not_qualified"),
@@ -231,6 +256,8 @@ def evaluate_reviewed_risk_snapshot(
             "legacy_risk_result": legacy, "evidence": refs,
             "reviewed_price_features": price_features,
             "named_gate_research": named,
+            "qualification_status": "withheld",
+            "qualification_reason": qualification_reason,
             "unmapped_risk_checks": {
                 name: legacy["gates"][name] for name in _UNMAPPED_RISK_CHECKS
                 if name in legacy["gates"]

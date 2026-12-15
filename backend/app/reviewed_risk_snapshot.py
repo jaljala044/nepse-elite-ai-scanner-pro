@@ -19,7 +19,7 @@ from .buy_qualification import (
 )
 from .instrument_manifest import load_pinned_security_lookup
 from .reviewed_capture_readback import read_reviewed_capture
-from .reviewed_capture_verification import normalized_record_sha256
+from .reviewed_capture_verification import normalized_record_sha256, load_verified_ledger_snapshot
 from .risk_gates import evaluate_risk_gates
 from .reviewed_price_features import reviewed_price_features
 from .source_trust_registry import _utc
@@ -144,6 +144,13 @@ def evaluate_reviewed_risk_snapshot(
         # Copy server-held context to avoid aliasing mutable caller objects.
         registry = deepcopy(registry)
         reviewer_keys = dict(reviewer_keys)
+        try:
+            ledger_snapshot = load_verified_ledger_snapshot(
+                ledger_path, trusted_ledger_sha256=ledger_sha256,
+                trusted_ledger_head=ledger_head,
+            )
+        except (OSError, ValueError, TypeError, AttributeError):
+            return _denied("reviewed_capture_unavailable")
         for rid in record_ids:
             attestation = deepcopy(attestations.get(rid))
             if not isinstance(attestation, dict):
@@ -166,6 +173,7 @@ def evaluate_reviewed_risk_snapshot(
                 expected_horizon=horizon, expected_cutoff=decision_cutoff,
                 expected_policy_version=_ACTIVE_POLICY_VERSION,
                 decision_id=attestation.get("decision_id"),
+                _ledger_snapshot=ledger_snapshot,
             )
             if capture is None:
                 return _denied("reviewed_capture_unavailable")

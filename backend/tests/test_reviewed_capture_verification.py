@@ -69,6 +69,7 @@ class ReviewedCaptureTests(unittest.TestCase):
         self.assertTrue(event["accepted"], event)
         self.event = append_promotion_event(self.path, event)["event"]
         self.head = self.event["event_sha256"]
+        self.snapshot_sha = hashlib.sha256(self.path.read_bytes()).hexdigest()
 
     def sign(self):
         body = {k: v for k, v in self.validation.items() if k != "signature"}
@@ -82,6 +83,7 @@ class ReviewedCaptureTests(unittest.TestCase):
             record=self.record, raw_payload=self.raw, validation=self.validation,
             registry=self.registry, trusted_registry_sha256=self.pin,
             ledger_path=self.path, trusted_ledger_head=self.head,
+            trusted_ledger_sha256=self.snapshot_sha,
             reviewer_keys={"test-reviewer": self.key},
             expected_symbol="SYNTH", expected_security_id="synthetic-id",
             expected_horizon="swing", expected_cutoff=self.cutoff,
@@ -135,7 +137,8 @@ class ReviewedCaptureTests(unittest.TestCase):
         )
         head = append_promotion_event(self.path, event)["event"]["event_sha256"]
         self.assertFalse(self.verify())
-        self.assertFalse(self.verify(trusted_ledger_head=head))
+        self.assertFalse(self.verify(trusted_ledger_head=head,
+            trusted_ledger_sha256=hashlib.sha256(self.path.read_bytes()).hexdigest()))
 
     def test_recomputed_normalized_digest_without_signature(self):
         altered = {**self.record, "close": 999}
@@ -150,6 +153,16 @@ class ReviewedCaptureTests(unittest.TestCase):
 
     def test_missing_ledger(self):
         self.assertFalse(self.verify(ledger_path=self.path.with_name("missing.jsonl")))
+
+    def test_same_event_hash_different_snapshot(self):
+        # Whitespace changes do not change the existing canonical event hash.
+        # The full-file pin must still reject a changed byte sequence.
+        self.path.write_bytes(b" " + self.path.read_bytes())
+        self.assertFalse(self.verify())
+
+    def test_missing_or_wrong_snapshot_pin(self):
+        self.assertFalse(self.verify(trusted_ledger_sha256=""))
+        self.assertFalse(self.verify(trusted_ledger_sha256="0" * 64))
 
     def test_registry_tamper(self):
         registry = copy.deepcopy(self.registry)

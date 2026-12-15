@@ -41,7 +41,6 @@
         [item.symbol || "MARKET", item.category || "General",
           item.record_type || "notice", "THIRD-PARTY MIRROR"].join(" · "));
       const heading = textNode("h3", "", item.title);
-      const body = textNode("p", "news-body", item.body);
       const timing = item.published_at
         ? "Published " + item.published_at
         : item.timestamp_status === "timezone_missing"
@@ -61,7 +60,6 @@
       source.href = item.source_record_url; source.target = "_blank"; source.rel = "noopener noreferrer";
       links.append(source);
       article.append(meta, heading);
-      if (item.body) article.append(body);
       article.append(retrieved, links);
       fragment.append(article);
     });

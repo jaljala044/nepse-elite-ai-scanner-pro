@@ -506,3 +506,152 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(set(result), {"reason", "named_gate_research", "evidence_count",
                                        "decision", "research_only", "production_eligible",
                                        "buy_authorized"})
+
+    def _physical_http(self, *, mutate=None, config=None, change=None):
+        import os
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from app.main import app
+        from app.reviewed_risk_provider import ReviewedRiskProvider
+        args = dict(
+            manifest_path=self.manifest, manifest_sha256=self.manifest_sha,
+            database_path=self.db, capture_root=self.captures,
+            registry=self.registry, registry_sha256=self.registry_sha,
+            ledger_path=self.ledger, ledger_head=self.head,
+            ledger_sha256=self.ledger_sha,
+            reviewer_keys={"synthetic-reviewer": self.key},
+            attestations=self.attestations,
+        )
+        args.update(config or {})
+        provider = ReviewedRiskProvider(**args)
+        secret = "synthetic-http-tamper-" + "a"*32
+        payload = {"symbol": "SYM1", "horizon": "swing",
+                   "decision_cutoff": self.cutoff,
+                   "evidence_record_ids": [*self.ids, self.history_id]}
+        payload.update(change or {})
+        with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": secret,
+                                     "NEPSE_DEPLOYMENT_MODE": "development"}):
+            with patch.object(app.state, "reviewed_risk_provider", provider, create=True):
+                with TestClient(app) as client:
+                    if mutate:
+                        mutate()
+                    response = client.post("/v1/research/horizon-screen", json=payload,
+                        headers={"x-nepse-proxy-secret": secret,
+                                 "x-nepse-subject": "synthetic-user"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("no-store", response.headers["cache-control"])
+        data = response.json()
+        self.assertEqual(data["decision"], "NO_TRADE")
+        self.assertFalse(data["buy_authorized"])
+        self.assertFalse(data["production_eligible"])
+        self.assertEqual(data.get("evidence_count", 0), 0)
+        return data
+
+    def test_http_rejects_physically_modified_raw_bytes(self):
+        paths = list(self.captures.rglob("payload.bin"))
+        self.assertEqual(len(paths), 1)
+        path = paths[0]
+        original = path.read_bytes()
+        try:
+            self._physical_http(mutate=lambda: path.write_bytes(
+                bytes([original[0] ^ 1]) + original[1:]))
+        finally:
+            path.write_bytes(original)
+
+    def test_http_rejects_truncated_raw_capture(self):
+        path = next(self.captures.rglob("payload.bin"))
+        original = path.read_bytes()
+        try:
+            self._physical_http(mutate=lambda: path.write_bytes(original[:-1]))
+        finally:
+            path.write_bytes(original)
+
+    def test_http_rejects_missing_raw_capture(self):
+        path = next(self.captures.rglob("payload.bin"))
+        moved = path.with_name("test-temporary-payload.bin")
+        try:
+            self._physical_http(mutate=lambda: path.rename(moved))
+        finally:
+            if moved.exists():
+                moved.rename(path)
+
+    def test_http_rejects_changed_ledger_after_provider_initialization(self):
+        original = self.ledger.read_bytes()
+        try:
+            self._physical_http(mutate=lambda: self.ledger.write_bytes(original + b" "))
+        finally:
+            self.ledger.write_bytes(original)
+
+    def test_http_rejects_changed_manifest_after_provider_initialization(self):
+        original = self.manifest.read_bytes()
+        try:
+            self._physical_http(mutate=lambda: self.manifest.write_bytes(original + b" "))
+        finally:
+            self.manifest.write_bytes(original)
+
+    def test_http_rejects_wrong_registry_pin(self):
+        self._physical_http(config={"registry_sha256": "0"*64})
+
+    def test_http_rejects_wrong_ledger_head(self):
+        self._physical_http(config={"ledger_head": "0"*64})
+
+    def test_http_rejects_wrong_reviewer_key(self):
+        self._physical_http(config={"reviewer_keys": {"synthetic-reviewer": b"wrong-key"}})
+
+    def test_http_rejects_wrong_policy_attestation(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.history_id]["validation"]["policy_version"] = "v3.0"
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_unknown_record_selector(self):
+        self._physical_http(change={"evidence_record_ids": [*self.ids, "0"*64]})
+
+    def test_http_rejects_wrong_normalized_digest(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.ids[0]]["validation"]["normalized_record_sha256"] = "0"*64
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_wrong_raw_digest_attestation(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.ids[0]]["validation"]["payload_sha256"] = "0"*64
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_missing_history_attestation(self):
+        attestations = copy.deepcopy(self.attestations)
+        del attestations[self.history_id]
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_forged_promotion_decision_id(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.ids[0]]["decision_id"] = "unreviewed-decision"
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_forged_review_signature(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.ids[0]]["validation"]["signature"] = "0"*64
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_forged_signed_slot(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.ids[0]]["validation"]["risk_gate_slot"] = "price_history"
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_forged_signed_availability_context(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.ids[0]]["validation"]["validated_at"] = "2099-01-01T00:00:00Z"
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_missing_reviewer_identity(self):
+        attestations = copy.deepcopy(self.attestations)
+        del attestations[self.ids[0]]["validation"]["reviewer"]
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_wrong_parser_binding(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.ids[0]]["validation"]["parser_version"] = "unreviewed-parser"
+        self._physical_http(config={"attestations": attestations})
+
+    def test_http_rejects_wrong_schema_binding(self):
+        attestations = copy.deepcopy(self.attestations)
+        attestations[self.ids[0]]["validation"]["schema_version"] = "unreviewed-schema"
+        self._physical_http(config={"attestations": attestations})

@@ -366,6 +366,7 @@ def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:
     events = []
     errors = []
     previous = None
+    seen_decisions = set()
     for number, line in enumerate(snapshot.splitlines(), start=1):
         try:
             event = json.loads(line)
@@ -373,8 +374,13 @@ def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:
                 errors.append(f"line_{number}:previous_hash_mismatch")
             if event.get("event_sha256") != _event_hash(event):
                 errors.append(f"line_{number}:event_hash_mismatch")
-            if any(item.get("decision_id") == event.get("decision_id") for item in events):
+            decision_id = event.get("decision_id")
+            if not isinstance(decision_id, str) or not decision_id:
+                errors.append(f"line_{number}:invalid_decision_id")
+            elif decision_id in seen_decisions:
                 errors.append(f"line_{number}:duplicate_decision_id")
+            else:
+                seen_decisions.add(decision_id)
             previous = event.get("event_sha256")
             events.append(event)
         except (json.JSONDecodeError, TypeError, AttributeError):

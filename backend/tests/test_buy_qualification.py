@@ -308,10 +308,6 @@ class BuyQualificationTests(unittest.TestCase):
                                        "source_payload_sha256": hashlib.sha256(payload).hexdigest()})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_rejects_record_policy_replay(self):
         with self.assertRaisesRegex(QualificationError, "evidence_policy_version_mismatch"):
             self.build(record={"policy_version": "v3.0"})
@@ -330,3 +326,7 @@ if __name__ == "__main__":
         with self.assertRaisesRegex(QualificationError, "evidence_policy_version_mismatch"):
             self.build(record={"payload_bytes": self.payload,
                                "source_payload_sha256": hashlib.sha256(self.payload).hexdigest()})
+
+
+if __name__ == "__main__":
+    unittest.main()

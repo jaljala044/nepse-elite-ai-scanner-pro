@@ -205,8 +205,21 @@ def evaluate_reviewed_risk_snapshot(
         import hashlib
         if hashlib.sha256(Path(ledger_path).read_bytes()).hexdigest() != ledger_sha256:
             return _denied("promotion_snapshot_changed")
-        # Report descriptive legacy gates, but never synthesize the missing
-        # production gate definitions or claim qualification eligibility.
+        # Bind calculated research results to the same reviewed evidence set.
+        named = _describe_named_gates(legacy)
+        if price_features is not None:
+            history_ref = next(ref for ref in refs if ref["slot"] == "price_history")
+            for name, state in price_features["research_checks"].items():
+                gate = named[name]
+                previous = gate["research_status"]
+                if name == "data_quality":
+                    state = ("block" if "block" in (previous, state) else
+                             "unavailable" if "unavailable" in (previous, state) else
+                             "warn" if "warn" in (previous, state) else "pass")
+                gate["research_status"] = state
+                gate["price_history_record_id"] = history_ref["record_id"]
+                gate["price_history_normalized_sha256"] = history_ref["normalized_sha256"]
+        # No descriptive status can confer production authorization.
         return {
             **_denied("production_gate_mapping_not_qualified"),
             "symbol": canonical_symbol, "security_id": security_id,
@@ -217,7 +230,7 @@ def evaluate_reviewed_risk_snapshot(
             "ledger_head": ledger_head, "ledger_sha256": ledger_sha256,
             "legacy_risk_result": legacy, "evidence": refs,
             "reviewed_price_features": price_features,
-            "named_gate_research": _describe_named_gates(legacy),
+            "named_gate_research": named,
             "unmapped_risk_checks": {
                 name: legacy["gates"][name] for name in _UNMAPPED_RISK_CHECKS
                 if name in legacy["gates"]

@@ -87,3 +87,44 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
         item["content_sha256"] = "0" * 64
         self.assertIn("valuation_payload_provenance_missing",
                       validate_fundamental_item(item, kind="valuation", cutoff=CUTOFF))
+
+    def test_artifact_future_secondary_timestamps_denied(self):
+        for field in ("published_at", "available_at"):
+            with self.subTest(field=field):
+                item, errors = self.build(**{field: "2026-01-11T00:00:00Z"})
+                self.assertIsNone(item)
+                self.assertIn("valuation_published_after_cutoff", errors)
+
+    def test_artifact_invalid_secondary_timestamps_denied(self):
+        for value in (None, "invalid", "2026-01-09T00:00:00",
+                      "0001-01-01T00:00:00+01:00"):
+            with self.subTest(value=value):
+                item, errors = self.build(published_at=value)
+                self.assertIsNone(item)
+                self.assertIn("acquisition_timestamp_invalid", errors)
+
+    def test_artifact_uses_latest_availability(self):
+        item, errors = self.build(available_at="2026-01-09T12:00:00Z",
+                                  published_at="2026-01-08T00:00:00Z")
+        self.assertEqual(errors, [])
+        self.assertEqual(item["available_at"], "2026-01-09T12:00:00+00:00")
+        self.assertEqual(item["published_at"], "2026-01-08T00:00:00Z")
+
+    def test_artifact_conflicting_digest_alias_denied(self):
+        item, errors = self.build(payload_sha256="0" * 64)
+        self.assertIsNone(item)
+        self.assertIn("payload_sha256_conflict", errors)
+
+    def test_artifact_insecure_or_credentialed_url_denied(self):
+        for url in ("http://www.sebon.gov.np/report",
+                    "https://user:password@www.sebon.gov.np/report",
+                    "https://www.sebon.gov.np.example.invalid/report"):
+            with self.subTest(url=url):
+                item, errors = self.build(source_url=url)
+                self.assertIsNone(item)
+                self.assertIn("source_host_not_permitted", errors)
+
+    def test_artifact_unknown_kind_denied(self):
+        item, errors = build_fundamental_item(self.artifact(), kind="unknown", cutoff=CUTOFF)
+        self.assertIsNone(item)
+        self.assertIn("unsupported_fundamental_kind", errors)

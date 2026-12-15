@@ -33,12 +33,59 @@ _INPUT_FIELDS = frozenset({"value", "alignment", "excess_return", "metrics",
                            "reward_risk", "as_of", "turnover", "spread_pct"})
 
 
+# Map only equivalent legacy checks. A descriptive pass is not authorization.
+# In particular, distribution/false-breakout checks do not prove confirmed
+# trend structure, and a liquidity percentile is not execution approval.
+_RESEARCH_GATE_GROUPS = {
+    "data_quality": ("stale_or_invalid_data", "unresolved_chronology", "quarantined_records"),
+    "market_regime": ("market_regime",),
+    "sector_strength": ("sector_participation",),
+    "relative_strength": ("relative_strength",),
+    "broker_trust": ("unsupported_broker_identity",),
+    "liquidity_execution": ("illiquidity", "execution_settlement"),
+    "corporate_action": ("corporate_action_uncertainty",),
+    "reward_risk": ("reward_risk",),
+}
+# Preserve risk checks that have no equivalent named gate. They must not
+# disappear merely because the qualification vocabulary is narrower.
+_UNMAPPED_RISK_CHECKS = ("distribution_risk", "late_stage_advance",
+                         "false_breakout", "position_concentration",
+                         "fundamental_valuation_evidence")
+
+
+def _describe_named_gates(legacy: dict) -> dict:
+    """Explain legacy coverage without setting any production eligibility."""
+    checks = legacy.get("gates", {})
+    out = {}
+    for name in _REQUIRED_GATES:
+        group = _RESEARCH_GATE_GROUPS.get(name, ())
+        states = {key: checks.get(key, {}).get("status", "unavailable") for key in group}
+        if not group:
+            status = "unavailable"
+        elif "block" in states.values():
+            status = "block"
+        elif any(value not in {"pass", "warn"} for value in states.values()):
+            status = "unavailable"
+        elif "warn" in states.values():
+            status = "warn"
+        else:
+            status = "pass"
+        out[name] = {
+            "research_status": status, "legacy_checks": states,
+            "production_status": "unavailable",
+            "eligible": False, "trusted_eligible": False,
+        }
+    return out
+
+
 def _denied(reason: str) -> dict:
     return {
         "decision": "NO_TRADE", "production_eligible": False,
         "buy_authorized": False, "research_only": True,
         "reason": reason, "legacy_risk_result": None, "evidence": [],
         "named_gate_status": {name: "unavailable" for name in _REQUIRED_GATES},
+        "named_gate_research": _describe_named_gates({}),
+        "unmapped_risk_checks": {},
     }
 
 
@@ -163,6 +210,11 @@ def evaluate_reviewed_risk_snapshot(
             "registry_sha256": registry_sha256,
             "ledger_head": ledger_head, "ledger_sha256": ledger_sha256,
             "legacy_risk_result": legacy, "evidence": refs,
+            "named_gate_research": _describe_named_gates(legacy),
+            "unmapped_risk_checks": {
+                name: legacy["gates"][name] for name in _UNMAPPED_RISK_CHECKS
+                if name in legacy["gates"]
+            },
         }
     except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError):
         return _denied("invalid_review_configuration_or_evidence")

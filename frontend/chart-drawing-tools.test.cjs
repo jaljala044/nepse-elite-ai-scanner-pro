@@ -6,6 +6,7 @@ const root = __dirname;
 const drawing = fs.readFileSync(path.join(root, "chart-drawing-tools.js"), "utf8");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const build = fs.readFileSync(path.join(root, "build.mjs"), "utf8");
+const chart = fs.readFileSync(path.join(root, "chart.js"), "utf8");
 const requiredTools = [
   "trend","ray","extended","horizontal","h-ray","vertical","info-line","angle",
   "channel","disjoint-channel","reg-channel","flat-channel","fib","fib-ext","fib-fan","fib-arc","fib-circle","fib-channel","fib-speed","fib-wedge","fib-time",
@@ -28,4 +29,5 @@ for (const behavior of [
 assert.ok(!drawing.includes('d.frame===S.frame'), "drawings must remain visible across timeframes");
 assert.ok(html.includes('src="chart-drawing-tools.js"'), "drawing module must load in the app");
 assert.ok(build.includes('"chart-drawing-tools.js"'), "drawing module must be included in production build");
+assert.ok(chart.includes("frame,symbol"), "chart data event must publish the loaded symbol identity");
 console.log("Chart drawing toolkit contract: "+requiredTools.length+" tools and persistence/editing contracts passed.");

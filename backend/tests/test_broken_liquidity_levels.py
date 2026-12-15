@@ -87,3 +87,51 @@ class BrokenLiquidityTests(unittest.TestCase):
                                 low=99 if side == "high" else 88)
                 self.assertIsNone(smc_features(rows[:11])["premium_discount"])
                 self.assertIsNone(smc_features(rows[:12])["premium_discount"])
+
+
+    def test_fvg_gap_through_retires_active_gap_without_overlap(self):
+        for direction in ("bullish", "bearish"):
+            with self.subTest(direction=direction):
+                rows = [{"session_date": (date(2026,1,1)+timedelta(days=i)).isoformat(),
+                         "open":100, "high":101, "low":99, "close":100} for i in range(15)]
+                for i in range(9, 15):
+                    rows[i].update(open=110, high=111, low=109, close=110)
+                rows[12].update(open=95, high=96, low=94, close=95)
+                rows[13].update(open=94, high=95, low=93, close=94)
+                rows[14].update(open=93, high=94, low=92, close=93)
+                if direction == "bearish":
+                    for row in rows:
+                        row.update(open=200-row["open"], high=200-row["low"],
+                                   low=200-row["high"], close=200-row["close"])
+                identity = rows[10]["session_date"]
+                def gap(result):
+                    return next(g for g in result["fvg"] if g["formed_session"] == identity
+                                and g["direction"] == direction)
+                before = smc_features(rows[:12])
+                self.assertTrue(gap(before)["is_active_unmitigated"])
+                self.assertIsNone(gap(before)["invalidated_session"])
+                after = smc_features(rows)
+                self.assertEqual(gap(after)["status"], "open")
+                self.assertEqual(gap(after)["invalidated_session"], rows[12]["session_date"])
+                self.assertFalse(gap(after)["is_active_unmitigated"])
+                self.assertNotIn(gap(after), after["active_fvg"])
+                self.assertIsNone(gap(before)["invalidated_session"])
+
+    def test_fvg_boundary_touch_is_not_close_through_invalidation(self):
+        for direction in ("bullish", "bearish"):
+            with self.subTest(direction=direction):
+                rows = [{"session_date": (date(2026,1,1)+timedelta(days=i)).isoformat(),
+                         "open":100, "high":101, "low":99, "close":100} for i in range(13)]
+                for i in range(9, 13):
+                    rows[i].update(open=110, high=111, low=109, close=110)
+                rows[12].update(open=105, high=106, low=101, close=101)
+                if direction == "bearish":
+                    for row in rows:
+                        row.update(open=200-row["open"], high=200-row["low"],
+                                   low=200-row["high"], close=200-row["close"])
+                result = smc_features(rows)
+                gap = next(g for g in result["fvg"] if g["formed_session"] == rows[10]["session_date"]
+                           and g["direction"] == direction)
+                self.assertEqual(gap["status"], "mitigated")
+                self.assertIsNone(gap["invalidated_session"])
+                self.assertFalse(gap["is_active_unmitigated"])

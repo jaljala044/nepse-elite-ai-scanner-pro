@@ -175,7 +175,7 @@ class NumericalFrameTests(unittest.TestCase):
         self.assertIn("2025-01-05", excluded)
 
     def test_weekly_exclusions_do_not_include_earlier_month_only_buckets(self):
-        rows, days = self.fixture()
+        rows, days = MultiTimeframeTests().fixture()
         first = next(i for i,d in enumerate(days) if d >= "2026-03-16")
         result = evaluate_multitimeframe(rows[first:], eligible=True,
             verified_sessions=days, as_of=days[-1])

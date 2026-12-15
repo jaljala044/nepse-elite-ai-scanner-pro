@@ -12,7 +12,7 @@ producers are absent the dependency is reported as missing.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -40,7 +40,10 @@ def _aware(value: Any):
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return None
-    return parsed
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        return None
 
 
 def validate_fundamental_item(item: Any, *, kind: str,
@@ -51,6 +54,11 @@ def validate_fundamental_item(item: Any, *, kind: str,
     timezone-aware evaluation timestamp.
     """
     reasons: list[str] = []
+    if kind not in ("fundamentals", "valuation"):
+        return ["unsupported_fundamental_kind"]
+    cutoff = _aware(cutoff)
+    if cutoff is None:
+        return ["invalid_fundamental_cutoff"]
     if not isinstance(item, dict):
         return [f"{kind}_evidence_missing"]
     if item.get("status") != "verified":
@@ -69,14 +77,15 @@ def validate_fundamental_item(item: Any, *, kind: str,
 
     # Reporting period must be explicit and parseable.
     period = item.get("reporting_period")
-    if not isinstance(period, str) or not _PERIOD_RE.match(period.strip()):
+    if not isinstance(period, str) or not _PERIOD_RE.fullmatch(period.strip()):
         reasons.append(f"{kind}_reporting_period_missing_or_invalid")
 
     # Publication must be timezone-aware and not after the cutoff.
-    published = _aware(item.get("available_at") or item.get("published_at"))
-    if published is None:
+    timestamps = [item[key] for key in ("available_at", "published_at", "fetched_at") if key in item]
+    parsed = [_aware(value) for value in timestamps]
+    if not parsed or any(value is None for value in parsed):
         reasons.append(f"{kind}_publication_timestamp_invalid")
-    elif published > cutoff:
+    elif max(parsed) > cutoff:
         reasons.append(f"{kind}_published_after_cutoff")
 
     # Metrics must be a non-empty mapping containing at least one finite
@@ -89,13 +98,16 @@ def validate_fundamental_item(item: Any, *, kind: str,
         if not numeric_values:
             reasons.append(f"{kind}_metrics_contain_no_numeric_values")
         if kind == "valuation":
-            present = {str(k).strip().lower() for k in metrics}
+            present = {k.strip().lower() for k, v in metrics.items()
+                       if isinstance(k, str) and _numeric(v)}
             if not present & VALUATION_METRICS:
                 reasons.append("valuation_metrics_missing_recognized_multiple")
 
     # Provenance: a content hash or source payload reference is required.
-    if not (item.get("source_payload_sha256") or item.get("payload_sha256")
-            or item.get("content_sha256")):
+    digests = [item[key] for key in ("source_payload_sha256", "payload_sha256", "content_sha256")
+               if key in item]
+    if not digests or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+                          for value in digests) or len(set(digests)) != 1:
         reasons.append(f"{kind}_payload_provenance_missing")
 
     return reasons

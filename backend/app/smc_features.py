@@ -134,7 +134,7 @@ def smc_features(rows: list[dict]) -> dict:
     if len(bars) < MIN_DAILY_HISTORY:
         return {"status": "insufficient_evidence", "reason": "requires_10_valid_ohlc_sessions",
                 "history_sessions": len(bars), "timeframes": {}, "fvg": [], "liquidity_sweeps": [],
-                "active_liquidity_sweeps": [],
+                "active_liquidity_sweeps": [], "active_fvg": [],
                 "score": None}
     daily = _structure(bars, "daily")
 
@@ -148,13 +148,22 @@ def smc_features(rows: list[dict]) -> dict:
             low, high, direction = current["high"], first["low"], "bearish"
         else:
             continue
-        mitigated = any(
-            later["low"] <= high and later["high"] >= low
-            for later in bars[i+1:]
-        )
+        # Preserve the legacy overlap status and experimental score. Report
+        # close-through invalidation separately, including gaps over the zone.
+        mitigated = False
+        invalidated_session = None
+        for later in bars[i+1:]:
+            if invalidated_session is None and (
+                later["close"] < low if direction == "bullish" else later["close"] > high
+            ):
+                invalidated_session = later["session_date"]
+            if later["low"] <= high and later["high"] >= low:
+                mitigated = True
         gaps.append({"direction": direction, "formed_session": current["session_date"],
                      "lower": round(low, 4), "upper": round(high, 4),
                      "status": "mitigated" if mitigated else "open",
+                     "invalidated_session": invalidated_session,
+                     "is_active_unmitigated": not mitigated and invalidated_session is None,
                      "mitigation_rule": "subsequent bar range overlaps the gap"})
     gaps = gaps[-20:]
 
@@ -226,7 +235,8 @@ def smc_features(rows: list[dict]) -> dict:
             "monthly": {**_structure(monthly_bars, "monthly"),
                         "period_note": "latest calendar month excluded as potentially incomplete"},
         },
-        "fvg": gaps, "liquidity_sweeps": sweeps[-20:],
+        "fvg": gaps, "active_fvg": [gap for gap in gaps if gap["is_active_unmitigated"]],
+        "liquidity_sweeps": sweeps[-20:],
         "active_liquidity_sweeps": [event for event in sweeps if event["status"] == "candidate"][-20:],
         "premium_discount": daily.get("dealing_range"),
         "score": evidence_score,

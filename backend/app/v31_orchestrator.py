@@ -10,7 +10,7 @@ satisfy authenticated risk prerequisites. Missing evidence withholds scores rath
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Any
 
 from .risk_gates import evaluate_risk_gates
@@ -18,19 +18,10 @@ from .scoring_engine import score_feature_bundle
 from .trade_plan import build_trade_plan
 from .investment_horizon import generate_investment_review
 from .research_trust import stamp_mapping
+from .fundamental_evidence import _aware
 
 HORIZONS = ("t_plus_2", "swing", "positional", "investment")
 TECHNICAL_HORIZONS = ("t_plus_2", "swing", "positional")
-
-
-def _aware(value: Any) -> datetime | None:
-    try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        return None
-    if parsed.tzinfo is None or parsed.utcoffset() is None:
-        return None
-    return parsed
 
 
 def _strict_bool(value: Any) -> bool:
@@ -89,7 +80,7 @@ def _sector_participation_evidence(candidate: dict,
     if not isinstance(item, dict):
         return None
     classification = item.get("classification")
-    if classification not in _SECTOR_ALIGNMENT:
+    if not isinstance(classification, str) or classification not in _SECTOR_ALIGNMENT:
         return None
     return {
         "status": "observed",
@@ -139,8 +130,7 @@ def evaluate_candidate(candidate: dict, *, horizon: str,
             not isinstance(existing, dict)
             or "sector_participation" not in existing):
         candidate = dict(candidate)
-        candidate["risk_evidence"] = dict(
-            candidate.get("risk_evidence") or {})
+        candidate["risk_evidence"] = dict(existing) if isinstance(existing, dict) else {}
         candidate["risk_evidence"]["sector_participation"] = sector_evidence
 
     bundle = candidate.get("feature_bundle") or {}
@@ -178,8 +168,8 @@ def evaluate_candidate(candidate: dict, *, horizon: str,
             {"symbol": candidate.get("symbol"),
              "fundamentals": candidate.get("fundamentals"),
              "valuation": candidate.get("valuation"),
-             "as_of_date": cutoff.date().isoformat()},
-            as_of_date=cutoff.date().isoformat(),
+             "as_of_date": cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date().isoformat()},
+            as_of_date=cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date().isoformat(),
             as_of_timestamp=decision_time)
         result["investment_review"] = review
         if review["status"] != "review_candidate":
@@ -258,6 +248,9 @@ def build_horizon_screen(candidates: dict[str, dict], *,
     cutoff = _aware(decision_time)
     if cutoff is None:
         raise ValueError("decision_time_must_be_timezone_aware")
+
+    if cutoff > datetime.now(timezone.utc):
+        raise ValueError("future_decision_time")
 
     # Optional validated market context: when the caller supplies a
     # market-health snapshot, its regime fills candidates' missing

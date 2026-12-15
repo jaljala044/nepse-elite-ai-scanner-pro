@@ -655,3 +655,139 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         attestations = copy.deepcopy(self.attestations)
         attestations[self.ids[0]]["validation"]["schema_version"] = "unreviewed-schema"
         self._physical_http(config={"attestations": attestations})
+
+    def _assert_snapshot_denied(self, result, reason):
+        self.assertEqual(result["reason"], reason)
+        self.assertIsNone(result["legacy_risk_result"])
+        self.assertEqual(result["evidence"], [])
+        self.assertTrue(all(g["research_status"] == "unavailable"
+                            for g in result["named_gate_research"].values()))
+
+    def test_identity_changed_during_risk_evaluation(self):
+        from unittest.mock import patch
+        from app.risk_gates import evaluate_risk_gates
+        original = self.manifest.read_bytes()
+        def changed(*args, **kwargs):
+            result = evaluate_risk_gates(*args, **kwargs)
+            self.manifest.write_bytes(original + b" ")
+            return result
+        try:
+            with patch("app.reviewed_risk_snapshot.evaluate_risk_gates", side_effect=changed):
+                self._assert_snapshot_denied(self.evaluate(), "identity_snapshot_changed")
+        finally:
+            self.manifest.write_bytes(original)
+
+    def test_identity_changed_during_envelope_evaluation(self):
+        from unittest.mock import patch
+        from app.buy_qualification import create_qualification_envelope
+        original = self.manifest.read_bytes()
+        def changed(*args, **kwargs):
+            try:
+                return create_qualification_envelope(*args, **kwargs)
+            finally:
+                self.manifest.write_bytes(original + b" ")
+        try:
+            with patch("app.reviewed_risk_snapshot.create_qualification_envelope",
+                       side_effect=changed):
+                self._assert_snapshot_denied(
+                    self.evaluate(record_ids=[*self.ids, self.history_id]),
+                    "identity_snapshot_changed")
+        finally:
+            self.manifest.write_bytes(original)
+
+    def test_selector_mutated_during_capture_read(self):
+        from unittest.mock import patch
+        from app.reviewed_capture_readback import read_reviewed_capture
+        selected = list(self.ids)
+        def changed(*args, **kwargs):
+            selected.clear()
+            return read_reviewed_capture(*args, **kwargs)
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=changed):
+            result = self.evaluate(record_ids=selected)
+        self.assertEqual([r["record_id"] for r in result["evidence"]], self.ids)
+        self.assertEqual(result["reason"], "production_gate_mapping_not_qualified")
+
+    def test_attestation_map_cleared_during_capture_read(self):
+        from unittest.mock import patch
+        from app.reviewed_capture_readback import read_reviewed_capture
+        attestations = copy.deepcopy(self.attestations)
+        def changed(*args, **kwargs):
+            attestations.clear()
+            return read_reviewed_capture(*args, **kwargs)
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=changed):
+            result = self.evaluate(attestations=attestations)
+        self.assertEqual(len(result["evidence"]), 15)
+
+    def test_nested_attestation_mutated_during_capture_read(self):
+        from unittest.mock import patch
+        from app.reviewed_capture_readback import read_reviewed_capture
+        attestations = copy.deepcopy(self.attestations)
+        def changed(*args, **kwargs):
+            attestations[self.ids[-1]]["validation"]["signature"] = "0"*64
+            return read_reviewed_capture(*args, **kwargs)
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=changed):
+            result = self.evaluate(attestations=attestations)
+        self.assertEqual(len(result["evidence"]), 15)
+
+    def test_registry_mutated_during_capture_read(self):
+        from unittest.mock import patch
+        from app.reviewed_capture_readback import read_reviewed_capture
+        registry = copy.deepcopy(self.registry)
+        def changed(*args, **kwargs):
+            registry.clear()
+            return read_reviewed_capture(*args, **kwargs)
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=changed):
+            result = self.evaluate(registry=registry)
+        self.assertEqual(len(result["evidence"]), 15)
+
+    def test_reviewer_keys_mutated_during_capture_read(self):
+        from unittest.mock import patch
+        from app.reviewed_capture_readback import read_reviewed_capture
+        keys = {"synthetic-reviewer": self.key}
+        def changed(*args, **kwargs):
+            keys.clear()
+            return read_reviewed_capture(*args, **kwargs)
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=changed):
+            result = self.evaluate(reviewer_keys=keys)
+        self.assertEqual(len(result["evidence"]), 15)
+
+    def test_recursive_attestation_fails_closed(self):
+        attestations = copy.deepcopy(self.attestations)
+        nested = {}
+        for _ in range(2000):
+            nested = {"nested": nested}
+        attestations[self.ids[0]]["nested"] = nested
+        self._assert_snapshot_denied(self.evaluate(attestations=attestations),
+                                     "invalid_review_configuration_or_evidence")
+
+    def test_manifest_removed_during_risk_evaluation(self):
+        from unittest.mock import patch
+        from app.risk_gates import evaluate_risk_gates
+        original = self.manifest.read_bytes()
+        def changed(*args, **kwargs):
+            result = evaluate_risk_gates(*args, **kwargs)
+            self.manifest.unlink()
+            return result
+        try:
+            with patch("app.reviewed_risk_snapshot.evaluate_risk_gates", side_effect=changed):
+                self._assert_snapshot_denied(self.evaluate(),
+                                             "invalid_review_configuration_or_evidence")
+        finally:
+            self.manifest.write_bytes(original)
+
+    def test_ledger_removed_during_envelope_evaluation(self):
+        from unittest.mock import patch
+        from app.buy_qualification import create_qualification_envelope
+        original = self.ledger.read_bytes()
+        def changed(*args, **kwargs):
+            try:
+                return create_qualification_envelope(*args, **kwargs)
+            finally:
+                self.ledger.unlink()
+        try:
+            with patch("app.reviewed_risk_snapshot.create_qualification_envelope",
+                       side_effect=changed):
+                self._assert_snapshot_denied(self.evaluate(),
+                                             "invalid_review_configuration_or_evidence")
+        finally:
+            self.ledger.write_bytes(original)

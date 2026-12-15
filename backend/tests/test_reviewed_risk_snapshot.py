@@ -547,6 +547,37 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(data.get("evidence_count", 0), 0)
         return data
 
+
+    def test_http_orchestrated_cross_symbol_replay(self):
+        self._physical_http(change={"symbol": "SYM2"})
+
+    def test_http_orchestrated_cross_horizon_replay(self):
+        self._physical_http(change={"horizon": "positional"})
+
+    def test_http_orchestrated_investment_replay(self):
+        self._physical_http(change={"horizon": "investment"})
+
+    def test_http_orchestrated_t_plus_2_replay(self):
+        self._physical_http(change={"horizon": "t_plus_2"})
+
+    def test_http_orchestrated_changed_cutoff(self):
+        self._physical_http(change={"decision_cutoff": (datetime.fromisoformat(self.cutoff.replace("Z", "+00:00")) - timedelta(seconds=1)).isoformat()})
+
+    def test_http_orchestrated_future_cutoff(self):
+        self._physical_http(change={"decision_cutoff": "9998-01-01T00:00:00Z"})
+
+    def test_http_orchestrated_stale_cutoff(self):
+        self._physical_http(change={"decision_cutoff": "2020-01-01T00:00:00Z"})
+
+    def test_http_orchestrated_partial_evidence(self):
+        self._physical_http(change={"evidence_record_ids": self.ids[:1]})
+
+    def test_http_orchestrated_history_only(self):
+        self._physical_http(change={"evidence_record_ids": [self.history_id]})
+
+    def test_http_orchestrated_missing_required_slot(self):
+        self._physical_http(change={"evidence_record_ids": [*self.ids[:-1], self.history_id]})
+
     def test_http_rejects_physically_modified_raw_bytes(self):
         paths = list(self.captures.rglob("payload.bin"))
         self.assertEqual(len(paths), 1)

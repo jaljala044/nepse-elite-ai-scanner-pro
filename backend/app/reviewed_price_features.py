@@ -1,0 +1,62 @@
+"""Compute existing descriptive price features from a signed history bundle.
+
+The caller must first verify the complete normalized bundle and original
+capture against the review ledger. This module does not certify sessions,
+adjustments, or finality and never authorizes trading.
+"""
+from datetime import date, timedelta, timezone
+from math import isfinite
+
+from .market_structure import detect_structure
+from .trend_features import minervini_trend_template
+from .volume_vsa_features import volume_vsa_features
+from .source_trust_registry import _utc
+
+
+def reviewed_price_features(record, *, symbol, security_id, cutoff):
+    """Reject mixed identity, incomplete candles and malformed histories."""
+    rows = record.get("history")
+    sessions = record.get("reviewed_sessions")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 1500:
+        raise ValueError("invalid_history")
+    if not isinstance(sessions, list) or len(sessions) != len(rows):
+        raise ValueError("invalid_reviewed_sessions")
+    boundary = _utc(cutoff, "decision_cutoff")
+    local_day = boundary.astimezone(timezone(timedelta(hours=5, minutes=45))).date()
+    normalized = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("invalid_history_row")
+        if row.get("symbol") != symbol or row.get("security_id") != security_id:
+            raise ValueError("history_identity_mismatch")
+        day = date.fromisoformat(row["session_date"])
+        if day.isoformat() != row["session_date"] or day > local_day:
+            raise ValueError("invalid_history_date")
+        if _utc(row["available_at"], "available_at") > boundary:
+            raise ValueError("future_history_row")
+        if row.get("completed") is not True:
+            raise ValueError("incomplete_candle")
+        values = {}
+        for name in ("open", "high", "low", "close", "volume"):
+            value = row[name]
+            if isinstance(value, bool):
+                raise ValueError("invalid_numeric_field")
+            value = float(value)
+            if not isfinite(value) or (value < 0 if name == "volume" else value <= 0):
+                raise ValueError("invalid_numeric_field")
+            values[name] = value
+        if values["high"] < max(values["open"], values["close"], values["low"]) or values["low"] > min(values["open"], values["close"]):
+            raise ValueError("invalid_ohlc")
+        normalized.append({"session_date": day.isoformat(), "date": day.isoformat(), **values})
+    normalized.sort(key=lambda row: row["session_date"])
+    days = [row["session_date"] for row in normalized]
+    if len(set(days)) != len(days) or sessions != days:
+        raise ValueError("history_session_mismatch")
+    trend = minervini_trend_template(normalized)
+    volume = volume_vsa_features(normalized)
+    structure = detect_structure(normalized)
+    return {
+        "history_sessions": len(days), "last_session": days[-1],
+        "trend": trend, "volume": volume, "structure": structure,
+        "production_eligible": False,
+    }

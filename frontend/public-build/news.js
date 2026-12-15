@@ -107,8 +107,9 @@
     try {
       const data = await requestFeed(q, "market");
       const count = data.count ?? data.items.length;
+      const failedFeeds = Array.isArray(data.errors) ? data.errors.length : 0;
       status.textContent = count + " records · " + data.source + " · retrieved " + data.retrieved_at +
-        " · source freshness not independently verified.";
+        " · source freshness not independently verified" + (failedFeeds ? " · " + failedFeeds + " source feed(s) unavailable" : "") + ".";
       renderItems(panel, data.items, "No records match these filters.");
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -124,8 +125,9 @@
     host.replaceChildren();
     try {
       const data = await requestFeed(q, "stock");
+      const failedFeeds = Array.isArray(data.errors) ? data.errors.length : 0;
       stockStatus.textContent = data.count + " records for " + activeSymbol +
-        " · source freshness not independently verified.";
+        " · source freshness not independently verified" + (failedFeeds ? " · " + failedFeeds + " source feed(s) unavailable" : "") + ".";
       renderItems(host, data.items, "No notices for " + activeSymbol + " are available in this feed.");
     } catch (error) {
       if (error.name === "AbortError") return;

@@ -6,8 +6,11 @@ import argparse
 import csv
 import ctypes
 import fcntl
+import hashlib
+import io
 import json
 import os
+import stat
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -60,17 +63,38 @@ def copy_bounded(reader, writer):
         writer.write(chunk)
 
 
-def snapshot_input(source, target, digest):
-    """Copy once to a private file, verify those bytes, and parse only that snapshot."""
-    source = Path(source)
-    require(not source.is_symlink() and source.is_file(), f"Input must be a regular non-symlink file: {source}")
+@contextmanager
+def open_regular_input(source):
+    """Validate the opened descriptor, not a prior observation of its path."""
+    require(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"),
+            "Safe input opening is unsupported on this platform")
+    descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        require(stat.S_ISREG(os.fstat(descriptor).st_mode),
+                f"Input must be a regular non-symlink file: {source}")
+        with os.fdopen(descriptor, "rb", closefd=False) as reader:
+            yield reader
+    finally:
+        os.close(descriptor)
+
+
+def verified_snapshot(reader, target, digest):
+    """Return immutable bytes whose digest is checked before any parsing."""
+    buffer = io.BytesIO()
+    copy_bounded(reader, buffer)
+    payload = buffer.getvalue()
+    require(hashlib.sha256(payload).hexdigest() == digest, f"SHA-256 mismatch: {target}")
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
-    with source.open("rb") as reader, target.open("xb") as writer:
-        copy_bounded(reader, writer)
+    with target.open("xb") as writer:
+        writer.write(payload)
     target.chmod(0o400)
-    require_digest(target, digest)
-    return target
+    return payload
+
+
+def snapshot_input(source, target, digest):
+    with open_regular_input(source) as reader:
+        return verified_snapshot(reader, target, digest)
 
 
 @contextmanager
@@ -126,12 +150,12 @@ def overlay_directory(root):
     return matches[0]
 
 
-def index(path):
+def index(payload, label):
     rows = {}
-    with path.open(newline="", encoding="utf-8-sig") as stream:
+    with io.TextIOWrapper(io.BytesIO(payload), newline="", encoding="utf-8-sig") as stream:
         for row in csv.DictReader(stream):
             identity = tuple(row[field] for field in KEY)
-            require(all(identity) and identity not in rows, f"Blank or duplicate identity in {path}")
+            require(all(identity) and identity not in rows, f"Blank or duplicate identity in {label}")
             rows[identity] = row
     return rows
 
@@ -219,32 +243,25 @@ def install(root, ledger_path=None):
         work = Path(directory)
         snapshots = work / "verified-inputs"
         snapshots.mkdir(mode=0o700)
-        manifest_snapshot = snapshot_input(
-            overlay / MANIFEST, snapshots / MANIFEST, MANIFEST_SHA
-        )
-        provenance_snapshot = snapshot_input(
-            overlay / PROVENANCE, snapshots / PROVENANCE, PROVENANCE_SHA
-        )
-        corrections_snapshot = snapshot_input(
-            overlay / CORRECTIONS, snapshots / CORRECTIONS, CORRECTIONS_SHA
-        )
-        provenance = json.loads(provenance_snapshot.read_bytes())
-        corrections = index(corrections_snapshot)
+        manifest_snapshot = snapshots / MANIFEST
+        provenance_snapshot = snapshots / PROVENANCE
+        corrections_snapshot = snapshots / CORRECTIONS
+        snapshot_input(overlay / MANIFEST, manifest_snapshot, MANIFEST_SHA)
+        provenance_bytes = snapshot_input(overlay / PROVENANCE, provenance_snapshot, PROVENANCE_SHA)
+        corrections_bytes = snapshot_input(overlay / CORRECTIONS, corrections_snapshot, CORRECTIONS_SHA)
+        provenance = json.loads(provenance_bytes)
+        corrections = index(corrections_bytes, CORRECTIONS)
         protected = {tuple(identity) for identity in provenance["protected_owner_closed_keys"]}
         require(len(corrections) == CORRECTION_ROWS and not protected.intersection(corrections),
                 "Correction count or protected owner decision mismatch")
 
+        ledger_snapshot = snapshots / "ledger.csv"
         if ledger_path is None:
-            ledger_snapshot = snapshots / "ledger.csv"
-            with urlopen(LEDGER_URL, timeout=90) as response, ledger_snapshot.open("xb") as writer:
-                copy_bounded(response, writer)
-            ledger_snapshot.chmod(0o400)
-            require_digest(ledger_snapshot, LEDGER_SHA)
+            with urlopen(LEDGER_URL, timeout=90) as response:
+                ledger_bytes = verified_snapshot(response, ledger_snapshot, LEDGER_SHA)
         else:
-            ledger_snapshot = snapshot_input(
-                ledger_path, snapshots / "ledger.csv", LEDGER_SHA
-            )
-        ledger = index(ledger_snapshot)
+            ledger_bytes = snapshot_input(ledger_path, ledger_snapshot, LEDGER_SHA)
+        ledger = index(ledger_bytes, "ledger.csv")
         require(len(ledger) == LEDGER_ROWS and all(row["eligible"] == "BLOCKED" for row in ledger.values()),
                 "Canonical baseline row count or disposition mismatch")
         require(corrections.keys() <= ledger.keys(), "Correction without an exact canonical identity")

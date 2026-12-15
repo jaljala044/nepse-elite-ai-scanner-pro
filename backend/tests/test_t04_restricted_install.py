@@ -2,6 +2,7 @@
 import csv
 import importlib.util
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -119,6 +120,48 @@ class T04RestrictedInstallTests(unittest.TestCase):
                 "SELECT owner_turnover FROM restricted_candidates"
             ).fetchone()[0]
         self.assertEqual(amount, "123.45")
+
+    def test_opened_input_rejects_symlink_and_fifo(self):
+        link = self.root / "input-link"
+        link.symlink_to(self.approved)
+        fifo = self.root / "input-pipe"
+        os.mkfifo(fifo)
+        for source in (link, fifo):
+            with self.subTest(source=source):
+                with self.assertRaises((OSError, ValueError)):
+                    installer.snapshot_input(source, self.root / "snapshot", installer.CORRECTIONS_SHA)
+                self.assertFalse((self.root / "snapshot").exists())
+
+    def test_parser_uses_verified_buffer_even_if_snapshot_is_temporarily_changed(self):
+        real_index = installer.index
+        real_snapshot = installer.snapshot_input
+        paths = {}
+
+        def remember(source, target, digest):
+            payload = real_snapshot(source, target, digest)
+            paths[Path(target).name] = Path(target)
+            return payload
+
+        def mutate_during_parse(payload, label):
+            snapshot = paths[label]
+            original = snapshot.read_bytes()
+            snapshot.chmod(0o600)
+            try:
+                snapshot.write_bytes(original.replace(b"123.45", b"999.99")
+                                     .replace(b"UNVERIFIED", b"TAMPERED"))
+                return real_index(payload, label)
+            finally:
+                snapshot.write_bytes(original)
+                snapshot.chmod(0o400)
+
+        with patch.object(installer, "snapshot_input", side_effect=remember), \
+             patch.object(installer, "index", side_effect=mutate_during_parse):
+            installed = installer.install(self.artifact, self.ledger)
+        with duckdb.connect(installed["database"], read_only=True) as store:
+            row = store.execute(
+                "SELECT owner_turnover, source_ca_clearance FROM restricted_candidates"
+            ).fetchone()
+        self.assertEqual(row, ("123.45", "UNVERIFIED"))
 
     def test_publication_failure_leaves_no_partial_release_and_retry_is_possible(self):
         with patch.object(

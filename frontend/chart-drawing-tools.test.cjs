@@ -20,7 +20,7 @@ for (const behavior of [
   'localStorage.setItem(key()', 'localStorage.getItem(key()', 'pointermove',
   'pointerup', 'data-handle', 'function styleSelected', 'function history',
   'function reorder', 'function beginDrag', 'nepse-chart-data',
-  'extendLeft', 'extendRight', 'STORE+S.symbol', 'panel.insertBefore(toolbar,wrap)'
+  'extendLeft', 'extendRight', 'STORE+S.symbol', 'panel.insertBefore(toolbar,wrap)',\n  'flat-channel', 'S.lastStored', 'drawings changed in another tab', 'nextSymbol',\n  'ev.detail.symbol', 'suppressClick', 'pointercancel', 'points.length!==required()',\n  'p.date<S.rows[0].date', 'dateDelta'
 ]) assert.ok(drawing.includes(behavior), "missing drawing behavior: "+behavior);
 assert.ok(!drawing.includes('d.frame===S.frame'), "drawings must remain visible across timeframes");
 assert.ok(html.includes('src="chart-drawing-tools.js"'), "drawing module must load in the app");

@@ -23,6 +23,9 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff):
     if not isinstance(sessions, list) or len(sessions) != len(rows):
         raise ValueError("invalid_reviewed_sessions")
     boundary = _utc(cutoff, "decision_cutoff")
+    capture_available = _utc(record["available_at"], "capture_available_at")
+    if capture_available > boundary:
+        raise ValueError("future_history_capture")
     local_day = boundary.astimezone(timezone(timedelta(hours=5, minutes=45))).date()
     normalized = []
     for row in rows:
@@ -38,6 +41,8 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff):
             raise ValueError("history_available_before_session")
         if available > boundary:
             raise ValueError("future_history_row")
+        if available > capture_available:
+            raise ValueError("history_row_after_capture")
         if row.get("completed") is not True:
             raise ValueError("incomplete_candle")
         values = {}

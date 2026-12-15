@@ -51,3 +51,22 @@ class BrokenLiquidityTests(unittest.TestCase):
         result = smc_features([])
         self.assertEqual(result["active_liquidity_sweeps"], [])
         self.assertEqual(result["liquidity_sweeps"], [])
+
+
+    def test_structure_break_emitted_once_per_pivot_in_both_directions(self):
+        for side in ("high", "low"):
+            with self.subTest(side=side):
+                rows = [{"session_date": (date(2026,1,1)+timedelta(days=i)).isoformat(),
+                         "open":100, "high":101, "low":99, "close":100} for i in range(14)]
+                rows[4][side] = 110 if side == "high" else 90
+                for i in (7, 9):
+                    rows[i].update(close=111 if side == "high" else 89,
+                                   high=112 if side == "high" else 101,
+                                   low=99 if side == "high" else 88)
+                direction = "bullish" if side == "high" else "bearish"
+                events = smc_features(rows)["timeframes"]["daily"]["events"]
+                matching = [e for e in events if e["direction"] == direction
+                            and e["pivot_session"] == rows[4]["session_date"]]
+                self.assertEqual(len(matching), 1)
+                self.assertEqual(matching[0]["session_date"], rows[7]["session_date"])
+                self.assertEqual(matching[0]["event"], "bos")

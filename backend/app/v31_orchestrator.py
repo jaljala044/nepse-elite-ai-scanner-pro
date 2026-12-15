@@ -409,3 +409,31 @@ def build_horizon_screen(candidates: dict[str, dict], *,
                       "require complete coverage and all gates. No "
                       "production recommendation is authorized.",
     }
+
+
+def evaluate_reviewed_candidate(*, symbol: str, horizon: str, decision_cutoff: str,
+                                record_ids: list[str], **server_config: Any) -> dict:
+    """Internal server-only selector path; reuse the signed snapshot evaluator.
+
+    Deliberately do not derive composite scores, trade plans or BUY prerequisites
+    from the descriptive reviewed gates. Full production feature qualification
+    is still absent. The HTTP boundary never supplies server_config.
+    """
+    from .reviewed_risk_snapshot import evaluate_reviewed_risk_snapshot
+
+    snapshot = evaluate_reviewed_risk_snapshot(
+        symbol=symbol, horizon=horizon, decision_cutoff=decision_cutoff,
+        record_ids=record_ids, **server_config,
+    )
+    return {
+        "reason": snapshot["reason"],
+        "named_gate_research": {
+            name: item["research_status"]
+            for name, item in snapshot["named_gate_research"].items()
+        },
+        "evidence_count": len(snapshot["evidence"]),
+        "decision": "NO_TRADE",
+        "research_only": True,
+        "production_eligible": False,
+        "buy_authorized": False,
+    }

@@ -137,3 +137,28 @@ class BrokenLiquidityTests(unittest.TestCase):
                 self.assertEqual(gap["status"], "mitigated")
                 self.assertIsNone(gap["invalidated_session"])
                 self.assertFalse(gap["is_active_unmitigated"])
+
+
+    def test_false_breakout_wick_rejection_distinct_from_close_break(self):
+        for side in ("high", "low"):
+            for outcome in ("wick_rejection", "equal_close", "close_break"):
+                with self.subTest(side=side, outcome=outcome):
+                    rows = [{"session_date": (date(2026,1,1)+timedelta(days=i)).isoformat(),
+                             "open":100, "high":101, "low":99, "close":100} for i in range(12)]
+                    rows[4][side] = 110 if side == "high" else 90
+                    close = {"wick_rejection":109, "equal_close":110, "close_break":111}[outcome]
+                    if side == "high":
+                        rows[9].update(high=112, close=close)
+                    else:
+                        rows[9].update(low=88, close=200-close)
+                    result = smc_features(rows[:10])
+                    day = rows[9]["session_date"]
+                    sweeps = [e for e in result["liquidity_sweeps"] if e["session_date"] == day]
+                    breaks = [e for e in result["timeframes"]["daily"]["events"]
+                              if e["session_date"] == day]
+                    self.assertEqual(len(sweeps), int(outcome == "wick_rejection"))
+                    self.assertEqual(len(breaks), int(outcome == "close_break"))
+                    if sweeps:
+                        self.assertEqual(sweeps[0]["status"], "candidate")
+                    if breaks:
+                        self.assertEqual(breaks[0]["event"], "bos")

@@ -96,6 +96,8 @@ class BrokenLiquidityTests(unittest.TestCase):
                          "open":100, "high":101, "low":99, "close":100} for i in range(15)]
                 for i in range(9, 15):
                     rows[i].update(open=110, high=111, low=109, close=110)
+                # Stay strictly outside the formed gap until the gap-through bar.
+                rows[11].update(open=111, high=112, low=110, close=111)
                 rows[12].update(open=95, high=96, low=94, close=95)
                 rows[13].update(open=94, high=95, low=93, close=94)
                 rows[14].update(open=93, high=94, low=92, close=93)

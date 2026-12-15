@@ -124,6 +124,53 @@ jobs:
               "production": "HOLD", "ai_buy": "DISABLED"
           }, indent=2))
           PY
+      - name: Verify scanner and history isolation with actual restricted identities
+        env:
+          PYTHONPATH: backend
+        run: |
+          python - <<'PY'
+          import json, os, tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          import duckdb
+          from fastapi.testclient import TestClient
+          from app import main
+          from app.restricted_candidate_ingestion import sha256_file
+          database = Path("physical/t04-restricted-successor-2026-12-15-v2/restricted_candidates.duckdb").resolve()
+          before = sha256_file(database)
+          with duckdb.connect(str(database), read_only=True) as con:
+              symbols = [r[0] for r in con.execute("SELECT DISTINCT symbol FROM restricted_candidates ORDER BY symbol").fetchall()]
+          assert symbols
+          def probe(path):
+              with patch.dict(os.environ, {"NEPSE_RESTRICTED_CANDIDATE_DB": str(path)}):
+                  with TestClient(main.app) as client:
+                      status = client.get("/v1/research/restricted-candidates/status")
+                      scan = client.post("/v1/scan", json={"symbols": symbols, "as_of": "2023-11-29"})
+                      assert scan.status_code == 200, scan.text
+                      body = scan.json()
+                      assert body["mode"] == "research_only"
+                      assert not body["buy_candidates"] and not body["ranked_results"]
+                      assert len(body["results"]) == len(symbols)
+                      assert all(not r.get("buy_list_eligible") and not r.get("ranking_eligible") for r in body["results"])
+                      history = [client.get("/v1/data/" + symbol) for symbol in symbols]
+                      assert all(r.status_code == 404 for r in history)
+                      return status.status_code, body
+          # No canonical price rows are supplied; isolate the restricted store as the only evidence.
+          with tempfile.TemporaryDirectory() as directory:
+              with patch.object(main, "DATA", {}), patch.object(main, "EQUITY_UNIVERSE", {"symbols": symbols}):
+                  missing_status, baseline = probe(Path(directory) / "absent.duckdb")
+                  actual_status, actual = probe(database)
+          assert missing_status == 503 and actual_status == 200
+          assert actual == baseline, "Restricted store changed scanner output"
+          assert sha256_file(database) == before
+          Path("qualification/scanner-isolation-receipt.json").write_text(json.dumps({
+              "scope": "scanner and history routes with empty canonical data and actual restricted symbols",
+              "symbols_tested": len(symbols), "restricted_rows": 1634,
+              "scanner_equal_with_and_without_restricted_store": True,
+              "history_not_found": len(symbols), "ranked_results": 0, "buy_candidates": 0,
+              "database_unchanged": True
+          }, indent=2))
+          PY
       - name: Publish qualification receipts only
         uses: actions/upload-artifact@v4
         with:

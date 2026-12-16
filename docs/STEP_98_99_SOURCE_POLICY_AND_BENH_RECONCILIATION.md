@@ -1,19 +1,25 @@
-# Steps 98–99 — trusted distribution sources and BENH history
+# Steps 98–99 — provider evidence policy and BENH history
 
-## Step 98: NEPSE-derived distribution source policy
-Per project-owner instruction, ShareHub, Chukul, ShareSansar, Punji, Merolagani, NepseAlpha, ChartNepali and Bullhouse are registered as trusted NEPSE-derived distribution channels for collection and research. This is a project trust assumption about their data lineage, not an independently audited certification statement.
+## Step 98: explicit publisher and source evidence
 
-Do not reject a record solely because it is distributed by one of these providers or because a primary NEPSE PDF is not attached to every row. Collect useful records and validate them using:
-- provider, URL/page/endpoint and capture time;
-- raw payload and SHA-256;
-- symbol/security identity, session date and field schema;
-- duplicates, missing sessions, impossible OHLC, volume/turnover anomalies;
-- comparison with other available websites/apps and exchange records where available.
+Provider names are collection labels, not publisher identity or proof of independent origin. ShareHub, Chukul, ShareSansar, Punji, Merolagani, NepseAlpha, ChartNepali and Bullhouse remain known research collection channels, but the default registry does not assert canonical hosts, beneficial ownership, upstream lineage, product rights or independent status.
 
-Statuses distinguish quarantined, trusted-distribution pending cross-check and corroborated. Pending records may support research with provenance and confidence labels; production signal eligibility requires corroboration in this initial policy. A conflicting record is not silently averaged.
+A source may be classified as a reviewed distribution publisher only when a separately reviewed registry binds:
+- publisher ID to exact canonical HTTPS hostnames;
+- product modality and upstream-feed lineage;
+- permitted use and evidence tier;
+- explicit enabled/disabled state.
+
+Unknown providers and unverified hosts may be retained only as explicitly **UNVERIFIED_RESEARCH_ONLY** evidence. They cannot count toward independent corroboration. Multiple brands or mirrors sharing one upstream lineage count as one source. A matching status string or provider label alone cannot establish corroboration.
+
+Every capture retains its exact raw-payload SHA-256, artifact reference, source URL, capture time and row-level provider lineage. Conflicts remain visible; no averaging or automatic promotion occurs.
 
 ## Step 99: BENH first-trade reconciliation
-Compare earliest BENH ShareHub/other chart candle with earliest BENH floorsheet execution. Track floorsheet archive coverage bounds and any official listing date separately. A first trade is corroborated only when chart and floorsheet earliest dates agree, coverage is established, and no date precedes the official listing date. Chart history alone remains a usable price-history candidate but does not prove the listing date or complete first-trade history.
+
+Compare the earliest BENH chart session with the earliest BENH floorsheet execution. Keep archive coverage bounds, verified completeness and official listing date separate. A first trade remains partial unless chart and floorsheet dates agree and the relevant floorsheet archive completeness is independently established. A chart history alone does not prove the listing date or complete first-trade history.
+
+Predecessor mappings remain research candidates until readable primary NEPSE/CDSC/issuer evidence and effective-dated security identity are reviewed. A boolean assertion or secondary citation is not primary evidence.
 
 ## Boundaries
-This implementation adds deterministic policy and reconciliation logic. It does not itself download ShareHub/Chukul/Punji records, establish real archive coverage, or verify BENH dates. No actual BENH records were inserted. Production signal eligibility still requires the project's remaining data, risk and OOS gates.
+
+This implementation adds deterministic policy and reconciliation logic. It does not download or authenticate to provider services, establish actual archive coverage, verify publisher beneficial ownership, or prove BENH dates. No actual BENH records were inserted. All captures remain research-only; production admission, AI/BUY activation and canonical promotion remain disabled.

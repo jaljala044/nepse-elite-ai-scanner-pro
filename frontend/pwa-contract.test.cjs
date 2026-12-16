@@ -41,6 +41,8 @@ assert.match(html, /rel="apple-touch-icon"/, "index.html must provide an apple-t
 assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/, "iOS standalone flag missing");
 assert.match(html, /name="mobile-web-app-capable" content="yes"/, "Android standalone flag missing");
 assert.match(html, /name="theme-color"/, "theme-color missing");
+assert.match(html, /id="update-status"/, "service-worker update notice needs a dedicated status element");
+assert.match(html, /getElementById\("update-status"\)/, "controllerchange must not overwrite connection status");
 
 // ---- app.js service-worker registration ----------------------------------
 const app = read("app.js");
@@ -82,8 +84,10 @@ for (const asset of shellAssets) {
 }
 const cacheVersion = sw.match(/const CACHE = "nepse-shell-v(\\d+)"/)?.[1];
 assert.ok(cacheVersion, "service-worker cache version missing");
-for (const asset of htmlAssets.filter((item) => item.endsWith(".js?v=32"))) {
-  assert.equal(asset.split("?v=")[1], cacheVersion, "script URL and service-worker cache release must match: " + asset);
+const scriptAssets = htmlAssets.filter((item) => /\\.js(?:\\?|$)/.test(item));
+assert.ok(scriptAssets.length > 0, "index.html must load local scripts");
+for (const asset of scriptAssets) {
+  assert.match(asset, new RegExp("\\\\?v=" + cacheVersion + "$"), "script URL and service-worker cache release must match: " + asset);
 }
 assert.ok(shellAssets.includes("manifest.webmanifest"), "manifest must be in the offline shell");
 

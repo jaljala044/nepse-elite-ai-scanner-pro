@@ -28,7 +28,8 @@ All paths must be absolute. The file has exactly these keys:
   "database_path": "/secure/evidence/evidence.duckdb",
   "capture_root": "/secure/evidence/captures",
   "registry_path": "/secure/evidence/source-trust-registry.json",
-  "registry_sha256": "<64 lowercase hex characters>",
+  "registry_file_sha256": "<SHA-256 of exact registry file bytes>",
+  "registry_sha256": "<canonical registry digest embedded in the registry>",
   "ledger_path": "/secure/evidence/promotion-ledger.jsonl",
   "ledger_head": "<64 lowercase hex characters>",
   "ledger_sha256": "<64 lowercase hex characters>",
@@ -49,7 +50,7 @@ Before the provider is installed, the loader:
 1. Reads the configuration without following a final symlink and enforces its file mode and size.
 2. Requires the exact schema and version; rejects duplicate keys, non-finite numbers, relative paths and invalid file types.
 3. Verifies the canonical-security manifest SHA-256.
-4. Verifies the source registry SHA-256 and its embedded canonical digest.
+4. Verifies the exact source-registry file SHA-256 separately from its embedded canonical registry digest.
 5. Verifies the promotion ledger SHA-256, hash chain and exact pinned head.
 6. Verifies the attestation catalog SHA-256 and each record/decision/validation shape.
 7. Strictly decodes reviewer keys and requires at least 32 bytes per key.

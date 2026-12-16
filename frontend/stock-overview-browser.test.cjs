@@ -45,6 +45,8 @@ async function main(){
   assert.equal(await page.locator("#stock-range-high").textContent(),"High 149.90");
   const position=await page.locator("#stock-range-marker").evaluate(n=>parseFloat(n.style.left));
   assert.ok(Math.abs(position-((144.9-93.6)/(149.9-93.6))*100)<.01);
+  const accessibleRangeLabel=await page.locator(".stock-range-track").getAttribute("aria-label");
+  assert.match(accessibleRangeLabel,/Latest close 144\.90, [0-9.]+ percent of observed range from 93\.60 to 149\.90/);
   const desktopLayout=await page.locator(".stock-overview").evaluate(n=>({width:n.getBoundingClientRect().width,scroll:n.scrollWidth,columns:getComputedStyle(n.querySelector(".stock-overview-ohlc")).gridTemplateColumns.split(" ").length}));
   assert.ok(desktopLayout.width<=1280&&desktopLayout.scroll<=desktopLayout.width+1,JSON.stringify(desktopLayout));
   assert.equal(desktopLayout.columns,6);
@@ -55,6 +57,7 @@ async function main(){
   assert.equal(await page.locator("#stock-range-values").textContent(),"Insufficient history");
   assert.match(await page.locator("#stock-range-note").textContent(),/full 364-day window/);
   assert.equal(await page.locator("#stock-range-marker").isHidden(),true);
+  assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/unavailable because history is shorter than 364 calendar days/);
   await page.locator("#chart-symbol").fill("UNKNOWN");
   const failedResponse=page.waitForResponse(response=>response.url().includes("/v1/data/UNKNOWN")&&response.status()===404);
   await page.locator("#chart-load").click();
@@ -62,6 +65,7 @@ async function main(){
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN — History unavailable"));
   assert.equal(await page.locator("#stock-overview-open").textContent(),"—");
   assert.equal(await page.locator("#stock-range-values").textContent(),"Unavailable");
+  assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/52-week range unavailable/);
   await page.setViewportSize({width:390,height:844});
   await page.locator("#chart-symbol").fill("NABIL");mode="full";await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("NABIL"));

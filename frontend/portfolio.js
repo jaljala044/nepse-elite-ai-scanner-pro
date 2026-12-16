@@ -327,7 +327,9 @@
         try {
           window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY, JSON.stringify(state.pendingTransaction));
         } catch (_) {
-          setFormStatus("This browser cannot retain the opaque retry key across reloads. Keep this tab open until ledger readback completes.", true);
+          state.pendingTransaction = null;
+          setFormStatus("This browser cannot safely retain the pending transaction retry key. The transaction was not sent.", true);
+          return;
         }
       }
       const committed = await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId) + "/transactions", {

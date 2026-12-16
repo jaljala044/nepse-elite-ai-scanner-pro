@@ -15,7 +15,7 @@ This notebook is an execution wrapper for the existing, pinned implementation an
 
 - Pinned source: PR #624, branch chatgpt/phase8-ema9-55-research, commit d7c8c8e2069e291c1f7fe57b085230a75d913abe.
 - Only Python's standard library and the repository's existing tests are used; no market-data downloads, paid API, credentials or historical collection.
-- The manifest records the actual checked-out commit, source branch tip, execution environment, UTC timestamps, per-suite test counts/results and paths to preserved logs.
+- The manifest records the actual checked-out commit, source branch tip, actual execution environment, UTC timestamps, per-suite test counts/results, and SHA-256 plus byte counts for every saved log/report output.
 - A run outside Google Colab is explicitly marked NOT_EXECUTED_IN_COLAB; a local run is not accepted as the required Colab execution evidence.
 - Real-data qualification remains BLOCKED_REAL_DATA (zero reviewed rows and zero admitted symbols).
 - The original full strategy prompt was not recovered. PR #624 deliberately keeps exit/stop/target rules blocked and always returns NO TRADE. Synthetic tests are not a backtest, performance result or evidence of profitability.

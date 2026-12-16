@@ -242,15 +242,54 @@ def _valuation_view(rec: dict | None) -> dict[str, Any]:
     }
 
 
-def _load_reviews() -> dict[str, dict]:
-    if not REVIEWS_JSON.is_file():
+def _verified_artifact_bytes(relative_path: str, path: Path) -> bytes | None:
+    """Read an artifact once and return only bytes matching the pinned manifest."""
+    try:
+        manifest = json.loads(MANIFEST_JSON.read_bytes())
+        digests = manifest.get("artifact_sha256")
+        expected = digests.get(relative_path) if isinstance(digests, dict) else None
+        if (not isinstance(expected, str) or len(expected) != 64
+                or any(ch not in "0123456789abcdefABCDEF" for ch in expected)):
+            return None
+        raw = path.read_bytes()
+    except (OSError, ValueError, TypeError):
+        return None
+    if hashlib.sha256(raw).hexdigest() != expected.lower():
+        return None
+    return raw
+
+
+def _load_reviews(as_of: str | None = None) -> dict[str, dict]:
+    """Load review classifications only from manifest-bound, PIT-eligible bytes.
+
+    The review file is a generated snapshot, not a timeless lookup table.
+    Its generation timestamp must be no later than the requested decision
+    cutoff; malformed or future snapshots are withheld.
+    """
+    raw = _verified_artifact_bytes("reviews.jsonl", REVIEWS_JSON)
+    if raw is None:
         return {}
     try:
-        doc = json.loads(REVIEWS_JSON.read_text())
-    except (OSError, json.JSONDecodeError):
+        doc = json.loads(raw)
+        if not isinstance(doc, dict) or not isinstance(doc.get("results"), list):
+            return {}
+        generated = datetime.fromisoformat(
+            str(doc.get("generated_at") or "").replace("Z", "+00:00"))
+        cutoff = datetime.fromisoformat(
+            (as_of or datetime.now(timezone.utc).isoformat()).replace(
+                "Z", "+00:00"))
+        if generated.tzinfo is None:
+            generated = generated.replace(tzinfo=timezone.utc)
+        if cutoff.tzinfo is None:
+            cutoff = cutoff.replace(tzinfo=timezone.utc)
+        if generated > cutoff:
+            return {}
+    except (ValueError, TypeError, OverflowError):
         return {}
     out = {}
-    for r in doc.get("results") or []:
+    for r in doc["results"]:
+        if not isinstance(r, dict):
+            continue
         sym = str(r.get("symbol") or "").upper()
         if sym:
             out[sym] = {
@@ -400,7 +439,7 @@ def financial_overview(symbol: str, as_of: str | None = None
         base["review"] = _unavailable("not_evaluated")
         base["manifest_verification"] = _manifest_verification()
         return base
-    reviews = _load_reviews()
+    reviews = _load_reviews(cutoff)
     q, c, qsummary = _quarantine_counts()
     base.update({
         "manifest_verification": _manifest_verification(),

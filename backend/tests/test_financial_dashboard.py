@@ -124,6 +124,85 @@ class FinancialDashboardTest(unittest.TestCase):
         self.assertTrue(cutoffs[0])
         self.assertEqual(cutoffs[0], cutoffs[1])
 
+    def test_review_artifact_requires_exact_manifest_digest(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        raw = json.dumps({
+            "generated_at": "2026-12-02T10:30:00+00:00",
+            "results": [{"symbol": "EBL", "status": "review_candidate"}]
+        }).encode()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            review = root / "reviews.jsonl"
+            manifest = root / "manifest.json"
+            review.write_bytes(raw)
+            manifest.write_text(json.dumps({"artifact_sha256": {
+                "reviews.jsonl": "0" * 64
+            }}))
+            with patch.object(fd, "REVIEWS_JSON", review), \
+                 patch.object(fd, "MANIFEST_JSON", manifest):
+                self.assertEqual(fd._load_reviews("2026-12-03T00:00:00Z"), {})
+
+    def test_review_snapshot_is_withheld_before_generated_at(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        doc = {"generated_at": "2026-12-02T10:30:00+00:00",
+               "results": [{"symbol": "EBL", "status": "review_candidate"}]}
+        raw = json.dumps(doc).encode()
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            review = root / "reviews.jsonl"
+            manifest = root / "manifest.json"
+            review.write_bytes(raw)
+            manifest.write_text(json.dumps({"artifact_sha256": {
+                "reviews.jsonl": hashlib.sha256(raw).hexdigest()
+            }}))
+            with patch.object(fd, "REVIEWS_JSON", review), \
+                 patch.object(fd, "MANIFEST_JSON", manifest):
+                self.assertEqual(fd._load_reviews("2026-12-02T10:29:59Z"), {})
+                self.assertEqual(
+                    fd._load_reviews("2026-12-02T10:30:00Z")["EBL"]["status"],
+                    "review_candidate")
+
+    def test_review_snapshot_withholds_malformed_or_missing_timestamp(self):
+        import hashlib
+        import json
+        import tempfile
+        from pathlib import Path
+        for generated_at in ("not-a-date", None):
+            raw = json.dumps({"generated_at": generated_at,
+                              "results": [{"symbol": "EBL"}]}).encode()
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                review = root / "reviews.jsonl"
+                manifest = root / "manifest.json"
+                review.write_bytes(raw)
+                manifest.write_text(json.dumps({"artifact_sha256": {
+                    "reviews.jsonl": hashlib.sha256(raw).hexdigest()
+                }}))
+                with patch.object(fd, "REVIEWS_JSON", review), \
+                     patch.object(fd, "MANIFEST_JSON", manifest):
+                    self.assertEqual(fd._load_reviews("2026-12-03T00:00:00Z"), {})
+
+    def test_review_snapshot_requires_manifest_entry(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            review = root / "reviews.jsonl"
+            manifest = root / "manifest.json"
+            review.write_text(json.dumps({"generated_at": "2026-12-02T00:00:00Z",
+                                          "results": [{"symbol": "EBL"}]}))
+            manifest.write_text(json.dumps({"artifact_sha256": {}}))
+            with patch.object(fd, "REVIEWS_JSON", review), \
+                 patch.object(fd, "MANIFEST_JSON", manifest):
+                self.assertEqual(fd._load_reviews("2026-12-03T00:00:00Z"), {})
+
     def test_quarantine_counts_nonneg_and_labeled(self):
         q, c, summary = fd._quarantine_counts()
         self.assertGreaterEqual(summary["quarantined_metrics_total"], 0)

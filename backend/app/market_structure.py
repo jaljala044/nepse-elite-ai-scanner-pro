@@ -76,8 +76,10 @@ def detect_structure(rows: list[dict], pivot_width: int = 2, equal_tolerance: fl
         # This low-level path does not certify calendar continuity or eligibility.
         if breakout_engine is not None:
             try:
-                breakout_engine.process(Candle(day, opening, high, low, close, float(row["volume"])))
-                for candidate in breakout_engine.candidates.values():
+                newly_resolved_failures = breakout_engine.process(
+                    Candle(day, opening, high, low, close, float(row["volume"]))
+                )
+                for candidate in newly_resolved_failures:
                     if candidate.candidate_id in emitted_failures:
                         continue
                     if candidate.state != BreakoutState.FAILURE_CONFIRMED:

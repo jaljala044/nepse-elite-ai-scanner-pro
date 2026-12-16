@@ -7,6 +7,7 @@ const {chromium}=require("playwright");
 const root=path.join(__dirname,"public-build");
 const mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".mjs":"application/javascript",".svg":"image/svg+xml"};
 const rows=Array.from({length:400},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:100,high:110,low:90,close:100,volume:1000}));
+rows[398]={...rows[398],open:250,high:260,low:240,close:250};
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
@@ -32,16 +33,22 @@ async function main(){
    const markers=await target.locator("#price-chart").evaluate(svg=>{
     const line=stroke=>Array.from(svg.querySelectorAll("line[stroke]")).filter(n=>n.getAttribute("stroke")===stroke).map(n=>({x1:Number(n.getAttribute("x1")),x2:Number(n.getAttribute("x2")),y:Number(n.getAttribute("y1")),y2:Number(n.getAttribute("y2")),dash:n.getAttribute("stroke-dasharray")}));
     const labels=Array.from(svg.querySelectorAll("text")).map(n=>({text:n.textContent,x:Number(n.getAttribute("x")),y:Number(n.getAttribute("y"))}));
-    return {session:line("#eab308"),visible:line("#60a5fa"),previous:line("#94a3b8"),labels};
+    const axis=Array.from(svg.querySelectorAll("text")).filter(n=>Number(n.getAttribute("x"))===935).map(n=>({price:Number(n.textContent),y:Number(n.getAttribute("y"))}));
+    return {session:line("#eab308"),visible:line("#60a5fa"),previous:line("#94a3b8"),labels,axis};
    });
    assert.equal(markers.session.length,2,JSON.stringify({frame,count,markers}));
    assert.equal(markers.visible.length,2,JSON.stringify({frame,count,markers}));
    assert.equal(markers.previous.length,1,JSON.stringify({frame,count,markers}));
+   const priceY=price=>{const ticks=[...markers.axis].sort((a,b)=>a.price-b.price),lower=ticks.filter(x=>x.price<=price).at(-1),upper=ticks.find(x=>x.price>=price);assert.ok(lower&&upper,JSON.stringify({price,ticks}));return lower.price===upper.price?lower.y:lower.y+(price-lower.price)*(upper.y-lower.y)/(upper.price-lower.price);};
    for(const line of markers.session){assert.equal(line.x2,470);assert.equal(line.dash,"none");assert.equal(line.y,line.y2);}
    for(const line of markers.visible){assert.equal(line.x1,470);assert.equal(line.x2,930);assert.equal(line.dash,"2 3");assert.equal(line.y,line.y2);}
+   assert.ok(Math.abs(markers.session[0].y-priceY(110))<.15);assert.ok(Math.abs(markers.session[1].y-priceY(90))<.15);
+   assert.ok(Math.abs(markers.visible[0].y-priceY(frame==="daily"?260:110))<.15);assert.ok(Math.abs(markers.visible[1].y-priceY(90))<.15);
    assert.equal(markers.previous[0].x1,10);assert.equal(markers.previous[0].x2,930);assert.equal(markers.previous[0].dash,"6 4");
+   assert.ok(markers.previous[0].y>=20&&markers.previous[0].y<=310,JSON.stringify({frame,count,previous:markers.previous[0],axis:markers.axis}));
+   assert.ok(Math.abs(markers.previous[0].y-priceY(250))<.15);
    const latest=markers.labels.find(x=>x.text==="Latest session high"),visible=markers.labels.find(x=>x.text==="Visible high");
-   assert.ok(latest&&visible);assert.notEqual(latest.x,visible.x);assert.equal(latest.y,visible.y);
+   assert.ok(latest&&visible);assert.notEqual(latest.x,visible.x);if(frame==="daily")assert.notEqual(latest.y,visible.y);else assert.equal(latest.y,visible.y);
    assert.ok(markers.labels.some(x=>x.text==="Latest session low"));
    assert.ok(markers.labels.some(x=>x.text==="Visible low"));
   }

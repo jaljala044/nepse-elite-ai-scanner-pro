@@ -4,7 +4,18 @@ from scripts.validate_ohlcv_exception_ledger import validate
 
 USER_KEYS=[("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),("RHGCL","2025-07-28"),("ULHC","2025-07-28")]
 NEPSE_KEYS=[("API","2026-11-19"),("RHGCL","2026-11-19")]
-OTHER_KEYS=NEPSE_KEYS+[("HRL","2026-11-19")]
+HRL_KEY=("HRL","2026-11-19")
+HRL_CONTEXT={
+    "project_designated":{"open":"483.00","low":"483.90"},
+    "exchange_observed":{"low":"480.00"},
+    "sharehub_observed":{"low":"480.00"},
+    "geometry_issue":"project_designated_low_above_open",
+    "disposition":"quarantined_unresolved",
+    "canonical_promotion_allowed":False,
+    "raw_source_rows_modified":False,
+}
+
+OTHER_KEYS=NEPSE_KEYS+[HRL_KEY]
 
 def record(kind, number):
     common={"exception_id":f"{kind}:{number}","exception_type":kind,"symbol":f"S{number}","trade_date":"2026-01-01","source_repository":"jaljala044/nepse-smc-data","disposition":"quarantined_unresolved","reviewer_rationale":"Fixture only; retain unresolved.","evidence_pointer":"fixture://source"}
@@ -39,6 +50,8 @@ def record(kind, number):
                     "raw_source_rows_modified":False
                 }
             })
+    if (kind=="cross_source_ohlcv_conflict" and (common["symbol"],common["trade_date"])==HRL_KEY):
+        common["project_owner_context"]=HRL_CONTEXT.copy()
     return common
 
 def write_fixture(root, records):
@@ -73,7 +86,34 @@ class LedgerValidationTests(unittest.TestCase):
         records[-1]["evidence_pointer"]="conversation-memory://user-final-authoritative-2025-07-28-records"
         with tempfile.TemporaryDirectory() as tmp:
             jp,cp=write_fixture(Path(tmp),records)
-            self.assertTrue(any("outside approved" in e for e in validate(jp,cp)))
+            self.assertTrue(any("outside the five approved July keys" in e for e in validate(jp,cp)))
+
+
+    def test_hrl_project_designation_is_separate_and_unresolved(self):
+        records=self.fixture()
+        hrl=next(r for r in records if (r["symbol"],r["trade_date"])==HRL_KEY)
+        self.assertEqual(hrl["project_owner_context"],HRL_CONTEXT)
+        self.assertEqual(hrl["disposition"],"quarantined_unresolved")
+        self.assertNotIn("resolution_evidence",hrl)
+        with tempfile.TemporaryDirectory() as tmp:
+            jp,cp=write_fixture(Path(tmp),records)
+            self.assertEqual(validate(jp,cp),[])
+
+    def test_hrl_context_cannot_be_relabelled_as_raw_low(self):
+        records=self.fixture()
+        hrl=next(r for r in records if (r["symbol"],r["trade_date"])==HRL_KEY)
+        hrl["project_owner_context"]["raw_source_low"]="483.90"
+        with tempfile.TemporaryDirectory() as tmp:
+            jp,cp=write_fixture(Path(tmp),records)
+            self.assertTrue(any("HRL project and observed lows" in e for e in validate(jp,cp)))
+
+    def test_hrl_cannot_receive_resolution_without_new_approval(self):
+        records=self.fixture()
+        hrl=next(r for r in records if (r["symbol"],r["trade_date"])==HRL_KEY)
+        hrl["resolution_evidence"]={"authority":"unsupported"}
+        with tempfile.TemporaryDirectory() as tmp:
+            jp,cp=write_fixture(Path(tmp),records)
+            self.assertTrue(any("must not carry resolution_evidence" in e for e in validate(jp,cp)))
 
     def test_csv_identity_fields_must_match_json_for_each_exception_id(self):
         records=self.fixture()

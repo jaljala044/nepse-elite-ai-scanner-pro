@@ -288,10 +288,10 @@ def transaction_reconciliation_by_idempotency_key(owner: str, idempotency_key: s
         return {
             "transaction": _transaction(row),
             "portfolio_id": row["portfolio_id"],
-            "archived": con.execute(
+            "archived": bool(con.execute(
                 "SELECT deleted_at IS NOT NULL FROM portfolios WHERE id=? AND owner=?",
                 (row["portfolio_id"], owner),
-            ).fetchone()[0],
+            ).fetchone()[0]),
             "transactions": [_transaction(item) for item in ledger],
         }
 

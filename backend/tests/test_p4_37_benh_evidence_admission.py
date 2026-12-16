@@ -61,6 +61,15 @@ class Steps120129Tests(unittest.TestCase):
   self.assertFalse(result["extraction_verified"])
   self.assertFalse(result["production_admission_allowed"])
 
+ def test_legacy_excerpt_rows_must_match_artifact_reference(self):
+  p=self.payload(); p["legacy_excerpt_only"]=True
+  p.pop("raw_response_sha256"); p.pop("raw_response_bytes")
+  p["records"][0]["raw_artifact_ref"]="different-artifact.html"
+  result=validate_close_only_capture(p)
+  self.assertEqual(result["status"],"REJECTED")
+  self.assertEqual(result["accepted_records"],0)
+  self.assertIn("row_0:row_raw_artifact_ref_mismatch",result["errors"])
+
  def test_malformed_source_url_is_rejected_without_exception(self):
   p=self.payload(); p["source_url"]="https://[broken/history"
   result=validate_close_only_capture(p, raw_response=self.raw_response())

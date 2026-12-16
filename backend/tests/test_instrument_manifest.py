@@ -173,7 +173,21 @@ class PinnedIdentityLookupTests(unittest.TestCase):
         self.assertIsNone(self.lookup()("SYM1"))
 
     def test_future_decision_denied(self):
+        # Match the future cutoff's market date and publish before it, so
+        # only the explicit future-cutoff guard makes this lookup fail.
+        self.manifest["as_of"] = "2099-01-01"
+        self.manifest["published_at"] = "2098-12-31T00:00:00Z"
         self.assertIsNone(self.lookup(cutoff="2099-01-01T00:00:00Z")("SYM1"))
+
+    def test_excessive_json_nesting_denies_lookup(self):
+        import hashlib
+        from app.instrument_manifest import load_pinned_security_lookup
+        raw = b'{"schema_version":1,"nested":' + b'[' * 2000 + b'0' + b']' * 2000 + b'}'
+        self.path.write_bytes(raw)
+        lookup = load_pinned_security_lookup(
+            self.path, trusted_sha256=hashlib.sha256(raw).hexdigest(),
+            decision_cutoff=self.cutoff)
+        self.assertIsNone(lookup("SYM1"))
 
 
 if __name__ == "__main__":

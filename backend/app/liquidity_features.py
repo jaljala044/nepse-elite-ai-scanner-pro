@@ -78,30 +78,50 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
     if cutoff is not None:
         expected_fields += ("record_type", "available_at", "observed_at")
     grouped = {}
+    invalid_symbols = set()
+    duplicate_sessions = {symbol: set() for symbol in symbols}
+    rejection_counts = {}
+
+    def reject(reason, symbol=None):
+        rejection_counts[reason] = rejection_counts.get(reason, 0) + 1
+        if symbol in symbols:
+            invalid_symbols.add(symbol)
+
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
-            raise ValueError(f"row {index} must be an object")
+            reject("invalid_row_type")
+            continue
         symbol = str(row.get("symbol", "")).strip().upper()
         if symbol not in symbols:
             continue
         if any(key not in row or row[key] is None for key in expected_fields):
+            reject("missing_required_fields", symbol)
             continue
         if row["source_validation_status"] != "verified":
+            reject("source_not_verified", symbol)
             continue
         if cutoff is not None and row["record_type"] != "liquidity_quote":
+            reject("wrong_record_type", symbol)
             continue
-        digest = str(row["source_payload_sha256"]).lower()
+        digest = row["source_payload_sha256"].lower() if isinstance(row["source_payload_sha256"], str) else ""
         if (not isinstance(row["source_id"], str) or not row["source_id"].strip()
                 or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest)):
+            reject("invalid_source_provenance", symbol)
             continue
-        day = _day(row.get("session_date"))
+        try:
+            day = _day(row.get("session_date"))
+        except (TypeError, ValueError, OverflowError):
+            reject("invalid_session_date", symbol)
+            continue
         if day not in calendar:
+            reject("session_not_in_canonical_calendar", symbol)
             continue
         if cutoff is not None:
             try:
                 available_at = datetime.fromisoformat(str(row["available_at"]).replace("Z", "+00:00"))
                 observed_at = datetime.fromisoformat(str(row["observed_at"]).replace("Z", "+00:00"))
             except (TypeError, ValueError, OverflowError):
+                reject("invalid_quote_timestamp", symbol)
                 continue
             nepal_tz = timezone(timedelta(hours=5, minutes=45))
             cutoff_session_date = cutoff.astimezone(nepal_tz).date().isoformat()
@@ -111,22 +131,34 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
                 else None
             )
             if (available_at.tzinfo is None or available_at.utcoffset() is None
-                    or observed_at.tzinfo is None or observed_at.utcoffset() is None
-                    or available_at < observed_at
-                    or available_at > cutoff or observed_at > cutoff
-                    or day > cutoff_session_date or observed_session_date != day):
+                    or observed_at.tzinfo is None or observed_at.utcoffset() is None):
+                reject("naive_quote_timestamp", symbol)
                 continue
-        turnover = _number(row["turnover"], f"row {index} turnover")
-        trade_count = _number(row["trade_count"], f"row {index} trade_count")
-        bid = _number(row["best_bid"], f"row {index} best_bid", positive=True)
-        ask = _number(row["best_ask"], f"row {index} best_ask", positive=True)
-        bid_depth = _number(row["bid_depth"], f"row {index} bid_depth")
-        ask_depth = _number(row["ask_depth"], f"row {index} ask_depth")
+            if (available_at < observed_at or available_at > cutoff or observed_at > cutoff
+                    or day > cutoff_session_date or observed_session_date != day):
+                reject("quote_timestamp_outside_session_or_cutoff", symbol)
+                continue
+        try:
+            turnover = _number(row["turnover"], f"row {index} turnover")
+            trade_count = _number(row["trade_count"], f"row {index} trade_count")
+            bid = _number(row["best_bid"], f"row {index} best_bid", positive=True)
+            ask = _number(row["best_ask"], f"row {index} best_ask", positive=True)
+            bid_depth = _number(row["bid_depth"], f"row {index} bid_depth")
+            ask_depth = _number(row["ask_depth"], f"row {index} ask_depth")
+        except ValueError:
+            reject("invalid_quote_numeric_field", symbol)
+            continue
         if ask < bid:
-            raise ValueError(f"row {index}: crossed order book")
+            reject("crossed_order_book", symbol)
+            continue
         series = grouped.setdefault(symbol, {})
+        if day in duplicate_sessions[symbol]:
+            continue
         if day in series:
-            raise ValueError(f"duplicate symbol/session: {symbol} {day}")
+            series.pop(day, None)
+            duplicate_sessions[symbol].add(day)
+            reject("duplicate_symbol_session", symbol)
+            continue
         mid = (bid + ask) / 2
         series[day] = {
             "turnover": turnover, "trade_count": trade_count,
@@ -138,11 +170,14 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
     symbol_details = {}
     for symbol in symbols:
         series = grouped.get(symbol, {})
-        if any(day not in series for day in required_dates):
+        missing_sessions = [day for day in required_dates if day not in series]
+        if symbol in invalid_symbols or missing_sessions:
             symbol_details[symbol] = {"status": "insufficient_evidence",
+                "reason": "invalid_quote_rows" if symbol in invalid_symbols else "incomplete_20_session_quote_coverage",
                 "observed_sessions": sum(day in series for day in required_dates),
                 "required_sessions": MIN_HISTORY_SESSIONS, "score": None,
-                "missing_sessions": [day for day in required_dates if day not in series]}
+                "missing_sessions": missing_sessions,
+                "duplicate_sessions": sorted(duplicate_sessions[symbol])}
             continue
         observations = [series[day] for day in required_dates]
         # Median daily turnover/trade count and median quote metrics reduce
@@ -183,6 +218,8 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
         "universe_coverage_pct": round(universe_coverage * 100, 2),
         "minimum_universe_coverage_pct": round(minimum_universe_coverage * 100, 2),
         "symbols": symbol_details,
+        "rejected_rows": sum(rejection_counts.values()),
+        "rejection_counts": rejection_counts,
         "method": "equal_weight_cross_sectional_percentiles_turnover_trade_count_spread_depth",
         "point_in_time_cutoff": str(decision_time) if cutoff is not None else None,
         "execution_approval": False,

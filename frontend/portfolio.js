@@ -58,7 +58,7 @@
     host.append(wrapper);
   }
   function percentageToBps(value) {
-    if (typeof value !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d{1,2})?$/.test(value.trim())) return null;
+    if (typeof value !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value.trim())) return null;
     const [whole, fraction = ""] = value.trim().split(".");
     const bps = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
     return Number.isSafeInteger(bps) && bps < 10000 ? bps : null;

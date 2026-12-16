@@ -67,9 +67,9 @@ This addendum supersedes earlier status statements above for the listed PRs only
 
 ### Current-base replacements and duplicate cleanup
 
-- **#679 — boolean OHLCV / per-symbol isolation:** clean current-main replacement for #644, #667 and #672. Head `409a9371`; current main base; mergeable. Backend, evidence audit, Docker and staging workflows are queued; backend contract is in progress. #644, #667 and #672 are closed as superseded. Later duplicate #680 is also closed.
+- **#679 — boolean OHLCV / per-symbol isolation:** clean current-main replacement for #644, #667 and #672. Head `409a9371`; current main base; mergeable. Backend tests, backend contract, integrated evidence audit and Docker persistence PASS; staging is in progress (compose, image smoke, live Caddy security and backup/restore PASS; Caddyfile validation still running). #644, #667 and #672 are closed as superseded. Later duplicate #680 is also closed.
 - **#681 — chart indicators and layouts:** integrated current Phase-8 chart replacement for #636 and the partial #674/#676/#677/#678 branches. Head `5de37e67`; base #669; mergeable. Frontend build, backend tests and staging workflows are queued. #629 and #636 are closed as superseded by #669/#681.
-- **#682 — Issue #633 Colab runner:** draft runner only, pinned to existing EMA9/55 implementation PR #624 at `d7c8c8e2069e291c1f7fe57b085230a75d913abe`. It runs the existing EMA research and backtest-comparison suites; it does not duplicate their implementation. Colab has **not** been executed. Real-data remains BLOCKED_REAL_DATA: 0 reviewed rows and 0 admitted symbols. No performance claim or trade authorization.
+- **#682 — Issue #633 Colab runner:** draft runner only, pinned to existing EMA9/55 implementation PR #624 at `d7c8c8e2069e291c1f7fe57b085230a75d913abe`. It runs the existing EMA research and backtest-comparison suites; it does not duplicate their implementation. Latest head `f1cec672`; five hosted workflows queued. Colab has **not** been executed. Real-data remains BLOCKED_REAL_DATA: 0 reviewed rows and 0 admitted symbols. No performance claim or trade authorization.
 
 ### Other active work — exact latest heads
 

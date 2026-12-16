@@ -73,7 +73,11 @@ class VersionedFeatureStoreTests(unittest.TestCase):
             records, "2026-11-24T12:00:00Z", securities, [], ["AAA"]
         )
         self.assertEqual(snapshot["input_lineage_status"], "incomplete")
-        self.assertEqual(snapshot["input_lineage"][0]["record_id"], "   ")
+        self.assertEqual(snapshot["input_lineage"], [])
+        self.assertEqual(snapshot["input_lineage_exclusions"], [{
+            "row_index": 0, "record_type": "liquidity_quote",
+            "reason": "invalid_quote_record_id",
+        }])
 
 
 

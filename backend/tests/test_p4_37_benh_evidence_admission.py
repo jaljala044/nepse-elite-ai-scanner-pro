@@ -5,28 +5,34 @@ from app.p4_37_benh_evidence_admission import (
 )
 
 class Steps120129Tests(unittest.TestCase):
+ def raw_response(self):
+  return b"<html><table><tr><td>2026-10-15</td><td>313.9</td></tr><tr><td>2026-10-16</td><td>353.0</td></tr></table></html>"
  def payload(self):
+  import hashlib
   artifact="captures/benh-close-only-response.html"
-  digest="b"*64
+  raw=self.raw_response()
+  digest=hashlib.sha256(raw).hexdigest()
+  excerpt="2026-10-15,313.9\\n2026-10-16,353.0"
   captured="2026-10-17T12:00:00Z"
   extraction="html-close-table-v1"
   source="https://nepsedata.com/stock/BENH"
   lineage={"raw_response_sha256":digest,"raw_artifact_ref":artifact,
    "extraction_version":extraction,"source_url":source,"captured_at":captured}
-  return {"symbol":"BENH","source_url":source,"raw_excerpt_sha256":"a"*64,
-   "raw_response_sha256":digest,"raw_response_bytes":8192,"raw_artifact_ref":artifact,
-   "extraction_version":extraction,"captured_at":captured,
-   "data_scope":"daily_close_only","record_count":2,"records":[
+  return {"symbol":"BENH","source_url":source,"raw_excerpt":excerpt,
+   "raw_excerpt_sha256":hashlib.sha256(excerpt.encode("utf-8")).hexdigest(),
+   "raw_response_sha256":digest,"raw_response_bytes":len(raw),"raw_artifact_ref":artifact,
+   "extraction_version":extraction,"extraction_procedure":"Parse the dated close column from the retained HTML table; no values inferred.",
+   "captured_at":captured,"data_scope":"daily_close_only","record_count":2,"records":[
     {"symbol":"BENH","session_date":"2026-10-15","close":313.9,"field_coverage":["close"],**lineage},
     {"symbol":"BENH","session_date":"2026-10-16","close":353.0,"field_coverage":["close"],**lineage}]}
  def test_120_close_only_capture_is_research_only_not_ohlcv(self):
-  r=validate_close_only_capture(self.payload())
+  r=validate_close_only_capture(self.payload(), raw_response=self.raw_response())
   self.assertEqual(r["status"],"RESEARCH_ONLY_CLOSE_SERIES"); self.assertFalse(r["ohlcv_eligible"])
   self.assertEqual(r["raw_artifact_ref"],self.payload()["raw_artifact_ref"])
   self.assertFalse(r["publisher_identity_verified"])
  def test_121_duplicate_or_invalid_close_rows_rejected(self):
   p=self.payload(); p["records"].append(p["records"][0]); p["record_count"]=3
-  self.assertEqual(validate_close_only_capture(p)["status"],"REJECTED")
+  self.assertEqual(validate_close_only_capture(p, raw_response=self.raw_response())["status"],"REJECTED")
  def test_excerpt_hash_cannot_substitute_for_raw_response_artifact(self):
   p=self.payload()
   del p["raw_response_sha256"]

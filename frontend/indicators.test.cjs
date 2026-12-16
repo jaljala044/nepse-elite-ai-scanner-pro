@@ -40,7 +40,7 @@ const chart=fs.readFileSync(__dirname+"/chart.js","utf8");
 assert.ok(html.indexOf('src="indicators.js"')<html.indexOf('src="chart.js"'),"indicator API loads before chart");
 for(const id of ["chart-rsi","chart-ema9","chart-ema21","chart-ema55","chart-ema200","chart-indicator-panels"])assert.ok(html.includes('id="'+id+'"'),id);
 assert.ok(chart.includes("fullData=aggregate(frame)"),"indicators calculate from full available history before visible-range clipping");
-assert.ok(chart.includes("I.wilder(rsi,14)"),"RSI uses default SMMA 14");
+assert.ok(chart.includes('rsiSmoothing="SMMA"')&&chart.includes("smoothingMethod(rsiSmoothing)")&&chart.includes('periods["rsi-smoothing"]'),"RSI defaults to configurable SMMA 14");
 assert.ok(chart.includes("I.ema(close,n)"),"EMA overlays use full observed history");
 assert.ok(chart.includes("o.values.slice(-data.length)"),"price scale uses only visible overlay values");
 assert.ok(chart.includes("renderIndicatorPanel"),"indicator panel is rendered separately from price chart");

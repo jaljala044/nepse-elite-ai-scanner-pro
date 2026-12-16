@@ -34,3 +34,14 @@ assert.ok(Number.isFinite(I.macd(a,5,10,3).signal[11]));
 assert.throws(()=>I.sma(Array(3),2),TypeError);
 assert.throws(()=>I.adx(Array(3)),TypeError);
 console.log("NEPSE indicator library tests passed");
+const fs=require("node:fs");
+const html=fs.readFileSync(__dirname+"/index.html","utf8");
+const chart=fs.readFileSync(__dirname+"/chart.js","utf8");
+assert.ok(html.indexOf('src="indicators.js"')<html.indexOf('src="chart.js"'),"indicator API loads before chart");
+for(const id of ["chart-rsi","chart-ema9","chart-ema21","chart-ema55","chart-ema200","chart-indicator-panels"])assert.ok(html.includes('id="'+id+'"'),id);
+assert.ok(chart.includes("fullData=aggregate(frame)"),"indicators calculate from full available history before visible-range clipping");
+assert.ok(chart.includes("I.wilder(rsi,14)"),"RSI uses default SMMA 14");
+assert.ok(chart.includes("I.ema(close,n)"),"EMA overlays use full observed history");
+assert.ok(chart.includes("renderIndicatorPanel"),"indicator panel is rendered separately from price chart");
+for(const name of ["indicators.js","chart.js","index.html"])assert.deepEqual(fs.readFileSync(__dirname+"/"+name),fs.readFileSync(__dirname+"/public-build/"+name),"source/public-build parity: "+name);
+

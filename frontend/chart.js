@@ -249,10 +249,10 @@ const zones=reviewed&&frame==="daily"?filteredZones():[];showZoneEvidence(zones,
 const I=globalThis.NepseIndicators,featureWarnings=[],overlays=[];
 const close=history.map(r=>r.close);
 const panels=[];
-const markers=typeof I?.priceMarkers==="function"?I.priceMarkers(rows,data):null;
-if(I&&typeof I.priceMarkers!=="function")featureWarnings.push("Price markers unavailable in this cached indicator library; reload to synchronize chart assets.");
+const markerEnabled=!!el("chart-price-markers")?.checked,markers=markerEnabled&&typeof I?.priceMarkers==="function"?I.priceMarkers(rows,data):null;
+if(markerEnabled&&I&&typeof I.priceMarkers!=="function")featureWarnings.push("Price markers unavailable in this cached indicator library; reload to synchronize chart assets.");
 const markerHost=el("chart-price-marker-summary");
-if(markerHost)markerHost.textContent=markers?"Latest observed daily session "+markers.session.date+": H "+markers.session.high.toFixed(2)+" / L "+markers.session.low.toFixed(2)+" / Close "+markers.session.close.toFixed(2)+" · Previous observed close "+(markers.previous?markers.previous.close.toFixed(2)+" ("+markers.previous.date+")":"Unavailable")+" · Visible "+frame+" range H "+markers.visible.high.toFixed(2)+" / L "+markers.visible.low.toFixed(2)+" · Last plotted close "+markers.visible.lastClose.toFixed(2)+" ("+markers.visible.lastDate+") · Not a live quote":(I&&typeof I.priceMarkers!=="function"?"Price markers unavailable in this cached indicator library; reload to synchronize chart assets.":"Load observed history to inspect price markers.");
+if(markerHost)markerHost.textContent=markers?"Latest observed daily session "+markers.session.date+": H "+markers.session.high.toFixed(2)+" / L "+markers.session.low.toFixed(2)+" / Close "+markers.session.close.toFixed(2)+" · Previous observed close "+(markers.previous?markers.previous.close.toFixed(2)+" ("+markers.previous.date+")":"Unavailable")+" · Visible "+frame+" range H "+markers.visible.high.toFixed(2)+" / L "+markers.visible.low.toFixed(2)+" · Last plotted close "+markers.visible.lastClose.toFixed(2)+" ("+markers.visible.lastDate+") · Not a live quote":(!markerEnabled?"Price markers disabled.":I&&typeof I.priceMarkers!=="function"?"Price markers unavailable in this cached indicator library; reload to synchronize chart assets.":"Load observed history to inspect price markers.");
 const panelHost=el("chart-indicator-panels");
 if(panelHost)panelHost.replaceChildren();
 const indicatorStatus=el("chart-indicator-status");

@@ -136,14 +136,15 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  if(!Number.isFinite(width)||width<.5||width>5||!Number.isFinite(opacity)||opacity<.1||opacity>1||!Number.isInteger(height)||height<100||height>250||!["solid","dashed","dotted"].includes(style)){status("chart-settings-status","Invalid display style. Previous settings retained.");return false;}
  const changedPeriods={},changedColors={};
  for(const key of Object.keys(periodDefaults)){
-  if(next[key]!==savedSettings.periods[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.periods||{},key))changedPeriods[key]=next[key];
+  if(fullSnapshot||next[key]!==savedSettings.periods[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.periods||{},key))changedPeriods[key]=next[key];
  }
  for(const key of Object.keys(colorDefaults)){
-  if(nextColors[key].toLowerCase()!==savedSettings.colors[key].toLowerCase()||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.colors||{},key))changedColors[key]=nextColors[key];
+  if(fullSnapshot||nextColors[key].toLowerCase()!==savedSettings.colors[key].toLowerCase()||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.colors||{},key))changedColors[key]=nextColors[key];
  }
- const patch={periods:changedPeriods,colors:changedColors,visibility:Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked]))};
+ const patch={periods:changedPeriods,colors:changedColors};
+ if(fullSnapshot)patch.visibility=Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked]));
  const scalar={bandMultiplier:m,rsiSmoothing:smoothing,psarStep:step,psarMax:max,lineWidth:width,lineStyle:style,lineOpacity:opacity,panelHeight:height};
- for(const [key,value] of Object.entries(scalar))if(value!==savedSettings[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,key))patch[key]=value;
+ for(const [key,value] of Object.entries(scalar))if(fullSnapshot||value!==savedSettings[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,key))patch[key]=value;
  periods=next;colors=nextColors;bandMultiplier=m;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
  const saved=await persistSettingsPatch(patch);
  status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;

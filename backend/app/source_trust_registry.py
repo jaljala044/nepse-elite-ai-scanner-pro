@@ -257,8 +257,8 @@ def build_promotion_event(
 ) -> dict[str, Any]:
     if action not in {"promote", "reject", "revoke"}:
         raise ValueError("action must be promote, reject or revoke")
-    if not decision_id.strip():
-        raise ValueError("decision_id is required")
+    if not isinstance(decision_id, str) or not decision_id.strip():
+        raise ValueError("invalid_decision_id")
     reasons = []
     if not verify_source_registry(registry, trusted_registry_sha256):
         reasons.append("source_registry_digest_not_trusted")
@@ -328,6 +328,11 @@ def _event_hash(event: dict[str, Any]) -> str:
 
 def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str, Any]:
     """Append an immutable hash-chained event; never rewrite earlier decisions."""
+    if not isinstance(event, dict):
+        raise ValueError("invalid_promotion_event")
+    decision_id = event.get("decision_id")
+    if not isinstance(decision_id, str) or not decision_id.strip():
+        raise ValueError("invalid_decision_id")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     existing = verify_promotion_ledger(target)

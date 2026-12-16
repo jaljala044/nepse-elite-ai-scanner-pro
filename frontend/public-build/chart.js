@@ -120,13 +120,13 @@ async function applyIndicatorSettings(){
  for(const key of Object.keys(colorDefaults)){const input=el("chart-color-"+key);if(!input)continue;const v=input.value;if(!/^#[0-9a-f]{6}$/i.test(v)){status("chart-settings-status","Invalid color. Previous settings retained.");return;}nextColors[key]=v;}
  const changedPeriods={},changedColors={};
  for(const key of Object.keys(periodDefaults)){
-  if(next[key]!==savedSettings.periods[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.periods||{},key))changedPeriods[key]=next[key];
+  if(next[key]!==savedSettings.periods[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.periods||{},key)||settingsDraftVersions.has("chart-period-"+key))changedPeriods[key]=next[key];
  }
  for(const key of Object.keys(colorDefaults)){
-  if(nextColors[key].toLowerCase()!==savedSettings.colors[key].toLowerCase()||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.colors||{},key))changedColors[key]=nextColors[key];
+  if(nextColors[key].toLowerCase()!==savedSettings.colors[key].toLowerCase()||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.colors||{},key)||settingsDraftVersions.has("chart-color-"+key))changedColors[key]=nextColors[key];
  }
  const patch={periods:changedPeriods,colors:changedColors};
- if(m!==savedSettings.bandMultiplier||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,"bandMultiplier"))patch.bandMultiplier=m;
+ if(m!==savedSettings.bandMultiplier||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,"bandMultiplier")||settingsDraftVersions.has("chart-band-multiplier"))patch.bandMultiplier=m;
  periods=next;colors=nextColors;bandMultiplier=m;
  const saved=await persistSettingsPatch(patch);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}

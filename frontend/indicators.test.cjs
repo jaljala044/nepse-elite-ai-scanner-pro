@@ -92,7 +92,7 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  first.element("chart-period-bands").value="30";
  first.element("chart-band-multiplier").value="2.5";
  first.element("chart-color-bands").value="#123abc";
- first.element("chart-bands").checked=true;
+ first.element("chart-bands").checked=true;first.fire("chart-bands","change");
  first.fire("chart-settings-apply","click");
  first.element("chart-rsi").checked=false;first.fire("chart-rsi","change");
  const saved=JSON.parse(store.get(key));

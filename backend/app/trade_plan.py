@@ -319,9 +319,14 @@ def build_trade_plan(plan: dict, *, horizon: str,
     risk = worst_entry - stop
     if risk <= 0:
         return {**base, "reasons": ["stop_not_below_worst_entry"]}
-    gross_rr = [(t["price"] - worst_entry) / risk for t in targets]
-    first_rr = gross_rr[0]
-    if first_rr < MIN_GROSS_RR:
+    try:
+        gross_rr = [(t["price"] - worst_entry) / risk for t in targets]
+        first_rr = gross_rr[0]
+        minimum_rr_met = _meets_minimum_gross_rr(
+            targets[0]["price"], worst_entry, stop)
+    except (ArithmeticError, InvalidOperation, OverflowError):
+        return {**base, "reasons": ["price_arithmetic_overflow"]}
+    if not minimum_rr_met:
         return {**base, "status": "insufficient_reward_risk",
                 "reasons": [f"first_target_gross_rr_{first_rr:.2f}"
                             f"_at_worst_entry_below_2"]}
@@ -341,8 +346,13 @@ def build_trade_plan(plan: dict, *, horizon: str,
         net_risk = entry_cost - stop_net
         if net_risk <= 0:
             return {**base, "reasons": ["costs_exceed_risk_budget"]}
-        net_rr = ((targets[0]["price"] * (1 - sell_frac)
-                   - entry_cost) / net_risk)
+        try:
+            net_rr = ((targets[0]["price"] * (1 - sell_frac)
+                       - entry_cost) / net_risk)
+        except (ArithmeticError, InvalidOperation, OverflowError):
+            return {**base, "reasons": ["cost_adjusted_arithmetic_overflow"]}
+        if not net_rr.is_finite():
+            return {**base, "reasons": ["cost_adjusted_arithmetic_overflow"]}
         cost_status = "applied"
 
     # Position sizing — capital, risk budget, concentration, cumulative
@@ -448,7 +458,12 @@ def build_trade_plan(plan: dict, *, horizon: str,
             sizing_out = {"status": "unavailable", "actionable": False,
                           "reason": "sizing_inputs_invalid_or_unsupported"}
 
-    mid = (entry["low"] + entry["high"]) / 2
+    try:
+        mid = (entry["low"] + entry["high"]) / 2
+        if not mid.is_finite():
+            raise ArithmeticError("nonfinite_midpoint")
+    except (ArithmeticError, InvalidOperation, OverflowError):
+        return {**base, "reasons": ["entry_midpoint_arithmetic_overflow"]}
     labels = ["T1", "T2", "T3"]
     objectives = []
     for i, (t, rr) in enumerate(zip(targets, gross_rr)):

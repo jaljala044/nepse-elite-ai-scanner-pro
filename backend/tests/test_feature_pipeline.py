@@ -53,7 +53,7 @@ class FeaturePipelineTests(unittest.TestCase):
                 "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
                 "source_validation_status": "verified", "source_id": "ohlcv-test",
                 "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
-                "corporate_action_status": "clear",
+                "corporate_action_status": "clear", "completed": True,
             })
         future = (start + timedelta(days=6)).isoformat()
         rows.append({
@@ -77,7 +77,7 @@ class FeaturePipelineTests(unittest.TestCase):
                 "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
                 "source_validation_status": "verified", "source_id": "ohlcv-test",
                 "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
-                "corporate_action_status": "clear",
+                "corporate_action_status": "clear", "completed": True,
             })
         result = build_feature_snapshot(
             rows, "2026-11-24T12:00:00Z", ["AAA"],

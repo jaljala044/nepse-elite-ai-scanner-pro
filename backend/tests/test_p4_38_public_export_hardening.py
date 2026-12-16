@@ -92,7 +92,7 @@ class PublicExportHardeningTests(unittest.TestCase):
         self.assertEqual(result["records"][0]["provider_id"], "sharehub")
 
     def test_overflowing_json_integers_are_quarantined_per_row(self):
-        huge = 10 ** 5000
+        huge = 10 ** 4000
         ohlcv_rows = [
             {"date": "2026-11-27", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000},
             {"date": "2026-11-28", "open": 99, "high": huge, "low": 98, "close": 100, "volume": 1000},

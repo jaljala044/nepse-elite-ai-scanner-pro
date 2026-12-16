@@ -245,6 +245,17 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                     }):
                 blockers.append("canonical_row_evidence_contract_invalid")
                 break
+            try:
+                for artifact_key, hash_key in (
+                    ("source_payload_artifact", "source_payload_sha256"),
+                    ("rights_evidence_artifact", "rights_evidence_sha256"),
+                    ("price_basis_evidence_artifact", "price_basis_evidence_sha256"),
+                    ("corporate_action_evidence_artifact", "corporate_action_evidence_sha256"),
+                ):
+                    _verify_repository_artifact(row[artifact_key], row[hash_key])
+            except (OSError, ValueError, TypeError):
+                blockers.append("canonical_row_evidence_artifact_invalid")
+                break
             normalized.append({
                 "session_date": row["date"],
                 "observation_status": row["observation_status"],
@@ -256,6 +267,8 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 "ohlcv": {key: row[key] for key in _OHLCV_FIELDS},
             })
         selected_rows = normalized
+        if not selected_rows:
+            blockers.append("canonical_reviewed_ohlcv_unavailable")
 
     verified_open = scope["groups"]["verified_open"]
     if not verified_open:

@@ -418,7 +418,18 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "expected_symbols": 0,
             "results": {},
         }
-    if sector_membership_contract_ok:
+    sector_expected_symbols = {
+        str(member).strip().upper()
+        for members in (expected_sector_members or {}).values()
+        for member in members
+    } if isinstance(expected_sector_members, dict) else set()
+    sector_price_contract_ok = bool(sector_expected_symbols) and all(
+        input_contracts["ohlcv"]["symbols"].get(member, {}).get("score_eligible", False)
+        and member not in feature_input_failures
+        for member in sector_expected_symbols
+    )
+    input_contracts["sector_membership"]["price_contract_eligible"] = sector_price_contract_ok
+    if sector_membership_contract_ok and sector_price_contract_ok:
         sector_features = sector_strength_features(
             valid_prices, sector_membership=admitted_membership,
             expected_sector_members=expected_sector_members,
@@ -427,7 +438,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     else:
         sector_features = {
             "status": "insufficient_evidence",
-            "reason": sector_membership_contract_reason,
+            "reason": (sector_membership_contract_reason if not sector_membership_contract_ok
+                       else "sector_member_price_contract_unverified"),
             "sectors": {},
         }
     if expected_symbols is not None and valid_calendar:
@@ -457,17 +469,6 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         price_score_gate = (input_contracts["ohlcv"]["symbols"].get(symbol, {}).get("score_eligible", False)
                             and symbol not in feature_input_failures)
         broker_score_gate = input_contracts["broker_floorsheet"]["symbols"].get(symbol, {}).get("score_eligible", False)
-        sector_expected_symbols = {
-            str(member).strip().upper()
-            for members in (expected_sector_members or {}).values()
-            for member in members
-        } if isinstance(expected_sector_members, dict) else set()
-        sector_price_contract_ok = bool(sector_expected_symbols) and all(
-            input_contracts["ohlcv"]["symbols"].get(member, {}).get("score_eligible", False)
-            and member not in feature_input_failures
-            for member in sector_expected_symbols
-        )
-        input_contracts["sector_membership"]["price_contract_eligible"] = sector_price_contract_ok
         sector_score_gate = (price_score_gate and sector_membership_contract_ok
                              and sector_price_contract_ok and symbol in sector_expected_symbols)
 

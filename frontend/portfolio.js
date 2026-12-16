@@ -480,9 +480,7 @@
       state.transactionDraftPortfolioId = "";
       setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
     } catch (error) {
-      if (!String(error.message || "").includes("HTTP 404")) {
-        setFormStatus("Pending transaction reconciliation is unavailable. Keep the same opaque retry key; do not start another transaction.", true);
-      } else if (error.status === 404) {
+      if (error.status === 404) {
         const targetLoaded = await refresh(pending.portfolio_id);
         if (targetLoaded) {
           setFormStatus("No committed transaction was found for the pending key. Re-enter the exact original details to safely retry.", true);

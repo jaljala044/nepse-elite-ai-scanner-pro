@@ -104,5 +104,19 @@ class AsOfQualification(unittest.TestCase):
         self.assertEqual(minervini_trend_template(selected), minervini_trend_template(original))
 
 
+class BooleanOHLCVRejectionTests(unittest.TestCase):
+    def test_wyckoff_rejects_boolean_ohlcv(self):
+        rows = bars(41)
+        rows[-1]["volume"] = True
+        with self.assertRaisesRegex(ValueError, "boolean OHLCV values are invalid"):
+            wyckoff_event_features(rows)
+
+    def test_minervini_rejects_boolean_ohlcv(self):
+        rows = bars(252)
+        rows[-1]["close"] = True
+        with self.assertRaisesRegex(ValueError, "boolean OHLCV values are invalid"):
+            minervini_trend_template(rows)
+
+
 if __name__ == "__main__":
     unittest.main()

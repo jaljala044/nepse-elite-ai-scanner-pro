@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+assert.deepEqual(fs.readFileSync(__dirname+"/chart.js"),fs.readFileSync(__dirname+"/public-build/chart.js"),"chart source/build must remain byte-identical");
 const elements = new Map();
 function el(id) {
     if (!elements.has(id)) elements.set(id, {

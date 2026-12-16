@@ -96,5 +96,27 @@ class NewsRouteTests(unittest.TestCase):
         self.assertEqual(reversed_dates.status_code, 422)
 
 
+class NewsApplicationIntegrationTests(unittest.TestCase):
+    def test_news_routes_are_registered_in_main_application(self):
+        from app.main import app
+        paths = {route.path for route in app.routes}
+        self.assertIn("/v1/news", paths)
+        self.assertIn("/v1/news/status", paths)
+
+    def test_main_application_serves_news_from_cached_provider_payload(self):
+        from app.main import app
+        payload = {
+            "status": "partial", "publisher_count": 7, "available_publishers": 0,
+            "retrieved_at": "2026-12-15T12:00:00Z", "cache_ttl_seconds": 180,
+            "freshness": "publisher_listing_checked_at_retrieval", "publishers": [],
+            "items": [],
+        }
+        with patch("app.news_feed.get_news", return_value=payload):
+            response = TestClient(app).get("/v1/news")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["publisher_count"], 7)
+        self.assertEqual(response.json()["items"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

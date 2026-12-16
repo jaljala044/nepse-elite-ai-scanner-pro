@@ -13,7 +13,7 @@ from app.p4_38_public_export_intake import (
 
 class PublicExportIntakeTests(unittest.TestCase):
     def export(self, rows, provider="sharehub", symbol="BENH"):
-        fields = list(rows[0].keys()) if rows else ["date", "close"]
+        fields = list(dict.fromkeys(key for row in rows for key in row)) if rows else ["date", "close"]
         stream = io.StringIO(newline="")
         writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
@@ -36,6 +36,46 @@ class PublicExportIntakeTests(unittest.TestCase):
             parse_csv_bytes(b"")
         with self.assertRaisesRegex(ValueError, "malformed_csv"):
             parse_csv_bytes(b'"date,close\n2026-11-27,10\n')
+
+    def test_csv_with_bracket_or_brace_prefixed_header_uses_same_parser_for_verification(self):
+        for first_header in ("[source]", "{source}"):
+            raw = (f"{first_header},date,open,high,low,close,volume\\n"
+                   "manual,2026-11-27,99,101,98,100,1000\\n").encode()
+            rows = parse_export_bytes(raw)
+            manifest = build_import_manifest(provider="sharehub", symbol="BENH",
+                filename="prefixed-header.csv", raw=raw, source_url=None,
+                captured_at="2026-11-28T12:00:00+00:00")
+            result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH",
+                rows=rows, manifest=manifest, raw_export=raw)
+            self.assertEqual(len(result["records"]), 1)
+            self.assertEqual(result["import_verification_status"], "VERIFIED")
+
+    def test_empty_export_exposes_import_verification_outcome(self):
+        raw = b"[]"
+        manifest = build_import_manifest(provider="sharehub", symbol="BENH",
+            filename="empty.json", raw=raw, source_url=None,
+            captured_at="2026-11-28T12:00:00+00:00")
+        verified = normalize_ohlcv_rows(provider="sharehub", symbol="BENH",
+            rows=[], manifest=manifest, raw_export=raw)
+        self.assertEqual(verified["records"], [])
+        self.assertEqual(verified["rejected"], [])
+        self.assertEqual(verified["import_verification_status"], "VERIFIED")
+        self.assertEqual(verified["verified_input_rows"], 0)
+        rejected = normalize_ohlcv_rows(provider="sharehub", symbol="BENH",
+            rows=[], manifest=manifest, raw_export=None)
+        self.assertEqual(rejected["records"], [])
+        self.assertEqual(rejected["rejected"], [])
+        self.assertEqual(rejected["import_verification_status"], "REJECTED")
+        self.assertIn("import_manifest_raw_export_bytes_required",
+                      rejected["import_verification_errors"])
+
+    def test_floorsheet_rejects_unsupported_manifest_provider_before_lineage(self):
+        result = normalize_floorsheet_rows(symbol="BENH", rows=[],
+            manifest={"provider_id": []}, raw_export=b"[]")
+        self.assertEqual(result["records"], [])
+        self.assertEqual(result["import_verification_status"], "REJECTED")
+        self.assertEqual(result["import_verification_errors"],
+                         ["import_manifest_provider_unsupported"])
 
     def test_json_export_rows_supported(self):
         raw = b'[{"date":"2026-11-27","close":10}]'

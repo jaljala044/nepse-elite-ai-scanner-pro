@@ -13,8 +13,8 @@ SCHEMAS = {
 }
 
 def validate(bom, directory):
-    document=json.loads(bom.read_text())
-    if not isinstance(document,dict) or document.get("specVersion")!="1.5":
+    bom_document=json.loads(bom.read_text())
+    if not isinstance(bom_document,dict) or bom_document.get("specVersion")!="1.5":
         raise ValueError("Unsupported CycloneDX specVersion; expected 1.5")
     registry=Registry()
     hashes={}
@@ -25,12 +25,12 @@ def validate(bom, directory):
         if git_sha!=expected:
             raise ValueError("Upstream schema blob mismatch: "+name)
         hashes[name]=hashlib.sha256(raw).hexdigest()
-        document=json.loads(raw)
-        documents[name]=document
-        registry=registry.with_resource(document["$id"],Resource.from_contents(document))
+        schema_document=json.loads(raw)
+        documents[name]=schema_document
+        registry=registry.with_resource(schema_document["$id"],Resource.from_contents(schema_document))
     schema=documents["bom-1.5.schema.json"]
     Draft7Validator.check_schema(schema)
-    Draft7Validator(schema,registry=registry).validate(document)
+    Draft7Validator(schema,registry=registry).validate(bom_document)
     return {"schema_revision":"c320fc0f0b46873864927d9d5684eea7ba439728","schema_sha256":hashes,"validation":"PASS"}
 
 if __name__=="__main__":

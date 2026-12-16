@@ -120,9 +120,25 @@ def verify_installed(rows):
         if dist.version!=p["version"] or sorted(dist.requires or [])!=sorted(p["requires"]):
             raise ValueError("Installed metadata drift: "+p["name"])
 
+def validate_capture_metadata(evidence, capture):
+    if capture.get("schema") != "nepse-dependency-metadata-capture-provenance/1":
+        raise ValueError("Unsupported metadata capture provenance schema")
+    expected = {
+        "source_commit": capture.get("checkout_commit"),
+        "source_pr": capture.get("source_pr"),
+        "source_pr_head": capture.get("source_pr_head"),
+        "source_checkout_ref": capture.get("checkout_ref"),
+        "source_job": capture.get("source_job"),
+    }
+    for key, value in expected.items():
+        if value is None or evidence.get(key) != value:
+            raise ValueError("Metadata capture provenance mismatch: " + key)
+    return capture
+
 def build(root, check_installed=False, vcs_report=None):
     evidence=json.loads((root/"docs/dependency-governance/c208-python-npm-metadata.json").read_text())
     capture=json.loads((root/"docs/dependency-governance/c208-metadata-capture-provenance.json").read_text())
+    validate_capture_metadata(evidence, capture)
     declarations=[s.strip() for s in (root/"backend/requirements.txt").read_text().splitlines() if s.strip() and not s.lstrip().startswith("#")]
     locked=read_lock(root/"backend/requirements-lock.txt")
     rows=evidence["python"]

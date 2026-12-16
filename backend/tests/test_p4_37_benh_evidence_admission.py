@@ -6,16 +6,40 @@ from app.p4_37_benh_evidence_admission import (
 
 class Steps120129Tests(unittest.TestCase):
  def payload(self):
-  return {"symbol":"BENH","source_url":"https://nepsedata.com/stock/BENH","raw_excerpt_sha256":"a"*64,
+  artifact="captures/benh-close-only-response.html"
+  digest="b"*64
+  captured="2026-10-17T12:00:00Z"
+  extraction="html-close-table-v1"
+  source="https://nepsedata.com/stock/BENH"
+  lineage={"raw_response_sha256":digest,"raw_artifact_ref":artifact,
+   "extraction_version":extraction,"source_url":source,"captured_at":captured}
+  return {"symbol":"BENH","source_url":source,"raw_excerpt_sha256":"a"*64,
+   "raw_response_sha256":digest,"raw_response_bytes":8192,"raw_artifact_ref":artifact,
+   "extraction_version":extraction,"captured_at":captured,
    "data_scope":"daily_close_only","record_count":2,"records":[
-    {"symbol":"BENH","session_date":"2026-10-15","close":313.9,"field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-10-16","close":353.0,"field_coverage":["close"]}]}
+    {"symbol":"BENH","session_date":"2026-10-15","close":313.9,"field_coverage":["close"],**lineage},
+    {"symbol":"BENH","session_date":"2026-10-16","close":353.0,"field_coverage":["close"],**lineage}]}
  def test_120_close_only_capture_is_research_only_not_ohlcv(self):
   r=validate_close_only_capture(self.payload())
   self.assertEqual(r["status"],"RESEARCH_ONLY_CLOSE_SERIES"); self.assertFalse(r["ohlcv_eligible"])
+  self.assertEqual(r["raw_artifact_ref"],self.payload()["raw_artifact_ref"])
+  self.assertFalse(r["publisher_identity_verified"])
  def test_121_duplicate_or_invalid_close_rows_rejected(self):
   p=self.payload(); p["records"].append(p["records"][0]); p["record_count"]=3
   self.assertEqual(validate_close_only_capture(p)["status"],"REJECTED")
+ def test_excerpt_hash_cannot_substitute_for_raw_response_artifact(self):
+  p=self.payload()
+  del p["raw_response_sha256"]
+  self.assertEqual(validate_close_only_capture(p)["status"],"REJECTED")
+ def test_row_must_bind_to_exact_raw_response_artifact(self):
+  p=self.payload(); p["records"][0]["raw_response_sha256"]="c"*64
+  r=validate_close_only_capture(p)
+  self.assertEqual(r["status"],"REJECTED")
+  self.assertTrue(any("row_raw_response_sha256_mismatch" in e for e in r["errors"]))
+ def test_invalid_calendar_date_and_non_finite_close_rejected(self):
+  for key,value in (("session_date","2026-02-30"),("close",float("nan"))):
+   p=self.payload(); p["records"][0][key]=value
+   self.assertEqual(validate_close_only_capture(p)["status"],"REJECTED")
  def test_122_expected_first_session_gap_detected(self):
   self.assertEqual(detect_expected_date_gaps(observed_dates=["2026-10-15"],expected_dates=["2026-10-14","2026-10-15"]),["2026-10-14"])
  def test_123_listing_and_first_observed_dates_kept_separate(self):
@@ -40,6 +64,24 @@ class Steps120129Tests(unittest.TestCase):
   r=assess_predecessor_lineage(predecessor="MKLB",successor=None,event_date=None,
    evidence_refs=["nepse:company-list"],primary_evidence_acquired=True)
   self.assertEqual(r["status"],"UNRESOLVED")
+  self.assertIn("primary_evidence_artifact_not_verified",r["errors"])
+ def test_primary_evidence_requires_readable_official_artifact_and_effective_id(self):
+  artifact={"readable":True,"evidence_type":"official_renaming","source_url":"https://www.nepalstock.com/notice/1",
+   "security_id":"SEC-1","effective_from":"2024-02-22","artifact_ref":"notices/renaming.pdf","raw_sha256":"c"*64}
+  r=assess_predecessor_lineage(predecessor="BPW",successor="SLBSL",event_date="2024-02-22",
+   evidence_refs=["notice:1"],primary_evidence_acquired=True,security_id="SEC-1",
+   effective_from="2024-02-22",primary_evidence_artifact=artifact)
+  self.assertEqual(r["status"],"PRIMARY_EVIDENCE_REVIEW")
+  self.assertTrue(r["primary_evidence_artifact_verified"])
+  self.assertFalse(r["production_identity_approved"])
+ def test_unapproved_host_does_not_upgrade_predecessor_lineage(self):
+  artifact={"readable":True,"evidence_type":"official_renaming","source_url":"https://evil.example/notice/1",
+   "security_id":"SEC-1","effective_from":"2024-02-22","artifact_ref":"notices/renaming.pdf","raw_sha256":"c"*64}
+  r=assess_predecessor_lineage(predecessor="BPW",successor="SLBSL",event_date="2024-02-22",
+   evidence_refs=["notice:1"],primary_evidence_acquired=True,security_id="SEC-1",
+   effective_from="2024-02-22",primary_evidence_artifact=artifact)
+  self.assertEqual(r["status"],"SECONDARY_CANDIDATE")
+  self.assertFalse(r["primary_evidence_artifact_verified"])
  def test_128_sharehub_requires_licensed_api_access(self):
   self.assertEqual(build_acquisition_readiness()["sharehub"]["status"],"ACCESS_REQUIRED")
  def test_129_chukul_and_floorsheet_fail_closed(self):

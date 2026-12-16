@@ -508,3 +508,43 @@ test("floorsheet UI distinguishes verified zero, partial rows and missing transa
     assert.match(byId("live-fs-status").textContent,expected);
   }
 });
+
+
+test("intraday chart requests use same-origin credentials and preserve 403 denial",async()=>{
+  const requests=[];
+  const h=loadStockDetails(async(url,options)=>{
+    requests.push({url,options});
+    return {ok:false,status:url.includes("/intraday/")?403:401};
+  });
+  h.documentHandlers["nepse:symbol-open"]({detail:{symbol:"NABIL"}});
+  await tick();
+  h.byId("sd-intraday-date").value="2026-12-15";
+  h.byId("sd-intraday-interval").value="5m";
+  h.byId("sd-intraday-source").value="yonepse_tail";
+  await h.byId("sd-intraday-load").handlers.click();
+  const intraday=requests.find(x=>x.url.includes("/intraday/"));
+  assert.ok(intraday);
+  assert.equal(intraday.options.credentials,"same-origin");
+  assert.match(h.byId("sd-intraday-status").textContent,/ACCESS DENIED/);
+});
+
+test("company and live quote panels explicitly report absent source timestamps",async()=>{
+  const quote={symbol:"NABIL",intraday:{status:"ok",ltp:500,change:0,percent_change:0,
+    open:500,high:501,low:499,volume:100,turnover:50000,trades:2,previous_close:500},freshness:{}};
+  const byId=loadLive(async url=>{
+    if(url==="/v1/live/status")return response({market:{scheduled_session:"CLOSED"}});
+    if(url==="/v1/live/market")return response({});
+    if(url==="/v1/universe/symbols")return response({symbols:[]});
+    if(url==="/v1/live/quote/NABIL")return response(quote);
+    if(url==="/v1/research/financial-overview?symbol=NABIL")return response({symbol:"NABIL"});
+    if(url==="/v1/scan")return response({mode:"research_only",results:[]});
+    if(url==="/v1/live/floorsheet/NABIL")return response({status:"unavailable",reason:"no_session"});
+    return response({});
+  });
+  byId("chart-symbol").value="NABIL";
+  await byId("chart-symbol").handlers.change();
+  await tick();
+  await tick();
+  assert.match(byId("live-quote-strip").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
+  assert.match(byId("company-profile").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
+});

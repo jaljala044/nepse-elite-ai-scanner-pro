@@ -190,6 +190,12 @@ async function main() {
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("selection changed"));
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,postsBeforePortfolioSwitch);
+    // Remove the temporary portfolio so the existing final archive assertion
+    // still verifies the empty-account state rather than a remaining portfolio.
+    await page.locator("#portfolio-select").selectOption(growthId);
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Growth portfolio");
+    await page.locator("#portfolio-archive").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
 
     // A mutation denial must clear previously rendered private data too;
     // protecting only GET refreshes leaves stale holdings visible after expiry.

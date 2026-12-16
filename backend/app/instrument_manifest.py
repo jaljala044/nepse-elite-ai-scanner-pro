@@ -134,3 +134,69 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
         "promotion_allowed": not errors and len(active) == sum(TARGET_COUNTS.values()),
         "policy": "dated_evidence_required_no_count_fabrication",
     }
+
+def load_pinned_security_lookup(
+    manifest_path, *, trusted_sha256: str, decision_cutoff: str,
+):
+    """Build a read-only identity lookup from a deployment-approved snapshot.
+
+    The digest and path must originate in trusted server configuration, never
+    HTTP input. This does not certify the manifest or admit any records.
+    Require a complete primary-evidence manifest for the Nepal decision date,
+    published no later than the cutoff. Invalid or missing input denies all
+    identities. A new snapshot must be loaded for a new decision date.
+    """
+    import hashlib
+    import json
+    from pathlib import Path
+    from datetime import datetime, timedelta, timezone
+    from types import MappingProxyType
+    from .source_trust_registry import _utc
+
+    def reject_duplicates(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("duplicate_manifest_key")
+            obj[key] = value
+        return obj
+
+    try:
+        if not isinstance(trusted_sha256, str) or not re.fullmatch(
+                r"[0-9a-f]{64}", trusted_sha256):
+            return lambda symbol: None
+        cutoff = _utc(decision_cutoff, "decision_cutoff")
+        if cutoff > datetime.now(timezone.utc):
+            return lambda symbol: None
+        snapshot = Path(manifest_path).read_bytes()
+        if hashlib.sha256(snapshot).hexdigest() != trusted_sha256:
+            return lambda symbol: None
+        manifest = json.loads(snapshot, object_pairs_hook=reject_duplicates)
+        if not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
+            return lambda symbol: None
+        as_of = cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date()
+        if manifest.get("as_of") != as_of.isoformat():
+            return lambda symbol: None
+        if _utc(manifest.get("published_at"), "published_at") > cutoff:
+            return lambda symbol: None
+        records = manifest["records"]
+        report = validate_instrument_manifest(
+            records, as_of=as_of.isoformat(), require_primary_evidence=True)
+        if not report["manifest_verified"] or not report["promotion_allowed"]:
+            return lambda symbol: None
+        active = {}
+        for record in records:
+            if (record["instrument_type"] in TARGET_COUNTS
+                    and record["status"].casefold() in ACTIVE_STATUSES
+                    and _parse_iso_date(record["valid_from"]) <= as_of
+                    and (record.get("valid_to") is None
+                         or as_of <= _parse_iso_date(record["valid_to"]))):
+                active[record["symbol"]] = MappingProxyType({
+                    "symbol": record["symbol"],
+                    "security_id": record["security_id"],
+                    "manifest_sha256": trusted_sha256,
+                    "as_of": as_of.isoformat(),
+                })
+        return MappingProxyType(active).get
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+        return lambda symbol: None

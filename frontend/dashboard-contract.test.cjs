@@ -569,8 +569,7 @@ test("financial dashboard preserves source units, periods and provenance without
     valuation:{
       status:"OK",metrics:{pe_ratio:"12.50"},metric_kind:{pe_ratio:"multiple"},
       completeness:{coverage:"partial",partial:true},
-      timestamps:{published_at:"2026-11-15T00:00:00Z",acquired_at:"2026-11-16T01:00:00Z",
-        available_at:"2026-11-16T02:00:00Z",decision_at:"2026-11-17T00:00:00Z"},
+      timestamps:{published_at:"2026-11-15T00:00:00Z",acquired_at:"2026-11-16T01:00:00Z",decision_at:"2026-11-17T00:00:00Z"},
       inputs:{price:"500",price_date:"2026-11-16",price_source_sha256:"price-sha",
         price_evidence_tier:"research",identity:{isin:"NP0000000000",instrument_type:"equity"},
         security_identity_status:"verified"},
@@ -599,7 +598,7 @@ test("financial dashboard preserves source units, periods and provenance without
   assert.match(rendered,/Unverified unit hint \(not applied\) NPR thousands/);
   assert.match(rendered,/Unit normalization factor \(not applied\) unavailable/);
   assert.match(rendered,/reported/);
-  for(const token of ["source-sha","payload-sha","fund-fetch","parser-1","valuation-fetch","price-sha","Acquired / source available at","Decision at"])
+  for(const token of ["source-sha","payload-sha","fund-fetch","parser-1","valuation-fetch","price-sha","Record available at (acquired)","Decision at"])
     assert.ok(rendered.includes(token),token);
 });
 

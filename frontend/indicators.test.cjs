@@ -258,6 +258,17 @@ assert.equal(smoothingApi.hasSmoothingMethod(I,"VWMA"),true);
 // A stale tab must not delete a replacement layout with the same name.
 (async()=>{
 const layoutRuntimeCode=chartSource.slice(chartSource.indexOf("const layoutKey="),chartSource.indexOf("function zoneLifecycle"));
+// Loading a saved layout must explicitly replace every pending setting, even
+// when the layout value equals the last persisted baseline.
+const restoreOptions=[],restoreElements=new Map();
+const restoreRuntime=vm.runInNewContext(layoutRuntimeCode+";({restoreLayout})",{
+ periodDefaults:layoutTest.example.periods,colorDefaults:layoutTest.example.colors,
+ el:id=>{if(!restoreElements.has(id))restoreElements.set(id,{value:"",checked:false,dispatchEvent(){}});return restoreElements.get(id);},
+ hasSmoothingMethod:()=>true,NepseIndicators:{psar(){}},Event:class{},
+ applyIndicatorSettings:async options=>{restoreOptions.push(options);return true;}
+});
+await restoreRuntime.restoreLayout(layoutTest.example);
+assert.deepEqual(restoreOptions[0],{fullSnapshot:true});
 const storedLayouts={value:JSON.stringify([{id:"original-id",name:"Primary",layout:layoutTest.example}])};
 const layoutList={value:"",options:[],replaceChildren(){this.options=[];this.value="";},append(option){this.options.push(option);}};
 const layoutElements={"chart-layout-list":layoutList,"chart-layout-name":{value:""}};

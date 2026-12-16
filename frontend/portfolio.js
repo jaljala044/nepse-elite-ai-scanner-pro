@@ -134,7 +134,7 @@
     byId("portfolio-preference-form").hidden = !active;
     byId("portfolio-rename-name").value = active?.name || "";
   }
-  async function loadPortfolio(id, generation, expectedTransactionId = "", expectedPreference = null) {
+  async function loadPortfolio(id, generation, expectedTransaction = null, expectedPreference = null) {
     const encoded = encodeURIComponent(id);
     const [detail, positions, transactions, preferences] = await Promise.all([
       request("/v1/portfolios/" + encoded),
@@ -186,8 +186,15 @@
       preferenceRows, "No holding preferences recorded.");
     byId("portfolio-valuation-note").textContent =
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
-    const transactionReadback = !expectedTransactionId
-      || transactions.transactions.some(item => item.id === expectedTransactionId);
+    const transactionReadback = !expectedTransaction
+      || transactions.transactions.some(item => item.id === expectedTransaction.id
+        && item.portfolio_id === id
+        && item.symbol === expectedTransaction.symbol
+        && item.side === expectedTransaction.side
+        && item.quantity === expectedTransaction.quantity
+        && item.price === expectedTransaction.price
+        && item.fees === expectedTransaction.fees
+        && item.trade_date === expectedTransaction.trade_date);
     const preferenceReadback = !expectedPreference
       || preferences.preferences.some(item => item.symbol === expectedPreference.symbol
         && item.horizon === expectedPreference.horizon
@@ -195,7 +202,7 @@
     setStatus("Private portfolio loaded. Values are ledger-derived; market valuation remains UNKNOWN without eligible timestamped prices.");
     return transactionReadback && preferenceReadback;
   }
-  async function refresh(preferredPortfolioId = "", expectedTransactionId = "", expectedPreference = null) {
+  async function refresh(preferredPortfolioId = "", expectedTransaction = null, expectedPreference = null) {
     const generation = ++state.generation;
     setStatus("Loading private portfolio data…");
     clearPortfolioView();
@@ -216,7 +223,7 @@
         setStatus("No private portfolios found for this account.");
         return false;
       }
-      return await loadPortfolio(state.activeId, generation, expectedTransactionId, expectedPreference);
+      return await loadPortfolio(state.activeId, generation, expectedTransaction, expectedPreference);
     } catch (error) {
       if (generation !== state.generation) return;
       state.portfolios = [];
@@ -355,7 +362,8 @@
         }
       });
       setFormStatus("Server acknowledged the transaction. Verifying the exact portfolio ledger…");
-      const readback = await refresh(targetPortfolioId, committed.id);
+      if (!committed || typeof committed.id !== "string") throw new Error("Transaction acknowledgement did not include a verifiable transaction identity.");
+      const readback = await refresh(targetPortfolioId, committed);
       if (!readback) {
         setFormStatus("Transaction was acknowledged, but exact ledger readback is not verified. Keep the same draft and retry reconciliation; do not submit a new transaction.", true);
         return;
@@ -404,7 +412,7 @@
         + "/preferences/" + encodeURIComponent(symbol), {
         method: "PUT", body: { horizon, risk_preference }
       });
-      if (!await refresh(targetPortfolioId, "", { symbol, horizon, risk_preference })) throw new Error("Preference saved; exact portfolio readback is not yet verified.");
+      if (!await refresh(targetPortfolioId, null, { symbol, horizon, risk_preference })) throw new Error("Preference saved; exact portfolio readback is not yet verified.");
       state.preferenceDraftPortfolioId = "";
       form.reset();
       setFormStatus("Holding preferences saved and verified in the selected portfolio.");
@@ -459,7 +467,7 @@
         setFormStatus("A prior transaction retry could not be reconciled. Keep the original target and key; no new transaction has been submitted.", true);
         return;
       }
-      const verified = await refresh(pending.portfolio_id, found.id);
+      const verified = await refresh(pending.portfolio_id, found);
       if (!verified) {
         setFormStatus("A prior transaction exists, but its exact ledger readback is not yet verified.", true);
         return;

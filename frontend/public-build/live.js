@@ -12,9 +12,21 @@
     ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const pct = v => (typeof v === "number" && isFinite(v)) ? (v > 0 ? "+" : "") + fmt(v) + "%" : "—";
+  function validSourceTimestamp(raw) {
+    if (typeof raw !== "string") return null;
+    const match = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,9})?(Z|[+-](?:0\\d|1[0-4]):[0-5]\\d)$/);
+    if (!match) return null;
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const offset = match[5];
+    if (month < 1 || month > 12 || day < 1 ||
+        day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return null;
+    if (offset !== "Z" && offset.slice(1, 3) === "14" && offset.slice(4) !== "00") return null;
+    return Number.isFinite(Date.parse(raw)) ? raw : null;
+  }
+
   function quoteFreshnessLabel(freshness) {
     const raw = freshness && freshness.last_updated;
-    const timestamp = typeof raw === "string" && Number.isFinite(Date.parse(raw)) ? raw : null;
+    const timestamp = validSourceTimestamp(raw);
     if (!timestamp) return "FRESHNESS UNKNOWN — source timestamp unavailable or invalid";
     const age = Number.isFinite(freshness.age_seconds) && freshness.age_seconds >= 0
       ? " · " + Math.round(freshness.age_seconds / 60) + "m old" : "";
@@ -87,14 +99,14 @@
     } else if (sum) sum.innerHTML = '<p class="unavailable">Market summary unavailable.</p>';
 
     const fr = el("live-freshness");
-    const lfn = el("live-freshness-note");
     if (fr) fr.textContent = "Live freshness unavailable.";
-    if (lfn) lfn.textContent = "Live freshness unavailable.";
     if (m.freshness?.status === "computed") {
       const f = m.freshness;
       const txt = `Live feed freshness (provisional, uncertified — separate from certified history): newest quote ${Math.round(f.newest_age_seconds / 60)}m · median ${Math.round(f.median_age_seconds / 60)}m · oldest ${Math.round(f.oldest_age_seconds / 60)}m ago · ${f.stale_symbols_gt_15min}/${f.symbols_with_timestamp} symbols older than 15 min`;
       if (fr) fr.textContent = txt;
-      if (lfn) lfn.textContent = txt;
+    }
+    if (typeof window.renderLiveFreshness === "function") {
+      window.renderLiveFreshness({ status: "fulfilled", value: m });
     }
 
     const idx = el("live-indices");
@@ -166,6 +178,9 @@
       const host = el("live-status");
       if (host) host.innerHTML = `<span class="live-stale">LIVE DATA UNAVAILABLE — ${esc(e.message)}. Certified historical data unaffected.</span>`;
       renderMarket({});
+      if (typeof window.renderLiveFreshness === "function") {
+        window.renderLiveFreshness({ status: "rejected", reason: e });
+      }
       const badge = el("live-data-badge");
       if (badge) badge.textContent = "LIVE DATA UNAVAILABLE";
       if (activeSymbol) renderQuote(activeSymbol);
@@ -275,7 +290,7 @@
       if (date) q.set("date", date);
       const d = await j("/v1/live/floorsheet/" + encodeURIComponent(sym) + (q.size ? "?" + q : ""));
       if (current !== floorsheetGeneration) return;
-      if (d.status !== "ok" || d.symbol !== sym) {
+      if (!["ok", "no_contracts"].includes(d.status) || d.symbol !== sym) {
         host.innerHTML = "";
         if (status) status.textContent = "UNAVAILABLE — " + (d.reason || d.status) +
           (d.available_sessions?.length ? " Sessions: " + d.available_sessions.join(", ") : "");
@@ -289,16 +304,24 @@
         if (status) status.textContent = "UNAVAILABLE — floorsheet transaction coverage is missing or inconsistent.";
         return;
       }
-      const rejectedKnown = Number.isSafeInteger(v.rejected) && v.rejected >= 0;
+      const rejectedKnown = Number.isSafeInteger(v.total) && v.total >= 0;
+      const acceptedKnown = Number.isSafeInteger(v.accepted) && v.accepted >= 0;
+      const sourceTradesKnown = Number.isSafeInteger(d.session_totals?.market_trades) &&
+        d.session_totals.market_trades > 0;
+      const verifiedZero = d.status === "no_contracts" && trades === 0 &&
+        transactions.length === 0 && d.transactions_truncated !== true &&
+        rejectedKnown && v.total === 0 && acceptedKnown && sourceTradesKnown &&
+        v.accepted === d.session_totals.market_trades;
       const partial = d.transactions_truncated === true || transactions.length < trades ||
-        !rejectedKnown || v.rejected > 0;
+        !rejectedKnown || v.total > 0 ||
+        (d.status === "no_contracts" && !verifiedZero);
       const coverage = partial ? "PARTIAL COVERAGE"
-        : trades === 0 && transactions.length === 0 ? "VERIFIED ZERO CONTRACTS"
+        : verifiedZero ? "VERIFIED ZERO CONTRACTS"
         : "CONTRACT ROWS RETURNED";
       let html = `<p><strong>${esc(d.symbol)}</strong> · session ${esc(d.session)} · ` +
         `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(trades, 0)} trades · provisional · ${coverage}` +
         (!rejectedKnown ? ` · <span class="live-stale">validation rejection count unavailable</span>` :
-          v.rejected > 0 ? ` · <span class="live-stale">${v.rejected} rows rejected by validation</span>` : "") + `</p>`;
+          v.total > 0 ? ` · <span class="live-stale">${v.total} rows rejected by validation</span>` : "") + `</p>`;
       if (d.top_buyers?.length) html += "<h4>Top buyers (broker channels — not ownership)</h4><table class='live-table'><tbody>" +
         d.top_buyers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       if (d.top_sellers?.length) html += "<h4>Top sellers</h4><table class='live-table'><tbody>" +
@@ -309,7 +332,7 @@
       host.innerHTML = html;
       if (status) status.textContent = coverage + " · " + trades + " contracts · session " + d.session +
         (partial ? " · some contract rows are withheld or truncated" : "") +
-        (!rejectedKnown ? " · rejection count unavailable" : v.rejected > 0 ? ` · ${v.rejected} rejected` : "");
+        (!rejectedKnown ? " · rejection count unavailable" : v.total > 0 ? ` · ${v.total} rejected` : "");
     } catch (e) {
       if (current !== floorsheetGeneration) return;
       host.innerHTML = "";

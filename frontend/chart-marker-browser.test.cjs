@@ -79,11 +79,11 @@ async function main(){
   await pageMobile.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   await verify(pageMobile,"daily",80);
   assert.deepEqual(errors,[]);
-  await page.locator("#chart-symbol").fill("COLLISION");await page.locator("#chart-load").click();
+  await pageMobile.locator("#chart-symbol").fill("COLLISION");await pageMobile.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("COLLISION · 6400 raw"));
-  await page.locator("#chart-frame").selectOption("daily");
-  await page.locator("#chart-count").evaluate(el=>{el.value="80";el.dispatchEvent(new Event("input",{bubbles:true}));});
-  const collision=await page.locator("#price-chart").evaluate(svg=>{
+  await pageMobile.locator("#chart-frame").selectOption("daily");
+  await pageMobile.locator("#chart-count").evaluate(el=>{el.value="80";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  const collision=await pageMobile.locator("#price-chart").evaluate(svg=>{
    const line=stroke=>Array.from(svg.querySelectorAll("line[stroke]")).filter(n=>n.getAttribute("stroke")===stroke).map(n=>({x1:Number(n.getAttribute("x1")),x2:Number(n.getAttribute("x2")),y:Number(n.getAttribute("y1")),dash:n.getAttribute("stroke-dasharray")}));
    const labels=Array.from(svg.querySelectorAll("text")).map(n=>({text:n.textContent,y:Number(n.getAttribute("y"))+3}));
    const axis=Array.from(svg.querySelectorAll("text")).filter(n=>Number(n.getAttribute("x"))===935).map(n=>({price:Number(n.textContent),y:Number(n.getAttribute("y"))-4}));

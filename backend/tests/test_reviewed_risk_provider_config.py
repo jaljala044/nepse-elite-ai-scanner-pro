@@ -1,5 +1,6 @@
 """Deployment provider bootstrap tests; fixtures are synthetic and never production evidence."""
 import base64
+import csv
 import hashlib
 import json
 import os
@@ -42,6 +43,21 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.attestations = self.write("attestations.json", {
             "a" * 64: {"decision_id": "synthetic-review", "validation": {}},
         })
+        self.calendar = self.root / "session-calendar.csv"
+        with self.calendar.open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow([
+                "date", "status", "source_id", "evidence_uri",
+                "raw_evidence_sha256", "published_at", "retrieved_at_utc",
+                "verified_at_utc", "scope", "notes",
+            ])
+            writer.writerow([
+                "2026-01-05", "verified_open", "synthetic-source",
+                "https://example.invalid/calendar", "a" * 64, "",
+                "2026-01-05T11:00:00Z", "2026-01-05T11:01:00Z",
+                "synthetic", "Synthetic test calendar only",
+            ])
+        self.calendar.chmod(0o600)
         self.capture_root = self.root / "captures"
         self.capture_root.mkdir()
         self.database = self.root / "evidence.duckdb"
@@ -63,6 +79,8 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             },
             "attestations_path": str(self.attestations),
             "attestations_sha256": self.digest(self.attestations),
+            "session_calendar_path": str(self.calendar),
+            "session_calendar_sha256": self.digest(self.calendar),
         }
         self.write_config()
 
@@ -104,6 +122,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(provider._config["ledger_head"], self.ledger_head)
         self.assertEqual(set(provider._config["attestations"]), {"a" * 64})
         self.assertEqual(provider._config["reviewer_keys"]["synthetic-reviewer"], b"x" * 32)
+        self.assertIn("2026-01-05", [d.isoformat() for d in provider._config["session_calendar"]])
 
     def test_config_must_be_private_and_non_symlink(self):
         self.write_config(mode=0o644)
@@ -141,6 +160,12 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         altered = dict(self.document, registry_sha256="0" * 64)
         self.write_config(value=altered)
         with self.assertRaisesRegex(ValueError, "provider_registry_invalid"):
+            load_reviewed_risk_provider(self.config)
+
+    def test_session_calendar_pin_is_enforced(self):
+        altered = dict(self.document, session_calendar_sha256="0" * 64)
+        self.write_config(value=altered)
+        with self.assertRaisesRegex(ValueError, "session_calendar_digest_mismatch"):
             load_reviewed_risk_provider(self.config)
 
     def test_ledger_digest_and_head_are_enforced(self):

@@ -22,7 +22,7 @@ class PublicExportHardeningTests(unittest.TestCase):
 
     def test_malformed_date_suffix_is_rejected(self):
         row = {"date": "2026-11-27garbage", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000}
-        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[row])
+        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[row], manifest=self.manifest())
         self.assertEqual(result["records"], [])
 
     def test_non_finite_close_only_is_rejected(self):
@@ -33,6 +33,25 @@ class PublicExportHardeningTests(unittest.TestCase):
         result = normalize_floorsheet_rows(symbol="BENH", rows=[{"date": "2026-11-27", "symbol": "BENH", "qty": float("inf"), "rate": 100}], manifest=self.manifest())
         self.assertEqual(result["records"], [])
         self.assertEqual(result["rejected"][0]["reason"], "non_finite_quantity_or_price")
+
+    def test_manifest_tampering_is_rejected(self):
+        manifest = self.manifest()
+        manifest["artifact_ref"] = "tampered.csv"
+        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH",
+            rows=[{"date": "2026-11-27", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000}],
+            manifest=manifest)
+        self.assertEqual(result["records"], [])
+        self.assertEqual(result["rejected"][0]["reason"], "import_manifest_sha256_mismatch")
+
+    def test_accepted_and_rejected_rows_retain_manifest_lineage(self):
+        manifest = self.manifest()
+        valid = {"date": "2026-11-27", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000}
+        invalid = {"date": "2026-11-28", "open": 99, "high": 98, "low": 97, "close": 100, "volume": 1000}
+        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[valid, invalid], manifest=manifest)
+        self.assertEqual(result["records"][0]["import_manifest_sha256"], manifest["manifest_sha256"])
+        self.assertEqual(result["records"][0]["artifact_ref"], manifest["artifact_ref"])
+        self.assertEqual(result["rejected"][0]["raw_artifact_sha256"], manifest["raw_sha256"])
+        self.assertEqual(result["rejected"][0]["raw_row"], invalid)
 
     def test_extra_csv_field_is_rejected(self):
         with self.assertRaises(ValueError):

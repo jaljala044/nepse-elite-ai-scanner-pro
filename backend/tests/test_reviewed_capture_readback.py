@@ -149,7 +149,8 @@ class CaptureReadbackTests(unittest.TestCase):
         self.assertIsNone(self.read())
 
     def test_duplicate_manifest_keys(self):
-        self._replace_json_field("fetch_id", '"test-fetch"', manifest=True)
+        raw = json.dumps(self.manifest)[:-1] + ', "fetch_id":"duplicate"}'
+        self.change("UPDATE source_captures SET manifest_json=?", [raw])
         self.assertIsNone(self.read())
 
     def test_nonpositive_catalog_row_number(self):
@@ -257,7 +258,7 @@ class CaptureReadbackTests(unittest.TestCase):
         second_id = hashlib.sha256(
             f'test-fetch-2:test-source:{manifest2["payload_sha256"]}:1:test-v1'.encode()
         ).hexdigest()
-        cache = {}
+        cache = VerifiedPayloadCache()
         limit = len(self.payload) + len(payload2) - 1
         self.assertIsNotNone(self.read(_payload_cache=cache,
                                        _max_total_payload_bytes=limit))
@@ -272,7 +273,7 @@ class CaptureReadbackTests(unittest.TestCase):
         from unittest.mock import patch
         from app.reviewed_capture_readback import read_bronze_capture
 
-        cache = {}
+        cache = VerifiedPayloadCache()
         with patch("app.reviewed_capture_readback.os.open", wraps=os.open) as opened:
             first = read_bronze_capture(
                 self.record_id, database_path=self.db, capture_root=self.root,
@@ -289,14 +290,14 @@ class CaptureReadbackTests(unittest.TestCase):
         from unittest.mock import patch
         from app.reviewed_capture_readback import read_bronze_capture
 
-        cache = {}
+        cache = VerifiedPayloadCache()
         with patch("app.reviewed_capture_readback.os.open") as opened:
             result = read_bronze_capture(
                 self.record_id, database_path=self.db, capture_root=self.root,
                 _payload_cache=cache,
                 _max_total_payload_bytes=len(self.payload) - 1)
         self.assertIsNone(result)
-        self.assertEqual(cache, {})
+        self.assertEqual(cache._entries, {})
         opened.assert_not_called()
 
 

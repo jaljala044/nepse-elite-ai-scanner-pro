@@ -104,7 +104,7 @@ function renderLiveFreshness(result){
   if(!byId("live-freshness-note"))return;
   if(result.status!=="fulfilled"){
     const message=result.reason&&result.reason.message;
-    const detail=typeof message==="string"&&/^HTTP \\d{3}$/.test(message)?message:"upstream request failed";
+    const detail=typeof message==="string"&&/^HTTP \d{3}$/.test(message)?message:"upstream request failed";
     set("live-freshness-note","LIVE FEED UNAVAILABLE — "+detail+". No stale fallback is displayed.");
     return;
   }

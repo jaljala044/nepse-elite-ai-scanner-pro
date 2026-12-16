@@ -57,6 +57,25 @@ class GovernanceTests(unittest.TestCase):
         errors=check(self.root)
         self.assertTrue(any("Unpinned image" in e for e in errors))
         self.assertTrue(any("Unpinned action" in e for e in errors))
+    def test_action_pin_scanner_parses_yaml_structure_and_composite_actions(self):
+        pinned = "a" * 40
+        self.write(".github/workflows/flow.yml",
+                   "jobs:\\n  test:\\n    steps: [{name: checkout, uses: actions/checkout@v4}]\\n")
+        errors = check(self.root)
+        self.assertTrue(any("actions/checkout@v4" in error for error in errors), errors)
+        self.write(".github/workflows/flow.yml",
+                   "jobs:\\n  test:\\n    steps: [{name: checkout, uses: actions/checkout@" + pinned + "}]\\n")
+        action_dir = self.root/".github/actions/example"
+        action_dir.mkdir(parents=True, exist_ok=True)
+        (action_dir/"action.yml").write_text(
+            "name: composite\\nruns:\\n  using: composite\\n  steps:\\n    - uses: actions/setup-python@v4\\n")
+        errors = check(self.root)
+        self.assertTrue(any("actions/setup-python@v4" in error for error in errors), errors)
+        (action_dir/"action.yml").write_text(
+            "name: composite\\nruns:\\n  using: composite\\n  steps:\\n    - uses: actions/setup-python@" + pinned + "\\n")
+        errors = check(self.root)
+        self.assertFalse(any("Unpinned action" in error for error in errors), errors)
+
     def test_hash_drift(self):
         a=digest_tree(self.root)
         self.write("Dockerfile","changed")

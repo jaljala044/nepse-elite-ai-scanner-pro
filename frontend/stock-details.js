@@ -56,7 +56,7 @@
     const message = String(error?.message || error);
     if (message === "HTTP 401") {
       return "AUTHENTICATION REQUIRED — " + sym + " " + kind +
-        " requires the trusted same-origin application session.";
+        " requires the trusted same-origin authenticated proxy session.";
     }
     if (message === "HTTP 403") {
       return "ACCESS DENIED — the authenticated session is not authorized to view " +

@@ -80,11 +80,18 @@ def _verify_repository_artifact(relative_path: str, expected_sha256: str) -> byt
             or not isinstance(expected_sha256, str)
             or not _SHA256.fullmatch(expected_sha256)):
         raise ValueError("lifecycle_artifact_reference_invalid")
-    path = (ROOT / relative_path).resolve(strict=True)
+    relative = Path(relative_path)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("lifecycle_artifact_path_invalid")
+    candidate = ROOT / relative
+    if candidate.is_symlink():
+        raise ValueError("lifecycle_artifact_symlink_denied")
+    try:
+        path = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise ValueError("lifecycle_artifact_path_invalid") from exc
     if not path.is_relative_to(ROOT) or not path.is_file():
         raise ValueError("lifecycle_artifact_path_invalid")
-    if (ROOT / relative_path).is_symlink():
-        raise ValueError("lifecycle_artifact_symlink_denied")
     raw = path.read_bytes()
     if not raw or _sha256(raw) != expected_sha256:
         raise ValueError("lifecycle_artifact_digest_mismatch")

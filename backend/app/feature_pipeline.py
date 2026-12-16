@@ -471,16 +471,35 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "expected_symbols": 0,
             "results": {},
         }
-    if sector_membership_contract_ok:
+    sector_expected_symbols = {
+        str(member).strip().upper()
+        for members in (expected_sector_members or {}).values()
+        for member in members
+    } if isinstance(expected_sector_members, dict) else set()
+    sector_price_eligible_symbols = {
+        member for member in sector_expected_symbols
+        if input_contracts["ohlcv"]["symbols"].get(member, {}).get("score_eligible", False)
+        and member not in feature_input_failures
+    }
+    sector_price_contract_ok = bool(sector_expected_symbols) and (
+        len(sector_price_eligible_symbols) == len(sector_expected_symbols)
+    )
+    sector_price_input_available = bool(sector_price_eligible_symbols)
+    input_contracts["sector_membership"]["price_contract_eligible"] = sector_price_contract_ok
+    input_contracts["sector_membership"]["price_contract_excluded_symbols"] = sorted(
+        sector_expected_symbols - sector_price_eligible_symbols
+    )
+    if sector_membership_contract_ok and sector_price_input_available:
         sector_features = sector_strength_features(
-            prices, sector_membership=admitted_membership,
+            valid_prices, sector_membership=admitted_membership,
             expected_sector_members=expected_sector_members,
             session_dates=canonical_session_list,
         )
     else:
         sector_features = {
             "status": "insufficient_evidence",
-            "reason": sector_membership_contract_reason,
+            "reason": (sector_membership_contract_reason if not sector_membership_contract_ok
+                       else "sector_member_price_contract_unverified"),
             "sectors": {},
         }
     snapshot_quote_rows = [
@@ -523,6 +542,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     eligible_price_symbols = [
         symbol for symbol in normalized_expected_symbols
         if price_contract_by_symbol.get(symbol, {}).get("score_eligible", False)
+        and symbol not in feature_input_failures
     ]
     excluded_price_symbols = [
         symbol for symbol in normalized_expected_symbols
@@ -659,8 +679,12 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                           if not price_score_gate else liquidity_item),
             "sector": {
                 "status": (sector_item.get("score_status", "insufficient_evidence")
-                           if input_contracts["ohlcv"]["score_eligible"] and sector_membership_contract_ok else "membership_validity_unverified"),
-                "score": sector_item.get("score") if input_contracts["ohlcv"]["score_eligible"] and sector_membership_contract_ok else None,
+                           if (price_score_gate and sector_membership_contract_ok
+                               and sector_price_input_available and symbol in sector_expected_symbols)
+                           else ("membership_validity_unverified" if not sector_membership_contract_ok
+                                 else "input_contract_unverified")),
+                "score": sector_item.get("score") if (price_score_gate and sector_membership_contract_ok
+                           and sector_price_input_available and symbol in sector_expected_symbols) else None,
                 "sector_code": sector_code,
                 "score_coverage_pct": sector_item.get("score_coverage_pct"),
             },
@@ -700,6 +724,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
 
     latest_by_symbol = []
     for symbol, items in by_symbol.items():
+        if symbol.strip().upper() in feature_input_failures:
+            continue
         latest = sorted(items, key=lambda r: (r.get("session_date", ""), r.get("available_at", "")))[-1]
         latest_by_symbol.append(latest)
     return {
@@ -712,6 +738,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "max_input_available_at": snapshot["max_input_available_at"],
         "point_in_time_eligible": snapshot["point_in_time_eligible"],
         "market_breadth": market_breadth(latest_by_symbol, expected_symbols),
+        "feature_input_failures": feature_input_failures,
         "security_features": security_features,
         "trend_features": trend_features,
         "volume_features": volume_features,

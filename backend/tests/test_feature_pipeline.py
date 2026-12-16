@@ -739,7 +739,7 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
         overflow_quote = dict(
             quote, symbol="BBB",
             available_at="0001-01-01T00:00:00+23:59",
-            observed_at="0001-01-01T00:00:00+23:59",
+            observed_at=days[-1] + "T15:00:00Z",
         )
         rows.extend((quote, overflow_quote))
         with patch("app.feature_pipeline.validate_verified_session_calendar",
@@ -750,12 +750,17 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
             )
         self.assertIn("AAA", result["security_features"])
         self.assertIn("BBB", result["security_features"])
+        quote_contract = result["input_contracts"]["liquidity_quotes"]
+        self.assertEqual(quote_contract["pre_calculation_excluded_rows"], 1)
+        self.assertEqual(quote_contract["diagnostic_rejection_counts"], {})
         self.assertEqual(
-            result["input_contracts"]["liquidity_quotes"]["diagnostic_rejection_counts"],
-            {"invalid_quote_timestamp": 1},
+            [item["reason"] for item in quote_contract["exclusions"]],
+            ["unrepresentable_quote_available_at"],
         )
-        self.assertFalse(result["input_contracts"]["liquidity_quotes"]["score_eligible"])
+        self.assertEqual(result["excluded_input_count"], 1)
+        self.assertFalse(quote_contract["score_eligible"])
         self.assertIsNone(result["component_candidates"]["AAA"]["liquidity"])
+        self.assertIsNone(result["component_candidates"]["BBB"]["liquidity"])
 
     def test_quarantined_price_history_is_removed_from_liquidity_ranking_cohort(self):
         from datetime import date, timedelta

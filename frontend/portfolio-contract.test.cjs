@@ -20,8 +20,18 @@ for (const contract of [
   'method: "PUT"', 'credentials: "same-origin"', 'cache: "no-store"',
   'idempotency_key:', 'textContent', 'positions.valuation_note'
 ]) assert.ok(js.includes(contract), "missing portfolio workflow contract: " + contract);
-assert.doesNotMatch(js, /localStorage|sessionStorage/,
-  "private portfolio data must not be persisted in browser storage");
+assert.doesNotMatch(js, /localStorage/,
+  "private portfolio contents must not be persisted in durable browser storage");
+assert.match(js, /sessionStorage\.setItem\(PENDING_TRANSACTION_STORAGE_KEY, JSON\.stringify\(state\.pendingTransaction\)\)/,
+  "only the opaque pending idempotency key and portfolio target may survive a reload");
+assert.match(js, /transactionDraftPortfolioId/,
+  "transaction draft must remain bound to the portfolio selected when editing began");
+assert.match(js, /preferenceDraftPortfolioId/,
+  "preference draft must remain bound to the portfolio selected when editing began");
+assert.match(js, /transaction_by_idempotency|transactions\/idempotency/,
+  "uncertain transaction writes must have a reconciliation path");
+assert.match(js, /exact portfolio ledger is not verified|exact ledger readback is not verified/,
+  "write acknowledgement must not be reported as successful ledger readback");
 assert.match(html, /Market value and unrealized P&amp;L remain UNKNOWN/,
   "market valuation must remain UNKNOWN without eligible price evidence");
 assert.match(html, /Transactions are append-only/,

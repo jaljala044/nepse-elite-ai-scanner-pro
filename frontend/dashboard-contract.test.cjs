@@ -478,6 +478,8 @@ test("floorsheet UI distinguishes verified zero, partial rows and missing transa
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{rejected:0},transactions:[]},/VERIFIED ZERO CONTRACTS/],
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{rejected:0},transactions:[{time:"11:00",contract_id:"1",buyer:{name:"B1"},seller:{name:"S1"},qty:2,rate:500,amount:1000}]},/PARTIAL COVERAGE/],
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{rejected:1},transactions:[]},/PARTIAL COVERAGE/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{},transactions:[]},/PARTIAL COVERAGE/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{rejected:"0"},transactions:[]},/PARTIAL COVERAGE/],
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{rejected:0}},/UNAVAILABLE — floorsheet transaction coverage/],
     [{status:"unavailable",symbol:"NABIL",reason:"session_not_available"},/UNAVAILABLE — session_not_available/],
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:-1},validation:{rejected:0},transactions:[]},/UNAVAILABLE — floorsheet transaction coverage/]

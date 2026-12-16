@@ -1,8 +1,13 @@
 """Synthetic regression cases for linear-time promotion ledger validation."""
 import json
 import unittest
+from tempfile import TemporaryDirectory
+from pathlib import Path
 
-from app.source_trust_registry import _event_hash, verify_promotion_ledger_text
+from app.source_trust_registry import (
+    _event_hash, verify_promotion_ledger_text, append_promotion_event,
+    verify_promotion_ledger,
+)
 
 
 def chain(ids):
@@ -59,3 +64,20 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
         result = verify_promotion_ledger_text("[]")
         self.assertFalse(result["valid"])
         self.assertIn("line_1:invalid_json_event", result["errors"])
+
+    def test_invalid_append_id_does_not_poison_next_valid_append(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            for invalid in (1, True, [], {}, None, "", "   "):
+                with self.subTest(invalid=invalid):
+                    with self.assertRaisesRegex(ValueError, "invalid_decision_id"):
+                        append_promotion_event(path, {
+                            "decision_id": invalid, "action": "reject",
+                            "record_id": None, "accepted": False,
+                        })
+                    self.assertFalse(path.exists())
+            append_promotion_event(path, {
+                "decision_id": "valid-next", "action": "reject",
+                "record_id": None, "accepted": False,
+            })
+            self.assertTrue(verify_promotion_ledger(path)["valid"])

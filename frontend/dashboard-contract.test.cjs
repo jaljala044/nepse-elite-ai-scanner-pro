@@ -628,6 +628,7 @@ test("missing quote-feed metadata is not inferred from response assembly",async(
   });
   await tick();
   assert.match(h("live-freshness-note").textContent,/LIVE FEED SOURCE STATUS UNKNOWN/);
+  assert.match(h("live-freshness-note").textContent,/assembled at 2026-12-16T14:00:00\\+05:45/);
   assert.doesNotMatch(h("live-freshness-note").textContent,/No stale symbols reported/);
 });
 

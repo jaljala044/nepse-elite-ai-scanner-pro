@@ -68,6 +68,13 @@ class Agent1PhysicalReadinessTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.db = Path(self.tmp.name) / "readiness.duckdb"
+        self.app_db = Path(self.tmp.name) / "application.duckdb"
+        self._database_env = patch.dict(os.environ, {
+            "NEPSE_STAGING_DB": str(self.db),
+            "NEPSE_API_DATABASE": str(self.app_db),
+        })
+        self._database_env.start()
+        self.addCleanup(self._database_env.stop)
         _generation_db(self.db)
 
     def _counts(self, candidates=("AAA", "BBB", "CCC")):
@@ -123,6 +130,8 @@ class Agent1PhysicalReadinessTests(unittest.TestCase):
         result = self._counts()
         self.assertEqual(result["active_generation"], "generation-new")
         self.assertEqual(result["symbols_with_price_history"], 1)
+        self.assertEqual(result["candidate_symbols_with_price_history"], 3)
+        self.assertEqual(result["eligible_candidate_symbols_with_price_history"], 1)
 
     def test_a17_rollback_of_latest_generation_restores_previous_readiness_source(self):
         import duckdb

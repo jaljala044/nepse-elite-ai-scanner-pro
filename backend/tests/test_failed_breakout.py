@@ -90,6 +90,35 @@ class FailedBreakoutLifecycleTests(unittest.TestCase):
             engine.process(Candle("2026-01-01",100,99,98,100,100))
         self.assertEqual(engine.candles, [])
 
+    def test_rejected_derived_candle_does_not_advance_engine(self):
+        from unittest.mock import patch
+
+        engine = FailedBreakoutEngine()
+        rows = fixture()
+        for row in rows[:3]:
+            engine.process(Candle(row["session_date"], row["open"], row["high"],
+                                  row["low"], row["close"], row["volume"]))
+        rejected = rows[3]
+        before = engine.snapshot()
+        with patch.object(engine, "_confirm_pivots", side_effect=OverflowError("derived overflow")):
+            with self.assertRaises(OverflowError):
+                engine.process(Candle(rejected["session_date"], rejected["open"],
+                                      rejected["high"], rejected["low"],
+                                      rejected["close"], rejected["volume"]))
+        self.assertEqual(engine.snapshot(), before)
+        engine.process(Candle(rejected["session_date"], rejected["open"],
+                              rejected["high"], rejected["low"],
+                              rejected["close"], rejected["volume"]))
+        self.assertEqual(engine.snapshot()["as_of_session"], rejected["session_date"])
+
+    def test_cutoff_after_kathmandu_decision_date_is_rejected(self):
+        rows = fixture()
+        result = scan(rows, cutoff=rows[-1]["session_date"],
+                      decision=rows[-1]["session_date"] + "T18:30:00Z")
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reason"], "invalid_input")
+        self.assertIn("Kathmandu decision date", result["detail"])
+
     def test_calendar_gaps_duplicates_and_cutoff(self):
         rows = fixture([109])
         cal = [r["session_date"] for r in rows]

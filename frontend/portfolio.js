@@ -1,7 +1,20 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const state = { portfolios: [], activeId: "", generation: 0, transactionKey: "", keyCounter: 0 };
+  const PENDING_TRANSACTION_STORAGE_KEY = "nepse.portfolio.pending-transaction.v1";
+  function readPendingTransaction() {
+    try {
+      const value = JSON.parse(window.sessionStorage.getItem(PENDING_TRANSACTION_STORAGE_KEY) || "null");
+      return value && typeof value.key === "string" && value.key.length <= 200
+        && typeof value.portfolio_id === "string" && value.portfolio_id.length <= 128
+        ? value : null;
+    } catch (_) { return null; }
+  }
+  const state = {
+    portfolios: [], activeId: "", generation: 0, keyCounter: 0,
+    transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
+    pendingTransaction: readPendingTransaction()
+  };
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -115,7 +128,7 @@
     byId("portfolio-preference-form").hidden = !active;
     byId("portfolio-rename-name").value = active?.name || "";
   }
-  async function loadPortfolio(id, generation) {
+  async function loadPortfolio(id, generation, expectedTransactionId = "", expectedPreferenceSymbol = "") {
     const encoded = encodeURIComponent(id);
     const [detail, positions, transactions, preferences] = await Promise.all([
       request("/v1/portfolios/" + encoded),
@@ -123,7 +136,7 @@
       request("/v1/portfolios/" + encoded + "/transactions"),
       request("/v1/portfolios/" + encoded + "/preferences")
     ]);
-    if (generation !== state.generation) return;
+    if (generation !== state.generation) return false;
     if (!detail || !Array.isArray(positions.positions)
         || !Array.isArray(transactions.transactions)
         || !Array.isArray(preferences.preferences)) {
@@ -163,9 +176,14 @@
       preferenceRows, "No holding preferences recorded.");
     byId("portfolio-valuation-note").textContent =
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
+    const transactionReadback = !expectedTransactionId
+      || transactions.transactions.some(item => item.id === expectedTransactionId);
+    const preferenceReadback = !expectedPreferenceSymbol
+      || preferences.preferences.some(item => item.symbol === expectedPreferenceSymbol);
     setStatus("Private portfolio loaded. Values are ledger-derived; market valuation remains UNKNOWN without eligible timestamped prices.");
+    return transactionReadback && preferenceReadback;
   }
-  async function refresh() {
+  async function refresh(preferredPortfolioId = "", expectedTransactionId = "", expectedPreferenceSymbol = "") {
     const generation = ++state.generation;
     setStatus("Loading private portfolio data…");
     clearPortfolioView();
@@ -174,16 +192,19 @@
       if (generation !== state.generation) return;
       if (!Array.isArray(response.portfolios)) throw new Error("Portfolio list response is invalid.");
       state.portfolios = response.portfolios;
-      if (!state.portfolios.some(p => p.id === state.activeId)) {
+      if (preferredPortfolioId) {
+        if (!state.portfolios.some(p => p.id === preferredPortfolioId)) return false;
+        state.activeId = preferredPortfolioId;
+      } else if (!state.portfolios.some(p => p.id === state.activeId)) {
         state.activeId = state.portfolios[0]?.id || "";
       }
       renderPortfolioOptions();
       if (!state.activeId) {
         clearPortfolioView();
         setStatus("No private portfolios found for this account.");
-        return;
+        return false;
       }
-      await loadPortfolio(state.activeId, generation);
+      return await loadPortfolio(state.activeId, generation, expectedTransactionId, expectedPreferenceSymbol);
     } catch (error) {
       if (generation !== state.generation) return;
       state.portfolios = [];
@@ -191,6 +212,7 @@
       renderPortfolioOptions();
       clearPortfolioView();
       setStatus(error.message || "Private portfolio unavailable.", true);
+      return false;
     }
   }
 
@@ -209,8 +231,8 @@
       if (!created || typeof created.id !== "string") throw new Error("Portfolio creation response is invalid.");
       state.activeId = created.id;
       byId("portfolio-create-name").value = "";
-      await refresh();
-      setFormStatus("Portfolio created.");
+      if (await refresh(created.id)) setFormStatus("Portfolio created.");
+      else setFormStatus("Portfolio was created; ledger readback is not yet verified. Refresh before relying on it.", true);
     } catch (error) {
       setFormStatus(error.message || "Could not create portfolio.", true);
     } finally {
@@ -221,7 +243,12 @@
   byId("portfolio-rename-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!state.activeId) return;
+    const targetPortfolioId = state.activeId;
+    if (!targetPortfolioId || (state.transactionDraftPortfolioId && state.transactionDraftPortfolioId !== targetPortfolioId)
+        || (state.preferenceDraftPortfolioId && state.preferenceDraftPortfolioId !== targetPortfolioId)) {
+      setFormStatus("Portfolio selection changed after this draft began. Re-enter the draft for the selected portfolio.", true);
+      return;
+    }
     const name = byId("portfolio-rename-name").value.trim();
     if (!name || name.length > 100) {
       setFormStatus("Enter a portfolio name between 1 and 100 characters.", true);
@@ -229,9 +256,9 @@
     }
     setBusy(form, true);
     try {
-      await request("/v1/portfolios/" + encodeURIComponent(state.activeId),
+      await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId),
         { method: "PATCH", body: { name } });
-      await refresh();
+      if (!await refresh(targetPortfolioId)) throw new Error("Rename acknowledged; exact portfolio readback is not yet verified.");
       setFormStatus("Portfolio renamed.");
     } catch (error) {
       setFormStatus(error.message || "Could not rename portfolio.", true);
@@ -260,7 +287,15 @@
   byId("portfolio-transaction-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!state.activeId) return;
+    const targetPortfolioId = state.transactionDraftPortfolioId || state.activeId;
+    if (!targetPortfolioId || targetPortfolioId !== state.activeId) {
+      setFormStatus("Portfolio selection changed after this transaction draft began. Re-enter the transaction for the selected portfolio.", true);
+      return;
+    }
+    if (state.pendingTransaction && state.pendingTransaction.portfolio_id !== targetPortfolioId) {
+      setFormStatus("An earlier transaction still needs reconciliation in another portfolio. Resolve it before starting a new transaction.", true);
+      return;
+    }
     const symbol = byId("portfolio-tx-symbol").value.trim().toUpperCase();
     const side = byId("portfolio-tx-side").value;
     const quantity = byId("portfolio-tx-quantity").value.trim();
@@ -281,18 +316,33 @@
     setBusy(form, true);
     setFormStatus("Saving ledger transaction…");
     try {
-      await request("/v1/portfolios/" + encodeURIComponent(state.activeId) + "/transactions", {
+      if (!state.pendingTransaction) {
+        state.pendingTransaction = { key: idempotencyKey(), portfolio_id: targetPortfolioId };
+        try {
+          window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY, JSON.stringify(state.pendingTransaction));
+        } catch (_) {
+          setFormStatus("This browser cannot retain the opaque retry key across reloads. Keep this tab open until ledger readback completes.", true);
+        }
+      }
+      const committed = await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId) + "/transactions", {
         method: "POST",
         body: {
           symbol, side, quantity, price, fees, trade_date,
-          idempotency_key: state.transactionKey || (state.transactionKey = idempotencyKey())
+          idempotency_key: state.pendingTransaction.key
         }
       });
-      state.transactionKey = idempotencyKey();
+      setFormStatus("Server acknowledged the transaction. Verifying the exact portfolio ledger…");
+      const readback = await refresh(targetPortfolioId, committed.id);
+      if (!readback) {
+        setFormStatus("Transaction was acknowledged, but exact ledger readback is not verified. Keep the same draft and retry reconciliation; do not submit a new transaction.", true);
+        return;
+      }
+      state.pendingTransaction = null;
+      try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
       form.reset();
       byId("portfolio-tx-fees").value = "0";
-      await refresh();
-      setFormStatus("Transaction recorded. Ledger accounting has been refreshed.");
+      state.transactionDraftPortfolioId = "";
+      setFormStatus("Transaction recorded and verified in the selected portfolio ledger.");
     } catch (error) {
       setFormStatus(error.message || "Could not record transaction. Retrying keeps the same idempotency key.", true);
     } finally {
@@ -303,7 +353,11 @@
   byId("portfolio-preference-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!state.activeId) return;
+    const targetPortfolioId = state.preferenceDraftPortfolioId || state.activeId;
+    if (!targetPortfolioId || targetPortfolioId !== state.activeId) {
+      setFormStatus("Portfolio selection changed after this preference draft began. Re-enter the preference for the selected portfolio.", true);
+      return;
+    }
     const symbol = byId("portfolio-pref-symbol").value.trim().toUpperCase();
     const horizon = byId("portfolio-pref-horizon").value;
     const risk_preference = byId("portfolio-pref-risk").value;
@@ -313,12 +367,14 @@
     }
     setBusy(form, true);
     try {
-      await request("/v1/portfolios/" + encodeURIComponent(state.activeId)
+      await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId)
         + "/preferences/" + encodeURIComponent(symbol), {
         method: "PUT", body: { horizon, risk_preference }
       });
-      await refresh();
-      setFormStatus("Holding preferences saved.");
+      if (!await refresh(targetPortfolioId, "", symbol)) throw new Error("Preference saved; exact portfolio readback is not yet verified.");
+      state.preferenceDraftPortfolioId = "";
+      form.reset();
+      setFormStatus("Holding preferences saved and verified in the selected portfolio.");
     } catch (error) {
       setFormStatus(error.message || "Could not save holding preferences.", true);
     } finally {
@@ -326,6 +382,12 @@
     }
   });
 
+  byId("portfolio-transaction-form").addEventListener("input", () => {
+    if (!state.transactionDraftPortfolioId) state.transactionDraftPortfolioId = state.activeId;
+  });
+  byId("portfolio-preference-form").addEventListener("input", () => {
+    if (!state.preferenceDraftPortfolioId) state.preferenceDraftPortfolioId = state.activeId;
+  });
   byId("portfolio-refresh").addEventListener("click", refresh);
   byId("portfolio-select").addEventListener("change", async event => {
     state.activeId = event.target.value;
@@ -343,6 +405,30 @@
       }
     }
   });
-  state.transactionKey = idempotencyKey();
-  refresh();
+  async function reconcilePendingTransaction() {
+    const pending = state.pendingTransaction;
+    if (!pending) return;
+    try {
+      const found = await request("/v1/portfolios/transactions/idempotency/" + encodeURIComponent(pending.key));
+      if (!found || found.portfolio_id !== pending.portfolio_id || typeof found.id !== "string") {
+        setFormStatus("A prior transaction retry could not be reconciled. Keep the original target and key; no new transaction has been submitted.", true);
+        return;
+      }
+      const verified = await refresh(pending.portfolio_id, found.id);
+      if (!verified) {
+        setFormStatus("A prior transaction exists, but its exact ledger readback is not yet verified.", true);
+        return;
+      }
+      state.pendingTransaction = null;
+      try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+      setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
+    } catch (error) {
+      if (!String(error.message || "").includes("HTTP 404")) {
+        setFormStatus("Pending transaction reconciliation is unavailable. Keep the same opaque retry key; do not start another transaction.", true);
+      } else {
+        setFormStatus("No committed transaction was found for the pending key. Re-enter the exact original details to safely retry.", true);
+      }
+    }
+  }
+  refresh().then(() => reconcilePendingTransaction());
 })();

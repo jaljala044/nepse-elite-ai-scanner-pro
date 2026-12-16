@@ -86,6 +86,10 @@ class ScopedEvidenceUnavailable(ValueError):
     """Server-owned evidence is missing, invalid or not sufficiently reviewed."""
 
 
+class InvalidScopedCutoff(ValueError):
+    """Caller supplied an invalid or future point-in-time cutoff."""
+
+
 def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
     calendar_raw, calendar_sha = _read_snapshot(CALENDAR_PATH)
     calendar = load_calendar(CALENDAR_PATH)
@@ -139,8 +143,10 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
         valid_from = (lifecycle_row.get("valid_from") or "").strip()
         valid_to = (lifecycle_row.get("valid_to") or "").strip() or None
         if (not _REQUIRED_LIFECYCLE_FIELDS <= headers
+                or not security_id.isdigit()
                 or status != "verified_primary_first_trade"
                 or not valid_from
+                or not (lifecycle_row.get("valid_from_evidence_uri") or "").strip()
                 or lifecycle_row.get("lifecycle_completeness_status") != "verified_complete"):
             blockers.append("lifecycle_primary_evidence_or_event_coverage_unverified")
             lifecycle = None
@@ -196,7 +202,8 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 blockers.append("canonical_row_evidence_contract_incomplete")
                 break
             digest = str(row.get("source_payload_sha256") or "").lower()
-            if (not _SHA256.fullmatch(digest)
+            if (str(row.get("security_id") or "") != str(security_id or "")
+                    or not _SHA256.fullmatch(digest)
                     or not isinstance(row.get("evidence_id"), str)
                     or not row["evidence_id"].strip()
                     or row.get("rights_status") != "approved"
@@ -253,22 +260,30 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
     try:
         cutoff = datetime.fromisoformat(available_as_of.replace("Z", "+00:00"))
     except (AttributeError, TypeError, ValueError):
-        raise ValueError("available_as_of_must_be_timezone_aware") from None
+        raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware") from None
     if cutoff.tzinfo is None or cutoff.utcoffset() is None:
-        raise ValueError("available_as_of_must_be_timezone_aware")
+        raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware")
     if cutoff.astimezone(timezone.utc) > datetime.now(timezone.utc):
-        raise ValueError("available_as_of_cannot_be_in_future")
+        raise InvalidScopedCutoff("available_as_of_cannot_be_in_future")
 
-    inputs = _load_inputs(symbol, available_as_of, years)
+    try:
+        inputs = _load_inputs(symbol, available_as_of, years)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError,
+            json.JSONDecodeError, RecursionError) as exc:
+        raise ScopedEvidenceUnavailable("scoped_history_evidence_unavailable") from exc
     blockers = list(inputs["blockers"])
     review = None
     if not blockers:
-        review = review_scoped_history(
-            inputs["records"], calendar=inputs["calendar"], symbol=symbol,
-            lifecycle=inputs["lifecycle"], available_as_of=available_as_of,
-            years=years, required_warmup_sessions=_REQUIRED_WARMUP_SESSIONS,
-            minimum_sessions=_MINIMUM_IN_WINDOW_SESSIONS,
-        )
+        try:
+            review = review_scoped_history(
+                inputs["records"], calendar=inputs["calendar"], symbol=symbol,
+                lifecycle=inputs["lifecycle"], available_as_of=available_as_of,
+                years=years, required_warmup_sessions=_REQUIRED_WARMUP_SESSIONS,
+                minimum_sessions=_MINIMUM_IN_WINDOW_SESSIONS,
+            )
+        except (OSError, ValueError, TypeError, KeyError, AttributeError,
+                OverflowError, RecursionError) as exc:
+            raise ScopedEvidenceUnavailable("scoped_history_adapter_unavailable") from exc
         blockers.extend(review["blockers"])
 
     review_candidate = bool(review and review["review_candidate"] and not blockers)
@@ -308,7 +323,7 @@ def scoped_history(request: ScopedHistoryRequest):
     try:
         return evaluate_scoped_history(
             request.symbol, request.available_as_of, request.years)
-    except ValueError as exc:
+    except InvalidScopedCutoff as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except OSError as exc:
+    except ScopedEvidenceUnavailable as exc:
         raise HTTPException(status_code=503, detail="Scoped history evidence unavailable") from exc

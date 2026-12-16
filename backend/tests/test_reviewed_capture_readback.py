@@ -108,8 +108,15 @@ class CaptureReadbackTests(unittest.TestCase):
     def _replace_json_field(self, field, literal, *, manifest=False):
         table, column = ("source_captures", "manifest_json") if manifest else (
             "normalized_evidence_records", "record_json")
-        record = self.manifest if manifest else self.original_record
-        raw = json.dumps(record)[:-1] + ", " + json.dumps(field) + ": " + literal + "}"
+        record = dict(self.manifest if manifest else self.original_record)
+        if field in record:
+            # json.loads intentionally accepts NaN/Infinity for the malformed
+            # payload regressions; json.dumps preserves those nonstandard tokens.
+            record[field] = json.loads(literal)
+            raw = json.dumps(record)
+        else:
+            # Preserve raw nested duplicate-key fixtures for parser rejection.
+            raw = json.dumps(record)[:-1] + ", " + json.dumps(field) + ": " + literal + "}"
         self.change(f"UPDATE {table} SET {column}=?", [raw])
 
     def test_nonfinite_normalized_nan(self):

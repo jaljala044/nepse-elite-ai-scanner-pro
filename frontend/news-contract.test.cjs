@@ -14,6 +14,7 @@ assert.match(html, /id="sd-news-items"/, "company news list must exist");
 assert.match(html, /src="news.js"/, "news module must be loaded");
 assert.match(js, /fetch\("\/v1\/news\?"/, "news UI must use the backend headline API");
 assert.match(js, /textContent/, "untrusted publisher content must use textContent");
+assert.match(js, /nepse-chart-data/, "company headlines must follow the loaded chart symbol");
 assert.doesNotMatch(js, /innerHTML\s*=/, "untrusted content must never be inserted as HTML");
 for (const publisher of ["Artha Kendra","Mero Lagani","ShareSansar","Nepali Paisa","Insurance Khabar","Bajarko Chirfar","Nepse Bajar"]) {
   assert.ok(html.includes(publisher) || js.includes(publisher), "missing publisher " + publisher);

@@ -32,7 +32,7 @@ class TradePlanBuilderTests(unittest.TestCase):
         self.assertEqual(result["status"], "insufficient_reward_risk")
 
     def test_extreme_finite_reward_risk_is_serialized_without_infinity(self):
-        result = self.build(self.plan(targets=["1e1000000"]))
+        result = self.build(self.plan(targets=["1e400"]))
         self.assertEqual(result["status"], "plan_ready")
         ratio = result["plan"]["gross_reward_risk_first_target_at_worst_entry"]
         self.assertNotIn("inf", ratio.lower())

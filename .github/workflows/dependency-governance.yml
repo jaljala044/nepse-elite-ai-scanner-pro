@@ -4,7 +4,16 @@ on:
     paths:
       - 'tools/dependency_governance/**'
       - 'docs/dependency-governance/**'
-      - '.github/workflows/dependency-governance.yml'
+      - 'backend/requirements.txt'
+      - 'backend/requirements-lock.txt'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'e2e/package.json'
+      - 'e2e/package-lock.json'
+      - 'Dockerfile'
+      - 'Dockerfile.research'
+      - 'backend/Dockerfile'
+      - '.github/workflows/**'
 permissions:
   contents: read
 jobs:
@@ -13,6 +22,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Verify exact tested revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          mkdir -p /tmp/resolved-evidence
+          printf '%s\n' "$(git rev-parse HEAD)" > /tmp/tested-commit.txt
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
@@ -31,13 +48,6 @@ jobs:
           python3 tools/dependency_governance/generate_sbom.py > /tmp/sbom-b.json
           cmp /tmp/sbom-a.json /tmp/sbom-b.json
           sha256sum /tmp/sbom-a.json
-      - name: Resolved SBOM and physical evidence
-        run: |
-          mkdir -p /tmp/resolved-evidence
-          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed > /tmp/resolved-evidence/resolved-sbom.json
-          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed > /tmp/resolved-b.json
-          cmp /tmp/resolved-evidence/resolved-sbom.json /tmp/resolved-b.json
-          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json > SHA256SUMS)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: jaljala044/Nepse-master-data
@@ -70,12 +80,19 @@ jobs:
           set -euo pipefail
           test "$(git -C .vcs-nepse-smc-data rev-parse HEAD)" = edbdfcff33afe0b6711639a0a56cbce0d32ea9fb
           python tools/dependency_governance/verify_vcs_provenance.py backend/requirements-lock.txt .vcs-nepse-smc-data --expected-commit edbdfcff33afe0b6711639a0a56cbce0d32ea9fb > /tmp/resolved-evidence/vcs-provenance.json
+      - name: Resolved SBOM and physical evidence
+        run: |
+          set -euo pipefail
+          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed --vcs-report /tmp/resolved-evidence/vcs-provenance.json > /tmp/resolved-evidence/resolved-sbom.json
+          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed --vcs-report /tmp/resolved-evidence/vcs-provenance.json > /tmp/resolved-b.json
+          cmp /tmp/resolved-evidence/resolved-sbom.json /tmp/resolved-b.json
+          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json vcs-provenance.json debian-image-license-inventory.json master-data-script-inventory.json > SHA256SUMS)
       - name: C205 scan exact pinned Debian image license files
         run: |
           set -euo pipefail
           python tools/dependency_governance/scan_debian_image_licenses.py \
-            --image "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016" \
-            --image "node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb" \
+            --dockerfile Dockerfile --dockerfile Dockerfile.research \
+            --dockerfile backend/Dockerfile \
             > /tmp/resolved-evidence/debian-image-license-inventory.json
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -98,10 +115,15 @@ jobs:
           cp -a frontend/public-build /tmp/frontend-first
           (cd frontend && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
           diff -r /tmp/frontend-first frontend/public-build
+      - name: Release gate (known unresolved defects must fail)
+        run: python3 tools/dependency_governance/verify_build.py
+      - name: Bind evidence to tested checkout
+        run: |
+          set -euo pipefail
+          printf 'tested_commit=%s\n' "$(git rev-parse HEAD)" > /tmp/resolved-evidence/qualification-provenance.txt
+          printf 'pr_head=%s\n' "${{ github.event.pull_request.head.sha }}" >> /tmp/resolved-evidence/qualification-provenance.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: resolved-sbom-${{ github.event.pull_request.head.sha }}
           path: /tmp/resolved-evidence/
           if-no-files-found: error
-      - name: Release gate (known unresolved defects must fail)
-        run: python3 tools/dependency_governance/verify_build.py

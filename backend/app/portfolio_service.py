@@ -252,12 +252,27 @@ def transaction_by_idempotency_key(owner: str, idempotency_key: str) -> dict | N
         raise ValueError("idempotency_key must contain 1 to 200 characters")
     with _connect() as con:
         row = con.execute(
-            """SELECT tx.* FROM portfolio_transactions AS tx
+            """SELECT tx.*, p.deleted_at AS portfolio_deleted_at
+               FROM portfolio_transactions AS tx
                JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner
-               WHERE tx.owner=? AND tx.idempotency_key=? AND p.deleted_at IS NULL""",
+               WHERE tx.owner=? AND tx.idempotency_key=?""",
             (owner, key),
         ).fetchone()
-    return _transaction(row) if row else None
+        if row is None:
+            return None
+        ledger_rows = con.execute(
+            """SELECT * FROM portfolio_transactions
+               WHERE owner=? AND portfolio_id=?
+               ORDER BY trade_date,ledger_sequence""",
+            (owner, row["portfolio_id"]),
+        ).fetchall()
+    # Archived portfolios remain hidden from normal listing and writes, but an
+    # owner must still be able to reconcile a possibly committed write against
+    # the retained immutable ledger after an uncertain response.
+    result = _transaction(row)
+    result["portfolio_archived"] = row["portfolio_deleted_at"] is not None
+    result["ledger_transactions"] = [_transaction(item) for item in ledger_rows]
+    return result
 
 
 def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:

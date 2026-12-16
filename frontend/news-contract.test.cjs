@@ -11,7 +11,7 @@ assert.match(html, /id="news-items"/, "market-wide headline list must exist");
 assert.match(html, /id="news-publisher"/, "publisher filter must exist");
 assert.match(html, /id="sd-button-news"/, "company news tab must exist");
 assert.match(html, /id="sd-news-items"/, "company news list must exist");
-assert.match(html, /src="news.js"/, "news module must be loaded");
+assert.match(html, /src="news\.js(?:\?[^"]*)?"/, "news module must be loaded, including versioned PWA URLs");
 assert.match(js, /fetch\("\/v1\/news\?"/, "news UI must use the backend headline API");
 assert.match(js, /textContent/, "untrusted publisher content must use textContent");
 assert.doesNotMatch(js, /innerHTML\s*=/, "untrusted content must never be inserted as HTML");

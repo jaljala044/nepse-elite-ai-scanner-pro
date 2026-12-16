@@ -35,6 +35,7 @@ services:
       # All optional — unset fields report UNKNOWN/UNAVAILABLE.
       NEPSE_STAGING_DB: ${NEPSE_STAGING_DB:-/srv/private/staging_release.duckdb}
       NEPSE_RELEASE_EVIDENCE_DIR: ${NEPSE_RELEASE_EVIDENCE_DIR:-}
+      AGENT6_MARKET_INTELLIGENCE_DIR: ${AGENT6_MARKET_INTELLIGENCE_DIR:-}
       # NEPSE_CANONICAL_BUNDLE_ROOT/_MANIFEST/_SHA256 are intentionally NOT
       # defaulted here: canonical_runtime treats their presence as an
       # all-or-nothing pin, so empty values would disable the packaged

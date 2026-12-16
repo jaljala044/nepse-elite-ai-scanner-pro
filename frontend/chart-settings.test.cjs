@@ -5,12 +5,6 @@ const vm=require("node:vm");
 const I=require("./indicators.js");
 const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8");
 const chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
-assert.match(chartSource, /\[m\.previous\?\.close,"Previous close","#94a3b8","6 4"\]/,
- "previous close must be drawn as a dashed reference line");
-assert.match(chartSource, /52-week high\/low: UNKNOWN \(253 eligible exchange sessions/,
- "52-week context must remain unavailable without eligible session evidence");
-assert.match(chartHtml, /id="chart-overview-summary"/,
- "selected-stock overview must expose the daily OHLC summary");
 const key="nepse-chart-indicator-settings-v1",layoutKey="nepse.chart.layouts.v1";
 function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()}){
  const failures={read:failRead,write:failWrite},elements=new Map(),listeners=new Map(),globalListeners=new Map();

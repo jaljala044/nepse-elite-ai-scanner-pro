@@ -1,3 +1,4 @@
+import subprocess
 import unittest
 from unittest.mock import patch
 from scan_debian_image_licenses import parse_inventory, scan_image
@@ -41,6 +42,26 @@ class DebianImageLicenseInventoryTests(unittest.TestCase):
         self.assertEqual(len(result["inventory_sha256"]), 64)
         run.assert_called_once()
 
+
+
+    @patch("scan_debian_image_licenses.subprocess.run")
+    def test_failed_docker_package_query_is_propagated(self, run):
+        run.side_effect = subprocess.CalledProcessError(1, ["docker"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            scan_image("python:3.12-slim@sha256:" + "e" * 64)
+
+    @patch("scan_debian_image_licenses.subprocess.run")
+    def test_scan_checks_producer_before_parsing_and_avoids_hidden_pipelines(self, run):
+        run.return_value.stdout = "\\t".join([
+            "bash", "5.2.37", "amd64", "/usr/share/doc/bash/copyright",
+            "b" * 64, "GPL-3+",
+        ]) + "\\n"
+        scan_image("python:3.12-slim@sha256:" + "f" * 64)
+        script = run.call_args.args[0][-1]
+        self.assertIn('packages="$(dpkg-query', script)
+        self.assertIn('sha_line="$(sha256sum', script)
+        self.assertIn('sort -u "$tmp" > "$sorted"', script)
+        self.assertNotIn("dpkg-query -W -f=", script.split("packages=",1)[0])
 
 if __name__ == "__main__":
     unittest.main()

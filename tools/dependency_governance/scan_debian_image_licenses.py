@@ -45,19 +45,31 @@ def scan_image(image: str) -> dict:
     fmt = "$" + "{binary:Package}\\t" + "$" + "{Version}\\t" + "$" + "{Architecture}\\n"
     script = """
 set -eu
-dpkg-query -W -f='""" + fmt + """' |
+# Capture producer output before parsing so dpkg-query failures cannot be
+# hidden by a successful downstream while loop.
+packages="$(dpkg-query -W -f='""" + fmt + """')"
+test -n "$packages"
+tmp="$(mktemp)"
+sorted="$(mktemp)"
+trap 'rm -f "$tmp" "$sorted"' EXIT HUP INT TERM
 while IFS="$(printf '\\t')" read -r package version architecture; do
-  base="$(printf '%s' "$package" | cut -d: -f1)"
+  test -n "$package" && test -n "$version" && test -n "$architecture"
+  base="${package%%:*}"
   copyright="/usr/share/doc/$base/copyright"
   if [ -f "$copyright" ]; then
-    sha="$(sha256sum "$copyright" | cut -d' ' -f1)"
-    licenses="$(awk '/^License:/{sub(/^License:[[:space:]]*/, ""); print}' "$copyright" | sort -u | paste -sd ';' -)"
+    sha_line="$(sha256sum "$copyright")"
+    sha="${sha_line%% *}"
+    awk '/^License:/{sub(/^License:[[:space:]]*/, ""); print}' "$copyright" > "$tmp"
+    sort -u "$tmp" > "$sorted"
+    licenses="$(paste -sd ';' "$sorted")"
     if [ -z "$licenses" ]; then licenses=UNKNOWN; fi
     printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' "$package" "$version" "$architecture" "$copyright" "$sha" "$licenses"
   else
     printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' "$package" "$version" "$architecture" "" "" "UNKNOWN"
   fi
-done
+done <<EOF
+$packages
+EOF
 """
     completed = subprocess.run(
         ["docker", "run", "--rm", "--entrypoint", "sh", image, "-c", script],
@@ -85,6 +97,18 @@ def build(images: list[str]) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--image", action="append", required=True)
+    parser.add_argument("--image", action="append", default=[])
+    parser.add_argument("--dockerfile", action="append", default=[])
     args = parser.parse_args()
-    print(json.dumps(build(args.image), sort_keys=True, indent=2))
+    images = list(args.image)
+    for filename in args.dockerfile:
+        for number, line in enumerate(open(filename, encoding="utf-8"), 1):
+            match = re.match(r"^\\s*FROM\\s+(?:--platform=\\S+\\s+)?(\\S+)", line, re.I)
+            if match and match.group(1).lower() != "scratch":
+                image = match.group(1)
+                if "@sha256:" not in image:
+                    parser.error(f"Unpinned Dockerfile image: {filename}:{number}")
+                images.append(image)
+    if not images:
+        parser.error("at least one --image or --dockerfile is required")
+    print(json.dumps(build(sorted(set(images))), sort_keys=True, indent=2))

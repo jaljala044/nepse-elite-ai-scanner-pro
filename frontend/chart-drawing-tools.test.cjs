@@ -24,7 +24,7 @@ for (const behavior of [
   'extendLeft', 'extendRight', 'STORE+S.symbol', 'panel.insertBefore(toolbar,wrap)',
   'flat-channel', 'S.lastStored', 'drawings changed in another tab', 'nextSymbol',
   'ev.detail.symbol', 'suppressClick', 'pointercancel', 'points.length!==required()',
-  'p.date<S.rows[0].date', 'translateAnchor'
+  'p.date<S.rows[0].date', 'translateAnchor', 'function bucketForDate(date,frame)', 'bucketForDate(p.date,S.frame)', 'baseX+4*px', 'baseX-4*px'
 ]) assert.ok(drawing.includes(behavior), "missing drawing behavior: "+behavior);
 assert.ok(!drawing.includes('d.frame===S.frame'), "drawings must remain visible across timeframes");
 assert.ok(html.includes('src="chart-drawing-tools.js"'), "drawing module must load in the app");

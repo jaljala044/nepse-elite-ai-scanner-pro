@@ -67,7 +67,7 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
                 events.append(event)
             original_lines = [json.dumps(event, sort_keys=True, separators=(",", ":"))
                               for event in events]
-            path.write_text("\\n".join(original_lines) + "\\n")
+            path.write_text("\n".join(original_lines) + "\n")
 
             result = verify_promotion_ledger(path)
             self.assertTrue(result["valid"])

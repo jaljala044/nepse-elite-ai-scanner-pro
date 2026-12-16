@@ -148,6 +148,34 @@ async function main() {
     assert.equal(state.transactions.filter(x=>x.symbol==="NABIL").length,1);
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
 
+    // Drafts remain bound to the portfolio selected when editing began.
+    const secondPortfolio = await page.evaluate(async () => {
+      const response = await fetch("/v1/portfolios", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({name:"Second portfolio"})
+      });
+      return response.json();
+    });
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-select").options.length===2);
+    await page.locator("#portfolio-select").selectOption(secondPortfolio.id);
+    await page.locator("#portfolio-tx-symbol").fill("NICA");
+    await page.locator("#portfolio-select").selectOption("p1");
+    const beforeWrongTarget = state.transactions.length;
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("selection changed"));
+    assert.equal(state.transactions.length,beforeWrongTarget);
+    await page.locator("#portfolio-transaction-form button[type=reset]").click();
+
+    await page.locator("#portfolio-select").selectOption(secondPortfolio.id);
+    await page.locator("#portfolio-pref-symbol").fill("NICA");
+    await page.locator("#portfolio-select").selectOption("p1");
+    await page.locator("#portfolio-preference-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("selection changed"));
+    assert.equal(state.preferences.length,0);
+    await page.locator("#portfolio-preference-form button[type=reset]").click();
+    await page.locator("#portfolio-select").selectOption("p1");
+
     await page.locator("#portfolio-pref-symbol").fill("CFCL");
     await page.locator("#portfolio-pref-horizon").selectOption("one_to_three_months");
     await page.locator("#portfolio-pref-risk").selectOption("aggressive_growth");

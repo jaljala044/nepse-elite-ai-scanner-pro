@@ -120,7 +120,9 @@ def _latest_verified_open_session(session_calendar: Mapping | None,
                 continue
         except (TypeError, ValueError, OverflowError):
             continue
-        if day <= nepal_day:
+        # Same-day sessions are not assumed complete without a trusted
+        # exchange close timestamp; use only a prior verified open date.
+        if day < nepal_day:
             eligible.append(day)
     return max(eligible).isoformat() if eligible else None
 

@@ -106,7 +106,11 @@ class HorizonResearchApiTests(unittest.TestCase):
     def provider_response(self, **changes):
         from app.buy_qualification import _REQUIRED_GATES
         return dict({"reason": "production_gate_mapping_not_qualified",
-                     "named_gate_research": {name: "unavailable" for name in _REQUIRED_GATES},
+                     "named_gate_research": {name: {
+                         "research_status": "unavailable", "legacy_checks": {},
+                         "production_status": "unavailable", "eligible": False,
+                         "trusted_eligible": False,
+                     } for name in _REQUIRED_GATES},
                      "evidence_count": 1}, **changes)
 
     def post_with_provider(self, result=None, error=None, payload=None, headers=None):
@@ -137,6 +141,7 @@ class HorizonResearchApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         data = response.json()
         self.assertEqual(data["reason"], "production_gate_mapping_not_qualified")
+        self.assertEqual(set(data["named_gate_research"].values()), {"unavailable"})
         self.assertEqual(data["symbol"], "NABIL")
         self.assertEqual(data["decision"], "NO_TRADE")
         self.assertFalse(data["buy_authorized"])
@@ -155,13 +160,16 @@ class HorizonResearchApiTests(unittest.TestCase):
 
     def test_provider_extra_gate_denied(self):
         result = self.provider_response()
-        result["named_gate_research"]["unrecognized"] = "pass"
+        result["named_gate_research"]["unrecognized"] = {
+            "research_status": "pass", "legacy_checks": {},
+            "production_status": "unavailable", "eligible": False, "trusted_eligible": False,
+        }
         self.assert_provider_denied(result)
 
     def test_provider_invalid_gate_status_denied(self):
         for value in ("BUY", True, None, {}, []):
             result = self.provider_response()
-            result["named_gate_research"][next(iter(result["named_gate_research"]))] = value
+            result["named_gate_research"][next(iter(result["named_gate_research"]))]["research_status"] = value
             self.assert_provider_denied(result)
 
     def test_provider_invalid_count_denied(self):
@@ -170,7 +178,7 @@ class HorizonResearchApiTests(unittest.TestCase):
 
     def test_provider_zero_evidence_pass_denied(self):
         result = self.provider_response(evidence_count=0)
-        result["named_gate_research"][next(iter(result["named_gate_research"]))] = "pass"
+        result["named_gate_research"][next(iter(result["named_gate_research"]))]["research_status"] = "pass"
         self.assert_provider_denied(result)
 
     def test_provider_malformed_result_denied(self):
@@ -189,3 +197,25 @@ class HorizonResearchApiTests(unittest.TestCase):
             payload={**self.payload, "decision_cutoff": "2099-01-01T00:00:00Z"})
         self.assertEqual(count, 0)
         self.assertEqual(response.json()["reason"], "future_cutoff")
+
+    def test_provider_rejects_gate_with_eligibility_claim(self):
+        for field, value in (("eligible", True), ("trusted_eligible", True),
+                             ("production_status", "pass")):
+            result = self.provider_response()
+            result["named_gate_research"][next(iter(result["named_gate_research"]))][field] = value
+            with self.subTest(field=field):
+                self.assert_provider_denied(result)
+
+    def test_provider_projects_actual_research_snapshot_shape(self):
+        result = self.provider_response()
+        result["named_gate_research"][next(iter(result["named_gate_research"]))].update(
+            legacy_checks={"distribution_risk": "warn"},
+            price_history_record_id="a" * 64,
+            price_history_normalized_sha256="b" * 64)
+        response, count = self.post_with_provider(result)
+        self.assertEqual(count, 1)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data["named_gate_research"][next(iter(data["named_gate_research"]))],
+                         "unavailable")
+        self.assertNotIn("legacy_checks", response.text)

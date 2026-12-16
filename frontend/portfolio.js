@@ -1,7 +1,11 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const state = { portfolios: [], activeId: "", generation: 0, transactionKey: "", keyCounter: 0 };
+  const PENDING_TX_KEY = "nepse.portfolio.pending-transaction-key.v1";
+  const state = {
+    portfolios: [], activeId: "", generation: 0,
+    transactionKey: "", transactionDraftPortfolioId: "", keyCounter: 0
+  };
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -10,6 +14,22 @@
     if (className) el.className = className;
     return el;
   };
+  function loadPendingTransactionKey() {
+    try {
+      const stored = window.sessionStorage.getItem(PENDING_TX_KEY);
+      if (typeof stored === "string" && /^[0-9a-f-]{36}$/i.test(stored)) return stored;
+    } catch (_) { /* Storage can be unavailable; retain the in-memory fallback. */ }
+    return idempotencyKey();
+  }
+  function persistPendingTransactionKey(key) {
+    state.transactionKey = key;
+    try { window.sessionStorage.setItem(PENDING_TX_KEY, key); } catch (_) {}
+  }
+  function completePendingTransactionKey() {
+    try { window.sessionStorage.removeItem(PENDING_TX_KEY); } catch (_) {}
+    state.transactionKey = idempotencyKey();
+    try { window.sessionStorage.setItem(PENDING_TX_KEY, state.transactionKey); } catch (_) {}
+  }
   function idempotencyKey() {
     if (window.crypto && typeof window.crypto.randomUUID === "function") {
       return window.crypto.randomUUID();
@@ -285,14 +305,24 @@
         method: "POST",
         body: {
           symbol, side, quantity, price, fees, trade_date,
-          idempotency_key: state.transactionKey || (state.transactionKey = idempotencyKey())
+          idempotency_key: intentKey
         }
       });
-      state.transactionKey = idempotencyKey();
+      // A 2xx write acknowledgement is not a ledger readback. Keep the same
+      // idempotency key until the exact target portfolio ledger is loaded.
+      if (state.generation !== targetGeneration || state.activeId !== targetPortfolioId) {
+        setFormStatus("Transaction write was acknowledged for the original portfolio. Select that portfolio and refresh its ledger to verify; retry remains protected by the same idempotency key.", true);
+        return;
+      }
+      await loadPortfolio(targetPortfolioId, targetGeneration);
+      if (state.generation !== targetGeneration || state.activeId !== targetPortfolioId) {
+        throw new Error("Ledger readback was superseded; transaction outcome remains pending verification.");
+      }
+      completePendingTransactionKey();
+      state.transactionDraftPortfolioId = "";
       form.reset();
       byId("portfolio-tx-fees").value = "0";
-      await refresh();
-      setFormStatus("Transaction recorded. Ledger accounting has been refreshed.");
+      setFormStatus("Transaction recorded and confirmed in the selected portfolio ledger.");
     } catch (error) {
       setFormStatus(error.message || "Could not record transaction. Retrying keeps the same idempotency key.", true);
     } finally {
@@ -326,6 +356,18 @@
     }
   });
 
+  // Bind a transaction draft to the portfolio selected when the user starts
+  // entering it. Switching portfolios never silently retargets that draft.
+  byId("portfolio-transaction-form").addEventListener("input", () => {
+    if (!state.transactionDraftPortfolioId && state.activeId) {
+      state.transactionDraftPortfolioId = state.activeId;
+    }
+  });
+  byId("portfolio-transaction-form").addEventListener("change", () => {
+    if (!state.transactionDraftPortfolioId && state.activeId) {
+      state.transactionDraftPortfolioId = state.activeId;
+    }
+  });
   byId("portfolio-refresh").addEventListener("click", refresh);
   byId("portfolio-select").addEventListener("change", async event => {
     state.activeId = event.target.value;

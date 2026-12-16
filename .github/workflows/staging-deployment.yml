@@ -40,6 +40,16 @@ jobs:
             | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
           curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
             | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+          # GitHub-hosted Ubuntu images can carry an unrelated Microsoft
+          # package feed that intermittently returns 403 and aborts apt-get
+          # update. Caddy does not depend on that feed; disable only that
+          # runner-provided source for this ephemeral CI job.
+          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source"; then
+              sudo mv "$source" "${source}.ci-disabled"
+            fi
+          done
           sudo apt-get update && sudo apt-get install -y caddy
       - name: Validate Caddyfile
         env:
@@ -166,6 +176,16 @@ jobs:
         run: |
           curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
           curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+          # GitHub-hosted Ubuntu images can carry an unrelated Microsoft
+          # package feed that intermittently returns 403 and aborts apt-get
+          # update. Caddy does not depend on that feed; disable only that
+          # runner-provided source for this ephemeral CI job.
+          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            [ -f "$source" ] || continue
+            if grep -q 'packages.microsoft.com' "$source"; then
+              sudo mv "$source" "${source}.ci-disabled"
+            fi
+          done
           sudo apt-get update && sudo apt-get install -y caddy
       - name: Build image and start app
         run: |

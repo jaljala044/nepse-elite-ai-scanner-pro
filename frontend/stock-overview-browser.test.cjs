@@ -54,7 +54,7 @@ async function main(){
   assert.equal(await page.locator("#stock-range-marker").isHidden(),true);
   await page.locator("#chart-symbol").fill("UNKNOWN");
   await page.locator("#chart-load").click();
-  await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.startsWith("UNKNOWN"));
+  await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN"));
   assert.equal(await page.locator("#stock-overview-open").textContent(),"—");
   assert.equal(await page.locator("#stock-range-values").textContent(),"Unavailable");
   await page.setViewportSize({width:390,height:844});

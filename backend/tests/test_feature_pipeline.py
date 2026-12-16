@@ -494,5 +494,50 @@ class SectorMembershipPITTests(unittest.TestCase):
         self.assertEqual(set(calc.call_args.kwargs["sector_membership"]), {"AAA"})
 
 
+    def test_liquidity_pipeline_uses_only_quote_records_not_ohlcv(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+        start = date(2026, 11, 1)
+        rows = []
+        digest = "d" * 64
+        for i in range(20):
+            day = (start + timedelta(days=i)).isoformat()
+            for symbol in ("AAA", "BBB"):
+                rows.append({
+                    "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                    "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                    "source_validation_status": "verified", "source_id": "ohlcv-test",
+                    "source_payload_sha256": digest,
+                    "price_basis_status": "verified_unadjusted_no_actions",
+                    "corporate_action_status": "clear",
+                })
+        quote = {
+            "record_type": "liquidity_quote", "symbol": "AAA",
+            "session_date": "2026-11-20", "available_at": "2026-11-20T16:30:00Z",
+            "observed_at": "2026-11-20T15:00:00Z", "turnover": 1000,
+            "trade_count": 10, "best_bid": 99, "best_ask": 101,
+            "bid_depth": 500, "ask_depth": 400,
+            "source_validation_status": "verified", "source_id": "book-test",
+            "source_payload_sha256": digest,
+        }
+        rows.append(quote)
+        with patch("app.feature_pipeline.validate_verified_session_calendar",
+                   return_value=(True, set((start + timedelta(days=i)).isoformat() for i in range(20)),
+                                 {"status": "verified"})), \
+             patch("app.feature_pipeline.runtime_quarantine_keys", return_value=frozenset()), \
+             patch("app.feature_pipeline.liquidity_tradability_features",
+                   return_value={"status": "insufficient_evidence", "symbols": {}}) as liquidity:
+            result = build_feature_snapshot(
+                rows, "2026-11-20T17:00:00Z", ["AAA", "BBB"],
+                session_dates=[(start + timedelta(days=i)).isoformat() for i in range(20)],
+            )
+        self.assertEqual(liquidity.call_args.args[0], [quote])
+        self.assertEqual(liquidity.call_args.kwargs["decision_time"], "2026-11-20T17:00:00Z")
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 1)
+        self.assertFalse(result["input_contracts"]["liquidity_quotes"]["score_eligible"])
+
+
+
 if __name__ == "__main__":
     unittest.main()

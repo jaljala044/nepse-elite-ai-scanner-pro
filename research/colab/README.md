@@ -1,16 +1,24 @@
 # EMA 9/55 Colab execution runner
 
-This notebook is an execution wrapper for the existing, pinned implementation and synthetic regression suite in PR #624. It intentionally contains **no second EMA implementation**, does not duplicate PR #624 and does not modify its implementation.
+This notebook is an execution wrapper for the existing, pinned implementation and synthetic regression suite in PR #624. It intentionally contains no second EMA implementation, does not duplicate PR #624 and does not modify its implementation.
 
-## Reproducible run
+## Reproducible free-CPU Colab run
 
-- Pinned source: PR #624, branch `chatgpt/phase8-ema9-55-research`, commit `d7c8c8e2069e291c1f7fe57b085230a75d913abe`.
-- Runs the existing `test_ema9_55_research.py` suite (23 synthetic tests at the checkpoint) and `test_scanner_backtest_comparison.py`.
-- Uses only Python's standard library and the repository's existing tests; no market-data download, paid API, credentials or historical collection.
-- Detects whether the notebook is actually running in Google Colab and writes `NOT_EXECUTED_IN_COLAB` otherwise.
+1. Open research/colab/ema_9_55_independent_qualification.ipynb in Google Colab.
+2. Select Runtime → Change runtime type → CPU. Do not enable a paid accelerator.
+3. Run every cell from a fresh runtime with internet access to the public GitHub repository.
+4. The notebook verifies that the pinned PR #624 commit resolves exactly and is reachable from the declared source branch before running either test suite.
+5. It runs the existing test_ema9_55_research.py and test_scanner_backtest_comparison.py suites; it does not reimplement EMA calculations.
+6. Preserve run_manifest.json, run_report.md, raw test logs and run_bundle.zip from the generated /content/ema955-colab-results/<run-id>/ directory. Attach the bundle to Issue #633.
 
-## Qualification boundary
+## Reproducibility and safety
 
-The original full strategy prompt was not recovered. PR #624 deliberately keeps exit/stop/target rules blocked and always returns `NO TRADE`. The real-data gate remains `BLOCKED_REAL_DATA` (zero reviewed rows and zero admitted symbols). Synthetic tests are not a backtest, performance result or evidence of profitability.
+- Pinned source: PR #624, branch chatgpt/phase8-ema9-55-research, commit d7c8c8e2069e291c1f7fe57b085230a75d913abe.
+- Only Python's standard library and the repository's existing tests are used; no market-data downloads, paid API, credentials or historical collection.
+- The manifest records the actual checked-out commit, source branch tip, execution environment, UTC timestamps, per-suite test counts/results and paths to preserved logs.
+- A run outside Google Colab is explicitly marked NOT_EXECUTED_IN_COLAB; a local run is not accepted as the required Colab execution evidence.
+- Real-data qualification remains BLOCKED_REAL_DATA (zero reviewed rows and zero admitted symbols).
+- The original full strategy prompt was not recovered. PR #624 deliberately keeps exit/stop/target rules blocked and always returns NO TRADE. Synthetic tests are not a backtest, performance result or evidence of profitability.
+- A failed suite still writes the manifest, report and logs before the notebook raises an error.
 
-After a genuine Colab run, preserve the printed JSON manifest and attach the notebook execution metadata/output to Issue #633. Do not change the pinned commit without recording a new source SHA.
+Do not change the pinned commit without recording and reviewing a new source SHA. Do not use the notebook to authorize trades, change the strategy, or enable production signals.

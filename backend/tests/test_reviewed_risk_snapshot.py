@@ -205,6 +205,65 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             self.assertEqual(result["named_gate_research"][name]["research_status"],
                              "unavailable")
 
+    def test_price_history_slot_rejects_non_ohlcv_record(self):
+        from unittest.mock import patch
+        from app.reviewed_risk_snapshot import (
+            _BASE_SLOTS, evaluate_reviewed_risk_snapshot,
+        )
+
+        now = datetime.now(timezone.utc)
+        cutoff = (now - timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
+        available = (now - timedelta(minutes=2)).isoformat().replace("+00:00", "Z")
+        slots = sorted(_BASE_SLOTS) + ["price_history"]
+        record_ids = [f"{index:064x}" for index in range(1, len(slots) + 1)]
+        attestations = {}
+        captures = []
+        for record_id, slot in zip(record_ids, slots):
+            decision_id = f"synthetic-{slot}"
+            validation = {
+                "risk_gate_slot": slot,
+                "risk_gate_input_status": "verified",
+                "decision_id": decision_id,
+                "validation_id": f"validation-{slot}",
+                "reviewer": "synthetic-reviewer",
+                "validated_at": cutoff,
+            }
+            attestations[record_id] = {
+                "decision_id": decision_id, "validation": validation,
+            }
+            record = {
+                "record_id": record_id, "risk_gate_slot": slot,
+                "record_type": "floorsheet" if slot == "price_history" else "ohlcv",
+                "symbol": "SYM1", "security_id": "SEC1", "horizon": "swing",
+                "decision_cutoff": cutoff, "policy_version": "v3.1.1",
+                "source_id": "synthetic-source", "parser_version": "test-v1",
+                "schema_version": "test-v1", "source_payload_sha256": "a" * 64,
+                "available_at": available, "risk_gate_input": {"value": "clear"},
+            }
+            captures.append((record, b"synthetic-only"))
+
+        with patch(
+            "app.reviewed_risk_snapshot.load_pinned_security_lookup",
+            return_value=lambda symbol: {"symbol": "SYM1", "security_id": "SEC1"},
+        ), patch(
+            "app.reviewed_risk_snapshot.load_verified_ledger_snapshot",
+            return_value=object(),
+        ), patch(
+            "app.reviewed_risk_snapshot.read_reviewed_capture",
+            side_effect=captures,
+        ):
+            result = evaluate_reviewed_risk_snapshot(
+                symbol="SYM1", horizon="swing", decision_cutoff=cutoff,
+                record_ids=record_ids, manifest_path="unused",
+                manifest_sha256="a" * 64, database_path="unused",
+                capture_root="unused", registry={}, registry_sha256="a" * 64,
+                ledger_path="unused", ledger_head="a" * 64,
+                ledger_sha256="a" * 64, reviewer_keys={},
+                attestations=attestations, session_calendar={},
+            )
+        self.assertEqual(result["reason"], "price_history_requires_ohlcv_record")
+        self.assertFalse(result["buy_authorized"])
+
     def test_real_envelope_boundary_rejects_reviewed_bronze(self):
         from unittest.mock import patch
         from app.buy_qualification import create_qualification_envelope

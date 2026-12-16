@@ -1,0 +1,32 @@
+# CH09 — Multi-publisher News headlines
+Date: 2026-12-15
+
+## Approved source scope
+The News section uses only the following seven public publisher sites:
+- Artha Kendra — https://arthakendra.com/category/nepse
+- Mero Lagani — https://merolagani.com/NewsList.aspx?id=0&popular=false
+- ShareSansar — https://www.sharesansar.com/news-page
+- Nepali Paisa — https://nepalipaisa.com/news
+- Insurance Khabar — https://english.insurancekhabar.com/feed/
+- Bajarko Chirfar — https://bajarkochirfar.com/feed/
+- Nepse Bajar — https://www.nepsebajar.com/feed/
+
+NEPSE API, YONEPSE mirror feeds, and original NEPSE documents are not part of this News feature.
+
+## Behavior
+- Fetch headline listings from all seven publishers in parallel.
+- Prefer RSS/Atom where the publisher exposes it; otherwise parse the public news listing page.
+- Display headline, publisher, category, source-supplied publication label, retrieval time, and canonical original article URL.
+- Do not copy article body text, infer publication timestamps, or present publisher reporting as official NEPSE notices.
+- Each publisher has independent available/empty/unavailable status. A failed publisher does not suppress the other publishers.
+- Three-minute in-memory cache; refresh reads current public publisher listings.
+- No news sentiment scoring, price-impact inference, scanner decisions, or corporate-action ledger writes.
+- News remains read-only and separate from canonical market data.
+
+## Source checks
+Public listings were inspected on 2026-12-15. Mero Lagani and ShareSansar expose dated headline links; Artha Kendra exposes a NEPSE category page; Nepali Paisa exposes a news listing and individual news-detail pages; Insurance Khabar, Bajarko Chirfar, and Nepse Bajar expose RSS feeds. Publisher publication labels are retained as supplied; parsing is only used for date filtering and ordering where unambiguous.
+
+## Validation and limits
+The parser uses HTTPS and exact publisher-host allowlists, bounded response sizes, headline-only extraction, stable IDs derived from canonical article URLs, and per-source failure isolation. Hosted CI and browser acceptance remain required. Source robots/terms and request-rate policies must be respected; no high-frequency polling or article-body republication is introduced.
+
+No historical NEPSE dataset, OHLCV record, broker/floorsheet evidence, scanner output, or deployment configuration is changed. No merge, production deployment, or data promotion is authorized.

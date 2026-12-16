@@ -19,7 +19,7 @@ class OfficialSbomVersionTests(unittest.TestCase):
     def test_validates_bom_not_last_loaded_schema_document(self):
         schema = {"$id": "https://example.invalid/schema", "type": "object"}
         raw = json.dumps(schema).encode()
-        blob_sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\\0" + raw).hexdigest()
+        blob_sha = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
         class RegistryStub:
             def with_resource(self, uri, resource):
                 return self
@@ -41,7 +41,7 @@ class OfficialSbomVersionTests(unittest.TestCase):
             bom = root / "bom.json"
             bom.write_text(json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1}))
             (root / "schema.json").write_bytes(raw)
-            with patch.object(module, "SCHEMAS", {"schema.json": blob_sha}), \\
+            with patch.object(module, "SCHEMAS", {"schema.json": blob_sha}), \
                  patch.object(module, "Registry", RegistryStub), \\
                  patch.object(module, "Resource", ResourceStub), \\
                  patch.object(module, "Draft7Validator", ValidatorStub):

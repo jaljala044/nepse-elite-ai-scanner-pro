@@ -121,7 +121,6 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  denied.element("chart-period-rsi").value="19";denied.fire("chart-settings-apply","click");
  assert.match(denied.element("chart-settings-status").textContent,/storage unavailable/);
  denied.fire("chart-settings-reset","click");assert.equal(Number(denied.element("chart-period-rsi").value),14);
-}
 
  // Two-tab regression: a visibility-only edit must merge with the latest
  // persisted record instead of overwriting another tab's newer RSI period.

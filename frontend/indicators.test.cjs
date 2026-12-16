@@ -164,7 +164,7 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.ok(stockDetailsSource.includes("setTextIfPresent"));
  assert.ok(fs.readFileSync(__dirname+"/index.html","utf8").includes('id="sd-session-candle"'));
  const serviceWorkerSource=fs.readFileSync(__dirname+"/sw.js","utf8");
- assert.match(serviceWorkerSource,/nepse-shell-v31/);
+ assert.match(serviceWorkerSource,/nepse-shell-v32/);
 }
 
  // CH03 weighted averages: complete trailing windows, null propagation and volume guards.
@@ -185,3 +185,16 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.ok(chartHtml.includes('id="chart-period-vwma20"'));
  assert.ok(chartSource.includes("I.wma(close,periods.wma20)"));
  assert.ok(chartSource.includes("I.vwma(close,volume,periods.vwma20)"));
+
+ // CH04: EMA 21/200 and causal Parabolic SAR with reversals and warm-up handling.
+ const sarFixture=[10,11,12,13,8,7,15,16].map((v,i)=>({date:"2025-01-"+String(i+1).padStart(2,"0"),open:v,close:v,high:v+1,low:v-1,volume:100}));
+ const sarResult=I.psar(sarFixture);
+ assert.equal(sarResult.line[0],null);
+ assert.equal(sarResult.direction[1],"bullish");
+ assert.equal(sarResult.line[1],9);
+ assert.equal(sarResult.direction[4],"bearish");
+ assert.equal(sarResult.direction[6],"bullish");
+ for(let i=1;i<=sarFixture.length;i++){const prefix=I.psar(sarFixture.slice(0,i));assert.deepEqual(prefix.line,sarResult.line.slice(0,i));assert.deepEqual(prefix.direction,sarResult.direction.slice(0,i));}
+ assert.throws(()=>I.psar(sarFixture,0.3,0.2),RangeError);
+ for(const id of ["chart-ema21","chart-ema200","chart-psar","chart-psar-step","chart-psar-max"])assert.ok(chartHtml.includes('id="'+id+'"'));
+ assert.ok(chartSource.includes("I.psar(history,psarStep,psarMax)"));

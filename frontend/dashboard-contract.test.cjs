@@ -504,6 +504,9 @@ test("floorsheet UI distinguishes verified zero, partial rows and missing transa
     await tick();
     await byId("live-fs-run").handlers.click();
     assert.match(byId("live-fs-status").textContent,expected);
+    if(payload.status==="no_contracts"&&payload.validation?.total===0){
+      assert.match(byId("live-fs-status").textContent,/not certification of full-market completeness/);
+    }
   }
 });
 

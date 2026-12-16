@@ -46,7 +46,7 @@ function validSettings(record){
  &&Number.isFinite(record.bandMultiplier)&&record.bandMultiplier>=.1&&record.bandMultiplier<=10
  &&visibilityIds.every(id=>typeof record.visibility[id]==="boolean")
  &&["SMMA","SMA","EMA","WMA","VWMA"].includes(record.rsiSmoothing)
- &&Number.isFinite(record.psarStep)&&record.psarStep>=.001&&Number.isFinite(record.psarMax)&&record.psarMax>=record.psarStep&&record.psarMax<=1
+ &&Number.isFinite(record.psarStep)&&record.psarStep>=0.001&&Number.isFinite(record.psarMax)&&record.psarMax>=record.psarStep&&record.psarMax<=1
  &&Number.isFinite(record.lineWidth)&&record.lineWidth>=.5&&record.lineWidth<=5
  &&["solid","dashed","dotted"].includes(record.lineStyle)
  &&Number.isFinite(record.lineOpacity)&&record.lineOpacity>=.1&&record.lineOpacity<=1
@@ -102,7 +102,7 @@ function applyIndicatorSettings(){
  const smoothing=el("chart-rsi-smoothing-type")?.value||rsiSmoothing;
  if(!["SMMA","SMA","EMA","WMA","VWMA"].includes(smoothing)||!hasSmoothingMethod(globalThis.NepseIndicators,smoothing)){status("chart-settings-status","Selected RSI smoothing is unavailable in the loaded indicator library; previous settings retained.");return false;}
  const stepInput=el("chart-psar-step"),maxInput=el("chart-psar-max"),step=stepInput&&stepInput.value!==""?Number(stepInput.value):psarStep,max=maxInput&&maxInput.value!==""?Number(maxInput.value):psarMax;
- if(!Number.isFinite(step)||!Number.isFinite(max)||step<.001||max<step||max>1){status("chart-settings-status","Invalid PSAR acceleration. Previous settings retained.");return false;}
+ if(!Number.isFinite(step)||!Number.isFinite(max)||step<0.001||max<step||max>1){status("chart-settings-status","Invalid PSAR acceleration. Previous settings retained.");return false;}
  if(el("chart-psar")?.checked&&typeof globalThis.NepseIndicators?.psar!=="function"){status("chart-settings-status","Parabolic SAR is unavailable in the loaded indicator library; previous settings retained.");return false;}
  const widthInput=el("chart-line-width"),opacityInput=el("chart-line-opacity"),heightInput=el("chart-panel-height"),styleInput=el("chart-line-style");
  const width=widthInput&&widthInput.value!==""?Number(widthInput.value):lineWidth,opacity=opacityInput&&opacityInput.value!==""?Number(opacityInput.value):lineOpacity,height=heightInput&&heightInput.value!==""?Number(heightInput.value):panelHeight,style=styleInput?.value||lineStyle;

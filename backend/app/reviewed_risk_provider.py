@@ -103,7 +103,8 @@ def _read_regular_file(path_value: str, *, limit: int,
     path = Path(path_value)
     if not path.is_absolute():
         raise ValueError("configuration_path_must_be_absolute")
-    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    flags = (os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
     descriptor = os.open(str(path), flags)
     try:
         info = os.fstat(descriptor)

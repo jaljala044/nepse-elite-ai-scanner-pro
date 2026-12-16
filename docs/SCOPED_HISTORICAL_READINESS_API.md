@@ -29,7 +29,7 @@ The route reads the versioned repository evidence inputs:
 - `data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv`
 - `data/reference/scanner_canonical_reviewed_rows.json`
 
-The exact bytes are SHA-256 identified in the response. A file that changes during read is rejected. The lifecycle adapter will only pass inputs to `review_scoped_history` after the manifest contains primary first-trade evidence, immutable in-repository raw artifacts with matching hashes, a complete effective-dated lifecycle event artifact, and a separately hashed suspension ledger. Canonical OHLCV rows must be already admitted by the server-owned reviewed manifest and carry matching security identity, point-in-time availability, rights status, raw source hash, evidence ID and adjustment basis.
+The exact bytes are SHA-256 identified in the response. A file that changes during read is rejected. The lifecycle adapter will only pass inputs to `review_scoped_history` after the manifest contains primary first-trade evidence, immutable in-repository raw artifacts with matching hashes, a complete effective-dated lifecycle event artifact, an independently hashed suspension ledger and a rights-evidence artifact. Canonical OHLCV rows must be already admitted by the server-owned reviewed manifest and carry matching security identity, point-in-time availability, approved source identity, raw source artifact/hash, rights artifact/hash, price-basis artifact/hash, corporate-action artifact/hash and adjustment basis.
 
 The route uses fixed server policy: 200 pre-window traded warm-up sessions and 120 in-window traded sessions. Clients cannot lower these thresholds.
 

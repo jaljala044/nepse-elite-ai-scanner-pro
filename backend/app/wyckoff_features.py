@@ -26,6 +26,8 @@ def _normalise(rows: list[dict]) -> list[dict]:
     for i, row in enumerate(sorted(rows, key=lambda x: str(x.get("session_date", "")))):
         if any(k not in row or row[k] is None for k in required):
             return []
+        if any(isinstance(row[k], bool) for k in required[1:]):
+            raise ValueError(f"row {i}: boolean OHLCV values are invalid")
         try:
             day = date.fromisoformat(str(row["session_date"])).isoformat()
             values = {k: float(row[k]) for k in required[1:]}

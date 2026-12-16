@@ -56,7 +56,7 @@ This addendum supersedes earlier status statements above for the listed PRs only
 |---|---|---|
 | #669 | Active clean replacement for #629 | Head `b1813e72`; 3 hosted workflows queued; base is the Agent 1 Phase-A renderer branch |
 | #670 | Active authenticated frontend/browser-contract follow-up | Head `ee95681e`; 3 hosted workflows queued; base is Agent 9 combined qualification branch |
-| #671 | Active liquidity-quote point-in-time evidence | Head `b9d9ab88`; 5 hosted workflows queued |
+| #671 | Active liquidity-quote point-in-time evidence | Head `93fbeb6e`; 5 hosted workflows queued |
 | #672 | Closed; superseded by #679 | Stale boolean-OHLCV branch; previous exact head had 5/5 hosted checks |
 | #673 | Active Issue #632 offline evidence replay | Head `5c300490`; 2/2 hosted workflows PASS |
 | #674 | Closed; superseded by #681 | Partial weighted-indicator branch |
@@ -75,7 +75,7 @@ This addendum supersedes earlier status statements above for the listed PRs only
 
 - **#304:** head `8fc82fe0`; backend and contract workflows queued. Its earlier exact head passed 2/2; re-qualify the latest commit.
 - **#307:** head `4c6aee5a`; backend and contract workflows queued. Its earlier exact head passed 2/2; re-qualify the latest commit.
-- **#643 / Issue #635:** head `51df2392`; frontend build PASS, seven other hosted workflows queued. An earlier exact head passed 8/8, but the latest head must be re-qualified. The generic provisional evidence store remains non-authoritative; BUY admission stays zero.
+- **#643 / Issue #635:** head `85ba22f2`; frontend build in progress, seven other hosted workflows queued. An earlier exact head passed 8/8, but the latest head must be re-qualified. The generic provisional evidence store remains non-authoritative; BUY admission stays zero.
 - **#624 / EMA9/55 implementation:** head `d7c8c8e2`; 6/6 hosted workflows PASS. Synthetic tests do not replace real-data qualification or the outstanding Colab run.
 - **#671:** latest head changed after an earlier green run; all five workflows are queued on the latest head.
 - **#673:** 2/2 hosted workflows PASS on its current head.

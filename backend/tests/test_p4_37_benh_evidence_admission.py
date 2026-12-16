@@ -36,16 +36,16 @@ class Steps120129Tests(unittest.TestCase):
  def test_excerpt_hash_cannot_substitute_for_raw_response_artifact(self):
   p=self.payload()
   del p["raw_response_sha256"]
-  self.assertEqual(validate_close_only_capture(p)["status"],"REJECTED")
+  self.assertEqual(validate_close_only_capture(p,raw_response=self.raw_response())["status"],"REJECTED")
  def test_row_must_bind_to_exact_raw_response_artifact(self):
   p=self.payload(); p["records"][0]["raw_response_sha256"]="c"*64
-  r=validate_close_only_capture(p)
+  r=validate_close_only_capture(p,raw_response=self.raw_response())
   self.assertEqual(r["status"],"REJECTED")
   self.assertTrue(any("row_raw_response_sha256_mismatch" in e for e in r["errors"]))
  def test_invalid_calendar_date_and_non_finite_close_rejected(self):
   for key,value in (("session_date","2026-02-30"),("close",float("nan"))):
    p=self.payload(); p["records"][0][key]=value
-   self.assertEqual(validate_close_only_capture(p)["status"],"REJECTED")
+   self.assertEqual(validate_close_only_capture(p,raw_response=self.raw_response())["status"],"REJECTED")
  def test_122_expected_first_session_gap_detected(self):
   self.assertEqual(detect_expected_date_gaps(observed_dates=["2026-10-15"],expected_dates=["2026-10-14","2026-10-15"]),["2026-10-14"])
  def test_123_listing_and_first_observed_dates_kept_separate(self):

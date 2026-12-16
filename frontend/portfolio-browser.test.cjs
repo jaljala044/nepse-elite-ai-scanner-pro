@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, dropNextTransactionResponse: false, nextId: 1 };
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -69,7 +69,11 @@ const server = http.createServer((req,res) => {
         if (existing) return send(res,200,existing);
         const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};
         state.transactions.push(tx);
-        if (state.dropNextTransactionResponse) { state.dropNextTransactionResponse=false; return res.destroy(); }
+        if (state.holdNextTransactionResponse) {
+          state.holdNextTransactionResponse=false;
+          state.pendingTransactionResponse=()=>{res.destroy();state.pendingTransactionResponse=null;};
+          return;
+        }
         send(res,201,tx);
       });return;
     }
@@ -134,7 +138,7 @@ async function main() {
     // Simulate a committed POST whose response is lost. Reload, retry the
     // same user-entered transaction, and prove the opaque key is unchanged
     // and the fixture ledger contains only one matching transaction.
-    state.dropNextTransactionResponse=true;
+    state.holdNextTransactionResponse=true;
     await page.locator("#portfolio-tx-symbol").fill("NABIL");
     await page.locator("#portfolio-tx-side").selectOption("BUY");
     await page.locator("#portfolio-tx-quantity").fill("1");
@@ -142,10 +146,21 @@ async function main() {
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").dataset.state==="error");
+    await new Promise((resolve,reject)=>{
+      const started=Date.now();
+      const poll=()=>{
+        if(state.pendingTransactionResponse) return resolve();
+        if(Date.now()-started>8000) return reject(new Error("Mock transaction was not committed before response loss."));
+        setTimeout(poll,20);
+      };
+      poll();
+    });
     const uncertainCalls=state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions"));
     const uncertainKey=uncertainCalls.at(-1).data.idempotency_key;
     assert.ok(uncertainKey);
+    // Commit has happened but no response has been sent. Destroy the socket
+    // and reload, which models the client losing the only write acknowledgement.
+    state.pendingTransactionResponse();
     await page.reload();
     await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
     await page.locator("#portfolio-tx-symbol").fill("NABIL");

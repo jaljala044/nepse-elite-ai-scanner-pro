@@ -10,6 +10,7 @@ import duckdb
 from app.evidence_store import persist_evidence_batch
 from app.raw_capture import build_capture_manifest
 from app.reviewed_capture_readback import read_bronze_capture, read_reviewed_capture
+from app.reviewed_capture_verification import VerifiedPayloadCache
 
 
 class CaptureReadbackTests(unittest.TestCase):
@@ -234,10 +235,10 @@ class CaptureReadbackTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "naive catalog timestamp"):
             _utc(datetime(2026, 1, 5, 10, 0))
     def test_cached_payload_is_digest_checked_before_reuse(self):
-        cache = {}
+        cache = VerifiedPayloadCache()
         self.assertIsNotNone(self.read(_payload_cache=cache))
-        key = next(iter(cache))
-        cache[key] = b"tampered"
+        key = next(iter(cache._entries))
+        cache._entries[key] = b"tampered"
         self.assertIsNone(self.read(_payload_cache=cache))
 
     def test_aggregate_cache_byte_limit_bounds_distinct_capture_objects(self):
@@ -302,3 +303,22 @@ class CaptureReadbackTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_raw_capture_digest_is_computed_once_per_cached_buffer(self):
+        import hashlib
+        from unittest.mock import patch
+        cache = VerifiedPayloadCache()
+        real_sha256 = hashlib.sha256
+        payload_hash_inputs = []
+        def observed(value=b"", *args, **kwargs):
+            if value == self.payload:
+                payload_hash_inputs.append(value)
+            return real_sha256(value, *args, **kwargs)
+        with patch("app.reviewed_capture_verification.hashlib.sha256",
+                   side_effect=observed):
+            first = self.read(_payload_cache=cache)
+            second = self.read(_payload_cache=cache)
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+        self.assertIs(first[1], second[1])
+        self.assertEqual(payload_hash_inputs, [self.payload])

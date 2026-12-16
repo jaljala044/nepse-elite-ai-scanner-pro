@@ -101,6 +101,15 @@ class DistributedSourcePolicyTests(unittest.TestCase):
         self.assertFalse(result["eligible_for_research"])
         self.assertFalse(result["eligible_for_production_signal"])
 
+    def test_verified_provider_conflict_is_not_research_eligible(self):
+        result = self.base(
+            provider_registry=provider_registry(),
+            independent_check_status="conflict",
+        )
+        self.assertEqual(result["status"], "CONFLICT_REVIEW")
+        self.assertFalse(result["eligible_for_research"])
+        self.assertFalse(result["eligible_for_production_signal"])
+
     def test_unverified_provider_conflict_does_not_upgrade_disposition(self):
         for provider, url in (("unknown", "https://unknown.example/history"),
                               ("sharehub", "https://wrong.example/history")):

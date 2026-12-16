@@ -122,7 +122,15 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
             with self.subTest(url=url):
                 item, errors = self.build(source_url=url)
                 self.assertIsNone(item)
-                self.assertIn("source_host_not_permitted", errors)
+                self.assertIn("source_url_invalid", errors)
+
+    def test_unlisted_issuer_and_republisher_hosts_remain_caller_attested(self):
+        for host in ("https://issuer.example/annual-report",
+                     "https://merolagani.com/CompanyReports.aspx"):
+            with self.subTest(host=host):
+                item, errors = self.build(source_url=host)
+                self.assertEqual(errors, [])
+                self.assertEqual(item["trust_tier"], "caller_attested")
 
     def test_artifact_unknown_kind_denied(self):
         item, errors = build_fundamental_item(self.artifact(), kind="unknown", cutoff=CUTOFF)

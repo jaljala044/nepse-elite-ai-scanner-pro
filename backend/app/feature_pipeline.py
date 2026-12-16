@@ -407,13 +407,48 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             and str(failure.get("session_date", "")) in scoped_sessions
         ]
         scoped_contract_ok = bool(scoped_sessions) and not scoped_failures
-        failed_breakout_by_symbol[symbol] = detect_failed_breakouts(
-            items,
-            eligible=bool(valid_calendar and scoped_contract_ok),
-            verified_sessions=canonical_session_list,
-            as_of=canonical_session_list[-1] if canonical_session_list else None,
-            decision_at=decision_time,
-        )
+        if symbol in feature_input_failures:
+            failed_breakout_by_symbol[symbol] = {
+                "status": "unavailable", "reason": "invalid_ohlcv_input",
+                "candidates": [], "production_score": None,
+                "recommendation_enabled": False,
+            }
+        else:
+            failed_breakout_by_symbol[symbol] = detect_failed_breakouts(
+                items,
+                eligible=bool(valid_calendar and scoped_contract_ok),
+                verified_sessions=canonical_session_list,
+                as_of=canonical_session_list[-1] if canonical_session_list else None,
+                decision_at=decision_time,
+            )
+    # Invalid numeric OHLCV values withhold only the affected symbol's feature evidence.
+    for symbol in feature_input_failures:
+        items = normalized_by_symbol[symbol]
+        fallback = invalid_feature(items)
+        for raw_symbol in list(security_features):
+            if raw_symbol.strip().upper() == symbol:
+                security_features[raw_symbol] = dict(fallback)
+        trend_features[symbol] = {**fallback, "checks": {}}
+        volume_features[symbol] = dict(fallback)
+        wyckoff_features[symbol] = dict(fallback)
+        smc_features_by_symbol[symbol] = {
+            **fallback, "timeframes": {}, "fvg": [], "liquidity_sweeps": [],
+        }
+        failed_breakout_by_symbol[symbol] = {
+            "status": "unavailable", "reason": "invalid_ohlcv_input",
+            "candidates": [], "production_score": None,
+            "recommendation_enabled": False,
+        }
+        if symbol in input_contracts["ohlcv"]["symbols"]:
+            input_contracts["ohlcv"]["symbols"][symbol]["score_eligible"] = False
+    input_contracts["ohlcv"]["score_eligible"] = (
+        input_contracts["ohlcv"]["score_eligible"] and not feature_input_failures
+    )
+    input_contracts["ohlcv"]["feature_validation_failures"] = feature_input_failures
+    valid_prices = [
+        row for row in prices
+        if str(row.get("symbol", "")).strip().upper() not in feature_input_failures
+    ]
     broker_footprint = broker_footprint_features(broker_rows)
     if expected_symbols:
         expected_rs_symbols = [str(symbol).strip().upper() for symbol in expected_symbols]
@@ -424,7 +459,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             and str(row.get("session_date", "")) in canonical_sessions
         ]
         relative_strength = relative_strength_universe(
-            {symbol: normalized_by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
+            {symbol: normalized_by_symbol.get(symbol, []) for symbol in expected_rs_symbols if symbol not in feature_input_failures},
             benchmark_rows,
             expected_symbols=expected_rs_symbols,
         )

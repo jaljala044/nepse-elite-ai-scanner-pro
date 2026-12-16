@@ -1,17 +1,22 @@
 import unittest
-from app.p4_38_public_export_intake import normalize_ohlcv_rows, normalize_close_only_rows, normalize_floorsheet_rows, parse_csv_bytes
+from app.p4_38_public_export_intake import build_import_manifest, normalize_ohlcv_rows, normalize_close_only_rows, normalize_floorsheet_rows, parse_csv_bytes
 
 class PublicExportHardeningTests(unittest.TestCase):
+    def manifest(self, provider="sharehub", symbol="BENH"):
+        return build_import_manifest(provider=provider, symbol=symbol,
+            filename=f"{provider}-{symbol}.csv", artifact_ref=f"test-artifacts/{provider}-{symbol}.csv",
+            raw=b"immutable-test-export", source_url=f"https://{provider}.example/export.csv",
+            captured_at="2026-11-28T12:00:00+00:00")
     def test_ltp_is_not_an_ohlcv_close_fallback(self):
         row = {"date": "2026-11-27", "open": 99, "high": 101, "low": 98, "ltp": 100, "volume": 1000}
-        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[row])
+        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[row], manifest=self.manifest())
         self.assertEqual(result["records"], [])
         self.assertIn("missing_ohlcv_field", result["rejected"][0]["reason"])
 
     def test_non_finite_ohlcv_is_rejected(self):
         for value in (float("nan"), float("inf"), float("-inf")):
             row = {"date": "2026-11-27", "open": 99, "high": 101, "low": 98, "close": value, "volume": 1000}
-            result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[row])
+            result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[row], manifest=self.manifest())
             self.assertEqual(result["records"], [])
             self.assertEqual(result["rejected"][0]["reason"], "non_finite_ohlcv_value")
 
@@ -21,11 +26,11 @@ class PublicExportHardeningTests(unittest.TestCase):
         self.assertEqual(result["records"], [])
 
     def test_non_finite_close_only_is_rejected(self):
-        result = normalize_close_only_rows(provider="public", symbol="BENH", rows=[{"date": "2026-11-27", "close": float("nan")}])
+        result = normalize_close_only_rows(provider="public", symbol="BENH", rows=[{"date": "2026-11-27", "close": float("nan")}], manifest=self.manifest("public"))
         self.assertEqual(result["records"], [])
 
     def test_non_finite_floorsheet_values_are_rejected(self):
-        result = normalize_floorsheet_rows(symbol="BENH", rows=[{"date": "2026-11-27", "symbol": "BENH", "qty": float("inf"), "rate": 100}])
+        result = normalize_floorsheet_rows(symbol="BENH", rows=[{"date": "2026-11-27", "symbol": "BENH", "qty": float("inf"), "rate": 100}], manifest=self.manifest())
         self.assertEqual(result["records"], [])
         self.assertEqual(result["rejected"][0]["reason"], "non_finite_quantity_or_price")
 
@@ -38,7 +43,7 @@ class PublicExportHardeningTests(unittest.TestCase):
             {"date": "2026-11-27", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000},
             {"date": "2026-11-27", "open": 99, "high": 102, "low": 98, "close": 101, "volume": 1100},
         ]
-        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=rows)
+        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=rows, manifest=self.manifest())
         self.assertEqual(result["records"], [])
         self.assertEqual(
             [(item["row_index"], item["reason"]) for item in result["rejected"]],
@@ -48,7 +53,7 @@ class PublicExportHardeningTests(unittest.TestCase):
     def test_duplicate_after_invalid_first_row_preserves_both_raw_rows(self):
         invalid = {"date": "2026-11-27", "open": 99, "high": 98, "low": 97, "close": 98, "volume": 100}
         valid = {"date": "2026-11-27", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000}
-        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[invalid, valid])
+        result = normalize_ohlcv_rows(provider="sharehub", symbol="BENH", rows=[invalid, valid], manifest=self.manifest())
         self.assertEqual(result["records"], [])
         self.assertEqual([item["reason"] for item in result["rejected"]],
                          ["duplicate_symbol_session", "duplicate_symbol_session"])

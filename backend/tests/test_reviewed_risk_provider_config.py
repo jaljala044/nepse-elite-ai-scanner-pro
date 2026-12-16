@@ -115,6 +115,12 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         with self.assertRaises(OSError):
             load_reviewed_risk_provider(link)
 
+    def test_fifo_config_is_rejected_without_blocking(self):
+        fifo = self.root / "provider-config.fifo"
+        os.mkfifo(fifo)
+        with self.assertRaisesRegex(ValueError, "configuration_file_type_or_size_invalid"):
+            load_reviewed_risk_provider(fifo)
+
     def test_duplicate_config_keys_are_rejected(self):
         self.write_config(raw='{"schema_version":1,"schema_version":1}', mode=0o600)
         with self.assertRaisesRegex(ValueError, "duplicate_json_key"):

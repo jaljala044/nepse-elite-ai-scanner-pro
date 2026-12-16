@@ -11,7 +11,7 @@ from app.volume_vsa_features import volume_vsa_features
 from app.wyckoff_features import wyckoff_event_features
 from app.smc_features import smc_features
 from app.sector_strength_features import WINDOWS as SECTOR_WINDOWS, sector_strength_features
-from app.liquidity_features import liquidity_tradability_features
+from app.liquidity_features import liquidity_tradability_features, LiquidityQuoteValidationError
 from app.scoring_engine import score_feature_bundle
 from app.relative_strength_features import relative_strength_universe
 from app.session_calendar_evidence import validate_verified_session_calendar
@@ -372,16 +372,42 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         if is_quarantined(row) or blocked_by_ledger or symbol in quote_gap_symbols:
             continue
         liquidity_quote_rows.append(row)
+    normalized_expected_symbols = (
+        [str(symbol).strip().upper() for symbol in expected_symbols]
+        if expected_symbols is not None else []
+    )
+    eligible_price_symbols = [
+        symbol for symbol in normalized_expected_symbols
+        if price_contract_by_symbol.get(symbol, {}).get("score_eligible", False)
+    ]
+    excluded_price_symbols = [
+        symbol for symbol in normalized_expected_symbols
+        if symbol not in set(eligible_price_symbols)
+    ]
     if expected_symbols is not None and valid_calendar:
-        liquidity_snapshot = liquidity_tradability_features(
-            liquidity_quote_rows, expected_symbols=expected_symbols,
-            session_dates=canonical_session_list, decision_time=decision_time,
-        )
+        try:
+            liquidity_snapshot = liquidity_tradability_features(
+                liquidity_quote_rows, expected_symbols=normalized_expected_symbols,
+                eligible_symbols=eligible_price_symbols,
+                session_dates=canonical_session_list, decision_time=decision_time,
+            )
+        except LiquidityQuoteValidationError as exc:
+            liquidity_snapshot = {
+                "status": "insufficient_evidence",
+                "reason": "quote_validation_failed",
+                "validation_error": str(exc),
+                "symbols": {},
+                "execution_approval": False,
+                "expected_symbols": len(normalized_expected_symbols),
+                "observed_symbols": 0,
+                "ranking_cohort_symbols": eligible_price_symbols,
+            }
     else:
         liquidity_snapshot = {
             "status": "insufficient_evidence",
             "reason": "expected_universe_and_canonical_calendar_not_supplied",
             "symbols": {},
+            "execution_approval": False,
         }
     snapshot_quote_ids = {id(row) for row in snapshot_quote_rows}
     filtered_quote_ids = {id(row) for row in liquidity_quote_rows}
@@ -405,6 +431,8 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "excluded_rows": len(raw_liquidity_quote_rows) - len(liquidity_quote_rows),
         "score_eligible": liquidity_snapshot.get("status") == "observed",
         "reason": liquidity_snapshot.get("reason"),
+        "ranking_cohort_symbols": eligible_price_symbols,
+        "excluded_price_unverified_symbols": excluded_price_symbols,
         "exclusions": quote_exclusions,
     }
     component_candidates = {}

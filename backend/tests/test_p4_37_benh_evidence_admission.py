@@ -12,7 +12,7 @@ class Steps120129Tests(unittest.TestCase):
   artifact="captures/benh-close-only-response.html"
   raw=self.raw_response()
   digest=hashlib.sha256(raw).hexdigest()
-  excerpt="2026-10-15,313.9\\n2026-10-16,353.0"
+  excerpt="2026-10-15,313.9\n2026-10-16,353.0"
   captured="2026-10-17T12:00:00Z"
   extraction="html-close-table-v1"
   source="https://nepsedata.com/stock/BENH"
@@ -21,7 +21,7 @@ class Steps120129Tests(unittest.TestCase):
   return {"symbol":"BENH","source_url":source,"raw_excerpt":excerpt,
    "raw_excerpt_sha256":hashlib.sha256(excerpt.encode("utf-8")).hexdigest(),
    "raw_response_sha256":digest,"raw_response_bytes":len(raw),"raw_artifact_ref":artifact,
-   "extraction_version":extraction,"extraction_procedure":"Parse the dated close column from the retained HTML table; no values inferred.",
+   "extraction_version":extraction,"extraction_procedure":"parse_html_date_close_table",
    "captured_at":captured,"data_scope":"daily_close_only","record_count":2,"records":[
     {"symbol":"BENH","session_date":"2026-10-15","close":313.9,"field_coverage":["close"],**lineage},
     {"symbol":"BENH","session_date":"2026-10-16","close":353.0,"field_coverage":["close"],**lineage}]}
@@ -30,6 +30,42 @@ class Steps120129Tests(unittest.TestCase):
   self.assertEqual(r["status"],"RESEARCH_ONLY_CLOSE_SERIES"); self.assertFalse(r["ohlcv_eligible"])
   self.assertEqual(r["raw_artifact_ref"],self.payload()["raw_artifact_ref"])
   self.assertFalse(r["publisher_identity_verified"])
+
+ def test_changed_close_value_is_rejected_against_raw_html(self):
+  p=self.payload(); p["records"][0]["close"]=999
+  result=validate_close_only_capture(p, raw_response=self.raw_response())
+  self.assertEqual(result["status"],"REJECTED")
+  self.assertTrue(any("row_value_not_bound_to_raw_response" in e for e in result["errors"]))
+
+ def test_rehashed_edited_excerpt_is_rejected_against_raw_html(self):
+  import hashlib
+  p=self.payload(); p["raw_excerpt"]="2026-10-15,999\n2026-10-16,353.0"
+  p["raw_excerpt_sha256"]=hashlib.sha256(p["raw_excerpt"].encode()).hexdigest()
+  result=validate_close_only_capture(p, raw_response=self.raw_response())
+  self.assertEqual(result["status"],"REJECTED")
+  self.assertIn("raw_excerpt_extraction_mismatch",result["errors"])
+
+ def test_unsupported_extraction_version_is_rejected(self):
+  p=self.payload(); p["extraction_version"]="arbitrary-v99"
+  result=validate_close_only_capture(p, raw_response=self.raw_response())
+  self.assertEqual(result["status"],"REJECTED")
+  self.assertIn("unsupported_extraction_version",result["errors"])
+
+ def test_legacy_excerpt_is_preserved_as_unverified_research_only(self):
+  p=self.payload(); p["legacy_excerpt_only"]=True
+  p.pop("raw_response_sha256"); p.pop("raw_response_bytes")
+  result=validate_close_only_capture(p)
+  self.assertEqual(result["status"],"LEGACY_RESEARCH_ONLY_EXCERPT_UNVERIFIED")
+  self.assertEqual(result["accepted_records"],2)
+  self.assertFalse(result["raw_response_verified"])
+  self.assertFalse(result["extraction_verified"])
+  self.assertFalse(result["production_admission_allowed"])
+
+ def test_malformed_source_url_is_rejected_without_exception(self):
+  p=self.payload(); p["source_url"]="https://[broken/history"
+  result=validate_close_only_capture(p, raw_response=self.raw_response())
+  self.assertEqual(result["status"],"REJECTED")
+  self.assertIn("source_url_must_be_absolute_https",result["errors"])
  def test_121_duplicate_or_invalid_close_rows_rejected(self):
   p=self.payload(); p["records"].append(p["records"][0]); p["record_count"]=3
   self.assertEqual(validate_close_only_capture(p, raw_response=self.raw_response())["status"],"REJECTED")
@@ -77,15 +113,37 @@ class Steps120129Tests(unittest.TestCase):
    evidence_refs=["nepse:company-list"],primary_evidence_acquired=True)
   self.assertEqual(r["status"],"UNRESOLVED")
   self.assertIn("primary_evidence_artifact_not_verified",r["errors"])
- def test_primary_evidence_requires_readable_official_artifact_and_effective_id(self):
-  artifact={"readable":True,"evidence_type":"official_renaming","source_url":"https://www.nepalstock.com/notice/1",
-   "security_id":"SEC-1","effective_from":"2024-02-22","artifact_ref":"notices/renaming.pdf","raw_sha256":"c"*64}
+ def test_primary_evidence_requires_raw_bytes_and_exact_mapping_binding(self):
+  import hashlib
+  raw=b"official notice bytes"
+  refs=["notice:1"]
+  artifact={"evidence_type":"official_renaming","source_url":"https://www.nepalstock.com/notice/1",
+   "security_id":"SEC-1","effective_from":"2024-02-22","effective_to":None,
+   "predecessor":"BPW","successor":"SLBSL","event_date":"2024-02-22",
+   "evidence_refs":refs,"artifact_ref":"notices/renaming.pdf",
+   "raw_bytes":raw,"raw_sha256":hashlib.sha256(raw).hexdigest()}
   r=assess_predecessor_lineage(predecessor="BPW",successor="SLBSL",event_date="2024-02-22",
-   evidence_refs=["notice:1"],primary_evidence_acquired=True,security_id="SEC-1",
+   evidence_refs=refs,primary_evidence_acquired=True,security_id="SEC-1",
    effective_from="2024-02-22",primary_evidence_artifact=artifact)
   self.assertEqual(r["status"],"PRIMARY_EVIDENCE_REVIEW")
   self.assertTrue(r["primary_evidence_artifact_verified"])
   self.assertFalse(r["production_identity_approved"])
+
+ def test_primary_artifact_for_different_mapping_is_not_verified(self):
+  import hashlib
+  raw=b"official notice bytes"
+  artifact={"evidence_type":"official_renaming","source_url":"https://www.nepalstock.com/notice/1",
+   "security_id":"SEC-1","effective_from":"2024-02-22","effective_to":None,
+   "predecessor":"BPW","successor":"OTHER","event_date":"2024-02-22",
+   "evidence_refs":["notice:1"],"artifact_ref":"notices/renaming.pdf",
+   "raw_bytes":raw,"raw_sha256":hashlib.sha256(raw).hexdigest()}
+  r=assess_predecessor_lineage(predecessor="BPW",successor="SLBSL",event_date="2024-02-22",
+   evidence_refs=["notice:1"],primary_evidence_acquired=True,security_id="SEC-1",
+   effective_from="2024-02-22",primary_evidence_artifact=artifact)
+  self.assertEqual(r["status"],"SECONDARY_CANDIDATE")
+  self.assertFalse(r["primary_evidence_artifact_verified"])
+  self.assertIn("primary_evidence_artifact_not_verified",r["errors"])
+
  def test_unapproved_host_does_not_upgrade_predecessor_lineage(self):
   artifact={"readable":True,"evidence_type":"official_renaming","source_url":"https://evil.example/notice/1",
    "security_id":"SEC-1","effective_from":"2024-02-22","artifact_ref":"notices/renaming.pdf","raw_sha256":"c"*64}

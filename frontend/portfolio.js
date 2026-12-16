@@ -16,7 +16,8 @@
     portfolios: [], activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
     pendingTransaction: readPendingTransaction(),
-    pendingTransactionStorageInvalid
+    // Malformed or inaccessible persisted state is represented by { invalid: true } above.
+    pendingTransactionStorageInvalid: false
   };
   if (state.pendingTransaction && !state.pendingTransaction.invalid) state.activeId = state.pendingTransaction.portfolio_id;
   const money = value => window.NepsePortfolioFormat.money(value);

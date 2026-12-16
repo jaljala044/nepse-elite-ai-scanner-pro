@@ -1251,6 +1251,11 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 if r:
                     out["loaded_price_bars"], out["latest_session"] = \
                         int(r[0]), str(r[3]) if r[3] is not None else None
+                    # Legacy upload rows have no generation-bound eligibility
+                    # receipt: expose their observed/loaded date, but never
+                    # infer an eligible session from the date alone.
+                    out["latest_observed_session"] = out["latest_session"]
+                    out["latest_eligible_session"] = None
                     out["symbols_with_price_history_all"] = int(r[1])
                     out["symbols_with_price_history"] = int(
                         r[2] if cand_filter else r[1])

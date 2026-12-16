@@ -34,7 +34,21 @@ class ReviewedRiskProvider:
 
     def evaluate(self, *, symbol: str, horizon: str, decision_cutoff: str,
                  record_ids: list[str]) -> dict[str, Any]:
+        selected_ids = tuple(record_ids)
+        # Keep the deployment-wide catalog private, but copy only attestations
+        # used by this bounded evaluation. Missing IDs remain missing so the
+        # snapshot evaluator denies them rather than silently substituting.
+        selected = {
+            record_id: self._config["attestations"][record_id]
+            for record_id in selected_ids
+            if record_id in self._config["attestations"]
+        }
+        request_config = {
+            key: value for key, value in self._config.items()
+            if key != "attestations"
+        }
+        request_config["attestations"] = deepcopy(selected)
         return evaluate_reviewed_candidate(
             symbol=symbol, horizon=horizon, decision_cutoff=decision_cutoff,
-            record_ids=list(record_ids), **deepcopy(self._config),
+            record_ids=list(selected_ids), **request_config,
         )

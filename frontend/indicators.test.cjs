@@ -126,21 +126,28 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  denied.element("chart-period-rsi").value="19";await denied.fire("chart-settings-apply","click");
  assert.match(denied.element("chart-settings-status").textContent,/storage unavailable/);
  await denied.fire("chart-settings-reset","click");assert.equal(Number(denied.element("chart-period-rsi").value),14);
+ const recoveryStore=new Map(),flaky=boot(recoveryStore,false,true);
+ flaky.element("chart-period-rsi").value="19";await flaky.fire("chart-settings-apply","click");
+ assert.match(flaky.element("chart-settings-status").textContent,/storage unavailable/);
+ flaky.setWriteAllowed(true);flaky.element("chart-ema9").checked=true;await flaky.fire("chart-ema9","change");
+ const recovered=JSON.parse(recoveryStore.get(key));
+ assert.equal(recovered.periods.rsi,19);assert.equal(Number(flaky.element("chart-period-rsi").value),19);
 
  // Two-tab regression: a visibility-only edit must merge with the latest
  // persisted record instead of overwriting another tab's newer RSI period.
  let lockQueue=Promise.resolve();const sharedLocks={request:async(name,options,task)=>{const previous=lockQueue;let release;lockQueue=new Promise(resolve=>{release=resolve;});await previous;try{return await task();}finally{release();}}};
   const shared=new Map(),tabA=boot(shared,false,false,new Set(),sharedLocks),tabB=boot(shared,false,false,new Set(),sharedLocks);
  tabA.element("chart-period-rsi").value="12";
- await tabA.fire("chart-settings-apply","click");
  tabB.element("chart-ema9").checked=true;
- await tabB.fire("chart-ema9","change");
+ await Promise.all([tabA.fire("chart-settings-apply","click"),tabB.fire("chart-ema9","change")]);
  let merged=JSON.parse(shared.get(key));
  assert.equal(merged.periods.rsi,12);
  assert.equal(merged.visibility["chart-ema9"],true);
  assert.equal(Number(tabB.element("chart-period-rsi").value),12);
  tabA.element("chart-period-ema9").value="15"; // unsaved local draft survives remote storage sync
- await tabA.emit("storage",{key,newValue:shared.get(key)});
+ const staleNotification=JSON.stringify({...merged,visibility:{...merged.visibility,"chart-ema9":false}});
+ await tabA.emit("storage",{key,newValue:staleNotification});
+ assert.equal(tabA.element("chart-ema9").checked,true);
  assert.equal(Number(tabA.element("chart-period-rsi").value),12);
  assert.equal(Number(tabA.element("chart-period-ema9").value),15);
  tabB.element("chart-period-bands").value="30";

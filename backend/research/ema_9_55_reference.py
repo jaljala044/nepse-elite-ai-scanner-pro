@@ -173,7 +173,9 @@ def evaluate_candidate(
     confirmation_index = completed_indices[-1]
     if confirmation_index <= crossover_index:
         return {"status": "NO_TRADE", "reason": "confirmation_must_follow_crossover", "crossover_date": bars[crossover_index]["date"], "blocked_rules": list(BLOCKED_RULES)}
-    if ema9[confirmation_index] is None or bars[confirmation_index]["close"] <= ema9[confirmation_index]:
+    if ema9[confirmation_index] is None or ema55[confirmation_index] is None or ema9[confirmation_index] <= ema55[confirmation_index]:
+        return {"status": "NO_TRADE", "reason": "ema9_no_longer_above_ema55", "crossover_date": bars[crossover_index]["date"], "confirmation_date": bars[confirmation_index]["date"], "blocked_rules": list(BLOCKED_RULES)}
+    if bars[confirmation_index]["close"] <= ema9[confirmation_index]:
         return {"status": "NO_TRADE", "reason": "latest_completed_candle_not_above_ema9", "crossover_date": bars[crossover_index]["date"], "confirmation_date": bars[confirmation_index]["date"], "blocked_rules": list(BLOCKED_RULES)}
 
     if support_level is None:

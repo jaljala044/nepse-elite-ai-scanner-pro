@@ -102,7 +102,7 @@ function populateDashboardCards(marketData){
 }
 function validFreshnessObservationTimestamp(raw){
   if(typeof raw!=="string")return null;
-  const m=raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,9})?(Z|[+-](?:0\\d|1[0-4]):[0-5]\\d)$/);
+  const m=raw.match(/^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/);
   if(!m)return null;
   const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]),offset=m[5];
   if(month<1||month>12||day<1||day>new Date(Date.UTC(year,month,0)).getUTCDate())return null;
@@ -113,7 +113,7 @@ function renderLiveFreshness(result){
   if(!byId("live-freshness-note"))return;
   if(result.status!=="fulfilled"){
     const message=result.reason&&result.reason.message;
-    const detail=typeof message==="string"&&/^HTTP \\d{3}$/.test(message)?message:"upstream request failed";
+    const detail=typeof message==="string"&&/^HTTP \d{3}$/.test(message)?message:"upstream request failed";
     set("live-freshness-note","LIVE FEED UNAVAILABLE — "+detail+". No stale fallback is displayed.");
     return;
   }

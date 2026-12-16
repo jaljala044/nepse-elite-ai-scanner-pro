@@ -159,5 +159,5 @@ def verify_reviewed_capture(
         actual = {k: v for k, v in latest.items()
                   if k not in {"event_sha256", "previous_event_sha256"}}
         return expected.get("accepted") is True and actual == expected
-    except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError):
+    except (AttributeError, KeyError, OSError, TypeError, ValueError, OverflowError, RecursionError):
         return False

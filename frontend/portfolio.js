@@ -139,10 +139,14 @@
       request("/v1/portfolios/" + encoded + "/preferences")
     ]);
     if (generation !== state.generation) return false;
-    if (!detail || !Array.isArray(positions.positions)
+    if (!detail || detail.id !== id
+        || positions.portfolio_id !== id
+        || transactions.portfolio_id !== id
+        || preferences.portfolio_id !== id
+        || !Array.isArray(positions.positions)
         || !Array.isArray(transactions.transactions)
         || !Array.isArray(preferences.preferences)) {
-      throw new Error("Portfolio response did not match the expected API contract.");
+      throw new Error("Portfolio readback did not match the requested portfolio identity.");
     }
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
     const positionRows = positions.positions.map(p => [

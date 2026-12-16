@@ -1139,6 +1139,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                                "lifecycle_unverified_history"}
                 price_tables = []
                 price_dates = {}
+                price_eligibility = {}
                 for view, info in views.items():
                     tbl = (info or {}).get("table")
                     if not tbl or not (
@@ -1156,38 +1157,50 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                                 else "history_unavailable")
                             price_tables = []
                             break
+                        terms = []
+                        if "eligibility_status" in cols:
+                            terms.append('"eligibility_status" = \'ELIGIBLE\'')
+                        if "restriction_flags" in cols:
+                            terms.append(
+                                '("restriction_flags" IS NULL OR '
+                                'CAST("restriction_flags" AS VARCHAR) IN (\'\', \'[]\'))')
+                        if "agent5_broker_adjudication" in cols:
+                            terms.append(
+                                '("agent5_broker_adjudication" IS NULL OR '
+                                '"agent5_broker_adjudication" = \'OK\')')
                         price_tables.append(tbl)
                         price_dates[tbl] = dc
+                        price_eligibility[tbl] = " AND ".join(terms) if terms else "TRUE"
                 if price_tables:
                     union = " UNION ALL ".join(
-                        f'SELECT upper("symbol") AS symbol, "{price_dates[t]}" AS trade_date '
+                        f'SELECT upper("symbol") AS symbol, "{price_dates[t]}" AS trade_date, '
+                        f'CASE WHEN {price_eligibility[t]} THEN TRUE ELSE FALSE END AS eligible '
                         f'FROM "{t}"' for t in price_tables)
-                    cand_filter = sym_in("symbol") if cands else None
+                    candidate_eligible = (
+                        f"eligible AND ({sym_in('symbol')})" if cands else "eligible")
                     r = q(f"SELECT count(*), count(distinct symbol), "
-                          f"count(distinct symbol)"
-                          + (f" FILTER (WHERE {cand_filter})"
-                             if cand_filter else "")
-                          + f", max(trade_date) FROM ({union})")
+                          f"count(distinct symbol) FILTER (WHERE {candidate_eligible}), "
+                          f"max(trade_date), "
+                          f"max(trade_date) FILTER (WHERE eligible) FROM ({union})")
                     if r:
-                        out["loaded_price_bars"], out["latest_session"] = \
-                            int(r[0]), str(r[3]) if r[3] is not None else None
+                        out["loaded_price_bars"] = int(r[0])
+                        out["latest_session"] = str(r[3]) if r[3] is not None else None
+                        out["latest_observed_session"] = out["latest_session"]
+                        out["latest_eligible_session"] = (
+                            str(r[4]) if r[4] is not None else None)
                         out["symbols_with_price_history_all"] = int(r[1])
-                        out["symbols_with_price_history"] = int(
-                            r[2] if cand_filter else r[1])
-                    # restricted observations flagged by domain
-                    # adjudication columns on the price-bearing tables
+                        out["symbols_with_price_history"] = int(r[2])
                     restricted = 0
                     found = False
                     for t in price_tables:
-                        tcols = {r[1] for r in con.execute(
-                            f'PRAGMA table_info("{t}")').fetchall()}
-                        if "agent5_broker_adjudication" in tcols:
-                            rr = q(f'SELECT count(*) FROM "{t}" WHERE '
-                                   "agent5_broker_adjudication IS NOT NULL "
-                                   "AND agent5_broker_adjudication <> 'OK'")
-                            if rr:
-                                restricted += int(rr[0])
-                                found = True
+                        if price_eligibility[t] == "TRUE":
+                            continue
+                        rr = q(
+                            f'SELECT count(*) FILTER (WHERE NOT '
+                            f'({price_eligibility[t]})) FROM "{t}"')
+                        if rr:
+                            restricted += int(rr[0])
+                            found = True
                     if found:
                         out["restricted_or_quarantined"] = restricted
                 # certification ledger view of the active generation

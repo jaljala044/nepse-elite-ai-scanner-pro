@@ -77,7 +77,7 @@ def build_versioned_feature_snapshot(records: list[dict], decision_time: str,
             "corporate_action_source_universe_completeness_verified": action_result["source_universe_completeness_verified"],
             "corporate_action_evidence_ids": sorted({a.evidence_id for a in action_result["actions"]}),
         }
-    cutoff_utc = cutoff.astimezone(timezone.utc)
+    cutoff_utc = None
     included_records = []
     input_lineage_exclusions = []
     for row_index, row in enumerate(records):
@@ -94,6 +94,8 @@ def build_versioned_feature_snapshot(records: list[dict], decision_time: str,
                 if available_at.tzinfo is None or available_at.utcoffset() is None:
                     raise ValueError("available_at must be offset-aware")
                 available_at_utc = available_at.astimezone(timezone.utc)
+                if cutoff_utc is None:
+                    cutoff_utc = cutoff.astimezone(timezone.utc)
             except (TypeError, ValueError, OverflowError):
                 input_lineage_exclusions.append({
                     "row_index": row_index, "record_type": "liquidity_quote",
@@ -102,7 +104,9 @@ def build_versioned_feature_snapshot(records: list[dict], decision_time: str,
                 continue
         else:
             available_at = datetime.fromisoformat(available_value.replace("Z", "+00:00"))
-            available_at_utc = available_at.astimezone(timezone.utc)
+            if available_at <= cutoff:
+                included_records.append(row)
+            continue
         if available_at_utc <= cutoff_utc:
             included_records.append(row)
     input_lineage = []

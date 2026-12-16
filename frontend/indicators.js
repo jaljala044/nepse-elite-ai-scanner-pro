@@ -53,11 +53,31 @@
     let high=0,low=0;for(let i=1;i<visible.length;i++){if(visible[i].high>=visible[high].high)high=i;if(visible[i].low<=visible[low].low)low=i;}
     return {session:{date:latest.date,high:latest.high,low:latest.low,close:latest.close},previous:previous?{date:previous.date,close:previous.close}:null,visible:{high:visible[high].high,highIndex:high,low:visible[low].low,lowIndex:low,lastClose:visible.at(-1).close,lastDate:visible.at(-1).date}};
   }
+  // Keep coincident marker prices exact while assigning separate horizontal lanes and labels.
+  function priceMarkerDisplay(markers){
+    if(!Array.isArray(markers))throw new TypeError("Markers must be an array");
+    const groups=[];
+    for(const marker of markers){
+      if(!marker||!Number.isFinite(marker.price)||typeof marker.text!=="string"||typeof marker.color!=="string"||typeof marker.dash!=="string")continue;
+      let group=groups.find(g=>g.price===marker.price);
+      if(!group){group={price:marker.price,items:[]};groups.push(group);}
+      group.items.push(marker);
+    }
+    const output=[];
+    for(const group of groups){
+      const count=group.items.length,width=920/count;
+      group.items.forEach((marker,index)=>{
+        const x1=10+index*width,x2=index===count-1?930:10+(index+1)*width;
+        output.push({...marker,x1,x2,labelX:x1+5});
+      });
+    }
+    return output;
+  }
   // User-entered hypothetical long geometry; not an evidence-qualified plan.
   function scenario(entry,stop,target){if(![entry,stop,target].every(v=>Number.isFinite(v)&&v>0)||!(stop<entry&&entry<target))return null;
     const risk=entry-stop,reward=target-entry,rr=reward/risk,riskPct=100*risk/entry;
     if(![risk,reward,rr,riskPct].every(Number.isFinite))return null;
     return {entry,stop,target,risk,reward,rr,riskPct};}
-  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,psar,structureLevels,priceMarkers,scenario});
+  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,psar,structureLevels,priceMarkers,priceMarkerDisplay,scenario});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
 })(typeof globalThis==="object"?globalThis:this);

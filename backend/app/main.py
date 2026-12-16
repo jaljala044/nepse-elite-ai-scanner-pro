@@ -1192,7 +1192,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                     candidate_loaded = (
                         sym_in("symbol") if cands else
                         ("FALSE" if candidate_symbols is not None else "TRUE"))
-                    candidate_eligible = f"eligible AND ({candidate_loaded})"
+                    candidate_eligible = f"eligible AND eligibility_proven AND ({candidate_loaded})"
                     r = q(f"SELECT count(*), count(distinct symbol), "
                           f"count(distinct symbol) FILTER (WHERE {candidate_loaded}), "
                           f"count(distinct symbol) FILTER (WHERE {candidate_eligible}), "

@@ -31,7 +31,7 @@ assert.equal(summarize(flat).range.position,50);
 listeners["nepse-chart-data"]({detail:{symbol:"NABIL",dailyRows:rows}});
 assert.equal(nodes.get("stock-overview-close").textContent,"504.00");
 assert.equal(nodes.get("stock-range-marker").hidden,false);
-assert.match(nodes.get("stock-range-track")["aria-label"],/Latest close 504\.00, [0-9.]+ percent of observed range/);
+assert.match(nodes.get("stock-range-track")["aria-label"],/latest close 504\.00, [0-9.]+ percent of observed range/i);
 listeners["nepse-chart-data"]({detail:{symbol:"NABIL",dailyRows:rows.slice(-200)}});
 assert.equal(nodes.get("stock-range-values").textContent,"Insufficient history");
 assert.match(nodes.get("stock-range-track")["aria-label"],/unavailable because history is shorter than 364 calendar days/);

@@ -1,0 +1,95 @@
+"""Regression tests for the signed-history research feature boundary."""
+import unittest
+from copy import deepcopy
+from unittest.mock import patch
+
+from app.reviewed_price_features import reviewed_price_features
+
+
+class ReviewedPriceFeaturesTests(unittest.TestCase):
+    def setUp(self):
+        self.row = {
+            "symbol": "NABIL", "security_id": "123",
+            "session_date": "2026-12-13",
+            "available_at": "2026-12-13T10:00:00Z",
+            "completed": True,
+            "open": 500, "high": 510, "low": 490, "close": 505, "volume": 1000,
+        }
+        self.record = {"available_at": "2026-12-14T09:00:00Z", "history": [self.row], "reviewed_sessions": ["2026-12-13"]}
+
+    def evaluate(self, record=None, latest_verified_session="2026-12-13"):
+        return reviewed_price_features(
+            self.record if record is None else record,
+            symbol="NABIL", security_id="123", cutoff="2026-12-14T10:00:00Z",
+            latest_verified_session=latest_verified_session,
+        )
+
+    def test_rejects_invalid_rows_before_feature_computation(self):
+        cases = [
+            ("symbol", "NICA", "history_identity_mismatch"),
+            ("security_id", 123, "history_identity_mismatch"),
+            ("available_at", "2026-12-12T10:00:00Z", "history_available_before_session"),
+            ("available_at", "2026-12-15T10:00:00Z", "future_history_row"),
+            ("completed", False, "incomplete_candle"),
+            ("close", float("inf"), "invalid_numeric_field"),
+            ("volume", True, "invalid_numeric_field"),
+            ("volume", -1, "invalid_numeric_field"),
+            ("high", 480, "invalid_ohlc"),
+        ]
+        for key, value, error in cases:
+            with self.subTest(key=key, value=value):
+                record = deepcopy(self.record)
+                record["history"][0][key] = value
+                with self.assertRaisesRegex(ValueError, error):
+                    self.evaluate(record)
+
+    def test_rejects_duplicate_sessions(self):
+        record = {"available_at": self.record["available_at"], "history": [self.row, self.row],
+                  "reviewed_sessions": ["2026-12-13", "2026-12-13"]}
+        with self.assertRaisesRegex(ValueError, "history_session_mismatch"):
+            self.evaluate(record)
+
+    def test_rejects_mismatched_reviewed_calendar(self):
+        self.record["reviewed_sessions"] = ["2026-12-12"]
+        with self.assertRaisesRegex(ValueError, "history_session_mismatch"):
+            self.evaluate()
+
+    def test_even_positive_features_cannot_authorize_production(self):
+        with patch("app.reviewed_price_features.quality_errors", return_value=[]), \
+             patch("app.reviewed_price_features.minervini_trend_template",
+                   return_value={"status": "observed", "checks": {"trend": True}}), \
+             patch("app.reviewed_price_features.volume_vsa_features",
+                   return_value={"status": "observed", "interpretation": "demand_response_observed"}), \
+             patch("app.reviewed_price_features.detect_structure",
+                   return_value={"status": "screened", "bias": "bullish"}):
+            result = self.evaluate()
+        self.assertEqual(result["research_checks"]["trend_structure"], "pass")
+        self.assertEqual(result["research_checks"]["volume_confirmation"], "pass")
+        self.assertIs(result["production_eligible"], False)
+
+
+    def test_stale_or_missing_latest_verified_session_withholds_research_gates(self):
+        stale = self.evaluate(latest_verified_session="2026-12-14")
+        self.assertEqual(stale["last_session"], "2026-12-13")
+        self.assertEqual(stale["session_coverage_status"], "stale_or_unverified")
+        self.assertEqual(stale["research_checks"]["data_quality"], "unavailable")
+        self.assertEqual(stale["research_checks"]["trend_structure"], "unavailable")
+        self.assertEqual(stale["research_checks"]["volume_confirmation"], "unavailable")
+        missing = self.evaluate(latest_verified_session=None)
+        self.assertEqual(missing["research_checks"]["volume_confirmation"], "unavailable")
+
+    def test_row_availability_cannot_postdate_capture(self):
+        self.row["available_at"] = "2026-12-14T09:30:00Z"
+        with self.assertRaisesRegex(ValueError, "history_row_after_capture"):
+            self.evaluate()
+
+    def test_capture_cannot_postdate_decision(self):
+        self.record["available_at"] = "2026-12-14T11:00:00Z"
+        with self.assertRaisesRegex(ValueError, "future_history_capture"):
+            self.evaluate()
+
+    def test_equal_capture_and_row_availability_is_valid(self):
+        self.record["available_at"] = self.row["available_at"]
+        result = self.evaluate()
+        self.assertEqual(result["history_sessions"], 1)
+        self.assertFalse(result["production_eligible"])

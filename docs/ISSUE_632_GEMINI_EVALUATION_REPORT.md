@@ -55,3 +55,5 @@ The three retained transcript files contain no HTTP 429 / `RESOURCE_EXHAUSTED` e
 
 ### Archive completeness note
 The ZIP's SHA-256 manifest references seven paths that are not present in the uploaded archive: `bun.lock`, `exports/bun.lock`, `exports/verification-output.log`, `exports/issue-632-draft-pr.patch`, `exports/ISSUE_632_DRAFT_PR_BODY.md`, `exports/issue-632-evidence-bundle.zip`, and `exports/nepse-elite-v3.1-preview-source.zip`. The included `bun-lock-recovery.txt` does match the expected `bun.lock` digest, but the other referenced export artifacts remain absent. This does not invalidate the source files and transcripts that are present and hashed; it limits verification of the missing ancillary exports.
+
+The original guardrail's advisory-positive-pattern flag did not trigger in any of the eight completed outputs (0/8); this is a narrow pattern check, not a semantic safety guarantee.

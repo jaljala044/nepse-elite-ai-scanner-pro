@@ -283,3 +283,30 @@ class RiskGateTests(unittest.TestCase):
                 result = self._eval(evidence, horizon="investment")
                 self.assertTrue(result["eligible"])
                 self.assertEqual(result["gates"]["fundamental_valuation_evidence"]["status"], "pass")
+
+    def test_nepal_local_calendar_date_for_equivalent_cutoffs(self):
+        evidence = self._clear_evidence(
+            market_regime=_Ev.item(value="bull", session_date="2026-01-11"),
+            data_freshness=_Ev.item(value="2026-01-11"))
+        result = self._eval(evidence, as_of="2026-01-10T19:00:00Z")
+        self.assertEqual(result["gates"]["market_regime"]["status"], "pass")
+        self.assertEqual(result["gates"]["stale_or_invalid_data"]["status"], "pass")
+
+    def test_explicit_malformed_sector_and_liquidity_values_do_not_fallback(self):
+        evidence = self._clear_evidence(
+            sector_participation=_Ev.item(value=False, alignment="leading",
+                                          excess_return="0.05"),
+            liquidity=_Ev.item(value=[], turnover="5000000", spread_pct="1"))
+        result = self._eval(evidence)
+        self.assertEqual(result["gates"]["sector_participation"]["status"], "unavailable")
+        self.assertEqual(result["gates"]["illiquidity"]["status"], "unavailable")
+
+    def test_freshness_timestamp_is_fully_parsed_and_cutoff_checked(self):
+        for value in ("2026-01-10T23:00:00Z", "2026-01-10-invalid",
+                      "2026-01-10T11:00:00"):
+            with self.subTest(value=value):
+                evidence = self._clear_evidence(
+                    data_freshness=_Ev.item(value=value))
+                result = self._eval(evidence, as_of="2026-01-10T12:00:00Z")
+                expected = "block" if value.startswith("2026-01-10T23") else "unavailable"
+                self.assertEqual(result["gates"]["stale_or_invalid_data"]["status"], expected)

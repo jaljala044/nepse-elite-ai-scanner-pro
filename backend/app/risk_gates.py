@@ -18,7 +18,7 @@ cutoff is rejected as look-ahead. Freshness windows are horizon-specific.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -149,7 +149,8 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
                 stamp = _item_timestamp(item)
                 if "session_date" in item:
                     session = date.fromisoformat(item["session_date"])
-                    if session > cutoff.date():
+                    if session > cutoff.astimezone(
+                            timezone(timedelta(hours=5, minutes=45))).date():
                         return {"_error": f"{name}_evidence_after_cutoff"}
             except (TypeError, ValueError, OverflowError):
                 return {"_error": f"{name}_invalid_evidence_timestamp"}
@@ -202,7 +203,8 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
     if "_error" in sector:
         gates["sector_participation"] = _gate("unavailable", sector["_error"])
     else:
-        alignment = sector.get("value") or sector.get("alignment")
+        alignment = (sector["value"] if "value" in sector
+                      else sector.get("alignment"))
         if not isinstance(alignment, str):
             gates["sector_participation"] = _gate(
                 "unavailable", "sector_alignment_value_not_string")
@@ -290,13 +292,28 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
         gates["stale_or_invalid_data"] = _gate(
             "unavailable", "evaluation_cutoff_not_supplied")
     else:
-        as_of_value = fresh.get("value") or fresh.get("as_of")
+        as_of_value = (fresh["value"] if "value" in fresh
+                       else fresh.get("as_of"))
         try:
-            day = date.fromisoformat(str(as_of_value)[:10])
-            age = (cutoff.date() - day).days
-            if age < 0:
+            if not isinstance(as_of_value, str):
+                raise ValueError("freshness_value_not_string")
+            nepal_tz = timezone(timedelta(hours=5, minutes=45))
+            future_timestamp = False
+            try:
+                day = date.fromisoformat(as_of_value)
+                if day.isoformat() != as_of_value:
+                    raise ValueError("freshness_date_not_canonical")
+            except ValueError:
+                freshness_timestamp = _parse_cutoff(as_of_value)
+                if freshness_timestamp is None:
+                    raise ValueError("freshness_timestamp_missing")
+                future_timestamp = freshness_timestamp.astimezone(
+                    timezone.utc) > cutoff.astimezone(timezone.utc)
+                day = freshness_timestamp.astimezone(nepal_tz).date()
+            age = (cutoff.astimezone(nepal_tz).date() - day).days
+            if future_timestamp or age < 0:
                 gates["stale_or_invalid_data"] = _gate(
-                    "block", f"freshness_date_in_future_{-age}d")
+                    "block", f"freshness_date_in_future_{max(1, -age)}d")
             elif age <= max_age // 2:
                 gates["stale_or_invalid_data"] = _gate(
                     "pass", f"data_age_{age}_days_horizon_{horizon}")
@@ -306,7 +323,7 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
             else:
                 gates["stale_or_invalid_data"] = _gate(
                     "block", f"data_age_{age}_days_exceeds_{max_age}")
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             gates["stale_or_invalid_data"] = _gate("unavailable",
                                                     "freshness_date_invalid")
 
@@ -350,9 +367,14 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
     if "_error" in liq:
         gates["illiquidity"] = _gate("unavailable", liq["_error"])
     else:
-        metrics = liq.get("value") if isinstance(liq.get("value"), dict) \
-            else liq
+        metrics = liq["value"] if "value" in liq else liq
+        if not isinstance(metrics, dict):
+            gates["illiquidity"] = _gate("unavailable",
+                                          "liquidity_metrics_invalid")
+            metrics = None
         try:
+            if metrics is None:
+                raise ValueError("liquidity_metrics_invalid")
             turnover = _decimal(metrics.get("turnover"),
                                 "liquidity_turnover", positive=True)
             spread = _decimal(metrics.get("spread_pct"),

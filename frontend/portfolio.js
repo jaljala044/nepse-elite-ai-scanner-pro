@@ -26,7 +26,10 @@
       signal: AbortSignal.timeout(12000)
     });
     if (response.status === 401 || response.status === 403) {
-      throw new Error("Private session unavailable. Sign in through the configured account gateway.");
+      const message = "Private session unavailable. Sign in through the configured account gateway.";
+      clearPrivateState(message);
+      setFormStatus(message, true);
+      throw new Error(message);
     }
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
@@ -75,6 +78,15 @@
     for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences"]) {
       byId(id).replaceChildren();
     }
+  }
+  function clearPrivateState(message) {
+    // Invalidate every in-flight portfolio read before removing private data.
+    state.generation += 1;
+    state.portfolios = [];
+    state.activeId = "";
+    renderPortfolioOptions();
+    clearPortfolioView();
+    setStatus(message, true);
   }
   function renderPortfolioOptions() {
     const select = byId("portfolio-select");

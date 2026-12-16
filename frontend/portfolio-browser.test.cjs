@@ -270,6 +270,31 @@ async function main() {
     await page.locator("#portfolio-refresh").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
 
+    // If sessionStorage cannot persist the opaque retry identity, fail
+    // closed before sending any transaction POST.
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === "nepse.portfolio.pending-transaction.v1") {
+          throw new DOMException("storage blocked for regression", "QuotaExceededError");
+        }
+        return original.call(this, key, value);
+      };
+    });
+    await page.locator("#portfolio-tx-symbol").fill("NICA");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("1");
+    await page.locator("#portfolio-tx-price").fill("100");
+    const transactionPostsBeforeStorageFailure = state.calls.filter(x =>
+      x.method === "POST" && /\\/transactions$/.test(x.path)
+    ).length;
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(() => document.querySelector("#portfolio-form-status").textContent.includes("transaction was not sent"));
+    assert.equal(state.calls.filter(x =>
+      x.method === "POST" && /\\/transactions$/.test(x.path)
+    ).length, transactionPostsBeforeStorageFailure);
+    await page.evaluate(() => { delete Storage.prototype.setItem; });
+
     // Archive the temporary second portfolio first; the final archive
     // assertion below verifies that the account is genuinely empty.
     await page.locator("#portfolio-select").selectOption(secondPortfolio.id);

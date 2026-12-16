@@ -99,3 +99,44 @@ Closures were accompanied by successor comments. No PR was merged by this cleanu
 - #670 and #675 are already owned/active; do not duplicate or reassign them.
 - No ten additional independent unassigned tasks were available after checking the open issue queue. Do not create placeholder PRs to satisfy a count.
 - Production remains HOLD; AI/BUY remains disabled; canonical admissions remain zero. No paid services, historical collection, merge, deployment or production activation is authorized.
+
+---
+
+## Same-day continuation — exact-head reconciliation after 11:20 UTC
+
+This section supersedes only the corresponding PR status rows above. It records new implementation fixes and ownership/dependency checks; queued CI is not a pass.
+
+### New corrections and exact-head status
+
+- **#671 — liquidity quote evidence:** malformed/naive quote availability could append to invalid_quote_availability before initialization. Fixed by initializing the exclusion ledger on the feature branch (commit 37094a593a79623b8536f907ffcb7c5adc4fa645); the latest branch head 79e126789ddc56f1ebae5c878ab979db50a24283 retains the fix. Latest push-triggered backend contract and historical-integrity workflows are queued; the latest PR-event workflow set was not returned. A push-triggered daily-capture workflow failed (run 738); job details were unavailable, so its cause is unverified and it is not treated as feature qualification. No quote source is admitted and liquidity score eligibility remains false pending a licensed producer/authenticated adapter.
+- **#669 — CH02 RSI/SMMA persistence:** fixed a dirty-patch regression where a user could apply RSI 19 while storage was unavailable, then explicitly revert to RSI 14 after storage recovered, but the stale pending 19 could be persisted. The source and public-build chart scripts now preserve already-dirty fields in the next Apply patch; added the revert regression. Commit f3e8630df09492aa0fca3a9050452ef64dba39e2. Source/public-build byte parity verified. Exact-head frontend build/smoke workflow is queued; no pass claimed.
+- **#679 — boolean OHLCV isolation:** exact head 409a9371c2df87e226919cf72fdbf635e5a315fa has **5/5 hosted workflows PASS** (backend, contract, integrated evidence, Docker persistence and staging acceptance). Independent acceptance is still absent; a current-head review request was posted to the designated acceptance owner. Keep open/draft until that receipt exists.
+- **#681 — CH03 chart indicators:** head 5de37e678a8f13627b730b134d2556a6152b918f is 16 commits ahead and 3 commits behind the now-updated CH02 base f3e8630df09492aa0fca3a9050452ef64dba39e2. It does not yet contain the new CH02 persistence fix. Rebase/replay CH03 onto current #669 before acceptance; do not start a duplicate CH02 implementation.
+- **#683 — parallel CH02 attempt:** closed unmerged as superseded after comparing it with #669 on the same base. #669 is the single active CH02 line; #681 remains its dependent CH03 continuation. Original #629 is not considered accepted or closed by this cleanup.
+- **#643 / Issue #635:** latest head abf52aef5dd09a6fef779295288da90c90d3eed8; frontend workflow is in progress and seven other PR workflows are queued. The earlier acceptance handoff was stale, so an updated exact-head request was posted to Agent 7 / legacy Agent 11. Keep draft and fail-closed.
+- **#682 / Issue #633:** current runner head f1cec672bd88e24eaabb1545af55853be6378401. Notebook and contract were inspected; it pins the existing #624 source and runs existing synthetic suites without reimplementation or market-data downloads. Actual Colab execution has not occurred; real-data remains BLOCKED_REAL_DATA, zero reviewed rows and zero admitted symbols. Five hosted workflows are queued.
+- **#670:** current Agent 1-owned UI/browser follow-up, head ee95681e9d295b64d277e94444ab60361d86be21; three hosted workflows queued. Preserve Agent 1 ownership; Agent 7 independent review and Agent 9 integration/authentication acceptance remain required.
+- **#684:** current clean-main replacement for Agent 2 #675; Agent 2 ownership remains protected. Latest head 1556625825ab8e773ec4ec48abf439718ceb2594; governance, backend, frontend, staging, Docker and evidence workflows are still queued/in progress. Do not duplicate C201-C205 work.
+- **#666:** exact head db524a941156afef48964e7cb11201f3a5b4b9f3; backend-tests PASS. The documentation audit was cross-checked against its pinned source. Formal self-approval was rejected by GitHub; independent acceptance is still required.
+
+### Next ten execution slots — no duplicate ownership
+
+1. #671: complete exact-head backend/contract/evidence/staging/Docker qualification and obtain a fresh independent review.
+2. #669: complete exact-head frontend qualification and independent review of the latest persistence corrections.
+3. #679: obtain independent acceptance on the already-green exact head; only then reconcile the superseded #644 chain.
+4. #681: replay/rebase CH03 onto the current #669 head, preserve the weighted-indicator/layout scope, and rerun exact-head CI.
+5. #643: finish exact-head CI, resolve any current-head review findings, then obtain Agent 7/legacy Agent 11 acceptance.
+6. #682: obtain an actual free-CPU Colab execution manifest; no substitute synthetic run or real-data claim.
+7. #670: preserve Agent 1 ownership and finish its exact-head CI plus Agent 7/Agent 9 acceptance.
+8. #684: preserve Agent 2 ownership; allow its C201-C205 exact-head qualification to finish without duplicate edits.
+9. #666: obtain independent scoring-audit acceptance; no production scoring or BUY activation.
+10. #665: finish this dated checkpoint's exact-head documentation CI and independent review.
+
+Protected ownership remains unchanged: Agent 2 #614/#684, Agent 9 #630/#603, Agent 1 #670, Agent 11 release acceptance #562, and Freebuff #647/#653. Do not assign duplicate work or close an unresolved acceptance gate.
+
+### Controls
+
+- No merge or deployment authorization is inferred from green CI.
+- Production HOLD; AI/BUY disabled; canonical admissions remain zero.
+- No paid review or service, no historical collection, no turnover/floorsheet recovery, no data overwrite.
+- Any task blocked on an independent owner, actual Colab session, licensed quote producer or fresh hosted CI remains open and explicitly blocked.

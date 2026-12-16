@@ -13,6 +13,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -146,13 +147,13 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 or not security_id.isdigit()
                 or status != "verified_primary_first_trade"
                 or not valid_from
-                or not (lifecycle_row.get("valid_from_evidence_uri") or "").strip()
+                or urlparse((lifecycle_row.get("valid_from_evidence_uri") or "").strip()).scheme != "https"
                 or lifecycle_row.get("lifecycle_completeness_status") != "verified_complete"):
             blockers.append("lifecycle_primary_evidence_or_event_coverage_unverified")
             lifecycle = None
         else:
             try:
-                listing_bytes = _verify_repository_artifact(
+                _verify_repository_artifact(
                     lifecycle_row["valid_from_evidence_artifact"],
                     lifecycle_row["valid_from_evidence_sha256"])
                 event_bytes = _verify_repository_artifact(
@@ -168,19 +169,25 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                         or event_manifest.get("symbol") != symbol
                         or event_manifest.get("security_id") != security_id
                         or event_manifest.get("listing_date") != valid_from
+                        or event_manifest.get("listing_evidence_sha256") != lifecycle_row["valid_from_evidence_sha256"]
                         or event_manifest.get("delisting_date") != valid_to
                         or event_manifest.get("lifecycle_complete") is not True
                         or event_manifest.get("suspensions_sha256") != lifecycle_row["suspensions_sha256"]
                         or not isinstance(suspensions, list)):
                     raise ValueError("lifecycle_event_manifest_mismatch")
-                datetime.strptime(valid_from, "%Y-%m-%d")
+                if datetime.strptime(valid_from, "%Y-%m-%d").strftime("%Y-%m-%d") != valid_from:
+                    raise ValueError("noncanonical_listing_date")
                 if valid_to:
-                    datetime.strptime(valid_to, "%Y-%m-%d")
+                    if datetime.strptime(valid_to, "%Y-%m-%d").strftime("%Y-%m-%d") != valid_to:
+                        raise ValueError("noncanonical_delisting_date")
                     _verify_repository_artifact(
                         lifecycle_row["valid_to_evidence_artifact"],
                         lifecycle_row["valid_to_evidence_sha256"])
+                    if event_manifest.get("delisting_evidence_sha256") != lifecycle_row["valid_to_evidence_sha256"]:
+                        raise ValueError("delisting_evidence_digest_mismatch")
                 elif (lifecycle_row.get("valid_to_evidence_artifact")
-                      or lifecycle_row.get("valid_to_evidence_sha256")):
+                      or lifecycle_row.get("valid_to_evidence_sha256")
+                      or event_manifest.get("delisting_evidence_sha256") is not None):
                     raise ValueError("unexpected_delisting_evidence")
                 lifecycle = {
                     "listing_date": valid_from,
@@ -207,7 +214,7 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                     or not isinstance(row.get("evidence_id"), str)
                     or not row["evidence_id"].strip()
                     or row.get("rights_status") != "approved"
-                    or row.get("observation_status") not in {"traded", "no_trade"}
+                    or row.get("observation_status") != "traded"
                     or row.get("adjustment_basis") not in {
                         "raw_unadjusted", "split_adjusted", "total_return_adjusted"
                     }):
@@ -221,8 +228,7 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 "available_at": row["available_at"],
                 "rights_status": row["rights_status"],
                 "adjustment_basis": row["adjustment_basis"],
-                "ohlcv": ({key: row[key] for key in _OHLCV_FIELDS}
-                          if row["observation_status"] == "traded" else None),
+                "ohlcv": {key: row[key] for key in _OHLCV_FIELDS},
             })
         selected_rows = normalized
 

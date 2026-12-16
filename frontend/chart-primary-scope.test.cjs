@@ -23,6 +23,7 @@ el("chart-symbol").value = "AAA";
 el("chart-frame").value = "daily";
 el("chart-count").value = "100";
 el("chart-psar").checked = true; // Exercise fallback against a stale indicator library.
+el("chart-price-markers").checked = true; // Optional markers must degrade without blocking history.
 const context = {
     document, AbortSignal,
     CustomEvent: class { constructor(type, init) { this.type=type; this.detail=init.detail; }},

@@ -88,3 +88,14 @@ The following immutable action commits were inspected at their exact source revi
 ## Redistribution and data-rights boundary
 
 Retain upstream LICENSE/NOTICE files for every redistributed dependency. Do not redistribute components whose applicable license cannot be established. This document does not authorize redistribution of NEPSE market data or the proprietary shared-validation component.
+
+
+## Separate package-index release metadata (not installed-distribution metadata)
+
+A separate PyPI release-page cross-check for `duckdb==1.5.6` reports **MIT** for the release and records the source-distribution SHA-256 as:
+
+`166a91dbfacfc0c9f08cc76c0243cb6d3d4296bfab5bad72a3cfb63140a5b7c8`
+
+Reference: [PyPI duckdb 1.5.6 release metadata](https://pypi.org/project/duckdb/1.5.6/).
+
+This is a distinct evidence layer. The captured installed-distribution metadata in `c208-python-npm-metadata.json` still reports `UNKNOWN`; the inventory and SBOM must preserve that original value until the exact installed wheel `METADATA` and license files are independently read back and hash-bound. The PyPI page value is not substituted into the captured environment, and it is not by itself a redistribution/legal approval.

@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, nextId: 1 };
+const state = { portfolios: [], archivedPortfolios: new Set(), transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -43,11 +43,15 @@ const server = http.createServer((req,res) => {
   if (url.pathname === "/v1/research/readiness") return send(res,200,{mode:"research_only",candidate_equities:2,canonical_reviewed_rows:0,modules:{}});
   if (url.pathname === "/v1/market-health") return send(res,200,{status:"insufficient_evidence",market_health_score:null,regime:"unknown",decision_session:null,missing_components:["trend"]});
   if (url.pathname === "/v1/symbols") return send(res,200,{symbols:["CFCL","NABIL"]});
-  if (url.pathname === "/v1/portfolios" && method === "GET") return send(res,200,{portfolios:state.portfolios});
+  if (url.pathname === "/v1/portfolios" && method === "GET") return send(res,200,{portfolios:state.portfolios.filter(p=>!state.archivedPortfolios.has(p.id))});
   const recoveryMatch = url.pathname.match(/^\/v1\/portfolios\/transactions\/idempotency\/([^/]+)$/);
   if (recoveryMatch && method === "GET") {
     const found = state.transactions.find(item => item.idempotency_key === decodeURIComponent(recoveryMatch[1]));
-    return found ? send(res,200,found) : send(res,404,{detail:"Transaction not found"});
+    if (!found) return send(res,404,{detail:"Transaction not found"});
+    const ledger_transactions = state.transactions.filter(item=>item.portfolio_id===found.portfolio_id)
+      .map(({id,portfolio_id,symbol,side,quantity,price,fees,trade_date,created_at})=>
+        ({id,portfolio_id,symbol,side,quantity,price,fees,trade_date,created_at}));
+    return send(res,200,{...found,portfolio_archived:state.archivedPortfolios.has(found.portfolio_id),ledger_transactions});
   }
   if (url.pathname === "/v1/portfolios" && method === "POST") {
     let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const p={id:"p"+state.nextId++,name:data.name};state.portfolios.push(p);send(res,201,p);});return;
@@ -55,14 +59,14 @@ const server = http.createServer((req,res) => {
   const parts=url.pathname.split("/").filter(Boolean);
   if (parts[0] === "v1" && parts[1] === "portfolios" && parts[2]) {
     const id=parts[2], p=state.portfolios.find(x=>x.id===id);
-    if (!p) return send(res,404,{detail:"Portfolio not found"});
+    if (!p || state.archivedPortfolios.has(id)) return send(res,404,{detail:"Portfolio not found"});
     if (parts.length===3 && method==="GET") return send(res,200,p);
     if (parts.length===3 && method==="PATCH") {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});p.name=data.name;send(res,200,p);});return;
     }
     if (parts.length===3 && method==="DELETE") {
       state.calls.push({method,path:url.pathname});
-      state.portfolios=state.portfolios.filter(x=>x.id!==id);
+      state.archivedPortfolios.add(id);
       return send(res,204,null);
     }
     if (parts[3]==="positions" && method==="GET") return send(res,200,{portfolio_id:id,positions:positionRows(id),valuation_note:"Market value and unrealized P&L remain UNKNOWN until eligible timestamped prices are connected."});
@@ -408,11 +412,39 @@ async function main() {
       sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
     await notCommittedContext.close();
 
-    // Archive the temporary second portfolio first; the final archive
-    // assertion below verifies that the account is genuinely empty.
+    // Commit a transaction but lose the POST response, then archive the
+    // target from another request before the browser can reconcile it.
     await page.locator("#portfolio-select").selectOption(secondPortfolio.id);
+    await page.locator("#portfolio-tx-symbol").fill("ARCH");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("2");
+    await page.locator("#portfolio-tx-price").fill("50");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    state.holdNextTransactionResponse = true;
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await new Promise((resolve,reject)=>{
+      const started=Date.now(),poll=()=>state.pendingTransactionResponse?resolve():
+        Date.now()-started>8000?reject(new Error("Archive-race transaction was not committed.")):setTimeout(poll,20);
+      poll();
+    });
+    const archivedPending = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    await page.evaluate(async id=>{
+      const response=await fetch("/v1/portfolios/"+encodeURIComponent(id),{method:"DELETE"});
+      if(!response.ok)throw new Error("Mock archive failed");
+    },secondPortfolio.id);
+    state.pendingTransactionResponse();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("archived portfolio's retained ledger"));
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
+    assert.equal(state.transactions.filter(x=>x.idempotency_key===archivedPending.key).length,1);
+
+    // The remaining active portfolio can now be archived; the retained
+    // transaction ledger of the archived portfolio remains reconcilable.
+    await page.locator("#portfolio-select").selectOption("p1");
     await page.locator("#portfolio-archive").click();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="No portfolio selected");
     await page.locator("#portfolio-archive").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="No portfolio selected");
     assert.ok(state.calls.some(x=>x.method==="DELETE"&&x.path==="/v1/portfolios/p1"));

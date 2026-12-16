@@ -9,6 +9,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
@@ -25,6 +26,14 @@ API_BASE = "https://api.github.com"
 USER_AGENT = "NEPSE-ELITE-AI-SCANNER/0.4 (read-only archive coverage inventory)"
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 MAX_FILE_BYTES = 20 * 1024 * 1024
+
+
+def _github_api_headers() -> dict[str, str]:
+    headers = _github_api_headers()
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    return headers
 
 
 def _anniversary(start: date, years: int) -> date:

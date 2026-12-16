@@ -41,7 +41,9 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             raw_liquidity_quote_rows.append((record_index, record))
             available_value = record.get("available_at")
             try:
-                available_at = datetime.fromisoformat(str(available_value).replace("Z", "+00:00"))
+                if not isinstance(available_value, str) or not available_value.strip():
+                    raise ValueError("available_at must be a nonblank ISO-8601 string")
+                available_at = datetime.fromisoformat(available_value.replace("Z", "+00:00"))
             except (TypeError, ValueError, OverflowError):
                 invalid_quote_availability.append({
                     "row_index": record_index, "symbol": record.get("symbol"),

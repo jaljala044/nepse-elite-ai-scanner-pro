@@ -132,8 +132,11 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
             continue
         if cutoff is not None:
             try:
-                available_at = datetime.fromisoformat(str(row["available_at"]).replace("Z", "+00:00"))
-                observed_at = datetime.fromisoformat(str(row["observed_at"]).replace("Z", "+00:00"))
+                if (not isinstance(row["available_at"], str) or not row["available_at"].strip()
+                        or not isinstance(row["observed_at"], str) or not row["observed_at"].strip()):
+                    raise ValueError("quote timestamps must be nonblank ISO-8601 strings")
+                available_at = datetime.fromisoformat(row["available_at"].replace("Z", "+00:00"))
+                observed_at = datetime.fromisoformat(row["observed_at"].replace("Z", "+00:00"))
             except (TypeError, ValueError, OverflowError):
                 reject("invalid_quote_timestamp", symbol)
                 continue

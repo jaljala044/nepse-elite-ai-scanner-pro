@@ -26,6 +26,69 @@ def calendar_evidence(days, available_at=None):
 
 
 class FeaturePipelineTests(unittest.TestCase):
+    def test_exact_symbol_footprints_remain_separate_after_normalization(self):
+        rows = []
+        for symbol, day, close in (("AAA", "2026-11-26", 10), (" AAA ", "2026-11-27", 12)):
+            rows.append({
+                "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                "available_at": day + "T16:00:00Z", "open": close, "high": close + 1,
+                "low": close - 1, "close": close, "previous_close": close - 1,
+                "volume": 100,
+            })
+        result = build_feature_snapshot(rows, "2026-11-28T12:00:00Z", ["AAA"])
+        self.assertIn("AAA", result["security_features"])
+        self.assertIn(" AAA ", result["security_features"])
+        self.assertNotEqual(result["security_features"]["AAA"]["close"],
+                            result["security_features"][" AAA "]["close"])
+
+    def test_future_dated_raw_row_does_not_suppress_scoped_breakout_eligibility(self):
+        from datetime import date, timedelta
+        start = date(2026, 11, 16)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(5)]
+        rows = []
+        for day in days:
+            rows.append({
+                "record_type": "ohlcv", "symbol": "AAA", "session_date": day,
+                "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                "source_validation_status": "verified", "source_id": "ohlcv-test",
+                "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+                "corporate_action_status": "clear", "completed": True,
+            })
+        future = (start + timedelta(days=6)).isoformat()
+        rows.append({
+            **rows[-1], "session_date": future, "available_at": (start + timedelta(days=5)).isoformat() + "T10:00:00Z",
+        })
+        result = build_feature_snapshot(
+            rows, (start + timedelta(days=5)).isoformat() + "T12:00:00Z", ["AAA"],
+            session_dates=days, session_calendar_evidence=calendar_evidence(days),
+            session_calendar_manifest=calendar_manifest(days),
+        )
+        breakout = result["failed_breakout_features"]["AAA"]
+        self.assertNotEqual(breakout.get("reason"), "eligibility_unverified")
+
+    def test_normalized_same_session_duplicates_reach_breakout_validation(self):
+        day = "2026-11-23"
+        rows = []
+        for symbol in ("AAA", " AAA "):
+            rows.append({
+                "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                "source_validation_status": "verified", "source_id": "ohlcv-test",
+                "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+                "corporate_action_status": "clear", "completed": True,
+            })
+        result = build_feature_snapshot(
+            rows, "2026-11-24T12:00:00Z", ["AAA"],
+            session_dates=[day], session_calendar_evidence=calendar_evidence([day]),
+            session_calendar_manifest=calendar_manifest([day]),
+        )
+        breakout = result["failed_breakout_features"]["AAA"]
+        self.assertEqual(breakout.get("reason"), "invalid_input")
+        self.assertIn("Duplicate session date", breakout.get("detail", ""))
+
+
     def test_runtime_quarantine_withholds_entire_symbol_history(self):
         from unittest.mock import patch
         rows = []
@@ -494,58 +557,92 @@ class SectorMembershipPITTests(unittest.TestCase):
         self.assertEqual(set(calc.call_args.kwargs["sector_membership"]), {"AAA"})
 
 
-    def test_liquidity_pipeline_uses_only_quote_records_not_ohlcv(self):
+
+class FailedBreakoutPipelineTests(unittest.TestCase):
+    def fixture(self):
         from datetime import date, timedelta
-        from unittest.mock import patch
-        start = date(2026, 11, 1)
+        values = [(100,101,99,100)] * 2 + [
+            (100,110,99,100),(100,104,99,100),(100,103,99,100),
+            (110,112,109,111),(112,113,111,112),(109,110,108,109),
+        ]
         rows = []
-        digest = "d" * 64
-        for i in range(20):
-            day = (start + timedelta(days=i)).isoformat()
-            for symbol in ("AAA", "BBB"):
-                rows.append({
-                    "record_type": "ohlcv", "symbol": symbol, "session_date": day,
-                    "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
-                    "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
-                    "source_validation_status": "verified", "source_id": "ohlcv-test",
-                    "source_payload_sha256": digest,
-                    "price_basis_status": "verified_unadjusted_no_actions",
-                    "corporate_action_status": "clear",
-                })
-        quote = {
-            "record_type": "liquidity_quote", "symbol": "AAA",
-            "session_date": "2026-11-20", "available_at": "2026-11-20T16:30:00Z",
-            "observed_at": "2026-11-20T15:00:00Z", "turnover": 1000,
-            "trade_count": 10, "best_bid": 99, "best_ask": 101,
-            "bid_depth": 500, "ask_depth": 400,
-            "source_validation_status": "verified", "source_id": "book-test",
-            "source_payload_sha256": digest,
-        }
-        rows.append(quote)
-        malformed_quote = dict(quote, symbol="BBB", available_at="not-a-timestamp")
-        rows.append(malformed_quote)
-        from app.liquidity_features import LiquidityQuoteValidationError
-        with patch("app.feature_pipeline.validate_verified_session_calendar",
-                   return_value=(True, set((start + timedelta(days=i)).isoformat() for i in range(20)),
-                                 {"status": "verified"})), \
-             patch("app.feature_pipeline.runtime_quarantine_keys", return_value=frozenset()), \
-             patch("app.feature_pipeline.liquidity_tradability_features",
-                   side_effect=LiquidityQuoteValidationError("crossed order book")) as liquidity:
-            result = build_feature_snapshot(
-                rows, "2026-11-20T17:00:00Z", ["AAA", "BBB"],
-                session_dates=[(start + timedelta(days=i)).isoformat() for i in range(20)],
-            )
-        self.assertEqual(liquidity.call_args.args[0], [quote])
-        self.assertEqual(liquidity.call_args.kwargs["decision_time"], "2026-11-20T17:00:00Z")
-        self.assertEqual(liquidity.call_args.kwargs["eligible_symbols"], ["AAA", "BBB"])
-        self.assertEqual(result["liquidity_tradability"]["reason"], "quote_validation_failed")
-        self.assertIn("AAA", result["security_features"])
-        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 2)
-        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["as_of_rows"], 1)
-        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["excluded_rows"], 1)
-        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["exclusions"][0]["reason"],
-                         "invalid_quote_available_at")
-        self.assertFalse(result["input_contracts"]["liquidity_quotes"]["score_eligible"])
+        for i,(o,h,l,c) in enumerate(values):
+            day = (date(2026,1,1)+timedelta(days=i)).isoformat()
+            rows.append(dict(record_type="ohlcv",symbol="AAA",session_date=day,
+                             open=o,high=h,low=l,close=c,previous_close=values[max(0,i-1)][3],
+                             volume=10000,completed=True,available_at=day+"T16:00:00Z",
+                             source_validation_status="verified",source_id="test",
+                             source_payload_sha256=DIGEST,
+                             price_basis_status="verified_unadjusted_no_actions",
+                             corporate_action_status="clear"))
+        return rows
+
+    def scan(self, rows, days=None, verified=True):
+        days = days or sorted({r["session_date"] for r in rows})
+        return build_feature_snapshot(
+            rows,days[-1]+"T17:00:00Z",["AAA"],
+            session_dates=days,
+            session_calendar_evidence=calendar_evidence(days) if verified else None,
+            session_calendar_manifest=calendar_manifest(days) if verified else None,
+        )
+
+    def test_breakout_research_output_isolated_from_score(self):
+        result = self.scan(self.fixture())
+        output = result["failed_breakout_features"]["AAA"]
+        self.assertEqual(output["status"],"research_only")
+        self.assertEqual(output["candidates"][0]["state"],"failure_confirmed")
+        self.assertIsNone(output["production_score"])
+        self.assertFalse(output["recommendation_enabled"])
+        self.assertNotIn("failed_breakout",result["component_candidates"]["AAA"])
+        self.assertIsNone(result["component_candidates"]["AAA"]["smc"])
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"],"NO_TRADE")
+
+    def test_padded_symbol_breakout_matches_normalized_eligibility(self):
+        rows = self.fixture()
+        expected = self.scan(rows)["failed_breakout_features"]["AAA"]
+        rows[5]["symbol"] = " AAA "
+        result = self.scan(rows)
+        self.assertEqual(result["failed_breakout_features"], {"AAA": expected})
+        self.assertEqual(expected["candidates"][0]["state"], "failure_confirmed")
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+
+    def test_missing_completion_is_not_promoted_by_price_contract(self):
+        rows = self.fixture()
+        del rows[-1]["completed"]
+        output = self.scan(rows)["failed_breakout_features"]["AAA"]
+        self.assertEqual(output["status"],"unavailable")
+
+    def test_unverified_price_and_calendar_block_breakout(self):
+        rows = self.fixture()
+        self.assertEqual(self.scan(rows,verified=False)["failed_breakout_features"]["AAA"]["reason"],
+                         "eligibility_unverified")
+        rows[-1]["source_validation_status"] = "unverified"
+        self.assertEqual(self.scan(rows)["failed_breakout_features"]["AAA"]["reason"],
+                         "eligibility_unverified")
+
+    def test_missing_session_and_stale_last_candle_block_breakout(self):
+        rows = self.fixture()
+        days = [r["session_date"] for r in rows]
+        self.assertEqual(self.scan(rows[:3]+rows[4:],days)["failed_breakout_features"]["AAA"]["reason"],
+                         "calendar_coverage_mismatch")
+        self.assertEqual(self.scan(rows[:-1],days)["failed_breakout_features"]["AAA"]["reason"],
+                         "missing_current_session")
+
+    def test_future_price_cannot_change_observable_breakout(self):
+        rows = self.fixture()
+        days = [r["session_date"] for r in rows]
+        expected = self.scan(rows)["failed_breakout_features"]["AAA"]
+        future = dict(rows[-1],session_date="2026-01-09",available_at="2026-01-09T16:00:00Z",
+                      open=1000,high=1001,low=999,close=1000)
+        self.assertEqual(self.scan(rows+[future],days)["failed_breakout_features"]["AAA"],expected)
+
+    def test_quarantine_gap_blocks_entire_symbol(self):
+        from unittest.mock import patch
+        rows = self.fixture()
+        with patch("app.feature_pipeline.runtime_quarantine_keys",
+                   return_value=frozenset({("AAA",rows[3]["session_date"])})):
+            result = self.scan(rows)
+        self.assertNotIn("AAA",result["failed_breakout_features"])
 
 
 

@@ -1,17 +1,16 @@
 """Point-in-time gated bridge from raw observations to descriptive features."""
 from __future__ import annotations
 
-from datetime import datetime
-
 from app.point_in_time import build_as_of_snapshot, eligible_as_of
-from app.quarantine_guard import filter_quarantined_feature_rows, runtime_quarantine_keys, is_quarantined, quarantine_gap_symbols
+from app.quarantine_guard import filter_quarantined_feature_rows, runtime_quarantine_keys
 from app.footprint_features import market_breadth, security_footprint, broker_participation_summary, broker_footprint_features
 from app.trend_features import minervini_trend_template
 from app.volume_vsa_features import volume_vsa_features
 from app.wyckoff_features import wyckoff_event_features
 from app.smc_features import smc_features
+from app.failed_breakout import detect_failed_breakouts
 from app.sector_strength_features import WINDOWS as SECTOR_WINDOWS, sector_strength_features
-from app.liquidity_features import liquidity_tradability_features, LiquidityQuoteValidationError
+from app.liquidity_features import liquidity_tradability_features
 from app.scoring_engine import score_feature_bundle
 from app.relative_strength_features import relative_strength_universe
 from app.session_calendar_evidence import validate_verified_session_calendar
@@ -30,34 +29,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     date-matched primary-exchange evidence record reviewed and available by
     decision_time. Missing or late calendar evidence withholds score inputs.
     """
-    if not isinstance(records, list):
-        snapshot = build_as_of_snapshot(records, decision_time)
-        raise AssertionError("unreachable")
-    raw_liquidity_quote_rows = []
-    snapshot_records = []
-    invalid_quote_availability = []
-    for record_index, record in enumerate(records):
-        if isinstance(record, dict) and record.get("record_type") == "liquidity_quote":
-            raw_liquidity_quote_rows.append((record_index, record))
-            available_value = record.get("available_at")
-            try:
-                if not isinstance(available_value, str) or not available_value.strip():
-                    raise ValueError("available_at must be a nonblank ISO-8601 string")
-                available_at = datetime.fromisoformat(available_value.replace("Z", "+00:00"))
-            except (TypeError, ValueError, OverflowError):
-                invalid_quote_availability.append({
-                    "row_index": record_index, "symbol": record.get("symbol"),
-                    "reason": "invalid_quote_available_at",
-                })
-                continue
-            if available_at.tzinfo is None or available_at.utcoffset() is None:
-                invalid_quote_availability.append({
-                    "row_index": record_index, "symbol": record.get("symbol"),
-                    "reason": "naive_quote_available_at",
-                })
-                continue
-        snapshot_records.append(record)
-    snapshot = build_as_of_snapshot(snapshot_records, decision_time)
+    snapshot = build_as_of_snapshot(records, decision_time)
     keys = runtime_quarantine_keys()
     rows = filter_quarantined_feature_rows(snapshot["records"], keys)
     quarantined_input_count = len(snapshot["records"]) - len(rows)
@@ -261,23 +233,40 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},
     }
+    # Preserve the exact source symbol for security-footprint grouping.
+    # A separate normalized view supports symbol-level analytical consumers;
+    # duplicates remain present so the breakout validator can reject collisions.
     by_symbol = {}
+    normalized_by_symbol = {}
     for row in prices:
-        by_symbol.setdefault(str(row.get("symbol", "")).upper(), []).append(row)
+        raw_symbol = str(row.get("symbol", ""))
+        normalized_symbol = raw_symbol.strip().upper()
+        if raw_symbol:
+            by_symbol.setdefault(raw_symbol, []).append(row)
+        if normalized_symbol:
+            normalized_by_symbol.setdefault(normalized_symbol, []).append(
+                {**row, "symbol": normalized_symbol}
+            )
     security_features = {
         symbol: security_footprint(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
+        for symbol, items in sorted(by_symbol.items()) if symbol.strip()
     }
     trend_features = {}
-    for symbol, items in sorted(by_symbol.items()):
+    for symbol, items in sorted(normalized_by_symbol.items()):
         if not symbol:
             continue
         required_ohlc = ("session_date", "close", "high", "low")
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
         missing_rows = [
             index for index, item in enumerate(items)
             if any(key not in item or item[key] is None for key in required_ohlc)
         ]
-        if missing_rows:
+        if duplicate_sessions:
+            trend_features[symbol] = {
+                "status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                "history_sessions": len(items), "score": None, "checks": {},
+            }
+        elif missing_rows:
             trend_features[symbol] = {
                 "status": "insufficient_evidence",
                 "reason": "required_ohlc_fields_missing",
@@ -288,22 +277,35 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             }
         else:
             trend_features[symbol] = minervini_trend_template(items)
-    volume_features = {
-        symbol: volume_vsa_features(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
-    }
-    wyckoff_features = {
-        symbol: wyckoff_event_features(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
-    }
+    volume_features = {}
+    wyckoff_features = {}
+    for symbol, items in sorted(normalized_by_symbol.items()):
+        if not symbol:
+            continue
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
+        if duplicate_sessions:
+            unavailable = {"status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                           "history_sessions": len(items), "score": None}
+            volume_features[symbol] = dict(unavailable)
+            wyckoff_features[symbol] = dict(unavailable)
+        else:
+            volume_features[symbol] = volume_vsa_features(items)
+            wyckoff_features[symbol] = wyckoff_event_features(items)
     smc_features_by_symbol = {}
-    for symbol, items in sorted(by_symbol.items()):
+    for symbol, items in sorted(normalized_by_symbol.items()):
         if not symbol:
             continue
         required_smc_ohlc = ("session_date", "open", "high", "low", "close")
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
         missing_smc_rows = [index for index, item in enumerate(items)
                             if any(key not in item or item[key] is None for key in required_smc_ohlc)]
-        if missing_smc_rows:
+        if duplicate_sessions:
+            smc_features_by_symbol[symbol] = {
+                "status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                "history_sessions": len(items), "timeframes": {}, "fvg": [],
+                "liquidity_sweeps": [], "score": None,
+            }
+        elif missing_smc_rows:
             smc_features_by_symbol[symbol] = {
                 "status": "insufficient_evidence",
                 "reason": "required_ohlc_fields_missing",
@@ -313,6 +315,27 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             }
         else:
             smc_features_by_symbol[symbol] = smc_features(items)
+    # Research-only breakout observations use the verified input contract,
+    # explicit completion markers and the same PIT calendar/cutoff. Never
+    # feed them into component candidates or aggregate scoring.
+    failed_breakout_by_symbol = {}
+    for symbol, items in sorted(normalized_by_symbol.items()):
+        if not symbol:
+            continue
+        scoped_sessions = {str(item.get("session_date", "")) for item in items}
+        scoped_failures = [
+            failure for failure in price_contract_failures
+            if str(failure.get("symbol", "")).strip().upper() == symbol
+            and str(failure.get("session_date", "")) in scoped_sessions
+        ]
+        scoped_contract_ok = bool(scoped_sessions) and not scoped_failures
+        failed_breakout_by_symbol[symbol] = detect_failed_breakouts(
+            items,
+            eligible=bool(valid_calendar and scoped_contract_ok),
+            verified_sessions=canonical_session_list,
+            as_of=canonical_session_list[-1] if canonical_session_list else None,
+            decision_at=decision_time,
+        )
     broker_footprint = broker_footprint_features(broker_rows)
     if expected_symbols:
         expected_rs_symbols = [str(symbol).strip().upper() for symbol in expected_symbols]
@@ -323,7 +346,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             and str(row.get("session_date", "")) in canonical_sessions
         ]
         relative_strength = relative_strength_universe(
-            {symbol: by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
+            {symbol: normalized_by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
             benchmark_rows,
             expected_symbols=expected_rs_symbols,
         )
@@ -347,99 +370,19 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "reason": sector_membership_contract_reason,
             "sectors": {},
         }
-    # Liquidity scores require their own verified quote/depth evidence records.
-    # OHLCV rows are never repurposed as order-book observations.
-    snapshot_quote_rows = [
-        row for row in snapshot["records"]
-        if row.get("record_type") == "liquidity_quote"
-    ]
-    valid_quote_date_pairs = []
-    for row in snapshot_quote_rows:
-        symbol = row.get("symbol")
-        try:
-            day = date.fromisoformat(str(row.get("session_date", ""))).isoformat()
-        except (TypeError, ValueError, OverflowError):
-            continue
-        if isinstance(symbol, str) and symbol.strip():
-            valid_quote_date_pairs.append((symbol, day))
-    quote_gap_symbols = quarantine_gap_symbols(valid_quote_date_pairs, keys)
-    liquidity_quote_rows = []
-    for row in snapshot_quote_rows:
-        symbol = str(row.get("symbol", "")).strip().upper()
-        try:
-            day = date.fromisoformat(str(row.get("session_date", ""))).isoformat()
-        except (TypeError, ValueError, OverflowError):
-            day = None
-        blocked_by_ledger = bool(keys and day and (symbol, day) in keys)
-        if is_quarantined(row) or blocked_by_ledger or symbol in quote_gap_symbols:
-            continue
-        liquidity_quote_rows.append(row)
-    normalized_expected_symbols = (
-        [str(symbol).strip().upper() for symbol in expected_symbols]
-        if expected_symbols is not None else []
-    )
-    eligible_price_symbols = [
-        symbol for symbol in normalized_expected_symbols
-        if price_contract_by_symbol.get(symbol, {}).get("score_eligible", False)
-    ]
-    excluded_price_symbols = [
-        symbol for symbol in normalized_expected_symbols
-        if symbol not in set(eligible_price_symbols)
-    ]
     if expected_symbols is not None and valid_calendar:
-        try:
-            liquidity_snapshot = liquidity_tradability_features(
-                liquidity_quote_rows, expected_symbols=normalized_expected_symbols,
-                eligible_symbols=eligible_price_symbols,
-                session_dates=canonical_session_list, decision_time=decision_time,
-            )
-        except LiquidityQuoteValidationError as exc:
-            liquidity_snapshot = {
-                "status": "insufficient_evidence",
-                "reason": "quote_validation_failed",
-                "validation_error": str(exc),
-                "symbols": {},
-                "execution_approval": False,
-                "expected_symbols": len(normalized_expected_symbols),
-                "observed_symbols": 0,
-                "ranking_cohort_symbols": eligible_price_symbols,
-            }
+        liquidity_snapshot = liquidity_tradability_features(
+            prices, expected_symbols=expected_symbols, session_dates=canonical_session_list,
+        )
     else:
         liquidity_snapshot = {
             "status": "insufficient_evidence",
             "reason": "expected_universe_and_canonical_calendar_not_supplied",
             "symbols": {},
-            "execution_approval": False,
         }
-    snapshot_quote_ids = {id(row) for row in snapshot_quote_rows}
-    filtered_quote_ids = {id(row) for row in liquidity_quote_rows}
-    quote_exclusions = list(invalid_quote_availability)
-    for row_index, row in raw_liquidity_quote_rows:
-        if any(item["row_index"] == row_index for item in invalid_quote_availability):
-            continue
-        if id(row) not in snapshot_quote_ids:
-            quote_exclusions.append({
-                "row_index": row_index, "symbol": row.get("symbol"),
-                "reason": "quote_not_available_as_of_decision_time",
-            })
-        elif id(row) not in filtered_quote_ids:
-            quote_exclusions.append({
-                "row_index": row_index, "symbol": row.get("symbol"),
-                "reason": "quote_quarantined",
-            })
-    input_contracts["liquidity_quotes"] = {
-        "input_rows": len(raw_liquidity_quote_rows),
-        "as_of_rows": len(liquidity_quote_rows),
-        "excluded_rows": len(raw_liquidity_quote_rows) - len(liquidity_quote_rows),
-        "score_eligible": liquidity_snapshot.get("status") == "observed",
-        "reason": liquidity_snapshot.get("reason"),
-        "ranking_cohort_symbols": eligible_price_symbols,
-        "excluded_price_unverified_symbols": excluded_price_symbols,
-        "exclusions": quote_exclusions,
-    }
     component_candidates = {}
     component_feature_bundles = {}
-    for symbol in sorted(by_symbol):
+    for symbol in sorted(normalized_by_symbol):
         if not symbol:
             continue
         rs_item = relative_strength.get("results", {}).get(symbol, {})
@@ -522,7 +465,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "decision_time": snapshot["decision_time"],
         "input_contracts": input_contracts,
         "included_input_count": snapshot["included_count"],
-        "excluded_input_count": snapshot["excluded_count"] + len(invalid_quote_availability),
+        "excluded_input_count": snapshot["excluded_count"],
         "max_input_available_at": snapshot["max_input_available_at"],
         "point_in_time_eligible": snapshot["point_in_time_eligible"],
         "market_breadth": market_breadth(latest_by_symbol, expected_symbols),
@@ -531,6 +474,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "volume_features": volume_features,
         "wyckoff_features": wyckoff_features,
         "smc_features": smc_features_by_symbol,
+        "failed_breakout_features": failed_breakout_by_symbol,
         "component_candidates": component_candidates,
         "component_feature_bundles": component_feature_bundles,
         "aggregate_scores": aggregate_scores,

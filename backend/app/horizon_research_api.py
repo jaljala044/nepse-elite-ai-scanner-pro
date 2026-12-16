@@ -17,6 +17,13 @@ from .buy_qualification import _REQUIRED_GATES
 
 router = APIRouter()
 
+
+def _private_research_principal(request: Request, response: Response):
+    """Set private-response headers before auth so 401/422 paths are covered."""
+    response.headers["Cache-Control"] = "private, no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return principal(request)
+
 # Only documented public reason codes may cross the provider boundary.
 _PROVIDER_REASONS = frozenset({
     "canonical_identity_unavailable",
@@ -68,7 +75,7 @@ class HorizonResearchRequest(BaseModel):
 
 @router.post("/v1/research/horizon-screen")
 def horizon_screen(payload: HorizonResearchRequest, request: Request, response: Response,
-                   owner: str = Depends(principal)):
+                   owner: str = Depends(_private_research_principal)):
     """Authenticated research boundary; no production provider is configured."""
     from datetime import datetime, timezone
     response.headers["Cache-Control"] = "private, no-store, max-age=0"

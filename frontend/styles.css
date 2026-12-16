@@ -27,3 +27,9 @@
 .portfolio-form button:disabled{opacity:.6;cursor:wait}
 @media(max-width:700px){.portfolio-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-form-row{align-items:stretch;flex-direction:column}.portfolio-form-row button{width:100%}}
 @media(max-width:420px){.portfolio-form-grid{grid-template-columns:1fr}.portfolio-form{padding:12px}}
+
+.portfolio-break-even{margin:18px 0;padding:16px;border:1px solid var(--border);border-radius:9px;background:#101a27}
+.portfolio-break-even .portfolio-form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#portfolio-breakeven-result{font-weight:600;min-height:1.5em}
+@media(max-width:700px){.portfolio-break-even .portfolio-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.portfolio-break-even .portfolio-form-grid{grid-template-columns:1fr}}

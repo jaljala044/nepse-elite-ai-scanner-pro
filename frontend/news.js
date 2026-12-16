@@ -149,15 +149,21 @@
   $("news-publisher")?.addEventListener("change", loadMarket);
   $("news-category")?.addEventListener("change", loadMarket);
   $("sd-button-news")?.addEventListener("click", loadStock);
-  document.addEventListener("nepse:symbol-open", event => {
-    activeSymbol = String(event.detail?.symbol || "").trim().toUpperCase();
+  function selectStockSymbol(value) {
+    activeSymbol = String(value || "").trim().toUpperCase();
     if (stockRequest) stockRequest.abort();
     stockRequest = null;
     const stockStatus = $("sd-news-status"), host = $("sd-news-items");
     if (stockStatus) stockStatus.textContent = activeSymbol
-      ? "Publisher headlines for " + activeSymbol + " load when the News tab is opened."
-      : "Select a valid symbol.";
+      ? "Publisher headlines for " + activeSymbol + " load when Company News is opened."
+      : "Select a valid chart symbol.";
     if (host) host.replaceChildren();
+  }
+  document.addEventListener("nepse:symbol-open", event => {
+    selectStockSymbol(event.detail?.symbol);
+  });
+  $("chart-symbol")?.addEventListener("input", event => {
+    selectStockSymbol(event.currentTarget.value);
   });
   loadMarket();
 })();

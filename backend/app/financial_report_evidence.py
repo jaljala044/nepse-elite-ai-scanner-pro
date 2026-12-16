@@ -4,7 +4,7 @@ Validates acquired company financial-report artifacts before they can
 become fundamentals/valuation evidence. Acquisition itself is performed
 by permitted-source producers; this module never fabricates reports — it
 only admits artifacts that carry verifiable provenance: an allowed
-source host, a SHA-256 payload digest, a fetch timestamp, a reporting
+secure source URL, a SHA-256 payload digest, a fetch timestamp, a reporting
 period and extracted numeric metrics. The emitted item must still pass
 ``validate_fundamental_item`` before use.
 """
@@ -17,16 +17,6 @@ from urllib.parse import urlparse
 
 from .fundamental_evidence import _aware, validate_fundamental_item
 
-# Permitted official/regulatory hosts for financial reports.
-ALLOWED_HOSTS = {
-    "sebon.gov.np", "www.sebon.gov.np",
-    "nepse.com.np", "www.nepse.com.np",
-    "mof.gov.np", "www.mof.gov.np",
-    # Financial-information republishers are permitted acquisition
-    # sources; their artifacts remain caller_attested unless a verified
-    # producer manifest upgrades them.
-    "sharesansar.com", "www.sharesansar.com",
-}
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -41,8 +31,8 @@ def artifact_provenance_errors(artifact: Any) -> list[str]:
         host = parsed.hostname if parsed and parsed.scheme == "https" and not parsed.username and not parsed.password else ""
     except (ValueError, TypeError):
         host = ""
-    if not host or host.lower() not in ALLOWED_HOSTS:
-        errors.append("source_host_not_permitted")
+    if not host:
+        errors.append("source_url_invalid")
     digests = [artifact[key] for key in ("sha256", "payload_sha256") if key in artifact]
     digest = artifact.get("sha256") or artifact.get("payload_sha256")
     if not digests or any(not isinstance(v, str) or not _SHA256_RE.fullmatch(v) for v in digests):

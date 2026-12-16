@@ -55,7 +55,8 @@
   }
   function loadSaved(){const previous=storageSession,existing=storageSessions.get(key());if(previous&&!previous.pending&&previous.key!==key())storageSessions.delete(previous.key);try{let raw=existing?.pending?existing.latest:readStored(key(),S.symbol);S.lastStored=raw;const v=JSON.parse(raw);S.drawings=Array.isArray(v)?v.filter(d=>d&&typeof d.id==="string"&&Array.isArray(d.points)&&d.points.length):[];}catch(e){S.drawings=[];S.lastStored="[]";status.textContent="Could not read saved drawings; existing stored data was left untouched.";}storageSession=existing?.pending?existing:{key:key(),symbol:S.symbol,expected:S.lastStored,queue:Promise.resolve(),pending:0,latest:S.lastStored};storageSessions.set(key(),storageSession);S.selected=null;S.pending=[];S.undo=[];S.redo=[];render();}
   function bounds(){if(!S.rows.length)return {lo:0,span:1};const lo=Math.min(...S.rows.map(r=>r.low)),hi=Math.max(...S.rows.map(r=>r.high));return {lo,span:(hi-lo)||Math.max(1,hi*.01)};}
-  function indexForDate(date){if(!S.rows.length)return 0;let best=0,dist=Infinity;S.rows.forEach((r,i)=>{const d=Math.abs(Date.parse(r.date+"T00:00:00Z")-Date.parse(date+"T00:00:00Z"));if(d<dist){dist=d;best=i;}});return best;}
+  function bucketForDate(date,frame){if(frame==="monthly")return date.slice(0,7);const d=new Date(date+"T00:00:00Z");const shift=date<"2026-04-06"?d.getUTCDay():(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-shift);return d.toISOString().slice(0,10);}
+  function indexForDate(date){if(!S.rows.length)return 0;if(S.frame!=="daily"){const bucket=bucketForDate(date,S.frame),exact=S.rows.findIndex(r=>bucketForDate(r.date,S.frame)===bucket);if(exact>=0)return exact;}let best=0,dist=Infinity;S.rows.forEach((r,i)=>{const d=Math.abs(Date.parse(r.date+"T00:00:00Z")-Date.parse(date+"T00:00:00Z"));if(d<dist){dist=d;best=i;}});return best;}
   function translateAnchor(old,shift,delta,rows,frame,indexForDate){
     if(!shift)return {...old,price:old.price+delta};
     const index=indexForDate(old.date),target=rows[index+shift].date;
@@ -66,7 +67,7 @@
     const upper=parse(target);
     return {date:new Date(Math.max(lower,Math.min(upper,upper+offset))).toISOString().slice(0,10),price:old.price+delta};
   }
-  function xy(p){if(!S.rows.length||p.date<S.rows[0].date||p.date>S.rows[S.rows.length-1].date)return null;const i=indexForDate(p.date),b=bounds();return {x:10+(i+.5)*920/Math.max(1,S.rows.length),y:310-(p.price-b.lo)/b.span*290};}
+  function xy(p){if(!S.rows.length)return null;if(S.frame==="daily"&&(p.date<S.rows[0].date||p.date>S.rows[S.rows.length-1].date))return null;if(S.frame!=="daily"){const bucket=bucketForDate(p.date,S.frame),first=bucketForDate(S.rows[0].date,S.frame),last=bucketForDate(S.rows[S.rows.length-1].date,S.frame);if(bucket<first||bucket>last)return null;}const i=indexForDate(p.date),b=bounds();return {x:10+(i+.5)*920/Math.max(1,S.rows.length),y:310-(p.price-b.lo)/b.span*290};}
   function point(ev){if(!S.rows.length)return null;const p=svg.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());if(q.x<10||q.x>930||q.y<20||q.y>310)return null;const i=Math.max(0,Math.min(S.rows.length-1,Math.floor((q.x-10)*S.rows.length/920))),b=bounds();return {date:S.rows[i].date,price:b.lo+(310-q.y)/290*b.span};}
   function se(tag,attrs={},txt){const n=document.createElementNS(NS,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));if(txt!==undefined)n.textContent=txt;return n;}
   function render(){
@@ -98,7 +99,7 @@
         case "image":{const url=d.text||"";if(url.startsWith("https://")||url.startsWith("http://")||url.startsWith("data:image/"))g.appendChild(se("image",{href:url,x:x1,y:y1-42,width:72,height:40,preserveAspectRatio:"xMidYMid meet"}));else label(x1,y1,"Enter an image URL");break;}
         case "flag":g.appendChild(se("polygon",{points:x1+","+y1+" "+(x1+24)+","+(y1+7)+" "+x1+","+(y1+15),fill:col}));line(x1,y1,x1,y1+24);break;
         case "text":case "anchored-text":case "price-label":case "icon":case "pin":case "callout":case "structure":label(x1,y1,d.text||({"price-label":"Price "+d.points[0].price.toFixed(2),"pin":"◆","icon":"★","structure":"BOS / CHOCH"}[d.tool]||"Annotation"));if(!["text","anchored-text","price-label","icon","pin"].includes(d.tool))line(x1,y1+4,x2,y2);break;
-        case "arrow":line(x1,y1,x2,y2);g.appendChild(se("polygon",{points:x2+","+y2+" "+(x2-9)+","+(y2-4)+" "+(x2-5)+","+(y2-11),fill:col}));break;
+        case "arrow":{line(x1,y1,x2,y2);const dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len,px=-uy,py=ux,baseX=x2-10*ux,baseY=y2-10*uy;g.appendChild(se("polygon",{points:x2+","+y2+" "+(baseX+4*px)+","+(baseY+4*py)+" "+(baseX-4*px)+","+(baseY-4*py),fill:col}));break;}
         case "elliott":case "elliott-abc":case "abcd":case "hs":case "xabcd":case "three-drives":case "cypher":{const names=["xabcd","cypher"].includes(d.tool)?["X","A","B","C","D"]:d.tool==="three-drives"?["1","2","3","4","5"]:d.tool==="elliott-abc"?["A","B","C"]:d.tool==="elliott"?["1","2","3","4","5"]:d.tool==="abcd"?["A","B","C","D"]:["L","H","R"];pts.forEach((p,i)=>{label(p.x+3,p.y-8,names[i]||String(i+1));if(i)line(pts[i-1].x,pts[i-1].y,p.x,p.y);});break;}
         case "brush":if(d.path&&d.path.length>1)g.appendChild(se("polyline",{points:d.path.map(p=>{const q=xy(p);return q.x+","+q.y;}).join(" "),...sty}));break;
       }

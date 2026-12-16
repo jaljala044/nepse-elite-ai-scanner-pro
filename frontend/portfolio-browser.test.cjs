@@ -141,7 +141,7 @@ async function main() {
     // before sending a transaction POST.
     const postsBeforeStorageFailure = state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length;
     await page.evaluate(()=>{window.__failPendingTransactionStorage=true;});
-    await page.locator("#portfolio-tx-symbol").fill("NICA");
+    await page.locator("#portfolio-tx-symbol").fill("NLICP");
     await page.locator("#portfolio-tx-side").selectOption("BUY");
     await page.locator("#portfolio-tx-quantity").fill("1");
     await page.locator("#portfolio-tx-price").fill("100");
@@ -150,11 +150,11 @@ async function main() {
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Transaction was not submitted"));
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,postsBeforeStorageFailure);
-    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,0);
+    assert.equal(state.transactions.filter(x=>x.symbol==="NLICP").length,0);
     await page.evaluate(()=>{window.__failPendingTransactionStorage=false;});
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NICA"));
-    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
+    await page.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NLICP"));
+    assert.equal(state.transactions.filter(x=>x.symbol==="NLICP").length,1);
 
     // Simulate a committed POST whose response is lost, then reload.
     await page.locator("#portfolio-tx-symbol").fill("NABIL");

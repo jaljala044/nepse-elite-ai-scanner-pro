@@ -155,8 +155,11 @@ def parse_export_bytes(raw: bytes) -> list[dict[str, Any]]:
     if text.lstrip().startswith(("[", "{")):
         try:
             payload = json.loads(text)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("malformed_json_export") from exc
+        except (TypeError, ValueError):
+            # A CSV header may legally begin with '[' or '{'. Use the same
+            # deterministic parser for both initial parsing and byte verification:
+            # valid JSON is preferred; non-JSON text is then validated as CSV.
+            return [dict(row) for row in parse_csv_bytes(raw)]
         if isinstance(payload, list):
             rows = payload
         elif isinstance(payload, dict) and isinstance(payload.get("rows"), list):
@@ -208,6 +211,8 @@ def normalize_ohlcv_rows(*, provider: str, symbol: str, rows: list[dict[str, Any
     except ValueError as exc:
         return {"provider_id": provider, "symbol": symbol.strip().upper(), "records": [],
                 "rejected": _unbound_rejections(rows, str(exc)),
+                "import_verification_status": "REJECTED",
+                "import_verification_errors": [str(exc)],
                 "field_scope": "daily_ohlcv", "research_only": True,
                 "production_admission_allowed": False}
     accepted, rejected, seen = [], [], {}
@@ -252,10 +257,12 @@ def normalize_ohlcv_rows(*, provider: str, symbol: str, rows: list[dict[str, Any
                 raise ValueError("invalid_ohlc_relationship")
             accepted.append({"symbol": symbol.strip().upper(), "session_date": day, **vals,
                              "provider_id": provider, "row_index": idx, "raw_row": dict(row), **lineage})
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError, OverflowError) as exc:
             rejected.append(_rejected_row(idx, str(exc), row, lineage))
     return {"provider_id": provider, "symbol": symbol.strip().upper(),
             "records": accepted, "rejected": rejected,
+            "import_verification_status": "VERIFIED", "import_verification_errors": [],
+            "verified_input_rows": len(bound_rows),
             "field_scope": "daily_ohlcv", "research_only": True,
             "production_admission_allowed": False}
 
@@ -270,6 +277,8 @@ def normalize_close_only_rows(*, provider: str, symbol: str,
     except ValueError as exc:
         return {"provider_id": provider, "symbol": symbol.strip().upper(), "records": [],
                 "rejected": _unbound_rejections(rows, str(exc)),
+                "import_verification_status": "REJECTED",
+                "import_verification_errors": [str(exc)],
                 "field_scope": "daily_close_only", "ohlcv_eligible": False,
                 "floorsheet_eligible": False, "production_admission_allowed": False}
     accepted, rejected, seen = [], [], set()
@@ -290,6 +299,8 @@ def normalize_close_only_rows(*, provider: str, symbol: str,
             rejected.append(_rejected_row(idx, str(exc), row, lineage))
     return {"provider_id": provider, "symbol": symbol.strip().upper(),
             "records": accepted, "rejected": rejected, "field_scope": "daily_close_only",
+            "import_verification_status": "VERIFIED", "import_verification_errors": [],
+            "verified_input_rows": len(bound_rows),
             "ohlcv_eligible": False, "floorsheet_eligible": False,
             "production_admission_allowed": False}
 
@@ -318,13 +329,23 @@ def reconcile_provider_rows(captures: list[dict[str, Any]], tolerance: float = 0
 def normalize_floorsheet_rows(*, symbol: str, rows: list[dict[str, Any]],
                              manifest: dict[str, Any] | None = None,
                              raw_export: bytes | None = None) -> dict[str, Any]:
-    provider = manifest.get("provider_id") if isinstance(manifest, dict) else ""
+    provider_value = manifest.get("provider_id") if isinstance(manifest, dict) else None
+    provider = provider_value.strip().lower() if isinstance(provider_value, str) else ""
+    if isinstance(manifest, dict) and provider not in PROFILES:
+        reason = "import_manifest_provider_unsupported"
+        return {"provider_id": provider, "symbol": symbol.strip().upper(), "records": [],
+                "rejected": _unbound_rejections(rows, reason),
+                "import_verification_status": "REJECTED", "import_verification_errors": [reason],
+                "coverage_start": None, "coverage_end": None, "coverage_verified": False,
+                "broker_numbers_are_execution_channels_not_owners": True,
+                "production_admission_allowed": False}
     try:
-        lineage = _manifest_context(manifest, provider=provider or "", symbol=symbol)
+        lineage = _manifest_context(manifest, provider=provider, symbol=symbol)
         bound_rows = _verify_rows_against_export(rows=rows, raw_export=raw_export, manifest=manifest)
     except ValueError as exc:
         return {"provider_id": provider, "symbol": symbol.strip().upper(), "records": [],
                 "rejected": _unbound_rejections(rows, str(exc)),
+                "import_verification_status": "REJECTED", "import_verification_errors": [str(exc)],
                 "coverage_start": None, "coverage_end": None, "coverage_verified": False,
                 "broker_numbers_are_execution_channels_not_owners": True,
                 "production_admission_allowed": False}
@@ -364,6 +385,8 @@ def normalize_floorsheet_rows(*, symbol: str, rows: list[dict[str, Any]],
         item["seller_brokers"] = sorted(item["seller_brokers"])
         records.append(item)
     return {"provider_id": provider, "symbol": symbol.strip().upper(), "records": records, "rejected": rejected,
+            "import_verification_status": "VERIFIED", "import_verification_errors": [],
+            "verified_input_rows": len(bound_rows),
             "coverage_start": records[0]["session_date"] if records else None,
             "coverage_end": records[-1]["session_date"] if records else None,
             "coverage_verified": False, "broker_numbers_are_execution_channels_not_owners": True,

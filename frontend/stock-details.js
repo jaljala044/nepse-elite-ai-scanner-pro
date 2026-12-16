@@ -52,19 +52,6 @@
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }
 
-  function authFailure(sym, kind, error) {
-    const message = String(error?.message || error);
-    if (message === "HTTP 401") {
-      return "AUTHENTICATION REQUIRED — " + sym + " " + kind +
-        " requires the trusted same-origin authenticated proxy session.";
-    }
-    if (message === "HTTP 403") {
-      return "ACCESS DENIED — the authenticated session is not authorized to view " +
-        sym + " " + kind + ".";
-    }
-    return "UNAVAILABLE — " + sym + " " + kind + ": " + message;
-  }
-
   function make(parent, tag, attrs, text) {
     const n = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
@@ -109,7 +96,7 @@
     const timeout = setTimeout(()=>request.abort(),12000);
     try {
       const response=await fetch("/v1/research/candidate-history/"+encodeURIComponent(sym),
-        {cache:"no-store",credentials:"same-origin",signal:request.signal});
+        {cache:"no-store",signal:request.signal});
       if(!response.ok) throw Error("HTTP "+response.status);
       const d=await response.json();
       if(id!==generation)return;
@@ -142,7 +129,7 @@
     } catch(e) {
       if(id!==generation)return;
       host.replaceChildren();
-      status.textContent=summary.textContent=authFailure(sym,"candidate history",e);
+      status.textContent=summary.textContent="UNAVAILABLE — "+sym+" candidate history: "+e.message;
     } finally {clearTimeout(timeout);if(pending===request)pending=null;}
   }
 
@@ -160,7 +147,7 @@
     try {
       const q=new URLSearchParams({session_date:session,interval,source});
       const response=await fetch("/v1/research/intraday/"+encodeURIComponent(sym)+"?"+q,
-        {cache:"no-store",credentials:"same-origin",signal:request.signal});
+        {cache:"no-store",signal:request.signal});
       if(!response.ok)throw Error("HTTP "+response.status);
       const d=await response.json();
       if(id!==generation || intradayPending!==request)return;
@@ -191,7 +178,7 @@
         " ambiguous buckets withheld · RESEARCH ONLY / UNCERTIFIED · observed order, not continuous spacing";
     }catch(e){
       if(id===generation && intradayPending===request){
-        host.replaceChildren();status.textContent=authFailure(sym,"intraday history",e);
+        host.replaceChildren();status.textContent="UNAVAILABLE — "+sym+" intraday: "+e.message;
       }
     }finally{clearTimeout(timeout);if(intradayPending===request)intradayPending=null;}
   }

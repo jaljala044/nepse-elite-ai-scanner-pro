@@ -114,8 +114,6 @@ jobs:
           cp -a frontend/public-build /tmp/frontend-first
           (cd frontend && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
           diff -r /tmp/frontend-first frontend/public-build
-      - name: Release gate (known unresolved defects must fail)
-        run: python3 tools/dependency_governance/verify_build.py
       - name: Bind evidence to tested checkout
         run: |
           set -euo pipefail
@@ -126,3 +124,5 @@ jobs:
           name: resolved-sbom-${{ github.event.pull_request.head.sha }}
           path: /tmp/resolved-evidence/
           if-no-files-found: error
+      - name: Release gate (known unresolved defects must fail)
+        run: python3 tools/dependency_governance/verify_build.py

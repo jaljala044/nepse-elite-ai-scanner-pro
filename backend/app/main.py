@@ -29,6 +29,9 @@ app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
 app.add_middleware(BrokerResearchSecurity)
 
+from .scoped_history_api import router as scoped_history_router
+app.include_router(scoped_history_router)
+
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:
     EQUITY_UNIVERSE = load_equity_universe_manifest(_UNIVERSE_PATH)

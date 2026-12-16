@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, dropNextTransactionResponse: false, hideTransactionId: "", nextId: 1 };
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -68,7 +68,7 @@ const server = http.createServer((req,res) => {
     if (parts[3]==="positions" && method==="GET") return send(res,200,{positions:positionRows(id),valuation_note:"Market value and unrealized P&L remain UNKNOWN until eligible timestamped prices are connected."});
     if (parts[3]==="transactions" && method==="GET") return send(res,200,{transactions:state.transactions.filter(x=>x.portfolio_id===id && x.id!==state.hideTransactionId)});
     if (parts[3]==="transactions" && method==="POST") {
-      let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.dropNextTransactionResponse){state.dropNextTransactionResponse=false;res.destroy();return;}send(res,201,tx);});return;
+      let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.holdNextTransactionResponse){state.holdNextTransactionResponse=false;state.pendingTransactionResponse=()=>{res.destroy();state.pendingTransactionResponse=null;};return;}send(res,201,tx);});return;
     }
     if (parts[3]==="preferences" && parts.length===4 && method==="GET") return send(res,200,{preferences:state.preferences.filter(x=>x.portfolio_id===id)});
     if (parts[3]==="preferences" && parts.length===5 && method==="PUT") {
@@ -135,14 +135,25 @@ async function main() {
     await page.locator("#portfolio-tx-price").fill("500");
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
-    state.dropNextTransactionResponse = true;
+    state.holdNextTransactionResponse = true;
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("fetch"));
+    await new Promise((resolve,reject)=>{
+      const started=Date.now();
+      const poll=()=>{
+        if(state.pendingTransactionResponse) return resolve();
+        if(Date.now()-started>8000) return reject(new Error("Mock transaction was not committed before response loss."));
+        setTimeout(poll,20);
+      };
+      poll();
+    });
     const committedBeforeReload = state.transactions.filter(x=>x.symbol==="NABIL").length;
     assert.equal(committedBeforeReload,1);
     const pendingEnvelope = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
     assert.ok(pendingEnvelope && pendingEnvelope.key && pendingEnvelope.portfolio_id);
     assert.equal(Object.keys(pendingEnvelope).sort().join(","),"key,portfolio_id");
+    // Destroy the response only after the mock ledger has committed. Reload
+    // while the client has no write acknowledgement, then reconcile by key.
+    state.pendingTransactionResponse();
     state.authDenied = true;
     state.authStatus = 401;
     await page.reload();

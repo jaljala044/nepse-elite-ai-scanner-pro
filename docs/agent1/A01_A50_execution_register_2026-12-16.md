@@ -48,7 +48,7 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 | A32 | DEPENDENCY | Agent 6 RB06–RB07 digest and readback verification. |
 | A33 | DEPENDENCY | Agent 6 RB08 authenticated receipt exposure. |
 | A34 | IMPLEMENTED_PENDING_INTEGRATION | Agent 1 consumer contract tests for idempotent import/receipt are committed in existing PR #593 (`test_generation_consumer_api.py`); exact integration acceptance remains pending. Do not duplicate. |
-| A35 | PARTIAL | Failed-readback transaction rollback is not proven by the cited tests at this reviewed head; restore the implementation requirement and obtain a database-level readback-failure test that asserts rollback. PR #593 evidence is not independently verified here. Do not mark complete or duplicate other owners' work. |
+| A35 | IMPLEMENTED_PENDING_INTEGRATION | Verified in PR #593 head `565cae8eae28c452d95fee2493a028a6443b8236`: `test_failed_typed_readback_rolls_back_import` patches `_typed_generation_readback` to raise, then asserts both `generation_imports` and `gen_historical_ohlcv` are empty after the failed import; `persist_generation` executes ROLLBACK on the readback exception. Exact-head CI after the base refresh and Agent 9/11 integration acceptance remain pending; no duplicate test or storage implementation created. |
 | A36 | IMPLEMENTED_PENDING_INTEGRATION | PR #593 consumer tests assert `admitted_records=0` and `production_activation=false`; combined exact-head qualification remains pending. Do not duplicate. |
 | A37 | PARTIAL | PR #657 CodeRabbit review had no actionable inline threads; PR #670 review is pending. |
 | A38 | PARTIAL | Historical 277-thread classification remains incomplete. |

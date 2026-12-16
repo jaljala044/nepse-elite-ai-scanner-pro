@@ -99,6 +99,29 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertEqual(status["status"], "unavailable")
         self.assertEqual(status["error"], "ValueError")
 
+    def test_fetch_caps_stream_when_content_length_is_missing(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        class StreamingResponse:
+            is_redirect = False
+            headers = {}
+            url = source["url"]
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def raise_for_status(self): return None
+            def iter_bytes(self):
+                yield b"x" * (MAX_RESPONSE_BYTES // 2)
+                yield b"y" * (MAX_RESPONSE_BYTES // 2)
+                yield b"z" * 1
+        class FakeClient:
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def stream(self, method, url): return StreamingResponse()
+        with patch("app.news_feed.httpx.Client", return_value=FakeClient()):
+            rows, status = _fetch_source(source, 0)
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "unavailable")
+        self.assertEqual(status["error"], "ValueError")
+
 
 class NewsRouteTests(unittest.TestCase):
     def setUp(self):

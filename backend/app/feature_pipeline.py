@@ -1,7 +1,7 @@
 """Point-in-time gated bridge from raw observations to descriptive features."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timezone as datetime_timezone
 
 from app.point_in_time import build_as_of_snapshot, eligible_as_of
 from app.quarantine_guard import filter_quarantined_feature_rows, runtime_quarantine_keys, is_quarantined, quarantine_gap_symbols
@@ -66,7 +66,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                 })
                 continue
             try:
-                available_at.astimezone(timezone.utc)
+                available_at.astimezone(datetime_timezone.utc)
             except (OverflowError, TypeError, ValueError):
                 invalid_quote_availability.append({
                     "row_index": record_index, "symbol": record.get("symbol"),

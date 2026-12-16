@@ -1,0 +1,146 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const root = path.join(__dirname, "public-build");
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], authDenied: false, nextId: 1 };
+const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
+function send(res, status, value) {
+  res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
+  res.end(value === null ? "" : JSON.stringify(value));
+}
+function positionRows(id) {
+  const rows = state.transactions.filter(t => t.portfolio_id === id);
+  const symbols = [...new Set(rows.map(t => t.symbol))];
+  return symbols.map(symbol => {
+    const trades = rows.filter(t => t.symbol === symbol);
+    let quantity = 0, cost = 0, realized = 0;
+    for (const t of trades) {
+      const q = Number(t.quantity), p = Number(t.price), fees = Number(t.fees);
+      if (t.side === "BUY") { quantity += q; cost += q * p + fees; }
+      else if (quantity > 0) { const avg = cost / quantity; realized += q * p - fees - avg * q; quantity -= q; cost = avg * quantity; }
+    }
+    return { symbol, quantity:String(quantity), average_cost:String(quantity ? cost/quantity : 0),
+      cost_basis:String(cost), realized_pnl:String(realized), market_value:null,
+      unrealized_pnl:null, valuation_status:"price_not_supplied",
+      corporate_action_status:"not_adjusted_unless_verified_event_is_applied" };
+  }).filter(p => Number(p.quantity) > 0);
+}
+const server = http.createServer((req,res) => {
+  const url = new URL(req.url, "http://127.0.0.1");
+  const method = req.method;
+  if (url.pathname.startsWith("/v1/portfolios") && state.authDenied) return send(res,401,{detail:"Authentication required"});
+  if (url.pathname === "/health") return send(res,200,{status:"ok",mode:"research_only"});
+  if (url.pathname === "/v1/research/readiness") return send(res,200,{mode:"research_only",candidate_equities:2,canonical_reviewed_rows:0,modules:{}});
+  if (url.pathname === "/v1/market-health") return send(res,200,{status:"insufficient_evidence",market_health_score:null,regime:"unknown",decision_session:null,missing_components:["trend"]});
+  if (url.pathname === "/v1/symbols") return send(res,200,{symbols:["CFCL","NABIL"]});
+  if (url.pathname === "/v1/portfolios" && method === "GET") return send(res,200,{portfolios:state.portfolios});
+  if (url.pathname === "/v1/portfolios" && method === "POST") {
+    let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const p={id:"p"+state.nextId++,name:data.name};state.portfolios.push(p);send(res,201,p);});return;
+  }
+  const parts=url.pathname.split("/").filter(Boolean);
+  if (parts[0] === "v1" && parts[1] === "portfolios" && parts[2]) {
+    const id=parts[2], p=state.portfolios.find(x=>x.id===id);
+    if (!p) return send(res,404,{detail:"Portfolio not found"});
+    if (parts.length===3 && method==="GET") return send(res,200,p);
+    if (parts.length===3 && method==="PATCH") {
+      let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});p.name=data.name;send(res,200,p);});return;
+    }
+    if (parts.length===3 && method==="DELETE") {
+      state.portfolios=state.portfolios.filter(x=>x.id!==id);
+      return send(res,204,null);
+    }
+    if (parts[3]==="positions" && method==="GET") return send(res,200,{positions:positionRows(id),valuation_note:"Market value and unrealized P&L remain UNKNOWN until eligible timestamped prices are connected."});
+    if (parts[3]==="transactions" && method==="GET") return send(res,200,{transactions:state.transactions.filter(x=>x.portfolio_id===id)});
+    if (parts[3]==="transactions" && method==="POST") {
+      let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);send(res,201,tx);});return;
+    }
+    if (parts[3]==="preferences" && parts.length===4 && method==="GET") return send(res,200,{preferences:state.preferences.filter(x=>x.portfolio_id===id)});
+    if (parts[3]==="preferences" && parts.length===5 && method==="PUT") {
+      let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const item={symbol:parts[4],...data,portfolio_id:id,updated_at:"2026-12-16T10:00:00Z"};state.preferences=state.preferences.filter(x=>!(x.portfolio_id===id&&x.symbol===item.symbol)).concat(item);send(res,200,item);});return;
+    }
+  }
+  if (url.pathname.startsWith("/terminal/") || url.pathname === "/terminal") {
+    const relative=url.pathname==="/terminal"||url.pathname==="/terminal/"?"index.html":decodeURIComponent(url.pathname.slice("/terminal/".length));
+    const file=path.resolve(root,relative);
+    if (!file.startsWith(root+path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {res.writeHead(404);return res.end("Not found");}
+    res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream"});return fs.createReadStream(file).pipe(res);
+  }
+  res.writeHead(404);res.end("Not found");
+});
+async function main() {
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const browser=await chromium.launch({headless:true});
+  try {
+    const context=await browser.newContext({viewport:{width:1280,height:900}});
+    const page=await context.newPage(), errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.addInitScript(()=>{window.confirm=()=>true;});
+    const base="http://127.0.0.1:"+server.address().port;
+    await page.goto(base+"/terminal");
+    await page.locator("#portfolio-status").waitFor();
+    await page.locator("#portfolio-create-name").fill("Long-term holdings");
+    await page.locator("#portfolio-create-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Long-term holdings");
+    assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path==="/v1/portfolios").length,1);
+
+    await page.locator("#portfolio-rename-name").fill("Core portfolio");
+    await page.locator("#portfolio-rename-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
+    assert.ok(state.calls.some(x=>x.method==="PATCH"&&x.data.name==="Core portfolio"));
+
+    await page.locator("#portfolio-tx-symbol").fill("cfcl");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("2500");
+    await page.locator("#portfolio-tx-price").fill("593");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("CFCL"));
+    const tx=state.calls.find(x=>x.method==="POST"&&x.path.endsWith("/transactions"));
+    assert.equal(tx.data.quantity,"2500");assert.equal(tx.data.price,"593");
+    assert.equal(tx.data.symbol,"CFCL");assert.ok(tx.data.idempotency_key);
+    assert.match(await page.locator("#portfolio-positions").textContent(),/CFCL/);
+    assert.match(await page.locator("#portfolio-positions").textContent(),/UNKNOWN/);
+
+    await page.locator("#portfolio-pref-symbol").fill("CFCL");
+    await page.locator("#portfolio-pref-horizon").selectOption("one_to_three_months");
+    await page.locator("#portfolio-pref-risk").selectOption("aggressive_growth");
+    await page.locator("#portfolio-preference-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-preferences").textContent.includes("aggressive_growth"));
+    assert.ok(state.calls.some(x=>x.method==="PUT"&&x.path.endsWith("/preferences/CFCL")));
+
+    const beforeInvalid=state.transactions.length;
+    await page.locator("#portfolio-tx-quantity").fill("0");
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Check the symbol"));
+    assert.equal(state.transactions.length,beforeInvalid);
+
+    state.authDenied=true;
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
+    assert.equal(await page.locator("#portfolio-positions").textContent(),"");
+    state.authDenied=false;
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
+
+    await page.locator("#portfolio-archive").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="No portfolio selected");
+    assert.ok(state.calls.some(x=>x.method==="DELETE"&&x.path==="/v1/portfolios/p1"));
+    assert.deepEqual(errors,[]);
+    await context.close();
+
+    const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const m=await mobile.newPage();m.on("pageerror",e=>errors.push(e.message));
+    await m.goto(base+"/terminal");
+    await m.locator("#portfolio-create-form").waitFor();
+    const overflow=await m.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth);
+    assert.equal(overflow,false,"portfolio screen must not introduce horizontal page overflow on mobile");
+    assert.deepEqual(errors,[]);
+    await mobile.close();
+    console.log("Portfolio browser workflows passed: create, rename, BUY ledger entry, holding preferences, validation, UNKNOWN valuation, auth failure clearing, archive and mobile layout.");
+  } finally { await browser.close(); }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());

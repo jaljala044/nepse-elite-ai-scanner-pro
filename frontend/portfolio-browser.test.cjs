@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, nextId: 1 };
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, dropNextTransactionResponse: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -63,7 +63,15 @@ const server = http.createServer((req,res) => {
     if (parts[3]==="positions" && method==="GET") return send(res,200,{positions:positionRows(id),valuation_note:"Market value and unrealized P&L remain UNKNOWN until eligible timestamped prices are connected."});
     if (parts[3]==="transactions" && method==="GET") return send(res,200,{transactions:state.transactions.filter(x=>x.portfolio_id===id)});
     if (parts[3]==="transactions" && method==="POST") {
-      let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);send(res,201,tx);});return;
+      let body="";req.on("data",c=>body+=c);req.on("end",()=>{
+        const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});
+        const existing=state.transactions.find(x=>x.portfolio_id===id&&x.idempotency_key===data.idempotency_key);
+        if (existing) return send(res,200,existing);
+        const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};
+        state.transactions.push(tx);
+        if (state.dropNextTransactionResponse) { state.dropNextTransactionResponse=false; return res.destroy(); }
+        send(res,201,tx);
+      });return;
     }
     if (parts[3]==="preferences" && parts.length===4 && method==="GET") return send(res,200,{preferences:state.preferences.filter(x=>x.portfolio_id===id)});
     if (parts[3]==="preferences" && parts.length===5 && method==="PUT") {
@@ -122,6 +130,35 @@ async function main() {
     assert.equal(tx.data.symbol,"CFCL");assert.ok(tx.data.idempotency_key);
     assert.match(await page.locator("#portfolio-positions").textContent(),/CFCL/);
     assert.match(await page.locator("#portfolio-positions").textContent(),/UNKNOWN/);
+
+    // Simulate a committed POST whose response is lost. Reload, retry the
+    // same user-entered transaction, and prove the opaque key is unchanged
+    // and the fixture ledger contains only one matching transaction.
+    state.dropNextTransactionResponse=true;
+    await page.locator("#portfolio-tx-symbol").fill("NABIL");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("1");
+    await page.locator("#portfolio-tx-price").fill("100");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").dataset.state==="error");
+    const uncertainCalls=state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions"));
+    const uncertainKey=uncertainCalls.at(-1).data.idempotency_key;
+    assert.ok(uncertainKey);
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
+    await page.locator("#portfolio-tx-symbol").fill("NABIL");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("1");
+    await page.locator("#portfolio-tx-price").fill("100");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NABIL"));
+    const retriedCalls=state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions"));
+    assert.equal(retriedCalls.at(-1).data.idempotency_key,uncertainKey);
+    assert.equal(state.transactions.filter(x=>x.symbol==="NABIL"&&x.idempotency_key===uncertainKey).length,1);
 
     await page.locator("#portfolio-pref-symbol").fill("CFCL");
     await page.locator("#portfolio-pref-horizon").selectOption("one_to_three_months");

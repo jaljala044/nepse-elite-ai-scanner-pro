@@ -199,5 +199,5 @@ def load_pinned_security_lookup(
                     "as_of": as_of.isoformat(),
                 })
         return MappingProxyType(active).get
-    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
         return lambda symbol: None

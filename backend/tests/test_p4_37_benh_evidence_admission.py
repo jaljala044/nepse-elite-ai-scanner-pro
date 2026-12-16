@@ -74,6 +74,8 @@ class Steps120129Tests(unittest.TestCase):
  def test_legacy_excerpt_rows_must_match_artifact_reference(self):
   p=self.payload(); p["legacy_excerpt_only"]=True
   p.pop("raw_response_sha256"); p.pop("raw_response_bytes")
+  for row in p["records"]:
+   row.pop("raw_response_sha256", None)
   p["records"][0]["raw_artifact_ref"]="different-artifact.html"
   result=validate_close_only_capture(p)
   self.assertEqual(result["status"],"REJECTED")

@@ -45,7 +45,8 @@ class RiskGateTests(unittest.TestCase):
         return evidence
 
     def _eval(self, evidence, horizon="swing", **kw):
-        return evaluate_risk_gates(evidence, horizon=horizon, as_of=AS_OF,
+        cutoff = kw.pop("as_of", AS_OF)
+        return evaluate_risk_gates(evidence, horizon=horizon, as_of=cutoff,
                                    **kw)
 
     def test_all_clear_is_eligible_but_not_trusted(self):

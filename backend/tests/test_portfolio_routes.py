@@ -132,7 +132,7 @@ class PortfolioRouteTests(unittest.TestCase):
             headers=self.headers,
         )
         self.assertEqual(ledger.status_code, 200)
-        self.assertTrue(ledger.json()["archived"])
+        self.assertIs(ledger.json()["archived"], True)
         self.assertEqual(ledger.json()["portfolio_id"], portfolio_id)
         self.assertEqual(len(ledger.json()["transactions"]), 1)
         self.assertEqual(ledger.json()["transactions"][0]["id"], committed.json()["id"])

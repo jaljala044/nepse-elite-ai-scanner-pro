@@ -165,6 +165,24 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.ok(fs.readFileSync(__dirname+"/index.html","utf8").includes('id="sd-session-candle"'));
  const serviceWorkerSource=fs.readFileSync(__dirname+"/sw.js","utf8");
  assert.match(serviceWorkerSource,/nepse-shell-v32/);
+ const savedWithPsar=JSON.parse(store.get(key));
+ assert.equal(savedWithPsar.psar.step,0.02);assert.equal(savedWithPsar.psar.max,0.2);
+ const legacyRecord=JSON.parse(store.get(key));
+ delete legacyRecord.periods.ema21;delete legacyRecord.periods.ema200;
+ delete legacyRecord.colors.ema21;delete legacyRecord.colors.ema200;
+ delete legacyRecord.visibility["chart-ema21"];delete legacyRecord.visibility["chart-ema200"];delete legacyRecord.visibility["chart-psar"];
+ delete legacyRecord.psar;
+ const legacyStore=new Map([[key,JSON.stringify(legacyRecord)]]),legacySettings=boot(legacyStore);
+ assert.equal(Number(legacySettings.element("chart-period-ema21").value),21);
+ assert.equal(Number(legacySettings.element("chart-period-ema200").value),200);
+ assert.equal(Number(legacySettings.element("chart-psar-step").value),0.02);
+ assert.equal(Number(legacySettings.element("chart-psar-max").value),0.2);
+ legacySettings.element("chart-psar-step").value="0.03";
+ legacySettings.element("chart-psar-max").value="0.25";
+ legacySettings.fire("chart-settings-apply","click");
+ const persistedPsar=JSON.parse(legacyStore.get(key));
+ assert.equal(persistedPsar.psar.step,0.03);assert.equal(persistedPsar.psar.max,0.25);
+
 }
 
  // CH03 weighted averages: complete trailing windows, null propagation and volume guards.

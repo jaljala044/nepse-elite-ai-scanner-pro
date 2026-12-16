@@ -524,18 +524,22 @@ class SectorMembershipPITTests(unittest.TestCase):
         rows.append(quote)
         malformed_quote = dict(quote, symbol="BBB", available_at="not-a-timestamp")
         rows.append(malformed_quote)
+        from app.liquidity_features import LiquidityQuoteValidationError
         with patch("app.feature_pipeline.validate_verified_session_calendar",
                    return_value=(True, set((start + timedelta(days=i)).isoformat() for i in range(20)),
                                  {"status": "verified"})), \
              patch("app.feature_pipeline.runtime_quarantine_keys", return_value=frozenset()), \
              patch("app.feature_pipeline.liquidity_tradability_features",
-                   return_value={"status": "insufficient_evidence", "symbols": {}}) as liquidity:
+                   side_effect=LiquidityQuoteValidationError("crossed order book")) as liquidity:
             result = build_feature_snapshot(
                 rows, "2026-11-20T17:00:00Z", ["AAA", "BBB"],
                 session_dates=[(start + timedelta(days=i)).isoformat() for i in range(20)],
             )
         self.assertEqual(liquidity.call_args.args[0], [quote])
         self.assertEqual(liquidity.call_args.kwargs["decision_time"], "2026-11-20T17:00:00Z")
+        self.assertEqual(liquidity.call_args.kwargs["eligible_symbols"], ["AAA", "BBB"])
+        self.assertEqual(result["liquidity_tradability"]["reason"], "quote_validation_failed")
+        self.assertIn("AAA", result["security_features"])
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 2)
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["as_of_rows"], 1)
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["excluded_rows"], 1)

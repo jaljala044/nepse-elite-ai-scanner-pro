@@ -49,22 +49,19 @@ class LiquidityFeatureTests(unittest.TestCase):
         self.assertIsNone(result["symbols"]["AAA"]["score"])
         self.assertEqual(result["symbols"]["AAA"]["observed_sessions"], 19)
 
-    def test_duplicate_symbol_session_withholds_symbol_without_crashing(self):
+    def test_duplicate_symbol_session_rejected(self):
         dates, rows = fixture()
         rows.append(dict(rows[0]))
-        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
-                                                session_dates=dates)
-        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
-        self.assertEqual(result["symbols"]["AAA"]["reason"], "invalid_quote_rows")
-        self.assertIn("duplicate_symbol_session", result["rejection_counts"])
+        with self.assertRaisesRegex(ValueError, "duplicate symbol/session"):
+            liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                            session_dates=dates)
 
-    def test_crossed_book_withholds_symbol_without_crashing(self):
+    def test_crossed_book_rejected(self):
         dates, rows = fixture()
         rows[0]["best_bid"], rows[0]["best_ask"] = 102, 101
-        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
-                                                session_dates=dates)
-        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
-        self.assertIn("crossed_order_book", result["rejection_counts"])
+        with self.assertRaisesRegex(ValueError, "crossed order book"):
+            liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                            session_dates=dates)
 
     def test_malformed_numeric_quote_withholds_symbol_without_crashing(self):
         dates, rows = fixture()
@@ -178,6 +175,23 @@ class LiquidityFeatureTests(unittest.TestCase):
                                                 session_dates=dates, decision_time="2026-01-20T17:00:00Z")
         self.assertEqual(result["status"], "insufficient_evidence")
         self.assertEqual(result["observed_symbols"], 0)
+
+
+    def test_price_ineligible_symbol_cannot_influence_liquidity_ranks(self):
+        dates, rows = fixture()
+        all_symbols = liquidity_tradability_features(
+            rows, expected_symbols=["AAA", "BBB", "CCC"], session_dates=dates,
+            eligible_symbols=["AAA", "BBB"], minimum_universe_coverage=0.60,
+        )
+        eligible_only = liquidity_tradability_features(
+            [row for row in rows if row["symbol"] in {"AAA", "BBB"}],
+            expected_symbols=["AAA", "BBB"], session_dates=dates,
+            minimum_universe_coverage=0.60,
+        )
+        self.assertEqual(all_symbols["ranking_cohort_symbols"], ["AAA", "BBB"])
+        self.assertEqual(all_symbols["symbols"]["CCC"]["reason"], "excluded_from_ranking_cohort")
+        self.assertEqual(all_symbols["symbols"]["AAA"]["score"], eligible_only["symbols"]["AAA"]["score"])
+        self.assertEqual(all_symbols["symbols"]["BBB"]["score"], eligible_only["symbols"]["BBB"]["score"])
 
 
 if __name__ == "__main__":

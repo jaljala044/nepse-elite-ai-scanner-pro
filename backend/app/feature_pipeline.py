@@ -191,16 +191,26 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},
     }
+    # Preserve the exact source symbol for security-footprint grouping.
+    # A separate normalized view supports symbol-level analytical consumers;
+    # duplicates remain present so the breakout validator can reject collisions.
     by_symbol = {}
+    normalized_by_symbol = {}
     for row in prices:
-        symbol = str(row.get("symbol", "")).strip().upper()
-        by_symbol.setdefault(symbol, []).append({**row, "symbol": symbol})
+        raw_symbol = str(row.get("symbol", ""))
+        normalized_symbol = raw_symbol.strip().upper()
+        if raw_symbol:
+            by_symbol.setdefault(raw_symbol, []).append(row)
+        if normalized_symbol:
+            normalized_by_symbol.setdefault(normalized_symbol, []).append(
+                {**row, "symbol": normalized_symbol}
+            )
     security_features = {
         symbol: security_footprint(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
+        for symbol, items in sorted(by_symbol.items()) if symbol.strip()
     }
     trend_features = {}
-    for symbol, items in sorted(by_symbol.items()):
+    for symbol, items in sorted(normalized_by_symbol.items()):
         if not symbol:
             continue
         required_ohlc = ("session_date", "close", "high", "low")
@@ -221,14 +231,14 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             trend_features[symbol] = minervini_trend_template(items)
     volume_features = {
         symbol: volume_vsa_features(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
+        for symbol, items in sorted(normalized_by_symbol.items()) if symbol
     }
     wyckoff_features = {
         symbol: wyckoff_event_features(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
+        for symbol, items in sorted(normalized_by_symbol.items()) if symbol
     }
     smc_features_by_symbol = {}
-    for symbol, items in sorted(by_symbol.items()):
+    for symbol, items in sorted(normalized_by_symbol.items()):
         if not symbol:
             continue
         required_smc_ohlc = ("session_date", "open", "high", "low", "close")
@@ -248,13 +258,19 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     # explicit completion markers and the same PIT calendar/cutoff. Never
     # feed them into component candidates or aggregate scoring.
     failed_breakout_by_symbol = {}
-    for symbol, items in sorted(by_symbol.items()):
+    for symbol, items in sorted(normalized_by_symbol.items()):
         if not symbol:
             continue
-        contract = price_contract_by_symbol.get(symbol, {})
+        scoped_sessions = {str(item.get("session_date", "")) for item in items}
+        scoped_failures = [
+            failure for failure in price_contract_failures
+            if str(failure.get("symbol", "")).strip().upper() == symbol
+            and str(failure.get("session_date", "")) in scoped_sessions
+        ]
+        scoped_contract_ok = bool(scoped_sessions) and not scoped_failures
         failed_breakout_by_symbol[symbol] = detect_failed_breakouts(
             items,
-            eligible=bool(valid_calendar and contract.get("score_eligible") is True),
+            eligible=bool(valid_calendar and scoped_contract_ok),
             verified_sessions=canonical_session_list,
             as_of=canonical_session_list[-1] if canonical_session_list else None,
             decision_at=decision_time,
@@ -269,7 +285,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             and str(row.get("session_date", "")) in canonical_sessions
         ]
         relative_strength = relative_strength_universe(
-            {symbol: by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
+            {symbol: normalized_by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
             benchmark_rows,
             expected_symbols=expected_rs_symbols,
         )

@@ -32,7 +32,7 @@ class _EnvelopeSeal:
 
 
 # Weak keys avoid retaining issuance capabilities after their envelopes are discarded.
-_ISSUED_ENVELOPES: WeakKeyDictionary[_EnvelopeSeal, str] = WeakKeyDictionary()
+_ISSUED_ENVELOPES: WeakKeyDictionary[_EnvelopeSeal, tuple[str, Any, Any]] = WeakKeyDictionary()
 
 
 class QualificationError(ValueError):
@@ -302,14 +302,17 @@ def _create_qualification_envelope(
     except (ValueError, TypeError, OverflowError, RecursionError) as exc:
         raise QualificationError("envelope_serialization_invalid") from exc
     seal = _EnvelopeSeal()
-    _ISSUED_ENVELOPES[seal] = envelope_id
-    return QualificationEnvelope(
+    envelope = QualificationEnvelope(
         envelope_id=envelope_id, symbol=symbol, security_id=security_id,
         horizon=requested_horizon, decision_cutoff=decision_cutoff,
         policy_version=policy_version, evidence=frozen_evidence,
         gates=frozen_gates, trusted_eligible=True, created_at=created,
         _seal=seal,
     )
+    # Bind the issuance capability to the exact frozen objects. Replacing
+    # evidence with a custom Mapping cannot split digest and freshness views.
+    _ISSUED_ENVELOPES[seal] = (envelope_id, frozen_evidence, frozen_gates)
+    return envelope
 
 
 def create_qualification_envelope(
@@ -348,7 +351,10 @@ def buy_authorized(envelope: QualificationEnvelope | None) -> bool:
             type(envelope) is QualificationEnvelope
             and type(envelope._seal) is _EnvelopeSeal
             and type(envelope.envelope_id) is str
-            and _ISSUED_ENVELOPES.get(envelope._seal) == envelope.envelope_id
+            and (issued := _ISSUED_ENVELOPES.get(envelope._seal)) is not None
+            and issued[0] == envelope.envelope_id
+            and envelope.evidence is issued[1]
+            and envelope.gates is issued[2]
             and envelope.trusted_eligible is True
             and type(envelope.evidence) is tuple
             and envelope.evidence

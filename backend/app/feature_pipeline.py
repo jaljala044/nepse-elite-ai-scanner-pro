@@ -67,7 +67,9 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                          if not row.get("trade_date") or date_not_after_cutoff(row, "trade_date")]
 
     def valid_digest(value):
-        digest = str(value or "").lower()
+        if not isinstance(value, str):
+            return False
+        digest = value.lower()
         return len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest)
 
     price_contract_failures = []

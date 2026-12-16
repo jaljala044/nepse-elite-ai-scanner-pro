@@ -56,6 +56,9 @@ assert.match(sw, /req\.method !== "GET"/, "non-GET requests must never be interc
 assert.match(sw, /url\.origin !== self\.location\.origin/, "cross-origin requests must pass through");
 assert.match(sw, /startsWith\(SCOPE\)/, "requests outside the app scope (API) must not be cached");
 assert.match(sw, /req\.mode === "navigate"/, "navigation must be network-first with shell fallback");
+assert.match(sw, /fetch\(req\)\.catch/, "online navigation must check the network before offline fallback");
+assert.doesNotMatch(html, /location\.reload\(\)/, "worker takeover must not discard unsaved drawings or hypothetical plans");
+assert.match(html, /Reload after saving temporary chart drawings and hypothetical plan state/, "controller changes must preserve unsaved work and give the user a safe reload notice");
 // The fetch handler must not cache API paths: /v1 and /health live outside SCOPE,
 // and the handler returns early for anything not under SCOPE.
 assert.ok(!/caches\.(open|match|put)\([^)]*v1\//.test(sw), "API responses must never enter the cache");

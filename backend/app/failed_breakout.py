@@ -21,6 +21,7 @@ from datetime import date, datetime
 from enum import Enum
 from fractions import Fraction
 from math import isfinite
+from zoneinfo import ZoneInfo
 
 
 def _threshold(price: float, pct: float, sign: int) -> Fraction:
@@ -626,6 +627,9 @@ def detect_failed_breakouts(
         decision_time = datetime.fromisoformat(str(decision_at).replace("Z", "+00:00"))
         if decision_time.utcoffset() is None:
             raise ValueError("Decision timestamp must be timezone-aware")
+        kathmandu_decision_date = decision_time.astimezone(ZoneInfo("Asia/Kathmandu")).date()
+        if cutoff > kathmandu_decision_date:
+            raise ValueError("Cutoff session is after the Kathmandu decision date")
         calendar = [date.fromisoformat(str(day)).isoformat() for day in verified_sessions]
 
         if calendar != sorted(set(calendar)):

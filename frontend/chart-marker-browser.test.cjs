@@ -57,6 +57,6 @@ async function main(){
   assert.deepEqual(errors,[]);
   await mobile.close();
   console.log("Chromium price markers: coincident high/low line separation, label separation, exact price alignment, previous-close dash, daily/weekly/monthly and 20/80/200 visible bars passed.");
- }finally{await browser.close();server.close();}
+ }finally{await browser.close();}
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

@@ -92,6 +92,20 @@ def _route_contract(name: str, result: dict) -> bool:
         return (code == 404 and payload.get("status") == "UNAVAILABLE") or code == 200
     return name in ("candidate_history", "intraday_chart") and code == 200
 
+def route_paths(cutoff: str | None = None) -> dict[str, str]:
+    """Named staging paths; historical chart checks carry both release identities."""
+    decision_cutoff = cutoff or datetime.now(timezone.utc).isoformat()
+    return {
+        "candidate_history": "/v1/research/candidate-history/NABIL",
+        "daily_chart": "/v1/research/historical/NABIL?" + urlencode({
+            "decision_cutoff": decision_cutoff,
+            "generation_id": os.environ.get("NEPSE_STAGING_GENERATION_ID", "probe-generation"),
+            "release_id": os.environ.get("NEPSE_STAGING_RELEASE_ID", "probe-release"),
+        }),
+        "intraday_chart": "/v1/research/intraday/NABIL",
+    }
+
+
 def main() -> int:
     base = os.environ.get("NEPSE_STAGING_BASE_URL", "").rstrip("/")
     username, password = os.environ.get("NEPSE_STAGING_USER", ""), os.environ.get("NEPSE_STAGING_PASSWORD", "")
@@ -109,11 +123,7 @@ def main() -> int:
         return 2
     authorization = "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
     host_header = os.environ.get("NEPSE_STAGING_HOST_HEADER")
-    paths = {
-        "candidate_history": "/v1/research/candidate-history/NABIL",
-        "daily_chart": "/v1/research/historical/NABIL?" + urlencode({"decision_cutoff": datetime.now(timezone.utc).isoformat()}),
-        "intraday_chart": "/v1/research/intraday/NABIL",
-    }
+    paths = route_paths()
     output = {"schema": "nepse-nabil-staging-auth-probe/3",
         "captured_at_utc": datetime.now(timezone.utc).isoformat(),
         "origin_host": parsed.hostname, "credentials_disclosed": False,

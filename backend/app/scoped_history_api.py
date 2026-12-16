@@ -35,12 +35,17 @@ _REQUIRED_LIFECYCLE_FIELDS = {
     "valid_from_evidence_artifact", "valid_from_evidence_sha256",
     "valid_to_evidence_artifact", "valid_to_evidence_sha256",
     "lifecycle_events_artifact", "lifecycle_events_sha256",
-    "lifecycle_completeness_status", "suspensions_artifact",
-    "suspensions_sha256",
+    "lifecycle_completeness_status", "lifecycle_rights_status",
+    "lifecycle_rights_artifact", "lifecycle_rights_sha256",
+    "suspensions_artifact", "suspensions_sha256",
 }
 _REQUIRED_ROW_FIELDS = {
-    "observation_status", "evidence_id", "source_payload_sha256",
-    "available_at", "rights_status", "adjustment_basis",
+    "observation_status", "evidence_id", "source_id", "source_payload_sha256",
+    "available_at", "rights_status", "rights_evidence_id", "rights_evidence_sha256",
+    "adjustment_basis", "price_basis_reviewed", "price_basis_status",
+    "price_basis_evidence_id", "price_basis_evidence_sha256",
+    "corporate_action_status", "corporate_action_evidence_id",
+    "corporate_action_evidence_sha256",
 }
 _OHLCV_FIELDS = ("open", "high", "low", "close", "volume")
 _REQUIRED_WARMUP_SESSIONS = 200
@@ -148,7 +153,8 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 or status != "verified_primary_first_trade"
                 or not valid_from
                 or urlparse((lifecycle_row.get("valid_from_evidence_uri") or "").strip()).scheme != "https"
-                or lifecycle_row.get("lifecycle_completeness_status") != "verified_complete"):
+                or lifecycle_row.get("lifecycle_completeness_status") != "verified_complete"
+                or lifecycle_row.get("lifecycle_rights_status") != "approved"):
             blockers.append("lifecycle_primary_evidence_or_event_coverage_unverified")
             lifecycle = None
         else:
@@ -162,6 +168,9 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 suspension_bytes = _verify_repository_artifact(
                     lifecycle_row["suspensions_artifact"],
                     lifecycle_row["suspensions_sha256"])
+                _verify_repository_artifact(
+                    lifecycle_row["lifecycle_rights_artifact"],
+                    lifecycle_row["lifecycle_rights_sha256"])
                 event_manifest = json.loads(event_bytes.decode("utf-8"))
                 suspensions = json.loads(suspension_bytes.decode("utf-8"))
                 if (not isinstance(event_manifest, dict)
@@ -173,6 +182,7 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                         or event_manifest.get("delisting_date") != valid_to
                         or event_manifest.get("lifecycle_complete") is not True
                         or event_manifest.get("suspensions_sha256") != lifecycle_row["suspensions_sha256"]
+                        or event_manifest.get("lifecycle_rights_sha256") != lifecycle_row["lifecycle_rights_sha256"]
                         or not isinstance(suspensions, list)):
                     raise ValueError("lifecycle_event_manifest_mismatch")
                 if datetime.strptime(valid_from, "%Y-%m-%d").strftime("%Y-%m-%d") != valid_from:
@@ -209,11 +219,23 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 blockers.append("canonical_row_evidence_contract_incomplete")
                 break
             digest = str(row.get("source_payload_sha256") or "").lower()
+            evidence_ids = ("evidence_id", "rights_evidence_id",
+                            "price_basis_evidence_id", "corporate_action_evidence_id")
+            evidence_hashes = ("source_payload_sha256", "rights_evidence_sha256",
+                               "price_basis_evidence_sha256", "corporate_action_evidence_sha256")
             if (str(row.get("security_id") or "") != str(security_id or "")
-                    or not _SHA256.fullmatch(digest)
-                    or not isinstance(row.get("evidence_id"), str)
-                    or not row["evidence_id"].strip()
+                    or not isinstance(row.get("source_id"), str) or not row["source_id"].strip()
+                    or any(not isinstance(row.get(key), str) or not row[key].strip()
+                           for key in evidence_ids)
+                    or any(not isinstance(row.get(key), str)
+                           or not _SHA256.fullmatch(row[key].lower())
+                           for key in evidence_hashes)
                     or row.get("rights_status") != "approved"
+                    or row.get("price_basis_reviewed") is not True
+                    or row.get("price_basis_status") not in {
+                        "verified_unadjusted_no_actions", "verified_adjusted"
+                    }
+                    or row.get("corporate_action_status") not in {"clear", "adjusted_verified"}
                     or row.get("observation_status") != "traded"
                     or row.get("adjustment_basis") not in {
                         "raw_unadjusted", "split_adjusted", "total_return_adjusted"

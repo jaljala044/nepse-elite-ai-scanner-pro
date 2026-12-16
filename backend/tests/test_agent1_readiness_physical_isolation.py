@@ -169,6 +169,44 @@ class Agent1PhysicalReadinessTests(unittest.TestCase):
         self.assertIsNone(result["symbols_with_price_history"])
         self.assertIsNone(result["latest_session"])
 
+    def test_a28_rows_without_explicit_eligibility_evidence_are_not_eligible(self):
+        import duckdb
+        from app.main import _staging_db_counts
+        db = Path(self.tmp.name) / "unproven.duckdb"
+        con = duckdb.connect(str(db))
+        try:
+            con.execute("""
+                CREATE TABLE generation_state (
+                    generation_id VARCHAR, release_id VARCHAR, status VARCHAR,
+                    symbol_count BIGINT, record_count BIGINT,
+                    created_at TIMESTAMPTZ, activated_at TIMESTAMPTZ,
+                    rolled_back_at TIMESTAMPTZ
+                )
+            """)
+            con.execute("""
+                INSERT INTO generation_state VALUES
+                ('g1', 'r1', 'activated', 1, 1,
+                 TIMESTAMPTZ '2026-01-01 09:00:00+00',
+                 TIMESTAMPTZ '2026-01-01 09:01:00+00', NULL)
+            """)
+            con.execute("""
+                CREATE TABLE gen_historical_ohlcv (
+                    security_id VARCHAR, trading_date DATE,
+                    restriction_flags VARCHAR, generation_id VARCHAR
+                )
+            """)
+            con.execute("""
+                INSERT INTO gen_historical_ohlcv VALUES
+                ('NEPSE:AAA:8101', DATE '2026-01-02', '[]', 'g1')
+            """)
+        finally:
+            con.close()
+        with patch.dict(os.environ, {"NEPSE_STAGING_DB": str(db)}):
+            result = _staging_db_counts(["AAA"])
+        self.assertEqual(result["candidate_symbols_with_price_history"], 1)
+        self.assertEqual(result["eligible_candidate_symbols_with_price_history"], 0)
+        self.assertIsNone(result["latest_eligible_session"])
+
     def test_a28_restricted_symbols_remain_loaded_but_not_eligible_candidate_history(self):
         result = self._counts()
         self.assertEqual(result["symbols_with_price_history"], 1)

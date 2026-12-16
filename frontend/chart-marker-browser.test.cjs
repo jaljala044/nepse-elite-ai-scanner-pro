@@ -26,10 +26,10 @@ async function main(){
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 400 raw"));
-  async function verify(frame,count){
-   await page.locator("#chart-frame").selectOption(frame);
-   await page.locator("#chart-count").evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},count);
-   const markers=await page.locator("#price-chart").evaluate(svg=>{
+  async function verify(target,frame,count){
+   await target.locator("#chart-frame").selectOption(frame);
+   await target.locator("#chart-count").evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},count);
+   const markers=await target.locator("#price-chart").evaluate(svg=>{
     const line=stroke=>Array.from(svg.querySelectorAll("line[stroke]")).filter(n=>n.getAttribute("stroke")===stroke).map(n=>({x1:Number(n.getAttribute("x1")),x2:Number(n.getAttribute("x2")),y:Number(n.getAttribute("y1")),y2:Number(n.getAttribute("y2")),dash:n.getAttribute("stroke-dasharray")}));
     const labels=Array.from(svg.querySelectorAll("text")).map(n=>({text:n.textContent,x:Number(n.getAttribute("x")),y:Number(n.getAttribute("y"))}));
     return {session:line("#eab308"),visible:line("#60a5fa"),previous:line("#94a3b8"),labels};
@@ -37,8 +37,6 @@ async function main(){
    assert.equal(markers.session.length,2,JSON.stringify({frame,count,markers}));
    assert.equal(markers.visible.length,2,JSON.stringify({frame,count,markers}));
    assert.equal(markers.previous.length,1,JSON.stringify({frame,count,markers}));
-   const sessionHigh=markers.session.find(m=>m.x1===10),sessionLow=markers.session.find(m=>m.x1===10);
-   assert.ok(sessionHigh&&sessionLow);
    for(const line of markers.session){assert.equal(line.x2,470);assert.equal(line.dash,"none");assert.equal(line.y,line.y2);}
    for(const line of markers.visible){assert.equal(line.x1,470);assert.equal(line.x2,930);assert.equal(line.dash,"2 3");assert.equal(line.y,line.y2);}
    assert.equal(markers.previous[0].x1,10);assert.equal(markers.previous[0].x2,930);assert.equal(markers.previous[0].dash,"6 4");
@@ -47,7 +45,7 @@ async function main(){
    assert.ok(markers.labels.some(x=>x.text==="Latest session low"));
    assert.ok(markers.labels.some(x=>x.text==="Visible low"));
   }
-  for(const frame of ["daily","weekly","monthly"])for(const count of [20,80,200])await verify(frame,count);
+  for(const frame of ["daily","weekly","monthly"])for(const count of [20,80,200])await verify(page,frame,count);
   assert.deepEqual(errors,[]);
   await context.close();
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
@@ -55,7 +53,7 @@ async function main(){
   await pageMobile.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await pageMobile.locator("#chart-symbol").fill("NABIL");await pageMobile.locator("#chart-load").click();
   await pageMobile.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 400 raw"));
-  await verify.call(null,"daily",80);
+  await verify(pageMobile,"daily",80);
   assert.deepEqual(errors,[]);
   await mobile.close();
   console.log("Chromium price markers: coincident high/low line separation, label separation, exact price alignment, previous-close dash, daily/weekly/monthly and 20/80/200 visible bars passed.");

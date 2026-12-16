@@ -731,7 +731,6 @@ class SectorIsolationWithInvalidPriceTests(unittest.TestCase):
             result["sector_strength"]["sectors"]["HYDRO"]["windows"]["1W"]["status"],
             "observed",
         )
-        self.assertEqual(result["component_candidates"]["AAB"]["sector"], 75 if False else result["component_candidates"]["AAB"]["sector"])
         self.assertIsNotNone(result["component_candidates"]["AAB"]["sector"])
         self.assertIsNone(result["component_candidates"]["AAA"]["sector"])
 

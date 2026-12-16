@@ -40,6 +40,6 @@ listeners["nepse-chart-data"]({detail:{symbol:"NABIL",dailyRows:[]}});
 for(const id of ["stock-overview-date","stock-overview-open","stock-overview-high","stock-overview-low","stock-overview-close"])assert.equal(nodes.get(id).textContent,"—","stale values must clear when a new symbol has no data");
 assert.equal(nodes.get("stock-range-values").textContent,"Unavailable");
 assert.equal(nodes.get("stock-range-marker").hidden,true);
-assert.match(nodes.get("stock-range-track")["aria-label"],/52-week range unavailable/);
+assert.match(nodes.get("stock-range-track")["aria-label"],/52-week range position unavailable/);
 assert.match(nodes.get("stock-overview-status").textContent,/UNKNOWN/);
 console.log("Stock overview daily OHLC, 364-day range and stale-symbol reset tests passed.");

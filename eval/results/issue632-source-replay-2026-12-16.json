@@ -9,7 +9,16 @@
     "evidence_guardrail_ts_sha256": "bdf61cf3fbdb29572881607116209c59ae495d07024efe3021c3b540258d1fca",
     "package_json_sha256": "495ce7973e80346c3ebd4173debc3944bfb85dda185c9d1c4a143b09117ccf83",
     "recovered_lock_sha256": "6a94834a55f193218816401ccb9a0c0b63f822519e886a39ee74608a4bcfd1d5",
-    "lockfile_note": "bun-lock-recovery.txt matches the manifest's bun.lock hash; archive has no root bun.lock and frozen install was not rerun."
+    "lockfile_note": "bun-lock-recovery.txt matches the manifest's bun.lock hash; archive has no root bun.lock and frozen install was not rerun.",
+    "manifest_entries_missing": [
+      "bun.lock",
+      "exports/bun.lock",
+      "exports/verification-output.log",
+      "exports/issue-632-draft-pr.patch",
+      "exports/ISSUE_632_DRAFT_PR_BODY.md",
+      "exports/issue-632-evidence-bundle.zip",
+      "exports/nepse-elite-v3.1-preview-source.zip"
+    ]
   },
   "model": {
     "id": "gemini-4-hydrogen",

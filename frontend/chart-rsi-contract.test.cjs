@@ -12,7 +12,7 @@ assert.ok(build.includes('"indicators.js"'));
 (async()=>{
  const vm=require("node:vm"),listeners=new Map(),elements=new Map(),store=new Map();
  const make=()=>({value:"",checked:false,textContent:"",children:[],attributes:{},addEventListener(type,fn){const key=this.id+":"+type;listeners.set(key,[...(listeners.get(key)||[]),fn]);},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=[...items];},setAttribute(k,v){this.attributes[k]=String(v);}});
- for(const match of html.matchAll(/<(?:input|select|button|svg|p|div|section)\\b[^>]*id="([^"]+)"[^>]*>/g)){const e=make();e.id=match[1];const tag=match[0];e.value=tag.match(/\\bvalue="([^"]*)"/)?.[1]||"";e.checked=/\\bchecked\\b/.test(tag);elements.set(e.id,e);}
+ for(const match of html.matchAll(/<(?:input|select|button|svg|p|div|section)\b[^>]*id="([^"]+)"[^>]*>/g)){const e=make();e.id=match[1];const tag=match[0];e.value=tag.match(/\bvalue="([^"]*)"/)?.[1]||"";e.checked=/\bchecked\b/.test(tag);elements.set(e.id,e);}
  const el=id=>{if(!elements.has(id)){const e=make();e.id=id;elements.set(id,e);}return elements.get(id);};
  el("chart-frame").value="daily";el("chart-rsi-smoothing").value="SMMA";el("chart-symbol").value="NABIL";el("chart-count").value="80";el("chart-ipda").value="0";el("chart-tool").value="none";el("chart-profile").checked=false;
  const document={getElementById:el,createElement:()=>make(),createElementNS:()=>make(),dispatchEvent:()=>{},fullscreenElement:null};

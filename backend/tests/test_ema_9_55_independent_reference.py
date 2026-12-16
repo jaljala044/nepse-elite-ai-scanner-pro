@@ -64,6 +64,17 @@ class IndependentEMA955ReferenceTests(unittest.TestCase):
         self.assertEqual(result["status"], "BLOCKED_INCOMPLETE_STRATEGY")
         self.assertIn("volume_threshold_and_illiquidity_exclusions", result["blocked_rules"])
 
+    def test_stale_bullish_cross_is_rejected_if_ema9_falls_below_ema55(self):
+        closes = [100.0 - 0.2 * i for i in range(55)]
+        closes += [closes[-1] + 0.8 * (i + 1) for i in range(10)]
+        closes += [closes[-1] - 0.3 * i for i in range(1, 24)]
+        closes.append(92.0)
+        start = date(2025, 4, 1)
+        rows = [{"date":(start+timedelta(days=i)).isoformat(),"open":v-0.1,"high":v+0.5,"low":v-0.5,"close":v,"volume":15000.0,"completed":True} for i,v in enumerate(closes)]
+        result = evaluate_candidate(rows, support_level=90.0, sideways_market_confirmed=True, not_near_resistance=True)
+        self.assertEqual(result["status"], "NO_TRADE")
+        self.assertEqual(result["reason"], "ema9_no_longer_above_ema55")
+
     def test_support_must_be_explicitly_marked(self):
         result = evaluate_candidate(synthetic_bars(), support_level=None, sideways_market_confirmed=True, not_near_resistance=True)
         self.assertEqual(result["status"], "BLOCKED_SUPPORT_UNCONFIRMED")

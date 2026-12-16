@@ -27,8 +27,9 @@ const server=http.createServer((req,res)=>{
 });
 async function main(){
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
- const browser=await chromium.launch({headless:true});
+ let browser=null;
  try{
+  browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   const page=await context.newPage(),errors=[];
   page.on("pageerror",e=>errors.push(e.message));
@@ -58,7 +59,7 @@ async function main(){
   assert.equal(await page.locator("#stock-range-values").textContent(),"Insufficient history");
   assert.match(await page.locator("#stock-range-note").textContent(),/full 364-day window/);
   assert.equal(await page.locator("#stock-range-marker").isHidden(),true);
-  assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/unavailable because history is shorter than 364 calendar days/);
+  assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/52-week range position unavailable because history is shorter than 364 calendar days/);
   mode="future";await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN — Future-dated daily history is ineligible"));
   assert.equal(await page.locator("#stock-overview-open").textContent(),"—");
@@ -70,7 +71,7 @@ async function main(){
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN — History unavailable"));
   assert.equal(await page.locator("#stock-overview-open").textContent(),"—");
   assert.equal(await page.locator("#stock-range-values").textContent(),"Unavailable");
-  assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/52-week range unavailable/);
+  assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/52-week range position unavailable/);
   await page.setViewportSize({width:390,height:844});
   await page.locator("#chart-symbol").fill("NABIL");mode="full";await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("NABIL"));
@@ -80,6 +81,9 @@ async function main(){
   assert.deepEqual(errors,[]);
   await context.close();
   console.log("Chromium stock overview: full 364-day range, exact OHLC, insufficient-history withholding, stale-symbol clearing, and mobile layout passed.");
- }finally{await browser.close();server.close();}
+ }finally{
+  try{if(browser)await browser.close();}
+  finally{await new Promise(resolve=>server.close(resolve));}
+ }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

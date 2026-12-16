@@ -771,4 +771,11 @@ app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfol
 
 # CH09 publisher-linked headline feed; public metadata only, no article-body storage.
 from .news_feed import router as news_router
-app.include_router(news_router)
+for _news_route in news_router.routes:
+    app.add_api_route(
+        _news_route.path, _news_route.endpoint,
+        methods=sorted(_news_route.methods),
+        status_code=_news_route.status_code,
+        tags=_news_route.tags,
+        name=_news_route.name,
+    )

@@ -14,7 +14,8 @@ from .volume_vsa_features import volume_vsa_features
 from .source_trust_registry import _utc
 
 
-def reviewed_price_features(record, *, symbol, security_id, cutoff):
+def reviewed_price_features(record, *, symbol, security_id, cutoff,
+                            latest_verified_session: str | None = None):
     """Reject mixed identity, incomplete candles and malformed histories."""
     rows = record.get("history")
     sessions = record.get("reviewed_sessions")
@@ -66,15 +67,26 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff):
     trend = minervini_trend_template(normalized)
     volume = volume_vsa_features(normalized)
     structure = detect_structure(normalized)
+    latest_verified = None
+    if isinstance(latest_verified_session, str):
+        try:
+            parsed_latest = date.fromisoformat(latest_verified_session)
+            if parsed_latest.isoformat() == latest_verified_session and parsed_latest <= local_day:
+                latest_verified = latest_verified_session
+        except ValueError:
+            latest_verified = None
+    session_coverage_current = latest_verified is not None and days[-1] == latest_verified
     return {
         "history_sessions": len(days), "last_session": days[-1],
+        "latest_verified_session": latest_verified,
+        "session_coverage_status": "current" if session_coverage_current else "stale_or_unverified",
         "trend": trend, "volume": volume, "structure": structure,
         "research_checks": {
-            "data_quality": "pass",
-            "trend_structure": ("unavailable" if trend["status"] != "observed" or structure["status"] != "screened"
+            "data_quality": ("pass" if session_coverage_current else "unavailable"),
+            "trend_structure": ("unavailable" if not session_coverage_current or trend["status"] != "observed" or structure["status"] != "screened"
                                 else "pass" if all(trend["checks"].values()) and structure["bias"] == "bullish"
                                 else "block" if structure["bias"] == "bearish" else "warn"),
-            "volume_confirmation": ("unavailable" if volume["status"] != "observed"
+            "volume_confirmation": ("unavailable" if not session_coverage_current or volume["status"] != "observed"
                                     else "pass" if volume["interpretation"] == "demand_response_observed"
                                     else "block" if volume["interpretation"] == "supply_response_observed" else "warn"),
         },

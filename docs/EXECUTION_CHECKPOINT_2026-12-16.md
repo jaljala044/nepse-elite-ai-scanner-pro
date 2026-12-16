@@ -83,7 +83,7 @@ This addendum supersedes earlier status statements above for the listed PRs only
 ### Superseded predecessors closed
 
 - #290, #292 and #293 → integrated correction #304.
-- #295 and #309 → public-export correction #307 / integrated evidence successor.
+- #295 → public-export correction #307; #309 → fixture correction preserved in integrated evidence successor #304.
 - #629 → #669; #636 → #681.
 - #644, #667 and #672 → #679.
 - #674, #676, #677 and #678 → #681.

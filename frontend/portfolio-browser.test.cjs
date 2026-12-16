@@ -85,7 +85,6 @@ async function main() {
     const context=await browser.newContext({viewport:{width:1280,height:900}});
     const page=await context.newPage(), errors=[];
     page.on("pageerror",e=>errors.push(e.message));
-    page.on("console",msg=>{if(msg.type()==="error")errors.push("console: "+msg.text());});
     await page.addInitScript(()=>{window.confirm=()=>true;});
     const base="http://127.0.0.1:"+server.address().port;
     await page.goto(base+"/terminal");

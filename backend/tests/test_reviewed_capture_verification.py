@@ -92,6 +92,19 @@ class ReviewedCaptureTests(unittest.TestCase):
         args.update(changes)
         return verify_reviewed_capture(**args)
 
+
+    def test_promotion_builder_rejects_nonstring_or_blank_decision_ids(self):
+        for decision_id in (None, 1, True, [], {}, "", "   "):
+            with self.subTest(decision_id=decision_id):
+                with self.assertRaisesRegex(ValueError, "decision_id is required"):
+                    build_promotion_event(
+                        decision_id=decision_id, action="reject", record={},
+                        registry=self.registry, raw_payload_sha256="0" * 64,
+                        validation={}, decision_time=self.cutoff,
+                        trusted_registry_sha256=self.pin,
+                        reviewer_keys={"test-reviewer": self.key},
+                    )
+
     def test_signed_batch_and_row_verify_without_promoting_bronze(self):
         self.assertTrue(self.verify())
         self.assertEqual(self.record["finality_status"], "provisional")

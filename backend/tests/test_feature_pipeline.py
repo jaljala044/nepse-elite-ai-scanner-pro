@@ -385,35 +385,39 @@ class FeaturePipelineTests(unittest.TestCase):
 
 
 class SectorMembershipPITTests(unittest.TestCase):
-    def snapshot(self, *, changes=None, expected=None, extra=None):
+    def snapshot(self, *, changes=None, expected=None, extra=None,
+                 session_count=127, effective_from_index=0):
+        from datetime import date, timedelta
         from unittest.mock import patch
         day = "2026-11-23"
         cutoff = "2026-11-23T17:00:00Z"
+        start = date.fromisoformat(day) - timedelta(days=session_count - 1)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(session_count)]
         record = {
             "status": "verified", "as_of_status": "verified",
-            "sector_code": "BANK", "effective_from": day,
+            "sector_code": "BANK", "effective_from": days[effective_from_index],
             "effective_to": day, "available_at": cutoff,
             "source_id": "synthetic-sector", "source_payload_sha256": DIGEST,
         }
         record.update(changes or {})
         membership = {"AAA": record, **(extra or {})}
         rows = [{
-            "record_type": "ohlcv", "symbol": "AAA", "session_date": day,
-            "available_at": day + "T16:00:00Z", "open": 10, "high": 11,
+            "record_type": "ohlcv", "symbol": "AAA", "session_date": session,
+            "available_at": session + "T16:00:00Z", "open": 10, "high": 11,
             "low": 9, "close": 10, "previous_close": 9, "volume": 100,
             "source_validation_status": "verified", "source_id": "synthetic-price",
             "source_payload_sha256": DIGEST,
             "price_basis_status": "verified_unadjusted_no_actions",
             "corporate_action_status": "clear",
-        }]
+        } for session in days]
         with patch("app.feature_pipeline.sector_strength_features",
                    return_value={"status": "observed", "sectors": {"BANK": {
                        "score": 75, "score_status": "observed"}}}) as calc:
             result = build_feature_snapshot(
                 rows, cutoff, ["AAA"], sector_membership=membership,
                 expected_sector_members=expected if expected is not None else {"BANK": ["AAA"]},
-                session_dates=[day], session_calendar_evidence=calendar_evidence([day]),
-                session_calendar_manifest=calendar_manifest([day]),
+                session_dates=days, session_calendar_evidence=calendar_evidence(days),
+                session_calendar_manifest=calendar_manifest(days),
             )
         return result, calc
 
@@ -437,7 +441,7 @@ class SectorMembershipPITTests(unittest.TestCase):
     def test_future_availability(self):
         self.assert_withheld(changes={"available_at": "2026-11-23T17:00:00.000001Z"})
 
-    def test_exact_cutoff_and_effective_boundaries(self):
+    def test_exact_cutoff_and_full_window_effective_boundaries(self):
         result, calc = self.snapshot()
         self.assertTrue(result["input_contracts"]["sector_membership"]["score_eligible"])
         self.assertEqual(result["component_candidates"]["AAA"]["sector"], 75)
@@ -454,11 +458,26 @@ class SectorMembershipPITTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assert_withheld(changes=changes)
 
+    def test_membership_starting_inside_six_month_window_is_withheld(self):
+        result, calc = self.snapshot(effective_from_index=1)
+        self.assertFalse(result["input_contracts"]["sector_membership"]["score_eligible"])
+        self.assertEqual(result["input_contracts"]["sector_membership"]["reason"],
+                         "membership_not_valid_for_full_sector_window:AAA")
+        self.assertEqual(result["sector_strength"]["status"], "insufficient_evidence")
+        self.assertIsNone(result["component_candidates"]["AAA"]["sector"])
+        calc.assert_not_called()
+
+    def test_short_calendar_is_withheld(self):
+        result, calc = self.snapshot(session_count=126)
+        self.assertFalse(result["input_contracts"]["sector_membership"]["score_eligible"])
+        self.assertEqual(result["input_contracts"]["sector_membership"]["reason"],
+                         "canonical_session_calendar_too_short_for_sector_membership_window")
+        calc.assert_not_called()
+
     def test_wrong_sector(self):
         self.assert_withheld(changes={"sector_code": "HYDRO"})
 
     def test_non_string_digest_cannot_pass_sector_membership_provenance(self):
-        # A 64-digit integer stringifies to 64 hexadecimal characters.
         self.assert_withheld(changes={"source_payload_sha256": 10**63})
 
     def test_duplicate_cross_sector_member(self):

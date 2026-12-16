@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", nextId: 1 };
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongPreferenceReadback: "", nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -70,7 +70,7 @@ const server = http.createServer((req,res) => {
     if (parts[3]==="transactions" && method==="POST") {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.holdNextTransactionResponse){state.holdNextTransactionResponse=false;state.pendingTransactionResponse=()=>{res.destroy();state.pendingTransactionResponse=null;};return;}send(res,201,tx);});return;
     }
-    if (parts[3]==="preferences" && parts.length===4 && method==="GET") return send(res,200,{portfolio_id:id,preferences:state.preferences.filter(x=>x.portfolio_id===id)});
+    if (parts[3]==="preferences" && parts.length===4 && method==="GET") return send(res,200,{portfolio_id:id,preferences:state.preferences.filter(x=>x.portfolio_id===id).map(x=>state.wrongPreferenceReadback===id?{...x,horizon:"short_term",risk_preference:"capital_protection"}:x)});
     if (parts[3]==="preferences" && parts.length===5 && method==="PUT") {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const item={symbol:parts[4],...data,portfolio_id:id,updated_at:"2026-12-16T10:00:00Z"};state.preferences=state.preferences.filter(x=>!(x.portfolio_id===id&&x.symbol===item.symbol)).concat(item);send(res,200,item);});return;
     }
@@ -259,8 +259,13 @@ async function main() {
     await page.locator("#portfolio-pref-symbol").fill("CFCL");
     await page.locator("#portfolio-pref-horizon").selectOption("one_to_three_months");
     await page.locator("#portfolio-pref-risk").selectOption("aggressive_growth");
+    state.wrongPreferenceReadback = "p1";
     await page.locator("#portfolio-preference-form button[type=submit]").click();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-preferences").textContent.includes("aggressive_growth"));
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("exact portfolio readback is not yet verified"));
+    assert.doesNotMatch(await page.locator("#portfolio-form-status").textContent(),/preferences saved and verified/i);
+    state.wrongPreferenceReadback = "";
+    await page.locator("#portfolio-preference-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("preferences saved and verified"));
     assert.ok(state.calls.some(x=>x.method==="PUT"&&x.path.endsWith("/preferences/CFCL")));
 
     const beforeInvalid=state.transactions.length;

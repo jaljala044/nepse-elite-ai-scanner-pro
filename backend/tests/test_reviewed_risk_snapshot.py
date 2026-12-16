@@ -863,3 +863,31 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             snapshot.latest_by_record[self.ids[0]] = b"{}"
         self.assertIsInstance(snapshot.latest_by_record[self.ids[0]], bytes)
         self.assertEqual(json.loads(snapshot.latest_by_record[self.ids[0]])["record_id"], self.ids[0])
+
+    def test_provider_deepcopies_only_selected_attestations(self):
+        from unittest.mock import patch
+        from app.reviewed_risk_provider import ReviewedRiskProvider
+        provider = object.__new__(ReviewedRiskProvider)
+        provider._config = {
+            "attestations": {
+                "selected": {"reviewer": "trusted"},
+                "unrelated": {"reviewer": "not-selected"},
+            },
+            "registry": {"pinned": True},
+        }
+        copied = []
+        real_deepcopy = copy.deepcopy
+        def observed(value):
+            copied.append(value)
+            return real_deepcopy(value)
+        with patch("app.reviewed_risk_provider.deepcopy", side_effect=observed), \
+             patch("app.reviewed_risk_provider.evaluate_reviewed_candidate",
+                   return_value={"decision": "NO_TRADE"}) as evaluator:
+            result = provider.evaluate(
+                symbol="SYNTH", horizon="swing", decision_cutoff="2026-01-05T12:00:00Z",
+                record_ids=["selected"])
+        self.assertEqual(result["decision"], "NO_TRADE")
+        self.assertEqual(copied, [{"selected": {"reviewer": "trusted"}}])
+        self.assertEqual(evaluator.call_args.kwargs["attestations"],
+                         {"selected": {"reviewer": "trusted"}})
+        self.assertEqual(evaluator.call_args.kwargs["registry"], {"pinned": True})

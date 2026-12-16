@@ -85,6 +85,14 @@ class EMAResearchTests(unittest.TestCase):
                 self.assertFalse(result["known_conditions_met"])
                 self.assertFalse(result["production_eligible"])
 
+    def test_finite_inputs_cannot_emit_nonfinite_support_distance(self):
+        rows = fixture([100] * 55 + [110, 111])
+        result = observe(rows, support_reference_price=5e-324)
+        self.assertEqual(result["reason"], "nonfinite_support_distance")
+        self.assertIsNone(result["support_distance_pct"])
+        self.assertFalse(result["known_conditions_met"])
+        self.assertEqual(result["action"], "NO TRADE")
+
     def test_range_bound_context_must_be_explicit_true(self):
         rows = fixture([100] * 55 + [110, 111])
         for value in (False, None, "true", 1):

@@ -235,5 +235,39 @@ class CaptureReadbackTests(unittest.TestCase):
             _utc(datetime(2026, 1, 5, 10, 0))
 
 
+    def test_verified_payload_cache_reuses_one_immutable_buffer(self):
+        import os
+        from unittest.mock import patch
+        from app.reviewed_capture_readback import read_bronze_capture
+
+        cache = {}
+        with patch("app.reviewed_capture_readback.os.open", wraps=os.open) as opened:
+            first = read_bronze_capture(
+                self.record_id, database_path=self.db, capture_root=self.root,
+                _payload_cache=cache)
+            second = read_bronze_capture(
+                self.record_id, database_path=self.db, capture_root=self.root,
+                _payload_cache=cache)
+        self.assertIsNotNone(first)
+        self.assertIsNotNone(second)
+        self.assertIs(first[1], second[1])
+        self.assertEqual(opened.call_count, 1)
+
+    def test_aggregate_payload_budget_denies_before_read(self):
+        from unittest.mock import patch
+        from app.reviewed_capture_readback import read_bronze_capture
+
+        cache = {}
+        with patch("app.reviewed_capture_readback.os.open") as opened:
+            result = read_bronze_capture(
+                self.record_id, database_path=self.db, capture_root=self.root,
+                _payload_cache=cache,
+                _max_total_payload_bytes=len(self.payload) - 1)
+        self.assertIsNone(result)
+        self.assertEqual(cache, {})
+        opened.assert_not_called()
+
+
+
 if __name__ == "__main__":
     unittest.main()

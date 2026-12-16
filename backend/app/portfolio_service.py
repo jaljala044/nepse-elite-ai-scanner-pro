@@ -245,6 +245,21 @@ def _transaction(row):
              "trade_date", "created_at")}
 
 
+def transaction_by_idempotency_key(owner: str, idempotency_key: str) -> dict | None:
+    """Resolve an uncertain write using only the authenticated owner's opaque key."""
+    key = str(idempotency_key).strip()
+    if not key or len(key) > 200:
+        raise ValueError("idempotency_key must contain 1 to 200 characters")
+    with _connect() as con:
+        row = con.execute(
+            """SELECT tx.* FROM portfolio_transactions AS tx
+               JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner
+               WHERE tx.owner=? AND tx.idempotency_key=? AND p.deleted_at IS NULL""",
+            (owner, key),
+        ).fetchone()
+    return _transaction(row) if row else None
+
+
 def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:
     rows = con.execute("""SELECT * FROM portfolio_transactions
         WHERE owner=? AND portfolio_id=?

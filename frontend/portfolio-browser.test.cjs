@@ -143,7 +143,7 @@ async function main() {
     await page.locator("#portfolio-rename-name").fill("Must not remain visible");
     await page.locator("#portfolio-rename-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
-    assert.equal(await page.locator("#portfolio-name").textContent,"No portfolio selected");
+    assert.equal(await page.locator("#portfolio-name").textContent(),"No portfolio selected");
     assert.equal(await page.locator("#portfolio-positions").textContent(),"");
     assert.equal(await page.locator("#portfolio-transactions").textContent(),"");
     assert.equal(await page.locator("#portfolio-management").hidden,true);

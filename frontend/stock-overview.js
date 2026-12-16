@@ -32,6 +32,7 @@
       for(const id of ["date","open","high","low","close"])set("stock-overview-"+id,"—");
       set("stock-range-values","Unavailable");set("stock-range-low","Low —");set("stock-range-high","High —");
       set("stock-range-note","A full 364-day observed window is required. No prior symbol values are retained.");
+      const track=byId("stock-range-track");if(track)track.setAttribute("aria-label","52-week range unavailable. A full 364-day observed window is required.");
       const marker=byId("stock-range-marker");if(marker)marker.hidden=true;
     };
     if(!result){clear("Select a symbol and load observed daily history.");return;}
@@ -42,6 +43,7 @@
       set("stock-range-values","Insufficient history");
       set("stock-range-low","Low —");set("stock-range-high","High —");
       set("stock-range-note","Available history begins "+result.available_start+"; a full 364-day window from "+result.required_start+" is required. No range is inferred.");
+      const track=byId("stock-range-track");if(track)track.setAttribute("aria-label","52-week range unavailable because history is shorter than 364 calendar days.");
       const marker=byId("stock-range-marker");if(marker)marker.hidden=true;
       return;
     }
@@ -50,7 +52,8 @@
     set("stock-range-values",fmt(range.low)+" – "+fmt(range.high));
     set("stock-range-low","Low "+fmt(range.low));set("stock-range-high","High "+fmt(range.high));
     set("stock-range-note","Observed 364-day window "+range.start+" to "+range.end+". Source coverage and session completeness are not independently certified.");
-    const marker=byId("stock-range-marker");if(marker){marker.hidden=false;marker.style.left=range.position+"%";marker.setAttribute("aria-label","Latest close at "+range.position.toFixed(1)+" percent of observed range");}
+    const track=byId("stock-range-track");if(track)track.setAttribute("aria-label","52-week range position: latest close "+fmt(result.latest.close)+", "+range.position.toFixed(1)+" percent of observed range from "+fmt(range.low)+" to "+fmt(range.high)+".");
+    const marker=byId("stock-range-marker");if(marker){marker.hidden=false;marker.style.left=range.position+"%";}
   }
   const api=Object.freeze({summarize,validRows});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseStockOverview=api;

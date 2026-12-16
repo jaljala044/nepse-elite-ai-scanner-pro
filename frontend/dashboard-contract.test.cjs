@@ -582,6 +582,14 @@ test("financial dashboard preserves source units, periods and provenance without
   assert.match(rendered,/2,500,000 NPR/);
   assert.match(rendered,/Metric unit mapping unavailable/);
   assert.match(rendered,/unresolved_source_unit_mapping/);
+
+  assert.match(rendered,/Unverified unit hint \(not applied\) NPR thousands/);
+  assert.match(rendered,/Unit normalization factor \(not applied\) unavailable/);
+  assert.match(rendered,/reported/);
+  for(const token of ["source-sha","payload-sha","fund-fetch","parser-1","valuation-fetch","price-sha","Acquired / source available at","Decision at"])
+    assert.ok(rendered.includes(token),token);
+});
+
 test("freshness snapshot without a valid observation timestamp is never shown as current",async()=>{
   const live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
     freshness:{status:"computed",symbols_with_timestamp:10,stale_symbols_gt_15min:0,newest_age_seconds:10}};
@@ -603,11 +611,4 @@ test("service worker cache version changes to invalidate cached frontend scripts
   const publicWorker=fs.readFileSync(path.join(root,"public-build","sw.js"),"utf8");
   assert.deepEqual(Buffer.from(worker),Buffer.from(publicWorker));
   assert.match(worker,/const CACHE = "nepse-shell-v14"/);
-});
-
-  assert.match(rendered,/Unverified unit hint \(not applied\) NPR thousands/);
-  assert.match(rendered,/Unit normalization factor \(not applied\) unavailable/);
-  assert.match(rendered,/reported/);
-  for(const token of ["source-sha","payload-sha","fund-fetch","parser-1","valuation-fetch","price-sha","Available at","Acquired at","Decision at"])
-    assert.ok(rendered.includes(token),token);
 });

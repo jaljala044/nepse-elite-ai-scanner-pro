@@ -106,7 +106,7 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
             diagnose(self.manifest)
 
     def test_impossible_calendar_date_rejected_in_ledger_turnover_and_ca(self):
-        for source, path, header, row in (
+        cases = (
             ("ledger", self.ledger,
              ["symbol", "security_id", "trade_date", "ca_clearance", "point_in_time",
               "adjusted_series_eligible", "turnover_evidence", "eligible", "admission_authority"],
@@ -118,8 +118,30 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
             ("corporate_actions", self.ca,
              ["date", "symbol", "security_id", "record_decision"],
              ["2026-02-30", "NABIL", "131", "PENDING_OCR_EVENT"]),
-        ):
+        )
+        for source, path, header, row in cases:
             with self.subTest(source=source):
+                # Restore valid companion inputs so each source is tested in
+                # isolation; otherwise an earlier invalid turnover file masks
+                # the corporate-action date validation due to fail-fast order.
+                self.write(self.ledger, [
+                    ["symbol", "security_id", "trade_date", "ca_clearance",
+                     "point_in_time", "adjusted_series_eligible", "turnover_evidence",
+                     "eligible", "admission_authority"],
+                    ["NABIL", "131", "2026-09-03", "UNVERIFIED", "UNVERIFIED",
+                     "UNVERIFIED", "SOURCE_TURNOVER_MISSING", "BLOCKED", "VERIFIED"],
+                    ["NABIL", "131", "2026-09-04", "UNVERIFIED", "UNVERIFIED",
+                     "UNVERIFIED", "SOURCE_TURNOVER_MISSING", "BLOCKED", "VERIFIED"],
+                ])
+                self.write(self.turnover, [
+                    ["symbol", "security_id", "trade_date", "turnover"],
+                    ["NABIL", "131", "2026-09-03", "123456.70"],
+                ])
+                self.write(self.ca, [
+                    ["date", "symbol", "security_id", "record_decision"],
+                    ["2026-09-03", "NABIL", "131", "PENDING_OCR_EVENT"],
+                    ["2026-09-03", "NABIL", "131", "PARTIALLY_CORROBORATED_EVENT"],
+                ])
                 self.write(path, [header, row])
                 self.write_manifest()
                 with self.assertRaisesRegex(ValueError, f"{source}_invalid_trade_date"):

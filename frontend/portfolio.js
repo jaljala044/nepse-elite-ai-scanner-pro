@@ -1,7 +1,17 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const state = { portfolios: [], activeId: "", generation: 0, transactionKey: "", keyCounter: 0 };
+  const PENDING_TX_KEY = "nepse-portfolio-pending-transaction-v1";
+  function readPendingTransaction() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(PENDING_TX_KEY) || "null");
+      return value && typeof value.key === "string" && typeof value.portfolioId === "string"
+        ? value : null;
+    } catch { return null; }
+  }
+  const pendingTransaction = readPendingTransaction();
+  const state = { portfolios: [], activeId: "", generation: 0,
+    transactionKey: pendingTransaction?.key || "", transactionPortfolioId: pendingTransaction?.portfolioId || "", keyCounter: 0 };
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -16,6 +26,17 @@
     }
     state.keyCounter += 1;
     return "portfolio-web-" + Date.now() + "-" + state.keyCounter;
+  }
+  function persistPendingTransaction(portfolioId) {
+    if (!state.transactionKey) state.transactionKey = idempotencyKey();
+    state.transactionPortfolioId = portfolioId;
+    try { sessionStorage.setItem(PENDING_TX_KEY, JSON.stringify({ key: state.transactionKey, portfolioId })); }
+    catch { /* In-memory retry remains available when session storage is unavailable. */ }
+  }
+  function clearPendingTransaction() {
+    state.transactionKey = "";
+    state.transactionPortfolioId = "";
+    try { sessionStorage.removeItem(PENDING_TX_KEY); } catch { /* best effort */ }
   }
   async function request(path, { method = "GET", body } = {}) {
     const headers = { "Accept": "application/json" };
@@ -89,8 +110,7 @@
       "portfolio-transaction-form", "portfolio-preference-form"
     ]) byId(id).reset();
     byId("portfolio-tx-fees").value = "0";
-    state.transactionKey = idempotencyKey();
-    renderPortfolioOptions();
+    // Keep the opaque idempotency token across auth denial and reload. It contains no portfolio data.\n    renderPortfolioOptions();
     clearPortfolioView();
     setStatus(message, true);
   }
@@ -123,7 +143,7 @@
       request("/v1/portfolios/" + encoded + "/transactions"),
       request("/v1/portfolios/" + encoded + "/preferences")
     ]);
-    if (generation !== state.generation) return;
+    if (generation !== state.generation || id !== state.activeId) return false;
     if (!detail || !Array.isArray(positions.positions)
         || !Array.isArray(transactions.transactions)
         || !Array.isArray(preferences.preferences)) {
@@ -165,7 +185,7 @@
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
     setStatus("Private portfolio loaded. Values are ledger-derived; market valuation remains UNKNOWN without eligible timestamped prices.");
   }
-  async function refresh() {
+  async function refresh(preferredId = "") {
     const generation = ++state.generation;
     setStatus("Loading private portfolio data…");
     clearPortfolioView();
@@ -261,6 +281,7 @@
     event.preventDefault();
     const form = event.currentTarget;
     if (!state.activeId) return;
+    const targetPortfolioId = state.activeId;
     const symbol = byId("portfolio-tx-symbol").value.trim().toUpperCase();
     const side = byId("portfolio-tx-side").value;
     const quantity = byId("portfolio-tx-quantity").value.trim();
@@ -285,14 +306,18 @@
         method: "POST",
         body: {
           symbol, side, quantity, price, fees, trade_date,
-          idempotency_key: state.transactionKey || (state.transactionKey = idempotencyKey())
+          idempotency_key: state.transactionKey
         }
       });
-      state.transactionKey = idempotencyKey();
+      setFormStatus("Write acknowledged. Verifying the exact portfolio ledger…");
+      const readbackConfirmed = await refresh(targetPortfolioId);
+      if (!readbackConfirmed || state.activeId !== targetPortfolioId) {
+        throw new Error("Write acknowledged, but exact-portfolio ledger readback is not confirmed. Retry the same transaction details; the same idempotency key is retained.");
+      }
       form.reset();
       byId("portfolio-tx-fees").value = "0";
-      await refresh();
-      setFormStatus("Transaction recorded. Ledger accounting has been refreshed.");
+      clearPendingTransaction();
+      setFormStatus("Transaction recorded and exact portfolio ledger readback confirmed.");
     } catch (error) {
       setFormStatus(error.message || "Could not record transaction. Retrying keeps the same idempotency key.", true);
     } finally {
@@ -304,7 +329,7 @@
     event.preventDefault();
     const form = event.currentTarget;
     if (!state.activeId) return;
-    const symbol = byId("portfolio-pref-symbol").value.trim().toUpperCase();
+    const targetPortfolioId = state.activeId;\n    const symbol = byId("portfolio-pref-symbol").value.trim().toUpperCase();
     const horizon = byId("portfolio-pref-horizon").value;
     const risk_preference = byId("portfolio-pref-risk").value;
     if (!/^[A-Z0-9]{1,20}$/.test(symbol)) {

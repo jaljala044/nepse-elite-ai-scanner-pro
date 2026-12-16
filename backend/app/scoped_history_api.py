@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .historical_scope import audit_scope
 from .scoped_historical_eligibility import review_scoped_history
-from .scanner_eligibility import load_reviewed_rows
+from .scanner_eligibility import APPROVED_SOURCES, load_reviewed_rows
 from .session_calendar import load_calendar
 
 
@@ -41,11 +41,14 @@ _REQUIRED_LIFECYCLE_FIELDS = {
 }
 _REQUIRED_ROW_FIELDS = {
     "observation_status", "evidence_id", "source_id", "source_payload_sha256",
-    "available_at", "rights_status", "rights_evidence_id", "rights_evidence_sha256",
+    "available_at", "rights_status", "rights_evidence_id",
+    "rights_evidence_artifact", "rights_evidence_sha256",
     "adjustment_basis", "price_basis_reviewed", "price_basis_status",
-    "price_basis_evidence_id", "price_basis_evidence_sha256",
+    "price_basis_evidence_id", "price_basis_evidence_artifact",
+    "price_basis_evidence_sha256",
     "corporate_action_status", "corporate_action_evidence_id",
-    "corporate_action_evidence_sha256",
+    "corporate_action_evidence_artifact", "corporate_action_evidence_sha256",
+    "source_payload_artifact",
 }
 _OHLCV_FIELDS = ("open", "high", "low", "close", "volume")
 _REQUIRED_WARMUP_SESSIONS = 200
@@ -224,7 +227,7 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
             evidence_hashes = ("source_payload_sha256", "rights_evidence_sha256",
                                "price_basis_evidence_sha256", "corporate_action_evidence_sha256")
             if (str(row.get("security_id") or "") != str(security_id or "")
-                    or not isinstance(row.get("source_id"), str) or not row["source_id"].strip()
+                    or row.get("source_id") not in APPROVED_SOURCES
                     or any(not isinstance(row.get(key), str) or not row[key].strip()
                            for key in evidence_ids)
                     or any(not isinstance(row.get(key), str)

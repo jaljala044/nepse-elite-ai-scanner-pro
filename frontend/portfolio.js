@@ -435,6 +435,9 @@
       }
       state.pendingTransaction = null;
       try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+      byId("portfolio-transaction-form").reset();
+      byId("portfolio-tx-fees").value = "0";
+      state.transactionDraftPortfolioId = "";
       setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
     } catch (error) {
       if (!String(error.message || "").includes("HTTP 404")) {

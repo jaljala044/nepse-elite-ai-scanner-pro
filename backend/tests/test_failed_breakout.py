@@ -113,8 +113,9 @@ class FailedBreakoutLifecycleTests(unittest.TestCase):
 
     def test_cutoff_after_kathmandu_decision_date_is_rejected(self):
         rows = fixture()
+        previous_day = (date.fromisoformat(rows[-1]["session_date"]) - timedelta(days=1)).isoformat()
         result = scan(rows, cutoff=rows[-1]["session_date"],
-                      decision=rows[-1]["session_date"] + "T18:30:00Z")
+                      decision=previous_day + "T18:00:00Z")
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(result["reason"], "invalid_input")
         self.assertIn("Kathmandu decision date", result["detail"])

@@ -1,0 +1,230 @@
+name: T04 Chukul restricted qualification
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/qualify_t04_chukul_restricted.py'
+      - 'scripts/install_t04_restricted.py'
+      - 'scripts/install_t04_chukul_successor.py'
+      - 'backend/tests/test_t04_chukul_successor.py'
+      - 'backend/app/restricted_candidate_ingestion.py'
+      - 'backend/tests/test_t04_chukul_restricted.py'
+      - '.github/workflows/t04-chukul-qualification.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  pinned-real-inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Checkout exact producer evidence
+        uses: actions/checkout@v4
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 44576f73cac468da2e127186dff066822303941c
+          path: producer
+          sparse-checkout: evidence/t04_owner_turnover_2026_12_14
+          persist-credentials: false
+      - name: Checkout exact canonical ledger
+        uses: actions/checkout@v4
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 49b9e8bf41611386372569fa4f5df5d51050f506
+          path: ledger
+          sparse-checkout: evidence/canonical_record_certification_2026-12-05a.csv
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Qualify pinned owner-selected records in temporary database
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qualification
+          python scripts/qualify_t04_chukul_restricted.py \
+            producer/evidence/t04_owner_turnover_2026_12_14 \
+            ledger/evidence/canonical_record_certification_2026-12-05a.csv \
+            | tee qualification/receipt.json
+      - name: Verify versioned physical publication in isolated runner directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p physical
+          python scripts/install_t04_chukul_successor.py \
+            producer/evidence/t04_owner_turnover_2026_12_14 \
+            ledger/evidence/canonical_record_certification_2026-12-05a.csv \
+            physical
+          python - <<'PY'
+          import json, hashlib, pathlib, sys
+          sys.path.insert(0, "backend")
+          from app import restricted_candidate_ingestion as importer
+          root = pathlib.Path("physical/t04-restricted-successor-2026-12-15-v2")
+          receipt = json.loads((root / "installation-receipt.json").read_text())
+          database = root / receipt["database"]
+          assert receipt["combined_readback"] == 1634
+          assert receipt["combined_rollback_verified"] and receipt["reopened"]
+          assert receipt["certified"] == receipt["admitted"] == 0
+          assert receipt["production"] == "HOLD" and receipt["ai_buy"] == "DISABLED"
+          assert importer.sha256_file(database) == receipt["database_sha256"]
+          assert importer.integrity_report(database, expected_rows=1634)["ok"]
+          assert not importer.admitted_candidates(database)
+          assert {p.name for p in root.iterdir()} == {"restricted_candidates.duckdb", "installation-receipt.json"}
+          pathlib.Path("qualification/physical-receipt.json").write_text(json.dumps(receipt, indent=2))
+          PY
+          if python scripts/install_t04_chukul_successor.py \
+            producer/evidence/t04_owner_turnover_2026_12_14 \
+            ledger/evidence/canonical_record_certification_2026-12-05a.csv \
+            physical; then
+            echo "ERROR: duplicate installation unexpectedly succeeded"
+            exit 1
+          fi
+          python - <<'PY'
+          import json, pathlib, hashlib
+          root = pathlib.Path("physical/t04-restricted-successor-2026-12-15-v2")
+          receipt = json.loads(pathlib.Path("qualification/physical-receipt.json").read_text())
+          assert json.loads((root / "installation-receipt.json").read_text()) == receipt
+          assert hashlib.sha256((root / receipt["database"]).read_bytes()).hexdigest() == receipt["database_sha256"]
+          PY
+      - name: Install shared validation dependency for isolated application test
+        run: python -m pip install "git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb"
+      - name: Verify actual successor application non-exposure
+        env:
+          PYTHONPATH: backend
+          NEPSE_RESTRICTED_CANDIDATE_DB: ${{ github.workspace }}/physical/t04-restricted-successor-2026-12-15-v2/restricted_candidates.duckdb
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from fastapi.testclient import TestClient
+          from app.main import app
+          from app.restricted_candidate_ingestion import sha256_file
+          database = Path(os.environ["NEPSE_RESTRICTED_CANDIDATE_DB"])
+          before = sha256_file(database)
+          with TestClient(app) as client:
+              response = client.get("/v1/research/restricted-candidates/status")
+              assert response.status_code == 200
+              body = response.json()
+              assert body["rows_on_disk"] == 1634 and body["ok"]
+              assert body["mode"] == "restricted_staging_only"
+              assert body["production"] == "HOLD" and body["ai_buy"] == "DISABLED"
+              assert body["records_exposed"] == body["certified"] == body["admitted"] == 0
+              assert body["production_eligible"] is False
+              assert not set(body).intersection({"candidates", "rows", "records", "trade_date", "candidate_id", "owner_turnover"})
+          assert [r.path for r in app.routes if "restricted" in getattr(r, "path", "")] == ["/v1/research/restricted-candidates/status"]
+          assert sha256_file(database) == before
+          Path("qualification/application-receipt.json").write_text(json.dumps({
+              "scope": "restricted status endpoint and route inventory only",
+              "rows_on_disk": 1634, "records_exposed": 0, "database_unchanged": True,
+              "production": "HOLD", "ai_buy": "DISABLED"
+          }, indent=2))
+          PY
+      - name: Verify scanner and history isolation with actual restricted identities
+        env:
+          PYTHONPATH: backend
+        run: |
+          python - <<'PY'
+          import json, os, tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          import duckdb
+          from fastapi.testclient import TestClient
+          from app import main
+          from app.restricted_candidate_ingestion import sha256_file
+          database = Path("physical/t04-restricted-successor-2026-12-15-v2/restricted_candidates.duckdb").resolve()
+          before = sha256_file(database)
+          with duckdb.connect(str(database), read_only=True) as con:
+              symbols = [r[0] for r in con.execute("SELECT DISTINCT symbol FROM restricted_candidates ORDER BY symbol").fetchall()]
+          assert symbols
+          def probe(path):
+              with patch.dict(os.environ, {"NEPSE_RESTRICTED_CANDIDATE_DB": str(path)}):
+                  with TestClient(main.app) as client:
+                      status = client.get("/v1/research/restricted-candidates/status")
+                      scan = client.post("/v1/scan", json={"symbols": symbols, "as_of": "2023-11-29"})
+                      assert scan.status_code == 200, scan.text
+                      body = scan.json()
+                      assert body["mode"] == "research_only"
+                      assert not body["buy_candidates"] and not body["ranked_results"]
+                      assert len(body["results"]) == len(symbols)
+                      assert all(not r.get("buy_list_eligible") and not r.get("ranking_eligible") for r in body["results"])
+                      history = [client.get("/v1/data/" + symbol) for symbol in symbols]
+                      assert all(r.status_code == 404 for r in history)
+                      return status.status_code, body
+          # No canonical price rows are supplied; isolate the restricted store as the only evidence.
+          with tempfile.TemporaryDirectory() as directory:
+              with patch.object(main, "DATA", {}), patch.object(main, "EQUITY_UNIVERSE", {"symbols": symbols}):
+                  missing_status, baseline = probe(Path(directory) / "absent.duckdb")
+                  actual_status, actual = probe(database)
+          assert missing_status == 503 and actual_status == 200
+          assert actual == baseline, "Restricted store changed scanner output"
+          assert sha256_file(database) == before
+          Path("qualification/scanner-isolation-receipt.json").write_text(json.dumps({
+              "scope": "scanner and history routes with empty canonical data and actual restricted symbols",
+              "symbols_tested": len(symbols), "restricted_rows": 1634,
+              "scanner_equal_with_and_without_restricted_store": True,
+              "history_not_found": len(symbols), "ranked_results": 0, "buy_candidates": 0,
+              "database_unchanged": True
+          }, indent=2))
+          PY
+      - name: Verify restricted store cannot change existing research history and scanner metrics
+        env:
+          PYTHONPATH: backend
+        run: |
+          python - <<'PY'
+          import json, os, tempfile
+          from datetime import date, timedelta
+          from pathlib import Path
+          from unittest.mock import patch
+          import duckdb
+          from fastapi.testclient import TestClient
+          from app import main
+          from app.restricted_candidate_ingestion import sha256_file
+          database = Path("physical/t04-restricted-successor-2026-12-15-v2/restricted_candidates.duckdb").resolve()
+          digest = sha256_file(database)
+          with duckdb.connect(str(database), read_only=True) as con:
+              symbols = [r[0] for r in con.execute("SELECT DISTINCT symbol FROM restricted_candidates WHERE symbol != 'UNL' ORDER BY symbol LIMIT 3").fetchall()]
+          assert len(symbols) == 3
+          # Explicit synthetic research prices, never treated as certified market data.
+          data = {symbol: [{"date": date(2023, 9, 1) + timedelta(days=i),
+                           "open": 100+i, "high": 102+i, "low": 99+i,
+                           "close": 101+i, "volume": 12000+i} for i in range(60)]
+                  for symbol in symbols}
+          def probe(path):
+              with patch.dict(os.environ, {"NEPSE_RESTRICTED_CANDIDATE_DB": str(path)}):
+                  with TestClient(main.app) as client:
+                      scan = client.post("/v1/scan", json={"symbols": symbols, "as_of": "2023-11-29"})
+                      assert scan.status_code == 200, scan.text
+                      body = scan.json()
+                      assert not body["buy_candidates"] and not body["ranked_results"]
+                      history = {}
+                      for symbol in symbols:
+                          response = client.get("/v1/data/" + symbol)
+                          assert response.status_code == 200
+                          history[symbol] = response.json()
+                          assert len(history[symbol]["rows"]) == 60
+                      return body, history
+          with tempfile.TemporaryDirectory() as directory:
+              with patch.object(main, "DATA", data), patch.object(main, "EQUITY_UNIVERSE", {"symbols": symbols}):
+                  baseline = probe(Path(directory) / "absent.duckdb")
+                  actual = probe(database)
+          assert actual == baseline, "Restricted database altered existing research data"
+          assert sha256_file(database) == digest
+          Path("qualification/mixed-data-isolation-receipt.json").write_text(json.dumps({
+              "scope": "synthetic research OHLCV plus actual restricted database",
+              "symbols_tested": len(symbols), "research_rows": 180,
+              "scanner_and_history_equal": True, "database_unchanged": True,
+              "buy_candidates": 0, "ranked_results": 0
+          }, indent=2))
+          PY
+      - name: Publish qualification receipts only
+        uses: actions/upload-artifact@v4
+        with:
+          name: t04-chukul-restricted-qualification
+          path: qualification/*.json
+          if-no-files-found: error
+          retention-days: 14

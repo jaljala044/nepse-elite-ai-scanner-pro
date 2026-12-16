@@ -121,6 +121,24 @@ function renderLiveFreshness(result){
   const freshness=data.freshness&&typeof data.freshness==="object"?data.freshness:{};
   const assembled=typeof data.generated_at_npt==="string"&&data.generated_at_npt.trim()
     ?"assembled at "+data.generated_at_npt:"assembly timestamp unavailable";
+  const liveSource=data.live&&typeof data.live==="object"?data.live:null;
+  if(!liveSource){
+    set("live-freshness-note","LIVE FEED SOURCE STATUS UNKNOWN — the response did not include the quote-feed status; freshness is not shown; "+assembled+".");
+    return;
+  }
+  if(liveSource.status==="unavailable"){
+    const reason=typeof liveSource.reason==="string"&&liveSource.reason.trim()?liveSource.reason:"quote source unavailable";
+    set("live-freshness-note","LIVE FEED UNAVAILABLE — "+reason+". No cached freshness is presented; "+assembled+".");
+    return;
+  }
+  if(liveSource.served_stale===true||liveSource.degraded===true){
+    set("live-freshness-note","LIVE FEED DEGRADED — cached quote rows were served after an upstream fetch failure; freshness is not current; "+assembled+".");
+    return;
+  }
+  if(liveSource.status!=="ok"){
+    set("live-freshness-note","LIVE FEED SOURCE STATUS UNKNOWN — quote-feed status is not verified; freshness is not shown; "+assembled+".");
+    return;
+  }
   if(freshness.status!=="computed"){
     set("live-freshness-note","LIVE FEED FRESHNESS UNKNOWN — no source timestamps are available; "+assembled+".");
     return;

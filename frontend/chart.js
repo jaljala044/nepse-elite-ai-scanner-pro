@@ -50,7 +50,7 @@ function syncSettings(record,updateControls=false){
 }
 let unsavedSettingsPatch={};
 function mergeSettingsPatch(a,b){
- return {periods:{...(a.periods||{}),...(b.periods||{})},colors:{...(a.colors||{}),...(b.colors||{})},visibility:{...(a.visibility||{}),...(b.visibility||{})},...a,...b};
+ return {...a,...b,periods:{...(a.periods||{}),...(b.periods||{})},colors:{...(a.colors||{}),...(b.colors||{})},visibility:{...(a.visibility||{}),...(b.visibility||{})}};
 }
 function applySettingsPatch(record,patch){
  return {version:1,periods:{...record.periods,...(patch.periods||{})},colors:{...record.colors,...(patch.colors||{})},bandMultiplier:patch.bandMultiplier??record.bandMultiplier,visibility:{...record.visibility,...(patch.visibility||{})}};

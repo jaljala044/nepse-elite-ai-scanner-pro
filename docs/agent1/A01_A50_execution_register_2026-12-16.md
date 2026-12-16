@@ -47,9 +47,9 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 | A31 | DEPENDENCY | Agent 6 RB04–RB05 bundle/row-count checks. |
 | A32 | DEPENDENCY | Agent 6 RB06–RB07 digest and readback verification. |
 | A33 | DEPENDENCY | Agent 6 RB08 authenticated receipt exposure. |
-| A34 | PARTIAL | Duplicate-import idempotent response qualification pending Agent 6's integrated implementation. |
-| A35 | PARTIAL | Rollback/failed-import response qualification pending Agent 6's integrated implementation. |
-| A36 | PARTIAL | Zero-admission response regression committed; combined exact-head qualification remains pending. |
+| A34 | IMPLEMENTED_PENDING_INTEGRATION | Agent 1 consumer contract tests for idempotent import/receipt are committed in existing PR #593 (`test_generation_consumer_api.py`); exact integration acceptance remains pending. Do not duplicate. |
+| A35 | IMPLEMENTED_PENDING_INTEGRATION | Agent 1 failed-readback transaction rollback regression is committed in existing PR #593 (`test_generation_consumer_api.py` and `test_generation_import_level5_contract.py`); integration acceptance remains pending. Do not duplicate. |
+| A36 | IMPLEMENTED_PENDING_INTEGRATION | PR #593 consumer tests assert `admitted_records=0` and `production_activation=false`; combined exact-head qualification remains pending. Do not duplicate. |
 | A37 | PARTIAL | PR #657 CodeRabbit review had no actionable inline threads; PR #670 review is pending. |
 | A38 | PARTIAL | Historical 277-thread classification remains incomplete. |
 | A39 | PARTIAL | Prior corrections are committed; residual assigned-finding audit remains incomplete. |

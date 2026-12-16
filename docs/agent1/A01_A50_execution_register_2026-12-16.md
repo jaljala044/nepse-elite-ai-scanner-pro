@@ -6,7 +6,7 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 
 - PR #601 merged at `4b4d840f3ca2dd26356d5dd4f221c9c7c4b48cbc`.
 - PR #657 was squash-merged into the existing Agent 9 integration branch at `a5d8893a18e8ccda1dc12be3727255f85299685f`. Its reviewed source head was `e1ceb634f8e741c205418f7e3cddd63fe2610178`; the five individual commit objects are not retained as merge ancestors. The squash merge contains the accepted net change. At the reviewed PR head: four hosted workflows succeeded; backend Linux job ran 3,421 tests; browser 57/57; staging jobs 8/8. Agent 7 retrospective acceptance has been requested and is not yet recorded.
-- PR #670 branch `agent1/612-followup-browser-contracts`, base `a5d8893a18e8ccda1dc12be3727255f85299685f`. The reviewed head `ee95681e9d295b64d277e94444ab60361d86be21` exposed actionable review defects; follow-up commits correct floorsheet validation, evidence-backed verified-zero handling, strict timestamp validation, timestamp-bound freshness, a shared freshness renderer, financial timestamp mapping and service-worker cache invalidation. Exact-head CI must be rerun after these corrections. The base is materially divergent from current `main`; do not retarget or merge without Agent 9 integration reconciliation.
+- PR #670 branch `agent1/612-followup-browser-contracts`, base `a5d8893a18e8ccda1dc12be3727255f85299685f`. The reviewed head `ee95681e9d295b64d277e94444ab60361d86be21` exposed actionable review defects; follow-up implementation now reaches `047e531293e439fcbac67023515ba288aa92f3b3` and corrects floorsheet validation, evidence-backed verified-zero handling, strict timestamp validation, timestamp-bound freshness, a shared freshness renderer, financial timestamp mapping and service-worker cache invalidation. Exact-head CI must be rerun after these corrections. The base is materially divergent from current `main`; do not retarget or merge without Agent 9 integration reconciliation.
 - Source/public-build Git blob parity was verified for `app.js`, `stock-details.js`, `scanner.js`, `live.js`, `chart.js`, and `financial-dashboard.js` on the successor branch.
 - PR #614 remains Agent 2's backend ownership. PR #619 notification/security work remains outside Agent 1 scope. No authentication bypass, backend, notification, storage or producer changes were made.
 
@@ -23,24 +23,24 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 | A07 | PASS | Original twelve release-status/readiness regressions previously qualified; evidence: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md). |
 | A08 | DEPENDENCY | Agent 6 owns RB01–RB08 typed-readback integration. |
 | A09 | PARTIAL | Legacy readiness date semantics still require full qualification. |
-| A10 | PASS | Latest observed/loaded/eligible/admitted semantics and response regressions previously qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A11 | PASS | Physical candidate membership intersection previously qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A12 | PASS | Unsupported generic history-count fallback removed and qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A13 | PASS | Invalid readiness population counts rejected and qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A14 | PASS | `trade_date` / `trading_date` compatibility qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A15 | PASS | Physical malformed DuckDB date-schema fixtures qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A10 | PASS | Latest observed/loaded/eligible/admitted semantics and response regressions previously qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A11 | PASS | Physical candidate membership intersection previously qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A12 | PASS | Unsupported generic history-count fallback removed and qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A13 | PASS | Invalid readiness population counts rejected and qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A14 | PASS | `trade_date` / `trading_date` compatibility qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A15 | PASS | Physical malformed DuckDB date-schema fixtures qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A16 | PASS | Missing active-generation history remains fail-closed.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A17 | PARTIAL | Metadata rollback tested; readiness-specific physical rollback acceptance still pending. |
-| A18 | PASS | Real failing-connection sanitization previously qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A18 | PASS | Real failing-connection sanitization previously qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A19 | PASS | Historical-reader direct execution/discovery equivalence committed and included in later backend qualification.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A20 | PASS | Canonical-history direct execution/discovery equivalence committed and included in later backend qualification.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A21 | PASS | Multiple suite-order qualification committed and included in later backend qualification.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A22 | PARTIAL | Environment/database isolation coverage exists; full concurrent physical byte-preservation qualification remains pending. |
 | A23 | PARTIAL | Environment restoration success/failure regression previously qualified; the additional cross-suite test recorded as pending in the [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) remains open. |
-| A24 | PASS | Adversarial late-publication exclusion tests qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A25 | PASS | Cold-reload PIT enforcement qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A26 | PASS | Rollback/reactivation look-ahead exclusion qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A27 | PASS | Exact cutoff and timezone boundary tests qualified.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A24 | PASS | Adversarial late-publication exclusion tests qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A25 | PASS | Cold-reload PIT enforcement qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A26 | PASS | Rollback/reactivation look-ahead exclusion qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A27 | PASS | Exact cutoff and timezone boundary tests qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A28 | PARTIAL | Concurrent certification isolation exists; readiness-specific restricted-row isolation still requires physical acceptance. |
 | A29 | DEPENDENCY | Agent 6 RB01 typed-readback receipt implementation. |
 | A30 | DEPENDENCY | Agent 6 RB02–RB03 release/generation identity checks. |

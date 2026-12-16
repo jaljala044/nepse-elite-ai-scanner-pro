@@ -1,0 +1,123 @@
+"""Authenticated, fail-closed horizon research request boundary.
+
+Only selectors are accepted from HTTP. No caller evidence, credentials,
+policy versions, booleans, scores or filesystem paths enter the evaluator.
+The default server provider is intentionally unavailable until deployment
+trust configuration is independently accepted. This route cannot issue BUY.
+"""
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .private_accounts import principal
+from .source_trust_registry import _utc
+from .reviewed_risk_provider import ReviewedRiskProvider
+from .buy_qualification import _REQUIRED_GATES
+
+router = APIRouter()
+
+# Only documented public reason codes may cross the provider boundary.
+_PROVIDER_REASONS = frozenset({
+    "canonical_identity_unavailable",
+    "future_cutoff",
+    "gate_slot_not_uniquely_reviewed",
+    "identity_snapshot_changed",
+    "incomplete_gate_inputs",
+    "invalid_gate_input_schema",
+    "invalid_or_duplicate_record_ids",
+    "invalid_review_configuration_or_evidence",
+    "invalid_symbol",
+    "production_gate_mapping_not_qualified",
+    "promotion_snapshot_changed",
+    "review_attestation_invalid",
+    "review_attestation_missing",
+    "reviewed_capture_unavailable",
+    "signed_slot_mismatch",
+    "stale_or_future_gate_input",
+    "unsupported_horizon",
+})
+
+
+class HorizonResearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    symbol: str = Field(pattern=r"^[A-Z0-9]{1,20}$")
+    horizon: Literal["t_plus_2", "swing", "positional", "investment"]
+    decision_cutoff: str = Field(min_length=20, max_length=40)
+    evidence_record_ids: list[str] = Field(min_length=1, max_length=17)
+
+    @field_validator("decision_cutoff")
+    @classmethod
+    def validate_cutoff(cls, value):
+        try:
+            _utc(value, "decision_cutoff")
+        except OverflowError as exc:
+            raise ValueError("decision_cutoff_out_of_range") from exc
+        return value
+
+    @field_validator("evidence_record_ids")
+    @classmethod
+    def validate_ids(cls, values):
+        import re
+        if len(set(values)) != len(values) or any(
+            not re.fullmatch(r"[0-9a-f]{64}", value) for value in values
+        ):
+            raise ValueError("invalid_or_duplicate_evidence_ids")
+        return values
+
+
+@router.post("/v1/research/horizon-screen")
+def horizon_screen(payload: HorizonResearchRequest, request: Request, response: Response,
+                   owner: str = Depends(principal)):
+    """Authenticated research boundary; no production provider is configured."""
+    from datetime import datetime, timezone
+    response.headers["Cache-Control"] = "private, no-store, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    cutoff = _utc(payload.decision_cutoff, "decision_cutoff")
+    reason = ("future_cutoff" if cutoff > datetime.now(timezone.utc)
+              else "trusted_server_evidence_not_configured")
+    provider = getattr(request.app.state, "reviewed_risk_provider", None)
+    if cutoff <= datetime.now(timezone.utc) and type(provider) is ReviewedRiskProvider:
+        try:
+            result = provider.evaluate(symbol=payload.symbol, horizon=payload.horizon,
+                                       decision_cutoff=payload.decision_cutoff,
+                                       record_ids=payload.evidence_record_ids)
+            gates = result.get("named_gate_research")
+            count = result.get("evidence_count")
+            reason_value = result.get("reason")
+            last_session = result.get("price_history_last_session")
+            latest_verified_session = result.get("latest_verified_session")
+            coverage_status = result.get("price_history_coverage_status")
+            for stamp in (last_session, latest_verified_session):
+                if stamp is not None:
+                    from datetime import date
+                    parsed = date.fromisoformat(stamp) if isinstance(stamp, str) else None
+                    if parsed is None or parsed.isoformat() != stamp:
+                        raise ValueError("invalid_price_history_session_metadata")
+            if coverage_status not in {None, "current", "stale_or_unverified"}:
+                raise ValueError("invalid_price_history_coverage_status")
+            if (not isinstance(gates, dict)
+                    or set(gates) != set(_REQUIRED_GATES)
+                    or any(not isinstance(v, str) or v not in {"pass", "warn", "block", "unavailable"}
+                           for v in gates.values())
+                    or type(count) is not int or not 0 <= count <= len(payload.evidence_record_ids)
+                    or not isinstance(reason_value, str) or reason_value not in _PROVIDER_REASONS
+                    or (count == 0 and any(v != "unavailable" for v in gates.values()))):
+                raise ValueError("invalid_provider_response")
+            return {"reason": reason_value, "named_gate_research": dict(gates),
+                    "evidence_count": count, "price_history_last_session": last_session,
+                    "latest_verified_session": latest_verified_session,
+                    "price_history_coverage_status": coverage_status,
+                    "symbol": payload.symbol, "horizon": payload.horizon,
+                    "decision_cutoff": payload.decision_cutoff, "decision": "NO_TRADE",
+                    "research_only": True, "production_eligible": False,
+                    "buy_authorized": False}
+        except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+            reason = "trusted_server_evidence_unavailable"
+    return {
+        "symbol": payload.symbol, "horizon": payload.horizon,
+        "decision_cutoff": payload.decision_cutoff,
+        "decision": "NO_TRADE", "research_only": True,
+        "production_eligible": False, "buy_authorized": False,
+        "reason": reason, "evidence": [],
+    }

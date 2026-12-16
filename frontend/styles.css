@@ -11,3 +11,19 @@
 .portfolio-empty,.portfolio-disclaimer{font-size:13px;color:var(--muted)}
 #portfolio-status{padding:10px 0}
 @media(max-width:600px){.portfolio-controls{align-items:stretch;flex-direction:column}.portfolio-controls select,.portfolio-controls button{width:100%}.portfolio-panel{padding:12px}.portfolio-table-wrap table{min-width:620px}}
+
+.portfolio-form{margin:16px 0;padding:16px;border:1px solid var(--border);border-radius:9px;background:#101a27}
+.portfolio-form[hidden]{display:none}
+.portfolio-form h3{margin:0 0 12px}
+.portfolio-form-row{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.portfolio-form-row label{flex:1 1 240px;margin:0}
+.portfolio-form-row input,.portfolio-form-grid input,.portfolio-form-grid select{display:block;width:100%;margin-top:5px;min-width:0;font:inherit;background:#172535;border:1px solid var(--border);color:var(--text);border-radius:7px;padding:10px 12px}
+.portfolio-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.portfolio-form-grid label{margin:0}
+.portfolio-help{font-size:13px;margin:8px 0 0}
+.danger-button{border-color:#8d4545;color:#ffc2c2;margin-top:12px}
+#portfolio-status[data-state="error"],#portfolio-form-status[data-state="error"]{color:#ffb4b4}
+#portfolio-form-status{min-height:1.5em}
+.portfolio-form button:disabled{opacity:.6;cursor:wait}
+@media(max-width:700px){.portfolio-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-form-row{align-items:stretch;flex-direction:column}.portfolio-form-row button{width:100%}}
+@media(max-width:420px){.portfolio-form-grid{grid-template-columns:1fr}.portfolio-form{padding:12px}}

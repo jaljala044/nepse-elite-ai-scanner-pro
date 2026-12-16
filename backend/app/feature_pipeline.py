@@ -214,11 +214,17 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         if not symbol:
             continue
         required_ohlc = ("session_date", "close", "high", "low")
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
         missing_rows = [
             index for index, item in enumerate(items)
             if any(key not in item or item[key] is None for key in required_ohlc)
         ]
-        if missing_rows:
+        if duplicate_sessions:
+            trend_features[symbol] = {
+                "status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                "history_sessions": len(items), "score": None, "checks": {},
+            }
+        elif missing_rows:
             trend_features[symbol] = {
                 "status": "insufficient_evidence",
                 "reason": "required_ohlc_fields_missing",
@@ -229,22 +235,35 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             }
         else:
             trend_features[symbol] = minervini_trend_template(items)
-    volume_features = {
-        symbol: volume_vsa_features(items)
-        for symbol, items in sorted(normalized_by_symbol.items()) if symbol
-    }
-    wyckoff_features = {
-        symbol: wyckoff_event_features(items)
-        for symbol, items in sorted(normalized_by_symbol.items()) if symbol
-    }
+    volume_features = {}
+    wyckoff_features = {}
+    for symbol, items in sorted(normalized_by_symbol.items()):
+        if not symbol:
+            continue
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
+        if duplicate_sessions:
+            unavailable = {"status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                           "history_sessions": len(items), "score": None}
+            volume_features[symbol] = dict(unavailable)
+            wyckoff_features[symbol] = dict(unavailable)
+        else:
+            volume_features[symbol] = volume_vsa_features(items)
+            wyckoff_features[symbol] = wyckoff_event_features(items)
     smc_features_by_symbol = {}
     for symbol, items in sorted(normalized_by_symbol.items()):
         if not symbol:
             continue
         required_smc_ohlc = ("session_date", "open", "high", "low", "close")
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
         missing_smc_rows = [index for index, item in enumerate(items)
                             if any(key not in item or item[key] is None for key in required_smc_ohlc)]
-        if missing_smc_rows:
+        if duplicate_sessions:
+            smc_features_by_symbol[symbol] = {
+                "status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                "history_sessions": len(items), "timeframes": {}, "fvg": [],
+                "liquidity_sweeps": [], "score": None,
+            }
+        elif missing_smc_rows:
             smc_features_by_symbol[symbol] = {
                 "status": "insufficient_evidence",
                 "reason": "required_ohlc_fields_missing",
@@ -321,7 +340,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         }
     component_candidates = {}
     component_feature_bundles = {}
-    for symbol in sorted(by_symbol):
+    for symbol in sorted(normalized_by_symbol):
         if not symbol:
             continue
         rs_item = relative_strength.get("results", {}).get(symbol, {})

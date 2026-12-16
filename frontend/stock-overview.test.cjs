@@ -6,7 +6,7 @@ global.document={getElementById:id=>nodes.get(id)||null,addEventListener:(name,f
 const {summarize}=require("./stock-overview.js");
 const day=n=>new Date(Date.UTC(2025,0,1+n)).toISOString().slice(0,10);
 const rows=Array.from({length:400},(_,i)=>({date:day(i),open:100+i,high:110+i,low:90+i,close:105+i,volume:1000}));
-const result=summarize(rows);
+const result=summarize(rows,day(399));
 assert.equal(result.status,"available");
 assert.equal(result.latest.date,day(399));
 assert.equal(result.latest.open,499);
@@ -15,6 +15,7 @@ assert.equal(result.range.end,day(399));
 assert.equal(result.range.low,126);
 assert.equal(result.range.high,509);
 assert.equal(result.range.position,((504-126)/(509-126))*100);
+assert.throws(()=>summarize(rows,day(398)),/Future-dated daily history/,"future-dated rows must not be presented as the latest observed session");
 const exactWindow=rows.slice(36),exactSummary=summarize(exactWindow);
 assert.equal(exactWindow.length,364);
 assert.equal(exactSummary.status,"available");

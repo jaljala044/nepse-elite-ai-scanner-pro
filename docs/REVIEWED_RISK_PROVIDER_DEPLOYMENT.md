@@ -37,7 +37,9 @@ All paths must be absolute. The file has exactly these keys:
     "<reviewer-id>": "<base64-encoded reviewer HMAC key, at least 32 bytes>"
   },
   "attestations_path": "/secure/evidence/review-attestations.json",
-  "attestations_sha256": "<64 lowercase hex characters>"
+  "attestations_sha256": "<64 lowercase hex characters>",
+  "session_calendar_path": "/secure/evidence/session-calendar.csv",
+  "session_calendar_sha256": "<SHA-256 of exact calendar file bytes>"
 }
 ```
 
@@ -54,7 +56,8 @@ Before the provider is installed, the loader:
 5. Verifies the promotion ledger SHA-256, hash chain and exact pinned head.
 6. Verifies the attestation catalog SHA-256 and each record/decision/validation shape.
 7. Strictly decodes reviewer keys and requires at least 32 bytes per key.
-8. Installs a provider holding a private copy of the verified deployment configuration.
+8. Verifies and loads the exact pinned session calendar; only exchange-verified open dates can satisfy price-history freshness.
+9. Installs a provider holding a private copy of the verified deployment configuration.
 
 Each request still revalidates the decision-date identity snapshot, evidence rows, exact raw capture bytes, normalized-row digest, reviewer signature, promotion ledger state, symbol/security ID, horizon, cutoff, policy version and evidence freshness. Startup verification is not a substitute for per-request verification.
 

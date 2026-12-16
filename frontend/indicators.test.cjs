@@ -18,6 +18,7 @@ assert.deepEqual(I.rvol(rows,2),[null,null,2]);
 const a=Array.from({length:100},(_,i)=>i+1);
 for(const n of [9,55])assert.deepEqual(I.ema(a,n).slice(0,80),I.ema(a.slice(0,80),n));
 assert.deepEqual(I.rsi(a,14).slice(0,80),I.rsi(a.slice(0,80),14));
+assert.deepEqual(I.wilder(I.rsi(a,14),14).slice(0,80),I.wilder(I.rsi(a.slice(0,80),14),14));
 assert.throws(()=>I.atr([...rows].reverse(),2),TypeError);
 assert.deepEqual(I.rvol(rows.map(r=>({...r,volume:0})),2),[null,null,null]);
 const series=Array.from({length:60},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:10+i,high:12+i,low:9+i,close:11+i,volume:100}));

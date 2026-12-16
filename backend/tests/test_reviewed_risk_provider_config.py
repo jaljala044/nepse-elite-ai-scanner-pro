@@ -31,6 +31,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             reviewer="synthetic-reviewer", reviewed_at="2020-01-01T00:00:00Z",
             evidence_refs=("synthetic-fixture",),
         )])
+        self.registry_value = registry
         self.registry = self.write("registry.json", registry)
         self.ledger = self.root / "ledger.jsonl"
         event = append_promotion_event(self.ledger, {
@@ -52,7 +53,8 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             "database_path": str(self.database),
             "capture_root": str(self.capture_root),
             "registry_path": str(self.registry),
-            "registry_sha256": self.digest(self.registry),
+            "registry_file_sha256": self.digest(self.registry),
+            "registry_sha256": self.registry_value["registry_sha256"],
             "ledger_path": str(self.ledger),
             "ledger_head": self.ledger_head,
             "ledger_sha256": self.digest(self.ledger),
@@ -127,13 +129,19 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             load_reviewed_risk_provider(self.config)
 
     def test_manifest_registry_and_attestation_pins_are_enforced(self):
-        for key in ("manifest_sha256", "registry_sha256", "attestations_sha256"):
+        for key in ("manifest_sha256", "registry_file_sha256", "attestations_sha256"):
             with self.subTest(key=key):
                 altered = dict(self.document)
                 altered[key] = "0" * 64
                 self.write_config(value=altered)
                 with self.assertRaisesRegex(ValueError, "digest_mismatch"):
                     load_reviewed_risk_provider(self.config)
+
+    def test_canonical_registry_digest_is_separate_from_file_pin(self):
+        altered = dict(self.document, registry_sha256="0" * 64)
+        self.write_config(value=altered)
+        with self.assertRaisesRegex(ValueError, "provider_registry_invalid"):
+            load_reviewed_risk_provider(self.config)
 
     def test_ledger_digest_and_head_are_enforced(self):
         altered = dict(self.document, ledger_head="0" * 64)

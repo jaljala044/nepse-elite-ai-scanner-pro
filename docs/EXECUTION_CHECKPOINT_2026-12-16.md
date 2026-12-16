@@ -196,3 +196,48 @@ Queued workflows are not started test jobs and are not passes. Do not rerun them
 
 - **#643 / Issue #635:** current exact head `d3a508bf1d671abec67c567b1f93e6defc1b8c15`; frontend build/smoke in progress and seven other required workflows queued. The designated Agent 7 / legacy Agent 11 was asked to review this exact SHA after CI and record ACCEPT/REJECT/BLOCKED. Prior head handoffs are stale. Provisional evidence remains non-authoritative; BUY admission zero.
 - **#679:** current exact head `ad44487ad2eea69ac5ba559108735ace68aad086`; all five required workflows queued. Agent 7 / legacy Agent 11 was asked to review this exact SHA after CI. The prior 5/5 green result belongs to an earlier SHA and is not reusable.
+
+
+---
+
+## Same-day exact-head reconciliation — 2026-12-16 16:20 UTC
+
+This addendum supersedes the earlier PR-head and queue rows above only where the exact SHA is listed below. CI status is attached to that SHA; no older run is reused for a newer commit.
+
+### Exact-head qualification
+
+| PR / scope | Exact head | Hosted result | Current disposition |
+|---|---|---|---|
+| #304 BENH evidence remediation | `4acd9180f6a6e4aad1fa2be2860445f3db4ebabb` | Backend + contract 2/2 PASS | Six inline threads resolved; independent acceptance pending; no merge |
+| #307 public-export intake | `ad499af54c71d6ecffbb2e5a66df71f69eede530` | Backend + contract 2/2 PASS | Seven inline threads resolved; research-only and provider/coverage gates remain; no merge |
+| #624 EMA9/55 research primitives | `d7c8c8e2069e291c1f7fe57b085230a75d913abe` | 6/6 PASS | Synthetic research implementation only; no real-data/Colab acceptance |
+| #643 BUY qualification core | `97d9a94bcc43a9ec3eddaeae422f601a995d91f5` | 8/8 PASS | 42 inline review threads resolved; canonical primary evidence, deployment-approved reviewer keys, production gate mappings and independent acceptance remain absent; draft / NO_TRADE |
+| #669 CH02 settings | `f106a366b633aa602426200221e57480c2d60c52` | Frontend, backend, staging 3/3 PASS | Closed unmerged as superseded by #681; its Phase-A base is not current main |
+| #670 Agent 1 issue #612 browser follow-up | `cb21e5e9b6b086f7f78f5009ee92590150b73c4e` | Frontend, backend, staging 3/3 PASS | Agent 1 ownership protected; Agent 9/independent acceptance dependencies remain |
+| #671 liquidity quote evidence | `d3772d41bbd14ab3f8f23134a648c9ff46336d63` | 5/5 PASS | Quote scores remain withheld until licensed source and authenticated raw-to-normalized adapter exist |
+| #673 Issue #632 Gemini replay | `5c300490e5ac616cb5d312b76fea046275a41035` | 2/2 PASS | Offline evidence only; original source export, independent free-tier/billing evidence and full guardrail replay remain missing |
+| #679 boolean OHLCV isolation | `ad44487ad2eea69ac5ba559108735ace68aad086` | 5/5 PASS | Draft; independent acceptance pending; #667 and #672 closed as superseded |
+| #681 weighted indicators/layouts/price markers | `0faa67a3ca7581f529c4651aac3c358f7ef7c26f` | Frontend, backend, staging 3/3 PASS | #674/#676/#677 closed as superseded; #678 was already closed; current-main chart port and independent acceptance remain required |
+| #682 Issue #633 Colab runner | `e7484a9cb2614b680a2b575815934d4ff2a726e9` | 5/5 PASS | Actual free-CPU Colab run not performed; real-data remains BLOCKED_REAL_DATA (0 reviewed rows, 0 admitted symbols) |
+| #665 dated execution checkpoint | `a15cb48f7f672664f5fcdf1a9a3e174b3280ad6b` | Documentation backend test PASS | Draft; independent documentation review pending |
+| #666 V3.01 eight-component audit | `db524a941156afef48964e7cb11201f3a5b4b9f3` | Documentation backend test PASS | Pinned historical/read-only audit; tests were not executed by the audit itself; independent acceptance pending |
+| #684 Agent 2 C201-C205 governance | `399597125f0322d9fc550d9dabe41a01b43fb123` | Backend test PASS; 24 other workflows queued/in progress | Agent 2-owned; preserve ownership and do not duplicate |
+
+### Duplicate cleanup and integration dependencies
+
+- #667 and #672 are closed as superseded by clean-main #679.
+- #674, #676 and #677 are closed as superseded by consolidated #681; #678 was already closed.
+- #669 is closed unmerged and its Phase-A chart work is carried as the base of #681. Do not retarget or copy its old `chart.js` / `index.html` wholesale into current main; the compact main architecture requires a deliberate port and regenerated public-build/browser tests.
+- #671 and #679 are complementary, not duplicate: quote/depth point-in-time validation versus boolean-OHLCV/per-symbol isolation. Both change `backend/app/feature_pipeline.py`; combine them deliberately in a reviewed integration before mainline promotion.
+- #670 remains Agent 1-owned; #684 remains Agent 2-owned. No reassignment or parallel implementation.
+- #304 and #307 are implementation replacements for earlier BENH/public-export work; exact-head CI and review threads are clean, but designated independent acceptance is still pending.
+
+### Hard blockers and release controls
+
+- No actual Google Colab session has run for #633; hosted GitHub CI is not a substitute.
+- No licensed/authenticated quote/depth producer is connected for #671.
+- #643 still has zero canonical reviewed rows and lacks approved signed evidence/reviewer keys and production gate mappings.
+- #669/#681 chart work still needs a deliberate current-main port; #681's green Phase-A checks do not qualify current main.
+- #670 and #684 remain under their existing Agent 1 / Agent 2 owners.
+- No merge, deployment, production activation, BUY authorization, paid service, historical collection, or canonical admission is authorized by this checkpoint.
+- Production HOLD; AI/BUY disabled; canonical admissions remain zero; additional expenditure $0.

@@ -455,7 +455,7 @@ test("equity detail, scanner and dashboard tracked builds match their sources",(
 });
 
 
-function loadLive(fetchImpl){
+function loadLive(fetchImpl, scriptPath = "live.js"){
   const elements=new Map();
   function node(id=""){
     return {id,children:[],handlers:{},attributes:{},value:"",textContent:"",innerHTML:"",hidden:false,dataset:{},
@@ -467,7 +467,7 @@ function loadLive(fetchImpl){
   const byId=id=>{if(!elements.has(id))elements.set(id,node(id));return elements.get(id);};
   const document={readyState:"complete",getElementById:byId,createElement:()=>node(),createTextNode:text=>({textContent:text}),
     addEventListener(){},dispatchEvent(){},querySelector(){return null;}};
-  vm.runInNewContext(fs.readFileSync(path.join(root,"live.js"),"utf8"),{
+  vm.runInNewContext(fs.readFileSync(path.join(root,scriptPath),"utf8"),{
     document,window:{},fetch:fetchImpl,URLSearchParams,AbortSignal,AbortController,CustomEvent:class{constructor(type,init){this.type=type;Object.assign(this,init||{});}},
     setInterval:()=>1,clearInterval(){},setTimeout,clearTimeout
   });
@@ -493,19 +493,21 @@ test("floorsheet UI distinguishes verified zero, partial rows and missing transa
     [{status:"unavailable",symbol:"NABIL",reason:"session_not_available"},/UNAVAILABLE — session_not_available/],
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:-1},validation:{total:0,accepted:4},session_totals:{market_trades:4},transactions:[]},/UNAVAILABLE — floorsheet transaction coverage/]
   ];
-  for(const [payload,expected] of cases){
-    const byId=loadLive(async url=>{
-      if(url==="/v1/live/status")return response({market:{scheduled_session:"CLOSED"}});
-      if(url==="/v1/live/market")return response({});
-      if(url==="/v1/live/floorsheet/NABIL")return response(payload);
-      return response({});
-    });
-    byId("live-fs-symbol").value="NABIL";
-    await tick();
-    await byId("live-fs-run").handlers.click();
-    assert.match(byId("live-fs-status").textContent,expected);
-    if(payload.status==="no_contracts"&&payload.validation?.total===0){
-      assert.match(byId("live-fs-status").textContent,/not certification of full-market completeness/);
+  for(const scriptPath of ["live.js","public-build/live.js"]){
+    for(const [payload,expected] of cases){
+      const byId=loadLive(async url=>{
+        if(url==="/v1/live/status")return response({market:{scheduled_session:"CLOSED"}});
+        if(url==="/v1/live/market")return response({});
+        if(url==="/v1/live/floorsheet/NABIL")return response(payload);
+        return response({});
+      },scriptPath);
+      byId("live-fs-symbol").value="NABIL";
+      await tick();
+      await byId("live-fs-run").handlers.click();
+      assert.match(byId("live-fs-status").textContent,expected,scriptPath);
+      if(payload.status==="no_contracts"&&payload.validation?.total===0){
+        assert.match(byId("live-fs-status").textContent,/not certification of full-market completeness/);
+      }
     }
   }
 });
@@ -513,39 +515,41 @@ test("floorsheet UI distinguishes verified zero, partial rows and missing transa
 
 
 
-test("company and live quote panels explicitly report absent source timestamps",async()=>{
-  const quote={symbol:"NABIL",intraday:{status:"ok",ltp:500,change:0,percent_change:0,
-    open:500,high:501,low:499,volume:100,turnover:50000,trades:2,previous_close:500},freshness:{}};
-  const byId=loadLive(async url=>{
-    if(url==="/v1/live/status")return response({market:{scheduled_session:"CLOSED"}});
-    if(url==="/v1/live/market")return response({});
-    if(url==="/v1/universe/symbols")return response({symbols:[]});
-    if(url.startsWith("/v1/live/quote/"))return response({...quote,symbol:url.split("/").pop()});
-    if(url==="/v1/research/financial-overview?symbol=NABIL")return response({symbol:"NABIL"});
-    if(url==="/v1/scan")return response({mode:"research_only",results:[]});
-    if(url.startsWith("/v1/live/floorsheet/"))return response({status:"unavailable",reason:"no_session"});
-    return response({});
-  });
-  byId("chart-symbol").value="NABIL";
-  await byId("chart-symbol").handlers.change();
-  await tick();
-  await tick();
-  assert.match(byId("live-quote-strip").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
-  assert.match(byId("company-profile").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
-  quote.freshness={last_updated:"2026-12-16T10:00:00Z",age_seconds:1800,stale:true};
-  byId("chart-symbol").value="ADBL";
-  await byId("chart-symbol").handlers.change();
-  await tick();
-  await tick();
-  assert.match(byId("live-quote-strip").innerHTML,/as of 2026-12-16T10:00:00Z · 30m old · STALE/);
-  assert.match(byId("company-profile").innerHTML,/as of 2026-12-16T10:00:00Z · 30m old · STALE/);
-  quote.freshness={last_updated:"2026-02-30T10:00:00Z",age_seconds:null,stale:true};
-  byId("chart-symbol").value="CFCL";
-  await byId("chart-symbol").handlers.change();
-  await tick();
-  await tick();
-  assert.match(byId("live-quote-strip").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
-  assert.match(byId("company-profile").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
+test("company and live quote panels reject impossible dates in source and public build",async()=>{
+  for(const scriptPath of ["live.js","public-build/live.js"]){
+    const quote={symbol:"NABIL",intraday:{status:"ok",ltp:500,change:0,percent_change:0,
+      open:500,high:501,low:499,volume:100,turnover:50000,trades:2,previous_close:500},freshness:{}};
+    const byId=loadLive(async url=>{
+      if(url==="/v1/live/status")return response({market:{scheduled_session:"CLOSED"}});
+      if(url==="/v1/live/market")return response({});
+      if(url==="/v1/universe/symbols")return response({symbols:[]});
+      if(url.startsWith("/v1/live/quote/"))return response({...quote,symbol:url.split("/").pop()});
+      if(url==="/v1/research/financial-overview?symbol=NABIL")return response({symbol:"NABIL"});
+      if(url==="/v1/scan")return response({mode:"research_only",results:[]});
+      if(url.startsWith("/v1/live/floorsheet/"))return response({status:"unavailable",reason:"no_session"});
+      return response({});
+    },scriptPath);
+    byId("chart-symbol").value="NABIL";
+    await byId("chart-symbol").handlers.change();
+    await tick();
+    await tick();
+    assert.match(byId("live-quote-strip").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
+    assert.match(byId("company-profile").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
+    quote.freshness={last_updated:"2026-12-16T10:00:00Z",age_seconds:1800,stale:true};
+    byId("chart-symbol").value="ADBL";
+    await byId("chart-symbol").handlers.change();
+    await tick();
+    await tick();
+    assert.match(byId("live-quote-strip").innerHTML,/as of 2026-12-16T10:00:00Z · 30m old · STALE/);
+    assert.match(byId("company-profile").innerHTML,/as of 2026-12-16T10:00:00Z · 30m old · STALE/);
+    quote.freshness={last_updated:"2026-02-30T10:00:00Z",age_seconds:null,stale:true};
+    byId("chart-symbol").value="CFCL";
+    await byId("chart-symbol").handlers.change();
+    await tick();
+    await tick();
+    assert.match(byId("live-quote-strip").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
+    assert.match(byId("company-profile").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
+  }
 });
 
 

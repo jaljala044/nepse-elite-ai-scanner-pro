@@ -75,5 +75,23 @@ class CapturePipelineIntegrationTests(unittest.TestCase):
             normalize_json_payload(b'[{"record_type":"mystery"}]', "2026-11-24T10:00:00Z")
 
 
+    def test_feature_failure_does_not_erase_durable_capture_receipt(self):
+        from unittest.mock import patch
+        payload = b'[{"record_type":"ohlcv","symbol":"AAA","session_date":"2026-11-23","close":10,"previous_close":9,"volume":100}]'
+        with tempfile.TemporaryDirectory() as tmp:
+            database = Path(tmp) / "evidence.duckdb"
+            with patch("app.capture_pipeline.build_feature_snapshot",
+                       side_effect=ValueError("synthetic feature producer failure")):
+                result = capture_normalize_and_build_features(
+                    payload, storage_root=tmp, evidence_database_path=database,
+                    decision_time="2026-11-24T12:00:00Z", **self.manifest_args()
+                )
+            self.assertEqual(result["feature_status"], "failed")
+            self.assertEqual(result["feature_error"]["type"], "ValueError")
+            self.assertIsNone(result["feature_snapshot"])
+            self.assertEqual(result["capture"]["evidence_status"], "stored_review_required")
+            self.assertEqual(len(load_evidence_records(database_path=database)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

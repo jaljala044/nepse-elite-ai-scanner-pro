@@ -29,7 +29,7 @@ async function main(){
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
-  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 3000 raw"));
+  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   async function verify(target,frame,count){
    await target.locator("#chart-frame").selectOption(frame);
    await target.locator("#chart-count").evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},count);

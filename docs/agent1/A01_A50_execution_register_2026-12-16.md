@@ -1,11 +1,11 @@
-# Agent 1 A01–A50 execution register — 2026-12-16
+# ; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md).Agent 1 A01–A50 execution register — 2026-12-16
 
 Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs and the 435-item denominator are preserved. Statuses below are evidence-based; queued workflows and pending independent reviews are not passes.
 
 ## Integration evidence
 
 - PR #601 merged at `4b4d840f3ca2dd26356d5dd4f221c9c7c4b48cbc`.
-- PR #657 merged into the existing Agent 9 integration branch at `a5d8893a18e8ccda1dc12be3727255f85299685f`; all five implementation commits remain in its ancestry. PR #657 exact head `e1ceb634f8e741c205418f7e3cddd63fe2610178`: four hosted workflows succeeded; backend Linux job ran 3,421 tests; browser 57/57; staging jobs 8/8. Agent 7 retrospective acceptance has been requested and is not yet recorded.
+- PR #657 was squash-merged into the existing Agent 9 integration branch at `a5d8893a18e8ccda1dc12be3727255f85299685f`. Its reviewed source head was `e1ceb634f8e741c205418f7e3cddd63fe2610178`; the five individual commit objects are not retained as merge ancestors. The squash merge contains the accepted net change. At the reviewed PR head: four hosted workflows succeeded; backend Linux job ran 3,421 tests; browser 57/57; staging jobs 8/8. Agent 7 retrospective acceptance has been requested and is not yet recorded.
 - Successor PR #670 branch `agent1/612-followup-browser-contracts`, base `a5d8893a18e8ccda1dc12be3727255f85299685f`, implementation snapshot head `cc6514a6b97783c10df2184693c2221e94183344` before the register/review follow-ups. Exact-head push, PR, backend and staging workflows are queued. An earlier push attempt exposed two test defects; the intraday credential assertion was removed after identifying Agent 6 PR #583 as the owner of both chart consumers; the company-profile timestamp defect was corrected.. The current head has not yet passed hosted CI.
 - Source/public-build Git blob parity was verified for `app.js`, `stock-details.js`, `scanner.js`, `live.js`, `chart.js`, and `financial-dashboard.js` on the successor branch.
 - PR #614 remains Agent 2's backend ownership. PR #619 notification/security work remains outside Agent 1 scope. No authentication bypass, backend, notification, storage or producer changes were made.
@@ -16,11 +16,11 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 |---|---|---|
 | A01 | PASS | PR #599/#600/#601 baselines and current integration retrieved. |
 | A02 | PASS | Agent 9 integration ancestry reconciled; PR #657 successor is based on its merge commit. |
-| A03 | PASS | Prior corrective ancestry preserved; PR #657's five commits preserved in merge ancestry. |
+| A03 | PASS | PR #657 squash merge verified at `a5d8893a`; reviewed PR head `e1ceb634` and its exact-head qualification are the evidence basis. Individual commit ancestry was not retained by squash merge. |
 | A04 | PARTIAL | Combined compatibility still depends on Agent 6 RB01–RB08 and exact-head qualification. |
-| A05 | PASS | Original exact-head workflow logs were retrieved and classified. |
-| A06 | PASS | Corrected legacy release-status assertion previously qualified. |
-| A07 | PASS | Original twelve release-status/readiness regressions previously qualified. |
+| A05 | PASS | Original exact-head workflow logs were retrieved and classified; run IDs and hashes: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md). |
+| A06 | PASS | Corrected legacy release-status assertion previously qualified; commit: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md). |
+| A07 | PASS | Original twelve release-status/readiness regressions previously qualified; evidence: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md). |
 | A08 | DEPENDENCY | Agent 6 owns RB01–RB08 typed-readback integration. |
 | A09 | PARTIAL | Legacy readiness date semantics still require full qualification. |
 | A10 | PASS | Latest observed/loaded/eligible/admitted semantics and response regressions previously qualified. |
@@ -36,7 +36,7 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 | A20 | PASS | Canonical-history direct execution/discovery equivalence committed and included in later backend qualification. |
 | A21 | PASS | Multiple suite-order qualification committed and included in later backend qualification. |
 | A22 | PARTIAL | Environment/database isolation coverage exists; full concurrent physical byte-preservation qualification remains pending. |
-| A23 | PASS | Environment restoration success/failure regression previously qualified. |
+| A23 | PARTIAL | Environment restoration success/failure regression previously qualified; the additional cross-suite test recorded as pending in the [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) remains open. |
 | A24 | PASS | Adversarial late-publication exclusion tests qualified. |
 | A25 | PASS | Cold-reload PIT enforcement qualified. |
 | A26 | PASS | Rollback/reactivation look-ahead exclusion qualified. |
@@ -48,7 +48,7 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 | A32 | DEPENDENCY | Agent 6 RB06–RB07 digest and readback verification. |
 | A33 | DEPENDENCY | Agent 6 RB08 authenticated receipt exposure. |
 | A34 | IMPLEMENTED_PENDING_INTEGRATION | Agent 1 consumer contract tests for idempotent import/receipt are committed in existing PR #593 (`test_generation_consumer_api.py`); exact integration acceptance remains pending. Do not duplicate. |
-| A35 | IMPLEMENTED_PENDING_INTEGRATION | Agent 1 failed-readback transaction rollback regression is committed in existing PR #593 (`test_generation_consumer_api.py` and `test_generation_import_level5_contract.py`); integration acceptance remains pending. Do not duplicate. |
+| A35 | PARTIAL | Failed-readback transaction rollback is not proven by the cited tests at this reviewed head; restore the implementation requirement and obtain a database-level readback-failure test that asserts rollback. PR #593 evidence is not independently verified here. Do not mark complete or duplicate other owners' work. |
 | A36 | IMPLEMENTED_PENDING_INTEGRATION | PR #593 consumer tests assert `admitted_records=0` and `production_activation=false`; combined exact-head qualification remains pending. Do not duplicate. |
 | A37 | PARTIAL | PR #657 CodeRabbit review had no actionable inline threads; PR #670 review is pending. |
 | A38 | PARTIAL | Historical 277-thread classification remains incomplete. |
@@ -73,12 +73,12 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 | FE17 authenticated chart requests | DEPENDENCY | Agent 6 PR #583 owns the generation-bound candidate-history/main-chart consumers; Agent 2 owns the authenticated backend contract. Authenticated success/expired/revoked staging verification remains pending. |
 | FE18 six tabs | IMPLEMENTED_PENDING_CI | Accessible exclusive selection and keyboard navigation regression covers all six tabs. |
 | FE19 four horizons | IMPLEMENTED_PENDING_CI | T+2, swing, positional and investment actions render independently; cross-horizon fallback removed. |
-| FE20 stale/upstream errors | IMPLEMENTED_PENDING_CI | Source timestamp age, stale quote state, missing timestamp and HTTP upstream failure are distinguished. |
+| FE20 stale/upstream errors | PARTIAL | Request failure is distinct from unknown source freshness. Cached age/count is shown only when a valid explicit observation timestamp is present; absent producer timestamp keeps freshness UNKNOWN. Backend observation-time contract remains required. |
 | FE21 forming sector records | IMPLEMENTED_PENDING_CI | `intraday_forming` rows are labelled FORMING; current-session return is withheld. |
 | FE22 financial availability/units/provenance | PARTIAL | Missing-vs-zero counts merged in #657. PR #670 adds reporting period, unit-status/hint (unverified and not applied), figures basis, large-number formatting and provenance display; backend source mapping remains Agent 2. |
-| FE23 floorsheet evidence | IMPLEMENTED_PENDING_CI | Verified zero, partial/rejected/truncated, malformed and unavailable states are distinguished. |
-| FE24 dashboard freshness | IMPLEMENTED_PENDING_CI | Live source timestamp freshness is separate from decision session and payload assembly time; unknown remains unknown. |
-| FE25 browser regressions | IMPLEMENTED_PENDING_CI | Deterministic tests added for auth states, tabs, horizons, quote freshness, forming sectors, floorsheet and source/build parity. Hosted browser qualification pending. |
+| FE23 floorsheet evidence | PARTIAL | Verified zero now requires `status=no_contracts`, zero symbol trades, complete source-market trade count, accepted count equality, and zero rejected rows; partial/rejected/truncated and unavailable states remain distinct. Exact-head CI and producer-contract qualification pending. |
+| FE24 dashboard freshness | PARTIAL | Decision session, payload assembly time and freshness-observation time are separate. Cached freshness metrics without a valid observation timestamp remain UNKNOWN. Producer observation timestamp and exact-head CI pending. |
+| FE25 browser regressions | IMPLEMENTED_PENDING_CI | Deterministic tests cover tabs, horizons, quote timestamp validity, freshness observation, forming sectors, floorsheet and source/build parity. Authentication outcomes are not asserted by these tests; hosted browser qualification pending. |
 
 ## Outstanding dependencies and controls
 

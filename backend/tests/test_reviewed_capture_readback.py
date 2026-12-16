@@ -38,6 +38,7 @@ class CaptureReadbackTests(unittest.TestCase):
         self.record_id = hashlib.sha256(
             f'test-fetch:test-source:{self.manifest["payload_sha256"]}:1:test-v1'.encode()
         ).hexdigest()
+        self.original_record = self.read()[0]
 
     def read(self, **changes):
         args = dict(database_path=self.db, capture_root=self.root)
@@ -107,7 +108,7 @@ class CaptureReadbackTests(unittest.TestCase):
     def _replace_json_field(self, field, literal, *, manifest=False):
         table, column = ("source_captures", "manifest_json") if manifest else (
             "normalized_evidence_records", "record_json")
-        record = self.manifest if manifest else self.read()[0]
+        record = self.manifest if manifest else self.original_record
         raw = json.dumps(record)[:-1] + ", " + json.dumps(field) + ": " + literal + "}"
         self.change(f"UPDATE {table} SET {column}=?", [raw])
 
@@ -156,9 +157,7 @@ class CaptureReadbackTests(unittest.TestCase):
             with self.subTest(literal=literal):
                 self._replace_json_field("source_row_number", literal)
                 self.assertIsNone(self.read())
-                # Restore the signed/catalog row for the next subcase.
-                self.change("UPDATE normalized_evidence_records SET record_json=?",
-                            [json.dumps({**self.read_original_record(), "source_row_number": 1})])
+                # Each iteration rewrites from the immutable original fixture.
 
     def test_manifest_payload_bytes_rejects_boolean_and_float(self):
         for literal in ("true", str(len(self.payload)) + ".0"):

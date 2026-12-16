@@ -11,8 +11,8 @@ const build = fs.readFileSync(path.join(__dirname,"build.mjs"),"utf8");
 const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname,"package.json"),"utf8"));
 const SETTINGS_KEY = "nepse.chart.indicators.v1";
 const LAYOUTS_KEY = "nepse.chart.layouts.v1";
-function element(id) {
-  return {id,value:"",checked:false,textContent:"",hidden:false,style:{},children:[],attributes:{},listeners:{},parentElement:null,
+function element(id,tagName=id) {
+  return {id,tagName,value:"",checked:false,textContent:"",hidden:false,style:{},children:[],attributes:{},listeners:{},parentElement:null,
     addEventListener(type,fn){(this.listeners[type] ||= []).push(fn);},
     append(node){node.parentElement=this;this.children.push(node);},
     replaceChildren(...nodes){this.children=[];for(const node of nodes)this.append(node);},
@@ -42,8 +42,8 @@ function boot(initialStorage={}) {
   const document={
     readyState:"complete",
     getElementById:id=>elements.get(id)||null,
-    createElementNS:(ns,tag)=>element(tag),
-    createElement:tag=>element(tag),
+    createElementNS:(ns,tag)=>element(tag,tag),
+    createElement:tag=>element(tag,tag),
     addEventListener(type,fn){(listeners.get(type)||listeners.set(type,[]).get(type)).push(fn);},
     dispatchEvent(event){for(const fn of listeners.get(event.type)||[])fn(event);return true;}
   };

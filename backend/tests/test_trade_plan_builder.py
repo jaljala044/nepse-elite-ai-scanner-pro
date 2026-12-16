@@ -36,7 +36,7 @@ class TradePlanBuilderTests(unittest.TestCase):
         self.assertEqual(result["status"], "plan_ready")
         ratio = result["plan"]["gross_reward_risk_first_target_at_worst_entry"]
         self.assertNotIn("inf", ratio.lower())
-        self.assertTrue(ratio.startswith("1E+") or ratio.startswith("1E"))
+        self.assertIn("E+", ratio)
 
     def test_cost_cap_is_checked_in_percent_units_before_division(self):
         self.assertIn("out_of_range", _cost_fractions({
@@ -86,7 +86,7 @@ class TradePlanBuilderTests(unittest.TestCase):
         sizing = result["plan"]["position_sizing"]
         self.assertEqual(int(sizing["base_quantity"]) + int(sizing["addon_quantity"]),
                          int(sizing["total_quantity"]))
-        self.assertEqual(Decimal(sizing["total_notional_at_worst_entry"), Decimal("440"))
+        self.assertEqual(Decimal(sizing["total_notional_at_worst_entry"]), Decimal("440"))
 
     def test_configured_liquidity_cap_requires_turnover(self):
         result = self.build(

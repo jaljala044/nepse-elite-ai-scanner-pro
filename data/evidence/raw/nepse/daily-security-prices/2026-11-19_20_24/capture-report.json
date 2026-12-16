@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "source_id": "NEPSE_OFFICIAL_BULK_DAILY_PRICE_VOLUME",
   "endpoint_path": "/api/nots/nepse-data/today-price",
-  "retrieved_at_utc": "2026-11-26T16:06:43.037873Z",
+  "retrieved_at_utc": "2026-12-16T08:03:40.550208Z",
   "date_reports": {
     "2026-11-19": {
       "capture_event": {
@@ -12,16 +12,16 @@
         "origin_verified": true,
         "query_business_date": "2026-11-19",
         "response_headers": {
-          "date": "Thu, 26 Nov 2026 16:06:42 GMT",
+          "date": "Wed, 16 Dec 2026 08:03:37 GMT",
           "content-type": "application/json",
           "server": "nepse-website"
         },
-        "sha256": "303d92756ffbcaa2e6ab5020c29e1eab1b63ed99797bf024914dbb863cbae183",
+        "sha256": "0e58623f2db249e4e2e6bef4056ef888afe1bb6a3d611aec662ebece83be6f05",
         "raw_file": "2026-11-19-response-body.bin"
       },
       "request_error": null,
       "response_bytes": 175513,
-      "response_sha256": "303d92756ffbcaa2e6ab5020c29e1eab1b63ed99797bf024914dbb863cbae183",
+      "response_sha256": "0e58623f2db249e4e2e6bef4056ef888afe1bb6a3d611aec662ebece83be6f05",
       "response_origin_verified": true,
       "analysis": {
         "status": "ROWS_RETURNED_REVIEW_ONLY",
@@ -7686,16 +7686,16 @@
         "origin_verified": true,
         "query_business_date": "2026-11-20",
         "response_headers": {
-          "date": "Thu, 26 Nov 2026 16:06:42 GMT",
+          "date": "Wed, 16 Dec 2026 08:03:38 GMT",
           "content-type": "application/json",
           "server": "nepse-website"
         },
-        "sha256": "61b1bcda5a7a502ec19d2f310634d744eaa253537fd169967d577d15dadb5683",
+        "sha256": "4de98a013325be37ed31a50c90040b04af771b9de506a9fcf19600c056cc3644",
         "raw_file": "2026-11-20-response-body.bin"
       },
       "request_error": null,
       "response_bytes": 178033,
-      "response_sha256": "61b1bcda5a7a502ec19d2f310634d744eaa253537fd169967d577d15dadb5683",
+      "response_sha256": "4de98a013325be37ed31a50c90040b04af771b9de506a9fcf19600c056cc3644",
       "response_origin_verified": true,
       "analysis": {
         "status": "ROWS_RETURNED_REVIEW_ONLY",
@@ -15470,7 +15470,7 @@
         "origin_verified": true,
         "query_business_date": "2026-11-24",
         "response_headers": {
-          "date": "Thu, 26 Nov 2026 16:06:42 GMT",
+          "date": "Wed, 16 Dec 2026 08:03:40 GMT",
           "content-type": "application/json",
           "server": "nepse-website"
         },

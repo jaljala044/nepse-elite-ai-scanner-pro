@@ -35,7 +35,7 @@
     "validated_dependency_entries": 39,
     "followup": "The VCS dependency is now added to the SBOM graph; new 40-component exact-head validation pending."
   },
-  "scoped_c208": "e5918e18273fc6279444c9521d6b35f3bc117753",
+  "scoped_c208": "ee177c08f633a9514d311eeb46ad6be3d895424b",
   "production": "HOLD",
   "ai_buy": "DISABLED",
   "admitted_records": 0,
@@ -67,5 +67,9 @@
       "frontend PNG icon attribution",
       "VCS proprietary component redistribution rights"
     ]
-  }
+  },
+  "scoped_c208_pr": 589,
+  "scoped_c208_pr_head": "e5918e18273fc6279444c9521d6b35f3bc117753",
+  "scoped_c208_checkout_ref": "refs/pull/589/merge",
+  "scoped_c208_source_job": 145817070515
 }

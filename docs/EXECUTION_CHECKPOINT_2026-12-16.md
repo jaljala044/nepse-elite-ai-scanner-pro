@@ -190,3 +190,9 @@ The following supersedes only the matching PR head/workflow rows above:
 | #665 | `f2b39391a56f4a107bb7611a11c518859a5b2252` | Documentation checkpoint updated; backend-tests queued |
 
 Queued workflows are not started test jobs and are not passes. Do not rerun them or create duplicate queue entries. No merge, deployment or independent acceptance is inferred from mergeability or resolved review threads.
+
+
+### Acceptance handoff refresh — 2026-12-16
+
+- **#643 / Issue #635:** current exact head `d3a508bf1d671abec67c567b1f93e6defc1b8c15`; frontend build/smoke in progress and seven other required workflows queued. The designated Agent 7 / legacy Agent 11 was asked to review this exact SHA after CI and record ACCEPT/REJECT/BLOCKED. Prior head handoffs are stale. Provisional evidence remains non-authoritative; BUY admission zero.
+- **#679:** current exact head `ad44487ad2eea69ac5ba559108735ace68aad086`; all five required workflows queued. Agent 7 / legacy Agent 11 was asked to review this exact SHA after CI. The prior 5/5 green result belongs to an earlier SHA and is not reusable.

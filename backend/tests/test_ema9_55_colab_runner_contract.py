@@ -18,8 +18,8 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
         self.assertEqual(notebook["nbformat"], 4)
         self.assertEqual(notebook["metadata"]["kernelspec"]["name"], "python3")
         source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
-        self.assertIn("SOURCE_BRANCH = '" + SOURCE_BRANCH + "'", source)
-        self.assertIn("PINNED_COMMIT = '" + PINNED_COMMIT + "'", source)
+        self.assertIn('SOURCE_BRANCH = "' + SOURCE_BRANCH + '"', source)
+        self.assertIn('PINNED_COMMIT = "' + PINNED_COMMIT + '"', source)
         self.assertIn("test_ema9_55_research.py", source)
         self.assertIn("test_scanner_backtest_comparison.py", source)
         self.assertIn("NOT_EXECUTED_IN_COLAB", source)
@@ -47,6 +47,8 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
         self.assertIn('"--is-ancestor"', source)
         self.assertIn('git("rev-parse", "HEAD")', source)
         self.assertIn("source_commit_verified", source)
+        self.assertIn("EXECUTION_ENVIRONMENT", source)
+        self.assertIn("NON_COLAB_LOCAL_NOT_ACCEPTED", source)
 
     def test_runner_persists_manifest_report_logs_and_bundle(self):
         notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
@@ -55,6 +57,8 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
             self.assertIn(artifact, source)
         self.assertIn("test_results", source)
         self.assertIn("run_finished_utc", source)
+        self.assertIn("hashlib.sha256", source)
+        self.assertIn('run_manifest["outputs"]', source)
 
     def test_runner_does_not_download_or_reimplement_market_data(self):
         notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))

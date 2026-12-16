@@ -151,6 +151,21 @@ class CaptureReadbackTests(unittest.TestCase):
         self.change("UPDATE normalized_evidence_records SET record_type=' '")
         self.assertIsNone(self.read())
 
+    def test_json_source_row_number_rejects_boolean_and_float(self):
+        for literal in ("true", "1.0"):
+            with self.subTest(literal=literal):
+                self._replace_json_field("source_row_number", literal)
+                self.assertIsNone(self.read())
+                # Restore the signed/catalog row for the next subcase.
+                self.change("UPDATE normalized_evidence_records SET record_json=?",
+                            [json.dumps({**self.read_original_record(), "source_row_number": 1})])
+
+    def test_manifest_payload_bytes_rejects_boolean_and_float(self):
+        for literal in ("true", str(len(self.payload)) + ".0"):
+            with self.subTest(literal=literal):
+                self._replace_json_field("payload_bytes", literal, manifest=True)
+                self.assertIsNone(self.read())
+
     def test_payload_limit_exact_size(self):
         record, payload = self.read(max_payload_bytes=len(self.payload))
         self.assertEqual(record["record_id"], self.record_id)

@@ -367,6 +367,12 @@
       state.transactionDraftPortfolioId = "";
       setFormStatus("Transaction recorded and verified in the selected portfolio ledger.");
     } catch (error) {
+      const idempotencyConflict = error.status === 422
+        && /idempotency_key already used for a different transaction/i.test(error.message || "");
+      if (idempotencyConflict) {
+        setFormStatus("This retry key already belongs to a committed transaction. Keep it unchanged and refresh to reconcile the original ledger entry.", true);
+        return;
+      }
       if (error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 403) {
         state.pendingTransaction = null;
         try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}

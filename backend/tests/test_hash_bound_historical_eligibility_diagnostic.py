@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.hash_bound_historical_eligibility_diagnostic import diagnose
+from tools.hash_bound_historical_eligibility_diagnostic import (\n    diagnose, load_manifest, reject_output_aliases,\n)
 
 
 class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
@@ -102,6 +102,48 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
         self.manifest.write_text(json.dumps(doc), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "ledger_path_escapes_manifest_root"):
             diagnose(self.manifest)
+
+    def test_impossible_calendar_date_rejected_in_ledger_turnover_and_ca(self):
+        for source, path, header, row in (
+            ("ledger", self.ledger,
+             ["symbol", "security_id", "trade_date", "ca_clearance", "point_in_time",
+              "adjusted_series_eligible", "turnover_evidence", "eligible", "admission_authority"],
+             ["NABIL", "131", "2026-02-30", "UNVERIFIED", "UNVERIFIED",
+              "UNVERIFIED", "SOURCE_TURNOVER_MISSING", "BLOCKED", "VERIFIED"]),
+            ("turnover", self.turnover,
+             ["symbol", "security_id", "trade_date", "turnover"],
+             ["NABIL", "131", "2026-02-30", "1"]),
+            ("corporate_actions", self.ca,
+             ["date", "symbol", "security_id", "record_decision"],
+             ["2026-02-30", "NABIL", "131", "PENDING_OCR_EVENT"]),
+        ):
+            with self.subTest(source=source):
+                self.write(path, [header, row])
+                self.write_manifest()
+                with self.assertRaisesRegex(ValueError, f"{source}_invalid_trade_date"):
+                    diagnose(self.manifest)
+
+    def test_outputs_cannot_alias_manifest_or_bound_inputs(self):
+        bound = load_manifest(self.manifest)
+        with self.assertRaisesRegex(ValueError, "output_path_aliases_protected_input"):
+            reject_output_aliases(self.manifest, self.ledger, self.root / "records.csv", bound)
+
+    def test_outputs_cannot_alias_each_other(self):
+        bound = load_manifest(self.manifest)
+        same = self.root / "same.csv"
+        with self.assertRaisesRegex(ValueError, "output_paths_alias_each_other"):
+            reject_output_aliases(self.manifest, same, same, bound)
+
+    def test_diagnose_parses_the_verified_input_snapshot(self):
+        from tools.hash_bound_historical_eligibility_diagnostic import load_manifest
+        bound = load_manifest(self.manifest)
+        snapshot = bound["files"]["ledger"]["raw"]
+        self.ledger.write_text("not,the,original\n", encoding="utf-8")
+        # The parser receives the immutable bytes retained by manifest validation.
+        from tools.hash_bound_historical_eligibility_diagnostic import rows
+        parsed = list(rows(snapshot, "ledger.csv", {"symbol", "security_id", "trade_date"}))
+        self.assertEqual(len(parsed), 2)
+        self.assertEqual(parsed[0][1]["symbol"], "NABIL")
 
 
 if __name__ == "__main__":

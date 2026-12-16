@@ -82,12 +82,12 @@ for (const asset of shellAssets) {
   if (asset.startsWith("icons/")) continue;
   assert.ok(fs.existsSync(path.join(root, filePath(asset))), "SHELL lists missing file: " + asset);
 }
-const cacheVersion = sw.match(/const CACHE = "nepse-shell-v(\\d+)"/)?.[1];
+const cacheVersion = sw.match(/const CACHE = "nepse-shell-v(\d+)"/)?.[1];
 assert.ok(cacheVersion, "service-worker cache version missing");
-const scriptAssets = htmlAssets.filter((item) => /\\.js(?:\\?|$)/.test(item));
+const scriptAssets = htmlAssets.filter((item) => /\.js(?:\?|$)/.test(item));
 assert.ok(scriptAssets.length > 0, "index.html must load local scripts");
 for (const asset of scriptAssets) {
-  assert.match(asset, new RegExp("\\\\?v=" + cacheVersion + "$"), "script URL and service-worker cache release must match: " + asset);
+  assert.match(asset, new RegExp("\\?v=" + cacheVersion + "$"), "script URL and service-worker cache release must match: " + asset);
 }
 assert.ok(shellAssets.includes("manifest.webmanifest"), "manifest must be in the offline shell");
 

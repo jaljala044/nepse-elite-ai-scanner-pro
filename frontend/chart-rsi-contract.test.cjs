@@ -1,11 +1,12 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs");
-const html=fs.readFileSync(__dirname+"/index.html","utf8"),chart=fs.readFileSync(__dirname+"/chart.js","utf8"),build=fs.readFileSync(__dirname+"/build.mjs","utf8"),I=require("./indicators.js");
+const html=fs.readFileSync(__dirname+"/index.html","utf8"),chart=fs.readFileSync(__dirname+"/chart.js","utf8"),css=fs.readFileSync(__dirname+"/styles.css","utf8"),build=fs.readFileSync(__dirname+"/build.mjs","utf8"),I=require("./indicators.js");
 for(const id of ["chart-rsi-period","chart-rsi-smoothing","chart-rsi-smoothing-period","rsi-panel"])assert.ok(html.includes('id="'+id+'"'),"missing "+id);
 assert.ok(html.indexOf('src="indicators.js"')<html.indexOf('src="chart.js"'),"indicator API must load before chart");
 assert.ok(chart.includes("drawRsiPanel(fullData,data.length)"));
 assert.ok(chart.includes("session completeness not certified"));
 assert.ok(chart.includes("const redrawRsiOnly="));
+assert.ok(css.includes(".rsi-panel{margin-top:14px;padding:0;border:0"),"RSI SVG must share the price chart content width");
 assert.ok(chart.includes("api.rsi(close,period)"));
 assert.ok(chart.includes("api.wilder(rsi,smoothPeriod)"));
 assert.ok(chart.includes("nepse-chart-rsi-settings-v1"));

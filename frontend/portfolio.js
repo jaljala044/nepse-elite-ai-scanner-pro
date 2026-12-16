@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const state = { portfolios: [], activeId: "", generation: 0, authEpoch: 0, saving: false };
+  const state = { portfolios: [], activeId: "", generation: 0, authEpoch: 0, saving: false, pendingTrade: null };
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -57,6 +57,7 @@
     state.generation++;
     state.portfolios = [];
     state.activeId = "";
+    state.pendingTrade = null;
     renderPortfolioOptions();
     clearPortfolioView();
     setStatus("Private session unavailable. Sign in through the configured account gateway.");
@@ -138,7 +139,7 @@
         ["Valuation status", String(totals.valuation_status || "UNKNOWN").replaceAll("_", " ")],
         ["Valuation coverage", String(totals.valuation_coverage ?? "0/0") +
           (totals.missing_price_count ? " (" + totals.missing_price_count + " missing)" : "")],
-        ["Top-1 cost-basis weight", concentration.top1_weight == null ? "—" : window.NepsePortfolioAllocation.percent(Number(concentration.top1_weight) * 10000)],
+        ["Top-1 cost-basis weight", concentration.top1_weight == null ? "—" : window.NepsePortfolioAllocation.percent(Math.round(Number(concentration.top1_weight) * 10000))],
         ["HHI (cost basis)", concentration.hhi == null ? "—" : String(concentration.hhi)],
         ["Concentration", String(concentration.concentration_label || "—").replaceAll("_", " ")]
       ], [], "Dashboard unavailable.");
@@ -192,6 +193,7 @@
   }
   async function save(operation) {
     if (state.saving) return;
+    const epoch = state.authEpoch;
     state.saving = true;
     const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit", "portfolio-transaction", "portfolio-preference", "portfolio-alert-add", "portfolio-alert-eval", "portfolio-notify"];
     const disabled = controls.flatMap(id => {
@@ -202,6 +204,7 @@
     try {
       await operation();
       await refresh();
+      return epoch === state.authEpoch;
     } catch (error) {
       await refresh();
       setStatus(error.message || "Portfolio change could not be confirmed.");
@@ -240,11 +243,18 @@
       setStatus("Enter a valid symbol, side, positive quantity, positive price, trade date and non-negative fees.");
       return;
     }
-    const idempotency_key = (globalThis.crypto && globalThis.crypto.randomUUID)
-      ? globalThis.crypto.randomUUID() : "web-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    const portfolioId = state.activeId;
+    const trade = { symbol, side, quantity, price, fees, trade_date };
+    const signature = JSON.stringify([portfolioId, trade]);
     await save(async () => {
-      await request("/v1/portfolios/" + encodeURIComponent(state.activeId) + "/transactions",
-        "POST", { symbol, side, quantity, price, fees, trade_date, idempotency_key });
+      if (state.pendingTrade?.signature !== signature) {
+        const key = globalThis.crypto?.randomUUID
+          ? globalThis.crypto.randomUUID() : "web-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+        state.pendingTrade = { signature, key };
+      }
+      await request("/v1/portfolios/" + encodeURIComponent(portfolioId) + "/transactions",
+        "POST", { ...trade, idempotency_key: state.pendingTrade.key });
+      state.pendingTrade = null;
       byId("portfolio-tx-symbol").value = "";
       byId("portfolio-tx-quantity").value = "";
       byId("portfolio-tx-price").value = "";
@@ -312,14 +322,17 @@
   });
   byId("portfolio-alert-eval").addEventListener("click", async () => {
     if (!state.activeId || state.saving) return;
-    await save(async () => {
-      const result = await request("/v1/portfolios/" + encodeURIComponent(state.activeId) +
+    let result;
+    const saved = await save(async () => {
+      result = await request("/v1/portfolios/" + encodeURIComponent(state.activeId) +
         "/alerts/evaluate", "POST", {});
+    });
+    if (saved) {
       const triggered = (result.results || []).filter(r => r.status === "triggered");
       const unavailable = (result.results || []).filter(r => r.status === "unavailable").length;
       setStatus("Alert evaluation complete: " + triggered.length + " triggered, " +
         unavailable + " unavailable (insufficient verified evidence).");
-    });
+    }
   });
   // Back/forward cache and identity changes: clear private values before the
   // page is snapshotted, and re-validate from scratch when it is restored.

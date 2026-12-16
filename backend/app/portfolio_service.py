@@ -15,12 +15,14 @@ from pathlib import Path
 from uuid import uuid4
 
 from .private_paths import (
+    PrivatePathError,
     assert_private_directory_boundary,
     assert_private_file_identity,
     close_connection,
     connect_guard,
     prepare_private_sqlite,
     private_file_identity,
+    private_store_session_guard,
     secure_sidecars,
     verify_private_sqlite,
 )
@@ -39,8 +41,9 @@ def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
     return result
 
 
-def _connect():
-    path = Path(os.getenv("NEPSE_PORTFOLIO_DB", "private/portfolios.sqlite3"))
+def _connect(path=None, *, session_identity=None, initialize=True):
+    if path is None:
+        path = Path(os.getenv("NEPSE_PORTFOLIO_DB", "private/portfolios.sqlite3"))
     # Portfolio rows contain private financial information. Create the database
     # at 0600 before SQLite opens it and tighten the parent directory only when
     # the service account owns it. An externally managed volume the service
@@ -49,7 +52,11 @@ def _connect():
     # Revalidate immediately before SQLite resolves the path by name.
     verify_private_sqlite(path)
     identity = private_file_identity(path)
+    if session_identity is not None and identity[:2] != session_identity[:2]:
+        raise PrivatePathError(f"private database was replaced after verification: {path}")
     with connect_guard() as descriptors:
+        if session_identity is not None:
+            assert_private_file_identity(path, session_identity)
         con = sqlite3.connect(path)
         try:
             # Force the database descriptor open before attribution; SQLite
@@ -64,8 +71,19 @@ def _connect():
         except Exception:
             con.close()
             raise
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys=ON")
+    try:
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA foreign_keys=ON")
+        if initialize:
+            _initialize_schema(con)
+        secure_sidecars(path)
+    except BaseException:
+        close_connection(con)
+        raise
+    return con
+
+
+def _initialize_schema(con):
     con.executescript("""
         CREATE TABLE IF NOT EXISTS portfolios (
             id TEXT PRIMARY KEY,
@@ -130,23 +148,30 @@ def _connect():
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_tx_sequence "
         "ON portfolio_transactions(ledger_sequence)"
     )
-    secure_sidecars(path)
-    return con
+
+
+@contextmanager
+def _bound_session(*, expected_store=None, initialize=True):
+    """Close the verified connection inside the inode guard after commit or rollback."""
+    path = Path(os.getenv("NEPSE_PORTFOLIO_DB", "private/portfolios.sqlite3"))
+    if expected_store is not None and Path(os.path.abspath(path)) != expected_store[0]:
+        raise PrivatePathError("portfolio database path changed between dispatch phases")
+    with private_store_session_guard(path, allow_create=expected_store is None) as (path, identity):
+        store = (path, (identity.device, identity.inode))
+        if expected_store is not None and store != expected_store:
+            raise PrivatePathError("portfolio database inode changed between dispatch phases")
+        con = _connect(path, session_identity=identity, initialize=initialize)
+        try:
+            with con:
+                yield con, store
+        finally:
+            close_connection(con)
 
 
 @contextmanager
 def _session():
-    """Commit or roll back the work, then always release the SQLite handle.
-
-    ``with sqlite3.connect(...)`` commits but never closes, so repeated private
-    requests leaked one descriptor per call until the process ran out.
-    """
-    con = _connect()
-    try:
-        with con:
-            yield con
-    finally:
-        close_connection(con)
+    with _bound_session() as (con, _):
+        yield con
 
 
 def _portfolio(row):

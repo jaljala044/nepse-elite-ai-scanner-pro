@@ -94,7 +94,8 @@ class HistoricalIdentityReadinessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             args=self.fixture(Path(tmp))
             lifecycle=args[0]
-            rows=list(csv.DictReader(lifecycle.open()))
+            with lifecycle.open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
             rows[0]["security_id"]="999"
             with lifecycle.open("w",newline="") as handle:
                 writer=csv.DictWriter(handle,fieldnames=rows[0].keys())
@@ -126,7 +127,8 @@ class HistoricalIdentityReadinessTests(unittest.TestCase):
     def test_benh_lifecycle_status_cannot_be_silently_upgraded(self):
         with tempfile.TemporaryDirectory() as tmp:
             args=self.fixture(Path(tmp))
-            rows=list(csv.DictReader(args[0].open()))
+            with args[0].open(newline="", encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
             rows[1]["valid_from_evidence_status"]="verified_primary_notice"
             with args[0].open("w",newline="") as handle:
                 writer=csv.DictWriter(handle,fieldnames=rows[0].keys())

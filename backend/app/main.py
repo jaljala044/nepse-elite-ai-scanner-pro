@@ -1015,7 +1015,11 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
            "active_generation": None, "previous_generation": None,
            "quarantined_records": None, "generation_states": None,
            "symbols_with_price_history_all": None,
-           "candidate_symbols_with_price_history": None}
+           "candidate_symbols_with_price_history": None,
+           "candidate_symbols_with_price_history_loaded": None,
+           "eligible_candidate_symbols_with_price_history": None,
+           "latest_observed_session": None,
+           "latest_eligible_session": None}
     cands = sorted({str(s).upper() for s in (candidate_symbols or [])})
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
@@ -1048,7 +1052,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         # interactive CSV-upload path and is used as a fallback.
         states = con.execute(
             "SELECT generation_id, release_id, status, symbol_count, "
-            "record_count FROM generation_state ORDER BY created_at"
+            "record_count, activated_at FROM generation_state "
+            "ORDER BY activated_at DESC NULLS LAST, created_at DESC"
         ).fetchall() if _table_exists(con, "generation_state") else []
         out["generation_states"] = [
             {"generation_id": s[0], "release_id": s[1], "status": s[2],
@@ -1063,23 +1068,55 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         "upper(split_part(security_id, ':', 2)) "
                         "ELSE upper(security_id) END")
             cand_filter = sym_in(sym_expr) if cands else None
+            generation_columns = {
+                row[1] for row in con.execute(
+                    'PRAGMA table_info("gen_historical_ohlcv")').fetchall()
+            }
+            eligibility_terms = []
+            if "eligibility_status" in generation_columns:
+                eligibility_terms.append(
+                    "COALESCE(eligibility_status, '') = 'ELIGIBLE'")
+            if "restriction_flags" in generation_columns:
+                eligibility_terms.append(
+                    "(restriction_flags IS NULL OR "
+                    "CAST(restriction_flags AS VARCHAR) IN ('', '[]'))")
+            if "agent5_broker_adjudication" in generation_columns:
+                eligibility_terms.append(
+                    "(agent5_broker_adjudication IS NULL OR "
+                    "agent5_broker_adjudication = 'OK')")
+            # Loaded membership is still counted when a legacy generation
+            # has no eligibility receipt; eligibility remains unknown/false.
+            eligible_filter = (
+                " AND ".join(eligibility_terms)
+                if "eligibility_status" in generation_columns else "FALSE"
+            )
+            candidate_loaded_filter = (
+                cand_filter if cand_filter else
+                ("FALSE" if candidate_symbols is not None else "TRUE")
+            )
+            candidate_eligible_filter = (
+                f"({candidate_loaded_filter}) AND ({eligible_filter})"
+            )
             r = q(f"SELECT count(*), count(distinct {sym_expr}), "
-                  f"count(distinct {sym_expr})"
-                  + (f" FILTER (WHERE {cand_filter})"
-                     if cand_filter else "")
-                  + ", count(*) FILTER (WHERE eligibility_status <> 'ELIGIBLE' "
-                    "OR (restriction_flags IS NOT NULL AND "
-                    "CAST(restriction_flags AS VARCHAR) NOT IN ('', '[]'))), "
-                    "max(trading_date) "
-                    "FROM gen_historical_ohlcv WHERE generation_id = ?",
+                  f"count(distinct {sym_expr}) FILTER "
+                  f"(WHERE {candidate_loaded_filter}), "
+                  f"count(distinct {sym_expr}) FILTER "
+                  f"(WHERE {candidate_eligible_filter}), "
+                  f"count(*) FILTER (WHERE NOT ({eligible_filter})), "
+                  "max(trading_date), "
+                  f"max(trading_date) FILTER (WHERE {eligible_filter}) "
+                  "FROM gen_historical_ohlcv WHERE generation_id = ?",
                   [gid])
             if r:
-                out["loaded_price_bars"], out["latest_session"] = \
-                    int(r[0]), str(r[4]) if r[4] is not None else None
+                out["loaded_price_bars"] = int(r[0])
+                out["latest_session"] = str(r[5]) if r[5] is not None else None
+                out["latest_observed_session"] = out["latest_session"]
+                out["latest_eligible_session"] = (
+                    str(r[6]) if r[6] is not None else None)
                 out["symbols_with_price_history_all"] = int(r[1])
-                out["symbols_with_price_history"] = int(
-                    r[2] if cand_filter else r[1])
-                out["restricted_or_quarantined"] = int(r[3])
+                out["candidate_symbols_with_price_history_loaded"] = int(r[2])
+                out["symbols_with_price_history"] = int(r[3])
+                out["restricted_or_quarantined"] = int(r[4])
             r = q("SELECT count(*), count(*) FILTER "
                   "(WHERE eligibility_status = 'ELIGIBLE') "
                   "FROM gen_certification WHERE generation_id = ?", [gid])
@@ -1127,6 +1164,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                                "lifecycle_unverified_history"}
                 price_tables = []
                 price_dates = {}
+                price_eligibility = {}
+                price_eligibility_proven = {}
                 for view, info in views.items():
                     tbl = (info or {}).get("table")
                     if not tbl or not (
@@ -1144,38 +1183,58 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                                 else "history_unavailable")
                             price_tables = []
                             break
+                        terms = []
+                        if "eligibility_status" in cols:
+                            terms.append('COALESCE("eligibility_status", \'\') = \'ELIGIBLE\'')
+                        if "restriction_flags" in cols:
+                            terms.append(
+                                '("restriction_flags" IS NULL OR '
+                                'CAST("restriction_flags" AS VARCHAR) IN (\'\', \'[]\'))')
+                        if "agent5_broker_adjudication" in cols:
+                            terms.append(
+                                '("agent5_broker_adjudication" IS NULL OR '
+                                '"agent5_broker_adjudication" = \'OK\')')
                         price_tables.append(tbl)
                         price_dates[tbl] = dc
+                        price_eligibility[tbl] = " AND ".join(terms) if terms else "TRUE"
+                        price_eligibility_proven[tbl] = (
+                            'COALESCE("eligibility_status", \'\') = \'ELIGIBLE\''
+                            if "eligibility_status" in cols else "FALSE")
                 if price_tables:
                     union = " UNION ALL ".join(
-                        f'SELECT upper("symbol") AS symbol, "{price_dates[t]}" AS trade_date '
+                        f'SELECT upper("symbol") AS symbol, "{price_dates[t]}" AS trade_date, '
+                        f'CASE WHEN {price_eligibility[t]} THEN TRUE ELSE FALSE END AS eligible, '
+                        f'CASE WHEN {price_eligibility_proven[t]} THEN TRUE ELSE FALSE END AS eligibility_proven '
                         f'FROM "{t}"' for t in price_tables)
-                    cand_filter = sym_in("symbol") if cands else None
+                    candidate_loaded = (
+                        sym_in("symbol") if cands else
+                        ("FALSE" if candidate_symbols is not None else "TRUE"))
+                    candidate_eligible = f"eligible AND eligibility_proven AND ({candidate_loaded})"
                     r = q(f"SELECT count(*), count(distinct symbol), "
-                          f"count(distinct symbol)"
-                          + (f" FILTER (WHERE {cand_filter})"
-                             if cand_filter else "")
-                          + f", max(trade_date) FROM ({union})")
+                          f"count(distinct symbol) FILTER (WHERE {candidate_loaded}), "
+                          f"count(distinct symbol) FILTER (WHERE {candidate_eligible}), "
+                          f"max(trade_date), "
+                          f"max(trade_date) FILTER (WHERE eligible AND eligibility_proven) FROM ({union})")
                     if r:
-                        out["loaded_price_bars"], out["latest_session"] = \
-                            int(r[0]), str(r[3]) if r[3] is not None else None
+                        out["loaded_price_bars"] = int(r[0])
+                        out["latest_session"] = str(r[4]) if r[4] is not None else None
+                        out["latest_observed_session"] = out["latest_session"]
+                        out["latest_eligible_session"] = (
+                            str(r[5]) if r[5] is not None else None)
                         out["symbols_with_price_history_all"] = int(r[1])
-                        out["symbols_with_price_history"] = int(
-                            r[2] if cand_filter else r[1])
-                    # restricted observations flagged by domain
-                    # adjudication columns on the price-bearing tables
+                        out["candidate_symbols_with_price_history_loaded"] = int(r[2])
+                        out["symbols_with_price_history"] = int(r[3])
                     restricted = 0
                     found = False
                     for t in price_tables:
-                        tcols = {r[1] for r in con.execute(
-                            f'PRAGMA table_info("{t}")').fetchall()}
-                        if "agent5_broker_adjudication" in tcols:
-                            rr = q(f'SELECT count(*) FROM "{t}" WHERE '
-                                   "agent5_broker_adjudication IS NOT NULL "
-                                   "AND agent5_broker_adjudication <> 'OK'")
-                            if rr:
-                                restricted += int(rr[0])
-                                found = True
+                        if price_eligibility[t] == "TRUE":
+                            continue
+                        rr = q(
+                            f'SELECT count(*) FILTER (WHERE NOT '
+                            f'({price_eligibility[t]})) FROM "{t}"')
+                        if rr:
+                            restricted += int(rr[0])
+                            found = True
                     if found:
                         out["restricted_or_quarantined"] = restricted
                 # certification ledger view of the active generation
@@ -1226,8 +1285,15 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 if r:
                     out["loaded_price_bars"], out["latest_session"] = \
                         int(r[0]), str(r[3]) if r[3] is not None else None
+                    # Legacy upload rows have no generation-bound eligibility
+                    # receipt: expose their observed/loaded date, but never
+                    # infer an eligible session from the date alone.
+                    out["latest_observed_session"] = out["latest_session"]
+                    out["latest_eligible_session"] = None
                     out["symbols_with_price_history_all"] = int(r[1])
                     out["symbols_with_price_history"] = int(
+                        r[2] if cand_filter else r[1])
+                    out["candidate_symbols_with_price_history_loaded"] = int(
                         r[2] if cand_filter else r[1])
         if (out["active_generation"] is not None
                 and out["symbols_with_price_history"] is None):
@@ -1276,8 +1342,10 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         con.close()
     if candidate_symbols is not None:
         out["candidate_symbols_with_price_history"] = (
-            out["symbols_with_price_history"] if cands else
-            (0 if out["symbols_with_price_history"] is not None else None))
+            out["candidate_symbols_with_price_history_loaded"] if cands else
+            (0 if out["candidate_symbols_with_price_history_loaded"] is not None else None))
+        out["eligible_candidate_symbols_with_price_history"] = (
+            out["symbols_with_price_history"])
     return out
 
 
@@ -1301,6 +1369,7 @@ def research_readiness():
     total = db.get("history_symbols_total",
                    db.get("symbols_with_price_history_all"))
     with_bars = db.get("candidate_symbols_with_price_history")
+    eligible_with_bars = db.get("eligible_candidate_symbols_with_price_history")
     if type(total) is not int or total < 0:
         total = None
         with_bars = None
@@ -1318,8 +1387,12 @@ def research_readiness():
     if history_status != "OK":
         reason = reason if reason in allowed_reasons else "history_unavailable"
         db["latest_session"] = None
+        db["latest_observed_session"] = None
+        db["latest_eligible_session"] = None
         db["symbols_with_price_history"] = None
         db["candidate_symbols_with_price_history"] = None
+        db["eligible_candidate_symbols_with_price_history"] = None
+        eligible_with_bars = None
         total = None
     else:
         reason = None
@@ -1328,6 +1401,7 @@ def research_readiness():
     db["admitted_records"] = 0
     if str(db.get("staging_db", "")).startswith("unreadable:"):
         db["staging_db"] = "unreadable"
+    db["eligible_candidate_symbols_with_price_history"] = eligible_with_bars
     db["symbols_with_price_history"] = with_bars
     db["symbols_with_price_history_all"] = total
     db["history_symbols_total"] = total
@@ -1350,6 +1424,7 @@ def research_readiness():
             "candidate_equities": candidates,
             "symbols_with_loaded_price_history": with_bars,
             "symbols_with_price_history_all": total,
+            "eligible_candidate_symbols_with_price_history": eligible_with_bars,
             "non_candidate_price_symbols": db.get("history_symbols_outside_candidate_universe"),
             "without_price_history": (
                 candidates - with_bars
@@ -1358,10 +1433,13 @@ def research_readiness():
             "explanation": (
                 "candidate_equities is the secondary candidate manifest "
                 f"({candidates} symbols); symbols_with_price_history ({with_bars}) counts "
-                "candidate symbols with verified OHLCV bars actually "
-                "loaded in the staging database for the active generation "
-                f"({db.get('active_generation') or 'none'}); "
-                "symbols_with_price_history_all counts every loaded "
+                "candidate symbols with OHLCV bars actually loaded in the "
+                "staging database for the active generation, including "
+                "restricted/quarantined observations; "
+                f"({db.get('active_generation') or 'none'}). "
+                f"{eligible_with_bars} of those symbols currently have "
+                "eligibility-qualified history. symbols_with_price_history_all "
+                "counts every loaded "
                 "symbol including non-candidates. The difference "
                 "are candidates lacking loaded research history — shown, "
                 "never filled."),
@@ -2181,6 +2259,8 @@ def candidate_history(symbol: str, request: Request):
     if len(ids) != 1:
         raise HTTPException(404, "Candidate identity unavailable")
     response = _canonical_runtime.research_history(symbol, next(iter(ids)))
+    # Explicitly publish the candidate endpoint policy; never promote research data.
+    response = {**response, "research_only": True, "production_eligible": False}
     return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
 
 @app.get("/v1/research/historical/{symbol}")

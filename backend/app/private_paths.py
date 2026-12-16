@@ -24,6 +24,7 @@ import os
 import stat
 import threading
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
@@ -35,6 +36,7 @@ ALLOW_SHARED_PARENT_ENV = "NEPSE_PRIVATE_DB_ALLOW_SHARED_PARENT"
 _UNSAFE_DIRECTORY_BITS = 0o077
 _OPEN_FLAGS = getattr(os, "O_CLOEXEC", 0)
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 
 
 class PrivateFileIdentity(NamedTuple):
@@ -46,10 +48,72 @@ class PrivateFileIdentity(NamedTuple):
     link_count: int
 
 
-# Serializes the (snapshot descriptors -> sqlite3.connect -> verify) section so
-# that descriptors opened during the window belong to this connection, not to
-# another request. The lock is held for the duration of connect only.
-_CONNECT_LOCK = threading.Lock()
+# Serializes only the descriptor snapshot -> SQLite connect -> verify
+# window and guarded connection closure. Never hold this lock while application
+# code uses a connection: independent private stores must remain concurrent.
+_CONNECT_LOCK = threading.RLock()
+
+
+@dataclass
+class _StoreSession:
+    lock: threading.RLock = field(default_factory=threading.RLock)
+    users: int = 0
+    paths: set[Path] = field(default_factory=set)
+
+
+_STORE_SESSION_LOCKS: dict[tuple[int, int], _StoreSession] = {}
+_STORE_SESSION_PATHS: dict[Path, tuple[int, int]] = {}
+_STORE_SESSION_LOCKS_GUARD = threading.Lock()
+
+
+@contextmanager
+def private_store_session_guard(path: Path, *, allow_create: bool = True):
+    """Hold the verified inode's session lock through SQLite close."""
+    absolute = Path(os.path.abspath(path))
+    _reject_symlinked_ancestors(absolute)
+    _audit_ancestors(absolute)
+    # The registry mutex covers first creation only. Do not open a verification
+    # descriptor to an existing database until we own its session lock.
+    with _STORE_SESSION_LOCKS_GUARD:
+        info = _lstat(absolute)
+        bound = _STORE_SESSION_PATHS.get(absolute)
+        if bound is not None and (info is None or bound != (info.st_dev, info.st_ino)):
+            # A replacement must not start a second session using the same
+            # pathname-based journal while the old inode remains in use.
+            raise PrivatePathError(f"private database path replaced during a session: {absolute}")
+        if info is None:
+            if not allow_create:
+                raise PrivatePathError(f"verified private database disappeared: {absolute}")
+            prepare_directory(absolute.parent)
+            assert_private_directory_boundary(absolute)
+            try:
+                secure_database_file(absolute, create_exclusive=True)
+            except FileExistsError:
+                # A separate process won the create. Pin the resulting inode.
+                pass
+            info = os.lstat(absolute)
+        _assert_database_stat(absolute, info)
+        identity = PrivateFileIdentity(
+            info.st_dev, info.st_ino, info.st_ctime_ns, info.st_nlink)
+        key = (identity.device, identity.inode)
+        if key not in _STORE_SESSION_LOCKS:
+            _STORE_SESSION_LOCKS[key] = _StoreSession()
+        entry = _STORE_SESSION_LOCKS[key]
+        entry.users += 1
+        entry.paths.add(absolute)
+        _STORE_SESSION_PATHS[absolute] = key
+    try:
+        with entry.lock:
+            assert_private_directory_boundary(absolute)
+            assert_private_file_identity(absolute, identity)
+            yield absolute, identity
+    finally:
+        with _STORE_SESSION_LOCKS_GUARD:
+            entry.users -= 1
+            if entry.users == 0:
+                for registered_path in entry.paths:
+                    del _STORE_SESSION_PATHS[registered_path]
+                del _STORE_SESSION_LOCKS[key]
 
 
 def _regular_descriptor_identities():
@@ -308,9 +372,11 @@ def _open_parent_directory(path: Path) -> int | None:
         raise
 
 
-def secure_database_file(path: Path) -> None:
+def secure_database_file(path: Path, *, create_exclusive: bool = False) -> None:
     """Create or harden the database file itself; never follow a symlink."""
-    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS
+    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
+    if create_exclusive:
+        flags |= os.O_EXCL
     parent_fd = _open_parent_directory(path)
     try:
         try:
@@ -327,14 +393,7 @@ def secure_database_file(path: Path) -> None:
             raise
         try:
             info = os.fstat(descriptor)
-            if not stat.S_ISREG(info.st_mode):
-                raise PrivatePathError(
-                    f"private database path must be a regular file: {path}"
-                )
-            if info.st_uid != os.geteuid():
-                raise PrivatePathError(
-                    f"private database file must be owned by the service account: {path}"
-                )
+            _assert_database_stat(path, info)
             os.fchmod(descriptor, PRIVATE_FILE_MODE)
         finally:
             os.close(descriptor)
@@ -345,7 +404,7 @@ def secure_database_file(path: Path) -> None:
 
 def _secure_sidecar(sidecar: Path) -> None:
     try:
-        descriptor = os.open(sidecar, os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS)
+        descriptor = os.open(sidecar, os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK)
     except FileNotFoundError:
         return
     except OSError as exc:
@@ -364,6 +423,11 @@ def _secure_sidecar(sidecar: Path) -> None:
             raise PrivatePathError(
                 f"SQLite sidecar must be owned by the service account: {sidecar}"
             )
+        # SQLite may unlink a journal between open and fstat.
+        if info.st_nlink == 0:
+            return
+        if info.st_nlink != 1:
+            raise PrivatePathError(f"SQLite sidecar must have exactly one hard link: {sidecar}")
         os.fchmod(descriptor, PRIVATE_FILE_MODE)
     finally:
         os.close(descriptor)
@@ -375,7 +439,16 @@ def secure_sidecars(path: Path) -> None:
         _secure_sidecar(path.with_name(path.name + suffix))
 
 
-def private_file_identity(path: Path) -> tuple[int, int]:
+def _assert_database_stat(path: Path, info: os.stat_result) -> None:
+    if not stat.S_ISREG(info.st_mode):
+        raise PrivatePathError(f"private database path must be a regular file: {path}")
+    if info.st_uid != os.geteuid():
+        raise PrivatePathError(f"private database file must be owned by the service account: {path}")
+    if info.st_nlink != 1:
+        raise PrivatePathError(f"private database must have exactly one hard link: {path}")
+
+
+def private_file_identity(path: Path) -> PrivateFileIdentity:
     """Return ``(st_dev, st_ino)`` of the verified database without following
     a final symlink. The caller re-checks this identity after SQLite has
     opened the path and before it executes any statement."""
@@ -384,7 +457,7 @@ def private_file_identity(path: Path) -> tuple[int, int]:
     parent_fd = _open_parent_directory(absolute)
     try:
         try:
-            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS
+            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
             descriptor = (os.open(absolute, flags) if parent_fd is None
                           else os.open(absolute.name, flags, dir_fd=parent_fd))
         except OSError as exc:
@@ -395,13 +468,7 @@ def private_file_identity(path: Path) -> tuple[int, int]:
             raise
         try:
             info = os.fstat(descriptor)
-            if not stat.S_ISREG(info.st_mode):
-                raise PrivatePathError(
-                    f"private database path must be a regular file: {absolute}")
-            if info.st_uid != os.geteuid():
-                raise PrivatePathError(
-                    "private database file must be owned by the service account: "
-                    f"{absolute}")
+            _assert_database_stat(absolute, info)
             return PrivateFileIdentity(
                 info.st_dev, info.st_ino, info.st_ctime_ns, info.st_nlink)
         finally:
@@ -442,6 +509,7 @@ def assert_private_file_identity(path: Path, identity: PrivateFileIdentity,
     if (info.st_dev, info.st_ino) != (identity.device, identity.inode):
         raise PrivatePathError(
             f"private database was replaced after verification: {absolute}")
+    _assert_database_stat(absolute, info)
     if fds_before is not None:
         observed = _regular_descriptor_identities()
         if observed is not None:
@@ -487,7 +555,7 @@ def verify_private_sqlite(path: Path) -> Path:
     parent_fd = _open_parent_directory(absolute)
     try:
         try:
-            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS
+            flags = os.O_RDONLY | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
             if parent_fd is None:
                 descriptor = os.open(absolute, flags)
             else:
@@ -500,14 +568,7 @@ def verify_private_sqlite(path: Path) -> Path:
             raise
         try:
             info = os.fstat(descriptor)
-            if not stat.S_ISREG(info.st_mode):
-                raise PrivatePathError(
-                    f"private database path must be a regular file: {absolute}"
-                )
-            if info.st_uid != os.geteuid():
-                raise PrivatePathError(
-                    f"private database file must be owned by the service account: {absolute}"
-                )
+            _assert_database_stat(absolute, info)
         finally:
             os.close(descriptor)
     finally:

@@ -12,7 +12,7 @@
  *   presented as current market signals.
  */
 "use strict";
-const CACHE = "nepse-shell-v28";
+const CACHE = "nepse-shell-v29";
 const SHELL = [
   "./",
   "index.html",
@@ -35,6 +35,7 @@ const SHELL = [
   "v31-research.js",
   "agent6-market.js",
   "release-status.js", "historical-certification.js", "financial-dashboard.js", "live.js", "stock-details.js",
+  "news.js",
   "manifest.webmanifest",
   "icons/icon-192.png",
   "icons/icon-512.png",

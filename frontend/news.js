@@ -1,0 +1,163 @@
+/* Multi-publisher NEPSE news headlines. Article text stays on publisher sites. */
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const panel = $("news-items");
+  const status = $("news-status");
+  if (!panel || !status) return;
+  const categories = ["Dividend / bonus","AGM / SGM","Rights shares","IPO / FPO",
+    "Financial results","Insurance","Banking","NEPSE / market","General market news"];
+  const publishers = [
+    ["artha_kendra","Artha Kendra"],["mero_lagani","Mero Lagani"],
+    ["share_sansar","ShareSansar"],["nepali_paisa","Nepali Paisa"],
+    ["insurance_khabar","Insurance Khabar"],["bajarko_chirfar","Bajarko Chirfar"],
+    ["nepse_bajar","Nepse Bajar"]
+  ];
+  let activeSymbol = "";
+  let stockRequest = null;
+  let marketRequest = null;
+
+  function option(label, value) {
+    const node = document.createElement("option");
+    node.value = value; node.textContent = label; return node;
+  }
+  function addFilters() {
+    const category = $("news-category");
+    if (category && category.options.length <= 1) categories.forEach(value => category.append(option(value, value)));
+    const publisher = $("news-publisher");
+    if (publisher && publisher.options.length <= 1) publishers.forEach(([id, name]) => publisher.append(option(name, id)));
+  }
+  function textNode(tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    node.textContent = value || "";
+    return node;
+  }
+  function renderItems(host, rows, emptyMessage) {
+    host.replaceChildren();
+    if (!rows.length) {
+      host.append(textNode("p", "news-empty", emptyMessage || "No matching headlines are currently available."));
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    rows.forEach(item => {
+      const article = document.createElement("article");
+      article.className = "news-card";
+      const meta = textNode("div", "news-meta",
+        [item.publisher || "Publisher", item.category || "General market news", "SECONDARY PUBLISHER"].join(" · "));
+      const heading = document.createElement("h3");
+      const link = textNode("a", "news-headline", item.title);
+      link.href = item.source_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      heading.append(link);
+      const timing = item.published_label
+        ? "Published: " + item.published_label
+        : "Publisher did not provide a publication date.";
+      const retrieved = textNode("p", "news-timing",
+        timing + " · Checked " + (item.retrieved_at || "unknown"));
+      const source = document.createElement("a");
+      source.className = "news-source-link";
+      source.href = item.publisher_listing_url;
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+      source.textContent = "More from " + (item.publisher || "publisher");
+      article.append(meta, heading, retrieved, source);
+      fragment.append(article);
+    });
+    host.append(fragment);
+  }
+  async function requestFeed(query, owner) {
+    const controller = new AbortController();
+    if (owner === "stock") {
+      if (stockRequest) stockRequest.abort();
+      stockRequest = controller;
+    } else {
+      if (marketRequest) marketRequest.abort();
+      marketRequest = controller;
+    }
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch("/v1/news?" + query.toString(), {
+        cache: "no-store", signal: controller.signal, headers: {"Accept":"application/json"}
+      });
+      if (!response.ok) throw new Error("News service returned HTTP " + response.status);
+      const data = await response.json();
+      if (!Array.isArray(data.items)) throw new Error("News response is incomplete.");
+      return data;
+    } finally {
+      clearTimeout(timeout);
+      if (owner === "stock" && stockRequest === controller) stockRequest = null;
+      if (owner === "market" && marketRequest === controller) marketRequest = null;
+    }
+  }
+  function queryFilters() {
+    const q = new URLSearchParams({limit:"300"});
+    const symbol = $("news-symbol")?.value.trim().toUpperCase();
+    const category = $("news-category")?.value;
+    const publisher = $("news-publisher")?.value;
+    const from = $("news-from")?.value, to = $("news-to")?.value;
+    if (symbol) q.set("symbol", symbol);
+    if (category) q.set("category", category);
+    if (publisher) q.set("publisher", publisher);
+    if (from) q.set("date_from", from);
+    if (to) q.set("date_to", to);
+    return q;
+  }
+  function sourceStatus(data) {
+    const publishers = Array.isArray(data.publishers) ? data.publishers : [];
+    const ready = publishers.filter(item => item.status === "available").length;
+    const failed = publishers.filter(item => item.status !== "available");
+    return ready + "/7 publishers available · " + (data.count ?? data.items.length) +
+      " headlines · checked " + (data.retrieved_at || "unknown") +
+      (failed.length ? " · unavailable/empty: " + failed.map(item => item.publisher).join(", ") : "");
+  }
+  async function loadMarket() {
+    const q = queryFilters();
+    status.textContent = "Checking the seven news publishers…";
+    panel.replaceChildren();
+    try {
+      const data = await requestFeed(q, "market");
+      status.textContent = sourceStatus(data) + ". Publisher timestamps are displayed as supplied.";
+      renderItems(panel, data.items, "No headlines match these filters.");
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      status.textContent = "UNAVAILABLE — " + error.message;
+      renderItems(panel, [], "No headlines are displayed because the news service could not be reached.");
+    }
+  }
+  async function loadStock() {
+    const host = $("sd-news-items"), stockStatus = $("sd-news-status");
+    if (!host || !stockStatus || !activeSymbol) return;
+    const q = new URLSearchParams({symbol:activeSymbol,limit:"300"});
+    stockStatus.textContent = "Searching publisher headlines for " + activeSymbol + "…";
+    host.replaceChildren();
+    try {
+      const data = await requestFeed(q, "stock");
+      stockStatus.textContent = data.count + " matching headlines · checked " + data.retrieved_at + ".";
+      renderItems(host, data.items, "No publisher headline contains the exact symbol " + activeSymbol + ".");
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      stockStatus.textContent = "UNAVAILABLE — " + error.message;
+      renderItems(host, [], "Company headlines are unavailable.");
+    }
+  }
+  addFilters();
+  $("news-apply")?.addEventListener("click", loadMarket);
+  $("news-refresh")?.addEventListener("click", loadMarket);
+  $("news-symbol")?.addEventListener("keydown", event => { if (event.key === "Enter") loadMarket(); });
+  $("news-publisher")?.addEventListener("change", loadMarket);
+  $("news-category")?.addEventListener("change", loadMarket);
+  $("sd-button-news")?.addEventListener("click", loadStock);
+  document.addEventListener("nepse:symbol-open", event => {
+    activeSymbol = String(event.detail?.symbol || "").trim().toUpperCase();
+    if (stockRequest) stockRequest.abort();
+    stockRequest = null;
+    const stockStatus = $("sd-news-status"), host = $("sd-news-items");
+    if (stockStatus) stockStatus.textContent = activeSymbol
+      ? "Publisher headlines for " + activeSymbol + " load when the News tab is opened."
+      : "Select a valid symbol.";
+    if (host) host.replaceChildren();
+  });
+  loadMarket();
+})();

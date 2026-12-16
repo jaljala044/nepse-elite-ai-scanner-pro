@@ -479,6 +479,12 @@ test("floorsheet UI distinguishes verified zero, partial rows and missing transa
     [{status:"no_contracts",symbol:"NABIL",session:"2026-12-15",
       session_totals:{market_trades:4},symbol_totals:{qty:0,amount:0,trades:0},
       validation:{total:0,accepted:4},transactions:[]},/VERIFIED ZERO CONTRACTS/],
+    [{status:"no_contracts",symbol:"NABIL",session:"2026-12-15",
+      session_totals:{market_trades:4},symbol_totals:{qty:0,amount:0,trades:0},
+      validation:{total:1,accepted:3},transactions:[]},/PARTIAL COVERAGE/],
+    [{status:"no_contracts",symbol:"NABIL",session:"2026-12-15",
+      session_totals:{market_trades:4},symbol_totals:{qty:0,amount:0,trades:0},
+      validation:{accepted:4},transactions:[]},/PARTIAL COVERAGE/],
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{total:0,accepted:4},session_totals:{market_trades:4},transactions:[{time:"11:00",contract_id:"1",buyer:{name:"B1"},seller:{name:"S1"},qty:2,rate:500,amount:1000}]},/PARTIAL COVERAGE/],
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{total:1,accepted:3},session_totals:{market_trades:4},transactions:[]},/PARTIAL COVERAGE/],
     [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{},session_totals:{market_trades:4},transactions:[]},/PARTIAL COVERAGE/],
@@ -590,20 +596,24 @@ test("financial dashboard preserves source units, periods and provenance without
     assert.ok(rendered.includes(token),token);
 });
 
-test("freshness snapshot without a valid observation timestamp is never shown as current",async()=>{
-  const live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
-    freshness:{status:"computed",symbols_with_timestamp:10,stale_symbols_gt_15min:0,newest_age_seconds:10}};
-  const h=loadPanel(app,async url=>{
-    if(url==="/health")return response({status:"ok"});
-    if(url==="/v1/research/readiness")return response({mode:"research_only"});
-    if(url==="/v1/market-health")return response({});
-    if(url==="/v1/symbols")return response({symbols:[]});
-    if(url==="/v1/live/market")return response(live);
-    return response({});
-  });
-  await tick();
-  assert.match(h("live-freshness-note").textContent,/FRESHNESS UNKNOWN — freshness observation time is missing or invalid/);
-  assert.match(h("live-freshness-note").textContent,/cached ages are not treated as current/);
+test("freshness snapshots without valid observation timestamps are never shown as current",async()=>{
+  for(const observation of [undefined,"2026-02-30T10:00:00Z"]){
+    const freshness={status:"computed",symbols_with_timestamp:10,
+      stale_symbols_gt_15min:0,newest_age_seconds:10};
+    if(observation!==undefined)freshness.observed_at_utc=observation;
+    const live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",freshness};
+    const h=loadPanel(app,async url=>{
+      if(url==="/health")return response({status:"ok"});
+      if(url==="/v1/research/readiness")return response({mode:"research_only"});
+      if(url==="/v1/market-health")return response({});
+      if(url==="/v1/symbols")return response({symbols:[]});
+      if(url==="/v1/live/market")return response(live);
+      return response({});
+    });
+    await tick();
+    assert.match(h("live-freshness-note").textContent,/FRESHNESS UNKNOWN — freshness observation time is missing or invalid/);
+    assert.match(h("live-freshness-note").textContent,/cached ages are not treated as current/);
+  }
 });
 
 test("live polling and initial refresh use one freshness-note renderer",()=>{

@@ -26,6 +26,69 @@ def calendar_evidence(days, available_at=None):
 
 
 class FeaturePipelineTests(unittest.TestCase):
+    def test_exact_symbol_footprints_remain_separate_after_normalization(self):
+        rows = []
+        for symbol, day, close in (("AAA", "2026-11-26", 10), (" AAA ", "2026-11-27", 12)):
+            rows.append({
+                "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                "available_at": day + "T16:00:00Z", "open": close, "high": close + 1,
+                "low": close - 1, "close": close, "previous_close": close - 1,
+                "volume": 100,
+            })
+        result = build_feature_snapshot(rows, "2026-11-28T12:00:00Z", ["AAA"])
+        self.assertIn("AAA", result["security_features"])
+        self.assertIn(" AAA ", result["security_features"])
+        self.assertNotEqual(result["security_features"]["AAA"]["close"],
+                            result["security_features"][" AAA "]["close"])
+
+    def test_future_dated_raw_row_does_not_suppress_scoped_breakout_eligibility(self):
+        from datetime import date, timedelta
+        start = date(2026, 11, 16)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(5)]
+        rows = []
+        for day in days:
+            rows.append({
+                "record_type": "ohlcv", "symbol": "AAA", "session_date": day,
+                "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                "source_validation_status": "verified", "source_id": "ohlcv-test",
+                "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+                "corporate_action_status": "clear",
+            })
+        future = (start + timedelta(days=6)).isoformat()
+        rows.append({
+            **rows[-1], "session_date": future, "available_at": (start + timedelta(days=5)).isoformat() + "T10:00:00Z",
+        })
+        result = build_feature_snapshot(
+            rows, (start + timedelta(days=5)).isoformat() + "T12:00:00Z", ["AAA"],
+            session_dates=days, session_calendar_evidence=calendar_evidence(days),
+            session_calendar_manifest=calendar_manifest(days),
+        )
+        breakout = result["failed_breakout_features"]["AAA"]
+        self.assertNotEqual(breakout.get("reason"), "eligibility_unverified")
+        self.assertEqual(breakout.get("as_of_session"), days[-1])
+
+    def test_normalized_same_session_duplicates_reach_breakout_validation(self):
+        day = "2026-11-23"
+        rows = []
+        for symbol in ("AAA", " AAA "):
+            rows.append({
+                "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                "source_validation_status": "verified", "source_id": "ohlcv-test",
+                "source_payload_sha256": DIGEST, "price_basis_status": "verified_unadjusted_no_actions",
+                "corporate_action_status": "clear",
+            })
+        result = build_feature_snapshot(
+            rows, "2026-11-24T12:00:00Z", ["AAA"],
+            session_dates=[day], session_calendar_evidence=calendar_evidence([day]),
+            session_calendar_manifest=calendar_manifest([day]),
+        )
+        breakout = result["failed_breakout_features"]["AAA"]
+        self.assertEqual(breakout.get("reason"), "invalid_input")
+        self.assertIn("Duplicate session date", breakout.get("detail", ""))
+
     def test_runtime_quarantine_withholds_entire_symbol_history(self):
         from unittest.mock import patch
         rows = []

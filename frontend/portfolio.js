@@ -130,6 +130,7 @@
       throw new Error("Portfolio response did not match the expected API contract.");
     }
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
+    renderBreakEven(positions.positions);
     const positionRows = positions.positions.map(p => [
       p.symbol, p.quantity, money(p.average_cost), money(p.cost_basis),
       money(p.realized_pnl), "UNKNOWN", "UNKNOWN",

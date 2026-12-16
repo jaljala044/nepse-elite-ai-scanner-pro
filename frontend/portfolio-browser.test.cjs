@@ -32,6 +32,12 @@ const server = http.createServer((req,res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   const method = req.method;
   state.requests.push({method,path:url.pathname});
+  // Starlette StaticFiles redirects the mount root to a trailing slash so
+  // relative assets remain beneath /terminal rather than the site root.
+  if (url.pathname === "/terminal") {
+    res.writeHead(307, { "Location": "/terminal/" });
+    return res.end();
+  }
   if (url.pathname.startsWith("/v1/portfolios") && state.authDenied) return send(res,401,{detail:"Authentication required"});
   if (url.pathname === "/health") return send(res,200,{status:"ok",mode:"research_only"});
   if (url.pathname === "/v1/research/readiness") return send(res,200,{mode:"research_only",candidate_equities:2,canonical_reviewed_rows:0,modules:{}});

@@ -140,8 +140,10 @@ def _cost_fractions(cost_model: dict | None) -> tuple[Decimal, Decimal] | str:
     raw_values = {
         "commission": cost_model.get("commission_pct"),
         "slippage": cost_model.get("slippage_pct"),
-        "stt": cost_model.get("stt_pct", "0"),
-        "other": cost_model.get("other_cost_pct", "0"),
+        "stt": (cost_model.get("stt_pct")
+                if cost_model.get("stt_pct") is not None else "0"),
+        "other": (cost_model.get("other_cost_pct")
+                  if cost_model.get("other_cost_pct") is not None else "0"),
     }
     percentages = {}
     for name, raw in raw_values.items():

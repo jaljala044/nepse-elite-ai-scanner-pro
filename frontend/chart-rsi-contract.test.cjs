@@ -8,4 +8,29 @@ assert.ok(chart.includes("api.rsi(close,period)"));
 assert.ok(chart.includes("api.wilder(rsi,smoothPeriod)"));
 assert.ok(chart.includes("nepse-chart-rsi-settings-v1"));
 assert.ok(build.includes('"indicators.js"'));
-console.log("RSI chart UI contract assertions passed");
+
+(async()=>{
+ const vm=require("node:vm"),listeners=new Map(),elements=new Map(),store=new Map();
+ const make=()=>({value:"",checked:false,textContent:"",children:[],attributes:{},addEventListener(type,fn){const key=this.id+":"+type;listeners.set(key,[...(listeners.get(key)||[]),fn]);},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=[...items];},setAttribute(k,v){this.attributes[k]=String(v);}});
+ for(const match of html.matchAll(/<(?:input|select|button|svg|p|div|section)\\b[^>]*id="([^"]+)"[^>]*>/g)){const e=make();e.id=match[1];const tag=match[0];e.value=tag.match(/\\bvalue="([^"]*)"/)?.[1]||"";e.checked=/\\bchecked\\b/.test(tag);elements.set(e.id,e);}
+ const el=id=>{if(!elements.has(id)){const e=make();e.id=id;elements.set(id,e);}return elements.get(id);};
+ el("chart-frame").value="daily";el("chart-count").value="80";el("chart-ipda").value="0";el("chart-tool").value="none";el("chart-profile").checked=false;
+ const document={getElementById:el,createElement:()=>make(),createElementNS:()=>make(),dispatchEvent:()=>{},fullscreenElement:null};
+ const bars=Array.from({length:60},(_,i)=>({date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),open:100+i,high:102+i,low:99+i,close:101+i,volume:1000+i}));
+ const context={document,window:{NepseIndicators:I},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},CustomEvent:class{},AbortSignal,fetch:async()=>({ok:true,json:async()=>({rows:bars})}),console};
+ vm.runInNewContext(chart,context);
+ const fire=async(id,type)=>{for(const fn of listeners.get(id+":"+type)||[])await fn({});};
+ await fire("chart-load","click");
+ assert.equal(el("rsi-panel").children.length,4);
+ assert.match(el("rsi-panel").children[0].textContent,/RSI 14 · SMMA 14/);
+ assert.equal(el("rsi-panel").children[2].children.length,5); // three guides + two plotted series
+ el("chart-rsi-smoothing").value="VWMA";await fire("chart-rsi-smoothing","change");
+ assert.match(el("rsi-panel").children[0].textContent,/VWMA 14/);
+ assert.equal(JSON.parse(store.get("nepse-chart-rsi-settings-v1")).method,"VWMA");
+ el("chart-rsi-period").value="10";await fire("chart-rsi-period","change");
+ assert.equal(JSON.parse(store.get("nepse-chart-rsi-settings-v1")).period,10);
+ el("chart-count").value="20";await fire("chart-count","input");
+ assert.equal(el("rsi-panel").children.length,4);
+ console.log("RSI chart UI contract assertions passed");
+})().catch(error=>{console.error(error);process.exitCode=1;});
+

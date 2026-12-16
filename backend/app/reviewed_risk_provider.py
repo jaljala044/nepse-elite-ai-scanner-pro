@@ -29,14 +29,15 @@ class ReviewedRiskProvider:
                  database_path: Path, capture_root: Path,
                  registry: dict, registry_sha256: str,
                  ledger_path: Path, ledger_head: str, ledger_sha256: str,
-                 reviewer_keys: dict[str, bytes], attestations: dict):
+                 reviewer_keys: dict[str, bytes], attestations: dict,
+                 session_calendar: dict):
         self._config = deepcopy(dict(
             manifest_path=manifest_path, manifest_sha256=manifest_sha256,
             database_path=database_path, capture_root=capture_root,
             registry=registry, registry_sha256=registry_sha256,
             ledger_path=ledger_path, ledger_head=ledger_head,
             ledger_sha256=ledger_sha256, reviewer_keys=reviewer_keys,
-            attestations=attestations,
+            attestations=attestations, session_calendar=session_calendar,
         ))
 
     def evaluate(self, *, symbol: str, horizon: str, decision_cutoff: str,
@@ -66,6 +67,7 @@ _CONFIG_FIELDS = frozenset({
     "database_path", "capture_root", "registry_path", "registry_file_sha256", "registry_sha256",
     "ledger_path", "ledger_head", "ledger_sha256",
     "reviewer_keys_b64", "attestations_path", "attestations_sha256",
+    "session_calendar_path", "session_calendar_sha256",
 })
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_CONFIG_BYTES = 1024 * 1024
@@ -73,6 +75,7 @@ _MAX_REGISTRY_BYTES = 4 * 1024 * 1024
 _MAX_MANIFEST_BYTES = 32 * 1024 * 1024
 _MAX_LEDGER_BYTES = 64 * 1024 * 1024
 _MAX_ATTESTATIONS_BYTES = 32 * 1024 * 1024
+_MAX_SESSION_CALENDAR_BYTES = 16 * 1024 * 1024
 
 
 def _unique_json_object(pairs):
@@ -205,6 +208,7 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
     registry_path = _absolute_runtime_path(config["registry_path"])
     ledger_path = _absolute_runtime_path(config["ledger_path"])
     attestations_path = _absolute_runtime_path(config["attestations_path"])
+    session_calendar_path = _absolute_runtime_path(config["session_calendar_path"])
 
     # Verify all deployment pins before making the provider reachable.
     _read_pinned_json(str(manifest_path), config["manifest_sha256"],
@@ -229,6 +233,17 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
     attestations, _ = _read_pinned_json(
         str(attestations_path), config["attestations_sha256"],
         limit=_MAX_ATTESTATIONS_BYTES)
+    calendar_bytes = _read_regular_file(
+        str(session_calendar_path), limit=_MAX_SESSION_CALENDAR_BYTES)
+    if (not isinstance(config["session_calendar_sha256"], str)
+            or not _SHA256.fullmatch(config["session_calendar_sha256"])
+            or hashlib.sha256(calendar_bytes).hexdigest() != config["session_calendar_sha256"]):
+        raise ValueError("provider_session_calendar_digest_mismatch")
+    from .session_calendar import load_calendar
+    session_calendar = load_calendar(session_calendar_path)
+    if hashlib.sha256(_read_regular_file(
+            str(session_calendar_path), limit=_MAX_SESSION_CALENDAR_BYTES)).hexdigest() != config["session_calendar_sha256"]:
+        raise ValueError("provider_session_calendar_changed_during_read")
     if not attestations or any(not _SHA256.fullmatch(record_id) or not isinstance(item, dict)
            or not isinstance(item.get("decision_id"), str)
            or not item["decision_id"].strip()
@@ -262,4 +277,5 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
         ledger_sha256=config["ledger_sha256"],
         reviewer_keys=reviewer_keys,
         attestations=attestations,
+        session_calendar=session_calendar,
     )

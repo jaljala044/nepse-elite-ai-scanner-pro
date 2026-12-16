@@ -32,7 +32,7 @@ assert.match(js, /transaction_by_idempotency|transactions\/idempotency/,
   "uncertain transaction writes must have a reconciliation path");
 assert.match(js, /item\.horizon === expectedPreference\.horizon\s*&&\s*item\.risk_preference === expectedPreference\.risk_preference/,
   "preference success must verify exact saved values, not only the symbol");
-assert.match(js, /exact ledger readback/,
+assert.match(js, /if \(error\.status === 404\)/,\n  "structured 404 reconciliation responses must permit a safe retry of the original pending identity");\nassert.match(js, /exact ledger readback/,
   "write acknowledgement must not be reported as successful ledger readback");
 assert.match(html, /Market value and unrealized P&amp;L remain UNKNOWN/,
   "market valuation must remain UNKNOWN without eligible price evidence");

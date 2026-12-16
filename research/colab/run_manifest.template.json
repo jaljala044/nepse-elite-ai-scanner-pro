@@ -18,6 +18,17 @@
   "production_signals_enabled": false,
   "performance_claims": false,
   "exit_rules_status": "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT",
-  "outputs": [],
-  "source_branch": "chatgpt/phase8-ema9-55-research"
+  "outputs": [
+    "run_manifest.json",
+    "run_report.md",
+    "test-logs/",
+    "run_bundle.zip"
+  ],
+  "source_branch": "chatgpt/phase8-ema9-55-research",
+  "test_status": "NOT_RUN",
+  "source_commit_verified": false,
+  "run_id": null,
+  "run_started_utc": null,
+  "run_finished_utc": null,
+  "test_results": {}
 }

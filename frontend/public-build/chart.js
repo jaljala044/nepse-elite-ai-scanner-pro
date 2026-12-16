@@ -46,15 +46,16 @@ function validSettings(record){
  &&(!record.psar||(Number.isFinite(record.psar.step)&&record.psar.step>0&&Number.isFinite(record.psar.max)&&record.psar.max>=record.psar.step&&record.psar.max<=1));
 }
 function syncSettings(record,updateControls=false){
+ const normalized=cloneSettings(record);
  const previous=savedSettings;
  if(updateControls){
-  for(const [key,value] of Object.entries(record.periods)){const input=el("chart-period-"+key);if(input&&(input.value===""||Number(input.value)===previous.periods[key]))input.value=value;}
-  for(const [key,value] of Object.entries(record.colors)){const input=el("chart-color-"+key);if(input&&typeof input.value==="string"&&input.value.toLowerCase()===previous.colors[key].toLowerCase())input.value=value;}
-  const multiplier=el("chart-band-multiplier");if(multiplier&&(multiplier.value===""||Number(multiplier.value)===previous.bandMultiplier))multiplier.value=record.bandMultiplier;
-   const step=el("chart-psar-step"),max=el("chart-psar-max");if(step&&(step.value===""||Number(step.value)===previous.psar.step))step.value=record.psar?.step??0.02;if(max&&(max.value===""||Number(max.value)===previous.psar.max))max.value=record.psar?.max??0.2;
-  for(const id of visibilityIds){const input=el(id);if(input)input.checked=record.visibility[id];}
+  for(const [key,value] of Object.entries(normalized.periods)){const input=el("chart-period-"+key);if(input&&(input.value===""||Number(input.value)===previous.periods[key]))input.value=value;}
+  for(const [key,value] of Object.entries(normalized.colors)){const input=el("chart-color-"+key);if(input&&typeof input.value==="string"&&input.value.toLowerCase()===previous.colors[key].toLowerCase())input.value=value;}
+  const multiplier=el("chart-band-multiplier");if(multiplier&&(multiplier.value===""||Number(multiplier.value)===previous.bandMultiplier))multiplier.value=normalized.bandMultiplier;
+  const step=el("chart-psar-step"),max=el("chart-psar-max");if(step&&(step.value===""||Number(step.value)===previous.psar.step))step.value=normalized.psar.step;if(max&&(max.value===""||Number(max.value)===previous.psar.max))max.value=normalized.psar.max;
+  for(const id of visibilityIds){const input=el(id);if(input)input.checked=normalized.visibility[id];}
  }
- periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;psarStep=record.psar?.step??0.02;psarMax=record.psar?.max??0.2;savedSettings=cloneSettings(record);
+ periods={...normalized.periods};colors={...normalized.colors};bandMultiplier=normalized.bandMultiplier;psarStep=normalized.psar.step;psarMax=normalized.psar.max;savedSettings=cloneSettings(normalized);
 }
 function persistSettingsPatch(patch){
  try{
@@ -100,8 +101,8 @@ function applyIndicatorSettings(){
  const changedPeriods={},changedColors={};
  for(const key of Object.keys(periodDefaults))if(next[key]!==savedSettings.periods[key])changedPeriods[key]=next[key];
  for(const key of Object.keys(colorDefaults))if(nextColors[key].toLowerCase()!==savedSettings.colors[key].toLowerCase())changedColors[key]=nextColors[key];
- const patch={periods:changedPeriods,colors:changedColors};if(m!==savedSettings.bandMultiplier)patch.bandMultiplier=m;
- periods=next;colors=nextColors;bandMultiplier=m;
+ const patch={periods:changedPeriods,colors:changedColors};if(m!==savedSettings.bandMultiplier)patch.bandMultiplier=m;if(step!==savedSettings.psar.step||max!==savedSettings.psar.max)patch.psar={step,max};
+  periods=next;colors=nextColors;bandMultiplier=m;psarStep=step;psarMax=max;
  const saved=persistSettingsPatch(patch);
  status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();
 }

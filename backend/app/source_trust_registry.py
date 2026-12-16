@@ -257,7 +257,7 @@ def build_promotion_event(
 ) -> dict[str, Any]:
     if action not in {"promote", "reject", "revoke"}:
         raise ValueError("action must be promote, reject or revoke")
-    if not isinstance(decision_id, str) or not decision_id.strip():
+    if not decision_id.strip():
         raise ValueError("decision_id is required")
     reasons = []
     if not verify_source_registry(registry, trusted_registry_sha256):
@@ -328,18 +328,13 @@ def _event_hash(event: dict[str, Any]) -> str:
 
 def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str, Any]:
     """Append an immutable hash-chained event; never rewrite earlier decisions."""
-    if not isinstance(event, dict):
-        raise ValueError("invalid_promotion_event")
-    decision_id = event.get("decision_id")
-    if not isinstance(decision_id, str) or not decision_id.strip():
-        raise ValueError("invalid_decision_id")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
     existing = verify_promotion_ledger(target)
     if not existing["valid"]:
         raise ValueError("cannot append to an invalid promotion ledger")
     for prior in existing["events"]:
-        if prior.get("decision_id") == event.get("decision_id"):
+        if prior["decision_id"] == event.get("decision_id"):
             comparable = {k: v for k, v in prior.items() if k not in {"previous_event_sha256", "event_sha256"}}
             if comparable == event:
                 return {"idempotent": True, "event": prior}
@@ -359,15 +354,8 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
     return {"idempotent": False, "event": stored}
 
 
-def verify_promotion_ledger(path: str | Path) -> dict[str, Any]:
-    target = Path(path)
-    if not target.exists():
-        return {"valid": True, "events": [], "last_event_sha256": None, "errors": [], "warnings": []}
-    return verify_promotion_ledger_text(target.read_text(encoding="utf-8"))
-
-
 def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:
-    """Verify an already-read snapshot, without reopening its source file."""
+    """Verify one immutable ledger snapshot without reopening its source."""
     events = []
     errors = []
     warnings = []
@@ -384,9 +372,6 @@ def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:
                 errors.append(f"line_{number}:event_hash_mismatch")
             decision_id = event.get("decision_id")
             if not isinstance(decision_id, str) or not decision_id.strip():
-                # Pre-hardening append callers could write these values. Keep
-                # their immutable hash-chain entries auditable, but never let
-                # a legacy malformed decision authorize or revoke a record.
                 warnings.append(f"line_{number}:legacy_invalid_decision_id_withheld")
             elif decision_id in seen_decisions:
                 errors.append(f"line_{number}:duplicate_decision_id")
@@ -402,6 +387,16 @@ def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:
             "warnings": warnings}
 
 
+def verify_promotion_ledger(path: str | Path) -> dict[str, Any]:
+    target = Path(path)
+    if not target.exists():
+        return verify_promotion_ledger_text("")
+    try:
+        return verify_promotion_ledger_text(target.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return {"valid": False, "events": [], "last_event_sha256": None,
+                "errors": ["ledger_read_failed"], "warnings": []}
+
 def active_promoted_record_ids(path: str | Path) -> set[str]:
     audit = verify_promotion_ledger(path)
     if not audit["valid"]:
@@ -413,8 +408,6 @@ def active_promoted_record_ids(path: str | Path) -> set[str]:
             continue
         decision_id = event.get("decision_id")
         if not isinstance(decision_id, str) or not decision_id.strip():
-            # Preserve legacy history without allowing an unbound event to
-            # leave a record active or restore an earlier promotion.
             state[record_id] = False
         elif event.get("action") == "promote" and event.get("accepted") is True:
             state[record_id] = True

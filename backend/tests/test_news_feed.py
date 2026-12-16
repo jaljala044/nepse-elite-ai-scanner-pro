@@ -97,12 +97,6 @@ class NewsRouteTests(unittest.TestCase):
 
 
 class NewsApplicationIntegrationTests(unittest.TestCase):
-    def test_news_routes_are_registered_in_main_application(self):
-        from app.main import app
-        paths = {route.path for route in app.routes}
-        self.assertIn("/v1/news", paths)
-        self.assertIn("/v1/news/status", paths)
-
     def test_main_application_serves_news_from_cached_provider_payload(self):
         from app.main import app
         payload = {

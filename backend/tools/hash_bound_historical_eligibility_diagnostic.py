@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import tempfile
 from datetime import date
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
@@ -35,7 +36,8 @@ def digest(path: Path) -> str:
 
 
 def load_manifest(path: Path) -> dict:
-    doc = json.loads(path.read_text(encoding="utf-8"))
+    manifest_raw = path.read_bytes()
+    doc = json.loads(manifest_raw.decode("utf-8"))
     if not isinstance(doc, dict) or doc.get("schema") != SCHEMA:
         raise ValueError("unsupported_input_manifest_schema")
     generation = doc.get("generation_id")
@@ -128,8 +130,8 @@ def load_ca(raw: bytes, label: str) -> dict:
     return {key: sorted(values) for key, values in result.items()}
 
 
-def diagnose(manifest_path: Path) -> tuple[dict, list[dict]]:
-    bound = load_manifest(manifest_path)
+def diagnose(manifest_path: Path, bound: dict | None = None) -> tuple[dict, list[dict]]:
+    bound = bound if bound is not None else load_manifest(manifest_path)
     ledger = bound["files"]["ledger"]
     turnover_file = bound["files"]["turnover"]
     ca_file = bound["files"]["corporate_actions"]
@@ -234,6 +236,53 @@ def reject_output_aliases(manifest_path: Path, summary_out: Path, records_out: P
             raise ValueError("output_paths_alias_each_other")
 
 
+def _stage_file(destination: Path, payload: bytes) -> Path:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp",
+                                dir=destination.parent)
+    staged = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        staged.unlink(missing_ok=True)
+        raise
+    return staged
+
+
+def publish_reports(summary: dict, records: list[dict],
+                    summary_out: Path, records_out: Path) -> None:
+    fields = list(records[0]) if records else [
+        "symbol", "security_id", "trade_date", "ledger_eligible",
+        "ledger_turnover_evidence", "turnover_sidecar_present",
+        "turnover_sidecar_value", "turnover_diagnostic", "ca_ledger_status",
+        "ca_artifact_decisions", "ca_artifact_present", "point_in_time",
+        "adjusted_series_eligible", "admission_authority", "blockers"
+    ]
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=fields)
+    writer.writeheader()
+    writer.writerows(records)
+    records_payload = buffer.getvalue().encode("utf-8")
+    summary = dict(summary)
+    summary["records_sha256"] = hashlib.sha256(records_payload).hexdigest()
+    summary_payload = (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    staged_records = _stage_file(records_out, records_payload)
+    staged_summary = None
+    try:
+        staged_summary = _stage_file(summary_out, summary_payload)
+        # Publish the records first and the summary last. The summary is the
+        # commit marker; readers must verify records_sha256 before accepting it.
+        os.replace(staged_records, records_out)
+        os.replace(staged_summary, summary_out)
+    finally:
+        staged_records.unlink(missing_ok=True)
+        if staged_summary is not None:
+            staged_summary.unlink(missing_ok=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True, type=Path)
@@ -242,22 +291,8 @@ def main() -> int:
     args = parser.parse_args()
     bound = load_manifest(args.manifest)
     reject_output_aliases(args.manifest, args.summary_out, args.records_out, bound)
-    summary, records = diagnose(args.manifest)
-    args.summary_out.parent.mkdir(parents=True, exist_ok=True)
-    args.records_out.parent.mkdir(parents=True, exist_ok=True)
-    args.summary_out.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n",
-                                encoding="utf-8")
-    fields = list(records[0]) if records else [
-        "symbol", "security_id", "trade_date", "ledger_eligible",
-        "ledger_turnover_evidence", "turnover_sidecar_present",
-        "turnover_sidecar_value", "turnover_diagnostic", "ca_ledger_status",
-        "ca_artifact_decisions", "ca_artifact_present", "point_in_time",
-        "adjusted_series_eligible", "admission_authority", "blockers"
-    ]
-    with args.records_out.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(records)
+    summary, records = diagnose(args.manifest, bound)
+    publish_reports(summary, records, args.summary_out, args.records_out)
     print(f"PASS: read-only diagnostic {summary['generation_id']} "
           f"ledger={summary['ledger_rows']} turnover_overlap={summary['turnover_exact_key_overlap']} "
           f"CA_overlap={summary['corporate_action_exact_key_overlap']} admitted=0")

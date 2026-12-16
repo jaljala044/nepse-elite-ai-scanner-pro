@@ -291,9 +291,9 @@
       }
       const partial = d.transactions_truncated === true || transactions.length < trades ||
         (Number.isSafeInteger(v.rejected) && v.rejected > 0);
-      const coverage = trades === 0 && transactions.length === 0
-        ? "VERIFIED ZERO CONTRACTS"
-        : partial ? "PARTIAL COVERAGE" : "CONTRACT ROWS RETURNED";
+      const coverage = partial ? "PARTIAL COVERAGE"
+        : trades === 0 && transactions.length === 0 ? "VERIFIED ZERO CONTRACTS"
+        : "CONTRACT ROWS RETURNED";
       let html = `<p><strong>${esc(d.symbol)}</strong> · session ${esc(d.session)} · ` +
         `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(trades, 0)} trades · provisional · ${coverage}` +
         (v.rejected ? ` · <span class="live-stale">${v.rejected} rows rejected by validation</span>` : "") + `</p>`;

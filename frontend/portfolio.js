@@ -4,18 +4,20 @@
   const PENDING_TRANSACTION_STORAGE_KEY = "nepse.portfolio.pending-transaction.v1";
   function readPendingTransaction() {
     try {
-      const value = JSON.parse(window.sessionStorage.getItem(PENDING_TRANSACTION_STORAGE_KEY) || "null");
-      return value && typeof value.key === "string" && value.key.length <= 200
-        && typeof value.portfolio_id === "string" && value.portfolio_id.length <= 128
-        ? value : null;
-    } catch (_) { return null; }
+      const raw = window.sessionStorage.getItem(PENDING_TRANSACTION_STORAGE_KEY);
+      if (raw === null) return null;
+      const value = JSON.parse(raw);
+      return value && typeof value.key === "string" && value.key.length > 0 && value.key.length <= 200
+        && typeof value.portfolio_id === "string" && value.portfolio_id.length > 0 && value.portfolio_id.length <= 128
+        ? value : { invalid: true };
+    } catch (_) { return { invalid: true }; }
   }
   const state = {
     portfolios: [], activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
     pendingTransaction: readPendingTransaction()
   };
-  if (state.pendingTransaction) state.activeId = state.pendingTransaction.portfolio_id;
+  if (state.pendingTransaction && !state.pendingTransaction.invalid) state.activeId = state.pendingTransaction.portfolio_id;
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -293,6 +295,10 @@
   byId("portfolio-transaction-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
+    if (state.pendingTransaction?.invalid) {
+      setFormStatus("A saved pending transaction key is unreadable. No new transaction can be submitted until this recovery state is resolved.", true);
+      return;
+    }
     const targetPortfolioId = state.transactionDraftPortfolioId || state.activeId;
     if (!targetPortfolioId || targetPortfolioId !== state.activeId) {
       setFormStatus("Portfolio selection changed after this transaction draft began. Re-enter the transaction for the selected portfolio.", true);
@@ -324,11 +330,14 @@
     try {
       if (!state.pendingTransaction) {
         state.pendingTransaction = { key: idempotencyKey(), portfolio_id: targetPortfolioId };
-        try {
-          window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY, JSON.stringify(state.pendingTransaction));
-        } catch (_) {
-          setFormStatus("This browser cannot retain the opaque retry key across reloads. Keep this tab open until ledger readback completes.", true);
-        }
+      }
+      try {
+        // Reconfirm persistence on every attempt. Never send a write with an
+        // idempotency key that cannot survive a reload or uncertain response.
+        window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY, JSON.stringify(state.pendingTransaction));
+      } catch (_) {
+        setFormStatus("This browser cannot safely retain the retry key. The transaction was not sent; enable session storage and retry.", true);
+        return;
       }
       const committed = await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId) + "/transactions", {
         method: "POST",
@@ -426,6 +435,10 @@
   async function reconcilePendingTransaction() {
     const pending = state.pendingTransaction;
     if (!pending) return;
+    if (pending.invalid) {
+      setFormStatus("A saved pending transaction key is unreadable. No new transaction can be submitted until this recovery state is resolved.", true);
+      return;
+    }
     try {
       const found = await request("/v1/portfolios/transactions/idempotency/" + encodeURIComponent(pending.key));
       if (!found || found.portfolio_id !== pending.portfolio_id || typeof found.id !== "string") {

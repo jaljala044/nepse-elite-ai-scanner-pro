@@ -392,6 +392,6 @@
       }
     }
   });
-  state.transactionKey = idempotencyKey();
+  state.transactionKey = loadPendingTransactionKey();
   refresh();
 })();

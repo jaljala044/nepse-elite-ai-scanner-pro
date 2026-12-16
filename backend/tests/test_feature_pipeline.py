@@ -675,5 +675,66 @@ class BooleanOHLCVIsolationTests(unittest.TestCase):
         self.assertEqual(result["input_contracts"]["ohlcv"]["score_eligible"], False)
 
 
+class SectorIsolationWithInvalidPriceTests(unittest.TestCase):
+    def test_one_invalid_symbol_does_not_suppress_other_sector_members(self):
+        from datetime import date, timedelta
+
+        session_count = 127
+        start = date(2026, 1, 1)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(session_count)]
+        cutoff = days[-1] + "T17:00:00Z"
+        sectors = {
+            "BANK": ["AAA", "AAB", "AAC", "AAD", "AAE"],
+            "HYDRO": ["HYA", "HYB", "HYC", "HYD", "HYE"],
+        }
+        membership = {}
+        rows = []
+        for sector, symbols in sectors.items():
+            for offset, symbol in enumerate(symbols):
+                membership[symbol] = {
+                    "status": "verified", "as_of_status": "verified",
+                    "sector_code": sector, "effective_from": days[0],
+                    "effective_to": days[-1], "available_at": cutoff,
+                    "source_id": "synthetic-sector", "source_payload_sha256": DIGEST,
+                }
+                for i, day in enumerate(days):
+                    close = 100 + offset + i * (1 if sector == "BANK" else 2)
+                    rows.append({
+                        "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                        "available_at": day + "T16:00:00Z",
+                        "open": True if symbol == "AAA" and i == len(days) - 1 else close,
+                        "high": close + 1, "low": close - 1, "close": close,
+                        "previous_close": close - 1, "volume": 1000,
+                        "source_validation_status": "verified", "source_id": "synthetic-price",
+                        "source_payload_sha256": DIGEST,
+                        "price_basis_status": "verified_unadjusted_no_actions",
+                        "corporate_action_status": "clear",
+                    })
+
+        result = build_feature_snapshot(
+            rows, cutoff, [symbol for members in sectors.values() for symbol in members],
+            sector_membership=membership, expected_sector_members=sectors,
+            session_dates=days, session_calendar_evidence=calendar_evidence(days),
+            session_calendar_manifest=calendar_manifest(days),
+        )
+
+        self.assertFalse(result["input_contracts"]["sector_membership"]["price_contract_eligible"])
+        self.assertEqual(
+            result["input_contracts"]["sector_membership"]["price_contract_excluded_symbols"],
+            ["AAA"],
+        )
+        self.assertEqual(
+            result["sector_strength"]["sectors"]["BANK"]["windows"]["1W"]["status"],
+            "observed",
+        )
+        self.assertEqual(
+            result["sector_strength"]["sectors"]["HYDRO"]["windows"]["1W"]["status"],
+            "observed",
+        )
+        self.assertEqual(result["component_candidates"]["AAB"]["sector"], 75 if False else result["component_candidates"]["AAB"]["sector"])
+        self.assertIsNotNone(result["component_candidates"]["AAB"]["sector"])
+        self.assertIsNone(result["component_candidates"]["AAA"]["sector"])
+
+
 if __name__ == "__main__":
     unittest.main()

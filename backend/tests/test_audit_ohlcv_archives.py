@@ -55,6 +55,33 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         self.assertTrue(all("must be positive" in row["error"] for row in result["invalid_rows"]))
         self.assertEqual(result["observations"]["2015-01-05"][0]["source_csv_line"], 5)
 
+    def test_scoped_audit_keeps_unparseable_dates_out_of_scoped_row_count(self):
+        content = (
+            "Date,Open,High,Low,Close,Volume\n"
+            "not-a-date,10,11,9,10,200\n"
+            "2014-12-31,10,11,9,10,200\n"
+            "2015-01-01,10,11,9,10,200\n"
+        ).encode()
+        result = audit_ohlcv_csv(content, "TEST_OHLCV.csv", start_date=date(2015, 1, 1))
+        self.assertEqual(result["rows"], 1)
+        self.assertEqual(result["valid_rows"], 1)
+        self.assertEqual(result["unscoped_invalid_date_row_count"], 1)
+        self.assertEqual(len(result["invalid_rows"]), 1)
+        self.assertEqual(result["invalid_rows"][0]["scope_status"], "UNSCOPED_INVALID_DATE")
+        self.assertEqual(result["invalid_rows"][0]["line"], 2)
+
+    def test_unparseable_dates_remain_counted_without_scope_cutoff(self):
+        content = (
+            "Date,Open,High,Low,Close,Volume\n"
+            "not-a-date,10,11,9,10,200\n"
+            "2015-01-01,10,11,9,10,200\n"
+        ).encode()
+        result = audit_ohlcv_csv(content, "TEST_OHLCV.csv")
+        self.assertEqual(result["rows"], 2)
+        self.assertEqual(result["valid_rows"], 1)
+        self.assertEqual(result["unscoped_invalid_date_row_count"], 1)
+        self.assertEqual(len(result["invalid_rows"]), 1)
+
     def test_missing_required_column_fails_closed(self):
         content = b"Date,Open,High,Low,Close\n2024-01-02,10,11,9,10\n"
         with self.assertRaises(ValueError):

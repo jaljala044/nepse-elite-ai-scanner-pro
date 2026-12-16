@@ -1068,10 +1068,27 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         "upper(split_part(security_id, ':', 2)) "
                         "ELSE upper(security_id) END")
             cand_filter = sym_in(sym_expr) if cands else None
+            generation_columns = {
+                row[1] for row in con.execute(
+                    'PRAGMA table_info("gen_historical_ohlcv")').fetchall()
+            }
+            eligibility_terms = []
+            if "eligibility_status" in generation_columns:
+                eligibility_terms.append(
+                    "COALESCE(eligibility_status, '') = 'ELIGIBLE'")
+            if "restriction_flags" in generation_columns:
+                eligibility_terms.append(
+                    "(restriction_flags IS NULL OR "
+                    "CAST(restriction_flags AS VARCHAR) IN ('', '[]'))")
+            if "agent5_broker_adjudication" in generation_columns:
+                eligibility_terms.append(
+                    "(agent5_broker_adjudication IS NULL OR "
+                    "agent5_broker_adjudication = 'OK')")
+            # Loaded membership is still counted when a legacy generation
+            # has no eligibility receipt; eligibility remains unknown/false.
             eligible_filter = (
-                "COALESCE(eligibility_status, '') = 'ELIGIBLE' AND "
-                "(restriction_flags IS NULL OR "
-                "CAST(restriction_flags AS VARCHAR) IN ('', '[]'))"
+                " AND ".join(eligibility_terms)
+                if "eligibility_status" in generation_columns else "FALSE"
             )
             candidate_loaded_filter = (
                 cand_filter if cand_filter else

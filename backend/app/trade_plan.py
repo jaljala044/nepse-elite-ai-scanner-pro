@@ -365,16 +365,19 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 raise ValueError("sizing_must_be_object")
             equity = _decimal(sizing.get("equity"), "sizing_equity",
                               positive=True)
-            risk_pct = _decimal(sizing.get("risk_pct"), "sizing_risk_pct") \
-                / 100
-            pos_cap = (_decimal(sizing.get("max_position_pct"),
-                                "max_position_pct") / 100
-                       if sizing.get("max_position_pct") is not None
-                       else max_position_pct_of_equity / 100)
-            exp_cap = (_decimal(sizing.get("max_total_exposure_pct"),
-                                "max_total_exposure_pct") / 100
-                       if sizing.get("max_total_exposure_pct") is not None
-                       else max_total_exposure_pct_of_equity / 100)
+            risk_pct = _percent_cap(
+                sizing.get("risk_pct"), "sizing_risk_pct") / 100
+            pos_cap = (
+                _percent_cap(sizing.get("max_position_pct"), "max_position_pct")
+                if sizing.get("max_position_pct") is not None
+                else max_position_pct
+            ) / 100
+            exp_cap = (
+                _percent_cap(sizing.get("max_total_exposure_pct"),
+                             "max_total_exposure_pct")
+                if sizing.get("max_total_exposure_pct") is not None
+                else max_exposure_pct
+            ) / 100
             risk_budget = equity * risk_pct
             risk_per_unit = (worst_entry * (1 + (buy_frac if cost_status ==
                                                  "applied" else 0))
@@ -392,8 +395,14 @@ def build_trade_plan(plan: dict, *, horizon: str,
             addon_risk = Decimal(0)
             if add_on is not None:
                 addon_entry = add_on["high"]
-                addon_risk_per_unit = addon_entry - stop
-                addon_budget = equity * _decimal(
+                addon_entry_cost = addon_entry * (
+                    1 + (buy_frac if cost_status == "applied" else 0))
+                addon_stop_net = stop * (
+                    1 - (sell_frac if cost_status == "applied" else 0))
+                addon_risk_per_unit = addon_entry_cost - addon_stop_net
+                if addon_risk_per_unit <= 0:
+                    raise ValueError("nonpositive_addon_risk_per_unit")
+                addon_budget = equity * _percent_cap(
                     sizing.get("addon_risk_pct", "0"),
                     "addon_risk_pct") / 100 if sizing.get(
                         "addon_risk_pct") is not None else risk_budget - \
@@ -416,12 +425,12 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 capped_by.append("position_or_exposure")
             # A configured liquidity cap without turnover cannot be applied;
             # withhold sizing instead of silently ignoring the constraint.
-            if liquidity_participation_cap_pct is not None:
+            if liquidity_cap_pct is not None:
                 if plan.get("median_turnover") is None:
                     raise ValueError("median_turnover_required_for_liquidity_cap")
                 turnover = _decimal(plan.get("median_turnover"),
                                     "median_turnover", positive=True)
-                liq_qty = int((turnover * liquidity_participation_cap_pct
+                liq_qty = int((turnover * liquidity_cap_pct
                                / 100 / worst_entry).to_integral_value(
                                    rounding=ROUND_FLOOR))
                 if total_qty > liq_qty:

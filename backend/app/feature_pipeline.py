@@ -37,6 +37,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     raw_liquidity_quote_rows = []
     snapshot_records = []
     invalid_quote_metadata_rows = []
+    invalid_quote_availability = []
     for record_index, record in enumerate(records):
         if isinstance(record, dict) and record.get("record_type") == "liquidity_quote":
             raw_liquidity_quote_rows.append((record_index, record))

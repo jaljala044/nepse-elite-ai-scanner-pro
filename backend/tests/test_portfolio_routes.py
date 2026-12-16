@@ -296,6 +296,7 @@ class PortfolioRouteTests(unittest.TestCase):
             f"/v1/portfolios/{portfolio_id}",
             f"/v1/portfolios/{portfolio_id}/positions",
             f"/v1/portfolios/{portfolio_id}/transactions",
+            f"/v1/portfolios/transactions/idempotency/not-a-real-key",
             f"/v1/portfolios/{portfolio_id}/preferences",
         ]
         for path in paths:

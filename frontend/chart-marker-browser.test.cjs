@@ -80,7 +80,7 @@ async function main(){
   await verify(pageMobile,"daily",80);
   assert.deepEqual(errors,[]);
   await pageMobile.locator("#chart-symbol").fill("COLLISION");await pageMobile.locator("#chart-load").click();
-  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("COLLISION · 6400 raw"));
+  await pageMobile.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("COLLISION · 6400 raw"));
   await pageMobile.locator("#chart-frame").selectOption("daily");
   await pageMobile.locator("#chart-count").evaluate(el=>{el.value="80";el.dispatchEvent(new Event("input",{bubbles:true}));});
   const collision=await pageMobile.locator("#price-chart").evaluate(svg=>{

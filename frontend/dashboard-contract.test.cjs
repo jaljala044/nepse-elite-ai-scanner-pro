@@ -119,6 +119,7 @@ test("overview finishes failed cards and preserves missing values", async () => 
   assert.equal(byId("overview-indices").children[0].children[2].textContent, "Unavailable (+1.20%)");
   assert.equal(byId("overview-sectors").children[0].children[2].textContent, "Unavailable");
   assert.equal(byId("overview-sectors").children[1].children[2].textContent, "Unavailable");
+  assert.match(byId("overview-sectors").children[2].children[2].textContent, /^FORMING — current-session close withheld · 2026-12-16$/);
   assert.equal(byId("overview-breadth").textContent, "Unavailable");
   assert.equal(byId("overview-tops").children[0].children[0].children[2].textContent, "Unavailable");
   assert.equal(byId("health-gauge").children[0].attributes["aria-label"], "Market health 42.0 of 100");
@@ -318,5 +319,150 @@ test("financial count renderers preserve zero and reject missing or malformed co
 });
 test("equity evidence renderers match tracked public build",()=>{
   for(const name of ["stock-details.js","financial-dashboard.js"])
+    assert.deepEqual(fs.readFileSync(path.join(root,name)),fs.readFileSync(path.join(root,"public-build",name)));
+});
+
+
+function loadStockDetails(fetchImpl){
+  const elements=new Map(), documentHandlers={};
+  const tabNames=["overview","chart","scanner","financials","broker","floorsheet"];
+  function node(id="",tag="div"){
+    const attributes={};
+    return {id,tagName:tag.toLowerCase(),children:[],handlers:{},attributes,dataset:{},value:"",textContent:"",
+      hidden:false,tabIndex:0,disabled:false,classList:{values:new Set(),toggle(name,on){if(on)this.values.add(name);else this.values.delete(name);}},
+      append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},
+      addEventListener(name,fn){this.handlers[name]=fn;},setAttribute(name,value){attributes[name]=String(value);},
+      getAttribute(name){return attributes[name]??null;},focus(){this.focused=true;},
+      querySelectorAll(selector){if(this.id==="stock-details"&&selector==="[role=tab]")return tabs;
+        if(this.id==="stock-details"&&selector==="[role=tabpanel]")return panels;return [];}
+    };
+  }
+  const tabs=tabNames.map(name=>{const n=node("sd-button-"+name,"button");n.setAttribute("aria-controls","sd-tab-"+name);n.setAttribute("aria-selected",String(name==="overview"));return n;});
+  const panels=tabNames.map(name=>node("sd-tab-"+name));
+  for(const n of [...tabs,...panels])elements.set(n.id,n);
+  const byId=id=>{if(!elements.has(id))elements.set(id,node(id));return elements.get(id);};
+  const document={getElementById:byId,createElement:(tag)=>node("",tag),createElementNS:(_ns,tag)=>node("",tag),
+    addEventListener(name,fn){documentHandlers[name]=fn;}};
+  vm.runInNewContext(fs.readFileSync(path.join(root,"stock-details.js"),"utf8"),{
+    document,window:{},fetch:fetchImpl,AbortController,AbortSignal,URLSearchParams,
+    setTimeout,clearTimeout,location:{hash:""}
+  });
+  return {byId,tabs,panels,documentHandlers};
+}
+
+function loadScanner(fetchImpl){
+  const elements=new Map(),documentHandlers={};
+  function node(tag="div"){
+    return {tagName:tag.toLowerCase(),children:[],handlers:{},attributes:{},value:"",textContent:"",disabled:false,
+      append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},
+      addEventListener(name,fn){this.handlers[name]=fn;},setAttribute(name,value){this.attributes[name]=String(value);},
+      focus(){this.focused=true;},createCaption(){const n=node("caption");this.append(n);return n;},
+      createTHead(){const n=node("thead");n.insertRow=()=>{const row=node("tr");n.append(row);return row;};this.append(n);return n;},
+      createTBody(){const n=node("tbody");n.insertRow=()=>{const row=node("tr");n.append(row);return row;};this.append(n);return n;}
+    };
+  }
+  const byId=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
+  const document={getElementById:byId,createElement:node,addEventListener(name,fn){documentHandlers[name]=fn;}};
+  vm.runInNewContext(fs.readFileSync(path.join(root,"scanner.js"),"utf8"),{document,fetch:fetchImpl,AbortController,AbortSignal});
+  return {byId,documentHandlers};
+}
+
+function textTree(n){
+  return [n.textContent||"",...(n.children||[]).map(textTree)].join(" ");
+}
+
+test("candidate history uses same-origin credentials and reports 401/403 without bypass",async()=>{
+  for(const [status,expected] of [[401,/AUTHENTICATION REQUIRED/],[403,/ACCESS DENIED/]]){
+    let request;
+    const h=loadStockDetails(async(url,options)=>{request={url,options};return {ok:false,status};});
+    h.documentHandlers["nepse:symbol-open"]({detail:{symbol:"NABIL"}});
+    await tick();
+    assert.match(request.url,/candidate-history\/NABIL$/);
+    assert.equal(request.options.credentials,"same-origin");
+    assert.equal(request.options.cache,"no-store");
+    const message=h.byId("sd-chart-status").textContent;
+    assert.match(message,expected);
+    assert.doesNotMatch(message,/secret|token|authorization/i);
+    assert.equal(h.byId("sd-chart-container").children.length,0);
+  }
+});
+
+test("all six equity detail tabs preserve exclusive accessible selection",async()=>{
+  const h=loadStockDetails(async()=>({ok:false,status:401}));
+  h.documentHandlers["nepse:symbol-open"]({detail:{symbol:"NABIL"}});
+  await tick();
+  for(let i=0;i<h.tabs.length;i++){
+    h.tabs[i].handlers.click();
+    for(let j=0;j<h.tabs.length;j++){
+      assert.equal(h.tabs[j].attributes["aria-selected"],String(i===j));
+      assert.equal(h.panels[j].hidden,i!==j);
+      assert.equal(h.tabs[j].tabIndex,i===j?0:-1);
+    }
+  }
+  let prevented=false;
+  h.tabs[0].handlers.keydown({key:"ArrowRight",preventDefault(){prevented=true;}});
+  assert.equal(prevented,true);
+  assert.equal(h.tabs[1].attributes["aria-selected"],"true");
+});
+
+test("scanner renders four independent horizon actions and never substitutes another horizon",async()=>{
+  const result={symbol:"NABIL",result_bucket:"research_only",data_status:"RESEARCH_ONLY",
+    horizon_actions:{
+      t_plus_2:{status:"withheld",horizon_action:"UNKNOWN"},
+      swing:{status:"ok",horizon_action:"WATCH"},
+      investment:{status:"ok",horizon_action:"HOLD"}
+    }};
+  const h=loadScanner(async()=>({ok:true,json:async()=>({mode:"research_only",results:[result]})}));
+  h.byId("scan-symbols").value="NABIL";
+  h.byId("strategy-mode").value="positional";
+  await h.byId("scan-run").handlers.click();
+  const table=h.byId("scan-results").children.find(x=>x.tagName==="table");
+  const body=table.children.find(x=>x.tagName==="tbody");
+  const row=body.children[0];
+  assert.deepEqual(row.children.slice(4,8).map(x=>x.textContent),["UNKNOWN","WATCH","Unavailable","HOLD"]);
+  row.children[8].children[0].handlers.click();
+  const detail=textTree(h.byId("scan-detail"));
+  for(const label of ["T+2 action","Swing action","Positional action","Investment action"])assert.ok(detail.includes(label));
+  assert.ok(detail.includes("Unavailable"));
+});
+
+test("live feed freshness distinguishes stale source quotes from upstream request failure",async()=>{
+  let live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
+    freshness:{status:"computed",symbols_with_timestamp:10,stale_symbols_gt_15min:3,newest_age_seconds:120}};
+  const h=loadPanel(app,async url=>{
+    if(url==="/health")return response({status:"ok"});
+    if(url==="/v1/research/readiness")return response({mode:"research_only"});
+    if(url==="/v1/market-health")return response({market_health_score:null,decision_session:"2026-12-15",data_timestamp:"2026-12-16T08:00:00Z"});
+    if(url==="/v1/symbols")return response({symbols:[]});
+    if(url==="/v1/live/market")return live?response(live):{ok:false,status:503};
+    return response({});
+  });
+  await tick();
+  assert.match(h("live-freshness-note").textContent,/STALE — 3 symbols older than 15 minutes/);
+  assert.match(h("live-freshness-note").textContent,/assembled at 2026-12-16T14:00:00\+05:45/);
+  assert.equal(h("market-data-freshness").textContent,"2026-12-15");
+  assert.match(h("market-data-freshness-note").textContent,/payload generated 2026-12-16T08:00:00Z/);
+  live=null;
+  await h("refresh").handlers.click();
+  assert.match(h("live-freshness-note").textContent,/LIVE FEED UNAVAILABLE — HTTP 503/);
+});
+
+test("dashboard labels forming sector observations without calculating a return",async()=>{
+  const h=loadPanel(app,async url=>{
+    if(url==="/health")return response({status:"ok"});
+    if(url==="/v1/research/readiness")return response({mode:"research_only"});
+    if(url==="/v1/market-health")return response({});
+    if(url==="/v1/symbols")return response({symbols:[]});
+    if(url==="/v1/live/market")return response({sector_values:[
+      {indexName:"Banking",value:null,previous_value:100,intraday_forming:true,as_of:"2026-12-16"}
+    ]});
+    return response({});
+  });
+  await tick();
+  assert.equal(h("overview-sectors").children[0].children[2].textContent,"FORMING — current-session close withheld · 2026-12-16");
+});
+
+test("equity detail, scanner and dashboard tracked builds match their sources",()=>{
+  for(const name of ["stock-details.js","scanner.js","app.js","live.js"])
     assert.deepEqual(fs.readFileSync(path.join(root,name)),fs.readFileSync(path.join(root,"public-build",name)));
 });

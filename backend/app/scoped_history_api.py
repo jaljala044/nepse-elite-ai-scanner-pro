@@ -342,7 +342,7 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
         "mode": "research_only",
         "status": "eligible_for_independent_review" if review_candidate else "blocked",
         "symbol": symbol,
-        "security_id": inputs["security_id"],
+        "security_id": inputs["security_id"] if inputs["lifecycle"] is not None else None,
         "available_as_of": cutoff.astimezone(timezone.utc).isoformat(),
         "years": years,
         "scope": inputs["scope"],

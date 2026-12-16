@@ -1,0 +1,52 @@
+import json
+import re
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+NOTEBOOK_PATH = ROOT / "research" / "colab" / "ema_9_55_independent_qualification.ipynb"
+MANIFEST_PATH = ROOT / "research" / "colab" / "run_manifest.template.json"
+README_PATH = ROOT / "research" / "colab" / "README.md"
+PINNED_COMMIT = "d7c8c8e2069e291c1f7fe57b085230a75d913abe"
+
+
+class EMA955ColabRunnerContractTests(unittest.TestCase):
+    def test_notebook_is_pinned_to_existing_pr624_implementation(self):
+        notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(notebook["nbformat"], 4)
+        self.assertEqual(notebook["metadata"]["kernelspec"]["name"], "python3")
+        source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+        self.assertIn("PINNED_COMMIT = '" + PINNED_COMMIT + "'", source)
+        self.assertIn("test_ema9_55_research.py", source)
+        self.assertIn("test_scanner_backtest_comparison.py", source)
+        self.assertIn("NOT_EXECUTED_IN_COLAB", source)
+        self.assertNotIn("from research.ema_9_55_reference", source)
+        self.assertRegex(PINNED_COMMIT, r"^[0-9a-f]{40}$")
+
+    def test_manifest_keeps_real_data_and_execution_gates_blocked(self):
+        manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["source_pr"], 624)
+        self.assertEqual(manifest["source_commit"], PINNED_COMMIT)
+        self.assertEqual(manifest["colab_execution_status"], "NOT_EXECUTED")
+        self.assertEqual(manifest["real_data_status"], "BLOCKED_REAL_DATA")
+        self.assertEqual(manifest["real_data_reviewed_rows"], 0)
+        self.assertEqual(manifest["real_data_admitted_symbols"], 0)
+        self.assertTrue(manifest["synthetic_fixtures_only"])
+        self.assertFalse(manifest["historical_collection_performed"])
+        self.assertFalse(manifest["production_signals_enabled"])
+        self.assertFalse(manifest["performance_claims"])
+
+    def test_runner_does_not_download_or_reimplement_market_data(self):
+        notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+        source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+        readme = README_PATH.read_text(encoding="utf-8")
+        self.assertNotIn("requests.get(", source)
+        self.assertNotIn("yfinance", source.lower())
+        self.assertNotIn("wget ", source)
+        self.assertIn("does not duplicate", readme.lower())
+        self.assertIn("no market-data download", readme.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

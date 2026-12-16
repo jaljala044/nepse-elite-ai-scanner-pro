@@ -79,6 +79,36 @@ class DistributedSourcePolicyTests(unittest.TestCase):
             fields_present=["close"],expected_fields=["close","volume"])
         self.assertEqual(r["status"],"QUARANTINED")
 
+    def test_malformed_urls_are_unverified_not_exceptions(self):
+        for url in ("https://[broken/history", "https://sharehub.example:bad/history"):
+            result = self.base(url=url, provider_registry=provider_registry())
+            self.assertEqual(result["status"], "UNVERIFIED_RESEARCH_ONLY")
+            self.assertFalse(result["publisher_registry_match"])
+        result = self.base(provider_registry=provider_registry(),
+            independent_check_status="match",
+            independent_observations=[{"provider_id":"chukul",
+                "source_url":"https://[broken/history", "raw_sha256":"b"*64,
+                "evidence_ref":"capture:bad"}])
+        self.assertEqual(result["status"], "REGISTERED_DISTRIBUTION_PENDING_REVIEW")
+        self.assertEqual(result["candidate_lineage_count"], 1)
+
+    def test_disabled_provider_withdraws_research_eligibility(self):
+        registry = provider_registry()
+        registry["sharehub"]["enabled"] = False
+        result = self.base(provider_registry=registry, independent_check_status="conflict")
+        self.assertEqual(result["status"], "QUARANTINED")
+        self.assertIn("provider_disabled", result["errors"])
+        self.assertFalse(result["eligible_for_research"])
+        self.assertFalse(result["eligible_for_production_signal"])
+
+    def test_unverified_provider_conflict_does_not_upgrade_disposition(self):
+        for provider, url in (("unknown", "https://unknown.example/history"),
+                              ("sharehub", "https://wrong.example/history")):
+            result = self.base(provider=provider, url=url, independent_check_status="conflict")
+            self.assertEqual(result["status"], "UNVERIFIED_RESEARCH_ONLY")
+            self.assertTrue(result["eligible_for_research"])
+            self.assertFalse(result["eligible_for_production_signal"])
+
 
 class BenhReconciliationTests(unittest.TestCase):
  def test_matching_dates_and_verified_coverage_corroborate_first_trade(self):

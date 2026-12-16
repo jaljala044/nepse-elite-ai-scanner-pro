@@ -8,6 +8,12 @@ from __future__ import annotations
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
+import base64
+import hashlib
+import json
+import os
+import re
+import stat
 
 from .v31_orchestrator import evaluate_reviewed_candidate
 
@@ -52,3 +58,199 @@ class ReviewedRiskProvider:
             symbol=symbol, horizon=horizon, decision_cutoff=decision_cutoff,
             record_ids=list(selected_ids), **request_config,
         )
+
+
+_CONFIG_FIELDS = frozenset({
+    "schema_version", "manifest_path", "manifest_sha256",
+    "database_path", "capture_root", "registry_path", "registry_sha256",
+    "ledger_path", "ledger_head", "ledger_sha256",
+    "reviewer_keys_b64", "attestations_path", "attestations_sha256",
+})
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_MAX_CONFIG_BYTES = 1024 * 1024
+_MAX_REGISTRY_BYTES = 4 * 1024 * 1024
+_MAX_MANIFEST_BYTES = 32 * 1024 * 1024
+_MAX_LEDGER_BYTES = 64 * 1024 * 1024
+_MAX_ATTESTATIONS_BYTES = 32 * 1024 * 1024
+
+
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_json_key")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(_value):
+    raise ValueError("nonfinite_json_constant")
+
+
+def _read_regular_file(path_value: str, *, limit: int,
+                       private: bool = False) -> bytes:
+    """Read a bounded regular file without following a final symlink."""
+    if not isinstance(path_value, str) or not path_value.strip():
+        raise ValueError("configuration_path_missing")
+    path = Path(path_value)
+    if not path.is_absolute():
+        raise ValueError("configuration_path_must_be_absolute")
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(str(path), flags)
+    try:
+        info = os.fstat(descriptor)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise ValueError("configuration_file_type_or_size_invalid")
+        mode = stat.S_IMODE(info.st_mode)
+        if private and mode & 0o077:
+            raise ValueError("configuration_file_permissions_invalid")
+        if mode & 0o022:
+            raise ValueError("configuration_file_writable_by_group_or_other")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(descriptor, min(65536, limit + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+            if total > limit:
+                raise ValueError("configuration_file_size_limit_exceeded")
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
+
+def _read_pinned_json(path_value: str, expected_sha256: str, *,
+                      limit: int) -> tuple[dict, bytes]:
+    if not isinstance(expected_sha256, str) or not _SHA256.fullmatch(expected_sha256):
+        raise ValueError("configuration_digest_invalid")
+    raw = _read_regular_file(path_value, limit=limit)
+    if hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise ValueError("configuration_digest_mismatch")
+    try:
+        value = json.loads(
+            raw.decode("utf-8"), object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("configuration_json_invalid") from exc
+    if not isinstance(value, dict):
+        raise ValueError("configuration_json_object_required")
+    return value, raw
+
+
+def _absolute_runtime_path(value: Any, *, directory: bool = False) -> Path:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("runtime_path_invalid")
+    path = Path(value)
+    if not path.is_absolute():
+        raise ValueError("runtime_path_must_be_absolute")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if directory or not path.parent.is_dir():
+            raise ValueError("runtime_path_missing")
+        return path
+    if stat.S_ISLNK(info.st_mode):
+        raise ValueError("runtime_path_symlink_denied")
+    if directory:
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError("runtime_directory_required")
+    elif not stat.S_ISREG(info.st_mode):
+        raise ValueError("runtime_file_type_invalid")
+    if stat.S_IMODE(info.st_mode) & 0o022:
+        raise ValueError("runtime_path_writable_by_group_or_other")
+    return path
+
+
+def load_reviewed_risk_provider(config_path: str | Path | None = None):
+    """Load a server-owned provider only from an explicitly pinned secret file.
+
+    The config file must be an absolute, non-symlink regular file with mode
+    0600. All evidence artifacts are separately SHA-256 pinned. Missing or
+    invalid configuration disables the endpoint; no defaults or bronze
+    records are promoted. This loader does not certify the source evidence.
+    """
+    if config_path is None:
+        config_path = os.environ.get("NEPSE_REVIEWED_RISK_CONFIG")
+    if config_path is None or str(config_path).strip() == "":
+        return None
+    raw_config = _read_regular_file(str(config_path), limit=_MAX_CONFIG_BYTES,
+                                    private=True)
+    try:
+        config = json.loads(
+            raw_config.decode("utf-8"), object_pairs_hook=_unique_json_object,
+            parse_constant=_reject_json_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("provider_config_json_invalid") from exc
+    if not isinstance(config, dict) or set(config) != _CONFIG_FIELDS:
+        raise ValueError("provider_config_schema_invalid")
+    if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
+        raise ValueError("provider_config_schema_version_unsupported")
+
+    manifest_path = _absolute_runtime_path(config["manifest_path"])
+    database_path = _absolute_runtime_path(config["database_path"])
+    capture_root = _absolute_runtime_path(config["capture_root"], directory=True)
+    registry_path = _absolute_runtime_path(config["registry_path"])
+    ledger_path = _absolute_runtime_path(config["ledger_path"])
+    attestations_path = _absolute_runtime_path(config["attestations_path"])
+
+    # Verify all deployment pins before making the provider reachable.
+    _read_pinned_json(str(manifest_path), config["manifest_sha256"],
+                      limit=_MAX_MANIFEST_BYTES)
+    registry, _ = _read_pinned_json(
+        str(registry_path), config["registry_sha256"], limit=_MAX_REGISTRY_BYTES)
+    from .source_trust_registry import verify_source_registry
+    if not verify_source_registry(registry, config["registry_sha256"]):
+        raise ValueError("provider_registry_invalid")
+    ledger_bytes = _read_regular_file(str(ledger_path), limit=_MAX_LEDGER_BYTES)
+    if (not isinstance(config["ledger_sha256"], str)
+            or not _SHA256.fullmatch(config["ledger_sha256"])
+            or hashlib.sha256(ledger_bytes).hexdigest() != config["ledger_sha256"]
+            or not isinstance(config["ledger_head"], str)
+            or not _SHA256.fullmatch(config["ledger_head"])):
+        raise ValueError("provider_ledger_pin_invalid")
+    from .reviewed_capture_verification import load_verified_ledger_snapshot
+    load_verified_ledger_snapshot(
+        ledger_path, trusted_ledger_sha256=config["ledger_sha256"],
+        trusted_ledger_head=config["ledger_head"],
+    )
+    attestations, _ = _read_pinned_json(
+        str(attestations_path), config["attestations_sha256"],
+        limit=_MAX_ATTESTATIONS_BYTES)
+    if any(not _SHA256.fullmatch(record_id) or not isinstance(item, dict)
+           or not isinstance(item.get("decision_id"), str)
+           or not item["decision_id"].strip()
+           or not isinstance(item.get("validation"), dict)
+           for record_id, item in attestations.items()):
+        raise ValueError("provider_attestations_invalid")
+    encoded_keys = config["reviewer_keys_b64"]
+    if not isinstance(encoded_keys, dict) or not encoded_keys:
+        raise ValueError("provider_reviewer_keys_invalid")
+    reviewer_keys = {}
+    for reviewer, encoded in encoded_keys.items():
+        if not isinstance(reviewer, str) or not reviewer.strip() or not isinstance(encoded, str):
+            raise ValueError("provider_reviewer_keys_invalid")
+        try:
+            key = base64.b64decode(encoded, validate=True)
+        except (ValueError, base64.binascii.Error) as exc:
+            raise ValueError("provider_reviewer_keys_invalid") from exc
+        if len(key) < 32:
+            raise ValueError("provider_reviewer_key_too_short")
+        reviewer_keys[reviewer] = key
+
+    return ReviewedRiskProvider(
+        manifest_path=manifest_path,
+        manifest_sha256=config["manifest_sha256"],
+        database_path=database_path,
+        capture_root=capture_root,
+        registry=registry,
+        registry_sha256=config["registry_sha256"],
+        ledger_path=ledger_path,
+        ledger_head=config["ledger_head"],
+        ledger_sha256=config["ledger_sha256"],
+        reviewer_keys=reviewer_keys,
+        attestations=attestations,
+    )

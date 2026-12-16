@@ -15,6 +15,7 @@ Rules:
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from enum import Enum
@@ -503,12 +504,26 @@ class FailedBreakoutEngine:
             if candle.session_date <= previous:
                 raise ValueError("Candles must arrive in chronological order")
 
+        # Derived-value checks can fail after candidate lifecycle methods have
+        # begun mutating state. Stage only the small mutable candidate state so
+        # a rejected candle can be retried without advancing the engine.
+        previous_length = len(self.candles)
+        previous_levels = self.active_levels.copy()
+        previous_consumed = self.consumed_levels.copy()
+        previous_candidates, previous_active = deepcopy((self.candidates, self.active_candidates))
         self.candles.append(candle)
         index = len(self.candles) - 1
-
-        self._process_existing(candle, index)
-        self._detect_new_breakouts(candle, index)
-        self._confirm_pivots(index)
+        try:
+            self._process_existing(candle, index)
+            self._detect_new_breakouts(candle, index)
+            self._confirm_pivots(index)
+        except (ValueError, OverflowError):
+            del self.candles[previous_length:]
+            self.active_levels = previous_levels
+            self.consumed_levels = previous_consumed
+            self.candidates = previous_candidates
+            self.active_candidates = previous_active
+            raise
 
     def snapshot(self) -> dict:
         current_index = len(self.candles) - 1 if self.candles else None

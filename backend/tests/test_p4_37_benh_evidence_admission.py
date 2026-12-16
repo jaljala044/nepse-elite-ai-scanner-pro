@@ -52,8 +52,9 @@ class Steps120129Tests(unittest.TestCase):
   self.assertIn("unsupported_extraction_version",result["errors"])
 
  def test_legacy_excerpt_is_preserved_as_unverified_research_only(self):
-  p=self.payload(); p["legacy_excerpt_only"]=True
+  p=self.payload()
   p.pop("raw_response_sha256"); p.pop("raw_response_bytes")
+  p.pop("legacy_excerpt_only", None)
   result=validate_close_only_capture(p)
   self.assertEqual(result["status"],"LEGACY_RESEARCH_ONLY_EXCERPT_UNVERIFIED")
   self.assertEqual(result["accepted_records"],2)
@@ -121,7 +122,7 @@ class Steps120129Tests(unittest.TestCase):
   r=assess_predecessor_lineage(predecessor="MKLB",successor=None,event_date=None,
    evidence_refs=["nepse:company-list"],primary_evidence_acquired=True)
   self.assertEqual(r["status"],"UNRESOLVED")
-  self.assertIn("primary_evidence_artifact_not_verified",r["errors"])
+  self.assertIn("primary_evidence_artifact_metadata_invalid",r["errors"])
  def test_primary_evidence_requires_raw_bytes_and_exact_mapping_binding(self):
   import hashlib
   raw=b"official notice bytes"
@@ -135,7 +136,10 @@ class Steps120129Tests(unittest.TestCase):
    evidence_refs=refs,primary_evidence_acquired=True,security_id="SEC-1",
    effective_from="2024-02-22",primary_evidence_artifact=artifact)
   self.assertEqual(r["status"],"PRIMARY_EVIDENCE_REVIEW")
-  self.assertTrue(r["primary_evidence_artifact_verified"])
+  self.assertTrue(r["primary_evidence_artifact_metadata_validated"])
+  self.assertFalse(r["primary_evidence_artifact_verified"])
+  self.assertFalse(r["primary_evidence_bytes_verified"])
+  self.assertIn("primary_evidence_artifact_bytes_not_verified",r["errors"])
   self.assertFalse(r["production_identity_approved"])
 
  def test_primary_artifact_for_different_mapping_is_not_verified(self):
@@ -151,7 +155,7 @@ class Steps120129Tests(unittest.TestCase):
    effective_from="2024-02-22",primary_evidence_artifact=artifact)
   self.assertEqual(r["status"],"SECONDARY_CANDIDATE")
   self.assertFalse(r["primary_evidence_artifact_verified"])
-  self.assertIn("primary_evidence_artifact_not_verified",r["errors"])
+  self.assertIn("primary_evidence_artifact_metadata_invalid",r["errors"])
 
  def test_unapproved_host_does_not_upgrade_predecessor_lineage(self):
   artifact={"readable":True,"evidence_type":"official_renaming","source_url":"https://evil.example/notice/1",

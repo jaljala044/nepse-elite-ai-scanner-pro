@@ -12,9 +12,16 @@
       previous=row.date;
     }
   }
-  function summarize(rows){
+  function nepalToday(){
+    const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Kathmandu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+    return values.year+"-"+values.month+"-"+values.day;
+  }
+  function summarize(rows,asOfDate=nepalToday()){
     validRows(rows);
-    const latest=rows[rows.length-1],end=Date.parse(latest.date+"T00:00:00Z"),start=end-363*86400000;
+    const asOf=typeof asOfDate==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(asOfDate)?Date.parse(asOfDate+"T00:00:00Z"):NaN;
+    if(!Number.isFinite(asOf)||new Date(asOf).toISOString().slice(0,10)!==asOfDate)throw new TypeError("Invalid as-of date");
+    const latest=rows[rows.length-1];if(latest.date>asOfDate)throw new TypeError("Future-dated daily history is ineligible");
+    const end=Date.parse(latest.date+"T00:00:00Z"),start=end-363*86400000;
     const startDate=new Date(start).toISOString().slice(0,10);
     const windowRows=rows.filter(row=>row.date>=startDate);
     const covered=rows[0].date<=startDate;

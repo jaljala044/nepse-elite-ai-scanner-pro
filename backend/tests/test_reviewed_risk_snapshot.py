@@ -189,6 +189,19 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(len(result["evidence"]), 15)
         self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})
 
+    def test_stale_history_cannot_pass_price_derived_research_gates(self):
+        next_day = (date.fromisoformat(self.latest_verified_session)
+                    + timedelta(days=1))
+        result = self.evaluate(session_calendar={
+            next_day: {"status": "verified_open", "source_id": "synthetic-source"},
+        })
+        features = result["reviewed_price_features"]
+        self.assertEqual(features["last_session"], self.latest_verified_session)
+        self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
+        for name in ("data_quality", "trend_structure", "volume_confirmation"):
+            self.assertEqual(result["named_gate_research"][name]["research_status"],
+                             "unavailable")
+
     def test_real_envelope_boundary_rejects_reviewed_bronze(self):
         from unittest.mock import patch
         from app.buy_qualification import create_qualification_envelope

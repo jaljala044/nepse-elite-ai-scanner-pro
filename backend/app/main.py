@@ -1015,7 +1015,9 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
            "active_generation": None, "previous_generation": None,
            "quarantined_records": None, "generation_states": None,
            "symbols_with_price_history_all": None,
-           "candidate_symbols_with_price_history": None}
+           "candidate_symbols_with_price_history": None,
+           "latest_observed_session": None,
+           "latest_eligible_session": None}
     cands = sorted({str(s).upper() for s in (candidate_symbols or [])})
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
@@ -1048,7 +1050,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         # interactive CSV-upload path and is used as a fallback.
         states = con.execute(
             "SELECT generation_id, release_id, status, symbol_count, "
-            "record_count FROM generation_state ORDER BY created_at"
+            "record_count, activated_at FROM generation_state "
+            "ORDER BY activated_at DESC NULLS LAST, created_at DESC"
         ).fetchall() if _table_exists(con, "generation_state") else []
         out["generation_states"] = [
             {"generation_id": s[0], "release_id": s[1], "status": s[2],
@@ -1063,22 +1066,31 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         "upper(split_part(security_id, ':', 2)) "
                         "ELSE upper(security_id) END")
             cand_filter = sym_in(sym_expr) if cands else None
+            eligible_filter = (
+                "eligibility_status = 'ELIGIBLE' AND "
+                "(restriction_flags IS NULL OR "
+                "CAST(restriction_flags AS VARCHAR) IN ('', '[]'))"
+            )
+            candidate_eligible_filter = (
+                f"({cand_filter}) AND ({eligible_filter})"
+                if cand_filter else eligible_filter
+            )
             r = q(f"SELECT count(*), count(distinct {sym_expr}), "
-                  f"count(distinct {sym_expr})"
-                  + (f" FILTER (WHERE {cand_filter})"
-                     if cand_filter else "")
-                  + ", count(*) FILTER (WHERE eligibility_status <> 'ELIGIBLE' "
-                    "OR (restriction_flags IS NOT NULL AND "
-                    "CAST(restriction_flags AS VARCHAR) NOT IN ('', '[]'))), "
-                    "max(trading_date) "
-                    "FROM gen_historical_ohlcv WHERE generation_id = ?",
+                  f"count(distinct {sym_expr}) FILTER "
+                  f"(WHERE {candidate_eligible_filter}), "
+                  f"count(*) FILTER (WHERE NOT ({eligible_filter})), "
+                  "max(trading_date), "
+                  f"max(trading_date) FILTER (WHERE {eligible_filter}) "
+                  "FROM gen_historical_ohlcv WHERE generation_id = ?",
                   [gid])
             if r:
-                out["loaded_price_bars"], out["latest_session"] = \
-                    int(r[0]), str(r[4]) if r[4] is not None else None
+                out["loaded_price_bars"] = int(r[0])
+                out["latest_session"] = str(r[4]) if r[4] is not None else None
+                out["latest_observed_session"] = out["latest_session"]
+                out["latest_eligible_session"] = (
+                    str(r[5]) if r[5] is not None else None)
                 out["symbols_with_price_history_all"] = int(r[1])
-                out["symbols_with_price_history"] = int(
-                    r[2] if cand_filter else r[1])
+                out["symbols_with_price_history"] = int(r[2])
                 out["restricted_or_quarantined"] = int(r[3])
             r = q("SELECT count(*), count(*) FILTER "
                   "(WHERE eligibility_status = 'ELIGIBLE') "
@@ -1318,6 +1330,8 @@ def research_readiness():
     if history_status != "OK":
         reason = reason if reason in allowed_reasons else "history_unavailable"
         db["latest_session"] = None
+        db["latest_observed_session"] = None
+        db["latest_eligible_session"] = None
         db["symbols_with_price_history"] = None
         db["candidate_symbols_with_price_history"] = None
         total = None

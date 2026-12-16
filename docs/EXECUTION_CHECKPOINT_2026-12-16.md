@@ -169,3 +169,24 @@ Protected ownership remains unchanged: Agent 2 #614/#684, Agent 9 #630/#603, Age
 - No task is closed solely because a review thread is resolved or CI is queued.
 - No PR is merged, deployed or promoted without exact-head hosted CI and designated independent acceptance.
 - Production HOLD; AI/BUY disabled; canonical admissions remain zero; no paid services or historical collection.
+
+
+---
+
+## Same-day status refresh — latest GitHub heads
+
+The following supersedes only the matching PR head/workflow rows above:
+
+| PR | Exact latest head | Mergeability / latest hosted workflow state |
+|---|---|---|
+| #669 | `815025393487bcc832d56acd850ef44a285c7c8a` | Mergeable; frontend, backend and staging queued |
+| #671 | `150e00124847381fb129d51f1d1dc64a522605d9` | Mergeable; backend, contract, evidence, Docker and staging queued |
+| #679 | `ad44487ad2eea69ac5ba559108735ace68aad086` | Mergeable; five required workflows queued on this newer head; prior 5/5 result belongs to an earlier SHA |
+| #681 | `cea08c5d86049e2369310fe242b5f3179a35c4e7` | Mergeable; frontend, backend and staging queued; 13 ahead / 0 behind current #669 base |
+| #682 | `e7484a9cb2614b680a2b575815934d4ff2a726e9` | Mergeable; five workflows queued; actual Colab run still not performed |
+| #670 | `7fe8a23dd00177bf2ba4d359c8d71cc40bdbd876` | Mergeable against its Agent 9 integration base; no exact-head workflow runs returned; preserve Agent 1 ownership and obtain Agent 9 disposition |
+| #684 | `c03499d17b0c7a214264b10532447d983587c4ab` | Mergeable; native ARM64 dependency governance PASS; 20 other workflows queued; preserve Agent 2 ownership |
+| #666 | `db524a941156afef48964e7cb11201f3a5b4b9f3` | Backend-tests PASS; independent scoring-audit acceptance pending |
+| #665 | `f2b39391a56f4a107bb7611a11c518859a5b2252` | Documentation checkpoint updated; backend-tests queued |
+
+Queued workflows are not started test jobs and are not passes. Do not rerun them or create duplicate queue entries. No merge, deployment or independent acceptance is inferred from mergeability or resolved review threads.

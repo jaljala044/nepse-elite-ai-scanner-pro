@@ -42,6 +42,7 @@ for(const id of ["chart-rsi","chart-ema9","chart-ema21","chart-ema55","chart-ema
 assert.ok(chart.includes("fullData=aggregate(frame)"),"indicators calculate from full available history before visible-range clipping");
 assert.ok(chart.includes("I.wilder(rsi,14)"),"RSI uses default SMMA 14");
 assert.ok(chart.includes("I.ema(close,n)"),"EMA overlays use full observed history");
+assert.ok(chart.includes("o.values.slice(-data.length)"),"price scale uses only visible overlay values");
 assert.ok(chart.includes("renderIndicatorPanel"),"indicator panel is rendered separately from price chart");
 for(const name of ["indicators.js","chart.js","index.html"])assert.deepEqual(fs.readFileSync(__dirname+"/"+name),fs.readFileSync(__dirname+"/public-build/"+name),"source/public-build parity: "+name);
 console.log("NEPSE indicator library and chart integration tests passed");

@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 from generate_sbom import read_lock, normalize
+import yaml
 
 def digest_tree(root):
     root=Path(root)
@@ -56,11 +57,33 @@ def check(root):
         for line in p.read_text().splitlines():
             if re.match(r"^\s*FROM\s",line,re.I) and not re.search(r"@sha256:[0-9a-f]{64}(?:\s|$)",line):
                 errors.append("Unpinned image: "+str(p.relative_to(root))+": "+line)
-    for p in sorted((root/".github/workflows").glob("*.y*ml")):
-        for line in p.read_text().splitlines():
-            m=re.match(r"^\s*(?:-\s*)?uses:\s*['\"]?([^\s'\"]+)",line)
-            if m and not m[1].startswith("./") and not re.search(r"@[0-9a-f]{40}$",m[1]):
-                errors.append("Unpinned action: "+str(p.relative_to(root))+": "+m[1])
+    action_files = sorted(set((root/".github/workflows").glob("*.yml")) |
+                          set((root/".github/workflows").glob("*.yaml")) |
+                          set((root/".github/actions").rglob("*.yml")) |
+                          set((root/".github/actions").rglob("*.yaml")))
+    def action_uses(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "uses":
+                    yield value
+                yield from action_uses(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from action_uses(value)
+    for path in action_files:
+        try:
+            documents = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+        except (OSError, yaml.YAMLError) as exc:
+            errors.append("Invalid workflow/action YAML: "+str(path.relative_to(root))+": "+str(exc))
+            continue
+        for document in documents:
+            for reference in action_uses(document):
+                if not isinstance(reference, str):
+                    errors.append("Invalid action reference: "+str(path.relative_to(root)))
+                elif reference.startswith("./"):
+                    continue
+                elif not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\\s]+)?@[0-9a-f]{40}", reference):
+                    errors.append("Unpinned action: "+str(path.relative_to(root))+": "+reference)
     return errors
 
 def main():

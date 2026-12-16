@@ -6,28 +6,226 @@
   "source_record_type": "public_html_extraction",
   "data_scope": "daily_close_only",
   "records": [
-    {"symbol":"BENH","session_date":"2026-10-15","close":313.90,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-10-16","close":353.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-10-26","close":353.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-10-27","close":466.70,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-10-28","close":536.70,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-10-29","close":617.20,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-10-30","close":709.70,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-02","close":806.10,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-03","close":765.50,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-04","close":784.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-05","close":794.10,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-06","close":840.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-13","close":873.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-17","close":837.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-18","close":837.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-19","close":826.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-20","close":800.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-23","close":785.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-24","close":798.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-25","close":828.80,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-26","close":820.00,"provider_id":"nepsedata","field_coverage":["close"]},
-    {"symbol":"BENH","session_date":"2026-11-27","close":785.00,"provider_id":"nepsedata","field_coverage":["close"]}
+    {
+      "symbol": "BENH",
+      "session_date": "2026-10-15",
+      "close": 313.9,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-10-16",
+      "close": 353,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-10-26",
+      "close": 353,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-10-27",
+      "close": 466.7,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-10-28",
+      "close": 536.7,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-10-29",
+      "close": 617.2,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-10-30",
+      "close": 709.7,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-02",
+      "close": 806.1,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-03",
+      "close": 765.5,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-04",
+      "close": 784,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-05",
+      "close": 794.1,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-06",
+      "close": 840,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-13",
+      "close": 873,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-17",
+      "close": 837,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-18",
+      "close": 837,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-19",
+      "close": 826,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-20",
+      "close": 800,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-23",
+      "close": 785,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-24",
+      "close": 798,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-25",
+      "close": 828.8,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-26",
+      "close": 820,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    },
+    {
+      "symbol": "BENH",
+      "session_date": "2026-11-27",
+      "close": 785,
+      "provider_id": "nepsedata",
+      "field_coverage": [
+        "close"
+      ],
+      "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
+    }
   ],
   "record_count": 22,
   "first_observed_session": "2026-10-15",
@@ -41,5 +239,6 @@
     "ShareSansar listing notice states trading commencement on 2026-10-14; this extracted series begins 2026-10-15",
     "No independent ShareHub/Chukul/ShareSansar OHLCV match yet",
     "Do not use as OHLCV, floorsheet or production-signal input"
-  ]
+  ],
+  "raw_artifact_ref": "data/evidence/benh/2026-11-28/close_only.json"
 }

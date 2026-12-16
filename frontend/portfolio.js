@@ -15,7 +15,8 @@
   const state = {
     portfolios: [], activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
-    pendingTransaction: readPendingTransaction()
+    pendingTransaction: readPendingTransaction(),
+    pendingTransactionStorageInvalid
   };
   if (state.pendingTransaction && !state.pendingTransaction.invalid) state.activeId = state.pendingTransaction.portfolio_id;
   const money = value => window.NepsePortfolioFormat.money(value);
@@ -302,6 +303,10 @@
     const targetPortfolioId = state.transactionDraftPortfolioId || state.activeId;
     if (!targetPortfolioId || targetPortfolioId !== state.activeId) {
       setFormStatus("Portfolio selection changed after this transaction draft began. Re-enter the transaction for the selected portfolio.", true);
+      return;
+    }
+    if (state.pendingTransactionStorageInvalid) {
+      setFormStatus("Pending transaction storage is unavailable or malformed. No transaction will be submitted until the original retry identity is recovered or cleared through an authenticated reconciliation.", true);
       return;
     }
     if (state.pendingTransaction && state.pendingTransaction.portfolio_id !== targetPortfolioId) {

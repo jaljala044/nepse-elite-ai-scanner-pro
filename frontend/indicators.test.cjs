@@ -142,6 +142,38 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.equal(JSON.parse(revertStore.get(key)).periods.rsi,14);
  assert.equal(Number(reverting.element("chart-period-rsi").value),14);
 
+ // A draft that equals a remote save remains a draft through later remote
+ // updates, and explicit Apply persists that draft over the newer value.
+ const draftStore=new Map(),draftA=boot(draftStore),draftB=boot(draftStore);
+ draftA.element("chart-period-rsi").value="19";await draftA.fire("chart-period-rsi","input");
+ draftA.element("chart-color-bands").value="#123abc";await draftA.fire("chart-color-bands","input");
+ draftA.element("chart-band-multiplier").value="2.5";await draftA.fire("chart-band-multiplier","input");
+ draftB.element("chart-period-rsi").value="19";
+ draftB.element("chart-color-bands").value="#123abc";
+ draftB.element("chart-band-multiplier").value="2.5";
+ await draftB.fire("chart-settings-apply","click");
+ await draftA.emit("storage",{key,newValue:draftStore.get(key)});
+ assert.equal(Number(draftA.element("chart-period-rsi").value),19);
+ assert.equal(draftA.element("chart-color-bands").value,"#123abc");
+ assert.equal(Number(draftA.element("chart-band-multiplier").value),2.5);
+ draftB.element("chart-period-rsi").value="20";
+ draftB.element("chart-color-bands").value="#abcdef";
+ draftB.element("chart-band-multiplier").value="3";
+ await draftB.fire("chart-settings-apply","click");
+ await draftA.emit("storage",{key,newValue:draftStore.get(key)});
+ assert.equal(Number(draftA.element("chart-period-rsi").value),19);
+ assert.equal(draftA.element("chart-color-bands").value,"#123abc");
+ assert.equal(Number(draftA.element("chart-band-multiplier").value),2.5);
+ await draftA.fire("chart-settings-apply","click");
+ const appliedDraft=JSON.parse(draftStore.get(key));
+ assert.equal(appliedDraft.periods.rsi,19);
+ assert.equal(appliedDraft.colors.bands,"#123abc");
+ assert.equal(appliedDraft.bandMultiplier,2.5);
+ draftB.element("chart-period-rsi").value="21";
+ await draftB.fire("chart-settings-apply","click");
+ await draftA.emit("storage",{key,newValue:draftStore.get(key)});
+ assert.equal(Number(draftA.element("chart-period-rsi").value),21);
+
  // Two-tab regression: a visibility-only edit must merge with the latest
  // persisted record instead of overwriting another tab's newer RSI period.
  let lockQueue=Promise.resolve();const sharedLocks={request:async(name,options,task)=>{const previous=lockQueue;let release;lockQueue=new Promise(resolve=>{release=resolve;});await previous;try{return await task();}finally{release();}}};

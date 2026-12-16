@@ -40,6 +40,22 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
         self.assertFalse(manifest["production_signals_enabled"])
         self.assertFalse(manifest["performance_claims"])
 
+    def test_runner_verifies_the_pinned_commit_and_source_branch(self):
+        notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+        source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+        self.assertIn('git("rev-parse", f"{PINNED_COMMIT}^{{commit}}")', source)
+        self.assertIn('"--is-ancestor"', source)
+        self.assertIn('git("rev-parse", "HEAD")', source)
+        self.assertIn("source_commit_verified", source)
+
+    def test_runner_persists_manifest_report_logs_and_bundle(self):
+        notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+        source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+        for artifact in ("run_manifest.json", "run_report.md", "test-logs", "run_bundle.zip"):
+            self.assertIn(artifact, source)
+        self.assertIn("test_results", source)
+        self.assertIn("run_finished_utc", source)
+
     def test_runner_does_not_download_or_reimplement_market_data(self):
         notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
         source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])

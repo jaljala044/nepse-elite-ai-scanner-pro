@@ -60,5 +60,10 @@ assert.ok(Number.isFinite(I.macd(a,5,10,3).signal[11]));
 assert.equal(I.atr(series,7)[5],null);
 assert.equal(I.rvol(series,7)[7],1);
 const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8"),chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
-for(const id of ["chart-period-ema9","chart-period-ema55","chart-period-ema20","chart-period-ema50","chart-period-sma50","chart-period-bands","chart-period-rsi","chart-period-atr","chart-period-rvol","chart-period-macd-fast","chart-period-macd-slow","chart-period-macd-signal","chart-color-ema9","chart-color-ema55","chart-color-ema20","chart-color-ema50","chart-color-sma50","chart-color-bands","chart-band-multiplier","chart-settings-apply","chart-settings-reset","chart-settings-status"])assert.ok(chartHtml.includes('id="'+id+'"'),id);
+for(const id of ["chart-period-ema9","chart-period-ema55","chart-period-ema20","chart-period-ema50","chart-period-sma50","chart-period-bands","chart-period-rsi","chart-period-rsi-smoothing","chart-period-atr","chart-period-rvol","chart-period-macd-fast","chart-period-macd-slow","chart-period-macd-signal","chart-color-ema9","chart-color-ema55","chart-color-ema20","chart-color-ema50","chart-color-sma50","chart-color-bands","chart-band-multiplier","chart-settings-apply","chart-settings-reset","chart-settings-status"])assert.ok(chartHtml.includes('id="'+id+'"'),id);
 assert.ok(chartSource.includes('next["macd-fast"]>=next["macd-slow"]'));
+
+assert.ok(chartSource.includes('I.wilder(rsi,periods["rsi-smoothing"])'));
+assert.ok(chartSource.includes('"RSI SMMA"'));
+assert.deepEqual(I.wilder([1,2,3,4,5],3),[null,null,2,8/3,31/9]);
+assert.deepEqual(I.wilder([1,2,3,4,5],3).slice(0,4),I.wilder([1,2,3,4],3));

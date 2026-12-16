@@ -63,7 +63,7 @@ class ReviewedRiskProvider:
 
 _CONFIG_FIELDS = frozenset({
     "schema_version", "manifest_path", "manifest_sha256",
-    "database_path", "capture_root", "registry_path", "registry_sha256",
+    "database_path", "capture_root", "registry_path", "registry_file_sha256", "registry_sha256",
     "ledger_path", "ledger_head", "ledger_sha256",
     "reviewer_keys_b64", "attestations_path", "attestations_sha256",
 })
@@ -210,7 +210,7 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
     _read_pinned_json(str(manifest_path), config["manifest_sha256"],
                       limit=_MAX_MANIFEST_BYTES)
     registry, _ = _read_pinned_json(
-        str(registry_path), config["registry_sha256"], limit=_MAX_REGISTRY_BYTES)
+        str(registry_path), config["registry_file_sha256"], limit=_MAX_REGISTRY_BYTES)
     from .source_trust_registry import verify_source_registry
     if not verify_source_registry(registry, config["registry_sha256"]):
         raise ValueError("provider_registry_invalid")

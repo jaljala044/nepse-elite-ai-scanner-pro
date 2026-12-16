@@ -148,7 +148,7 @@ async function main() {
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Transaction was not submitted"));
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("transaction was not sent"));
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,postsBeforeStorageFailure);
     assert.equal(state.transactions.filter(x=>x.symbol==="NLICP").length,0);
     await page.evaluate(()=>{window.__failPendingTransactionStorage=false;});

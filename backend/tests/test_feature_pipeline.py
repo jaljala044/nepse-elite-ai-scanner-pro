@@ -457,6 +457,10 @@ class SectorMembershipPITTests(unittest.TestCase):
     def test_wrong_sector(self):
         self.assert_withheld(changes={"sector_code": "HYDRO"})
 
+    def test_non_string_digest_cannot_pass_sector_membership_provenance(self):
+        # A 64-digit integer stringifies to 64 hexadecimal characters.
+        self.assert_withheld(changes={"source_payload_sha256": 10**63})
+
     def test_duplicate_cross_sector_member(self):
         self.assert_withheld(expected={"BANK": ["AAA"], "HYDRO": ["aaa"]})
 

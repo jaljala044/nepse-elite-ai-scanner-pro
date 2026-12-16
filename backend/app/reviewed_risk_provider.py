@@ -87,6 +87,13 @@ def _reject_json_constant(_value):
     raise ValueError("nonfinite_json_constant")
 
 
+def _finite_json_float(value):
+    parsed = float(value)
+    if not __import__("math").isfinite(parsed):
+        raise ValueError("nonfinite_json_number")
+    return parsed
+
+
 def _read_regular_file(path_value: str, *, limit: int,
                        private: bool = False) -> bytes:
     """Read a bounded regular file without following a final symlink."""
@@ -131,7 +138,7 @@ def _read_pinned_json(path_value: str, expected_sha256: str, *,
     try:
         value = json.loads(
             raw.decode("utf-8"), object_pairs_hook=_unique_json_object,
-            parse_constant=_reject_json_constant,
+            parse_constant=_reject_json_constant, parse_float=_finite_json_float,
         )
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("configuration_json_invalid") from exc
@@ -220,7 +227,7 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
     attestations, _ = _read_pinned_json(
         str(attestations_path), config["attestations_sha256"],
         limit=_MAX_ATTESTATIONS_BYTES)
-    if any(not _SHA256.fullmatch(record_id) or not isinstance(item, dict)
+    if not attestations or any(not _SHA256.fullmatch(record_id) or not isinstance(item, dict)
            or not isinstance(item.get("decision_id"), str)
            or not item["decision_id"].strip()
            or not isinstance(item.get("validation"), dict)

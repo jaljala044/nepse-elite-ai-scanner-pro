@@ -389,6 +389,12 @@
     }
   });
 
+  byId("portfolio-transaction-form").addEventListener("reset", () => {
+    state.transactionDraftPortfolioId = "";
+  });
+  byId("portfolio-preference-form").addEventListener("reset", () => {
+    state.preferenceDraftPortfolioId = "";
+  });
   byId("portfolio-transaction-form").addEventListener("input", () => {
     if (!state.transactionDraftPortfolioId) state.transactionDraftPortfolioId = state.activeId;
   });

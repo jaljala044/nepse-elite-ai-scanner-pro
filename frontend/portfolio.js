@@ -280,7 +280,12 @@
   byId("portfolio-transaction-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    if (!state.activeId) return;
+    const targetPortfolioId = state.transactionDraftPortfolioId || state.activeId;
+    if (!targetPortfolioId || targetPortfolioId !== state.activeId) {
+      setFormStatus("Portfolio selection changed after this transaction draft began. Review the selected portfolio and re-enter the transaction.", true);
+      return;
+    }
+    const targetGeneration = state.generation;
     const symbol = byId("portfolio-tx-symbol").value.trim().toUpperCase();
     const side = byId("portfolio-tx-side").value;
     const quantity = byId("portfolio-tx-quantity").value.trim();
@@ -301,7 +306,9 @@
     setBusy(form, true);
     setFormStatus("Saving ledger transaction…");
     try {
-      await request("/v1/portfolios/" + encodeURIComponent(state.activeId) + "/transactions", {
+      const intentKey = state.transactionKey || idempotencyKey();
+      persistPendingTransactionKey(intentKey);
+      await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId) + "/transactions", {
         method: "POST",
         body: {
           symbol, side, quantity, price, fees, trade_date,

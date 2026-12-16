@@ -233,6 +233,49 @@ class CaptureReadbackTests(unittest.TestCase):
         from app.reviewed_capture_readback import _utc
         with self.assertRaisesRegex(ValueError, "naive catalog timestamp"):
             _utc(datetime(2026, 1, 5, 10, 0))
+    def test_evaluation_cache_reuses_verified_payload_buffer(self):
+        from unittest.mock import patch
+        cache = {}
+        first = self.read(_payload_cache=cache)
+        self.assertIsNotNone(first)
+        with patch("app.reviewed_capture_readback.os.open",
+                   side_effect=AssertionError("cached payload should not reopen")) as opener:
+            second = self.read(_payload_cache=cache)
+        self.assertEqual(second[1], first[1])
+        opener.assert_not_called()
+        self.assertEqual(len(cache), 1)
+
+    def test_cached_payload_is_digest_checked_before_reuse(self):
+        cache = {}
+        self.assertIsNotNone(self.read(_payload_cache=cache))
+        key = next(iter(cache))
+        cache[key] = b"tampered"
+        self.assertIsNone(self.read(_payload_cache=cache))
+
+    def test_aggregate_cache_byte_limit_bounds_distinct_capture_objects(self):
+        payload2 = b"symbol,close\\nSECOND,200\\n"
+        manifest2 = build_capture_manifest(
+            payload2, source_id="test-source", source_url="https://example.invalid",
+            request_method="GET", request_metadata={},
+            requested_at="2026-01-05T10:02:00Z", received_at="2026-01-05T10:03:00Z",
+            claimed_session_date="2026-01-05", fetch_id="test-fetch-2",
+            parser_version="test-v1",
+        )
+        persist_evidence_batch(
+            payload2, manifest2, [self.row],
+            storage_root=self.root, database_path=self.db,
+        )
+        second_id = hashlib.sha256(
+            f'test-fetch-2:test-source:{manifest2["payload_sha256"]}:1:test-v1'.encode()
+        ).hexdigest()
+        cache = {}
+        limit = len(self.payload) + len(payload2) - 1
+        self.assertIsNotNone(self.read(_payload_cache=cache,
+                                       _max_total_payload_bytes=limit))
+        self.assertIsNone(read_bronze_capture(
+            second_id, database_path=self.db, capture_root=self.root,
+            _payload_cache=cache, _max_total_payload_bytes=limit))
+
 
 
     def test_verified_payload_cache_reuses_one_immutable_buffer(self):

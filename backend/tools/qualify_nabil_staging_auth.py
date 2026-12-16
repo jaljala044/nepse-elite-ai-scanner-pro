@@ -1,29 +1,22 @@
 #!/usr/bin/env python3
 """Sanitized NABIL staging probe through the configured Basic-auth proxy.
 
-Basic credentials are retained only across same-origin redirects. Response
+Named route probes refuse redirects. Response
 content is reduced to bounded schema metadata; arbitrary upstream text is
 never copied into CI logs. Diagnostic only: no data or deployment mutation.
 """
 from __future__ import annotations
-import base64, json, os, sys, urllib.error, urllib.request
+import base64, http.client, json, os, sys, urllib.error, urllib.request
 from datetime import datetime, timezone
+from email.message import Message
 from urllib.parse import urlencode, urlsplit
 
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 _ALLOWED_HTTP_HOSTS = {"127.0.0.1", "localhost", "staging.ci.test"}
 
-def _origin(url: str):
-    parsed = urlsplit(url)
-    return parsed.scheme.lower(), (parsed.hostname or "").lower(), parsed.port
-
-class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
+class RejectRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if redirected is not None and _origin(req.full_url) != _origin(newurl):
-            redirected.remove_header("Authorization")
-            redirected.unredirected_hdrs.pop("Authorization", None)
-        return redirected
+        return None
 
 def _safe_payload(payload):
     if not isinstance(payload, dict):
@@ -48,14 +41,20 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
     if authorization:
         headers["Authorization"] = authorization
     req = urllib.request.Request(url, headers=headers, method="GET")
-    opener = urllib.request.build_opener(SameOriginRedirectHandler())
+    opener = urllib.request.build_opener(RejectRedirects())
     try:
-        with opener.open(req, timeout=20) as response:
-            status, raw, response_headers = response.status, response.read(MAX_RESPONSE_BYTES + 1), response.headers
-    except urllib.error.HTTPError as exc:
-        status, raw, response_headers = exc.code, exc.read(MAX_RESPONSE_BYTES + 1), exc.headers
-    except (urllib.error.URLError, TimeoutError) as exc:
-        return {"status": "TRANSPORT_ERROR", "error_type": type(exc).__name__}
+        try:
+            response = opener.open(req, timeout=20)
+        except urllib.error.HTTPError as exc:
+            response = exc
+        with response:
+            status = response.code if isinstance(response, urllib.error.HTTPError) else response.status
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            response_headers = response.headers
+    except http.client.HTTPException:
+        return {"status": "TRANSPORT_ERROR", "error_type": "HTTP_PROTOCOL_ERROR"}
+    except (urllib.error.URLError, OSError):
+        return {"status": "TRANSPORT_ERROR", "error_type": "REQUEST_FAILED"}
     valid_json = len(raw) <= MAX_RESPONSE_BYTES
     payload = None
     if valid_json:
@@ -63,6 +62,7 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
             payload = json.loads(raw.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             valid_json = False
+    response_headers = response_headers or Message()
     directives = {part.strip().lower() for value in response_headers.get_all("Cache-Control", [])
                   for part in value.split(",")}
     content_types = response_headers.get_all("Content-Type", [])

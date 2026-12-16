@@ -56,6 +56,16 @@ class ProbeTests(unittest.TestCase):
         self.assertNotIn("sensitive", json.dumps(result))
         self.assertFalse(result["private_no_store"])
 
+    def test_protocol_errors_return_fixed_metadata(self):
+        with patch.object(probe.urllib.request, "build_opener") as opener:
+            opener.return_value.open.side_effect = probe.http.client.HTTPException("synthetic-failure-detail")
+            result = probe.request("https://example.invalid", "Basic fixture")
+        self.assertEqual(result, {"status": "TRANSPORT_ERROR", "error_type": "HTTP_PROTOCOL_ERROR"})
+
+    def test_named_probe_refuses_redirects(self):
+        self.assertIsNone(probe.RejectRedirects().redirect_request(
+            None, None, 302, None, None, "https://example.invalid/other"))
+
     def test_cache_exact(self):
         for cache in ("no-store", "private, x-no-store", "private, no-store=value", "public, private, no-store"):
             self.assertFalse(self.read(self.payload(), cache)["private_no_store"])

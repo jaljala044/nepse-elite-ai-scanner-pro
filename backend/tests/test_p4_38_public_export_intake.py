@@ -39,8 +39,8 @@ class PublicExportIntakeTests(unittest.TestCase):
 
     def test_csv_with_bracket_or_brace_prefixed_header_uses_same_parser_for_verification(self):
         for first_header in ("[source]", "{source}"):
-            raw = (f"{first_header},date,open,high,low,close,volume\\n"
-                   "manual,2026-11-27,99,101,98,100,1000\\n").encode()
+            raw = (f"{first_header},date,open,high,low,close,volume\n"
+                   "manual,2026-11-27,99,101,98,100,1000\n").encode()
             rows = parse_export_bytes(raw)
             manifest = build_import_manifest(provider="sharehub", symbol="BENH",
                 filename="prefixed-header.csv", raw=raw, source_url=None,

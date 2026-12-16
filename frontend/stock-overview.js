@@ -27,7 +27,14 @@
     const byId=id=>root.document.getElementById(id);
     const set=(id,value)=>{const node=byId(id);if(node)node.textContent=String(value);};
     const fmt=value=>new Intl.NumberFormat("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
-    if(!result){set("stock-overview-status","Select a symbol and load observed daily history.");return;}
+    const clear=message=>{
+      set("stock-overview-status",message);
+      for(const id of ["date","open","high","low","close"])set("stock-overview-"+id,"—");
+      set("stock-range-values","Unavailable");set("stock-range-low","Low —");set("stock-range-high","High —");
+      set("stock-range-note","A full 364-day observed window is required. No prior symbol values are retained.");
+      const marker=byId("stock-range-marker");if(marker)marker.hidden=true;
+    };
+    if(!result){clear("Select a symbol and load observed daily history.");return;}
     set("stock-overview-date",result.latest.date);
     for(const key of ["open","high","low","close"])set("stock-overview-"+key,fmt(result.latest[key]));
     if(result.status!=="available"){
@@ -50,6 +57,6 @@
   if(root.document?.addEventListener)root.document.addEventListener("nepse-chart-data",event=>{
     const detail=event.detail||{};
     try{render(summarize(detail.dailyRows||[]),detail.symbol||"");}
-    catch(error){const status=root.document.getElementById("stock-overview-status");if(status)status.textContent="UNKNOWN — "+error.message;}
+    catch(error){render(null,"");const status=root.document.getElementById("stock-overview-status");if(status)status.textContent="UNKNOWN — "+error.message;}
   });
 })(typeof globalThis==="object"?globalThis:this);

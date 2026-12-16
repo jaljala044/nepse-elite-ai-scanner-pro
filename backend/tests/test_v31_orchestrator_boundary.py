@@ -62,6 +62,7 @@ class TestV31Boundary(unittest.TestCase):
         result = build_horizon_screen({"NABIL": {}, "NICA": None}, decision_time=CUTOFF)
         self.assertEqual(result["symbols_scored"], 0)
         self.assertEqual(result["symbols_withheld"], 2)
+        self.assertEqual(result["ranked"], [])
         self.assertEqual(result["top_20"], [])
         self.assertEqual(result["top_10_watchlist"], [])
         self.assertEqual(result["top_5_profiles"], [])
@@ -140,7 +141,11 @@ class TestV31Boundary(unittest.TestCase):
         result = evaluate_candidate(
             {"symbol": "NABIL"}, horizon="swing", decision_time=CUTOFF,
             sector_evidence={"status": "verified", "value": "leading",
-                             "trust_tier": "authenticated_store"})
+                             "trust_tier": "authenticated_store",
+                             "available_at": "2025-07-28T11:00:00+00:00"})
+        self.assertIn(
+            "sector_participation_caller_attested_not_trusted",
+            result["risk_gates"]["gates"]["sector_participation"]["detail"])
         self.assertFalse(result["risk_gates"]["trusted_eligible"])
         self.assertFalse(result["buy_authorized"])
 

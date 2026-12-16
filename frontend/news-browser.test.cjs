@@ -33,7 +33,7 @@ const server=http.createServer((req,res)=>{
     return res.end(JSON.stringify(payload));
   }
   if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
-  const relative=url.pathname==="/terminal/"?"index.html":decodeURIComponent(url.pathname.replace(/^\\/terminal\\//,""));
+  const relative=url.pathname==="/terminal/"?"index.html":decodeURIComponent(url.pathname.replace(/^\/terminal\//,""));
   const file=path.resolve(root,relative);
   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end("Not found");}
   res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream"});

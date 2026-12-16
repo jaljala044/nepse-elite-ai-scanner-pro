@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, nextId: 1 };
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -38,7 +38,7 @@ const server = http.createServer((req,res) => {
     res.writeHead(307, { "Location": "/terminal/" });
     return res.end();
   }
-  if (url.pathname.startsWith("/v1/portfolios") && state.authDenied) return send(res,401,{detail:"Authentication required"});
+  if (url.pathname.startsWith("/v1/portfolios") && state.authDenied) return send(res,state.authStatus,{detail:"Authentication required"});
   if (url.pathname === "/health") return send(res,200,{status:"ok",mode:"research_only"});
   if (url.pathname === "/v1/research/readiness") return send(res,200,{mode:"research_only",candidate_equities:2,canonical_reviewed_rows:0,modules:{}});
   if (url.pathname === "/v1/market-health") return send(res,200,{status:"insufficient_evidence",market_health_score:null,regime:"unknown",decision_session:null,missing_components:["trend"]});
@@ -136,7 +136,26 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Check the symbol"));
     assert.equal(state.transactions.length,beforeInvalid);
 
+    // A mutation denial must clear previously rendered private data too;
+    // protecting only GET refreshes leaves stale holdings visible after expiry.
     state.authDenied=true;
+    state.authStatus=403;
+    await page.locator("#portfolio-rename-name").fill("Must not remain visible");
+    await page.locator("#portfolio-rename-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
+    assert.equal(await page.locator("#portfolio-name").textContent,"No portfolio selected");
+    assert.equal(await page.locator("#portfolio-positions").textContent(),"");
+    assert.equal(await page.locator("#portfolio-transactions").textContent(),"");
+    assert.equal(await page.locator("#portfolio-management").hidden,true);
+    assert.equal(await page.locator("#portfolio-transaction-form").hidden,true);
+
+    state.authDenied=false;
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
+
+    // A normal 401 on the next read must clear the view through the same path.
+    state.authDenied=true;
+    state.authStatus=401;
     await page.locator("#portfolio-refresh").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
     assert.equal(await page.locator("#portfolio-positions").textContent(),"");

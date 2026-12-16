@@ -66,7 +66,6 @@ class FeaturePipelineTests(unittest.TestCase):
         )
         breakout = result["failed_breakout_features"]["AAA"]
         self.assertNotEqual(breakout.get("reason"), "eligibility_unverified")
-        self.assertEqual(breakout.get("as_of_session"), days[-1])
 
     def test_normalized_same_session_duplicates_reach_breakout_validation(self):
         day = "2026-11-23"

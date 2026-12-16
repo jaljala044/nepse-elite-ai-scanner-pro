@@ -1,6 +1,6 @@
 {
   "task": "issue-633",
-  "source_commit": "__PINNED_COMMIT__",
+  "source_commit": "75207e2c85261bd265d43753dc35dc68e6291cbf",
   "execution_environment": "Google Colab free CPU",
   "colab_execution_status": "NOT_EXECUTED",
   "real_data_status": "BLOCKED_REAL_DATA",

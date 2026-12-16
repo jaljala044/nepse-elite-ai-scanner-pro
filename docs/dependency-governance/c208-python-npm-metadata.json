@@ -1,5 +1,5 @@
 {
-  "source_commit": "e5918e18273fc6279444c9521d6b35f3bc117753",
+  "source_commit": "ee177c08f633a9514d311eeb46ad6be3d895424b",
   "source_job": 145817070515,
   "reported_sha256": "96aca021a2039232d3d8fb0c3fcda5f2429c96f50b43993c479e5be8064c8950",
   "python": [
@@ -739,5 +739,8 @@
         "ref": "npm:e2e:node_modules/playwright-core"
       }
     ]
-  }
+  },
+  "source_pr": 589,
+  "source_pr_head": "e5918e18273fc6279444c9521d6b35f3bc117753",
+  "source_checkout_ref": "refs/pull/589/merge"
 }

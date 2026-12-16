@@ -31,9 +31,11 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _REQUIRED_LIFECYCLE_FIELDS = {
     "security_id", "symbol", "valid_from", "valid_to",
     "valid_from_evidence_status", "valid_from_evidence_uri",
-    "valid_from_evidence_sha256", "valid_to_evidence_sha256",
-    "lifecycle_events_sha256", "lifecycle_completeness_status",
-    "suspensions_json", "suspensions_sha256",
+    "valid_from_evidence_artifact", "valid_from_evidence_sha256",
+    "valid_to_evidence_artifact", "valid_to_evidence_sha256",
+    "lifecycle_events_artifact", "lifecycle_events_sha256",
+    "lifecycle_completeness_status", "suspensions_artifact",
+    "suspensions_sha256",
 }
 _REQUIRED_ROW_FIELDS = {
     "observation_status", "evidence_id", "source_payload_sha256",
@@ -62,6 +64,26 @@ def _read_snapshot(path: Path) -> tuple[bytes, str]:
     except OSError as exc:
         raise ValueError("scoped_evidence_file_unavailable") from exc
     return raw, _sha256(raw)
+
+
+def _verify_repository_artifact(relative_path: str, expected_sha256: str) -> bytes:
+    if (not isinstance(relative_path, str) or not relative_path.strip()
+            or not isinstance(expected_sha256, str)
+            or not _SHA256.fullmatch(expected_sha256)):
+        raise ValueError("lifecycle_artifact_reference_invalid")
+    path = (ROOT / relative_path).resolve(strict=True)
+    if not path.is_relative_to(ROOT) or not path.is_file():
+        raise ValueError("lifecycle_artifact_path_invalid")
+    if (ROOT / relative_path).is_symlink():
+        raise ValueError("lifecycle_artifact_symlink_denied")
+    raw = path.read_bytes()
+    if not raw or _sha256(raw) != expected_sha256:
+        raise ValueError("lifecycle_artifact_digest_mismatch")
+    return raw
+
+
+class ScopedEvidenceUnavailable(ValueError):
+    """Server-owned evidence is missing, invalid or not sufficiently reviewed."""
 
 
 def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
@@ -115,32 +137,53 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
             blockers.append("lifecycle_manifest_missing_required_evidence_fields")
         status = (lifecycle_row.get("valid_from_evidence_status") or "").strip()
         valid_from = (lifecycle_row.get("valid_from") or "").strip()
-        valid_from_sha = (lifecycle_row.get("valid_from_evidence_sha256") or "").strip()
-        event_sha = (lifecycle_row.get("lifecycle_events_sha256") or "").strip()
-        suspension_sha = (lifecycle_row.get("suspensions_sha256") or "").strip()
-        if (status != "verified_primary_first_trade"
-                or not valid_from or not _SHA256.fullmatch(valid_from_sha)
-                or not _SHA256.fullmatch(event_sha)
-                or not _SHA256.fullmatch(suspension_sha)
+        valid_to = (lifecycle_row.get("valid_to") or "").strip() or None
+        if (not _REQUIRED_LIFECYCLE_FIELDS <= headers
+                or status != "verified_primary_first_trade"
+                or not valid_from
                 or lifecycle_row.get("lifecycle_completeness_status") != "verified_complete"):
             blockers.append("lifecycle_primary_evidence_or_event_coverage_unverified")
             lifecycle = None
         else:
             try:
-                suspensions = json.loads(lifecycle_row["suspensions_json"])
-                if not isinstance(suspensions, list):
-                    raise ValueError
+                listing_bytes = _verify_repository_artifact(
+                    lifecycle_row["valid_from_evidence_artifact"],
+                    lifecycle_row["valid_from_evidence_sha256"])
+                event_bytes = _verify_repository_artifact(
+                    lifecycle_row["lifecycle_events_artifact"],
+                    lifecycle_row["lifecycle_events_sha256"])
+                suspension_bytes = _verify_repository_artifact(
+                    lifecycle_row["suspensions_artifact"],
+                    lifecycle_row["suspensions_sha256"])
+                event_manifest = json.loads(event_bytes.decode("utf-8"))
+                suspensions = json.loads(suspension_bytes.decode("utf-8"))
+                if (not isinstance(event_manifest, dict)
+                        or event_manifest.get("schema_version") != 1
+                        or event_manifest.get("symbol") != symbol
+                        or event_manifest.get("security_id") != security_id
+                        or event_manifest.get("listing_date") != valid_from
+                        or event_manifest.get("delisting_date") != valid_to
+                        or event_manifest.get("lifecycle_complete") is not True
+                        or event_manifest.get("suspensions_sha256") != lifecycle_row["suspensions_sha256"]
+                        or not isinstance(suspensions, list)):
+                    raise ValueError("lifecycle_event_manifest_mismatch")
+                datetime.strptime(valid_from, "%Y-%m-%d")
+                if valid_to:
+                    datetime.strptime(valid_to, "%Y-%m-%d")
+                    _verify_repository_artifact(
+                        lifecycle_row["valid_to_evidence_artifact"],
+                        lifecycle_row["valid_to_evidence_sha256"])
+                elif (lifecycle_row.get("valid_to_evidence_artifact")
+                      or lifecycle_row.get("valid_to_evidence_sha256")):
+                    raise ValueError("unexpected_delisting_evidence")
                 lifecycle = {
                     "listing_date": valid_from,
-                    "delisting_date": (lifecycle_row.get("valid_to") or "").strip() or None,
+                    "delisting_date": valid_to,
                     "suspensions": suspensions,
                 }
-                # Validate all dates before the adapter sees the lifecycle.
-                datetime.strptime(valid_from, "%Y-%m-%d")
-                if lifecycle["delisting_date"]:
-                    datetime.strptime(lifecycle["delisting_date"], "%Y-%m-%d")
-            except (KeyError, TypeError, ValueError):
-                blockers.append("lifecycle_manifest_values_invalid")
+            except (KeyError, TypeError, ValueError, OSError, UnicodeDecodeError,
+                    json.JSONDecodeError, RecursionError):
+                blockers.append("lifecycle_manifest_values_or_artifacts_invalid")
                 lifecycle = None
 
     if not selected_rows:

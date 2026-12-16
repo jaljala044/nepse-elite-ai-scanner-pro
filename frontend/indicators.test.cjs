@@ -33,7 +33,6 @@ assert.equal(I.macd(a,5,10,3).signal[10],null);
 assert.ok(Number.isFinite(I.macd(a,5,10,3).signal[11]));
 assert.throws(()=>I.sma(Array(3),2),TypeError);
 assert.throws(()=>I.adx(Array(3)),TypeError);
-console.log("NEPSE indicator library tests passed");
 const fs=require("node:fs");
 const html=fs.readFileSync(__dirname+"/index.html","utf8");
 const chart=fs.readFileSync(__dirname+"/chart.js","utf8");
@@ -44,4 +43,4 @@ assert.ok(chart.includes("I.wilder(rsi,14)"),"RSI uses default SMMA 14");
 assert.ok(chart.includes("I.ema(close,n)"),"EMA overlays use full observed history");
 assert.ok(chart.includes("renderIndicatorPanel"),"indicator panel is rendered separately from price chart");
 for(const name of ["indicators.js","chart.js","index.html"])assert.deepEqual(fs.readFileSync(__dirname+"/"+name),fs.readFileSync(__dirname+"/public-build/"+name),"source/public-build parity: "+name);
-
+console.log("NEPSE indicator library and chart integration tests passed");

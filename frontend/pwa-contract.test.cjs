@@ -52,6 +52,8 @@ assert.match(app, /serviceWorker" in navigator/, "app.js must feature-detect ser
 assert.match(app, /navigator\.serviceWorker\.register\("sw\.js\?v=32"\)/, "app.js must register the current versioned service worker");
 assert.equal(read("public-build/app.js"), app, "production app.js must match source");
 assert.equal(read("public-build/sw.js"), read("sw.js"), "production service worker must match source");
+assert.equal(read("public-build/chart.js"), read("chart.js"), "production chart script must match source");
+assert.equal(read("public-build/indicators.js"), read("indicators.js"), "production indicator library must match source");
 
 // ---- Service worker security contract ------------------------------------
 const sw = read("sw.js");

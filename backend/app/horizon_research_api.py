@@ -82,18 +82,35 @@ def horizon_screen(payload: HorizonResearchRequest, request: Request, response: 
             result = provider.evaluate(symbol=payload.symbol, horizon=payload.horizon,
                                        decision_cutoff=payload.decision_cutoff,
                                        record_ids=payload.evidence_record_ids)
-            gates = result.get("named_gate_research")
+            raw_gates = result.get("named_gate_research")
             count = result.get("evidence_count")
             reason_value = result.get("reason")
-            if (not isinstance(gates, dict)
-                    or set(gates) != set(_REQUIRED_GATES)
-                    or any(not isinstance(v, str) or v not in {"pass", "warn", "block", "unavailable"}
-                           for v in gates.values())
+            allowed_gate_fields = {
+                "research_status", "legacy_checks", "production_status",
+                "eligible", "trusted_eligible", "price_history_record_id",
+                "price_history_normalized_sha256",
+            }
+            statuses = {"pass", "warn", "block", "unavailable"}
+            if (not isinstance(raw_gates, dict)
+                    or set(raw_gates) != set(_REQUIRED_GATES)
+                    or any(
+                        not isinstance(gate, dict)
+                        or not set(gate) <= allowed_gate_fields
+                        or gate.get("research_status") not in statuses
+                        or gate.get("production_status") != "unavailable"
+                        or gate.get("eligible") is not False
+                        or gate.get("trusted_eligible") is not False
+                        or not isinstance(gate.get("legacy_checks"), dict)
+                        or any(status not in statuses for status in gate["legacy_checks"].values())
+                        for gate in raw_gates.values()
+                    )
                     or type(count) is not int or not 0 <= count <= len(payload.evidence_record_ids)
-                    or not isinstance(reason_value, str) or reason_value not in _PROVIDER_REASONS
-                    or (count == 0 and any(v != "unavailable" for v in gates.values()))):
+                    or not isinstance(reason_value, str) or reason_value not in _PROVIDER_REASONS):
                 raise ValueError("invalid_provider_response")
-            return {"reason": reason_value, "named_gate_research": dict(gates),
+            gates = {name: gate["research_status"] for name, gate in raw_gates.items()}
+            if count == 0 and any(value != "unavailable" for value in gates.values()):
+                raise ValueError("invalid_provider_response")
+            return {"reason": reason_value, "named_gate_research": gates,
                     "evidence_count": count, "symbol": payload.symbol, "horizon": payload.horizon,
                     "decision_cutoff": payload.decision_cutoff, "decision": "NO_TRADE",
                     "research_only": True, "production_eligible": False,

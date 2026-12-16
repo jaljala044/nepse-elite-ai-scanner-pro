@@ -390,6 +390,22 @@ async function main() {
       JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
     assert.equal(retainedMissingKey.key,"never-committed-key");
     assert.equal(state.transactions.some(x=>x.idempotency_key==="never-committed-key"),false);
+    // Re-enter the exact original intent; the POST must reuse the retained key.
+    await notCommittedPage.locator("#portfolio-tx-symbol").fill("NLIC");
+    await notCommittedPage.locator("#portfolio-tx-side").selectOption("BUY");
+    await notCommittedPage.locator("#portfolio-tx-quantity").fill("3");
+    await notCommittedPage.locator("#portfolio-tx-price").fill("250");
+    await notCommittedPage.locator("#portfolio-tx-fees").fill("0");
+    await notCommittedPage.locator("#portfolio-tx-date").fill("2026-12-15");
+    await notCommittedPage.locator("#portfolio-transaction-form button[type=submit]").click();
+    await notCommittedPage.waitForFunction(() =>
+      document.querySelector("#portfolio-form-status").textContent.includes("recorded and verified"));
+    const retried = state.calls.find(x => x.method==="POST" && x.path.endsWith("/transactions")
+      && x.data.idempotency_key==="never-committed-key");
+    assert.ok(retried,"safe retry must reuse the original pending idempotency key");
+    assert.equal(state.transactions.filter(x=>x.idempotency_key==="never-committed-key").length,1);
+    assert.equal(await notCommittedPage.evaluate(() =>
+      sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
     await notCommittedContext.close();
 
     // Archive the temporary second portfolio first; the final archive

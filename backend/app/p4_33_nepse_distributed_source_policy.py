@@ -124,11 +124,12 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
     return {
         "provider_id": normalized_id,
         "provider_name": provider.get("display_name") if isinstance(provider, dict) else None,
-        "publisher_id": verified.get("publisher_id") if verified else None,
-        "canonical_host": verified.get("canonical_host") if verified else None,
-        "product_modality": verified.get("product_modality") if verified else None,
-        "source_lineage": verified.get("upstream_lineage") if verified else "unverified",
-        "upstream_lineage": verified.get("upstream_lineage") if verified else None,
+        "claimed_publisher_id": verified.get("publisher_id") if verified else None,
+        "matched_registry_host": verified.get("canonical_host") if verified else None,
+        "claimed_product_modality": verified.get("product_modality") if verified else None,
+        "claimed_upstream_lineage": verified.get("upstream_lineage") if verified else None,
+        "source_lineage": "unverified",
+        "upstream_lineage": None,
         "permitted_use": verified.get("permitted_use") if verified else "research_only",
         "evidence_tier": verified.get("evidence_tier") if verified else "unverified_distribution",
         # Exact host/metadata match is not itself a signed publisher attestation.

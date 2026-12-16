@@ -5,6 +5,7 @@ expiry, concurrent readers, bounded memory, refresh consistency and
 honest stale labels. No network — subprocess.run is mocked.
 """
 import json
+from datetime import datetime
 import sys
 import threading
 import time

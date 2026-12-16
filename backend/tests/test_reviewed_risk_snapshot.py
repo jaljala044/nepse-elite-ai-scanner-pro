@@ -164,7 +164,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def evaluate(self, **overrides):
         args = dict(
             symbol="SYM1", horizon="swing", decision_cutoff=self.cutoff,
-            record_ids=list(self.ids), manifest_path=self.manifest,
+            record_ids=[*self.ids, self.history_id], manifest_path=self.manifest,
             manifest_sha256=self.manifest_sha, database_path=self.db,
             capture_root=self.captures, registry=self.registry,
             registry_sha256=self.registry_sha, ledger_path=self.ledger,
@@ -186,7 +186,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(result["latest_verified_session"], self.latest_verified_session)
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"], "current")
         self.assertTrue(result["legacy_risk_result"]["trusted_eligible"])
-        self.assertEqual(len(result["evidence"]), 15)
+        self.assertEqual(len(result["evidence"]), 16)
         self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})
 
     def test_stale_history_cannot_pass_price_derived_research_gates(self):

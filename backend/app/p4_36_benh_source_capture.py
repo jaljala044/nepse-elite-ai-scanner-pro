@@ -56,7 +56,7 @@ def _capture_context(*, provider_id: str, source_url: str, captured_at: str,
     host_verified = bool(isinstance(approved_hosts, (list, tuple, set)) and host in approved_hosts)
     publisher_id = entry.get("publisher_id") if isinstance(entry, dict) else None
     upstream_lineage = entry.get("upstream_lineage") if isinstance(entry, dict) else None
-    verified = bool(
+    registry_match = bool(
         entry and entry.get("enabled") is True and host_verified
         and isinstance(publisher_id, str) and publisher_id.strip()
         and isinstance(upstream_lineage, str) and upstream_lineage.strip()
@@ -67,13 +67,14 @@ def _capture_context(*, provider_id: str, source_url: str, captured_at: str,
     digest = sha256(raw_payload).hexdigest()
     return {
         "provider_id": provider_id,
-        "publisher_id": publisher_id if verified else None,
-        "upstream_lineage": upstream_lineage if verified else None,
-        "product_modality": entry.get("product_modality") if isinstance(entry, dict) else None,
+        "claimed_publisher_id": publisher_id if registry_match else None,
+        "claimed_upstream_lineage": upstream_lineage if registry_match else None,
+        "claimed_product_modality": entry.get("product_modality") if isinstance(entry, dict) else None,
         "permitted_use": "research_only",
-        "evidence_tier": entry.get("evidence_tier") if verified else "unverified_distribution",
-        "publisher_identity_verified": verified,
-        "source_verification_status": "VERIFIED_PUBLISHER_HOST" if verified else "UNVERIFIED_RESEARCH_ONLY",
+        "evidence_tier": entry.get("evidence_tier") if registry_match else "unverified_distribution",
+        "publisher_registry_match": registry_match,
+        "publisher_identity_verified": False,
+        "source_verification_status": "REGISTERED_HOST_PENDING_SIGNED_REVIEW" if registry_match else "UNVERIFIED_RESEARCH_ONLY",
         "source_url": source_url,
         "captured_at": captured.astimezone(timezone.utc).isoformat(),
         "raw_payload_sha256": digest,
@@ -197,13 +198,16 @@ def reconcile_history_sources(*, chart_captures: list[dict[str, Any]], floorshee
     for day, group in sorted(by_day.items()):
         fields = ("open", "high", "low", "close", "volume")
         conflicts = {f: sorted({r[f] for r in group}) for f in fields if len({r[f] for r in group}) > 1}
+        claimed_lineages = {r.get("claimed_upstream_lineage") for r in group
+                            if r.get("publisher_registry_match") is True and r.get("claimed_upstream_lineage")}
         verified_lineages = {r.get("upstream_lineage") for r in group
-                              if r.get("publisher_identity_verified") is True and r.get("upstream_lineage")}
+                             if r.get("publisher_identity_verified") is True and r.get("upstream_lineage")}
         status = "CONFLICT_REVIEW" if conflicts else (
             "MATCHED" if len(verified_lineages) >= 2 else "SAME_LINEAGE_OR_UNVERIFIED"
         )
         comparisons.append({"session_date": day, "providers": sorted({r["provider_id"] for r in group}),
                             "independent_lineage_count": len(verified_lineages),
+                            "candidate_lineage_count": len(claimed_lineages),
                             "conflicts": conflicts, "status": status})
     chart_first = min((r["session_date"] for r in rows), default=None)
     floor_rows = (floorsheet or {}).get("records", [])

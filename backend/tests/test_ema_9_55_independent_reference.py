@@ -47,7 +47,8 @@ class IndependentEMA955ReferenceTests(unittest.TestCase):
             not_near_resistance=True,
             expected_sessions=[r["date"] for r in rows],
         )
-        self.assertEqual(result["status"], "RESEARCH_CANDIDATE")
+        self.assertEqual(result["status"], "BLOCKED_INCOMPLETE_STRATEGY")
+        self.assertEqual(result["core_rule_status"], "PASS")
         self.assertEqual(result["crossover_date"], rows[64]["date"])
         self.assertEqual(result["confirmation_date"], rows[65]["date"])
         self.assertEqual(result["entry_date"], rows[66]["date"])
@@ -55,6 +56,13 @@ class IndependentEMA955ReferenceTests(unittest.TestCase):
         self.assertEqual(result["decision"], "NO_TRADE_AUTHORIZATION")
         self.assertEqual(result["blocked_rules"], list(BLOCKED_RULES))
         self.assertNotIn("BUY", result.values())
+
+    def test_unspecified_volume_rule_stays_blocked_even_with_low_volume(self):
+        rows = synthetic_bars()
+        rows[66]["volume"] = 1.0
+        result = evaluate_candidate(rows, support_level=96.0, sideways_market_confirmed=True, not_near_resistance=True)
+        self.assertEqual(result["status"], "BLOCKED_INCOMPLETE_STRATEGY")
+        self.assertIn("volume_threshold_and_illiquidity_exclusions", result["blocked_rules"])
 
     def test_support_must_be_explicitly_marked(self):
         result = evaluate_candidate(synthetic_bars(), support_level=None, sideways_market_confirmed=True, not_near_resistance=True)

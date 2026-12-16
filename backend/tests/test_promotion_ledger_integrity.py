@@ -108,8 +108,13 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
         self.assertIn("line_1:invalid_json_event", result["errors"])
 
     def test_deeply_nested_event_is_denied_without_raising(self):
-        snapshot = '{"decision_id":"deep","nested":' + '[' * 2000 + '0' + ']' * 2000 + '}'
-        result = verify_promotion_ledger_text(snapshot)
+        from unittest.mock import patch
+
+        # Simulate the parser's recursion-limit failure deterministically;
+        # recursion thresholds differ between supported Python runtimes.
+        with patch("app.source_trust_registry.json.loads",
+                   side_effect=RecursionError("maximum recursion depth exceeded")):
+            result = verify_promotion_ledger_text('{"decision_id":"deep"}')
         self.assertFalse(result["valid"])
         self.assertIn("line_1:invalid_json_event", result["errors"])
 

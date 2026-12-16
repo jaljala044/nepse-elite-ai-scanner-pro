@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], authDenied: false, nextId: 1 };
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -31,6 +31,7 @@ function positionRows(id) {
 const server = http.createServer((req,res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   const method = req.method;
+  state.requests.push({method,path:url.pathname});
   if (url.pathname.startsWith("/v1/portfolios") && state.authDenied) return send(res,401,{detail:"Authentication required"});
   if (url.pathname === "/health") return send(res,200,{status:"ok",mode:"research_only"});
   if (url.pathname === "/v1/research/readiness") return send(res,200,{mode:"research_only",candidate_equities:2,canonical_reviewed_rows:0,modules:{}});
@@ -77,13 +78,24 @@ async function main() {
     const context=await browser.newContext({viewport:{width:1280,height:900}});
     const page=await context.newPage(), errors=[];
     page.on("pageerror",e=>errors.push(e.message));
+    page.on("console",msg=>{if(msg.type()==="error")errors.push("console: "+msg.text());});
     await page.addInitScript(()=>{window.confirm=()=>true;});
     const base="http://127.0.0.1:"+server.address().port;
     await page.goto(base+"/terminal");
     await page.locator("#portfolio-status").waitFor();
     await page.locator("#portfolio-create-name").fill("Long-term holdings");
     await page.locator("#portfolio-create-form button[type=submit]").click();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Long-term holdings");
+    try {
+      await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Long-term holdings",{timeout:8000});
+    } catch (cause) {
+      const ui=await page.evaluate(()=>({
+        portfolio:document.querySelector("#portfolio-name")?.textContent,
+        status:document.querySelector("#portfolio-status")?.textContent,
+        formStatus:document.querySelector("#portfolio-form-status")?.textContent,
+        managementHidden:document.querySelector("#portfolio-management")?.hidden
+      }));
+      throw new Error("Portfolio create workflow did not render: "+JSON.stringify({ui,calls:state.calls,requests:state.requests,errors}),{cause});
+    }
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path==="/v1/portfolios").length,1);
 
     await page.locator("#portfolio-rename-name").fill("Core portfolio");

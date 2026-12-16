@@ -1,6 +1,7 @@
 """Authenticated scoped-history API boundary tests; all records are synthetic."""
 import csv
 import json
+from datetime import date, datetime, timezone
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -54,6 +55,53 @@ class ScopedHistoryApiTests(unittest.TestCase):
         )
         self.paths.start()
         self.addCleanup(self.paths.stop)
+
+    def test_warmup_boundary_uses_200_pre_window_verified_sessions(self):
+        from app.scoped_history_api import _warmup_start
+        calendar = {}
+        first = date(2025, 1, 1)
+        for offset in range(230):
+            day = first.fromordinal(first.toordinal() + offset)
+            calendar[day.isoformat()] = {
+                "status": "verified_open",
+                "verified_at_utc": "2026-11-30T10:00:00Z",
+            }
+        self.assertEqual(
+            _warmup_start(calendar, "2025-08-19", "2026-11-30T12:00:00Z", 200),
+            date.fromisoformat("2025-01-31"))
+        self.assertIsNone(
+            _warmup_start(calendar, "2025-01-10", "2026-11-30T12:00:00Z", 200))
+
+    def test_warmup_boundary_excludes_future_verifications(self):
+        from app.scoped_history_api import _warmup_start
+        calendar = {
+            f"2025-01-{day:02d}": {
+                "status": "verified_open",
+                "verified_at_utc": "2026-12-01T00:00:00Z",
+            }
+            for day in range(1, 29)
+        }
+        self.assertIsNone(
+            _warmup_start(calendar, "2025-02-01", "2026-11-30T12:00:00Z", 1))
+
+    def test_point_in_time_availability_rejects_naive_and_late_evidence(self):
+        from app.scoped_history_api import _available_at_not_after
+        cutoff = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
+        self.assertTrue(_available_at_not_after("2026-11-30T11:59:00Z", cutoff))
+        self.assertFalse(_available_at_not_after("2026-11-30T12:01:00Z", cutoff))
+        self.assertFalse(_available_at_not_after("2026-11-30T11:00:00", cutoff))
+        self.assertFalse(_available_at_not_after("", cutoff))
+
+    def test_symbol_rows_exclude_future_and_out_of_warmup_history(self):
+        from app.scoped_history_api import _select_symbol_rows
+        rows = {
+            ("NABIL", "2023-01-01"): {"date": "2023-01-01"},
+            ("NABIL", "2023-11-30"): {"date": "2023-11-30"},
+            ("NABIL", "2026-12-01"): {"date": "2026-12-01"},
+            ("NICA", "2026-11-30"): {"date": "2026-11-30"},
+        }
+        selected = _select_symbol_rows(rows, "NABIL", "2023-11-01", "2026-11-30")
+        self.assertEqual([row["date"] for row in selected], ["2023-11-30"])
 
     def test_current_server_evidence_returns_blocked_not_a_signal(self):
         result = api.evaluate_scoped_history(
@@ -110,7 +158,9 @@ class ScopedHistoryApiTests(unittest.TestCase):
             "lifecycle": {"listing_date": "2020-01-01",
                           "delisting_date": None, "suspensions": []},
             "records": [{"session_date": "2026-11-30"}],
-            "scope": {"groups": {"verified_open": ["2026-11-30"]}},
+            "scope": {"scope_start": "2023-11-30", "scope_end": "2026-11-30",
+                      "audit_start": "2023-01-01",
+                      "groups": {"verified_open": ["2026-11-30"]}},
             "blockers": [],
             "coverage": {"canonical_reviewed_rows": 1},
         }
@@ -127,6 +177,7 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertEqual(review.call_args.args[0], inputs["records"])
         self.assertIs(kwargs["calendar"], inputs["calendar"])
         self.assertEqual(kwargs["lifecycle"], inputs["lifecycle"])
+        self.assertEqual(kwargs["warmup_start"], date(2023, 1, 1))
         self.assertEqual(kwargs["required_warmup_sessions"], 200)
         self.assertEqual(kwargs["minimum_sessions"], 120)
         self.assertEqual(kwargs["years"], 5)

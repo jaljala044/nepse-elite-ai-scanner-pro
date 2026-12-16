@@ -37,7 +37,6 @@
       if (typeof value.horizon_action === "string" && value.horizon_action.trim()) return value.horizon_action;
       if (typeof value.action === "string" && value.action.trim()) return value.action;
       if (value.status === "withheld") return "UNKNOWN";
-      if (typeof value.status === "string" && value.status.trim()) return value.status;
     }
     return "Unavailable";
   }

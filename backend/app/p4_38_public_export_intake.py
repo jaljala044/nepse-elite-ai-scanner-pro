@@ -295,7 +295,7 @@ def normalize_close_only_rows(*, provider: str, symbol: str,
                              "close": close, "field_coverage": ["close"],
                              "provider_id": provider, "row_index": idx,
                              "raw_row": dict(row), **lineage})
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError, OverflowError) as exc:
             rejected.append(_rejected_row(idx, str(exc), row, lineage))
     return {"provider_id": provider, "symbol": symbol.strip().upper(),
             "records": accepted, "rejected": rejected, "field_scope": "daily_close_only",
@@ -376,7 +376,7 @@ def normalize_floorsheet_rows(*, symbol: str, rows: list[dict[str, Any]],
             seller = _pick(row, FLOORSHEET_ALIASES["seller"])
             if buyer not in (None, ""): item["buyer_brokers"].add(str(buyer))
             if seller not in (None, ""): item["seller_brokers"].add(str(seller))
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError, OverflowError) as exc:
             rejected.append(_rejected_row(idx, str(exc), row, lineage))
     records = []
     for day in sorted(daily):

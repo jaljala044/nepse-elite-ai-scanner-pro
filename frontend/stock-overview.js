@@ -4,7 +4,7 @@
     if(!Array.isArray(rows)||!rows.length)throw new TypeError("Daily history is unavailable");
     let previous="";
     for(const row of rows){
-      if(!row||typeof row.date!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(row.date)||row.date<=previous)throw new TypeError("Daily history must be ordered and unique");
+      if(!row||typeof row.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||row.date<=previous)throw new TypeError("Daily history must be ordered and unique");
       const t=Date.parse(row.date+"T00:00:00Z");
       if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==row.date)throw new TypeError("Invalid session date");
       const {open,high,low,close}=row;

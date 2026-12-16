@@ -469,6 +469,40 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "symbols": {},
             "execution_approval": False,
         }
+    # The generic bronze store does not yet support liquidity_quote, and no
+    # authenticated quote-source adapter is connected. Calculator output is
+    # therefore diagnostic only and must never enter weighted component scoring.
+    liquidity_calculation = liquidity_snapshot
+    diagnostic_symbols = liquidity_calculation.get("symbols", {})
+    withheld_liquidity_symbols = {}
+    if isinstance(diagnostic_symbols, dict):
+        for symbol, item in diagnostic_symbols.items():
+            if isinstance(item, dict):
+                withheld_liquidity_symbols[symbol] = {
+                    "status": "insufficient_evidence",
+                    "reason": "authenticated_quote_source_adapter_not_connected",
+                    "calculation_status": item.get("status"),
+                    "observed_sessions": item.get("observed_sessions"),
+                    "required_sessions": item.get("required_sessions"),
+                    "missing_sessions": item.get("missing_sessions", []),
+                    "score": None,
+                    "score_status": "insufficient_evidence",
+                }
+    liquidity_snapshot = {
+        "status": "insufficient_evidence",
+        "reason": "authenticated_quote_source_adapter_not_connected",
+        "diagnostic_calculation_status": liquidity_calculation.get("status"),
+        "diagnostic_calculation_reason": liquidity_calculation.get("reason"),
+        "expected_symbols": liquidity_calculation.get("expected_symbols", len(normalized_expected_symbols)),
+        "observed_symbols": liquidity_calculation.get("observed_symbols", 0),
+        "universe_coverage_pct": liquidity_calculation.get("universe_coverage_pct"),
+        "ranking_cohort_symbols": eligible_price_symbols,
+        "symbols": withheld_liquidity_symbols,
+        "rejected_rows": liquidity_calculation.get("rejected_rows", 0),
+        "rejection_counts": liquidity_calculation.get("rejection_counts", {}),
+        "source_authentication_status": "unavailable",
+        "execution_approval": False,
+    }
     snapshot_quote_ids = {id(row) for row in snapshot_quote_rows}
     post_guard_quote_ids = {id(row) for row in post_guard_quote_rows}
     filtered_quote_ids = {id(row) for row in liquidity_quote_rows}
@@ -490,8 +524,11 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "input_rows": len(raw_liquidity_quote_rows),
         "as_of_rows": len(liquidity_quote_rows),
         "excluded_rows": len(raw_liquidity_quote_rows) - len(liquidity_quote_rows),
-        "score_eligible": liquidity_snapshot.get("status") == "observed",
-        "reason": liquidity_snapshot.get("reason"),
+        "score_eligible": False,
+        "reason": "authenticated_quote_source_adapter_not_connected",
+        "source_authentication_status": "unavailable",
+        "diagnostic_calculation_status": liquidity_calculation.get("status"),
+        "diagnostic_calculation_reason": liquidity_calculation.get("reason"),
         "ranking_cohort_symbols": eligible_price_symbols,
         "excluded_price_unverified_symbols": excluded_price_symbols,
         "exclusions": quote_exclusions,

@@ -124,7 +124,7 @@ class ScopedHistoryApiTests(unittest.TestCase):
             result = api.evaluate_scoped_history(
                 "NABIL", "2026-11-30T12:00:00Z", years=5)
         kwargs = review.call_args.kwargs
-        self.assertEqual(kwargs["records"], inputs["records"])
+        self.assertEqual(review.call_args.args[0], inputs["records"])
         self.assertIs(kwargs["calendar"], inputs["calendar"])
         self.assertEqual(kwargs["lifecycle"], inputs["lifecycle"])
         self.assertEqual(kwargs["required_warmup_sessions"], 200)

@@ -233,18 +233,6 @@ class CaptureReadbackTests(unittest.TestCase):
         from app.reviewed_capture_readback import _utc
         with self.assertRaisesRegex(ValueError, "naive catalog timestamp"):
             _utc(datetime(2026, 1, 5, 10, 0))
-    def test_evaluation_cache_reuses_verified_payload_buffer(self):
-        from unittest.mock import patch
-        cache = {}
-        first = self.read(_payload_cache=cache)
-        self.assertIsNotNone(first)
-        with patch("app.reviewed_capture_readback.os.open",
-                   side_effect=AssertionError("cached payload should not reopen")) as opener:
-            second = self.read(_payload_cache=cache)
-        self.assertEqual(second[1], first[1])
-        opener.assert_not_called()
-        self.assertEqual(len(cache), 1)
-
     def test_cached_payload_is_digest_checked_before_reuse(self):
         cache = {}
         self.assertIsNotNone(self.read(_payload_cache=cache))

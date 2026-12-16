@@ -414,7 +414,8 @@ class FailedBreakoutEngine:
         self,
         candle: Candle,
         index: int,
-    ) -> None:
+    ) -> list[BreakoutCandidate]:
+        newly_resolved_failures = []
         for identity, candidate in list(self.active_candidates.items()):
             if index <= candidate.trigger_index:
                 continue
@@ -461,7 +462,10 @@ class FailedBreakoutEngine:
                 candidate.monitoring_sessions += 1
 
             if candidate.terminal:
+                if candidate.state == BreakoutState.FAILURE_CONFIRMED:
+                    newly_resolved_failures.append(candidate)
                 del self.active_candidates[identity]
+        return newly_resolved_failures
 
     def _detect_new_breakouts(
         self,
@@ -515,7 +519,7 @@ class FailedBreakoutEngine:
         self.candles.append(candle)
         index = len(self.candles) - 1
         try:
-            self._process_existing(candle, index)
+            newly_resolved_failures = self._process_existing(candle, index)
             self._detect_new_breakouts(candle, index)
             self._confirm_pivots(index)
         except (ValueError, OverflowError):
@@ -525,6 +529,7 @@ class FailedBreakoutEngine:
             self.candidates = previous_candidates
             self.active_candidates = previous_active
             raise
+        return newly_resolved_failures
 
     def snapshot(self) -> dict:
         current_index = len(self.candles) - 1 if self.candles else None

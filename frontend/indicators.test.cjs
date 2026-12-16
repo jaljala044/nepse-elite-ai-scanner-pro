@@ -33,6 +33,14 @@ assert.deepEqual(markers.session,{date:"2026-01-03",high:15,low:12,close:14});
 assert.equal(markers.visible.high,15);
 assert.equal(markers.visible.low,10);
 assert.equal(markers.visible.lastDate,"2026-01-03");
+const coincident=I.priceMarkerDisplay([{price:15,text:"Latest session high",color:"#eab308",dash:"none"},{price:15,text:"Visible high",color:"#60a5fa",dash:"2 3"},{price:10,text:"Latest session low",color:"#eab308",dash:"none"},{price:10,text:"Visible low",color:"#60a5fa",dash:"2 3"}]);
+assert.equal(coincident.length,4);
+for(const price of [15,10]){const group=coincident.filter(m=>m.price===price);assert.equal(group.length,2);assert.equal(group[0].x1,10);assert.equal(group[0].x2,470);assert.equal(group[1].x1,470);assert.equal(group[1].x2,930);assert.notEqual(group[0].labelX,group[1].labelX);}
+assert.deepEqual(coincident.map(m=>m.dash),["none","2 3","none","2 3"]);
+assert.ok(coincident.every(m=>m.price===15||m.price===10),"display lanes must not alter price coordinates");
+assert.deepEqual(I.priceMarkerDisplay([{price:12,text:"Only",color:"#fff",dash:"6 4"}]).map(({x1,x2,labelX})=>({x1,x2,labelX})),[{x1:10,x2:930,labelX:15}]);
+assert.throws(()=>I.priceMarkerDisplay(null),TypeError);
+
 assert.equal(I.supertrend(series).line[8],null);
 assert.ok(I.supertrend(series).line.slice(9).every(Number.isFinite));
 assert.throws(()=>I.supertrend(series,10,0),RangeError);

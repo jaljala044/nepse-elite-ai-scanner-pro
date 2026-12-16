@@ -1,6 +1,7 @@
 import os
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("NEPSE_PORTFOLIO_DB", "")
 
@@ -8,11 +9,15 @@ from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service as service
 from app import portfolio_analytics as analytics
 from app import temporal_registry
+from app import portfolio_evidence as evidence
 from datetime import date
 
 
 class PortfolioAnalyticsTests(unittest.TestCase):
     def setUp(self):
+        clock = patch.object(evidence, "_now", return_value=__import__("datetime").datetime(2026, 11, 30, 12, tzinfo=__import__("datetime").timezone.utc))
+        clock.start()
+        self.addCleanup(clock.stop)
         self.tmp = private_temp_directory()
         self.db = Path(self.tmp.name) / "portfolios.sqlite3"
         os.environ["NEPSE_PORTFOLIO_DB"] = str(self.db)

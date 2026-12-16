@@ -82,7 +82,7 @@ def check(root):
                     errors.append("Invalid action reference: "+str(path.relative_to(root)))
                 elif reference.startswith("./"):
                     continue
-                elif not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\\s]+)?@[0-9a-f]{40}", reference):
+                elif not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^@\s]+)?@[0-9a-f]{40}", reference):
                     errors.append("Unpinned action: "+str(path.relative_to(root))+": "+reference)
     return errors
 

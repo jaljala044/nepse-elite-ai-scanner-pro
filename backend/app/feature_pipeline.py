@@ -8,7 +8,7 @@ from app.trend_features import minervini_trend_template
 from app.volume_vsa_features import volume_vsa_features
 from app.wyckoff_features import wyckoff_event_features
 from app.smc_features import smc_features
-from app.sector_strength_features import sector_strength_features
+from app.sector_strength_features import WINDOWS as SECTOR_WINDOWS, sector_strength_features
 from app.liquidity_features import liquidity_tradability_features
 from app.scoring_engine import score_feature_bundle
 from app.relative_strength_features import relative_strength_universe
@@ -138,12 +138,18 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             broker_contract_failures.append(failure)
             contract["exclusions"].append(failure)
 
-    # Effective membership and its publication must both precede the cutoff.
+    # Effective membership and its publication must cover the complete sector lookback.
     sector_membership_contract_ok = False
+    sector_window_session_count = max(SECTOR_WINDOWS.values()) + 1
     sector_membership_contract_reason = "verified_effective_dated_sector_membership_missing"
     admitted_membership = {}
-    if valid_calendar and isinstance(sector_membership, dict) and isinstance(expected_sector_members, dict) and expected_sector_members:
+    if valid_calendar and len(canonical_session_list) < sector_window_session_count:
+        sector_membership_contract_reason = "canonical_session_calendar_too_short_for_sector_membership_window"
+    if (valid_calendar and len(canonical_session_list) >= sector_window_session_count
+            and isinstance(sector_membership, dict)
+            and isinstance(expected_sector_members, dict) and expected_sector_members):
         as_of_session = canonical_session_list[-1]
+        sector_window_start = canonical_session_list[-sector_window_session_count]
         required_members = {}
         sector_membership_contract_ok = True
         for sector, members in expected_sector_members.items():
@@ -169,6 +175,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                 record = sector_membership.get(member)
                 if not isinstance(record, dict):
                     sector_membership_contract_ok = False
+                    sector_membership_contract_reason = f"membership_missing:{member}"
                     break
                 try:
                     available = eligible_as_of(record, decision_time)
@@ -184,17 +191,19 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                     effective_to = date.fromisoformat(str(effective_to_raw)).isoformat() if effective_to_raw is not None else None
                 except (TypeError, ValueError):
                     sector_membership_contract_ok = False
+                    sector_membership_contract_reason = f"membership_effective_dates_invalid:{member}"
                     break
                 if not (
                     record.get("status") == "verified"
                     and record.get("as_of_status") == "verified"
                     and record.get("sector_code") == sector
-                    and effective_from <= as_of_session
+                    and effective_from <= sector_window_start
                     and (effective_to is None or as_of_session <= effective_to)
                     and isinstance(record.get("source_id"), str) and bool(record["source_id"].strip())
                     and valid_digest(record.get("source_payload_sha256"))
                 ):
                     sector_membership_contract_ok = False
+                    sector_membership_contract_reason = f"membership_not_valid_for_full_sector_window:{member}"
                     break
                 admitted_membership[member] = record
         if sector_membership_contract_ok:

@@ -614,6 +614,23 @@ test("cached quote feed is labelled degraded even when cached freshness appears 
   assert.doesNotMatch(h("live-freshness-note").textContent,/No stale symbols reported/);
 });
 
+test("missing quote-feed metadata is not inferred from response assembly",async()=>{
+  const payload={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
+    freshness:{status:"computed",observed_at_utc:"2026-12-16T08:00:00Z",
+      symbols_with_timestamp:10,stale_symbols_gt_15min:0,newest_age_seconds:10}};
+  const h=loadPanel(app,async url=>{
+    if(url==="/health")return response({status:"ok"});
+    if(url==="/v1/research/readiness")return response({mode:"research_only"});
+    if(url==="/v1/market-health")return response({});
+    if(url==="/v1/symbols")return response({symbols:[]});
+    if(url==="/v1/live/market")return response(payload);
+    return response({});
+  });
+  await tick();
+  assert.match(h("live-freshness-note").textContent,/LIVE FEED SOURCE STATUS UNKNOWN/);
+  assert.doesNotMatch(h("live-freshness-note").textContent,/No stale symbols reported/);
+});
+
 test("unavailable quote source is distinct from successful feed with unknown freshness",async()=>{
   const payload={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
     live:{status:"unavailable",reason:"fetch_failed"},

@@ -101,9 +101,10 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  // Simulate browser input events emitted when users edit the settings controls.
  for(const id of ["chart-period-rsi","chart-period-rsi-smoothing","chart-period-bands","chart-band-multiplier","chart-color-bands"])await first.fire(id,"input");
  await first.fire("chart-settings-apply","click");
+  const applyStatus=first.element("chart-settings-status").textContent;
  first.element("chart-rsi").checked=false;await first.fire("chart-rsi","change");
  const saved=JSON.parse(store.get(key));
- assert.equal(saved.version,1);assert.equal(saved.periods.rsi,11);assert.equal(saved.periods["rsi-smoothing"],7);
+ assert.equal(saved.version,1);assert.equal(saved.periods.rsi,11,"settings apply status: "+applyStatus);assert.equal(saved.periods["rsi-smoothing"],7);
  assert.equal(saved.periods.bands,30);assert.equal(saved.bandMultiplier,2.5);assert.equal(saved.colors.bands,"#123abc");
  assert.equal(saved.visibility["chart-rsi"],false);assert.equal(saved.visibility["chart-bands"],true);
  const restored=boot(store);

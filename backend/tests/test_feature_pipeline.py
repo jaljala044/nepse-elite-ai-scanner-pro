@@ -383,5 +383,97 @@ class FeaturePipelineTests(unittest.TestCase):
         self.assertEqual(result["quarantined_input_count"], 3)
 
 
+
+class SectorMembershipPITTests(unittest.TestCase):
+    def snapshot(self, *, changes=None, expected=None, extra=None):
+        from unittest.mock import patch
+        day = "2026-11-23"
+        cutoff = "2026-11-23T17:00:00Z"
+        record = {
+            "status": "verified", "as_of_status": "verified",
+            "sector_code": "BANK", "effective_from": day,
+            "effective_to": day, "available_at": cutoff,
+            "source_id": "synthetic-sector", "source_payload_sha256": DIGEST,
+        }
+        record.update(changes or {})
+        membership = {"AAA": record, **(extra or {})}
+        rows = [{
+            "record_type": "ohlcv", "symbol": "AAA", "session_date": day,
+            "available_at": day + "T16:00:00Z", "open": 10, "high": 11,
+            "low": 9, "close": 10, "previous_close": 9, "volume": 100,
+            "source_validation_status": "verified", "source_id": "synthetic-price",
+            "source_payload_sha256": DIGEST,
+            "price_basis_status": "verified_unadjusted_no_actions",
+            "corporate_action_status": "clear",
+        }]
+        with patch("app.feature_pipeline.sector_strength_features",
+                   return_value={"status": "observed", "sectors": {"BANK": {
+                       "score": 75, "score_status": "observed"}}}) as calc:
+            result = build_feature_snapshot(
+                rows, cutoff, ["AAA"], sector_membership=membership,
+                expected_sector_members=expected if expected is not None else {"BANK": ["AAA"]},
+                session_dates=[day], session_calendar_evidence=calendar_evidence([day]),
+                session_calendar_manifest=calendar_manifest([day]),
+            )
+        return result, calc
+
+    def assert_withheld(self, **kwargs):
+        result, calc = self.snapshot(**kwargs)
+        self.assertFalse(result["input_contracts"]["sector_membership"]["score_eligible"])
+        self.assertEqual(result["sector_strength"]["sectors"], {})
+        self.assertIsNone(result["component_candidates"]["AAA"]["sector"])
+        self.assertIsNone(result["component_feature_bundles"]["AAA"]["sector"]["sector_code"])
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+        calc.assert_not_called()
+
+    def test_missing_availability(self):
+        self.assert_withheld(changes={"available_at": None})
+
+    def test_invalid_availability(self):
+        for value in ("", "invalid", "2026-11-23T16:00:00", 123):
+            with self.subTest(value=value):
+                self.assert_withheld(changes={"available_at": value})
+
+    def test_future_availability(self):
+        self.assert_withheld(changes={"available_at": "2026-11-23T17:00:00.000001Z"})
+
+    def test_exact_cutoff_and_effective_boundaries(self):
+        result, calc = self.snapshot()
+        self.assertTrue(result["input_contracts"]["sector_membership"]["score_eligible"])
+        self.assertEqual(result["component_candidates"]["AAA"]["sector"], 75)
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+        calc.assert_called_once()
+
+    def test_equivalent_timezone_offset(self):
+        result, _ = self.snapshot(changes={"available_at": "2026-11-23T22:45:00+05:45"})
+        self.assertTrue(result["input_contracts"]["sector_membership"]["score_eligible"])
+
+    def test_effective_dates_outside_session(self):
+        for changes in ({"effective_from": "2026-11-24"},
+                        {"effective_to": "2026-11-22"}, {"effective_to": ""}):
+            with self.subTest(changes=changes):
+                self.assert_withheld(changes=changes)
+
+    def test_wrong_sector(self):
+        self.assert_withheld(changes={"sector_code": "HYDRO"})
+
+    def test_non_string_digest_cannot_pass_sector_membership_provenance(self):
+        # A 64-digit integer stringifies to 64 hexadecimal characters.
+        self.assert_withheld(changes={"source_payload_sha256": 10**63})
+
+    def test_duplicate_cross_sector_member(self):
+        self.assert_withheld(expected={"BANK": ["AAA"], "HYDRO": ["aaa"]})
+
+    def test_malformed_expected_members(self):
+        for expected in ({"BANK": "AAA"}, {"BANK": []}, {"BANK": [None]}):
+            with self.subTest(expected=expected):
+                self.assert_withheld(expected=expected)
+
+    def test_unlisted_alias_cannot_override_admitted_mapping(self):
+        result, calc = self.snapshot(extra={"aaa": {"sector_code": "HYDRO"}})
+        self.assertTrue(result["input_contracts"]["sector_membership"]["score_eligible"])
+        self.assertEqual(set(calc.call_args.kwargs["sector_membership"]), {"AAA"})
+
+
 if __name__ == "__main__":
     unittest.main()

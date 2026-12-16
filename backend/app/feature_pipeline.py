@@ -1,7 +1,7 @@
 """Point-in-time gated bridge from raw observations to descriptive features."""
 from __future__ import annotations
 
-from app.point_in_time import build_as_of_snapshot
+from app.point_in_time import build_as_of_snapshot, eligible_as_of
 from app.quarantine_guard import filter_quarantined_feature_rows, runtime_quarantine_keys
 from app.footprint_features import market_breadth, security_footprint, broker_participation_summary, broker_footprint_features
 from app.trend_features import minervini_trend_template
@@ -67,7 +67,9 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                          if not row.get("trade_date") or date_not_after_cutoff(row, "trade_date")]
 
     def valid_digest(value):
-        digest = str(value or "").lower()
+        if not isinstance(value, str):
+            return False
+        digest = value.lower()
         return len(digest) == 64 and all(ch in "0123456789abcdef" for ch in digest)
 
     price_contract_failures = []
@@ -136,38 +138,69 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             broker_contract_failures.append(failure)
             contract["exclusions"].append(failure)
 
-    # Sector mappings must be effective-dated at the exact as-of session.
+    # Effective membership and its publication must both precede the cutoff.
     sector_membership_contract_ok = False
     sector_membership_contract_reason = "verified_effective_dated_sector_membership_missing"
+    admitted_membership = {}
     if valid_calendar and isinstance(sector_membership, dict) and isinstance(expected_sector_members, dict) and expected_sector_members:
         as_of_session = canonical_session_list[-1]
-        required_members = [str(symbol).strip().upper()
-                            for members in expected_sector_members.values() for symbol in members]
-        sector_membership_contract_ok = bool(required_members)
-        for member in required_members:
-            record = sector_membership.get(member)
-            if not isinstance(record, dict):
+        required_members = {}
+        sector_membership_contract_ok = True
+        for sector, members in expected_sector_members.items():
+            if not isinstance(sector, str) or not sector.strip() or not isinstance(members, list) or not members:
                 sector_membership_contract_ok = False
                 break
-            try:
-                effective_from = date.fromisoformat(str(record.get("effective_from"))).isoformat()
-                effective_to_raw = record.get("effective_to")
-                effective_to = date.fromisoformat(str(effective_to_raw)).isoformat() if effective_to_raw else None
-            except (TypeError, ValueError):
-                sector_membership_contract_ok = False
+            for member in members:
+                if not isinstance(member, str) or not member.strip():
+                    sector_membership_contract_ok = False
+                    break
+                symbol = member.strip().upper()
+                if symbol in required_members:
+                    sector_membership_contract_ok = False
+                    break
+                required_members[symbol] = sector
+            if not sector_membership_contract_ok:
                 break
-            if not (
-                record.get("status") == "verified"
-                and record.get("as_of_status") == "verified"
-                and effective_from <= as_of_session
-                and (effective_to is None or as_of_session <= effective_to)
-                and isinstance(record.get("source_id"), str) and bool(record["source_id"].strip())
-                and valid_digest(record.get("source_payload_sha256"))
-            ):
-                sector_membership_contract_ok = False
-                break
+        if not sector_membership_contract_ok or not required_members:
+            sector_membership_contract_ok = False
+            sector_membership_contract_reason = "invalid_expected_sector_membership"
+        else:
+            for member, sector in required_members.items():
+                record = sector_membership.get(member)
+                if not isinstance(record, dict):
+                    sector_membership_contract_ok = False
+                    break
+                try:
+                    available = eligible_as_of(record, decision_time)
+                except (TypeError, ValueError, OverflowError):
+                    available = False
+                if not available:
+                    sector_membership_contract_ok = False
+                    sector_membership_contract_reason = "sector_membership_availability_unverified_or_after_cutoff"
+                    break
+                try:
+                    effective_from = date.fromisoformat(str(record.get("effective_from"))).isoformat()
+                    effective_to_raw = record.get("effective_to")
+                    effective_to = date.fromisoformat(str(effective_to_raw)).isoformat() if effective_to_raw is not None else None
+                except (TypeError, ValueError):
+                    sector_membership_contract_ok = False
+                    break
+                if not (
+                    record.get("status") == "verified"
+                    and record.get("as_of_status") == "verified"
+                    and record.get("sector_code") == sector
+                    and effective_from <= as_of_session
+                    and (effective_to is None or as_of_session <= effective_to)
+                    and isinstance(record.get("source_id"), str) and bool(record["source_id"].strip())
+                    and valid_digest(record.get("source_payload_sha256"))
+                ):
+                    sector_membership_contract_ok = False
+                    break
+                admitted_membership[member] = record
         if sector_membership_contract_ok:
             sector_membership_contract_reason = None
+        else:
+            admitted_membership = {}
 
     for contract in price_contract_by_symbol.values():
         contract["score_eligible"] = contract["input_rows"] > 0 and contract["admitted_rows"] == contract["input_rows"]
@@ -264,16 +297,16 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "expected_symbols": 0,
             "results": {},
         }
-    if sector_membership is not None and expected_sector_members is not None and valid_calendar:
+    if sector_membership_contract_ok:
         sector_features = sector_strength_features(
-            prices, sector_membership=sector_membership,
+            prices, sector_membership=admitted_membership,
             expected_sector_members=expected_sector_members,
             session_dates=canonical_session_list,
         )
     else:
         sector_features = {
             "status": "insufficient_evidence",
-            "reason": "verified_sector_membership_and_calendar_not_supplied",
+            "reason": sector_membership_contract_reason,
             "sectors": {},
         }
     if expected_symbols is not None and valid_calendar:
@@ -294,13 +327,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         rs_item = relative_strength.get("results", {}).get(symbol, {})
         broker_item = broker_footprint.get("security_features", {}).get(symbol, {}).get("1W", {})
         liquidity_item = liquidity_snapshot.get("symbols", {}).get(symbol, {})
-        sector_code = (
-            sector_membership.get(symbol, {}).get("sector_code")
-            if isinstance(sector_membership, dict)
-            and isinstance(sector_membership.get(symbol), dict)
-            and sector_membership.get(symbol, {}).get("status") == "verified"
-            else None
-        )
+        sector_code = admitted_membership.get(symbol, {}).get("sector_code")
         sector_item = sector_features.get("sectors", {}).get(sector_code, {}) if sector_code else {}
 
         # Preserve complete upstream evidence objects. The scoring adapter

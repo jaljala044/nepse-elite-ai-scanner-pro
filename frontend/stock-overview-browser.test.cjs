@@ -9,13 +9,14 @@ const mime={".html":"text/html",".js":"application/javascript",".css":"text/css"
 const day=n=>new Date(Date.UTC(2025,0,1+n)).toISOString().slice(0,10);
 const full=Array.from({length:400},(_,i)=>({date:day(i),open:100+i/10,high:110+i/10,low:90+i/10,close:105+i/10,volume:1000}));
 const short=full.slice(-100);
+const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Kathmandu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),today=Object.fromEntries(parts.map(part=>[part.type,part.value])),nepalDate=today.year+"-"+today.month+"-"+today.day,futureDate=new Date(Date.parse(nepalDate+"T00:00:00Z")+86400000).toISOString().slice(0,10),futureRows=full.map(r=>({...r}));futureRows[futureRows.length-1]={...futureRows.at(-1),date:futureDate};
 let mode="full";
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
  if(url.pathname.startsWith("/v1/data/")){
   const symbol=decodeURIComponent(url.pathname.split("/").at(-1));
-  if(symbol==="NABIL"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:mode==="full"?full:short}));}
+  if(symbol==="NABIL"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:mode==="full"?full:mode==="short"?short:futureRows}));}
   res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Symbol not found"}));
  }
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
@@ -58,6 +59,10 @@ async function main(){
   assert.match(await page.locator("#stock-range-note").textContent(),/full 364-day window/);
   assert.equal(await page.locator("#stock-range-marker").isHidden(),true);
   assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/unavailable because history is shorter than 364 calendar days/);
+  mode="future";await page.locator("#chart-load").click();
+  await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN — Future-dated daily history is ineligible"));
+  assert.equal(await page.locator("#stock-overview-open").textContent(),"—");
+  assert.equal(await page.locator("#stock-range-values").textContent(),"Unavailable");
   await page.locator("#chart-symbol").fill("UNKNOWN");
   const failedResponse=page.waitForResponse(response=>response.url().includes("/v1/data/UNKNOWN")&&response.status()===404);
   await page.locator("#chart-load").click();

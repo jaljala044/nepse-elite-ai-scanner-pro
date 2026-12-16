@@ -387,6 +387,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             ledger_sha256=self.ledger_sha,
             reviewer_keys={"synthetic-reviewer": self.key},
             attestations=self.attestations,
+            session_calendar=self.session_calendar,
         )
         secret = "synthetic-http-test-" + "a" * 32
         headers = {"x-nepse-proxy-secret": secret,
@@ -460,13 +461,13 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             registry=self.registry, registry_sha256=self.registry_sha,
             ledger_path=self.ledger, ledger_head=self.head, ledger_sha256=self.ledger_sha,
             reviewer_keys={"synthetic-reviewer": self.key}, attestations=self.attestations,
+            session_calendar=self.session_calendar,
         )
         secret = "synthetic-test-secret-" + "a"*32
         payload = {"symbol": "SYM1", "horizon": "swing", "decision_cutoff": self.cutoff,
                    "evidence_record_ids": [*self.ids, self.history_id]}
         with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": secret, "NEPSE_DEPLOYMENT_MODE": "development"}):
-            app.state.reviewed_risk_provider = provider
-            try:
+            with patch.object(app.state, "reviewed_risk_provider", provider, create=True):
                 with TestClient(app) as client:
                     response = client.post("/v1/research/horizon-screen", json=payload,
                         headers={"x-nepse-proxy-secret": secret, "x-nepse-subject": "synthetic-user"})
@@ -479,8 +480,6 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                 self.assertEqual(len(data["named_gate_research"]), 10)
                 self.assertNotIn("reviewer_keys", data)
                 self.assertNotIn("registry_sha256", data)
-            finally:
-                del app.state.reviewed_risk_provider
 
 
     def test_ledger_change_during_envelope_check_denies_snapshot(self):
@@ -515,6 +514,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             registry=self.registry, registry_sha256=self.registry_sha,
             ledger_path=self.ledger, ledger_head=self.head, ledger_sha256=self.ledger_sha,
             reviewer_keys=keys, attestations=attestations,
+            session_calendar=self.session_calendar,
         )
         attestations.clear()
         keys.clear()
@@ -525,7 +525,9 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertFalse(result["buy_authorized"])
         self.assertEqual(set(result), {"reason", "named_gate_research", "evidence_count",
                                        "decision", "research_only", "production_eligible",
-                                       "buy_authorized"})
+                                       "buy_authorized", "price_history_last_session",
+                                       "latest_verified_session",
+                                       "price_history_coverage_status"})
 
     def _physical_http(self, *, mutate=None, config=None, change=None):
         import os
@@ -540,7 +542,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             ledger_path=self.ledger, ledger_head=self.head,
             ledger_sha256=self.ledger_sha,
             reviewer_keys={"synthetic-reviewer": self.key},
-            attestations=self.attestations,
+            attestations=self.attestations, session_calendar=self.session_calendar,
         )
         args.update(config or {})
         provider = ReviewedRiskProvider(**args)

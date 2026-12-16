@@ -85,6 +85,17 @@ def horizon_screen(payload: HorizonResearchRequest, request: Request, response: 
             gates = result.get("named_gate_research")
             count = result.get("evidence_count")
             reason_value = result.get("reason")
+            last_session = result.get("price_history_last_session")
+            latest_verified_session = result.get("latest_verified_session")
+            coverage_status = result.get("price_history_coverage_status")
+            for stamp in (last_session, latest_verified_session):
+                if stamp is not None:
+                    from datetime import date
+                    parsed = date.fromisoformat(stamp) if isinstance(stamp, str) else None
+                    if parsed is None or parsed.isoformat() != stamp:
+                        raise ValueError("invalid_price_history_session_metadata")
+            if coverage_status not in {None, "current", "stale_or_unverified"}:
+                raise ValueError("invalid_price_history_coverage_status")
             if (not isinstance(gates, dict)
                     or set(gates) != set(_REQUIRED_GATES)
                     or any(not isinstance(v, str) or v not in {"pass", "warn", "block", "unavailable"}
@@ -94,7 +105,10 @@ def horizon_screen(payload: HorizonResearchRequest, request: Request, response: 
                     or (count == 0 and any(v != "unavailable" for v in gates.values()))):
                 raise ValueError("invalid_provider_response")
             return {"reason": reason_value, "named_gate_research": dict(gates),
-                    "evidence_count": count, "symbol": payload.symbol, "horizon": payload.horizon,
+                    "evidence_count": count, "price_history_last_session": last_session,
+                    "latest_verified_session": latest_verified_session,
+                    "price_history_coverage_status": coverage_status,
+                    "symbol": payload.symbol, "horizon": payload.horizon,
                     "decision_cutoff": payload.decision_cutoff, "decision": "NO_TRADE",
                     "research_only": True, "production_eligible": False,
                     "buy_authorized": False}

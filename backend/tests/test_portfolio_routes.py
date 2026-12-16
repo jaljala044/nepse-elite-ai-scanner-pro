@@ -109,6 +109,12 @@ class PortfolioRouteTests(unittest.TestCase):
             headers=self.headers, json=payload,
         )
         self.assertEqual(committed.status_code, 201)
+        active_ledger = self.client.get(
+            f"/v1/portfolios/transactions/idempotency/{key}/ledger",
+            headers=self.headers,
+        )
+        self.assertEqual(active_ledger.status_code, 200)
+        self.assertIs(active_ledger.json()["archived"], False)
 
         archived = self.client.delete(
             f"/v1/portfolios/{portfolio_id}", headers=self.headers

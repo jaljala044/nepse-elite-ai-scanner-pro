@@ -452,6 +452,11 @@ async function main() {
     });
     const archiveRaceKey = await page.evaluate(() =>
       JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).key);
+    const archiveRequestsBeforeGuard = state.calls.filter(x=>x.method==="DELETE").length;
+    await page.locator("#portfolio-archive").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("awaiting reconciliation"));
+    assert.equal(state.calls.filter(x=>x.method==="DELETE").length,archiveRequestsBeforeGuard,
+      "same-tab archive must be blocked while a transaction identity is pending");
     state.pendingTransactionResponse();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
     const archiveResult = await page.evaluate(async id => {

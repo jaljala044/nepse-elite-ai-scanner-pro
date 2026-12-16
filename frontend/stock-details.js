@@ -2,6 +2,8 @@
 "use strict";
 (() => {
   const el = id => document.getElementById(id);
+  const setTextIfPresent = (id, value) => { const target=el(id); if(target) target.textContent=value; };
+  const clearIfPresent = id => { const target=el(id); if(target) target.replaceChildren(); };
   const section = el("stock-details");
   if (!section) return;
   const tabs = [...section.querySelectorAll("[role=tab]")];
@@ -73,13 +75,14 @@
   }
 
   function renderOverview(rows) {
-    const host=el("sd-session-candle"), range=el("sd-year-range");
+    const host=el("sd-session-candle"), range=el("sd-year-range"), sessionStatus=el("sd-session-status");
+    if(!host||!range||!sessionStatus)return;
     host.replaceChildren();range.textContent="";
     const last=rows.at(-1);
     const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kathmandu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
     const date=Object.fromEntries(today.map(p=>[p.type,p.value]));
     const current=date.year+"-"+date.month+"-"+date.day;
-    el("sd-session-status").textContent=(last.date===current?"Today's observed candle":"Latest observed candle (not today)")+" · "+last.date+" · uncertified · O "+last.open+" H "+last.high+" L "+last.low+" C "+last.close;
+    sessionStatus.textContent=(last.date===current?"Today's observed candle":"Latest observed candle (not today)")+" · "+last.date+" · uncertified · O "+last.open+" H "+last.high+" L "+last.low+" C "+last.close;
     render([last],"sd-session-candle","latest observed daily candle");
     const start=new Date(last.date+"T00:00:00Z");start.setUTCDate(start.getUTCDate()-364);
     const cutoff=start.toISOString().slice(0,10), sample=rows.filter(r=>r.date>=cutoff);
@@ -93,7 +96,7 @@
     const status=el("sd-chart-status"), summary=el("sd-candidate-summary"), host=el("sd-chart-container");
     status.textContent=summary.textContent="Loading "+sym+" candidate history…";
     host.replaceChildren();
-    el("sd-session-candle").replaceChildren();el("sd-year-range").textContent="";el("sd-session-status").textContent="Loading observed session…";
+    clearIfPresent("sd-session-candle");setTextIfPresent("sd-year-range","");setTextIfPresent("sd-session-status","Loading observed session…");
     if(pending) pending.abort();
     const request = new AbortController(); pending=request;
     const timeout = setTimeout(()=>request.abort(),12000);
@@ -108,7 +111,7 @@
           d.status!=="RESEARCH_ONLY" || !Array.isArray(d.rows) || !d.rows.length){
         const reason=Array.isArray(d.reasons)?d.reasons.join("; "):"no supported observations";
         status.textContent=summary.textContent="UNAVAILABLE — "+sym+" candidate history: "+reason;
-        el("sd-session-status").textContent="Observed session unavailable";
+        setTextIfPresent("sd-session-status","Observed session unavailable");
         return;
       }
       const seen=new Set();
@@ -134,7 +137,7 @@
       render(rows);renderOverview(rows);
     } catch(e) {
       if(id!==generation)return;
-      host.replaceChildren();el("sd-session-candle").replaceChildren();el("sd-year-range").textContent="";el("sd-session-status").textContent="Observed session unavailable";
+      host.replaceChildren();clearIfPresent("sd-session-candle");setTextIfPresent("sd-year-range","");setTextIfPresent("sd-session-status","Observed session unavailable");
       status.textContent=summary.textContent="UNAVAILABLE — "+sym+" candidate history: "+e.message;
     } finally {clearTimeout(timeout);if(pending===request)pending=null;}
   }

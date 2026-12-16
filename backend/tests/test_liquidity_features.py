@@ -49,19 +49,49 @@ class LiquidityFeatureTests(unittest.TestCase):
         self.assertIsNone(result["symbols"]["AAA"]["score"])
         self.assertEqual(result["symbols"]["AAA"]["observed_sessions"], 19)
 
-    def test_duplicate_symbol_session_rejected(self):
+    def test_duplicate_symbol_session_withholds_symbol_without_crashing(self):
         dates, rows = fixture()
         rows.append(dict(rows[0]))
-        with self.assertRaisesRegex(ValueError, "duplicate symbol/session"):
-            liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
-                                            session_dates=dates)
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates)
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertEqual(result["symbols"]["AAA"]["reason"], "invalid_quote_rows")
+        self.assertIn("duplicate_symbol_session", result["rejection_counts"])
 
-    def test_crossed_book_rejected(self):
+    def test_crossed_book_withholds_symbol_without_crashing(self):
         dates, rows = fixture()
         rows[0]["best_bid"], rows[0]["best_ask"] = 102, 101
-        with self.assertRaisesRegex(ValueError, "crossed order book"):
-            liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
-                                            session_dates=dates)
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates)
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertIn("crossed_order_book", result["rejection_counts"])
+
+    def test_malformed_numeric_quote_withholds_symbol_without_crashing(self):
+        dates, rows = fixture()
+        rows[0]["turnover"] = "not-a-number"
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates)
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertIn("invalid_quote_numeric_field", result["rejection_counts"])
+
+    def test_malformed_session_date_withholds_symbol_without_crashing(self):
+        dates, rows = fixture()
+        rows[0]["session_date"] = "2026-02-30"
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates)
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertIn("invalid_session_date", result["rejection_counts"])
+
+    def test_malformed_observation_timestamp_withholds_symbol_without_crashing(self):
+        dates, rows = fixture()
+        for row in rows:
+            row["available_at"] = row["session_date"] + "T16:00:00Z"
+            row["observed_at"] = row["session_date"] + "T15:00:00Z"
+        rows[0]["observed_at"] = "not-a-timestamp"
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertIn("invalid_quote_timestamp", result["rejection_counts"])
 
     def test_short_calendar_fails_closed(self):
         result = liquidity_tradability_features([], expected_symbols=["AAA", "BBB"],

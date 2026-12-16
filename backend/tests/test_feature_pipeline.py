@@ -522,6 +522,8 @@ class SectorMembershipPITTests(unittest.TestCase):
             "source_payload_sha256": digest,
         }
         rows.append(quote)
+        malformed_quote = dict(quote, symbol="BBB", available_at="not-a-timestamp")
+        rows.append(malformed_quote)
         with patch("app.feature_pipeline.validate_verified_session_calendar",
                    return_value=(True, set((start + timedelta(days=i)).isoformat() for i in range(20)),
                                  {"status": "verified"})), \
@@ -534,7 +536,11 @@ class SectorMembershipPITTests(unittest.TestCase):
             )
         self.assertEqual(liquidity.call_args.args[0], [quote])
         self.assertEqual(liquidity.call_args.kwargs["decision_time"], "2026-11-20T17:00:00Z")
-        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 1)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 2)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["as_of_rows"], 1)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["excluded_rows"], 1)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["exclusions"][0]["reason"],
+                         "invalid_quote_available_at")
         self.assertFalse(result["input_contracts"]["liquidity_quotes"]["score_eligible"])
 
 

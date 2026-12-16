@@ -13,6 +13,8 @@ recommendations.
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation, ROUND_FLOOR
+from datetime import date, datetime, timedelta, timezone
+from fractions import Fraction
 from typing import Any
 
 HORIZONS = ("t_plus_2", "swing", "positional", "investment")
@@ -26,10 +28,11 @@ def _decimal(value: Any, field: str, *, positive: bool = False,
         number = Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
         raise ValueError(f"invalid_{field}") from None
-    if not number.is_finite() \
-            or (positive and number <= 0) \
-            or (not signed and not allow_zero and number < 0) \
-            or (not signed and number < 0):
+    if (not number.is_finite()
+            or number.adjusted() > 1000 or number.adjusted() < -1000
+            or (positive and number <= 0)
+            or (not signed and not allow_zero and number < 0)
+            or (not signed and number < 0)):
         raise ValueError(f"invalid_{field}")
     return number
 
@@ -50,7 +53,36 @@ _PROVENANCE_KEYS = ("kind", "evidence_date", "source_id", "rationale",
                     "label", "note")
 
 
-def _level_list(value: Any, field: str, *, strict: bool) -> tuple[list[dict], int]:
+def _cutoff_day(as_of: str | None) -> date | None:
+    if as_of is None:
+        return None
+    if not isinstance(as_of, str):
+        raise ValueError("invalid_as_of")
+    try:
+        cutoff = datetime.fromisoformat(as_of.replace("Z", "+00:00"))
+        if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+            raise ValueError
+        return cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date()
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("invalid_as_of") from None
+
+
+def _percent_cap(value: Any, field: str) -> Decimal:
+    percent = _decimal(value, field)
+    if percent < 0 or percent > 100:
+        raise ValueError(f"{field}_out_of_range")
+    return percent
+
+
+def _meets_minimum_gross_rr(target: Decimal, entry: Decimal,
+                            stop: Decimal) -> bool:
+    risk = Fraction(entry) - Fraction(stop)
+    return (risk > 0 and Fraction(target) - Fraction(entry)
+            >= Fraction(MIN_GROSS_RR) * risk)
+
+
+def _level_list(value: Any, field: str, *, strict: bool,
+                cutoff_day: date | None = None) -> tuple[list[dict], int]:
     """Parse a level list. Strict lists raise on malformed input; optional
     lists drop malformed entries and return a dropped-count instead."""
     if value is None:
@@ -70,6 +102,18 @@ def _level_list(value: Any, field: str, *, strict: bool) -> tuple[list[dict], in
                 for key in _PROVENANCE_KEYS:
                     if item.get(key) is not None:
                         entry[key] = item[key]
+                if "evidence_date" in entry and cutoff_day is not None:
+                    evidence_date = entry["evidence_date"]
+                    if not isinstance(evidence_date, str):
+                        raise ValueError(f"{field}_evidence_date_invalid")
+                    try:
+                        parsed_evidence_date = date.fromisoformat(evidence_date)
+                    except ValueError:
+                        raise ValueError(f"{field}_evidence_date_invalid") from None
+                    if parsed_evidence_date.isoformat() != evidence_date:
+                        raise ValueError(f"{field}_evidence_date_invalid")
+                    if parsed_evidence_date > cutoff_day:
+                        raise ValueError(f"{field}_evidence_date_after_cutoff")
             else:
                 entry = {"price": _decimal(item, f"{field}_price",
                                            positive=True)}
@@ -180,6 +224,16 @@ def build_trade_plan(plan: dict, *, horizon: str,
     reasons: list[str] = []
     dropped: dict[str, int] = {}
     try:
+        cutoff_day = _cutoff_day(as_of)
+        max_position_pct = _percent_cap(
+            max_position_pct_of_equity, "max_position_pct_of_equity")
+        max_exposure_pct = _percent_cap(
+            max_total_exposure_pct_of_equity, "max_total_exposure_pct_of_equity")
+        liquidity_cap_pct = (
+            _percent_cap(liquidity_participation_cap_pct,
+                         "liquidity_participation_cap_pct")
+            if liquidity_participation_cap_pct is not None else None
+        )
         entry = _zone(plan.get("entry_zone"), "entry_zone")
         if entry is None:
             raise ValueError("missing_entry_zone")
@@ -208,7 +262,8 @@ def build_trade_plan(plan: dict, *, horizon: str,
         raw_targets = plan.get("targets")
         if not isinstance(raw_targets, list) or not raw_targets:
             raise ValueError("missing_targets")
-        targets, dropped_t = _level_list(raw_targets, "targets", strict=True)
+        targets, dropped_t = _level_list(
+            raw_targets, "targets", strict=True, cutoff_day=cutoff_day)
         dropped["targets"] = dropped.get("targets", 0) + dropped_t
         targets = targets[:3]
         prices = [t["price"] for t in targets]
@@ -229,7 +284,6 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 or not isinstance(raw_evidence_dates, list)
                 or not raw_evidence_dates):
             raise ValueError("level_provenance_missing")
-        from datetime import date, datetime, timedelta, timezone
         validated_evidence_dates = []
         for raw_date in raw_evidence_dates:
             if not isinstance(raw_date, str):
@@ -241,20 +295,9 @@ def build_trade_plan(plan: dict, *, horizon: str,
             if parsed_date.isoformat() != raw_date:
                 raise ValueError("evidence_dates_invalid")
             validated_evidence_dates.append(parsed_date)
-        if as_of is not None:
-            try:
-                cutoff = datetime.fromisoformat(
-                    str(as_of).replace("Z", "+00:00"))
-                if cutoff.tzinfo is None or cutoff.utcoffset() is None:
-                    raise ValueError
-                cutoff_day = cutoff.astimezone(
-                    timezone(timedelta(hours=5, minutes=45))).date()
-                if any(day > cutoff_day for day in validated_evidence_dates):
-                    raise ValueError("evidence_dates_after_cutoff")
-            except (TypeError, ValueError, OverflowError) as exc:
-                if "after_cutoff" in str(exc):
-                    raise
-                raise ValueError("invalid_as_of") from None
+        if cutoff_day is not None and any(
+                day > cutoff_day for day in validated_evidence_dates):
+            raise ValueError("evidence_dates_after_cutoff")
     except ValueError as exc:
         return {**base, "reasons": [str(exc).removeprefix("invalid_")]}
 
@@ -263,8 +306,8 @@ def build_trade_plan(plan: dict, *, horizon: str,
     for field in ("support_levels", "resistance_levels",
                   "buy_side_liquidity", "sell_side_liquidity",
                   "demand_zones", "supply_zones"):
-        levels, dropped_n = _level_list(plan.get(field), field,
-                                        strict=False)
+        levels, dropped_n = _level_list(
+            plan.get(field), field, strict=False, cutoff_day=cutoff_day)
         optional[field] = levels
         if dropped_n:
             dropped[field] = dropped_n

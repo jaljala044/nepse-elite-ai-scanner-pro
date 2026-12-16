@@ -392,14 +392,14 @@ class EquityHistoryAuthenticationTests(unittest.TestCase):
         }
         view = _fundamentals_view(record)
         self.assertIsNone(view["unit"])
-        self.assertEqual(view["unit_status"], "unresolved_source_unit_mapping")
+        self.assertEqual(view["unit_status"], "unverified_or_missing_source_unit")
         self.assertIsNone(view["unit_normalization_factor"])
         self.assertEqual(view["metrics"]["total_assets"], 1234567.0)
         self.assertEqual(view["figures_basis"], "quarterly_cumulative_as_reported")
         unknown = _fundamentals_view({
             "symbol": "NABIL", "payload": {"metrics": {"total_assets": 1}}
         })
-        self.assertEqual(unknown["unit_status"], "unresolved_source_unit_mapping")
+        self.assertEqual(unknown["unit_status"], "unverified_or_missing_source_unit")
         self.assertIsNone(unknown["unit"])
 
 

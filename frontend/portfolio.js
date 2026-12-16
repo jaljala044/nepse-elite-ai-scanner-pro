@@ -15,6 +15,7 @@
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
     pendingTransaction: readPendingTransaction()
   };
+  if (state.pendingTransaction) state.activeId = state.pendingTransaction.portfolio_id;
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -47,7 +48,9 @@
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
       const detail = typeof payload?.detail === "string" ? payload.detail : "";
-      throw new Error(detail || "Portfolio API unavailable (HTTP " + response.status + ").");
+      const error = new Error(detail || "Portfolio API unavailable (HTTP " + response.status + ").");
+      error.status = response.status;
+      throw error;
     }
     if (response.status === 204) return null;
     return response.json();
@@ -344,7 +347,11 @@
       state.transactionDraftPortfolioId = "";
       setFormStatus("Transaction recorded and verified in the selected portfolio ledger.");
     } catch (error) {
-      setFormStatus(error.message || "Could not record transaction. Retrying keeps the same idempotency key.", true);
+      if (error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 403) {
+        state.pendingTransaction = null;
+        try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+      }
+      setFormStatus(error.message || "Could not record transaction. Retry with the same idempotency key if the write outcome is uncertain.", true);
     } finally {
       setBusy(form, false);
     }

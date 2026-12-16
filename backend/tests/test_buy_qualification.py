@@ -475,3 +475,28 @@ class BuyQualificationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_rejects_replaced_evidence_mapping_with_split_items_and_get(self):
+        from collections.abc import Mapping
+
+        envelope = self.build()
+        original = envelope.evidence[0]
+
+        class SplitView(Mapping):
+            def __getitem__(self, key):
+                return original[key]
+            def __iter__(self):
+                return iter(original)
+            def __len__(self):
+                return len(original)
+            def items(self):
+                return original.items()
+            def get(self, key, default=None):
+                if key == "available_at":
+                    return self.cutoff
+                return original.get(key, default)
+
+        self.clock.now.return_value = self.now + timedelta(days=8)
+        self.assertFalse(buy_authorized(envelope))
+        replaced = replace(envelope, evidence=(SplitView(),))
+        self.assertFalse(buy_authorized(replaced))

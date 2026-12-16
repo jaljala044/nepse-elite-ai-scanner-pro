@@ -675,7 +675,8 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
         }
         rows.append(quote)
         malformed_quote = dict(quote, symbol="BBB", available_at="not-a-timestamp")
-        rows.append(malformed_quote)
+        malformed_identity_quote = dict(quote, symbol="BBB", record_id="")
+        rows.extend((malformed_quote, malformed_identity_quote))
         from app.liquidity_features import LiquidityQuoteValidationError
         with patch("app.feature_pipeline.validate_verified_session_calendar",
                    return_value=(True, set((start + timedelta(days=i)).isoformat() for i in range(20)),
@@ -695,11 +696,13 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
         self.assertEqual(result["liquidity_tradability"]["diagnostic_calculation_reason"],
                          "quote_validation_failed")
         self.assertIn("AAA", result["security_features"])
-        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 2)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 3)
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["as_of_rows"], 1)
-        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["excluded_rows"], 1)
-        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["exclusions"][0]["reason"],
-                         "invalid_quote_available_at")
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["excluded_rows"], 2)
+        self.assertEqual(
+            {item["reason"] for item in result["input_contracts"]["liquidity_quotes"]["exclusions"]},
+            {"invalid_quote_available_at", "invalid_quote_record_id"},
+        )
         self.assertFalse(result["input_contracts"]["liquidity_quotes"]["score_eligible"])
 
 

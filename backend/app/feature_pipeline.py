@@ -36,10 +36,17 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         raise AssertionError("unreachable")
     raw_liquidity_quote_rows = []
     snapshot_records = []
-    invalid_quote_availability = []
+    invalid_quote_metadata_rows = []
     for record_index, record in enumerate(records):
         if isinstance(record, dict) and record.get("record_type") == "liquidity_quote":
             raw_liquidity_quote_rows.append((record_index, record))
+            if ("record_id" in record
+                    and (not isinstance(record["record_id"], str) or not record["record_id"].strip())):
+                invalid_quote_metadata_rows.append({
+                    "row_index": record_index, "symbol": record.get("symbol"),
+                    "reason": "invalid_quote_record_id",
+                })
+                continue
             available_value = record.get("available_at")
             try:
                 if not isinstance(available_value, str) or not available_value.strip():

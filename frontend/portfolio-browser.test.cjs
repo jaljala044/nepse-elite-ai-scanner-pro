@@ -254,6 +254,11 @@ async function main() {
     await page.locator("#portfolio-refresh").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
 
+    // Archive the temporary second portfolio first; the final archive
+    // assertion below verifies that the account is genuinely empty.
+    await page.locator("#portfolio-select").selectOption(secondPortfolio.id);
+    await page.locator("#portfolio-archive").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
     await page.locator("#portfolio-archive").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="No portfolio selected");
     assert.ok(state.calls.some(x=>x.method==="DELETE"&&x.path==="/v1/portfolios/p1"));

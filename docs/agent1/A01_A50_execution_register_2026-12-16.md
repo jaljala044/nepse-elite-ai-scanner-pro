@@ -6,7 +6,7 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 
 - PR #601 merged at `4b4d840f3ca2dd26356d5dd4f221c9c7c4b48cbc`.
 - PR #657 merged into the existing Agent 9 integration branch at `a5d8893a18e8ccda1dc12be3727255f85299685f`; all five implementation commits remain in its ancestry. PR #657 exact head `e1ceb634f8e741c205418f7e3cddd63fe2610178`: four hosted workflows succeeded; backend Linux job ran 3,421 tests; browser 57/57; staging jobs 8/8. Agent 7 retrospective acceptance has been requested and is not yet recorded.
-- Successor PR #670 branch `agent1/612-followup-browser-contracts`, base `a5d8893a18e8ccda1dc12be3727255f85299685f`, current snapshot head `cc6514a6b97783c10df2184693c2221e94183344`. Exact-head push, PR, backend and staging workflows are queued. An earlier push attempt exposed two test defects; fixes were committed (explicit intraday same-origin credentials; company-profile timestamp disclosure). The current head has not yet passed hosted CI.
+- Successor PR #670 branch `agent1/612-followup-browser-contracts`, base `a5d8893a18e8ccda1dc12be3727255f85299685f`, implementation snapshot head `cc6514a6b97783c10df2184693c2221e94183344` before the register/review follow-ups. Exact-head push, PR, backend and staging workflows are queued. An earlier push attempt exposed two test defects; the intraday credential assertion was removed after identifying Agent 6 PR #583 as the owner of both chart consumers; the company-profile timestamp defect was corrected.. The current head has not yet passed hosted CI.
 - Source/public-build Git blob parity was verified for `app.js`, `stock-details.js`, `scanner.js`, `live.js`, `chart.js`, and `financial-dashboard.js` on the successor branch.
 - PR #614 remains Agent 2's backend ownership. PR #619 notification/security work remains outside Agent 1 scope. No authentication bypass, backend, notification, storage or producer changes were made.
 
@@ -69,7 +69,7 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 
 | Requirement | Status | Evidence / blocker |
 |---|---|---|
-| FE16 NABIL candidate-history 401 | BLOCKED | Frontend sends same-origin credentials and reports 401/403 distinctly; actual authenticated NABIL success still requires Agent 9 acceptance of the authentication baseline and Agent 2's trusted-proxy staging evidence. No credentials or proxy identity headers are forged. |
+| FE16 NABIL candidate-history 401 | BLOCKED | Agent 2 owns authenticated route/proxy contract; actual NABIL success requires Agent 9 acceptance and trusted-proxy staging evidence. No Agent 1 auth bypass or forged identity headers. |
 | FE17 authenticated chart requests | PARTIAL | Main chart migrated from legacy `/v1/data/{symbol}` to authenticated PIT `/v1/research/historical/{symbol}`; candidate/intraday/main chart use same-origin credentials. Authenticated success/expired/revoked staging verification remains pending. |
 | FE18 six tabs | IMPLEMENTED_PENDING_CI | Accessible exclusive selection and keyboard navigation regression covers all six tabs. |
 | FE19 four horizons | IMPLEMENTED_PENDING_CI | T+2, swing, positional and investment actions render independently; cross-horizon fallback removed. |

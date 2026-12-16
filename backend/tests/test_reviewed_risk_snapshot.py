@@ -114,7 +114,8 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         raw_sha = capture_manifest["payload_sha256"]
         cls.ids = []
         cls.attestations = {}
-        cls.session_calendar = {date.fromisoformat(session): {
+        cls.latest_verified_session = history[-1]["session_date"]
+        cls.session_calendar = {date.fromisoformat(cls.latest_verified_session): {
             "status": "verified_open", "source_id": "synthetic-source",
         }}
         for i, slot in enumerate([*slots, "price_history"], 1):
@@ -182,7 +183,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def test_signed_physical_snapshot_reuses_risk_math_but_never_buy(self):
         result = self.evaluate()
         self.assertEqual(result["reason"], "production_gate_mapping_not_qualified")
-        self.assertEqual(result["latest_verified_session"], self.session_calendar.keys().__iter__().__next__().isoformat())
+        self.assertEqual(result["latest_verified_session"], self.latest_verified_session)
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"], "current")
         self.assertTrue(result["legacy_risk_result"]["trusted_eligible"])
         self.assertEqual(len(result["evidence"]), 15)

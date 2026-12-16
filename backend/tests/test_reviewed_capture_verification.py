@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from app.reviewed_capture_verification import (
-    normalized_record_sha256, verify_reviewed_capture,
+    normalized_record_sha256, verify_reviewed_capture, load_verified_ledger_snapshot,
 )
 from app.source_trust_registry import (
     SourcePolicy, REQUIRED_CHECKS, build_source_registry,
@@ -163,6 +163,32 @@ class ReviewedCaptureTests(unittest.TestCase):
     def test_missing_or_wrong_snapshot_pin(self):
         self.assertFalse(self.verify(trusted_ledger_sha256=""))
         self.assertFalse(self.verify(trusted_ledger_sha256="0" * 64))
+
+    def test_recordless_rejection_does_not_hide_prior_promotion(self):
+        event = build_promotion_event(
+            decision_id="recordless-reject", action="reject", record={},
+            registry=self.registry, raw_payload_sha256="0" * 64,
+            validation={}, decision_time=self.cutoff,
+            trusted_registry_sha256=self.pin,
+            reviewer_keys={"test-reviewer": self.key},
+        )
+        self.assertIsNone(event["record_id"])
+        self.assertFalse(event["accepted"])
+        appended = append_promotion_event(self.path, event)["event"]
+        snapshot = load_verified_ledger_snapshot(
+            self.path, trusted_ledger_sha256=hashlib.sha256(self.path.read_bytes()).hexdigest(),
+            trusted_ledger_head=appended["event_sha256"])
+        self.assertIn(self.record["record_id"], snapshot.latest_by_record)
+
+    def test_accepted_event_without_record_id_rejected_from_snapshot(self):
+        event = append_promotion_event(self.path, {
+            "decision_id": "bad-missing-record", "action": "promote",
+            "record_id": None, "accepted": True,
+        })["event"]
+        with self.assertRaisesRegex(ValueError, "record_id_invalid"):
+            load_verified_ledger_snapshot(
+                self.path, trusted_ledger_sha256=hashlib.sha256(self.path.read_bytes()).hexdigest(),
+                trusted_ledger_head=event["event_sha256"])
 
     def test_registry_tamper(self):
         registry = copy.deepcopy(self.registry)

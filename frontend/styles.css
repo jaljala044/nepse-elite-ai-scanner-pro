@@ -11,3 +11,5 @@
 .portfolio-empty,.portfolio-disclaimer{font-size:13px;color:var(--muted)}
 #portfolio-status{padding:10px 0}
 @media(max-width:600px){.portfolio-controls{align-items:stretch;flex-direction:column}.portfolio-controls select,.portfolio-controls button{width:100%}.portfolio-panel{padding:12px}.portfolio-table-wrap table{min-width:620px}}
+
+.rsi-panel{margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:8px;background:#0e1825}.rsi-panel h3{font-size:14px;margin:0 0 4px}.rsi-panel p{font-size:12px;margin:4px 0}.rsi-panel svg{display:block;max-width:100%;height:auto}.rsi-readout,.rsi-legend{font-variant-numeric:tabular-nums}

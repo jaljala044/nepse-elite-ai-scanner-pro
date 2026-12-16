@@ -1,0 +1,26 @@
+{
+  "task": "issue-633",
+  "source_commit": "__PINNED_COMMIT__",
+  "execution_environment": "Google Colab free CPU",
+  "colab_execution_status": "NOT_EXECUTED",
+  "real_data_status": "BLOCKED_REAL_DATA",
+  "real_data_reviewed_rows": 0,
+  "real_data_admitted_symbols": 0,
+  "synthetic_fixtures_only": true,
+  "historical_collection_performed": false,
+  "paid_services_used": false,
+  "strategy_modified": false,
+  "production_signals_enabled": false,
+  "performance_claims": false,
+  "pending_rules": [
+    "volume_threshold",
+    "gap_up_exclusion",
+    "news_corporate_action_exclusions",
+    "stop_loss",
+    "target",
+    "minimum_reward_risk",
+    "trailing_stop",
+    "exit_rule"
+  ],
+  "outputs": []
+}

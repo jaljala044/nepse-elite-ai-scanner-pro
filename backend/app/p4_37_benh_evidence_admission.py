@@ -73,7 +73,7 @@ def _valid_primary_artifact(value: Any) -> bool:
     )
 
 
-def validate_close_only_capture(payload: dict[str, Any]) -> dict[str, Any]:
+def validate_close_only_capture(payload: dict[str, Any], *, raw_response: bytes | None = None) -> dict[str, Any]:
     errors: list[str] = []
     if not isinstance(payload, dict):
         return {
@@ -96,6 +96,23 @@ def validate_close_only_capture(payload: dict[str, Any]) -> dict[str, Any]:
     raw_bytes = payload.get("raw_response_bytes")
     if isinstance(raw_bytes, bool) or not isinstance(raw_bytes, int) or raw_bytes <= 0:
         errors.append("raw_response_bytes_invalid")
+    if not isinstance(raw_response, bytes) or not raw_response:
+        errors.append("raw_response_payload_bytes_required")
+    elif (isinstance(raw_bytes, int) and not isinstance(raw_bytes, bool)
+          and raw_bytes != len(raw_response)):
+        errors.append("raw_response_byte_count_mismatch")
+    elif isinstance(raw_digest, str) and _SHA256.fullmatch(raw_digest) and sha256(raw_response).hexdigest() != raw_digest:
+        errors.append("raw_response_sha256_mismatch")
+    excerpt = payload.get("raw_excerpt")
+    excerpt_digest = payload.get("raw_excerpt_sha256")
+    if not isinstance(excerpt, str) or not excerpt:
+        errors.append("raw_excerpt_required")
+    elif (not isinstance(excerpt_digest, str) or not _SHA256.fullmatch(excerpt_digest)
+          or sha256(excerpt.encode("utf-8")).hexdigest() != excerpt_digest):
+        errors.append("raw_excerpt_sha256_mismatch")
+    extraction_procedure = payload.get("extraction_procedure")
+    if not isinstance(extraction_procedure, str) or not extraction_procedure.strip():
+        errors.append("extraction_procedure_required")
     artifact_ref = payload.get("raw_artifact_ref")
     if not _valid_artifact_ref(artifact_ref):
         errors.append("raw_artifact_ref_invalid")
@@ -157,6 +174,9 @@ def validate_close_only_capture(payload: dict[str, Any]) -> dict[str, Any]:
         "raw_response_bytes": raw_bytes if isinstance(raw_bytes, int) and not isinstance(raw_bytes, bool) else None,
         "raw_artifact_ref": artifact_ref if _valid_artifact_ref(artifact_ref) else None,
         "extraction_version": extraction_version if isinstance(extraction_version, str) else None,
+        "extraction_procedure": extraction_procedure if isinstance(extraction_procedure, str) else None,
+        "raw_excerpt_sha256": excerpt_digest if isinstance(excerpt_digest, str) else None,
+
         "captured_at": captured_at,
         "publisher_identity_verified": False,
         "evidence_tier": "unverified_research_capture",

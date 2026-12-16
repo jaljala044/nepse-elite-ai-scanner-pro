@@ -23,8 +23,9 @@ const server=http.createServer((req,res)=>{
 });
 async function main(){
  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
- const browser=await chromium.launch({headless:true});
+ let browser=null;
  try{
+  browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
@@ -75,6 +76,9 @@ async function main(){
   assert.deepEqual(errors,[]);
   await mobile.close();
   console.log("Chromium price markers: near-price lane separation, exact price alignment, previous-close out-of-range scaling, daily/weekly/monthly and 20/80/200 visible bars passed.");
- }finally{await browser.close();}
+ }finally{
+  try{if(browser)await browser.close();}
+  finally{await new Promise(resolve=>server.close(resolve));}
+ }
 }
-main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());
+main().catch(e=>{console.error(e);process.exitCode=1;});

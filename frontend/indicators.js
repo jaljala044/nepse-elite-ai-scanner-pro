@@ -71,7 +71,10 @@
       const count=group.items.length,width=920/count;
       group.items.forEach((marker,index)=>{
         const x1=10+index*width,x2=index===count-1?930:10+(index+1)*width;
-        output.push({...marker,x1,x2,labelX:x1+5});
+        // Coincident or near-coincident labels occupy separate vertical rows;
+        // the horizontal marker line itself remains anchored to its exact price.
+        const labelOffsetY=(index-(count-1)/2)*13;
+        output.push({...marker,x1,x2,labelX:x1+5,labelOffsetY});
       });
     }
     return output;

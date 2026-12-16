@@ -1,7 +1,7 @@
 "use strict";
 const assert=require("node:assert/strict");
 const nodes=new Map(),listeners={};
-for(const id of ["stock-overview-status","stock-overview-date","stock-overview-open","stock-overview-high","stock-overview-low","stock-overview-close","stock-range-values","stock-range-low","stock-range-high","stock-range-note","stock-range-marker"]){nodes.set(id,{textContent:"stale",hidden:false,style:{},setAttribute(name,value){this[name]=value;}});}
+for(const id of ["stock-overview-status","stock-overview-date","stock-overview-open","stock-overview-high","stock-overview-low","stock-overview-close","stock-range-values","stock-range-low","stock-range-high","stock-range-note","stock-range-marker","stock-range-track"]){nodes.set(id,{textContent:"stale",hidden:false,style:{},setAttribute(name,value){this[name]=value;}});}
 global.document={getElementById:id=>nodes.get(id)||null,addEventListener:(name,fn)=>{listeners[name]=fn;}};
 const {summarize}=require("./stock-overview.js");
 const day=n=>new Date(Date.UTC(2025,0,1+n)).toISOString().slice(0,10);
@@ -31,9 +31,14 @@ assert.equal(summarize(flat).range.position,50);
 listeners["nepse-chart-data"]({detail:{symbol:"NABIL",dailyRows:rows}});
 assert.equal(nodes.get("stock-overview-close").textContent,"504.00");
 assert.equal(nodes.get("stock-range-marker").hidden,false);
+assert.match(nodes.get("stock-range-track")["aria-label"],/Latest close 504\.00, [0-9.]+ percent of observed range/);
+listeners["nepse-chart-data"]({detail:{symbol:"NABIL",dailyRows:rows.slice(-200)}});
+assert.equal(nodes.get("stock-range-values").textContent,"Insufficient history");
+assert.match(nodes.get("stock-range-track")["aria-label"],/unavailable because history is shorter than 364 calendar days/);
 listeners["nepse-chart-data"]({detail:{symbol:"NABIL",dailyRows:[]}});
 for(const id of ["stock-overview-date","stock-overview-open","stock-overview-high","stock-overview-low","stock-overview-close"])assert.equal(nodes.get(id).textContent,"—","stale values must clear when a new symbol has no data");
 assert.equal(nodes.get("stock-range-values").textContent,"Unavailable");
 assert.equal(nodes.get("stock-range-marker").hidden,true);
+assert.match(nodes.get("stock-range-track")["aria-label"],/52-week range unavailable/);
 assert.match(nodes.get("stock-overview-status").textContent,/UNKNOWN/);
 console.log("Stock overview daily OHLC, 364-day range and stale-symbol reset tests passed.");

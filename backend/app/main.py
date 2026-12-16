@@ -1016,6 +1016,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
            "quarantined_records": None, "generation_states": None,
            "symbols_with_price_history_all": None,
            "candidate_symbols_with_price_history": None,
+           "candidate_symbols_with_price_history_loaded": None,
+           "eligible_candidate_symbols_with_price_history": None,
            "latest_observed_session": None,
            "latest_eligible_session": None}
     cands = sorted({str(s).upper() for s in (candidate_symbols or [])})
@@ -1071,11 +1073,16 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 "(restriction_flags IS NULL OR "
                 "CAST(restriction_flags AS VARCHAR) IN ('', '[]'))"
             )
+            candidate_loaded_filter = (
+                cand_filter if cand_filter else
+                ("FALSE" if candidate_symbols is not None else "TRUE")
+            )
             candidate_eligible_filter = (
-                f"({cand_filter}) AND ({eligible_filter})"
-                if cand_filter else eligible_filter
+                f"({candidate_loaded_filter}) AND ({eligible_filter})"
             )
             r = q(f"SELECT count(*), count(distinct {sym_expr}), "
+                  f"count(distinct {sym_expr}) FILTER "
+                  f"(WHERE {candidate_loaded_filter}), "
                   f"count(distinct {sym_expr}) FILTER "
                   f"(WHERE {candidate_eligible_filter}), "
                   f"count(*) FILTER (WHERE NOT ({eligible_filter})), "
@@ -1085,13 +1092,14 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                   [gid])
             if r:
                 out["loaded_price_bars"] = int(r[0])
-                out["latest_session"] = str(r[4]) if r[4] is not None else None
+                out["latest_session"] = str(r[5]) if r[5] is not None else None
                 out["latest_observed_session"] = out["latest_session"]
                 out["latest_eligible_session"] = (
-                    str(r[5]) if r[5] is not None else None)
+                    str(r[6]) if r[6] is not None else None)
                 out["symbols_with_price_history_all"] = int(r[1])
-                out["symbols_with_price_history"] = int(r[2])
-                out["restricted_or_quarantined"] = int(r[3])
+                out["candidate_symbols_with_price_history_loaded"] = int(r[2])
+                out["symbols_with_price_history"] = int(r[3])
+                out["restricted_or_quarantined"] = int(r[4])
             r = q("SELECT count(*), count(*) FILTER "
                   "(WHERE eligibility_status = 'ELIGIBLE') "
                   "FROM gen_certification WHERE generation_id = ?", [gid])
@@ -1181,20 +1189,24 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         f'CASE WHEN {price_eligibility[t]} THEN TRUE ELSE FALSE END AS eligible, '
                         f'CASE WHEN {price_eligibility_proven[t]} THEN TRUE ELSE FALSE END AS eligibility_proven '
                         f'FROM "{t}"' for t in price_tables)
-                    candidate_eligible = (
-                        f"eligible AND ({sym_in('symbol')})" if cands else "eligible")
+                    candidate_loaded = (
+                        sym_in("symbol") if cands else
+                        ("FALSE" if candidate_symbols is not None else "TRUE"))
+                    candidate_eligible = f"eligible AND ({candidate_loaded})"
                     r = q(f"SELECT count(*), count(distinct symbol), "
+                          f"count(distinct symbol) FILTER (WHERE {candidate_loaded}), "
                           f"count(distinct symbol) FILTER (WHERE {candidate_eligible}), "
                           f"max(trade_date), "
                           f"max(trade_date) FILTER (WHERE eligible AND eligibility_proven) FROM ({union})")
                     if r:
                         out["loaded_price_bars"] = int(r[0])
-                        out["latest_session"] = str(r[3]) if r[3] is not None else None
+                        out["latest_session"] = str(r[4]) if r[4] is not None else None
                         out["latest_observed_session"] = out["latest_session"]
                         out["latest_eligible_session"] = (
-                            str(r[4]) if r[4] is not None else None)
+                            str(r[5]) if r[5] is not None else None)
                         out["symbols_with_price_history_all"] = int(r[1])
-                        out["symbols_with_price_history"] = int(r[2])
+                        out["candidate_symbols_with_price_history_loaded"] = int(r[2])
+                        out["symbols_with_price_history"] = int(r[3])
                     restricted = 0
                     found = False
                     for t in price_tables:
@@ -1264,6 +1276,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                     out["symbols_with_price_history_all"] = int(r[1])
                     out["symbols_with_price_history"] = int(
                         r[2] if cand_filter else r[1])
+                    out["candidate_symbols_with_price_history_loaded"] = int(
+                        r[2] if cand_filter else r[1])
         if (out["active_generation"] is not None
                 and out["symbols_with_price_history"] is None):
             out.setdefault("history_unavailable_reason",
@@ -1311,8 +1325,10 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         con.close()
     if candidate_symbols is not None:
         out["candidate_symbols_with_price_history"] = (
-            out["symbols_with_price_history"] if cands else
-            (0 if out["symbols_with_price_history"] is not None else None))
+            out["candidate_symbols_with_price_history_loaded"] if cands else
+            (0 if out["candidate_symbols_with_price_history_loaded"] is not None else None))
+        out["eligible_candidate_symbols_with_price_history"] = (
+            out["symbols_with_price_history"])
     return out
 
 
@@ -1336,6 +1352,7 @@ def research_readiness():
     total = db.get("history_symbols_total",
                    db.get("symbols_with_price_history_all"))
     with_bars = db.get("candidate_symbols_with_price_history")
+    eligible_with_bars = db.get("eligible_candidate_symbols_with_price_history")
     if type(total) is not int or total < 0:
         total = None
         with_bars = None
@@ -1357,6 +1374,8 @@ def research_readiness():
         db["latest_eligible_session"] = None
         db["symbols_with_price_history"] = None
         db["candidate_symbols_with_price_history"] = None
+        db["eligible_candidate_symbols_with_price_history"] = None
+        eligible_with_bars = None
         total = None
     else:
         reason = None
@@ -1365,6 +1384,7 @@ def research_readiness():
     db["admitted_records"] = 0
     if str(db.get("staging_db", "")).startswith("unreadable:"):
         db["staging_db"] = "unreadable"
+    db["eligible_candidate_symbols_with_price_history"] = eligible_with_bars
     db["symbols_with_price_history"] = with_bars
     db["symbols_with_price_history_all"] = total
     db["history_symbols_total"] = total
@@ -1387,6 +1407,7 @@ def research_readiness():
             "candidate_equities": candidates,
             "symbols_with_loaded_price_history": with_bars,
             "symbols_with_price_history_all": total,
+            "eligible_candidate_symbols_with_price_history": eligible_with_bars,
             "non_candidate_price_symbols": db.get("history_symbols_outside_candidate_universe"),
             "without_price_history": (
                 candidates - with_bars
@@ -1395,10 +1416,13 @@ def research_readiness():
             "explanation": (
                 "candidate_equities is the secondary candidate manifest "
                 f"({candidates} symbols); symbols_with_price_history ({with_bars}) counts "
-                "candidate symbols with verified OHLCV bars actually "
-                "loaded in the staging database for the active generation "
-                f"({db.get('active_generation') or 'none'}); "
-                "symbols_with_price_history_all counts every loaded "
+                "candidate symbols with OHLCV bars actually loaded in the "
+                "staging database for the active generation, including "
+                "restricted/quarantined observations; "
+                f"({db.get('active_generation') or 'none'}). "
+                f"{eligible_with_bars} of those symbols currently have "
+                "eligibility-qualified history. symbols_with_price_history_all "
+                "counts every loaded "
                 "symbol including non-candidates. The difference "
                 "are candidates lacking loaded research history — shown, "
                 "never filled."),

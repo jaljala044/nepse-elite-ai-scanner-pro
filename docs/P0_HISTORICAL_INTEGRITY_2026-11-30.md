@@ -26,3 +26,19 @@ Sources
 - [Official summary capture](../data/evidence/raw/nepse/market-summary-history/2026-11-30/response-body.bin).
 
 Production rights and independent admission remain pending. This branch contains derived evidence, source pointers and hashes. It changes no canonical rows or eligibility gates.
+
+## Owner follow-up evidence — 2026-12-07 (review-only)
+
+The September 4, 2016 floorsheet shortfall was revisited using a secondary public mirror of the Kaggle dataset `qramkrishna/nepal-stock-exchange-data`. The source archive SHA-256 is `adc938ab6f5fb0d359d2edf17c97eed5ff3157dd7b9b10761797daa364800bba`. It supplied 30 transaction rows (SKDBL 23; TNBL 7) with unique contract IDs, arithmetic-consistent amounts, and aggregate quantity/turnover matching the two symbols' residuals. This is **30 of the 110 missing contracts at secondary-archive evidence level; 80 remain unrecovered**. The archive's publisher limits use to noncommercial/educational purposes; it is not original NEPSE response data. Do not redistribute the raw rows, treat the residual as closed, or admit these records to canonical history without separate rights and independent-lineage review. Source inventory is cross-referenced in [Nepse-master-data PR #60](https://github.com/jaljala044/Nepse-master-data/pull/60).
+
+Three additional priority-date transaction extracts were also inspected from that secondary archive:
+
+| Date | Extracted contracts | Extracted quantity | Extracted turnover (NPR) | Disposition |
+|---|---:|---:|---:|---|
+| 2016-04-05 | 2,427 | 646,073 | 493,505,923.20 | Partial; daily controls disagree |
+| 2017-03-06 | 5,450 | 1,492,020 | 719,251,832.68 | Partial; daily controls disagree |
+| 2017-10-17 | 4,823 | 1,195,638 | 547,842,010.71 | Partial; daily controls disagree |
+
+The independent per-day summary candidates differ materially from the extracted archive on all three dates. These extracts are **PARTIAL / NOT CERTIFIED**. Preserve the disagreements as unresolved evidence; do not arithmetic-patch, select a preferred source, or promote these records.
+
+This follow-up adds evidence status only. No canonical rows, source archives, eligibility gates, or production release controls are changed. All 841 OHLCV anomaly keys and unresolved floorsheet records remain quarantined/review-only pending independent evidence and review.

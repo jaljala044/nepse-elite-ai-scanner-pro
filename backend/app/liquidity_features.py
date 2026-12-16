@@ -110,6 +110,7 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
             )
             if (available_at.tzinfo is None or available_at.utcoffset() is None
                     or observed_at.tzinfo is None or observed_at.utcoffset() is None
+                    or available_at < observed_at
                     or available_at > cutoff or observed_at > cutoff
                     or day > cutoff_session_date or observed_session_date != day):
                 continue
@@ -174,6 +175,7 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
             symbol_details[symbol]["score_status"] = "insufficient_evidence"
     return {
         "status": "observed" if len(observed_symbols) >= 2 and universe_coverage >= minimum_universe_coverage else "insufficient_evidence",
+        "reason": None if len(observed_symbols) >= 2 and universe_coverage >= minimum_universe_coverage else "verified_quote_depth_evidence_incomplete",
         "as_of_session": required_dates[-1], "history_sessions": MIN_HISTORY_SESSIONS,
         "expected_symbols": len(symbols), "observed_symbols": len(observed_symbols),
         "universe_coverage_pct": round(universe_coverage * 100, 2),

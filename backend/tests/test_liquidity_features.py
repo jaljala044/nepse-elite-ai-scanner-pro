@@ -122,5 +122,21 @@ class LiquidityFeatureTests(unittest.TestCase):
                                             session_dates=dates, decision_time="2026-01-20T17:00:00")
 
 
+    def test_publication_cannot_precede_quote_observation(self):
+        dates, rows = fixture()
+        for row in rows:
+            row["available_at"] = row["session_date"] + "T14:00:00Z"
+            row["observed_at"] = row["session_date"] + "T15:00:00Z"
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+
+    def test_incomplete_quote_coverage_has_explicit_reason(self):
+        dates, rows = fixture()
+        result = liquidity_tradability_features([], expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+        self.assertEqual(result["reason"], "verified_quote_depth_evidence_incomplete")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,8 @@ def _validate(rows: list[dict]) -> list[dict]:
     seen = set()
     result = []
     for i, row in enumerate(ordered):
+        if any(isinstance(row.get(key), bool) for key in ("open", "high", "low", "close")):
+            raise ValueError(f"row {i}: boolean OHLC values are invalid")
         try:
             day = date.fromisoformat(str(row["session_date"])).isoformat()
             values = {key: float(row[key]) for key in ("open", "high", "low", "close")}
@@ -70,6 +72,8 @@ def _structure(bars: list[dict], timeframe: str) -> dict:
     last_high = None
     last_low = None
     previous_close = None
+    broken_high = False
+    broken_low = False
     for i, bar in enumerate(bars):
         # A pivot at i-wing is confirmed only after its right-hand bars exist.
         pivot_index = i - PIVOT_WING
@@ -80,31 +84,37 @@ def _structure(bars: list[dict], timeframe: str) -> dict:
                 last_high = {"price": pivot["high"], "pivot_session": pivot["session_date"],
                              "confirmed_session": bar["session_date"]}
                 swings_high.append(last_high)
+                broken_high = False
             if pivot["low"] == min(x["low"] for x in window) and sum(x["low"] == pivot["low"] for x in window) == 1:
                 last_low = {"price": pivot["low"], "pivot_session": pivot["session_date"],
                             "confirmed_session": bar["session_date"]}
                 swings_low.append(last_low)
+                broken_low = False
 
-        if previous_close is not None and last_high and previous_close <= last_high["price"] < bar["close"]:
+        if previous_close is not None and last_high and not broken_high and previous_close <= last_high["price"] < bar["close"]:
             kind = "bos" if bias in ("bullish", "neutral") else "choch"
             events.append({"event": kind, "direction": "bullish", "timeframe": timeframe,
                            "session_date": bar["session_date"], "level": round(last_high["price"], 4),
                            "pivot_session": last_high["pivot_session"],
                            "confirmation": "close crossed above latest confirmed swing high"})
             bias = "bullish"
-        if previous_close is not None and last_low and previous_close >= last_low["price"] > bar["close"]:
+            broken_high = True
+        if previous_close is not None and last_low and not broken_low and previous_close >= last_low["price"] > bar["close"]:
             kind = "bos" if bias in ("bearish", "neutral") else "choch"
             events.append({"event": kind, "direction": "bearish", "timeframe": timeframe,
                            "session_date": bar["session_date"], "level": round(last_low["price"], 4),
                            "pivot_session": last_low["pivot_session"],
                            "confirmation": "close crossed below latest confirmed swing low"})
             bias = "bearish"
+            broken_low = True
         previous_close = bar["close"]
 
     # Current dealing range from the latest confirmed swing high/low pair.
     dealing_range = None
     location = "unavailable"
-    if last_high and last_low and last_high["price"] > last_low["price"]:
+    if (last_high and last_low and not broken_high and not broken_low
+            and last_low["price"] <= bars[-1]["close"] <= last_high["price"]
+            and last_high["price"] > last_low["price"]):
         low, high = last_low["price"], last_high["price"]
         midpoint = (low + high) / 2
         close = bars[-1]["close"]
@@ -124,6 +134,7 @@ def smc_features(rows: list[dict]) -> dict:
     if len(bars) < MIN_DAILY_HISTORY:
         return {"status": "insufficient_evidence", "reason": "requires_10_valid_ohlc_sessions",
                 "history_sessions": len(bars), "timeframes": {}, "fvg": [], "liquidity_sweeps": [],
+                "active_liquidity_sweeps": [], "active_fvg": [],
                 "score": None}
     daily = _structure(bars, "daily")
 
@@ -137,40 +148,74 @@ def smc_features(rows: list[dict]) -> dict:
             low, high, direction = current["high"], first["low"], "bearish"
         else:
             continue
-        mitigated = any(
-            later["low"] <= high and later["high"] >= low
-            for later in bars[i+1:]
-        )
+        # Preserve the legacy overlap status and experimental score. Report
+        # close-through invalidation separately, including gaps over the zone.
+        mitigated = False
+        invalidated_session = None
+        for later in bars[i+1:]:
+            if invalidated_session is None and (
+                later["close"] < low if direction == "bullish" else later["close"] > high
+            ):
+                invalidated_session = later["session_date"]
+            if later["low"] <= high and later["high"] >= low:
+                mitigated = True
         gaps.append({"direction": direction, "formed_session": current["session_date"],
                      "lower": round(low, 4), "upper": round(high, 4),
                      "status": "mitigated" if mitigated else "open",
+                     "invalidated_session": invalidated_session,
+                     "is_active_unmitigated": not mitigated and invalidated_session is None,
                      "mitigation_rule": "subsequent bar range overlaps the gap"})
     gaps = gaps[-20:]
 
-    # Liquidity sweeps use only previously confirmed pivot levels.
+    # Process previously confirmed levels before confirming new pivots.
+    # A close through a level retires it until a new pivot is confirmed.
     sweeps = []
-    for i in range(PIVOT_WING * 2 + 1, len(bars)):
-        history = bars[:i]
-        pivot_highs = []
-        pivot_lows = []
-        for p in range(PIVOT_WING, len(history) - PIVOT_WING):
-            window = history[p-PIVOT_WING:p+PIVOT_WING+1]
-            if history[p]["high"] == max(x["high"] for x in window) and sum(x["high"] == history[p]["high"] for x in window) == 1:
-                pivot_highs.append(history[p]["high"])
-            if history[p]["low"] == min(x["low"] for x in window) and sum(x["low"] == history[p]["low"] for x in window) == 1:
-                pivot_lows.append(history[p]["low"])
-        bar = bars[i]
-        if pivot_highs and bar["high"] > pivot_highs[-1] and bar["close"] < pivot_highs[-1]:
-            sweeps.append({"event": "buy_side_liquidity_sweep", "session_date": bar["session_date"],
-                           "level": round(pivot_highs[-1], 4), "status": "candidate",
-                           "invalidation": "subsequent close above swept level"})
-        if pivot_lows and bar["low"] < pivot_lows[-1] and bar["close"] > pivot_lows[-1]:
-            sweeps.append({"event": "sell_side_liquidity_sweep", "session_date": bar["session_date"],
-                           "level": round(pivot_lows[-1], 4), "status": "candidate",
-                           "invalidation": "subsequent close below swept level"})
+    active = {}
+    pending_sweeps = {"high": [], "low": []}
+    for i, bar in enumerate(bars):
+        # Use unrounded levels and only bars subsequent to the candidate.
+        for side, pending in pending_sweeps.items():
+            remaining = []
+            for level, event in pending:
+                crossed = bar["close"] > level if side == "high" else bar["close"] < level
+                if crossed:
+                    event["status"] = "invalidated"
+                    event["invalidated_session"] = bar["session_date"]
+                    event["invalidation_reason"] = event["invalidation"]
+                else:
+                    remaining.append((level, event))
+            pending_sweeps[side] = remaining
+        for side, label in (("high", "buy_side"), ("low", "sell_side")):
+            level = active.get(side)
+            if level is None:
+                continue
+            broken = bar["close"] > level if side == "high" else bar["close"] < level
+            swept = (bar["high"] > level > bar["close"] if side == "high"
+                     else bar["low"] < level < bar["close"])
+            if broken:
+                del active[side]
+            elif swept:
+                event = {"event": label + "_liquidity_sweep",
+                               "session_date": bar["session_date"],
+                               "level": round(level, 4), "status": "candidate",
+                               "invalidation": "subsequent close above swept level" if side == "high"
+                               else "subsequent close below swept level",
+                               "invalidated_session": None, "invalidation_reason": None}
+                sweeps.append(event)
+                pending_sweeps[side].append((level, event))
+        p = i - PIVOT_WING
+        if p >= PIVOT_WING:
+            window = bars[p-PIVOT_WING:i+1]
+            for side in ("high", "low"):
+                price = bars[p][side]
+                neighbors = [x[side] for j, x in enumerate(window) if j != PIVOT_WING]
+                if (price > max(neighbors) if side == "high" else price < min(neighbors)):
+                    active[side] = price
 
     bullish_structure = sum(1 for event in daily["events"] if event["direction"] == "bullish")
     bearish_structure = sum(1 for event in daily["events"] if event["direction"] == "bearish")
+    # Historical event counts preserve the existing experimental heuristic.
+    # Active candidates are reported separately and exclude invalidations.
     bullish_sweeps = sum(1 for event in sweeps if event["event"] == "sell_side_liquidity_sweep")
     bearish_sweeps = sum(1 for event in sweeps if event["event"] == "buy_side_liquidity_sweep")
     bullish_gaps = sum(1 for gap in gaps if gap["direction"] == "bullish" and gap["status"] == "open")
@@ -190,7 +235,9 @@ def smc_features(rows: list[dict]) -> dict:
             "monthly": {**_structure(monthly_bars, "monthly"),
                         "period_note": "latest calendar month excluded as potentially incomplete"},
         },
-        "fvg": gaps, "liquidity_sweeps": sweeps[-20:],
+        "fvg": gaps, "active_fvg": [gap for gap in gaps if gap["is_active_unmitigated"]],
+        "liquidity_sweeps": sweeps[-20:],
+        "active_liquidity_sweeps": [event for event in sweeps if event["status"] == "candidate"][-20:],
         "premium_discount": daily.get("dealing_range"),
         "score": evidence_score,
         "score_note": "uncalibrated directional evidence heuristic from daily structure, liquidity sweeps and open FVG; not a probability or standalone signal",

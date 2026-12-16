@@ -93,7 +93,9 @@ def _valid_primary_artifact(value: Any, *, predecessor: str, successor: str | No
         and isinstance(value.get("security_id"), str) and value["security_id"].strip()
         and value.get("security_id") == security_id
         and value.get("predecessor") == predecessor
+        and isinstance(successor, str) and bool(successor.strip())
         and value.get("successor") == successor
+        and bool(evidence_refs) and all(isinstance(ref, str) and ref.strip() for ref in evidence_refs)
         and event_date is not None and artifact_event == event_date
         and effective_from is not None and artifact_from == effective_from
         and artifact_to == effective_to
@@ -321,6 +323,8 @@ def validate_close_only_capture(payload: dict[str, Any], *, raw_response: bytes 
             seen.add(day.isoformat())
             if row.get("field_coverage") != ["close"]:
                 raise ValueError("field_coverage_mismatch")
+            if legacy_mode and row.get("raw_artifact_ref") != artifact_ref:
+                raise ValueError("row_raw_artifact_ref_mismatch")
             if not legacy_mode:
                 if row.get("raw_response_sha256") != raw_digest:
                     raise ValueError("row_raw_response_sha256_mismatch")

@@ -31,6 +31,19 @@ app.add_middleware(BrokerResearchSecurity)
 from .horizon_research_api import router as horizon_research_router
 app.include_router(horizon_research_router)
 
+# Install only an explicitly pinned, operator-provisioned evidence configuration.
+# Missing/invalid configuration leaves the authenticated research route NO_TRADE.
+import logging
+from .reviewed_risk_provider import load_reviewed_risk_provider
+try:
+    app.state.reviewed_risk_provider = load_reviewed_risk_provider()
+except (OSError, ValueError, TypeError, KeyError, AttributeError,
+        OverflowError, RecursionError):
+    app.state.reviewed_risk_provider = None
+    logging.getLogger(__name__).error(
+        "Reviewed-risk provider disabled: deployment trust configuration invalid"
+    )
+
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:
     EQUITY_UNIVERSE = load_equity_universe_manifest(_UNIVERSE_PATH)

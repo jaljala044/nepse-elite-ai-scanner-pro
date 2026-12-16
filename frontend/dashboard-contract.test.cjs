@@ -466,7 +466,7 @@ test("dashboard labels forming sector observations without calculating a return"
 });
 
 test("equity detail, scanner and dashboard tracked builds match their sources",()=>{
-  for(const name of ["stock-details.js","scanner.js","app.js","live.js"])
+  for(const name of ["stock-details.js","scanner.js","app.js","live.js","chart.js","financial-dashboard.js"])
     assert.deepEqual(fs.readFileSync(path.join(root,name)),fs.readFileSync(path.join(root,"public-build",name)));
 });
 

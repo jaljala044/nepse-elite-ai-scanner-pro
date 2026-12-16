@@ -7,7 +7,7 @@ remain separate gates.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 
 MIN_HISTORY_SESSIONS = 20
@@ -101,10 +101,17 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
                 observed_at = datetime.fromisoformat(str(row["observed_at"]).replace("Z", "+00:00"))
             except (TypeError, ValueError, OverflowError):
                 continue
+            nepal_tz = timezone(timedelta(hours=5, minutes=45))
+            cutoff_session_date = cutoff.astimezone(nepal_tz).date().isoformat()
+            observed_session_date = (
+                observed_at.astimezone(nepal_tz).date().isoformat()
+                if observed_at.tzinfo is not None and observed_at.utcoffset() is not None
+                else None
+            )
             if (available_at.tzinfo is None or available_at.utcoffset() is None
                     or observed_at.tzinfo is None or observed_at.utcoffset() is None
                     or available_at > cutoff or observed_at > cutoff
-                    or observed_at.date().isoformat() != day):
+                    or day > cutoff_session_date or observed_session_date != day):
                 continue
         turnover = _number(row["turnover"], f"row {index} turnover")
         trade_count = _number(row["trade_count"], f"row {index} trade_count")

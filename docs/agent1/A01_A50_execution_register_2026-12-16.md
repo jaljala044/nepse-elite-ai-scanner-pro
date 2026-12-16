@@ -70,7 +70,7 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 | Requirement | Status | Evidence / blocker |
 |---|---|---|
 | FE16 NABIL candidate-history 401 | BLOCKED | Agent 2 owns authenticated route/proxy contract; actual NABIL success requires Agent 9 acceptance and trusted-proxy staging evidence. No Agent 1 auth bypass or forged identity headers. |
-| FE17 authenticated chart requests | PARTIAL | Main chart migrated from legacy `/v1/data/{symbol}` to authenticated PIT `/v1/research/historical/{symbol}`; candidate/intraday/main chart use same-origin credentials. Authenticated success/expired/revoked staging verification remains pending. |
+| FE17 authenticated chart requests | DEPENDENCY | Agent 6 PR #583 owns the generation-bound candidate-history/main-chart consumers; Agent 2 owns the authenticated backend contract. Authenticated success/expired/revoked staging verification remains pending. |
 | FE18 six tabs | IMPLEMENTED_PENDING_CI | Accessible exclusive selection and keyboard navigation regression covers all six tabs. |
 | FE19 four horizons | IMPLEMENTED_PENDING_CI | T+2, swing, positional and investment actions render independently; cross-horizon fallback removed. |
 | FE20 stale/upstream errors | IMPLEMENTED_PENDING_CI | Source timestamp age, stale quote state, missing timestamp and HTTP upstream failure are distinguished. |

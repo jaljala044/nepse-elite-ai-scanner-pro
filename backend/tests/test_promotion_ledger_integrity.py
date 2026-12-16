@@ -107,6 +107,12 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertIn("line_1:invalid_json_event", result["errors"])
 
+    def test_deeply_nested_event_is_denied_without_raising(self):
+        snapshot = '{"decision_id":"deep","nested":' + '[' * 2000 + '0' + ']' * 2000 + '}'
+        result = verify_promotion_ledger_text(snapshot)
+        self.assertFalse(result["valid"])
+        self.assertIn("line_1:invalid_json_event", result["errors"])
+
     def test_invalid_append_id_does_not_poison_next_valid_append(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"

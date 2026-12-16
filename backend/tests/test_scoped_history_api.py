@@ -69,6 +69,10 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertEqual(
             _warmup_start(calendar, "2025-08-19", "2026-11-30T12:00:00Z", 200),
             date.fromisoformat("2025-01-31"))
+        typed_calendar = {date.fromisoformat(day): row for day, row in calendar.items()}
+        self.assertEqual(
+            _warmup_start(typed_calendar, "2025-08-19", "2026-11-30T12:00:00Z", 200),
+            date.fromisoformat("2025-01-31"))
         self.assertIsNone(
             _warmup_start(calendar, "2025-01-10", "2026-11-30T12:00:00Z", 200))
 
@@ -102,6 +106,12 @@ class ScopedHistoryApiTests(unittest.TestCase):
         }
         selected = _select_symbol_rows(rows, "NABIL", "2023-11-01", "2026-11-30")
         self.assertEqual([row["date"] for row in selected], ["2023-11-30"])
+        typed_rows = {(symbol, date.fromisoformat(day)): row
+                      for (symbol, day), row in rows.items()}
+        self.assertEqual(
+            [row["date"] for row in _select_symbol_rows(
+                typed_rows, "NABIL", "2023-11-01", "2026-11-30")],
+            ["2023-11-30"])
 
     def test_current_server_evidence_returns_blocked_not_a_signal(self):
         result = api.evaluate_scoped_history(

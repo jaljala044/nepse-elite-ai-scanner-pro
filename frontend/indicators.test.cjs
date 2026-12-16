@@ -16,7 +16,7 @@ assert.deepEqual(I.obv(rows),[0,200,-100]);
 assert.deepEqual(I.rvol(rows,2),[null,null,2]);
 const a=Array.from({length:100},(_,i)=>i+1);
 for(const n of [9,55])assert.deepEqual(I.ema(a,n).slice(0,80),I.ema(a.slice(0,80),n));
-for(const name of ["indicators.js","chart.js","index.html","sw.js"])assert.deepEqual(fs.readFileSync(__dirname+"/"+name),fs.readFileSync(__dirname+"/public-build/"+name));
+for(const name of ["indicators.js","chart.js","index.html","stock-details.js","sw.js"])assert.deepEqual(fs.readFileSync(__dirname+"/"+name),fs.readFileSync(__dirname+"/public-build/"+name));
 console.log("Indicator regression assertions passed");
 
 const b=I.bands([2,2,2,2],3,2);
@@ -74,17 +74,17 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
 {
  const vm=require("node:vm");
  const key="nepse-chart-indicator-settings-v1";
- function boot(store, failRead=false, failWrite=false){
-  const elements=new Map(), listeners=new Map();
+ function boot(store, failRead=false, failWrite=false, legacyMissing=new Set()){
+  const elements=new Map(), listeners=new Map(), globalListeners=new Map();
   for(const m of chartHtml.matchAll(/<(?:input|select)\b[^>]*id="(chart-[^"]+)"[^>]*>/g)){
    const tag=m[0];elements.set(m[1],{value:tag.match(/\bvalue="([^"]*)"/)?.[1]||"",checked:/\bchecked\b/.test(tag)});
   }
-  function element(id){if(!elements.has(id))elements.set(id,{});const e=elements.get(id);e.addEventListener=(type,fn)=>listeners.set(id+":"+type,[...(listeners.get(id+":"+type)||[]),fn]);e.replaceChildren=()=>{};return e;}
+  function element(id){if(legacyMissing.has(id))return null;if(!elements.has(id))elements.set(id,{});const e=elements.get(id);e.addEventListener=(type,fn)=>listeners.set(id+":"+type,[...(listeners.get(id+":"+type)||[]),fn]);e.replaceChildren=()=>{};return e;}
   element("chart-frame").value="daily";element("chart-count").value="80";
   const document={getElementById:element,addEventListener:(type,fn)=>listeners.set("document:"+type,[...(listeners.get("document:"+type)||[]),fn]),dispatchEvent:()=>{}};
   const localStorage={getItem:k=>{if(failRead)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{if(failWrite)throw Error("quota");store.set(k,v);}};
-  vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},console});
-  return {element,fire:(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])fn(event);}};
+  vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},console,addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
+  return {element,fire:(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])fn(event);},emit:(type,event={})=>{for(const fn of globalListeners.get(type)||[])fn(event);}};
  }
  const store=new Map(), first=boot(store);
  first.element("chart-period-rsi").value="11";
@@ -122,3 +122,40 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.match(denied.element("chart-settings-status").textContent,/storage unavailable/);
  denied.fire("chart-settings-reset","click");assert.equal(Number(denied.element("chart-period-rsi").value),14);
 }
+
+ // Two-tab regression: a visibility-only edit must merge with the latest
+ // persisted record instead of overwriting another tab's newer RSI period.
+ const shared=new Map(),tabA=boot(shared),tabB=boot(shared);
+ tabA.element("chart-period-rsi").value="12";
+ tabA.fire("chart-settings-apply","click");
+ tabB.element("chart-ema9").checked=true;
+ tabB.fire("chart-ema9","change");
+ let merged=JSON.parse(shared.get(key));
+ assert.equal(merged.periods.rsi,12);
+ assert.equal(merged.visibility["chart-ema9"],true);
+ assert.equal(Number(tabB.element("chart-period-rsi").value),12);
+ tabA.element("chart-period-ema9").value="15"; // unsaved local draft survives remote storage sync
+ tabA.emit("storage",{key,newValue:shared.get(key)});
+ assert.equal(Number(tabA.element("chart-period-rsi").value),12);
+ assert.equal(Number(tabA.element("chart-period-ema9").value),15);
+ tabB.element("chart-period-bands").value="30";
+ tabB.fire("chart-settings-apply","click");
+ merged=JSON.parse(shared.get(key));
+ assert.equal(merged.periods.rsi,12);
+ assert.equal(merged.periods.bands,30);
+
+ // Mixed PWA generations: newer chart.js must tolerate the older shell
+ // without the newly introduced RSI smoothing control.
+ const legacy=boot(new Map(),false,false,new Set(["chart-period-rsi-smoothing"]));
+ legacy.fire("chart-settings-apply","click");
+ legacy.fire("chart-settings-reset","click");
+ assert.equal(Number(legacy.element("chart-period-rsi").value),14);
+ const stockDetailsSource=fs.readFileSync(__dirname+"/stock-details.js","utf8");
+ assert.ok(stockDetailsSource.includes("if(!host||!range||!sessionStatus)return;"));
+ assert.ok(stockDetailsSource.includes("setTextIfPresent"));
+ assert.ok(stockDetailsSource.includes("clearIfPresent"));
+ assert.ok(!stockDetailsSource.includes('el("sd-session-status").textContent'));
+ assert.ok(!stockDetailsSource.includes('el("sd-session-candle").replaceChildren()'));
+ assert.ok(!stockDetailsSource.includes('el("sd-year-range").textContent'));
+ const serviceWorkerSource=fs.readFileSync(__dirname+"/sw.js","utf8");
+ assert.match(serviceWorkerSource,/nepse-shell-v29/);

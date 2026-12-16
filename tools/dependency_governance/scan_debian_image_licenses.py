@@ -11,7 +11,7 @@ def parse_inventory(raw: str) -> dict:
     for number, line in enumerate(raw.splitlines(), 1):
         if not line:
             continue
-        fields = line.split("\\t", 5)
+        fields = line.split("\t", 5)
         if len(fields) != 6:
             raise ValueError(f"malformed package inventory line {number}")
         package, version, architecture, copyright_path, digest, licenses = fields

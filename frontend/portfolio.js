@@ -329,7 +329,8 @@
     event.preventDefault();
     const form = event.currentTarget;
     if (!state.activeId) return;
-    const targetPortfolioId = state.activeId;\n    const symbol = byId("portfolio-pref-symbol").value.trim().toUpperCase();
+    const targetPortfolioId = state.activeId;
+    const symbol = byId("portfolio-pref-symbol").value.trim().toUpperCase();
     const horizon = byId("portfolio-pref-horizon").value;
     const risk_preference = byId("portfolio-pref-risk").value;
     if (!/^[A-Z0-9]{1,20}$/.test(symbol)) {
@@ -338,12 +339,14 @@
     }
     setBusy(form, true);
     try {
-      await request("/v1/portfolios/" + encodeURIComponent(state.activeId)
+      if (state.activeId !== targetPortfolioId) throw new Error("Selected portfolio changed. Preference was not saved.");
+      await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId)
         + "/preferences/" + encodeURIComponent(symbol), {
         method: "PUT", body: { horizon, risk_preference }
       });
-      await refresh();
-      setFormStatus("Holding preferences saved.");
+      if (state.activeId !== targetPortfolioId) throw new Error("Portfolio selection changed before preference confirmation.");
+      if (!await refresh(targetPortfolioId)) throw new Error("Preference write acknowledged, but exact-portfolio readback is not confirmed.");
+      setFormStatus("Holding preferences saved and verified for the selected portfolio.");
     } catch (error) {
       setFormStatus(error.message || "Could not save holding preferences.", true);
     } finally {

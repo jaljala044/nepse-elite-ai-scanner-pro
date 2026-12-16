@@ -138,6 +138,24 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertFalse(result["buy_authorized"])
         self.assertEqual(result["decision"], "NO_TRADE")
 
+    def test_repository_artifact_verification_binds_bytes_and_rejects_escape(self):
+        root = Path(self.temp.name) / "artifact-root"
+        root.mkdir()
+        artifact = root / "source.pdf"
+        artifact.write_bytes(b"synthetic source artifact")
+        digest = api._sha256(artifact.read_bytes())
+        with patch.object(api, "ROOT", root):
+            self.assertEqual(api._verify_repository_artifact(
+                "source.pdf", digest), b"synthetic source artifact")
+            with self.assertRaisesRegex(ValueError, "digest_mismatch"):
+                api._verify_repository_artifact("source.pdf", "0" * 64)
+            with self.assertRaisesRegex(ValueError, "path_invalid"):
+                api._verify_repository_artifact("../outside.pdf", digest)
+            link = root / "source-link.pdf"
+            link.symlink_to(artifact)
+            with self.assertRaisesRegex(ValueError, "symlink_denied"):
+                api._verify_repository_artifact("source-link.pdf", digest)
+
     def test_http_requires_bearer_token_and_never_accepts_client_evidence(self):
         token = "synthetic-scoped-history-token"
         payload = {
@@ -152,6 +170,7 @@ class ScopedHistoryApiTests(unittest.TestCase):
                     "/v1/research/scoped-history", json=payload,
                     headers={"Authorization": "Bearer " + token})
                 self.assertEqual(success.status_code, 200, success.text)
+                self.assertIn("no-store", success.headers["cache-control"])
                 self.assertEqual(success.json()["decision"], "NO_TRADE")
                 self.assertIn("no_exchange_verified_open_sessions",
                               success.json()["blockers"])

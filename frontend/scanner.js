@@ -27,6 +27,7 @@
     ["investment", "Investment"]
   ];
 
+  // A missing horizon is unavailable; never substitute another horizon's action.
   function horizonAction(result, key) {
     const source = result.horizon_actions && typeof result.horizon_actions === "object"
       ? result.horizon_actions

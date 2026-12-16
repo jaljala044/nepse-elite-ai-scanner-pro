@@ -97,9 +97,9 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  first.element("chart-period-bands").value="30";
  first.element("chart-band-multiplier").value="2.5";
  first.element("chart-color-bands").value="#123abc";
- first.element("chart-bands").checked=true;await first.fire("chart-bands","change");
- // Simulate browser input events emitted when users edit the settings controls.
+ // Real browsers emit input as each control is edited, before a later visibility change can persist.
  for(const id of ["chart-period-rsi","chart-period-rsi-smoothing","chart-period-bands","chart-band-multiplier","chart-color-bands"])await first.fire(id,"input");
+ first.element("chart-bands").checked=true;await first.fire("chart-bands","change");
  await first.fire("chart-settings-apply","click");
   const applyStatus=first.element("chart-settings-status").textContent;
  first.element("chart-rsi").checked=false;await first.fire("chart-rsi","change");

@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, nextId: 1 };
+const state = { portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -44,10 +44,16 @@ const server = http.createServer((req,res) => {
   if (url.pathname === "/v1/market-health") return send(res,200,{status:"insufficient_evidence",market_health_score:null,regime:"unknown",decision_session:null,missing_components:["trend"]});
   if (url.pathname === "/v1/symbols") return send(res,200,{symbols:["CFCL","NABIL"]});
   if (url.pathname === "/v1/portfolios" && method === "GET") return send(res,200,{portfolios:state.portfolios});
-  const recoveryMatch = url.pathname.match(/^\/v1\/portfolios\/transactions\/idempotency\/([^/]+)$/);
+  const recoveryMatch = url.pathname.match(/^\/v1\/portfolios\/transactions\/idempotency\/([^/]+)(\/ledger)?$/);
   if (recoveryMatch && method === "GET") {
     const found = state.transactions.find(item => item.idempotency_key === decodeURIComponent(recoveryMatch[1]));
-    return found ? send(res,200,found) : send(res,404,{detail:"Transaction not found"});
+    if (!found) return send(res,404,{detail:"Transaction not found"});
+    if (recoveryMatch[2] === "/ledger") return send(res,200,{
+      transaction:found, portfolio_id:found.portfolio_id,
+      archived:state.archivedIds.includes(found.portfolio_id),
+      transactions:state.transactions.filter(item=>item.portfolio_id===found.portfolio_id)
+    });
+    return send(res,200,found);
   }
   if (url.pathname === "/v1/portfolios" && method === "POST") {
     let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const p={id:"p"+state.nextId++,name:data.name};state.portfolios.push(p);send(res,201,p);});return;
@@ -63,6 +69,7 @@ const server = http.createServer((req,res) => {
     if (parts.length===3 && method==="DELETE") {
       state.calls.push({method,path:url.pathname});
       state.portfolios=state.portfolios.filter(x=>x.id!==id);
+      if (!state.archivedIds.includes(id)) state.archivedIds.push(id);
       return send(res,204,null);
     }
     if (parts[3]==="positions" && method==="GET") return send(res,200,{portfolio_id:id,positions:positionRows(id),valuation_note:"Market value and unrealized P&L remain UNKNOWN until eligible timestamped prices are connected."});
@@ -416,6 +423,47 @@ async function main() {
     await page.locator("#portfolio-archive").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="No portfolio selected");
     assert.ok(state.calls.some(x=>x.method==="DELETE"&&x.path==="/v1/portfolios/p1"));
+
+    // Cross-tab archive race: commit succeeds, response is lost, then another
+    // tab archives the portfolio before this page reloads and reconciles.
+    const archiveRacePortfolio = await page.evaluate(async () => {
+      const response = await fetch("/v1/portfolios", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({name:"Archive race recovery"})
+      });
+      return response.json();
+    });
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-select").options.length===1);
+    await page.locator("#portfolio-select").selectOption(archiveRacePortfolio.id);
+    await page.locator("#portfolio-tx-symbol").fill("ARCRACE");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("2");
+    await page.locator("#portfolio-tx-price").fill("123");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    state.holdNextTransactionResponse = true;
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await new Promise((resolve,reject)=>{
+      const started=Date.now();
+      const poll=()=>state.pendingTransactionResponse?resolve():
+        Date.now()-started>8000?reject(new Error("Archive-race transaction was not committed.")):setTimeout(poll,20);
+      poll();
+    });
+    const archiveRaceKey = await page.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).key);
+    state.pendingTransactionResponse();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
+    const archiveResult = await page.evaluate(async id => {
+      const response = await fetch("/v1/portfolios/"+encodeURIComponent(id),{method:"DELETE"});
+      return response.status;
+    },archiveRacePortfolio.id);
+    assert.equal(archiveResult,204);
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("archived portfolio ledger"));
+    assert.equal(state.transactions.filter(x=>x.idempotency_key===archiveRaceKey).length,1);
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
+    assert.deepEqual(state.portfolios,[]);
     assert.deepEqual(errors,[]);
     await context.close();
 

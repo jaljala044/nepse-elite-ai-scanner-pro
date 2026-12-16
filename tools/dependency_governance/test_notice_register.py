@@ -15,10 +15,22 @@ class NoticeRegisterTests(unittest.TestCase):
             license_value=next((p["value"] for p in c.get("properties",[])
                                 if p.get("name")=="nepse:license-evidence"),"UNKNOWN")
             rows.append((c["name"],c["version"],license_value))
+        table = {}
+        for line in notices.splitlines():
+            if not line.startswith("|"):
+                continue
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if len(cells) >= 4 and cells[0].startswith("`") and cells[0].endswith("`"):
+                table[cells[0].strip("`")] = tuple(
+                    cell.strip("`") for cell in cells[1:4]
+                )
+        npm_names = {c["name"] for c in metadata["npm"]["components"]}
         for name,version,license_value in rows:
-            self.assertIn("`"+name+"`",notices,name)
-            self.assertIn("`"+str(version)+"`",notices,name)
-            self.assertIn("`"+str(license_value)+"`",notices,name)
+            self.assertIn(name, table, name)
+            scope = "npm-lock" if name in npm_names else (
+                "build-tooling" if name == "pip" else "python-environment"
+            )
+            self.assertEqual(table[name], (str(version), str(license_value), scope), name)
 
     def test_pypi_release_license_does_not_overwrite_installed_metadata(self):
         root=Path(__file__).resolve().parents[2]

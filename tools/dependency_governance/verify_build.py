@@ -7,6 +7,9 @@ from pathlib import Path
 from generate_sbom import read_lock, normalize
 
 def digest_tree(root):
+    root=Path(root)
+    if not root.exists() or not root.is_dir():
+        raise ValueError("Artifact root must be an existing directory: "+str(root))
     result={}
     for p in sorted(root.rglob("*")):
         if p.is_symlink():
@@ -16,7 +19,10 @@ def digest_tree(root):
     return result
 
 def check(root):
+    root=Path(root)
     errors=[]
+    if not root.exists() or not root.is_dir():
+        return ["Repository root must be an existing directory: "+str(root)]
     try:
         lock=read_lock(root/"backend/requirements-lock.txt")
         for line in (root/"backend/requirements.txt").read_text().splitlines():

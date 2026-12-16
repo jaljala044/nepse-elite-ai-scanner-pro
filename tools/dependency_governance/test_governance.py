@@ -61,6 +61,17 @@ class GovernanceTests(unittest.TestCase):
         a=digest_tree(self.root)
         self.write("Dockerfile","changed")
         self.assertNotEqual(a,digest_tree(self.root))
+    def test_artifact_digest_root_requires_directory(self):
+        with self.assertRaises(ValueError):
+            digest_tree(self.root/"missing")
+        file_root=self.root/"not-a-directory"
+        file_root.write_text("x")
+        with self.assertRaises(ValueError):
+            digest_tree(file_root)
+        empty=self.root/"empty"
+        empty.mkdir()
+        self.assertEqual(digest_tree(empty),{})
+        self.assertTrue(check(self.root/"missing"))
     def test_cost_positive(self):
         policy={**dict.fromkeys(FLAGS,False),"admitted_records":0}
         self.assertEqual(cost_check(policy,[{"name":"local","enabled":True,"additional_cost":0,"cost_status":"VERIFIED_ZERO","evidence":"fixture","metered":False}]),[])

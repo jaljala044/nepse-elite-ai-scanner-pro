@@ -41,11 +41,19 @@ assert.match(html, /rel="apple-touch-icon"/, "index.html must provide an apple-t
 assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/, "iOS standalone flag missing");
 assert.match(html, /name="mobile-web-app-capable" content="yes"/, "Android standalone flag missing");
 assert.match(html, /name="theme-color"/, "theme-color missing");
+assert.match(html, /id="update-status"/, "service-worker update notice needs a dedicated status element");
+assert.match(html, /getElementById\("update-status"\)/, "controllerchange must not overwrite connection status");
+assert.doesNotMatch(html, /getElementById\("connection"\).*A new app version is ready/, "update notice must not replace API connection status");
+assert.equal(read("public-build/index.html"), html, "production HTML must match source HTML");
 
 // ---- app.js service-worker registration ----------------------------------
 const app = read("app.js");
 assert.match(app, /serviceWorker" in navigator/, "app.js must feature-detect serviceWorker");
-assert.match(app, /navigator\.serviceWorker\.register\("sw\.js"\)/, "app.js must register sw.js");
+assert.match(app, /navigator\.serviceWorker\.register\("sw\.js\?v=32"\)/, "app.js must register the current versioned service worker");
+assert.equal(read("public-build/app.js"), app, "production app.js must match source");
+assert.equal(read("public-build/sw.js"), read("sw.js"), "production service worker must match source");
+assert.equal(read("public-build/chart.js"), read("chart.js"), "production chart script must match source");
+assert.equal(read("public-build/indicators.js"), read("indicators.js"), "production indicator library must match source");
 
 // ---- Service worker security contract ------------------------------------
 const sw = read("sw.js");
@@ -64,19 +72,28 @@ assert.ok(!/caches\.(open|match|put)\([^)]*v1\//.test(sw), "API responses must n
 const shellMatch = sw.match(/const SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, "sw.js must declare a SHELL asset list");
 const shellAssets = [...shellMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-const htmlAssets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+const htmlAssets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)].map((m) => m[1]);
 const build = read("build.mjs");
 const copiedAssets = build.match(/for\(const name of \[([^\]]+)\]\)\{/);
 assert.ok(copiedAssets, "build must declare shell copy list");
 const buildAssets = [...copiedAssets[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+const filePath = (asset) => asset.split("?")[0];
 for (const asset of htmlAssets) {
-  assert.ok(buildAssets.includes(asset), "index.html asset missing from build copy list: " + asset);
+  const file = filePath(asset);
+  assert.ok(buildAssets.includes(file), "index.html asset missing from build copy list: " + asset);
   assert.ok(shellAssets.includes(asset), "index.html asset missing from service-worker SHELL: " + asset);
-  assert.ok(fs.existsSync(path.join(root, asset)), "shell asset missing on disk: " + asset);
+  assert.ok(fs.existsSync(path.join(root, file)), "shell asset missing on disk: " + asset);
 }
 for (const asset of shellAssets) {
   if (asset.startsWith("icons/")) continue;
-  assert.ok(fs.existsSync(path.join(root, asset)), "SHELL lists missing file: " + asset);
+  assert.ok(fs.existsSync(path.join(root, filePath(asset))), "SHELL lists missing file: " + asset);
+}
+const cacheVersion = sw.match(/const CACHE = "nepse-shell-v(\d+)"/)?.[1];
+assert.ok(cacheVersion, "service-worker cache version missing");
+const scriptAssets = htmlAssets.filter((item) => /\.js(?:\?|$)/.test(item));
+assert.ok(scriptAssets.length > 0, "index.html must load local scripts");
+for (const asset of scriptAssets) {
+  assert.match(asset, new RegExp("\\?v=" + cacheVersion + "$"), "script URL and service-worker cache release must match: " + asset);
 }
 assert.ok(shellAssets.includes("manifest.webmanifest"), "manifest must be in the offline shell");
 

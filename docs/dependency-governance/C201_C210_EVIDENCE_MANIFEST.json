@@ -18,10 +18,54 @@
       "schema/jsf-0.82.schema.json": "f46bfb1e52731ad1280123ff3e2bd29bd18d4bc2",
       "schema/spdx.schema.json": "f04d013c74c48de35726e93e367f0f738f51135d"
     },
-    "sha256_and_validation": "PENDING_HOSTED"
+    "schema_sha256": {
+      "bom-1.5.schema.json": "067f7824b08653839ea050ae9e09ca48375eadc2652b0e2a299476e7db90335b",
+      "jsf-0.82.schema.json": "8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae",
+      "spdx.schema.json": "4f6e2b05c05d26a4f2dc5879fbc2fca94b0a28db46289d0c51345621b71cfbfc"
+    },
+    "validation": "PASS",
+    "workflow_run": 47749966412,
+    "artifact_id": 16030071033,
+    "artifact_zip_sha256": "2f6c403839ee193cca837d7e679b76f37dfd3615838684f825efbf2648842d8d",
+    "artifact_files": {
+      "resolved-sbom.json": "c1fbe2404491395b0c92443252973857c8eb2b246c6e7dbca70278455aae7e97",
+      "schema-validation.json": "9e7faa1d9f05dab029ead297ca1836d88ff037d110d8a979e6ed1b8f50db316f"
+    },
+    "validated_components": 39,
+    "validated_dependency_entries": 39,
+    "followup": "The VCS dependency is now added to the SBOM graph; new 40-component exact-head validation pending."
   },
   "scoped_c208": "e5918e18273fc6279444c9521d6b35f3bc117753",
   "production": "HOLD",
   "ai_buy": "DISABLED",
-  "admitted_records": 0
+  "admitted_records": 0,
+  "c201": {
+    "repository": "jaljala044/Nepse-master-data",
+    "source_commit": "2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622",
+    "git_tree_entries": 7133,
+    "python_files": 226,
+    "manifest_candidates": 0,
+    "ci_ast_inventory": "PENDING_EXACT_HEAD"
+  },
+  "c202": {
+    "repository": "jaljala044/nepse-smc-data",
+    "source_commit": "edbdfcff33afe0b6711639a0a56cbce0d32ea9fb",
+    "package": "nepse-shared-validation",
+    "version": "0.1.0",
+    "license_metadata": "Proprietary project component",
+    "ci_verifier": "ADDED; HOSTED_QUALIFICATION_PENDING"
+  },
+  "c205": {
+    "resolved_python_npm_components": 39,
+    "unknown_distribution_licenses": [
+      "duckdb==1.5.6"
+    ],
+    "actions_with_exact_commit_license_files": 5,
+    "unresolved": [
+      "Debian image-layer packages",
+      "root project license",
+      "frontend PNG icon attribution",
+      "VCS proprietary component redistribution rights"
+    ]
+  }
 }

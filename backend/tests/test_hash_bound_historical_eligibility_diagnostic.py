@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from tools.hash_bound_historical_eligibility_diagnostic import (
-    diagnose, load_manifest, reject_output_aliases,
+    diagnose, load_manifest, publish_reports, reject_output_aliases,
 )
 
 
@@ -149,6 +149,24 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
         parsed = list(rows(snapshot, "ledger.csv", {"symbol", "security_id", "trade_date"}))
         self.assertEqual(len(parsed), 2)
         self.assertEqual(parsed[0][1]["symbol"], "NABIL")
+
+
+    def test_report_summary_commits_to_exact_records_csv(self):
+        summary, records = diagnose(self.manifest)
+        summary_out = self.root / "out" / "summary.json"
+        records_out = self.root / "out" / "records.csv"
+        publish_reports(summary, records, summary_out, records_out)
+        published = json.loads(summary_out.read_text(encoding="utf-8"))
+        payload = records_out.read_bytes()
+        self.assertEqual(published["records_sha256"], hashlib.sha256(payload).hexdigest())
+        with records_out.open("r", encoding="utf-8", newline="") as stream:
+            self.assertEqual(len(list(csv.DictReader(stream))), 2)
+
+    def test_manifest_digest_is_for_the_bytes_that_were_parsed(self):
+        bound = load_manifest(self.manifest)
+        original = self.manifest.read_bytes()
+        self.manifest.write_text('{"schema":"changed"}', encoding="utf-8")
+        self.assertEqual(bound["manifest_sha256"], hashlib.sha256(original).hexdigest())
 
 
 if __name__ == "__main__":

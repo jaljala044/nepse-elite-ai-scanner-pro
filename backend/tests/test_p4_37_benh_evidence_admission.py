@@ -1,4 +1,6 @@
 import unittest
+import json
+from pathlib import Path
 from app.p4_37_benh_evidence_admission import (
  validate_close_only_capture, detect_expected_date_gaps, classify_benh_history_coverage,
  assess_predecessor_lineage, build_acquisition_readiness
@@ -63,6 +65,40 @@ class Steps120129Tests(unittest.TestCase):
   self.assertFalse(result["raw_response_verified"])
   self.assertFalse(result["extraction_verified"])
   self.assertFalse(result["production_admission_allowed"])
+
+ def test_retained_legacy_benh_capture_is_preserved_without_raw_response_claims(self):
+  artifact_path=Path(__file__).resolve().parents[2]/"data/evidence/benh/2026-11-28/close_only.json"
+  payload=json.loads(artifact_path.read_text(encoding="utf-8"))
+  result=validate_close_only_capture(payload)
+  self.assertEqual(result["status"],"LEGACY_RESEARCH_ONLY_EXCERPT_UNVERIFIED")
+  self.assertEqual(result["accepted_records"],22)
+  self.assertFalse(result["raw_response_verified"])
+  self.assertFalse(result["extraction_verified"])
+  self.assertFalse(result["ohlcv_eligible"])
+  self.assertFalse(result["floorsheet_eligible"])
+  self.assertFalse(result["production_admission_allowed"])
+
+ def test_legacy_excerpt_matches_by_unique_session_date_not_array_position(self):
+  p=self.payload()
+  p.pop("raw_response_sha256"); p.pop("raw_response_bytes")
+  for row in p["records"]:
+   row.pop("raw_response_sha256", None)
+  p["records"].reverse()
+  result=validate_close_only_capture(p)
+  self.assertEqual(result["status"],"LEGACY_RESEARCH_ONLY_EXCERPT_UNVERIFIED")
+  self.assertEqual(result["accepted_records"],2)
+
+ def test_primary_artifact_evidence_type_must_be_a_string(self):
+  artifact={"evidence_type": [], "source_url":"https://nepsealpha.com/notice/1",
+   "security_id":"SEC-1","predecessor":"BPW","successor":"SLBSL",
+   "event_date":"2024-02-22","effective_from":"2024-02-22","effective_to":None,
+   "evidence_refs":["notice:1"],"artifact_ref":"notices/renaming.pdf","raw_sha256":"c"*64}
+  result=assess_predecessor_lineage(predecessor="BPW",successor="SLBSL",event_date="2024-02-22",
+   evidence_refs=["notice:1"],primary_evidence_acquired=True,security_id="SEC-1",
+   effective_from="2024-02-22",primary_evidence_artifact=artifact)
+  self.assertEqual(result["status"],"SECONDARY_CANDIDATE")
+  self.assertFalse(result["primary_evidence_artifact_verified"])
+  self.assertIn("primary_evidence_artifact_metadata_invalid",result["errors"])
 
  def test_legacy_excerpt_rejects_unverified_row_raw_response_digest(self):
   p=self.payload()

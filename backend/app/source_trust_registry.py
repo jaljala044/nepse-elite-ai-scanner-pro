@@ -257,7 +257,7 @@ def build_promotion_event(
 ) -> dict[str, Any]:
     if action not in {"promote", "reject", "revoke"}:
         raise ValueError("action must be promote, reject or revoke")
-    if not decision_id.strip():
+    if not isinstance(decision_id, str) or not decision_id.strip():
         raise ValueError("decision_id is required")
     reasons = []
     if not verify_source_registry(registry, trusted_registry_sha256):

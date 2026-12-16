@@ -296,7 +296,6 @@ class PortfolioRouteTests(unittest.TestCase):
             f"/v1/portfolios/{portfolio_id}",
             f"/v1/portfolios/{portfolio_id}/positions",
             f"/v1/portfolios/{portfolio_id}/transactions",
-            f"/v1/portfolios/transactions/idempotency/not-a-real-key",
             f"/v1/portfolios/{portfolio_id}/preferences",
         ]
         for path in paths:
@@ -305,6 +304,13 @@ class PortfolioRouteTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.headers.get("cache-control"), "private, no-store, max-age=0")
                 self.assertEqual(response.headers.get("pragma"), "no-cache")
+
+        unresolved = self.client.get(
+            "/v1/portfolios/transactions/idempotency/not-a-real-key", headers=self.headers
+        )
+        self.assertEqual(unresolved.status_code, 404)
+        self.assertEqual(unresolved.headers.get("cache-control"), "private, no-store, max-age=0")
+        self.assertEqual(unresolved.headers.get("pragma"), "no-cache")
 
 if __name__ == "__main__":
     unittest.main()

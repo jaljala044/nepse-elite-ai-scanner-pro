@@ -167,17 +167,32 @@ class Agent1PhysicalReadinessTests(unittest.TestCase):
             return (result["active_generation"],
                     result["symbols_with_price_history"],
                     result["latest_eligible_session"])
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            results = list(pool.map(read_once, range(24)))
+        from app.main import _staging_db_counts
+        with patch.dict(os.environ, {"NEPSE_STAGING_DB": str(self.db)}):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(
+                    lambda _: (
+                        (lambda result: (
+                            result["active_generation"],
+                            result["symbols_with_price_history"],
+                            result["latest_eligible_session"],
+                        ))(_staging_db_counts(["AAA", "BBB", "CCC"]))
+                    ),
+                    range(24),
+                ))
         self.assertEqual(set(results), {("generation-new", 1, "2026-02-03")})
         after = hashlib.sha256(self.db.read_bytes()).hexdigest()
         self.assertEqual(after, before)
 
     def test_a22_database_environment_is_restored_after_concurrent_reads(self):
         before = dict(os.environ)
+        from app.main import _staging_db_counts
         with patch.dict(os.environ, {"NEPSE_STAGING_DB": str(self.db)}):
             with ThreadPoolExecutor(max_workers=4) as pool:
-                list(pool.map(lambda _: self._counts(), range(8)))
+                list(pool.map(
+                    lambda _: _staging_db_counts(["AAA", "BBB", "CCC"]),
+                    range(8),
+                ))
         self.assertEqual(dict(os.environ), before)
 
 

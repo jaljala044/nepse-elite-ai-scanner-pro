@@ -7,7 +7,7 @@ Configuration and attestations must be provided by the server, never HTTP.
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping
 import re
@@ -95,6 +95,36 @@ def _denied(reason: str) -> dict:
     }
 
 
+def _latest_verified_open_session(session_calendar: Mapping | None,
+                                   cutoff: datetime) -> str | None:
+    if not isinstance(session_calendar, Mapping):
+        return None
+    nepal_day = cutoff.astimezone(
+        timezone(timedelta(hours=5, minutes=45))).date()
+    eligible = []
+    for raw_day, evidence in session_calendar.items():
+        if not isinstance(evidence, Mapping) or evidence.get("status") not in {
+            "verified_open", "verified_exceptional_open",
+        }:
+            continue
+        try:
+            if isinstance(raw_day, datetime):
+                day = raw_day.date()
+            elif isinstance(raw_day, date):
+                day = raw_day
+            elif isinstance(raw_day, str):
+                day = date.fromisoformat(raw_day)
+                if day.isoformat() != raw_day:
+                    continue
+            else:
+                continue
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if day <= nepal_day:
+            eligible.append(day)
+    return max(eligible).isoformat() if eligible else None
+
+
 def evaluate_reviewed_risk_snapshot(
     *, symbol: str, horizon: str, decision_cutoff: str, record_ids: list[str],
     manifest_path: str | Path, manifest_sha256: str,
@@ -103,6 +133,7 @@ def evaluate_reviewed_risk_snapshot(
     ledger_path: str | Path, ledger_head: str, ledger_sha256: str,
     reviewer_keys: dict[str, bytes],
     attestations: Mapping[str, Mapping[str, Any]],
+    session_calendar: Mapping | None = None,
 ) -> dict:
     """Resolve signed, explicitly named evidence and reuse existing gate math.
 
@@ -117,6 +148,7 @@ def evaluate_reviewed_risk_snapshot(
         now = datetime.now(timezone.utc)
         if cutoff > now:
             return _denied("future_cutoff")
+        latest_verified_session = _latest_verified_open_session(session_calendar, cutoff)
         if not isinstance(symbol, str) or not symbol.strip():
             return _denied("invalid_symbol")
         if (not isinstance(record_ids, list) or not record_ids
@@ -196,8 +228,11 @@ def evaluate_reviewed_risk_snapshot(
                     or now - available > _POLICY_FRESHNESS[_ACTIVE_POLICY_VERSION]):
                 return _denied("stale_or_future_gate_input")
             if slot == "price_history":
-                price_features = reviewed_price_features(record, symbol=canonical_symbol,
-                                                         security_id=security_id, cutoff=decision_cutoff)
+                price_features = reviewed_price_features(
+                    record, symbol=canonical_symbol, security_id=security_id,
+                    cutoff=decision_cutoff,
+                    latest_verified_session=latest_verified_session,
+                )
             data = record.get("risk_gate_input")
             if slot != "price_history" and (not isinstance(data, dict) or not data
                     or not set(data) <= _INPUT_FIELDS):
@@ -284,6 +319,7 @@ def evaluate_reviewed_risk_snapshot(
             "ledger_head": ledger_head, "ledger_sha256": ledger_sha256,
             "legacy_risk_result": legacy, "evidence": refs,
             "reviewed_price_features": price_features,
+            "latest_verified_session": latest_verified_session,
             "named_gate_research": named,
             "qualification_status": "withheld",
             "qualification_reason": qualification_reason,

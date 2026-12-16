@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.news_feed import (
-    SOURCES, parse_rss_feed, parse_html_feed, get_news, router,
+    SOURCES, MAX_RESPONSE_BYTES, _fetch_source, parse_rss_feed, parse_html_feed, get_news, router,
 )
 
 
@@ -56,6 +56,48 @@ class NewsPublisherParserTests(unittest.TestCase):
         <item><title>External headline must be rejected</title><link>https://evil.example/story/</link></item>
         </channel></rss>"""
         self.assertEqual(parse_rss_feed(source, xml), [])
+
+    def test_fetch_rejects_cross_host_redirect_before_second_request(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        class RedirectResponse:
+            is_redirect = True
+            headers = {"location": "http://127.0.0.1/latest/meta-data"}
+            url = source["url"]
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+        class FakeClient:
+            def __init__(self, **_kwargs): self.urls = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def stream(self, method, url):
+                self.urls.append(url)
+                return RedirectResponse()
+        fake = FakeClient()
+        with patch("app.news_feed.httpx.Client", return_value=fake):
+            rows, status = _fetch_source(source, 0)
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "unavailable")
+        self.assertEqual(fake.urls, [source["url"]])
+
+    def test_fetch_caps_streamed_response_size(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        class LargeResponse:
+            is_redirect = False
+            headers = {"content-length": str(MAX_RESPONSE_BYTES + 1)}
+            url = source["url"]
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def raise_for_status(self): return None
+            def iter_bytes(self): yield b"x" * (MAX_RESPONSE_BYTES + 1)
+        class FakeClient:
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def stream(self, method, url): return LargeResponse()
+        with patch("app.news_feed.httpx.Client", return_value=FakeClient()):
+            rows, status = _fetch_source(source, 0)
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "unavailable")
+        self.assertEqual(status["error"], "ValueError")
 
 
 class NewsRouteTests(unittest.TestCase):

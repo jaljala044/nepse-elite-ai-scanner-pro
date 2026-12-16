@@ -414,7 +414,8 @@ test("scanner renders four independent horizon actions and never substitutes ano
 
 test("live feed freshness distinguishes stale source quotes from upstream request failure",async()=>{
   let live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
-    freshness:{status:"computed",symbols_with_timestamp:10,stale_symbols_gt_15min:3,newest_age_seconds:120}};
+    freshness:{status:"computed",observed_at_utc:"2026-12-16T08:00:00Z",
+      symbols_with_timestamp:10,stale_symbols_gt_15min:3,newest_age_seconds:120}};
   const h=loadPanel(app,async url=>{
     if(url==="/health")return response({status:"ok"});
     if(url==="/v1/research/readiness")return response({mode:"research_only"});
@@ -424,7 +425,7 @@ test("live feed freshness distinguishes stale source quotes from upstream reques
     return response({});
   });
   await tick();
-  assert.match(h("live-freshness-note").textContent,/STALE — 3 symbols older than 15 minutes/);
+  assert.match(h("live-freshness-note").textContent,/STALE — 3 symbols older than 15 minutes as of 2026-12-16T08:00:00Z/);
   assert.match(h("live-freshness-note").textContent,/assembled at 2026-12-16T14:00:00\+05:45/);
   assert.equal(h("market-data-freshness").textContent,"2026-12-15");
   assert.match(h("market-data-freshness-note").textContent,/payload generated 2026-12-16T08:00:00Z/);
@@ -475,14 +476,16 @@ function loadLive(fetchImpl){
 
 test("floorsheet UI distinguishes verified zero, partial rows and missing transaction evidence",async()=>{
   const cases=[
-    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{rejected:0},transactions:[]},/VERIFIED ZERO CONTRACTS/],
-    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{rejected:0},transactions:[{time:"11:00",contract_id:"1",buyer:{name:"B1"},seller:{name:"S1"},qty:2,rate:500,amount:1000}]},/PARTIAL COVERAGE/],
-    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{rejected:1},transactions:[]},/PARTIAL COVERAGE/],
-    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{},transactions:[]},/PARTIAL COVERAGE/],
-    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{rejected:"0"},transactions:[]},/PARTIAL COVERAGE/],
-    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{rejected:0}},/UNAVAILABLE — floorsheet transaction coverage/],
+    [{status:"no_contracts",symbol:"NABIL",session:"2026-12-15",
+      session_totals:{market_trades:4},symbol_totals:{qty:0,amount:0,trades:0},
+      validation:{total:0,accepted:4},transactions:[]},/VERIFIED ZERO CONTRACTS/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{total:0,accepted:4},session_totals:{market_trades:4},transactions:[{time:"11:00",contract_id:"1",buyer:{name:"B1"},seller:{name:"S1"},qty:2,rate:500,amount:1000}]},/PARTIAL COVERAGE/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{total:1,accepted:3},session_totals:{market_trades:4},transactions:[]},/PARTIAL COVERAGE/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{},session_totals:{market_trades:4},transactions:[]},/PARTIAL COVERAGE/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{total:"0",accepted:4},session_totals:{market_trades:4},transactions:[]},/PARTIAL COVERAGE/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{total:0,accepted:4},session_totals:{market_trades:4}},/UNAVAILABLE — floorsheet transaction coverage/],
     [{status:"unavailable",symbol:"NABIL",reason:"session_not_available"},/UNAVAILABLE — session_not_available/],
-    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:-1},validation:{rejected:0},transactions:[]},/UNAVAILABLE — floorsheet transaction coverage/]
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:-1},validation:{total:0,accepted:4},session_totals:{market_trades:4},transactions:[]},/UNAVAILABLE — floorsheet transaction coverage/]
   ];
   for(const [payload,expected] of cases){
     const byId=loadLive(async url=>{
@@ -527,6 +530,13 @@ test("company and live quote panels explicitly report absent source timestamps",
   await tick();
   assert.match(byId("live-quote-strip").innerHTML,/as of 2026-12-16T10:00:00Z · 30m old · STALE/);
   assert.match(byId("company-profile").innerHTML,/as of 2026-12-16T10:00:00Z · 30m old · STALE/);
+  quote.freshness={last_updated:"2026-02-30T10:00:00Z",age_seconds:null,stale:true};
+  byId("chart-symbol").value="CFCL";
+  await byId("chart-symbol").handlers.change();
+  await tick();
+  await tick();
+  assert.match(byId("live-quote-strip").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
+  assert.match(byId("company-profile").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
 });
 
 
@@ -572,6 +582,29 @@ test("financial dashboard preserves source units, periods and provenance without
   assert.match(rendered,/2,500,000 NPR/);
   assert.match(rendered,/Metric unit mapping unavailable/);
   assert.match(rendered,/unresolved_source_unit_mapping/);
+test("freshness snapshot without a valid observation timestamp is never shown as current",async()=>{
+  const live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
+    freshness:{status:"computed",symbols_with_timestamp:10,stale_symbols_gt_15min:0,newest_age_seconds:10}};
+  const h=loadPanel(app,async url=>{
+    if(url==="/health")return response({status:"ok"});
+    if(url==="/v1/research/readiness")return response({mode:"research_only"});
+    if(url==="/v1/market-health")return response({});
+    if(url==="/v1/symbols")return response({symbols:[]});
+    if(url==="/v1/live/market")return response(live);
+    return response({});
+  });
+  await tick();
+  assert.match(h("live-freshness-note").textContent,/FRESHNESS UNKNOWN — freshness observation time is missing or invalid/);
+  assert.match(h("live-freshness-note").textContent,/cached ages are not treated as current/);
+});
+
+test("service worker cache version changes to invalidate cached frontend scripts",()=>{
+  const worker=fs.readFileSync(path.join(root,"sw.js"),"utf8");
+  const publicWorker=fs.readFileSync(path.join(root,"public-build","sw.js"),"utf8");
+  assert.deepEqual(Buffer.from(worker),Buffer.from(publicWorker));
+  assert.match(worker,/const CACHE = "nepse-shell-v14"/);
+});
+
   assert.match(rendered,/Unverified unit hint \(not applied\) NPR thousands/);
   assert.match(rendered,/Unit normalization factor \(not applied\) unavailable/);
   assert.match(rendered,/reported/);

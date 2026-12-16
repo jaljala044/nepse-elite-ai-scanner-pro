@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Corporate Action Restrictions v1",
+  "description": "Versioned schema contract for corporate action restrictions and clearance",
+  "type": "object",
+  "required": [
+    "security_id",
+    "action_type",
+    "ex_date",
+    "record_date",
+    "pay_date",
+    "status",
+    "generation_id",
+    "schema_version",
+    "source_provenance",
+    "created_at_utc"
+  ],
+  "properties": {
+    "security_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Foreign key to security_master.security_id"
+    },
+    "action_type": {
+      "enum": ["BONUS", "RIGHTS", "DIVIDEND", "MERGER", "SPLIT", "CONSOLIDATION", "OTHER"],
+      "description": "Corporate action type"
+    },
+    "ex_date": {
+      "type": "string",
+      "format": "date",
+      "description": "ISO 8601 ex-dividend/ex-rights date"
+    },
+    "record_date": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "ISO 8601 record date"
+    },
+    "pay_date": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "ISO 8601 payment date"
+    },
+    "status": {
+      "enum": ["ANNOUNCED", "APPROVED", "COMPLETED", "CANCELLED"],
+      "description": "Corporate action status"
+    },
+    "ratio_numerator": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Ratio numerator (e.g., 1 for 1:1 bonus)"
+    },
+    "ratio_denominator": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "Ratio denominator (e.g., 1 for 1:1 bonus)"
+    },
+    "amount_per_share": {
+      "type": ["number", "null"],
+      "description": "Amount per share (NPR) for dividends",
+      "multipleOf": 0.01
+    },
+    "clearance_status": {
+      "enum": ["PENDING", "CLEARED", "REJECTED"],
+      "description": "Corporate action clearance status"
+    },
+    "clearance_evidence_id": {
+      "type": ["string", "null"],
+      "description": "Evidence ID for clearance verification"
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Generation identifier this record belongs to"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "source_provenance": {
+      "type": "object",
+      "required": ["source_id", "source_payload_sha256", "retrieved_at_utc"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "retrieved_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of record creation"
+    }
+  },
+  "additionalProperties": false,
+  "uniqueKeys": {
+    "action_key": ["security_id", "action_type", "ex_date"]
+  }
+}

@@ -175,3 +175,33 @@ Branch `agent11/final-release-qualification` @bbae9c43+.
 - TASK04: OPS-01..20 in matrix; 6 INTEGRATION_PASS via rehearsal, 13 pending.
 - TASK06: release_decision.json v2.0 per-mode detail; decisions A/B CONDITIONAL, C HOLD(D-A3-02), D HOLD(owner ceremony), E FAILED/disabled.
 
+## Update 2026-12-03k — LEVEL 5 heads
+
+Agent 3 `23c1b9bf` (PR #561 successor, agent3/quantitative-strategy-validation): D-A3-02 closure suite 7 tests + corporate_action_ledger.py (CA simulation: bonus/split/dividend/rights/merger/suspension, Decimal accounting, cash-in-lieu, fail-closed marks) + robustness 6 scenarios + risk-gated integration. Agent-11 suites re-run: isa_bt 11 + v3 38 + da3 7 + robustness 6 + riskgate 7 + CA 27 = green. ISA-BT006 upgraded to SYNTHETIC_TEST_PASS pending deeper independent audit of CA ledger math.
+
+## Update 2026-12-03l — AGENT 9 L3 FINAL APPLICATION QUALIFICATION
+
+Branch `agent9/l3-final-application-qualification`; draft PR #566 (base PR #563 @c73ef4bc).
+- T06 merges: agent3 75c4a4b5, agent2 84d49ec4, agent11 f86dada1; producer agent8 ed9ef0c5.
+- T07 REAL P341 import: bundle rel-2026-12-02n_2026-12-02s, 20 tables/549,805 rows, VERIFY-OK, idempotent, gen switch+rollback, NBL readback 2,490 rows; eligible=0 admitted=0. Original handoff rejection reproduced (fail-closed live_chain).
+- T08 certification isolation: 12/12 adversarial tests @59ecdbac.
+- T09 contract compat: verified_turnover.py (nepse-turnover-reader/1) adopted; RELEASE_CONTRACT_COMPAT doc; /2-only schema rule.
+- T10 release-status panel + /v1/release-status (66e70d70); T11 dataflow 9 DATA_BEARING/24 RESTRICTED/0 err.
+- T12 positive-path qualification 68/68 @54aef0cd (8 components, 4 horizons, costs, settlement, independent expected values).
+- T13 ops resilience 9/9 executed @a22d5aa3; T14 load evidence raw CSV + CI artifact upload + p99 doc @0e720467 (101-vs-121ms remains UNRESOLVED, no silent selection).
+- T15 inventory/security audit @46c70c70: 185MB evidence retained (manifest-bound), no credentials, Mode E hard-disabled, dataflow evidence slimmed 1.5MB->24KB.
+- T16 E2E bound: docs/L3_FINAL_E2E_2026-12-03.md — Leg A real zero-admission + Leg B synthetic certified.
+- T17 handoff: docs/AGENT9_L3_ACCEPTANCE_HANDOFF_2026-12-03.md — full acceptance matrix, SHAs, evidence, financial declaration ($0).
+Pending: Agent 11 independent qualification; owner physical-device acceptance; exact-head CI on PR #566.
+
+## Update 2026-12-04a — AGENT 9 FINAL APPLICATION CONSOLIDATION (F01-F07)
+
+Branch agent9/l3-final-application-qualification (PR #566), head b3655109+.
+- F01 merges: agent11 ca677472 (L5 OPS 143->156 rows), agent3 06fc76f2 (L5 portfolio validation), agent2 5d26e1d6 (F01-F09 auth+OCR), agent8 32b455bc (L4 release-status, conflicts resolved).
+- F02 canonical w-bundle rel-2026-12-02n_2026-12-03w (producer c3e68300) consumed: 21 tables/633,338 typed rows, VERIFY-OK, idempotent, s->w switch, w->s + s->w rollbacks; turnover sidecar typed-verified 83,534 rows; session_date compatible; 549,804-vs-549,805 reconciled (summary JSON rows=1 not a table). Evidence f02_canonical_bundle_w_2026-12-04.json.
+- F03 single release-status service: unified nepse-release-status/1 merging agent8 nested + agent9 flat; /v1/release-status canonical + /v1/research/release-status alias; 8/8 tests; hardcoded warning stat removed.
+- F04 dataflow retest: 9 DATA_BEARING / 24 RESTRICTED / 0 err post-merge.
+- F05 owner staging access doc (read-only, zero-cost, no public deploy).
+- F06 fresh benchmark 1,980 reqs 0 errors @83310d0f (load_f06/); p99 101-vs-121ms still UNRESOLVED.
+- F07 freeze doc FINAL_CONSOLIDATION_2026-12-04.md; admitted=0; prod AI DISABLED; $0.
+Pending: Agent 11 final qualification on frozen head; owner physical-device acceptance; exact-head CI on PR #566.

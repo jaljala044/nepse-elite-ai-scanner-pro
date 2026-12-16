@@ -1,0 +1,21 @@
+{
+  "security_id": "NEPSE:ABC",
+  "action_type": "DIVIDEND",
+  "ex_date": "2026-12-15",
+  "record_date": "2026-12-14",
+  "pay_date": "2026-12-20",
+  "status": "ANNOUNCED",
+  "ratio_numerator": null,
+  "ratio_denominator": null,
+  "amount_per_share": 5.00,
+  "clearance_status": "PENDING",
+  "clearance_evidence_id": null,
+  "generation_id": "gen-2026-12-04a",
+  "schema_version": "1.0.0",
+  "source_provenance": {
+    "source_id": "nepse_corporate_actions",
+    "source_payload_sha256": "f6789012345678901234567890abcdef1234567890abcdef1234567890abcdef",
+    "retrieved_at_utc": "2026-12-04T10:00:00Z"
+  },
+  "created_at_utc": "2026-12-04T10:00:00Z"
+}

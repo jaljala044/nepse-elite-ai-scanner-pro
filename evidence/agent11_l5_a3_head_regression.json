@@ -1,0 +1,14 @@
+{
+ "artifact": "agent11_l5_a3_head_regression",
+ "producer_head": "06fc76f2f359ac0651b4c8dc1f6e165bffc56871",
+ "branch": "agent3/l5-historical-portfolio-validation",
+ "supersedes": "23c1b9bf",
+ "regression_reason": "head advanced with correction_impact restriction patch",
+ "results": {
+  "isa_bt_v3": "49/49 OK (incl D-A3-02 settlement guard)",
+  "corporate_action_ledger+correction_impact": "45/45 OK",
+  "level4_suites": "45/45 OK",
+  "agent11_ca_math": "20/20 OK (rerun vs new head)"
+ },
+ "admitted_records": 0
+}

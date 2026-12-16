@@ -1,10 +1,11 @@
 {
- "prior_records": 49,
- "symbols": 22,
+ "prior_records": 8,
+ "symbols": 6,
  "rejected": {
   "not_extracted": 174,
-  "missing_period": 78,
-  "missing_growth_input": 190
+  "missing_period": 3,
+  "missing_unit": 297,
+  "missing_growth_input": 9
  },
  "by_symbol_periods": {
   "BNL": [
@@ -21,82 +22,11 @@
   "EBL": [
    "4th Quarter 2080/2081"
   ],
-  "EDBL": [
-   "4th Quarter 2078/2079",
-   "4th Quarter 2079/2080"
-  ],
-  "GILB": [
-   "1st Quarter 2079/2080",
-   "1st Quarter 2080/2081",
-   "1st Quarter 2081/2082",
-   "3rd Quarter 2079/2080",
-   "4th Quarter 2079/2080",
-   "4th Quarter 2080/2081"
-  ],
-  "HBL": [
-   "1st Quarter 2079/2080"
-  ],
-  "ICFC": [
-   "1st Quarter 2079/2080",
-   "1st Quarter 2080/2081",
-   "2nd Quarter 2079/2080",
-   "2nd Quarter 2080/2081",
-   "3rd Quarter 2079/2080",
-   "4th Quarter 2078/2079",
-   "4th Quarter 2079/2080"
-  ],
-  "KBL": [
-   "4th Quarter 2078/2079"
-  ],
   "MBL": [
    "4th Quarter 2079/2080"
   ],
-  "NABBC": [
-   "4th Quarter 2080/2081"
-  ],
-  "NFS": [
-   "1st Quarter 2078/2079",
-   "1st Quarter 2079/2080",
-   "2nd Quarter 2077/2078",
-   "3rd Quarter 2077/2078",
-   "4th Quarter 2077/2078"
-  ],
-  "NLICL": [
-   "4th Quarter 2077/2078",
-   "4th Quarter 2080/2081"
-  ],
-  "NMBMF": [
-   "2nd Quarter 2082/2083",
-   "4th Quarter 2080/2081",
-   "4th Quarter 2081/2082"
-  ],
-  "NTC": [
-   "4th Quarter 2079/2080"
-  ],
-  "NUBL": [
-   "1st Quarter 2079/2080"
-  ],
-  "RLFL": [
-   "4th Quarter 2080/2081"
-  ],
-  "SADBL": [
-   "2nd Quarter 2079/2080"
-  ],
-  "SANIMA": [
-   "1st Quarter 2079/2080"
-  ],
-  "SPIL": [
-   "4th Quarter 2080/2081",
-   "4th Quarter 2081/2082",
-   "4th Quarter 2082/2083"
-  ],
-  "SWMF": [
-   "4th Quarter 2079/2080",
-   "4th Quarter 2080/2081"
-  ],
   "UNL": [
-   "4th Quarter 2078/2079",
-   "4th Quarter 2082/2083"
+   "4th Quarter 2078/2079"
   ]
  },
  "output": "evidence/sharesansar_fundamentals_2026-12-02/extracted/p158_prior_fundamentals.jsonl"

@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Intraday Candles v1",
+  "description": "Versioned schema contract for intraday candle data",
+  "type": "object",
+  "required": [
+    "security_id",
+    "candle_timestamp_utc",
+    "interval_minutes",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "generation_id",
+    "schema_version",
+    "source_provenance",
+    "created_at_utc"
+  ],
+  "properties": {
+    "security_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Foreign key to security_master.security_id"
+    },
+    "candle_timestamp_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of candle start (aligned to interval)"
+    },
+    "interval_minutes": {
+      "enum": [1, 5, 15, 30, 60, "SESSION"],
+      "description": "Candle interval in minutes or SESSION for full trading session"
+    },
+    "open": {
+      "type": "number",
+      "description": "Opening price (NPR)",
+      "multipleOf": 0.01
+    },
+    "high": {
+      "type": "number",
+      "description": "Highest price (NPR)",
+      "multipleOf": 0.01
+    },
+    "low": {
+      "type": "number",
+      "description": "Lowest price (NPR)",
+      "multipleOf": 0.01
+    },
+    "close": {
+      "type": "number",
+      "description": "Closing price (NPR)",
+      "multipleOf": 0.01
+    },
+    "volume": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Trading volume (shares)"
+    },
+    "vwap": {
+      "type": ["number", "null"],
+      "description": "Volume-weighted average price",
+      "multipleOf": 0.01
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Generation identifier this record belongs to"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "source_provenance": {
+      "type": "object",
+      "required": ["source_id", "source_payload_sha256", "retrieved_at_utc"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "retrieved_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of record creation"
+    },
+    "eligibility_status": {
+      "enum": ["ELIGIBLE", "QUARANTINED", "EXCLUDED"],
+      "description": "Data eligibility status"
+    }
+  },
+  "additionalProperties": false,
+  "uniqueKeys": {
+    "candle_key": ["security_id", "candle_timestamp_utc", "interval_minutes"]
+  }
+}

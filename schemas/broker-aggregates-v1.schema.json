@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Broker Aggregates v1",
+  "description": "Versioned schema contract for broker aggregate data with seven rolling windows",
+  "type": "object",
+  "required": [
+    "security_id",
+    "broker_id",
+    "window_type",
+    "window_start_date",
+    "window_end_date",
+    "buy_quantity",
+    "sell_quantity",
+    "buy_amount",
+    "sell_amount",
+    "net_quantity",
+    "net_amount",
+    "transaction_count",
+    "participation_ratio",
+    "generation_id",
+    "schema_version",
+    "source_provenance",
+    "created_at_utc"
+  ],
+  "properties": {
+    "security_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Foreign key to security_master.security_id"
+    },
+    "broker_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Broker identifier"
+    },
+    "window_type": {
+      "enum": ["1D", "1W", "1M", "3M", "6M", "1Y", "2Y"],
+      "description": "Rolling window type"
+    },
+    "window_start_date": {
+      "type": "string",
+      "format": "date",
+      "description": "ISO 8601 window start date"
+    },
+    "window_end_date": {
+      "type": "string",
+      "format": "date",
+      "description": "ISO 8601 window end date"
+    },
+    "buy_quantity": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Total buy quantity (shares)"
+    },
+    "sell_quantity": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Total sell quantity (shares)"
+    },
+    "buy_amount": {
+      "type": "number",
+      "description": "Total buy amount (NPR)",
+      "multipleOf": 0.01
+    },
+    "sell_amount": {
+      "type": "number",
+      "description": "Total sell amount (NPR)",
+      "multipleOf": 0.01
+    },
+    "net_quantity": {
+      "type": "integer",
+      "description": "Net quantity (buy - sell)"
+    },
+    "net_amount": {
+      "type": "number",
+      "description": "Net amount (NPR)",
+      "multipleOf": 0.01
+    },
+    "transaction_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of transactions"
+    },
+    "participation_ratio": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Broker participation ratio (0-1)"
+    },
+    "average_buy_price": {
+      "type": ["number", "null"],
+      "description": "Average buy price (NPR)",
+      "multipleOf": 0.01
+    },
+    "average_sell_price": {
+      "type": ["number", "null"],
+      "description": "Average sell price (NPR)",
+      "multipleOf": 0.01
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Generation identifier this record belongs to"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "source_provenance": {
+      "type": "object",
+      "required": ["source_id", "source_payload_sha256", "retrieved_at_utc"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "retrieved_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of record creation"
+    },
+    "eligibility_status": {
+      "enum": ["ELIGIBLE", "QUARANTINED", "EXCLUDED"],
+      "description": "Data eligibility status"
+    }
+  },
+  "additionalProperties": false,
+  "uniqueKeys": {
+    "broker_window": ["security_id", "broker_id", "window_type", "window_end_date"]
+  }
+}

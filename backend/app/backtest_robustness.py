@@ -23,6 +23,12 @@ SCENARIOS = [
     "sideways_market",
     "distribution_regime",
     "consecutive_losses",
+    "sustained_uptrend",
+    "sharp_correction",
+    "liquidity_contraction",
+    "false_breakout",
+    "price_gap",
+    "extended_suspension",
     "parameter_sensitivity",
     "out_of_sample",
     "walk_forward",
@@ -66,6 +72,51 @@ def stress_bars(bars: list[dict], scenario: str, *, seed: int = 7) -> list[dict]
         for i, b in enumerate(out):
             if i % 7 == 0:
                 b["close"] = b["close"] * 0.90
+    elif scenario == "sustained_uptrend":
+        for i, b in enumerate(out):
+            b["close"] = b["close"] * (1.01 + 0.001 * i)
+            b["high"] = max(b["high"], b["close"] * 1.01)
+            b["low"] = min(b["low"], b["close"] * 0.99)
+    elif scenario == "sharp_correction":
+        # gap down then partial recovery — distinct from the gradual
+        # market_correction drift
+        for i, b in enumerate(out):
+            if i == len(out) // 3:
+                b["open"] = b["open"] * 0.80
+                b["close"] = b["close"] * 0.75
+                b["low"] = b["low"] * 0.70
+            elif i > len(out) // 3:
+                b["close"] = b["close"] * 0.97
+    elif scenario == "liquidity_contraction":
+        # volume dries up progressively, not a flat cut
+        for i, b in enumerate(out):
+            b["volume"] = b["volume"] * max(0.05, 1.0 - 0.08 * i)
+    elif scenario == "false_breakout":
+        # spike above then immediate reversal — breakout fails
+        mid = len(out) // 2
+        for i, b in enumerate(out):
+            if i == mid:
+                b["high"] = b["high"] * 1.15
+                b["close"] = b["close"] * 1.10
+            elif i == mid + 1:
+                b["open"] = b["open"] * 0.92
+                b["close"] = b["close"] * 0.88
+                b["low"] = b["low"] * 0.85
+    elif scenario == "price_gap":
+        # overnight gap through stop levels on alternating bars
+        for i, b in enumerate(out):
+            if i % 4 == 2:
+                b["open"] = b["open"] * 0.85
+                b["close"] = min(b["close"], b["open"] * 1.02)
+                b["low"] = min(b["low"], b["open"] * 0.98)
+    elif scenario == "extended_suspension":
+        # long halt: bars carry stale prices flagged suspended;
+        # volume collapses to zero — no executable liquidity
+        for i, b in enumerate(out):
+            if len(out) // 4 <= i < 3 * len(out) // 4:
+                b["volume"] = 0
+                b["suspended"] = True
+                b["close"] = b["close"]  # stale mark, not a trade
     elif scenario == "small_sample":
         out = out[: max(10, len(out) // 10)]
     elif scenario in ("parameter_sensitivity", "out_of_sample",

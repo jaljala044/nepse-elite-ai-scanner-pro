@@ -30,8 +30,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -41,19 +43,53 @@ from extract_p158_ocr import detect_period as ocr_detect_period
 
 
 def num_variants(v: float) -> list[str]:
-    """Render a value as it might appear in PDF text."""
-    outs = set()
-    if float(v).is_integer():
-        i = int(v)
-        outs.add(f"{i:,}")
-        outs.add(str(i))
-        # parenthesised negative
-        if i < 0:
-            outs.add(f"({abs(i):,})")
+    """Render a value as it might appear in PDF text.
+
+    V79/V80: rendered via Decimal (no float artifacts) and all sign
+    conventions covered — leading minus, accounting parentheses,
+    trailing minus, and explicit plus. Zero renders with and without
+    decimals so '0' statements verify."""
+    try:
+        d = Decimal(str(v))
+    except Exception:  # noqa: BLE001
+        return []
+    if not d.is_finite():
+        return []
+    a = abs(d)
+    int_like = a == a.to_integral_value()
+    mags = set()
+    if int_like:
+        i = int(a)
+        mags = {f"{i:,}", str(i)}
+        if d == 0:
+            mags |= {"0.00", "0.0"}
     else:
-        outs.add(f"{v:,.2f}".rstrip("0").rstrip("."))
-        outs.add(f"{v:,.4f}".rstrip("0").rstrip("."))
+        for dec in (4, 2):
+            s = format(a, f",.{dec}f").rstrip("0").rstrip(".")
+            mags.add(s)
+        mags.add(format(a.normalize(), "f"))
+    outs = set()
+    for m in mags:
+        if not m or m in ("-", "."):
+            continue
+        if d < 0:
+            # a negative reported value must carry an explicit sign
+            # marker — a bare magnitude would false-positive on
+            # unrelated positive figures (V79).
+            outs.update([f"-{m}", f"({m})", f"{m}-"])
+        else:
+            outs.update([m, f"+{m}"])
     return sorted(outs, key=len, reverse=True)
+
+
+def _token_re(variant: str) -> "re.Pattern[str]":
+    """Exact numeric-token match: the variant must not be embedded in
+    a longer digit/comma sequence (V70 — '1,234' must not match inside
+    '11,234' or '1,2345'). A trailing run of zeros after a decimal
+    point ('121,000,000.00') denotes the same value and is allowed;
+    nonzero decimals ('1,234.56') are rejected."""
+    esc = re.escape(variant)
+    return re.compile(rf"(?<![\d.,]){esc}(?:\.0+)?(?![\d.,])")
 
 
 def label_patterns_for(name: str) -> list[str]:
@@ -84,32 +120,65 @@ def verify_record(rec: dict) -> dict:
     prov = rec.get("metric_provenance") or {}
     checks = {}
     for name, reported in metrics.items():
-        if not isinstance(reported, (int, float)):
+        if isinstance(reported, bool) or \
+                not isinstance(reported, (int, float)):
+            continue
+        if not math.isfinite(float(reported)):
+            # V82: NaN/Infinity can never verify against source text.
+            checks[name] = {"reported": repr(reported),
+                            "literal_present": False,
+                            "near_label": False,
+                            "error": "nonfinite_value"}
             continue
         variants = num_variants(float(reported))
+        token_res = [(var, _token_re(var)) for var in variants]
         literal_pages = set()
         near_label_pages = set()
         pats = label_patterns_for(name)
         for pno, text in pages:
-            for var in variants:
-                if var in text:
+            # V79: token matches are computed on the FULL page text so
+            # digit/comma boundaries are always enforced; a label
+            # window that begins mid-number must not validate a
+            # truncated fragment like the '974' of '(4,109,974)'.
+            token_hits = []  # (start, end) spans per variant
+            for var, rx in token_res:
+                token_hits.extend(mm.span() for mm in rx.finditer(text))
+            for var, rx in token_res:
+                if rx.search(text):
                     literal_pages.add(pno)
-            for pat in pats:
-                for m in re.finditer(pat, text, re.I):
-                    window = "\n".join(
-                        text[m.end():m.end() + 300].split("\n")[:3])
-                    if any(var in window for var in variants):
-                        near_label_pages.add(pno)
+            if token_hits:
+                for pat in pats:
+                    for m in re.finditer(pat, text, re.I):
+                        lo, hi = m.end(), m.end() + 300
+                        if any(lo <= s <= hi for s, _ in token_hits):
+                            near_label_pages.add(pno)
+                            break
+                    if pno in near_label_pages:
+                        break
         claimed = set()
         p = prov.get(name) or {}
         for ref in (p.get("pages") or p.get("page_refs") or []):
             claimed.add(ref if isinstance(ref, int) else ref)
+        if not claimed and isinstance(p.get("page"), int):
+            claimed.add(p["page"])  # OCR/text single-page provenance
+        found = literal_pages | near_label_pages
+        if claimed and found and not (claimed & found):
+            page_status = "page_mismatch"
+        elif claimed and found:
+            page_status = "page_confirmed"
+        elif claimed and not found:
+            page_status = "value_not_found"
+        else:
+            page_status = "no_page_reference"
         checks[name] = {
             "reported": reported,
             "literal_pages": sorted(literal_pages),
             "near_label_pages": sorted(near_label_pages),
             "literal_present": bool(literal_pages),
             "near_label": bool(near_label_pages),
+            "claimed_pages": sorted(
+                c for c in claimed if isinstance(c, int)),
+            "page_evidence": page_status,
         }
     verdict["metric_checks"] = checks
     # error-class flags
@@ -119,11 +188,28 @@ def verify_record(rec: dict) -> dict:
                 1900 <= abs(reported) <= 2100 and \
                 float(reported).is_integer():
             flags.append(f"year_range_value:{name}={reported}")
-    unit_pat, unit_mult = detect_unit(full)
+    unit_pat, unit_mult, _unit_conflict = detect_unit(full)
     verdict["unit_detected"] = unit_pat
     verdict["unit_multiplier_detected"] = unit_mult
     verdict["unit_matches_record"] = (
         unit_mult == rec.get("unit_multiplier"))
+    # V86: the claimed fiscal period must be evidenced in the document
+    # itself — a BS label like '2082/2083' may appear as '2082/83'.
+    fy = rec.get("bs_fiscal_year")
+    if fy and "/" in str(fy):
+        a, b = str(fy).split("/", 1)
+        variants = {str(fy), f"{a}/{b[-2:]}",
+                    f"{a}-{b[-2:]}", f"{a} - {b[-2:]}"}
+        verdict["period_evidence"] = any(
+            v.lower() in full.lower() for v in variants)
+    else:
+        verdict["period_evidence"] = None
+    # V88: restated statements carry their own publication instant;
+    # downstream availability gates must treat them like any other
+    # period evidence (publication_dates/fetched_at <= decision).
+    verdict["classification"] = rec.get("classification")
+    verdict["is_restatement"] = "RESTATED" in str(
+        rec.get("classification") or "").upper()
     verdict["error_flags"] = flags
     n_metrics = len(checks)
     verdict["metrics_literal_ok"] = sum(

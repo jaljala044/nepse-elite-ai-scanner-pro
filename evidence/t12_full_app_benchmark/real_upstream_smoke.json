@@ -1,0 +1,20 @@
+{
+ "artifact": "t12_real_upstream_smoke",
+ "generated_utc": "2026-12-05T14:41:01Z",
+ "head": "e0ea41047c95dafe8bc12896aeaf6b58b4efed0b",
+ "provider": "ACTUAL upstream \u2014 default live_market.BASE (yonepse GitHub raw mirror); no stub, no NEPSE_PERF_UPSTREAM override",
+ "runtime": "app.main:app via uvicorn full_app_server.py",
+ "cold_request_ms": 2937,
+ "cold_http": 200,
+ "warm_c16_n200": {
+  "p50_ms": 40.92,
+  "p95_ms": 47.0,
+  "p99_ms": 51.14,
+  "max_ms": 55.4,
+  "errors": 0,
+  "http_codes": {
+   "200": 200
+  }
+ },
+ "note": "Separate from stub-provider benchmark per T12; warm cache, single uvicorn worker, localhost client"
+}

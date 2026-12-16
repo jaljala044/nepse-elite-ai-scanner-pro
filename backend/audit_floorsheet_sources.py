@@ -116,10 +116,12 @@ def audit_source(name: str, path: Path) -> dict[str, Any]:
                 symbol_totals[symbol] += int(quantity)
             except (ValueError, InvalidOperation, TypeError, KeyError) as exc:
                 invalid.append({"line": line, "error": str(exc), "row": row})
+    with path.open("r", encoding="utf-8-sig") as handle:
+        physical_rows = sum(1 for _ in handle) - 1
     dates = sorted({r["date"] for r in records.values() if r["date"]})
     return {
         "name": name, "path": str(path), "sha256": digest,
-        "rows": sum(1 for _ in path.open("r", encoding="utf-8-sig")) - 1,
+        "rows": physical_rows,
         "valid_contracts": len(records), "duplicate_contracts": duplicates,
         "invalid_rows": invalid, "date_mismatches": date_mismatches,
         "dates": dates, "shares": qty_total,

@@ -1,0 +1,180 @@
+{
+ "kind": "agent9_load_benchmark",
+ "endpoints": {
+  "market_health@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 104.9,
+   "p50_ms": 139.7,
+   "p95_ms": 246.4,
+   "p99_ms": 369.9,
+   "max_ms": 446.5,
+   "codes": {
+    "200": 400
+   }
+  },
+  "readiness@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 29.9,
+   "p50_ms": 536.7,
+   "p95_ms": 765.0,
+   "p99_ms": 883.1,
+   "max_ms": 956.7,
+   "codes": {
+    "200": 400
+   }
+  },
+  "signals@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 97.5,
+   "p50_ms": 147.1,
+   "p95_ms": 261.9,
+   "p99_ms": 360.6,
+   "max_ms": 374.8,
+   "codes": {
+    "200": 400
+   }
+  },
+  "unified@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 86.8,
+   "p50_ms": 151.0,
+   "p95_ms": 330.9,
+   "p99_ms": 380.2,
+   "max_ms": 382.3,
+   "codes": {
+    "200": 400
+   }
+  },
+  "reliability@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 97.7,
+   "p50_ms": 151.9,
+   "p95_ms": 267.2,
+   "p99_ms": 313.9,
+   "max_ms": 323.9,
+   "codes": {
+    "200": 400
+   }
+  },
+  "symbol_data@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 66.2,
+   "p50_ms": 245.1,
+   "p95_ms": 323.1,
+   "p99_ms": 379.4,
+   "max_ms": 381.8,
+   "codes": {
+    "200": 400
+   }
+  },
+  "broker_summary@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 111.8,
+   "p50_ms": 143.8,
+   "p95_ms": 225.2,
+   "p99_ms": 231.0,
+   "max_ms": 236.7,
+   "codes": {
+    "200": 400
+   }
+  },
+  "volume_profile@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 103.8,
+   "p50_ms": 146.8,
+   "p95_ms": 239.8,
+   "p99_ms": 265.2,
+   "max_ms": 275.2,
+   "codes": {
+    "200": 400
+   }
+  },
+  "scan_post@16": {
+   "requests": 400,
+   "ok_2xx": 400,
+   "expected_client_errors": 0,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 43.9,
+   "p50_ms": 366.4,
+   "p95_ms": 481.0,
+   "p99_ms": 553.0,
+   "max_ms": 555.8,
+   "codes": {
+    "200": 400
+   }
+  },
+  "invalid_symbol@16": {
+   "requests": 400,
+   "ok_2xx": 0,
+   "expected_client_errors": 400,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 114.3,
+   "p50_ms": 123.8,
+   "p95_ms": 220.9,
+   "p99_ms": 322.3,
+   "max_ms": 323.8,
+   "codes": {
+    "404": 400
+   }
+  },
+  "malformed_post@16": {
+   "requests": 400,
+   "ok_2xx": 0,
+   "expected_client_errors": 400,
+   "unexpected_errors": 0,
+   "error_pct": 0.0,
+   "requests_per_sec": 117.4,
+   "p50_ms": 120.4,
+   "p95_ms": 242.9,
+   "p99_ms": 317.3,
+   "max_ms": 322.0,
+   "codes": {
+    "422": 400
+   }
+  }
+ },
+ "environment": {
+  "host": "macOS-12.7.6-x86_64-i386-64bit-Mach-O",
+  "machine": "x86_64",
+  "python": "3.15.2",
+  "app": "uvicorn app.main:app (local, not container)",
+  "dataset": "60-session NABIL ingest fixture (same shape as CI load-test seed)",
+  "git_head": "9a67851a8ea0436c06b1c76c82ea7abce2b5d82b",
+  "note": "Local bare-metal run; CI container numbers are recorded separately in docs/"
+ },
+ "generated_at": "2026-12-04T09:38:38Z"
+}

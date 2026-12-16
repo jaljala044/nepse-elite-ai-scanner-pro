@@ -8,6 +8,7 @@ Do not run against a production database.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import subprocess
 import time
@@ -24,7 +25,11 @@ CSV = (
 
 def request(path: str, *, method: str = "GET", data: bytes | None = None,
             headers: dict[str, str] | None = None):
-    req = urllib.request.Request(BASE + path, data=data, method=method, headers=headers or {})
+    request_headers = dict(headers or {})
+    if path != "/health":
+        request_headers["X-NEPSE-Proxy-Secret"] = os.environ["NEPSE_PERSISTENCE_PROXY_SECRET"]
+        request_headers["X-NEPSE-Subject"] = os.environ["NEPSE_PERSISTENCE_SUBJECT"]
+    req = urllib.request.Request(BASE + path, data=data, method=method, headers=request_headers)
     with urllib.request.urlopen(req, timeout=10) as response:
         return json.loads(response.read().decode("utf-8"))
 

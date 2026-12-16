@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Historical OHLCV v1",
+  "description": "Versioned schema contract for historical daily OHLCV data",
+  "type": "object",
+  "required": [
+    "security_id",
+    "trading_date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "generation_id",
+    "schema_version",
+    "source_provenance",
+    "created_at_utc"
+  ],
+  "properties": {
+    "security_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Foreign key to security_master.security_id"
+    },
+    "trading_date": {
+      "type": "string",
+      "format": "date",
+      "description": "ISO 8601 trading date (NEPSE session date)"
+    },
+    "open": {
+      "type": "number",
+      "description": "Opening price (NPR)",
+      "multipleOf": 0.01
+    },
+    "high": {
+      "type": "number",
+      "description": "Highest price (NPR)",
+      "multipleOf": 0.01
+    },
+    "low": {
+      "type": "number",
+      "description": "Lowest price (NPR)",
+      "multipleOf": 0.01
+    },
+    "close": {
+      "type": "number",
+      "description": "Closing price (NPR)",
+      "multipleOf": 0.01
+    },
+    "volume": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Trading volume (shares)"
+    },
+    "adjusted_close": {
+      "type": ["number", "null"],
+      "description": "Corporate-action adjusted close (null if not applicable)",
+      "multipleOf": 0.01
+    },
+    "turnover": {
+      "type": ["number", "null"],
+      "description": "Total turnover value (NPR)",
+      "multipleOf": 0.01
+    },
+    "trades_count": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "Number of trades"
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Generation identifier this record belongs to"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "source_provenance": {
+      "type": "object",
+      "required": ["source_id", "source_payload_sha256", "retrieved_at_utc"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "retrieved_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of record creation"
+    },
+    "eligibility_status": {
+      "enum": ["ELIGIBLE", "QUARANTINED", "EXCLUDED"],
+      "description": "Data eligibility status for analytical consumers"
+    },
+    "restriction_flags": {
+      "type": "array",
+      "items": {
+        "enum": ["CORPORATE_ACTION_PENDING", "SOURCE_CONFLICT", "INSUFFICIENT_HISTORY", "QUARANTINE_LEDGER"]
+      },
+      "description": "Restriction flags for consumer gating"
+    }
+  },
+  "additionalProperties": false,
+  "uniqueKeys": {
+    "trading_date_security": ["security_id", "trading_date"]
+  }
+}

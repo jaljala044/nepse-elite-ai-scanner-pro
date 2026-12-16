@@ -2,13 +2,35 @@
 from datetime import date
 from math import isfinite,isclose
 from .performance_statistics import risk_adjusted
+from .quarantine_guard import is_quarantined
 
-def daily_portfolio(simulation, marks, benchmark, *, sessions, initial_capital, periods_per_year, annual_risk_free=0):
+def daily_portfolio(simulation, marks, benchmark, *, sessions, initial_capital, periods_per_year, annual_risk_free=0, symbol=None, quarantine_keys=None):
     base=dict(status="unavailable",production_approved=False,returns=[],equity=[],performance=None)
     def positive(x):
         return isinstance(x,(int,float)) and not isinstance(x,bool) and isfinite(x) and x>0
     if not positive(initial_capital):
         raise ValueError("invalid initial capital")
+    # Quarantine screening: explicit markers on any mark/benchmark record
+    # always reject; when the security symbol is supplied, (symbol, date)
+    # ledger keys additionally reject restricted sessions. Callers that
+    # omit symbol get marker-only screening — symbol attribution is the
+    # caller's responsibility.
+    sym = str(symbol).strip().upper() if symbol else None
+    qkeys = quarantine_keys
+    if qkeys is None and sym:
+        from .quarantine_guard import runtime_quarantine_keys
+        qkeys = runtime_quarantine_keys()
+    def marked(record):
+        return is_quarantined(record)
+
+    def restricted(record):
+        # (symbol, day) ledger keys apply to the valued security's own
+        # marks only; benchmark records get marker screening, not symbol
+        # attribution — the benchmark is not the security.
+        if marked(record):
+            return True
+        return (qkeys is not None and sym is not None
+                and (sym, str(record.get("date"))[:10]) in qkeys)
     days=list(sessions)
     if not days or days!=sorted(set(days)) or any(date.fromisoformat(d).isoformat()!=d for d in days):
         raise ValueError("invalid calendar")
@@ -17,18 +39,19 @@ def daily_portfolio(simulation, marks, benchmark, *, sessions, initial_capital, 
     trades=simulation.get("trades",[])
     if any(t.get("status")!="closed_scenario" for t in trades):
         return dict(base,reason="unresolved_position")
-    def indexed(records):
+    def indexed(records, *, apply_symbol_keys=False):
         records=list(records)
-        if [r.get("date") for r in records]!=days or any(r.get("verified") is not True or not r.get("evidence_id") or not positive(r.get("close")) for r in records):
+        bad = marked if not apply_symbol_keys else restricted
+        if [r.get("date") for r in records]!=days or any(r.get("verified") is not True or not r.get("evidence_id") or not positive(r.get("close")) or bad(r) for r in records):
             return None
         return {r["date"]:r["close"] for r in records}
-    prices=indexed(marks)
+    prices=indexed(marks, apply_symbol_keys=True)
     # Benchmark must include a separately supplied prior close for first return.
     benchmark=list(benchmark)
     if len(benchmark)!=len(days)+1:
         return dict(base,reason="benchmark_history_missing")
     prior=benchmark[0]
-    if not isinstance(prior.get("date"),str) or date.fromisoformat(prior["date"])>=date.fromisoformat(days[0]) or prior.get("verified") is not True or not prior.get("evidence_id") or not positive(prior.get("close")):
+    if not isinstance(prior.get("date"),str) or date.fromisoformat(prior["date"])>=date.fromisoformat(days[0]) or prior.get("verified") is not True or not prior.get("evidence_id") or not positive(prior.get("close")) or marked(prior):
         return dict(base,reason="benchmark_prior_close_missing")
     bench=indexed(benchmark[1:])
     if prices is None or bench is None:

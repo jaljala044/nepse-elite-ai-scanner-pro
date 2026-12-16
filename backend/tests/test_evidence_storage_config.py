@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from app.evidence_storage_config import inspect_evidence_storage
 
@@ -58,6 +59,26 @@ class EvidenceStorageConfigTests(unittest.TestCase):
             result = inspect_evidence_storage(self.configured(Path(tmp) / "volume"))
             self.assertFalse(result["production_eligible"])
             self.assertFalse(result["deployment_persistence_verified"])
+
+    def test_unwritable_directory_creation_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.configured(Path(tmp) / "volume")
+            with patch.object(Path, "mkdir", side_effect=PermissionError("denied")):
+                result = inspect_evidence_storage(env)
+            self.assertEqual(result["status"], "not_ready")
+            self.assertEqual(result["atomic_write_probe"], "failed")
+            self.assertIn("storage_probe_failed:PermissionError", result["reasons"])
+            self.assertFalse(result["production_eligible"])
+
+    def test_unwritable_parent_resolution_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = self.configured(Path(tmp) / "volume")
+            with patch.object(Path, "resolve", side_effect=PermissionError("denied")):
+                result = inspect_evidence_storage(env)
+            self.assertEqual(result["status"], "not_ready")
+            self.assertEqual(result["atomic_write_probe"], "failed")
+            self.assertIn("storage_probe_failed:PermissionError", result["reasons"])
+            self.assertFalse(result["production_eligible"])
 
 
 if __name__ == "__main__":

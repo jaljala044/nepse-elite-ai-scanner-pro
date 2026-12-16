@@ -155,18 +155,25 @@ def resolve_metric(found: dict) -> dict:
             "candidates": vals[:10], "candidate_count": len(cands)}
 
 
-def detect_unit(text: str) -> tuple[str | None, float | None]:
-    # Units are stated per statement; scan the whole text and take the
-    # most frequently declared hint rather than only the header.
+def detect_unit(text: str) -> tuple[str | None, float | None,
+                                    bool]:
+    """Return (pattern, multiplier, conflict).
+
+    V72: two different declared units with comparable frequency are a
+    conflict — the unit stays unknown rather than guessed."""
     counts = {}
     for pat, mult in UNIT_HINTS:
         n = len(pat.findall(text))
         if n:
-            counts[pat.pattern] = (n, mult)
+            counts[mult] = counts.get(mult, 0) + n
     if not counts:
-        return None, None
-    best = max(counts.items(), key=lambda kv: kv[1][0])
-    return best[0], best[1][1]
+        return None, None, False
+    ranked = sorted(counts.items(), key=lambda kv: -kv[1])
+    if len(ranked) > 1 and ranked[1][1] >= max(2, ranked[0][1] // 2):
+        return None, None, True
+    best_mult = ranked[0][0]
+    best_pat = next(p.pattern for p, m in UNIT_HINTS if m == best_mult)
+    return best_pat, best_mult, False
 
 
 def fiscal_year_to_bs(fy: str | None) -> str | None:
@@ -185,7 +192,79 @@ def quarter_from_effective(eff: str | None) -> int | None:
     return None
 
 
+# Mandated Nepal quarterly calendar (V69): Q1 ends Ashwin/Asoj,
+# Q2 ends Poush, Q3 ends Chaitra, Q4 ends Ashadh.
+_BS_MONTHS = ("Baisakh|Jestha|Ashadh|Ashad|Shrawan|Bhadra|Bhadau|"
+              "Ashwin|Asoj|Kartik|Mangsir|Poush|Magh|Falgun|Chaitra")
+MONTH_Q = {"ashwin": 1, "asoj": 1, "poush": 2, "chaitra": 3,
+           "ashad": 4, "ashadh": 4}
+FY_IN_TEXT_RES = [
+    re.compile(r"(?:fiscal\s+year|FY)\s*\(?\s*(\d{4})\s*/\s*(\d{2,4})",
+               re.I),
+    re.compile(r"(?:fiscal\s+year|FY)\s*\(?\s*(\d{4})\s*-\s*(\d{4})",
+               re.I),
+    re.compile(r"BS\s*(\d{4})\s*/\s*(\d{2,4})", re.I),
+]
+PERIOD_END_RES = [
+    re.compile(r"[Qq]uarter\s+ended[^\n]{0,40}?\d{1,2}"
+               r"(?:st|nd|rd|th)?\s+(" + _BS_MONTHS + r")"
+               r"\s*,?\s*(\d{4})", re.I),
+    re.compile(r"[Aa]s\s+at[^\n]{0,30}?\d{1,2}(?:st|nd|rd|th)?\s+("
+               + _BS_MONTHS + r")\s*,?\s*(\d{4})", re.I),
+    re.compile(r"[Yy]ear\s+ended[^\n]{0,40}?\d{1,2}"
+               r"(?:st|nd|rd|th)?\s+(" + _BS_MONTHS + r")"
+               r"\s*,?\s*(\d{4})", re.I),
+]
+
+
+def _bs_fy_str(a: int, b: int) -> str:
+    if a >= 2050:
+        return f"{a}/{b if b > 99 else b + 2000}"
+    second = (b if b > 99 else b) + 57
+    if second < 1000:
+        second += 2000
+    return f"{a + 57}/{second}"
+
+
+def fy_from_text(text: str) -> str | None:
+    """Content-derived fiscal year label, normalized to '2082/2083'."""
+    head = text[:20000]
+    for pat in FY_IN_TEXT_RES:
+        m = pat.search(head)
+        if not m:
+            continue
+        a, b = int(m.group(1)), int(m.group(2))
+        if 1900 <= a <= 2100:
+            return _bs_fy_str(a, b)
+    return None
+
+
+def quarter_from_period_end(text: str) -> tuple[int | None, str | None,
+                                                 bool]:
+    """(quarter, bs_fiscal_year, ambiguous) from BS/AD month-end dates
+    under the mandated calendar. Q4/Ashadh is boundary-ambiguous."""
+    head = text[:20000]
+    for pat in PERIOD_END_RES:
+        m = pat.search(head)
+        if not m:
+            continue
+        mon, yr = m.group(1).lower(), int(m.group(2))
+        q = MONTH_Q.get(mon)
+        if q is None or yr < 1950 or yr > 2200:
+            continue
+        if yr >= 2050:
+            start = yr if q <= 3 else yr - 1
+            fy = _bs_fy_str(start, start + 1)
+        else:
+            ad_m = {1: 9, 2: 12, 3: 3, 4: 6}[q]
+            start = yr + 57 if ad_m >= 7 else yr + 56
+            fy = _bs_fy_str(start, start + 1)
+        return q, fy, (q == 4)
+    return None, None, False
+
+
 def quarter_from_text(text: str) -> int | None:
+    """Keyword fallback — used only when no month-end date exists."""
     low = text.lower()[:12000]
     for q, names in ((1, ["first quarter", "q1", "three months"]),
                      (2, ["second quarter", "q2", "six months"]),
@@ -231,17 +310,39 @@ def extract_document(doc: dict) -> dict:
         rec["status"] = "text_garbled"
         rec["canonical_metrics"] = {}
         return rec
-    unit_pat, unit_mult = detect_unit(full)
+    unit_pat, unit_mult, unit_conflict = detect_unit(full)
     rec["unit_hint"] = unit_pat
     rec["unit_multiplier"] = unit_mult
+    rec["unit_conflict"] = unit_conflict or None
     low = full.lower()
     rec["statement_basis_hint"] = (
         "consolidated" if "consolidated" in low else
         "standalone" if "standalone" in low else "unspecified")
     bs_fy = fiscal_year_to_bs(doc.get("fiscal_year"))
-    q = quarter_from_text(full)
+    # V69: prefer content-derived period evidence; metadata fiscal_year
+    # is a cross-check hint only. Conflicts are recorded, not hidden.
+    content_fy = fy_from_text(full)
+    q_end, q_end_fy, q_end_amb = quarter_from_period_end(full)
+    q = q_end if q_end is not None else quarter_from_text(full)
+    period_conflict = None
+    if content_fy and bs_fy and content_fy != bs_fy:
+        period_conflict = {"metadata_bs_fy": bs_fy,
+                           "content_bs_fy": content_fy}
+        bs_fy = content_fy  # content wins; conflict is recorded
+    if q_end_fy and bs_fy and q_end_fy != bs_fy:
+        period_conflict = dict(period_conflict or {},
+                               quarter_end_bs_fy=q_end_fy,
+                               adopted_bs_fy=bs_fy)
     rec["bs_fiscal_year"] = bs_fy
     rec["reporting_quarter"] = q
+    rec["period_basis"] = ("content_quarter_end_date"
+                           if q_end is not None else
+                           "content_keyword" if q is not None else
+                           "unresolved")
+    if period_conflict:
+        rec["period_conflict"] = period_conflict
+    if q_end_amb:
+        rec["period_boundary_ambiguous"] = True
     metrics, provenance, quarantined = {}, {}, {}
     for page_no, text in pages:
         if not text.strip():

@@ -2,18 +2,31 @@ import unittest
 from app.scenario_validation import validate_binary_forecasts, walk_forward_splits
 
 
+def _lineage(days, symbol="SYNTHSC"):
+    """Valid synthetic constituent-session lineage so metric tests stay
+    hermetic when a runtime quarantine ledger is configured."""
+    return [{"symbol": symbol, "constituent_sessions": [d]}
+            for d in days]
+
+
 class ScenarioValidationTests(unittest.TestCase):
     def test_probability_metrics_and_prevalence_baseline(self):
-        result = validate_binary_forecasts([0,1,1,0], [0.1,0.8,0.7,0.4])
+        result = validate_binary_forecasts(
+            [0, 1, 1, 0], [0.1, 0.8, 0.7, 0.4],
+            lineage=_lineage(["2026-01-01", "2026-01-02",
+                              "2026-01-03", "2026-01-04"]))
         self.assertEqual(result["sample_count"], 4)
         self.assertLess(result["brier_score"], result["constant_prevalence_baseline_brier"])
 
     def test_empty_sample_is_not_scored(self):
-        self.assertEqual(validate_binary_forecasts([], [])["status"], "insufficient_sample")
+        self.assertEqual(
+            validate_binary_forecasts([], [], lineage=[])["status"],
+            "insufficient_sample")
 
     def test_invalid_probability_rejected(self):
         with self.assertRaises(ValueError):
-            validate_binary_forecasts([1], [1.2])
+            validate_binary_forecasts(
+                [1], [1.2], lineage=_lineage(["2026-01-01"]))
 
     def test_quarantined_constituent_is_rejected_from_binary_metrics(self):
         lineage = [

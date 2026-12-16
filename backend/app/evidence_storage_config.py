@@ -63,14 +63,17 @@ def inspect_evidence_storage(env: Mapping[str, str] | None = None) -> dict[str, 
     if missing or not attested:
         return result
 
-    root = Path(configured["storage_root"]).expanduser().resolve()
-    database = Path(configured["database_path"]).expanduser().resolve()
-    raw_root = Path(configured["raw_root"]).expanduser().resolve()
-    if not _inside(database, root) or not _inside(raw_root, root):
-        result["reasons"].append("database_and_raw_root_must_be_inside_storage_root")
-        return result
-
     try:
+        # Path expansion/resolution can itself raise PermissionError or another
+        # OSError (for example, when a parent directory cannot be traversed).
+        # Keep it inside the same fail-closed boundary as mkdir/stat/fsync.
+        root = Path(configured["storage_root"]).expanduser().resolve()
+        database = Path(configured["database_path"]).expanduser().resolve()
+        raw_root = Path(configured["raw_root"]).expanduser().resolve()
+        if not _inside(database, root) or not _inside(raw_root, root):
+            result["reasons"].append("database_and_raw_root_must_be_inside_storage_root")
+            return result
+
         root.mkdir(parents=True, exist_ok=True)
         if not root.is_dir():
             raise OSError("storage root is not a directory")
@@ -90,8 +93,6 @@ def inspect_evidence_storage(env: Mapping[str, str] | None = None) -> dict[str, 
                 stream.write(b"nepse-evidence-storage-probe-v1")
                 stream.flush()
                 os.fsync(stream.fileno())
-            # Directory fsync makes the create durable on filesystems that
-            # implement POSIX directory synchronization.
             if hasattr(os, "O_DIRECTORY"):
                 dir_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
                 try:

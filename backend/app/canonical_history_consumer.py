@@ -58,7 +58,7 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping
@@ -175,8 +175,11 @@ def verify_release_gate_approval(approval_path: str | Path,
     Returns {ok, reasons, payload}."""
     reasons: list[str] = []
     try:
-        doc = json.loads(Path(approval_path).read_text())
-    except (OSError, json.JSONDecodeError) as exc:
+        # single read: the same bytes feed JSON parsing AND the
+        # revocation file-sha check — no verify-then-reread race
+        appr_raw = Path(approval_path).read_bytes()
+        doc = json.loads(appr_raw)
+    except (OSError, ValueError) as exc:
         return {"ok": False, "reasons": [f"approval_unreadable:{exc}"],
                 "payload": None}
     if not isinstance(doc, dict):
@@ -231,7 +234,96 @@ def verify_release_gate_approval(approval_path: str | Path,
         ref = cutoff or datetime.now().astimezone()
         if exp <= ref:
             reasons.append("authorization_expired")
-    return {"ok": not reasons, "reasons": reasons, "payload": payload}
+    # ---- consumer-side revocation check (Agent-10 C03 finding) ----
+    # Producer semantics (tools/release_gate.py + canonical_release.py):
+    # evidence/release_gate_revocations.json sits beside evidence/ at
+    # <approval_root>/evidence/. Dict form unions
+    # revoked_approval_sha256 / revoked_request_sha256 /
+    # revoked_payload_sha256; a bare list is also accepted; the
+    # canonical_release revocation_status item form
+    # ({"revocations": [{"approval_sha256": ..., "revoked": bool}]})
+    # is honoured too. Approval-file sha and signed-payload sha use
+    # the producer's exact encodings. Unreadable file fails closed.
+    rev_checked = False
+    appr_file = Path(approval_path)
+    rev_path = appr_file.resolve().parent.parent / "evidence" / \
+        "release_gate_revocations.json"
+    # trusted location: exactly <approval_root>/evidence/, a regular
+    # file, never a symlink
+    rev_trusted = (rev_path.name == "release_gate_revocations.json"
+                   and rev_path.parent.name == "evidence"
+                   and not rev_path.is_symlink())
+    if rev_path.exists() or rev_path.is_symlink():
+        if not rev_trusted:
+            reasons.append("revocations_untrusted_location")
+        else:
+            rev_checked = True
+        try:
+            rev = json.loads(rev_path.read_text())
+            revoked_shas: set[str] = set()
+            revoked_appr_shas: set[str] = set()
+            malformed = False
+
+            def _sha_list(v):
+                return (isinstance(v, list)
+                        and all(isinstance(x, str) and len(x) == 64
+                                and all(c in "0123456789abcdefABCDEF"
+                                        for c in x)
+                                for x in v))
+
+            if isinstance(rev, dict):
+                for k in ("revoked_approval_sha256",
+                          "revoked_request_sha256",
+                          "revoked_payload_sha256"):
+                    if k in rev:
+                        if not _sha_list(rev[k]):
+                            malformed = True
+                        else:
+                            revoked_shas.update(
+                                x.lower() for x in rev[k])
+                if "revocations" in rev:
+                    items = rev["revocations"]
+                    if not isinstance(items, list) or not all(
+                            isinstance(it, dict) for it in items):
+                        malformed = True
+                    else:
+                        for item in items:
+                            sha = item.get("approval_sha256")
+                            if sha is not None and not (
+                                    isinstance(sha, str)
+                                    and len(sha) == 64):
+                                malformed = True
+                            elif sha:
+                                revoked_appr_shas.add(sha.lower())
+                            if item.get("revoked") is True \
+                                    and not sha:
+                                revoked_appr_shas.add("*")
+            elif isinstance(rev, list):
+                if not _sha_list(rev):
+                    malformed = True
+                else:
+                    revoked_shas.update(x.lower() for x in rev)
+            else:
+                malformed = True
+            if malformed:
+                reasons.append("revocations_malformed")
+            else:
+                appr_sha = hashlib.sha256(appr_raw).hexdigest()
+                # producer payload digest: json.dumps(payload,
+                # sort_keys=True) — NOT the attestation canonical form
+                payload_sha = hashlib.sha256(json.dumps(
+                    payload, sort_keys=True).encode()).hexdigest()
+                req_sha = str(payload.get("request_sha256") or "")
+                if appr_sha in revoked_shas or \
+                        payload_sha in revoked_shas or \
+                        req_sha.lower() in revoked_shas or \
+                        appr_sha in revoked_appr_shas or \
+                        "*" in revoked_appr_shas:
+                    reasons.append("approval_revoked")
+        except (OSError, ValueError):
+            reasons.append("revocations_unreadable")
+    return {"ok": not reasons, "reasons": reasons,
+            "payload": payload, "revocations_checked": rev_checked}
 
 
 def inspect_release_bundle(bundle_json: str | Path,
@@ -301,6 +393,50 @@ def inspect_release_bundle(bundle_json: str | Path,
     else:
         reasons.append("payload_sha256_empty")
 
+    # S03/F02 (Agent-8 @54900e68, ported): undeclared payload
+    # rejection — every file physically present inside a payload
+    # namespace must be declared in payload_sha256. manifest.json is
+    # bound separately via release_manifest_sha256. Scans the bundle
+    # dir and each declared payload root; the repo root itself is
+    # never a payload space.
+    payload_prefixes = ("canonical/", "datasets/", "held/",
+                        "archive_pre2011/", "certification/")
+    declared = set(payload_sha256)
+    scan_dirs = []
+    if bundle_dir.resolve() != root.resolve():
+        scan_dirs.append(bundle_dir)
+    for root_s in payload_roots.values():
+        rs = str(root_s)
+        if rs.startswith("/") or ".." in Path(rs).parts:
+            continue
+        cand = root / rs
+        if cand.is_dir() and cand.resolve() != root.resolve():
+            scan_dirs.append(cand)
+    undeclared: set[str] = set()
+    for sd in scan_dirs:
+        try:
+            sd_r = sd.resolve()
+        except OSError:
+            continue
+        for fp in sd_r.rglob("*"):
+            if not fp.is_file():
+                continue
+            try:
+                rel = fp.relative_to(sd_r).as_posix()
+            except ValueError:
+                continue
+            if not rel.startswith(payload_prefixes):
+                continue
+            if rel in declared or rel == "manifest.json":
+                continue
+            undeclared.add(f"{sd.name}:{rel}")
+            if len(undeclared) >= 5:
+                break
+        if len(undeclared) >= 5:
+            break
+    for u in sorted(undeclared):
+        reasons.append(f"undeclared_payload:{u}")
+
     elig = env.get("record_eligibility")
     if not isinstance(elig, dict):
         reasons.append("record_eligibility_malformed")
@@ -342,11 +478,20 @@ def inspect_release_bundle(bundle_json: str | Path,
                                      decision_cutoff=decision_cutoff)
     if not v["ok"]:
         reasons.extend(f"gate:{r}" for r in v["reasons"])
+    # D6: the authenticated approval must be bound to THIS bundle —
+    # signed payload bundle_id and dataset_sha256 must equal the
+    # envelope's declared identity. An approval for a different bundle
+    # or dataset admits nothing.
+    appr_payload = v.get("payload")
+    if not isinstance(appr_payload, dict) or \
+            appr_payload.get("bundle_id") != env.get("bundle_id") or \
+            appr_payload.get("dataset_sha256") != env.get("dataset_sha256"):
+        reasons.append("approval_bundle_binding_mismatch")
     if not summary_ok:
         reasons.append("summary_gate_not_authenticated")
 
     admitted = not reasons
-    return {
+    verdict = {
         "status": "ADMITTED_FOR_RESEARCH" if admitted else "BLOCKED",
         "admission_allowed": admitted,
         "production_promotion_allowed": False,
@@ -354,13 +499,19 @@ def inspect_release_bundle(bundle_json: str | Path,
         "release_id": env.get("release_id"),
         "generation_id": env.get("generation_id"),
         "eligible_records": eligible_records,
+        "dataset_sha256": env.get("dataset_sha256"),
         "verified_payload_files": verified_files,
         "gate_approval_authenticated": v["ok"],
+        "revocations_checked": v.get("revocations_checked", False),
         "summary_gate_authenticated": summary_ok,
         "reasons": reasons,
         "policy": ("release_bundle_fail_closed_no_self_activation_"
                    "no_production_promotion"),
     }
+    if admitted:
+        from .pit_certification_boundary import enforce_certification
+        return enforce_certification(verdict, envelope=env, approval=appr_payload)
+    return verdict
 
 
 def _dec(value: Any) -> Decimal | None:
@@ -373,7 +524,7 @@ def _dec(value: Any) -> Decimal | None:
 
 def _load_certification_eligible(bundle_dir: Path, root: Path,
                                  env: dict, payload_roots: dict,
-                                 payload_sha256: dict
+                                 payload_sha256: dict, authorizations=None
                                  ) -> tuple[set[tuple[str, str, str]],
                                             list[str]]:
     """Return {(symbol, security_id, trade_date)} for rows that are
@@ -389,7 +540,7 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
     if lf is None or not lf.is_file():
         return set(), ["certification_ledger_missing"]
     ledger_sha = elig.get("certification_ledger_sha256")
-    if not ledger_sha or _sha256_file(lf) != str(ledger_sha):
+    if not ledger_sha or payload_sha256.get(ledger_rel)!=ledger_sha or _sha256_file(lf) != str(ledger_sha):
         return set(), ["certification_ledger_sha256_mismatch"]
     keys: set[tuple[str, str, str]] = set()
     seen: set[tuple[str, str]] = set()
@@ -399,7 +550,7 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
             sym = str(rec.get("symbol", "")).strip().upper()
             sid = str(rec.get("security_id", "")).strip()
             tdate = str(rec.get("trade_date", "")).strip()
-            if not sym or not tdate:
+            if not sym or not sid or not tdate:
                 reasons.append("ledger_row_missing_key")
                 continue
             if (sym, tdate) in seen:
@@ -417,13 +568,24 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
             if basis not in SUPPORTED_PRICE_BASIS:
                 reasons.append(f"unsupported_price_basis:{basis or 'MISSING'}")
                 continue
+            if authorizations is not None:
+                from .pit_certification_boundary import record_key
+                from .pit_evidence_candidates import canonical, digest
+                auth = authorizations.get(record_key(sym,sid,tdate))
+                if not auth or digest(canonical(rec)) != auth["ledger_record_sha256"]:
+                    reasons.append("pit_ledger_record_authorization_mismatch")
+                    continue
             keys.add((sym, sid, tdate))
             eligible_count += 1
     declared = (env.get("record_eligibility") or {}).get("eligible_records")
     if isinstance(declared, int) and eligible_count != declared:
         reasons.append(
             f"eligible_count_mismatch:declared={declared}:actual={eligible_count}")
-    return keys, reasons
+    if authorizations is not None:
+        from .pit_certification_boundary import record_key
+        if set(authorizations) != {record_key(*key) for key in keys}:
+            reasons.append("pit_authorization_key_set_mismatch")
+    return (set() if reasons else keys), reasons
 
 
 def load_certified_ohlcv_bars(bundle_json: str | Path,
@@ -439,7 +601,7 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
     """Load OHLCV bars ONLY from an admitted bundle, filtered through
     the per-record certification ledger and the point-in-time cutoff.
     ``decision_cutoff`` is REQUIRED (BT: missing cutoff rejected)."""
-    if decision_cutoff is None or _aware(decision_cutoff) is None:
+    if decision_cutoff is None or _aware(decision_cutoff) is None or _aware(decision_cutoff)>datetime.now(timezone.utc):
         return {"status": "BLOCKED", "bars": [],
                 "reasons": ["decision_cutoff_missing_or_invalid"],
                 "verdict": {"admission_allowed": False}}
@@ -458,9 +620,15 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
     payload_roots = env.get("payload_roots") or {}
     payload_sha256 = env.get("payload_sha256") or {}
 
+    from .pit_certification_boundary import record_key, verify_bar_authorization, trust_is_current
+    authorizations = verdict.pop("pit_record_authorizations", None)
+    if not authorizations:
+        return {"status":"BLOCKED","bars":[],"reasons":["pit_record_authorizations_missing"],"verdict":verdict}
+    if any(env.get(k)!=verdict.get(k) for k in ("bundle_id","release_id","generation_id","dataset_sha256")):
+        return {"status":"BLOCKED","bars":[],"reasons":["pit_bundle_changed"],"verdict":verdict}
     eligible_keys, lreasons = _load_certification_eligible(
-        bundle_dir, root, env, payload_roots, payload_sha256)
-    if lreasons and not eligible_keys:
+        bundle_dir, root, env, payload_roots, payload_sha256, authorizations)
+    if lreasons:
         return {"status": "BLOCKED", "bars": [], "reasons": lreasons,
                 "verdict": verdict}
     if not eligible_keys:
@@ -517,6 +685,13 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
                 if key3 not in eligible_keys:
                     quarantined += 1
                     continue
+                try:
+                    if not verify_bar_authorization(authorizations[record_key(*key3)],rec,cutoff):
+                        quarantined += 1
+                        continue
+                except (ValueError,KeyError,TypeError,AttributeError,OverflowError):
+                    hard_reasons.append("pit_ohlcv_authorization_mismatch")
+                    continue
                 avail = _aware(rec.get("available_at"))
                 if avail is None or avail > cutoff:
                     quarantined += 1
@@ -549,6 +724,8 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
                                     f"{rel}:{sdate}:{sym}:{sid}"),
                     "available_at": rec["available_at"],
                 })
+    if not trust_is_current(verdict["pit_trust"]):
+        hard_reasons.append("pit_trust_changed")
     if hard_reasons:
         return {"status": "BLOCKED", "bars": [], "reasons": hard_reasons,
                 "quarantined_rows": quarantined, "verdict": verdict}
@@ -561,8 +738,29 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
         "date_range": ([min(b["date"] for b in bars),
                         max(b["date"] for b in bars)]
                        if bars else None),
+        "dataset_sha256": env.get("dataset_sha256"),
+        "bundle_id": env.get("bundle_id"),
         "result_label": "HISTORICAL_RESEARCH",
         "production_promotion_allowed": False,
         "verdict": verdict,
         "policy": verdict["policy"],
     }
+
+
+def bars_by_symbol(result: Mapping[str, Any]) -> dict[str, list[dict]]:
+    """Group a LOADED ``load_certified_ohlcv_bars`` result into the
+    ``bars_by_symbol`` shape consumed by ``run_strategy_horizons`` /
+    ``replay_strategy_horizon``. Bars are passed through unmodified —
+    no field is invented; consumers must keep the result's
+    ``result_label`` / ``production_promotion_allowed`` semantics.
+    Returns {} for any non-LOADED result (fail-closed)."""
+    if not isinstance(result, Mapping) or result.get("status") != "LOADED":
+        return {}
+    out: dict[str, list[dict]] = {}
+    for b in result.get("bars") or []:
+        sym = str(b.get("symbol", "")).strip().upper()
+        if sym:
+            out.setdefault(sym, []).append(dict(b))
+    for v in out.values():
+        v.sort(key=lambda r: str(r.get("date", "")))
+    return out

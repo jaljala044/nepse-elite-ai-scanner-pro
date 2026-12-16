@@ -1,0 +1,18 @@
+"use strict";
+const assert=require("node:assert/strict");
+const I=require("./indicators.js");
+const closes=Array.from({length:60},(_,i)=>100+i);
+const rsi=I.rsi(closes,14);
+assert.equal(rsi[13],null);assert.equal(rsi[14],100);
+const smma=I.wilder(rsi,14);
+assert.equal(smma[26],null);assert.equal(smma[27],100);
+assert.deepEqual(smma.slice(0,40),I.wilder(I.rsi(closes.slice(0,40),14),14));
+for(const method of ["sma","ema","wma"])assert.equal(I[method](rsi,14)[27],100);
+const vwma=I.vwma(rsi,Array(60).fill(100),14);assert.equal(vwma[27],100);
+assert.equal(I.rsi([2,2,2,2],2).at(-1),50);
+assert.equal(I.rsi([4,3,2,1],2).at(-1),0);
+assert.equal(I.rsi([1,2,3,4],2).at(-1),100);
+assert.throws(()=>I.rsi(closes,0),RangeError);
+assert.throws(()=>I.vwma(rsi,[1,2],14),TypeError);
+for(const method of [I.rsi,I.wilder,I.sma,I.ema,I.wma])assert.deepEqual(method(closes,14).slice(0,40),method(closes.slice(0,40),14));
+console.log("RSI/SMMA indicator contracts passed");

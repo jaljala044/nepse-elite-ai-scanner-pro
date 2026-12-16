@@ -1,8 +1,10 @@
 """Point-in-time gated bridge from raw observations to descriptive features."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from app.point_in_time import build_as_of_snapshot, eligible_as_of
-from app.quarantine_guard import filter_quarantined_feature_rows, runtime_quarantine_keys
+from app.quarantine_guard import filter_quarantined_feature_rows, runtime_quarantine_keys, is_quarantined, quarantine_gap_symbols
 from app.footprint_features import market_breadth, security_footprint, broker_participation_summary, broker_footprint_features
 from app.trend_features import minervini_trend_template
 from app.volume_vsa_features import volume_vsa_features
@@ -28,7 +30,32 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     date-matched primary-exchange evidence record reviewed and available by
     decision_time. Missing or late calendar evidence withholds score inputs.
     """
-    snapshot = build_as_of_snapshot(records, decision_time)
+    if not isinstance(records, list):
+        snapshot = build_as_of_snapshot(records, decision_time)
+        raise AssertionError("unreachable")
+    raw_liquidity_quote_rows = []
+    snapshot_records = []
+    invalid_quote_availability = []
+    for record_index, record in enumerate(records):
+        if isinstance(record, dict) and record.get("record_type") == "liquidity_quote":
+            raw_liquidity_quote_rows.append((record_index, record))
+            available_value = record.get("available_at")
+            try:
+                available_at = datetime.fromisoformat(str(available_value).replace("Z", "+00:00"))
+            except (TypeError, ValueError, OverflowError):
+                invalid_quote_availability.append({
+                    "row_index": record_index, "symbol": record.get("symbol"),
+                    "reason": "invalid_quote_available_at",
+                })
+                continue
+            if available_at.tzinfo is None or available_at.utcoffset() is None:
+                invalid_quote_availability.append({
+                    "row_index": record_index, "symbol": record.get("symbol"),
+                    "reason": "naive_quote_available_at",
+                })
+                continue
+        snapshot_records.append(record)
+    snapshot = build_as_of_snapshot(snapshot_records, decision_time)
     keys = runtime_quarantine_keys()
     rows = filter_quarantined_feature_rows(snapshot["records"], keys)
     quarantined_input_count = len(snapshot["records"]) - len(rows)
@@ -320,10 +347,31 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         }
     # Liquidity scores require their own verified quote/depth evidence records.
     # OHLCV rows are never repurposed as order-book observations.
-    liquidity_quote_rows = [
-        row for row in rows
+    snapshot_quote_rows = [
+        row for row in snapshot["records"]
         if row.get("record_type") == "liquidity_quote"
     ]
+    valid_quote_date_pairs = []
+    for row in snapshot_quote_rows:
+        symbol = row.get("symbol")
+        try:
+            day = date.fromisoformat(str(row.get("session_date", ""))).isoformat()
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if isinstance(symbol, str) and symbol.strip():
+            valid_quote_date_pairs.append((symbol, day))
+    quote_gap_symbols = quarantine_gap_symbols(valid_quote_date_pairs, keys)
+    liquidity_quote_rows = []
+    for row in snapshot_quote_rows:
+        symbol = str(row.get("symbol", "")).strip().upper()
+        try:
+            day = date.fromisoformat(str(row.get("session_date", ""))).isoformat()
+        except (TypeError, ValueError, OverflowError):
+            day = None
+        blocked_by_ledger = bool(keys and day and (symbol, day) in keys)
+        if is_quarantined(row) or blocked_by_ledger or symbol in quote_gap_symbols:
+            continue
+        liquidity_quote_rows.append(row)
     if expected_symbols is not None and valid_calendar:
         liquidity_snapshot = liquidity_tradability_features(
             liquidity_quote_rows, expected_symbols=expected_symbols,
@@ -335,10 +383,29 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "reason": "expected_universe_and_canonical_calendar_not_supplied",
             "symbols": {},
         }
+    snapshot_quote_ids = {id(row) for row in snapshot_quote_rows}
+    filtered_quote_ids = {id(row) for row in liquidity_quote_rows}
+    quote_exclusions = list(invalid_quote_availability)
+    for row_index, row in raw_liquidity_quote_rows:
+        if any(item["row_index"] == row_index for item in invalid_quote_availability):
+            continue
+        if id(row) not in snapshot_quote_ids:
+            quote_exclusions.append({
+                "row_index": row_index, "symbol": row.get("symbol"),
+                "reason": "quote_not_available_as_of_decision_time",
+            })
+        elif id(row) not in filtered_quote_ids:
+            quote_exclusions.append({
+                "row_index": row_index, "symbol": row.get("symbol"),
+                "reason": "quote_quarantined",
+            })
     input_contracts["liquidity_quotes"] = {
-        "input_rows": len(liquidity_quote_rows),
+        "input_rows": len(raw_liquidity_quote_rows),
+        "as_of_rows": len(liquidity_quote_rows),
+        "excluded_rows": len(raw_liquidity_quote_rows) - len(liquidity_quote_rows),
         "score_eligible": liquidity_snapshot.get("status") == "observed",
         "reason": liquidity_snapshot.get("reason"),
+        "exclusions": quote_exclusions,
     }
     component_candidates = {}
     component_feature_bundles = {}
@@ -425,7 +492,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "decision_time": snapshot["decision_time"],
         "input_contracts": input_contracts,
         "included_input_count": snapshot["included_count"],
-        "excluded_input_count": snapshot["excluded_count"],
+        "excluded_input_count": snapshot["excluded_count"] + len(invalid_quote_availability),
         "max_input_available_at": snapshot["max_input_available_at"],
         "point_in_time_eligible": snapshot["point_in_time_eligible"],
         "market_breadth": market_breadth(latest_by_symbol, expected_symbols),

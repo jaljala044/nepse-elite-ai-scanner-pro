@@ -7,7 +7,7 @@ assert.deepEqual(I.rsi([1,2,3,4],2),[null,null,100,100]);
 assert.deepEqual(I.rsi([4,3,2,1],2),[null,null,0,0]);
 assert.deepEqual(I.rsi([2,2,2,2],2),[null,null,50,50]);
 assert.deepEqual(I.wma([1,2,3,4],3),[null,null,14/6,20/6]);
-assert.deepEqual(I.vwma([1,2,3],[1,2,3],2),[null,5/3,8/3]);
+assert.deepEqual(I.vwma([1,2,3],[1,2,3],2),[null,5/3,13/5]);
 assert.deepEqual(I.ema([1,2,null,3,4],2),[null,1.5,null,null,3.5]);
 assert.throws(()=>I.sma([1,2],0),RangeError);
 assert.throws(()=>I.macd([1,2],5,3,2),RangeError);

@@ -1,0 +1,136 @@
+"""Synthetic regression cases for linear-time promotion ledger validation."""
+import json
+import unittest
+from tempfile import TemporaryDirectory
+from pathlib import Path
+
+from app.source_trust_registry import (
+    _event_hash, verify_promotion_ledger_text, append_promotion_event,
+    verify_promotion_ledger, active_promoted_record_ids,
+)
+
+
+def chain(ids):
+    events = []
+    previous = None
+    for decision_id in ids:
+        event = {"decision_id": decision_id, "previous_event_sha256": previous}
+        event["event_sha256"] = _event_hash(event)
+        previous = event["event_sha256"]
+        events.append(event)
+    return events
+
+
+def audit(events):
+    return verify_promotion_ledger_text("\n".join(json.dumps(event) for event in events))
+
+
+class PromotionLedgerIntegrityTests(unittest.TestCase):
+    def test_large_unique_chain(self):
+        events = chain(str(i) for i in range(8000))
+        result = audit(events)
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["events"], events)
+        self.assertEqual(result["last_event_sha256"], events[-1]["event_sha256"])
+
+    def test_nonadjacent_duplicate(self):
+        result = audit(chain(["a", "b", "a"]))
+        self.assertFalse(result["valid"])
+        self.assertIn("line_3:duplicate_decision_id", result["errors"])
+
+    def test_legacy_invalid_decision_ids_remain_auditable_but_are_withheld(self):
+        for value in (None, "", [], {}, False, 1):
+            with self.subTest(value=value):
+                result = audit(chain([value]))
+                self.assertTrue(result["valid"])
+                self.assertEqual(result["errors"], [])
+                self.assertIn("line_1:legacy_invalid_decision_id_withheld",
+                              result["warnings"])
+
+    def test_legacy_invalid_decision_ids_do_not_block_append_or_activate_records(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            events = []
+            previous = None
+            for decision_id, action, record_id, accepted in (
+                ("valid-prior", "promote", "OLD", True),
+                (1, "revoke", "OLD", False),
+                ("", "promote", "NEW", True),
+            ):
+                event = {
+                    "decision_id": decision_id, "action": action,
+                    "record_id": record_id, "accepted": accepted,
+                    "previous_event_sha256": previous,
+                }
+                event["event_sha256"] = _event_hash(event)
+                previous = event["event_sha256"]
+                events.append(event)
+            original_lines = [json.dumps(event, sort_keys=True, separators=(",", ":"))
+                              for event in events]
+            path.write_text("\n".join(original_lines) + "\n")
+
+            result = verify_promotion_ledger(path)
+            self.assertTrue(result["valid"])
+            self.assertEqual(len(result["warnings"]), 2)
+            self.assertEqual(path.read_text().splitlines(), original_lines)
+            # The legacy malformed revoke cannot reactivate the earlier valid
+            # promotion, and the malformed promotion itself is never admitted.
+            self.assertEqual(active_promoted_record_ids(path), set())
+
+            append_promotion_event(path, {
+                "decision_id": "valid-next", "action": "reject",
+                "record_id": None, "accepted": False,
+            })
+            after = verify_promotion_ledger(path)
+            self.assertTrue(after["valid"])
+            self.assertEqual(len(after["events"]), 4)
+            self.assertEqual(len(after["warnings"]), 2)
+            self.assertEqual(active_promoted_record_ids(path), set())
+
+    def test_payload_tampering(self):
+        events = chain(["a", "b"])
+        events[0]["decision_id"] = "changed"
+        self.assertIn("line_1:event_hash_mismatch", audit(events)["errors"])
+
+    def test_broken_predecessor(self):
+        events = chain(["a", "b"])
+        events[1]["previous_event_sha256"] = "0" * 64
+        self.assertIn("line_2:previous_hash_mismatch", audit(events)["errors"])
+
+    def test_empty_snapshot(self):
+        result = audit([])
+        self.assertTrue(result["valid"])
+        self.assertIsNone(result["last_event_sha256"])
+
+    def test_malformed_event(self):
+        result = verify_promotion_ledger_text("[]")
+        self.assertFalse(result["valid"])
+        self.assertIn("line_1:invalid_json_event", result["errors"])
+
+    def test_deeply_nested_event_is_denied_without_raising(self):
+        from unittest.mock import patch
+
+        # Simulate the parser's recursion-limit failure deterministically;
+        # recursion thresholds differ between supported Python runtimes.
+        with patch("app.source_trust_registry.json.loads",
+                   side_effect=RecursionError("maximum recursion depth exceeded")):
+            result = verify_promotion_ledger_text('{"decision_id":"deep"}')
+        self.assertFalse(result["valid"])
+        self.assertIn("line_1:invalid_json_event", result["errors"])
+
+    def test_invalid_append_id_does_not_poison_next_valid_append(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            for invalid in (1, True, [], {}, None, "", "   "):
+                with self.subTest(invalid=invalid):
+                    with self.assertRaisesRegex(ValueError, "invalid_decision_id"):
+                        append_promotion_event(path, {
+                            "decision_id": invalid, "action": "reject",
+                            "record_id": None, "accepted": False,
+                        })
+                    self.assertFalse(path.exists())
+            append_promotion_event(path, {
+                "decision_id": "valid-next", "action": "reject",
+                "record_id": None, "accepted": False,
+            })
+            self.assertTrue(verify_promotion_ledger(path)["valid"])

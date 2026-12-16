@@ -14,7 +14,7 @@ assert.ok(build.includes('"indicators.js"'));
  const make=()=>({value:"",checked:false,textContent:"",children:[],attributes:{},addEventListener(type,fn){const key=this.id+":"+type;listeners.set(key,[...(listeners.get(key)||[]),fn]);},append(...items){this.children.push(...items);},replaceChildren(...items){this.children=[...items];},setAttribute(k,v){this.attributes[k]=String(v);}});
  for(const match of html.matchAll(/<(?:input|select|button|svg|p|div|section)\\b[^>]*id="([^"]+)"[^>]*>/g)){const e=make();e.id=match[1];const tag=match[0];e.value=tag.match(/\\bvalue="([^"]*)"/)?.[1]||"";e.checked=/\\bchecked\\b/.test(tag);elements.set(e.id,e);}
  const el=id=>{if(!elements.has(id)){const e=make();e.id=id;elements.set(id,e);}return elements.get(id);};
- el("chart-frame").value="daily";el("chart-count").value="80";el("chart-ipda").value="0";el("chart-tool").value="none";el("chart-profile").checked=false;
+ el("chart-frame").value="daily";el("chart-symbol").value="NABIL";el("chart-count").value="80";el("chart-ipda").value="0";el("chart-tool").value="none";el("chart-profile").checked=false;
  const document={getElementById:el,createElement:()=>make(),createElementNS:()=>make(),dispatchEvent:()=>{},fullscreenElement:null};
  const bars=Array.from({length:60},(_,i)=>({date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),open:100+i,high:102+i,low:99+i,close:101+i,volume:1000+i}));
  const context={document,window:{NepseIndicators:I},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},CustomEvent:class{},AbortSignal,fetch:async()=>({ok:true,json:async()=>({rows:bars})}),console};

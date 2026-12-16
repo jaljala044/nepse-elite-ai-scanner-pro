@@ -699,6 +699,9 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 3)
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["as_of_rows"], 1)
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["excluded_rows"], 2)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["pre_calculation_excluded_rows"], 2)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["diagnostic_rejected_rows"], 0)
+        self.assertEqual(result["excluded_input_count"], 2)
         self.assertEqual(
             {item["reason"] for item in result["input_contracts"]["liquidity_quotes"]["exclusions"]},
             {"invalid_quote_available_at", "invalid_quote_record_id"},

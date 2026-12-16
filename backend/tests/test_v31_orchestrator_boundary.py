@@ -170,3 +170,11 @@ class TestV31Boundary(unittest.TestCase):
             for horizon in HORIZONS:
                 self.assertEqual(row["horizons"][horizon]["horizon_action"], "NO_TRADE")
                 self.assertFalse(row["horizons"][horizon]["buy_authorized"])
+
+    def test_withheld_never_ranked(self):
+        result = build_horizon_screen(
+            {"NABIL": {}, "NICA": None}, decision_time=CUTOFF)
+        self.assertEqual(result["symbols_scored"], 0)
+        self.assertEqual(result["ranked"], [])
+        self.assertEqual(set(result["per_symbol"]), {"NABIL", "NICA"})
+        self.assertFalse(result["buy_authorized"])

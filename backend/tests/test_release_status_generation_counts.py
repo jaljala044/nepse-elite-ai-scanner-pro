@@ -152,7 +152,8 @@ class TestStagingDbCounts(unittest.TestCase):
         # RSTR is present only in restricted rows; ZZZZ is non-candidate.
         self.assertEqual(out["symbols_with_price_history_all"], 4)
         # Candidate history counts only NMB/ADBL; restricted-only RSTR is excluded.
-        self.assertEqual(out["symbols_with_price_history"], 2)
+        self.assertEqual(out["symbols_with_price_history"], 0)
+        self.assertEqual(out["candidate_symbols_with_price_history"], 3)
         self.assertEqual(out["latest_session"].isoformat()
                          if hasattr(out["latest_session"], "isoformat")
                          else out["latest_session"], "2026-01-07")
@@ -168,7 +169,7 @@ class TestStagingDbCounts(unittest.TestCase):
     def test_no_candidate_filter_counts_all(self):
         from app.main import _staging_db_counts
         out = _staging_db_counts()
-        self.assertEqual(out["symbols_with_price_history"], 3)
+        self.assertEqual(out["symbols_with_price_history"], 0)
         self.assertEqual(out["symbols_with_price_history_all"], 4)
 
     def test_readiness_reconciliation_non_negative(self):

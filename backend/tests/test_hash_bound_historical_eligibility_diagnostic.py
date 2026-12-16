@@ -77,8 +77,7 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
 
     def test_input_tampering_fails_before_parsing(self):
         with self.turnover.open("a", encoding="utf-8") as stream:
-            stream.write("NABIL,131,2026-09-04,5
-")
+            stream.write("NABIL,131,2026-09-04,5\\n")
         with self.assertRaisesRegex(ValueError, "turnover_byte_count_mismatch|turnover_sha256_mismatch"):
             diagnose(self.manifest)
 
@@ -94,8 +93,7 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
 
     def test_duplicate_ledger_key_fails_closed(self):
         with self.ledger.open("a", encoding="utf-8") as stream:
-            stream.write("NABIL,131,2026-09-03,UNVERIFIED,UNVERIFIED,UNVERIFIED,SOURCE_TURNOVER_MISSING,BLOCKED,VERIFIED
-")
+            stream.write("NABIL,131,2026-09-03,UNVERIFIED,UNVERIFIED,UNVERIFIED,SOURCE_TURNOVER_MISSING,BLOCKED,VERIFIED\\n")
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "ledger_duplicate_exact_key"):
             diagnose(self.manifest)

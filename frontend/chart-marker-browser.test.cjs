@@ -6,8 +6,11 @@ const path=require("node:path");
 const {chromium}=require("playwright");
 const root=path.join(__dirname,"public-build");
 const mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".mjs":"application/javascript",".svg":"image/svg+xml"};
-const rows=Array.from({length:400},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:100,high:110,low:90,close:100,volume:1000}));
-rows[398]={...rows[398],open:250,high:260,low:240,close:250};
+const rows=Array.from({length:3000},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:100+(i%5),high:110+(i%17),low:90-(i%11),close:101+(i%7),volume:1000+(i%13)}));
+rows[2998]={...rows[2998],open:250,high:260,low:240,close:250};
+rows[2999]={...rows[2999],open:100,high:110,low:90,close:100};
+function fixtureBucket(day,frame){if(frame==="monthly")return day.slice(0,7);const d=new Date(day+"T00:00:00Z"),shift=day<"2026-04-06"?d.getUTCDay():(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-shift);return d.toISOString().slice(0,10);}
+function fixtureVisible(frame,count){if(frame==="daily")return rows.slice(-count);const grouped=new Map();for(const row of rows){const key=fixtureBucket(row.date,frame),old=grouped.get(key);if(old){old.high=Math.max(old.high,row.high);old.low=Math.min(old.low,row.low);old.close=row.close;old.volume+=row.volume;old.date=row.date;}else grouped.set(key,{...row});}return [...grouped.values()].slice(0,-1).slice(-count);}
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
@@ -26,7 +29,7 @@ async function main(){
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
-  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 400 raw"));
+  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 3000 raw"));
   async function verify(target,frame,count){
    await target.locator("#chart-frame").selectOption(frame);
    await target.locator("#chart-count").evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},count);
@@ -40,21 +43,24 @@ async function main(){
    assert.equal(markers.visible.length,2,JSON.stringify({frame,count,markers}));
    assert.equal(markers.previous.length,1,JSON.stringify({frame,count,markers}));
    const priceY=price=>{const ticks=[...markers.axis].sort((a,b)=>a.price-b.price),lower=ticks.filter(x=>x.price<=price).at(-1),upper=ticks.find(x=>x.price>=price);assert.ok(lower&&upper,JSON.stringify({price,ticks}));return lower.price===upper.price?lower.y:lower.y+(price-lower.price)*(upper.y-lower.y)/(upper.price-lower.price);};
-   assert.equal(markers.session[0].x1,10);assert.equal(markers.session[0].x2,frame==="daily"?930:470);
-   assert.equal(markers.session[1].x1,10);assert.equal(markers.session[1].x2,470);
+   const visibleRows=fixtureVisible(frame,count),visibleHigh=Math.max(...visibleRows.map(r=>r.high)),visibleLow=Math.min(...visibleRows.map(r=>r.low)),near=(a,b)=>Math.abs(priceY(a)-priceY(b))<=12;
+   assert.equal(markers.session[0].x1,10);assert.equal(markers.session[0].x2,near(110,visibleHigh)?470:930);
+   assert.equal(markers.session[1].x1,10);assert.equal(markers.session[1].x2,near(90,visibleLow)?470:930);
    for(const line of markers.session){assert.equal(line.dash,"none");assert.equal(line.y,line.y2);}
-   assert.equal(markers.visible[0].x1,frame==="daily"?10:470);assert.equal(markers.visible[0].x2,930);
-   assert.equal(markers.visible[1].x1,470);assert.equal(markers.visible[1].x2,930);
+   assert.equal(markers.visible[0].x1,near(110,visibleHigh)?470:10);assert.equal(markers.visible[0].x2,930);
+   assert.equal(markers.visible[1].x1,near(90,visibleLow)?470:10);assert.equal(markers.visible[1].x2,930);
    for(const line of markers.visible){assert.equal(line.dash,"2 3");assert.equal(line.y,line.y2);}
    assert.ok(Math.abs(markers.session[0].y-priceY(110))<.15);assert.ok(Math.abs(markers.session[1].y-priceY(90))<.15);
-   assert.ok(Math.abs(markers.visible[0].y-priceY(frame==="daily"?260:110))<.15);assert.ok(Math.abs(markers.visible[1].y-priceY(90))<.15);
+   assert.ok(Math.abs(markers.visible[0].y-priceY(visibleHigh))<.15);assert.ok(Math.abs(markers.visible[1].y-priceY(visibleLow))<.15);
    assert.equal(markers.previous[0].x1,10);assert.equal(markers.previous[0].x2,930);assert.equal(markers.previous[0].dash,"6 4");
    assert.ok(markers.previous[0].y>=20&&markers.previous[0].y<=310,JSON.stringify({frame,count,previous:markers.previous[0],axis:markers.axis}));
    assert.ok(Math.abs(markers.previous[0].y-priceY(250))<.15);
    const latest=markers.labels.find(x=>x.text==="Latest session high"),visible=markers.labels.find(x=>x.text==="Visible high");
-   assert.ok(latest&&visible);if(frame==="daily")assert.notEqual(latest.y,visible.y);else{assert.notEqual(latest.x,visible.x);assert.equal(latest.y,visible.y);}
-   assert.ok(markers.labels.some(x=>x.text==="Latest session low"));
-   assert.ok(markers.labels.some(x=>x.text==="Visible low"));
+   assert.ok(latest&&visible);if(near(110,visibleHigh))assert.notEqual(latest.x,visible.x);else assert.equal(latest.x,visible.x);
+   assert.ok(Math.abs(latest.y-priceY(110))<.15);assert.ok(Math.abs(visible.y-priceY(visibleHigh))<.15);
+   const latestLow=markers.labels.find(x=>x.text==="Latest session low"),visibleLowLabel=markers.labels.find(x=>x.text==="Visible low");
+   assert.ok(latestLow&&visibleLowLabel);if(near(90,visibleLow))assert.notEqual(latestLow.x,visibleLowLabel.x);else assert.equal(latestLow.x,visibleLowLabel.x);
+   assert.ok(Math.abs(latestLow.y-priceY(90))<.15);assert.ok(Math.abs(visibleLowLabel.y-priceY(visibleLow))<.15);
   }
   for(const frame of ["daily","weekly","monthly"])for(const count of [20,80,200])await verify(page,frame,count);
   assert.deepEqual(errors,[]);
@@ -67,7 +73,7 @@ async function main(){
   await verify(pageMobile,"daily",80);
   assert.deepEqual(errors,[]);
   await mobile.close();
-  console.log("Chromium price markers: coincident high/low line separation, label separation, exact price alignment, previous-close dash, daily/weekly/monthly and 20/80/200 visible bars passed.");
+  console.log("Chromium price markers: near-price lane separation, exact price alignment, previous-close out-of-range scaling, daily/weekly/monthly and 20/80/200 visible bars passed.");
  }finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

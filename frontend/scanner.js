@@ -176,6 +176,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbols: symbols.length ? symbols : null, as_of: element("scan-date").value || null }),
         cache: "no-store",
+        credentials: "same-origin",
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)])
       });
       if (!response.ok) throw Error("HTTP " + response.status);

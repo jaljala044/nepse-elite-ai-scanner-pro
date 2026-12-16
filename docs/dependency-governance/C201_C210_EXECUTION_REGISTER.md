@@ -11,7 +11,7 @@ Baseline implementation branch: `chatgpt2/dependency-release-governance` at `58c
 | C205 | Notices now reconcile the 39 exact Python/npm metadata entries and five pinned Actions license files. DuckDB remains UNKNOWN; VCS component is proprietary metadata with no LICENSE file; Debian image layers, project-level license and PNG icon attribution remain unresolved. No blanket redistribution grant. |
 | C206 | Existing market-data usage policy preserved; no new rights asserted. |
 | C207 | Existing zero-expenditure controls preserved; no paid service authorized. |
-| C208 | Existing PR #589 reproducibility and container qualification preserved; no utilities recreated. |
+| C208 | Python/npm metadata captured by job `145817070515` from PR #589 merge checkout `ee177c08f633a9514d311eeb46ad6be3d895424b` (`refs/pull/589/merge`); PR head `e5918e18273fc6279444c9521d6b35f3bc117753` is recorded separately. Capture provenance and scoped SBOM bind both identifiers; this is not a current-head installation claim. |
 | C209 | Existing supply-chain maintenance policy preserved. |
 | C210 | Production HOLD, AI/BUY disabled, admitted_records=0; no merge or deployment authorization. |
 

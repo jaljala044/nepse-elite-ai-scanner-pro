@@ -5,11 +5,11 @@ const ns="http://www.w3.org/2000/svg";
 let reviewed=false, drawings=[], anchor=null; let rows=[],events=[],symbol="",generation=0,structureGeneration=0;
 function status(id,msg){el(id).textContent=msg;}
 function numeric(value){
-  if(typeof value!=="number"&&!(typeof value==="string"&&/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(value.trim())))throw Error("Invalid OHLCV number");
+  if(typeof value!=="number"&&!(typeof value==="string"&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())))throw Error("Invalid OHLCV number");
   const n=Number(value);if(!Number.isFinite(n))throw Error("Nonfinite OHLCV number");return n;
 }
 function calendarDate(value){
-  if(typeof value!=="string"||!/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return false;
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
   const d=new Date(value+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;
 }
 function node(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n;}

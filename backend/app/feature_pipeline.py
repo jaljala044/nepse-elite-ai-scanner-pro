@@ -88,7 +88,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     )
     from datetime import date, timedelta
     local_cutoff_date = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00")).astimezone(
-        timezone(timedelta(hours=5, minutes=45))
+        datetime_timezone(timedelta(hours=5, minutes=45))
     ).date().isoformat()
     canonical_session_list = sorted(day for day in canonical_sessions if day <= local_cutoff_date)
     canonical_sessions = set(canonical_session_list)

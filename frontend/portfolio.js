@@ -476,5 +476,10 @@
       }
     }
   }
-  refresh().then(() => reconcilePendingTransaction());
+  refresh().then(() => {
+    if (state.pendingTransaction) reconcilePendingTransaction();
+    else if (state.pendingTransactionStorageInvalid) {
+      setFormStatus("Stored pending transaction identity is malformed or inaccessible. No new transaction will be submitted until the retry state is safely recovered.", true);
+    }
+  });
 })();

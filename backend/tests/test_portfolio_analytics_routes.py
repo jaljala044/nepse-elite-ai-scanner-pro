@@ -10,6 +10,8 @@ from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 from app.main import app
 from app.evidence_store import persist_evidence_batch
+from app import portfolio_evidence as evidence
+from datetime import datetime, timezone
 from app.raw_capture import build_capture_manifest
 import duckdb
 
@@ -70,6 +72,8 @@ def _write_provenance(directory: Path, master_path: Path) -> tuple[str, str]:
 
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
     def setUp(self):
+        self.clock = patch.object(evidence, "_now", return_value=datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+        self.clock.start()
         self.tmp = private_temp_directory()
         tmp = Path(self.tmp.name)
         qpath, qsha = _write_quarantine_ledger(tmp)
@@ -97,6 +101,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
                                "price": "100", "fees": "0", "trade_date": "2026-01-10"})
 
     def tearDown(self):
+        self.clock.stop()
         self.env.stop()
         self.tmp.cleanup()
 

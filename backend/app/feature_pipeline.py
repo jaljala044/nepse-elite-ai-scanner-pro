@@ -8,6 +8,7 @@ from app.trend_features import minervini_trend_template
 from app.volume_vsa_features import volume_vsa_features
 from app.wyckoff_features import wyckoff_event_features
 from app.smc_features import smc_features
+from app.failed_breakout import detect_failed_breakouts
 from app.sector_strength_features import WINDOWS as SECTOR_WINDOWS, sector_strength_features
 from app.liquidity_features import liquidity_tradability_features
 from app.scoring_engine import score_feature_bundle
@@ -232,23 +233,40 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},
     }
+    # Preserve the exact source symbol for security-footprint grouping.
+    # A separate normalized view supports symbol-level analytical consumers;
+    # duplicates remain present so the breakout validator can reject collisions.
     by_symbol = {}
+    normalized_by_symbol = {}
     for row in prices:
-        by_symbol.setdefault(str(row.get("symbol", "")).upper(), []).append(row)
+        raw_symbol = str(row.get("symbol", ""))
+        normalized_symbol = raw_symbol.strip().upper()
+        if raw_symbol:
+            by_symbol.setdefault(raw_symbol, []).append(row)
+        if normalized_symbol:
+            normalized_by_symbol.setdefault(normalized_symbol, []).append(
+                {**row, "symbol": normalized_symbol}
+            )
     security_features = {
         symbol: security_footprint(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
+        for symbol, items in sorted(by_symbol.items()) if symbol.strip()
     }
     trend_features = {}
-    for symbol, items in sorted(by_symbol.items()):
+    for symbol, items in sorted(normalized_by_symbol.items()):
         if not symbol:
             continue
         required_ohlc = ("session_date", "close", "high", "low")
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
         missing_rows = [
             index for index, item in enumerate(items)
             if any(key not in item or item[key] is None for key in required_ohlc)
         ]
-        if missing_rows:
+        if duplicate_sessions:
+            trend_features[symbol] = {
+                "status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                "history_sessions": len(items), "score": None, "checks": {},
+            }
+        elif missing_rows:
             trend_features[symbol] = {
                 "status": "insufficient_evidence",
                 "reason": "required_ohlc_fields_missing",
@@ -259,22 +277,35 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             }
         else:
             trend_features[symbol] = minervini_trend_template(items)
-    volume_features = {
-        symbol: volume_vsa_features(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
-    }
-    wyckoff_features = {
-        symbol: wyckoff_event_features(items)
-        for symbol, items in sorted(by_symbol.items()) if symbol
-    }
+    volume_features = {}
+    wyckoff_features = {}
+    for symbol, items in sorted(normalized_by_symbol.items()):
+        if not symbol:
+            continue
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
+        if duplicate_sessions:
+            unavailable = {"status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                           "history_sessions": len(items), "score": None}
+            volume_features[symbol] = dict(unavailable)
+            wyckoff_features[symbol] = dict(unavailable)
+        else:
+            volume_features[symbol] = volume_vsa_features(items)
+            wyckoff_features[symbol] = wyckoff_event_features(items)
     smc_features_by_symbol = {}
-    for symbol, items in sorted(by_symbol.items()):
+    for symbol, items in sorted(normalized_by_symbol.items()):
         if not symbol:
             continue
         required_smc_ohlc = ("session_date", "open", "high", "low", "close")
+        duplicate_sessions = len({str(item.get("session_date", "")) for item in items}) != len(items)
         missing_smc_rows = [index for index, item in enumerate(items)
                             if any(key not in item or item[key] is None for key in required_smc_ohlc)]
-        if missing_smc_rows:
+        if duplicate_sessions:
+            smc_features_by_symbol[symbol] = {
+                "status": "insufficient_evidence", "reason": "duplicate_session_date_rows",
+                "history_sessions": len(items), "timeframes": {}, "fvg": [],
+                "liquidity_sweeps": [], "score": None,
+            }
+        elif missing_smc_rows:
             smc_features_by_symbol[symbol] = {
                 "status": "insufficient_evidence",
                 "reason": "required_ohlc_fields_missing",
@@ -284,6 +315,27 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             }
         else:
             smc_features_by_symbol[symbol] = smc_features(items)
+    # Research-only breakout observations use the verified input contract,
+    # explicit completion markers and the same PIT calendar/cutoff. Never
+    # feed them into component candidates or aggregate scoring.
+    failed_breakout_by_symbol = {}
+    for symbol, items in sorted(normalized_by_symbol.items()):
+        if not symbol:
+            continue
+        scoped_sessions = {str(item.get("session_date", "")) for item in items}
+        scoped_failures = [
+            failure for failure in price_contract_failures
+            if str(failure.get("symbol", "")).strip().upper() == symbol
+            and str(failure.get("session_date", "")) in scoped_sessions
+        ]
+        scoped_contract_ok = bool(scoped_sessions) and not scoped_failures
+        failed_breakout_by_symbol[symbol] = detect_failed_breakouts(
+            items,
+            eligible=bool(valid_calendar and scoped_contract_ok),
+            verified_sessions=canonical_session_list,
+            as_of=canonical_session_list[-1] if canonical_session_list else None,
+            decision_at=decision_time,
+        )
     broker_footprint = broker_footprint_features(broker_rows)
     if expected_symbols:
         expected_rs_symbols = [str(symbol).strip().upper() for symbol in expected_symbols]
@@ -294,7 +346,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             and str(row.get("session_date", "")) in canonical_sessions
         ]
         relative_strength = relative_strength_universe(
-            {symbol: by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
+            {symbol: normalized_by_symbol.get(symbol, []) for symbol in expected_rs_symbols},
             benchmark_rows,
             expected_symbols=expected_rs_symbols,
         )
@@ -330,7 +382,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         }
     component_candidates = {}
     component_feature_bundles = {}
-    for symbol in sorted(by_symbol):
+    for symbol in sorted(normalized_by_symbol):
         if not symbol:
             continue
         rs_item = relative_strength.get("results", {}).get(symbol, {})
@@ -422,6 +474,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "volume_features": volume_features,
         "wyckoff_features": wyckoff_features,
         "smc_features": smc_features_by_symbol,
+        "failed_breakout_features": failed_breakout_by_symbol,
         "component_candidates": component_candidates,
         "component_feature_bundles": component_feature_bundles,
         "aggregate_scores": aggregate_scores,

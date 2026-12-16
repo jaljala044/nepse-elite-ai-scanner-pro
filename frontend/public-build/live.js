@@ -250,7 +250,7 @@
         `O ${fmt(it.open)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
         `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · Prev ${fmt(it.previous_close)}</div>` :
         `<div class="cp-quote unavailable">No live quote${it ? "" : " — symbol not in today's feed"}${fs ? ` · last floorsheet ${esc(fs.session)} close ${fmt(fs.close)}` : ""}</div>`) +
-      (q?.freshness ? `<div class="cp-meta"><small>Quote as of ${esc(q.freshness.last_updated || "unknown")}${q.freshness.age_seconds != null ? ` · ${Math.round(q.freshness.age_seconds / 60)}m old` : ""}${q.freshness.stale ? " · STALE" : ""} · provisional</small></div>` : "") +
+      (q ? `<div class="cp-meta"><small>Quote ${quoteFreshnessLabel(q.freshness || {})} · provisional</small></div>` : `<div class="cp-meta"><small>Quote freshness unavailable — live quote request failed.</small></div>`) +
       finHtml +
       `<div class="cp-horizons"><small>Four-horizon research (auto-scan, research-only): ${esc(hz)}</small></div>`;
   }

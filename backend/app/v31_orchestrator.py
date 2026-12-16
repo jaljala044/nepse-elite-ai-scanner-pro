@@ -320,9 +320,12 @@ def build_horizon_screen(candidates: dict[str, dict], *,
                 best = comp
         return best if best is not None else -1.0
 
-    ranked_symbols = sorted(per_symbol.items(),
-                            key=lambda kv: best_composite(kv[1]),
-                            reverse=True)
+    ranked_symbols = sorted(
+        ((symbol, entry) for symbol, entry in per_symbol.items()
+         if any((entry["horizons"][horizon].get("score") or {}).get(
+             "composite_score") is not None for horizon in TECHNICAL_HORIZONS)),
+        key=lambda kv: best_composite(kv[1]), reverse=True,
+    )
     ranked_symbols = [symbol for symbol, _ in ranked_symbols]
 
     def horizon_score(entry, horizon):

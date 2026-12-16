@@ -1,0 +1,161 @@
+"""Deployment provider bootstrap tests; fixtures are synthetic and never production evidence."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from app.reviewed_risk_provider import load_reviewed_risk_provider
+from app.source_trust_registry import (
+    SourcePolicy, append_promotion_event, build_source_registry,
+)
+
+
+class ReviewedRiskProviderConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.manifest = self.write("manifest.json", {
+            "schema_version": 1, "as_of": "2026-01-05",
+            "published_at": "2026-01-05T10:00:00Z", "records": [],
+        })
+        registry = build_source_registry([SourcePolicy(
+            source_id="synthetic-source", publisher_name="Synthetic only",
+            trust_tier="exchange_primary", allowed_record_types=("ohlcv",),
+            canonical_record_types=("ohlcv",), status="active",
+            effective_from="2020-01-01", effective_to=None,
+            reviewer="synthetic-reviewer", reviewed_at="2020-01-01T00:00:00Z",
+            evidence_refs=("synthetic-fixture",),
+        )])
+        self.registry = self.write("registry.json", registry)
+        self.ledger = self.root / "ledger.jsonl"
+        event = append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-config-rejection",
+            "action": "reject", "record_id": None, "accepted": False,
+        })["event"]
+        self.ledger_head = event["event_sha256"]
+        self.attestations = self.write("attestations.json", {
+            "a" * 64: {"decision_id": "synthetic-review", "validation": {}},
+        })
+        self.capture_root = self.root / "captures"
+        self.capture_root.mkdir()
+        self.database = self.root / "evidence.duckdb"
+        self.config = self.root / "provider-config.json"
+        self.document = {
+            "schema_version": 1,
+            "manifest_path": str(self.manifest),
+            "manifest_sha256": self.digest(self.manifest),
+            "database_path": str(self.database),
+            "capture_root": str(self.capture_root),
+            "registry_path": str(self.registry),
+            "registry_sha256": self.digest(self.registry),
+            "ledger_path": str(self.ledger),
+            "ledger_head": self.ledger_head,
+            "ledger_sha256": self.digest(self.ledger),
+            "reviewer_keys_b64": {
+                "synthetic-reviewer": base64.b64encode(b"x" * 32).decode("ascii"),
+            },
+            "attestations_path": str(self.attestations),
+            "attestations_sha256": self.digest(self.attestations),
+        }
+        self.write_config()
+
+    def write(self, name, value):
+        path = self.root / name
+        path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":")))
+        path.chmod(0o600)
+        return path
+
+    @staticmethod
+    def digest(path):
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def write_config(self, value=None, raw=None, mode=0o600):
+        if raw is None:
+            raw = json.dumps(self.document if value is None else value,
+                             sort_keys=True, separators=(",", ":"))
+        self.config.write_text(raw)
+        self.config.chmod(mode)
+
+    def test_missing_environment_configuration_disables_provider(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(load_reviewed_risk_provider())
+
+    def test_valid_pinned_configuration_installs_provider(self):
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(type(provider).__name__, "ReviewedRiskProvider")
+        self.assertEqual(provider._config["manifest_sha256"], self.document["manifest_sha256"])
+        self.assertEqual(provider._config["ledger_head"], self.ledger_head)
+        self.assertEqual(set(provider._config["attestations"]), {"a" * 64})
+        self.assertEqual(provider._config["reviewer_keys"]["synthetic-reviewer"], b"x" * 32)
+
+    def test_config_must_be_private_and_non_symlink(self):
+        self.write_config(mode=0o644)
+        with self.assertRaisesRegex(ValueError, "permissions_invalid"):
+            load_reviewed_risk_provider(self.config)
+        self.config.unlink()
+        link = self.root / "provider-link.json"
+        link.symlink_to(self.root / "provider-real.json")
+        (self.root / "provider-real.json").write_text("{}")
+        (self.root / "provider-real.json").chmod(0o600)
+        with self.assertRaises(OSError):
+            load_reviewed_risk_provider(link)
+
+    def test_duplicate_config_keys_are_rejected(self):
+        self.write_config(raw='{"schema_version":1,"schema_version":1}', mode=0o600)
+        with self.assertRaisesRegex(ValueError, "duplicate_json_key"):
+            load_reviewed_risk_provider(self.config)
+
+    def test_manifest_registry_and_attestation_pins_are_enforced(self):
+        for key in ("manifest_sha256", "registry_sha256", "attestations_sha256"):
+            with self.subTest(key=key):
+                altered = dict(self.document)
+                altered[key] = "0" * 64
+                self.write_config(value=altered)
+                with self.assertRaisesRegex(ValueError, "digest_mismatch"):
+                    load_reviewed_risk_provider(self.config)
+
+    def test_ledger_digest_and_head_are_enforced(self):
+        altered = dict(self.document, ledger_head="0" * 64)
+        self.write_config(value=altered)
+        with self.assertRaisesRegex(ValueError, "promotion_snapshot_invalid"):
+            load_reviewed_risk_provider(self.config)
+        altered = dict(self.document, ledger_sha256="0" * 64)
+        self.write_config(value=altered)
+        with self.assertRaisesRegex(ValueError, "provider_ledger_pin_invalid"):
+            load_reviewed_risk_provider(self.config)
+
+    def test_invalid_reviewer_key_and_attestation_shapes_are_rejected(self):
+        altered = dict(self.document)
+        altered["reviewer_keys_b64"] = {"synthetic-reviewer": base64.b64encode(b"short").decode()}
+        self.write_config(value=altered)
+        with self.assertRaisesRegex(ValueError, "too_short"):
+            load_reviewed_risk_provider(self.config)
+        altered = dict(self.document)
+        altered["attestations_path"] = str(self.write("bad-attestations.json", {"bad-id": {}}))
+        altered["attestations_sha256"] = self.digest(Path(altered["attestations_path"]))
+        self.write_config(value=altered)
+        with self.assertRaisesRegex(ValueError, "attestations_invalid"):
+            load_reviewed_risk_provider(self.config)
+
+    def test_nonabsolute_runtime_paths_are_rejected(self):
+        altered = dict(self.document, manifest_path="relative/manifest.json")
+        self.write_config(value=altered)
+        with self.assertRaisesRegex(ValueError, "must_be_absolute"):
+            load_reviewed_risk_provider(self.config)
+
+    def test_symlinked_pinned_artifact_is_rejected(self):
+        link = self.root / "manifest-link.json"
+        link.symlink_to(self.manifest)
+        altered = dict(self.document, manifest_path=str(link))
+        self.write_config(value=altered)
+        with self.assertRaises(OSError):
+            load_reviewed_risk_provider(self.config)
+
+
+if __name__ == "__main__":
+    unittest.main()

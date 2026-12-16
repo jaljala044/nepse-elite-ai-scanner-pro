@@ -412,19 +412,26 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             continue
         if isinstance(symbol, str) and symbol.strip():
             valid_quote_date_pairs.append((symbol, day))
-    quote_gap_symbols = quarantine_gap_symbols(valid_quote_date_pairs, keys)
+    quote_explicit_quarantine_symbols = {
+        str(row.get("symbol", "")).strip().upper()
+        for row in snapshot_quote_rows if is_quarantined(row)
+    }
+    quote_gap_symbols = quarantine_gap_symbols(valid_quote_date_pairs, keys) | quote_explicit_quarantine_symbols
+    post_guard_quote_rows = [
+        row for row in rows if row.get("record_type") == "liquidity_quote"
+    ]
     liquidity_quote_rows = []
-    for row in snapshot_quote_rows:
+    for row in post_guard_quote_rows:
         symbol = str(row.get("symbol", "")).strip().upper()
         try:
             day = date.fromisoformat(str(row.get("session_date", ""))).isoformat()
         except (TypeError, ValueError, OverflowError):
             day = None
         blocked_by_ledger = bool(keys and day and (symbol, day) in keys)
-        if is_quarantined(row) or blocked_by_ledger or symbol in quote_gap_symbols:
+        if blocked_by_ledger or symbol in quote_gap_symbols:
             continue
         liquidity_quote_rows.append(row)
-    quarantined_input_count += len(snapshot_quote_rows) - len(liquidity_quote_rows)
+    quarantined_input_count += len(post_guard_quote_rows) - len(liquidity_quote_rows)
     normalized_expected_symbols = (
         [str(symbol).strip().upper() for symbol in expected_symbols]
         if expected_symbols is not None else []
@@ -463,6 +470,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "execution_approval": False,
         }
     snapshot_quote_ids = {id(row) for row in snapshot_quote_rows}
+    post_guard_quote_ids = {id(row) for row in post_guard_quote_rows}
     filtered_quote_ids = {id(row) for row in liquidity_quote_rows}
     quote_exclusions = list(invalid_quote_availability)
     for row_index, row in raw_liquidity_quote_rows:
@@ -473,7 +481,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                 "row_index": row_index, "symbol": row.get("symbol"),
                 "reason": "quote_not_available_as_of_decision_time",
             })
-        elif id(row) not in filtered_quote_ids:
+        elif id(row) not in post_guard_quote_ids or id(row) not in filtered_quote_ids:
             quote_exclusions.append({
                 "row_index": row_index, "symbol": row.get("symbol"),
                 "reason": "quote_quarantined",

@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, dropNextTransactionResponse: false, nextId: 1 };
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, dropNextTransactionResponse: false, hideTransactionId: "", nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -66,7 +66,7 @@ const server = http.createServer((req,res) => {
       return send(res,204,null);
     }
     if (parts[3]==="positions" && method==="GET") return send(res,200,{positions:positionRows(id),valuation_note:"Market value and unrealized P&L remain UNKNOWN until eligible timestamped prices are connected."});
-    if (parts[3]==="transactions" && method==="GET") return send(res,200,{transactions:state.transactions.filter(x=>x.portfolio_id===id)});
+    if (parts[3]==="transactions" && method==="GET") return send(res,200,{transactions:state.transactions.filter(x=>x.portfolio_id===id && x.id!==state.hideTransactionId)});
     if (parts[3]==="transactions" && method==="POST") {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.dropNextTransactionResponse){state.dropNextTransactionResponse=false;res.destroy();return;}send(res,201,tx);});return;
     }
@@ -154,6 +154,24 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NABIL").length,1);
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
+
+    // A 201 acknowledgement is not success until the exact transaction is visible in ledger readback.
+    await page.locator("#portfolio-tx-symbol").fill("NICA");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("3");
+    await page.locator("#portfolio-tx-price").fill("200");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    state.hideTransactionId = "tx3";
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("exact ledger readback is not verified"));
+    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
+    assert.ok(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    assert.doesNotMatch(await page.locator("#portfolio-form-status").textContent(),/Transaction recorded and verified/);
+    state.hideTransactionId = "";
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
+    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
 
     // Drafts remain bound to the portfolio selected when editing began.
     const secondPortfolio = await page.evaluate(async () => {

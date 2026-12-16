@@ -52,7 +52,7 @@ class DebianImageLicenseInventoryTests(unittest.TestCase):
 
     @patch("scan_debian_image_licenses.subprocess.run")
     def test_scan_checks_producer_before_parsing_and_avoids_hidden_pipelines(self, run):
-        run.return_value.stdout = "\\t".join([
+        run.return_value.stdout = "\t".join([
             "bash", "5.2.37", "amd64", "/usr/share/doc/bash/copyright",
             "b" * 64, "GPL-3+",
         ]) + "\\n"

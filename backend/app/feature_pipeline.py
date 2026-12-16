@@ -690,7 +690,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             },
             "smc": {
                 **smc_features_by_symbol[symbol],
-                "status": "experimental_only",
+                "status": "insufficient_evidence" if symbol in feature_input_failures else "experimental_only",
                 "score": None,
                 "score_note": "uncalibrated directional heuristic is retained as descriptive evidence but excluded from weighted production scoring",
             },

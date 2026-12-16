@@ -42,6 +42,11 @@ class ScopedGraphTests(unittest.TestCase):
         root=Path(__file__).resolve().parents[2]
         bom=build(root)
         self.assertEqual(bom,build(root))
+        properties = {p["name"]: p["value"] for p in bom["metadata"]["properties"]}
+        self.assertEqual(properties["nepse:source-commit"], "ee177c08f633a9514d311eeb46ad6be3d895424b")
+        self.assertEqual(properties["nepse:source-pr-head"], "e5918e18273fc6279444c9521d6b35f3bc117753")
+        self.assertEqual(properties["nepse:source-checkout-ref"], "refs/pull/589/merge")
+        self.assertEqual(properties["nepse:source-job"], "145817070515")
         roots=next(d["dependsOn"] for d in bom["dependencies"] if d["ref"]=="root")
         self.assertIn("npm:frontend:node_modules/lightweight-charts",roots)
         self.assertIn("npm:e2e:node_modules/@playwright/test",roots)

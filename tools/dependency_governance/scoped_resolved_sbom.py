@@ -122,6 +122,7 @@ def verify_installed(rows):
 
 def build(root, check_installed=False, vcs_report=None):
     evidence=json.loads((root/"docs/dependency-governance/c208-python-npm-metadata.json").read_text())
+    capture=json.loads((root/"docs/dependency-governance/c208-metadata-capture-provenance.json").read_text())
     declarations=[s.strip() for s in (root/"backend/requirements.txt").read_text().splitlines() if s.strip() and not s.lstrip().startswith("#")]
     locked=read_lock(root/"backend/requirements-lock.txt")
     rows=evidence["python"]
@@ -185,8 +186,10 @@ def build(root, check_installed=False, vcs_report=None):
     dependencies.extend(evidence["npm"]["dependencies"])
     return validate_bom({"bomFormat":"CycloneDX","specVersion":"1.5","version":1,
             "metadata":{"component":{"type":"application","name":"NEPSE scoped dependency evidence","bom-ref":"root"},
-                        "properties":[{"name":"nepse:source-commit","value":evidence["source_commit"]},
-                                      {"name":"nepse:source-job","value":str(evidence["source_job"])},
+                        "properties":[{"name":"nepse:source-commit","value":capture["checkout_commit"]},
+                                      {"name":"nepse:source-pr-head","value":capture["source_pr_head"]},
+                                      {"name":"nepse:source-checkout-ref","value":capture["checkout_ref"]},
+                                      {"name":"nepse:source-job","value":str(capture["source_job"])},
                                       {"name":"nepse:marker-profile","value":json.dumps(ENV,sort_keys=True)},
                                       {"name":"nepse:inactive-requirements","value":json.dumps(result["inactive_requirements"])},
                                       {"name":"nepse:limitations","value":"PR #589 metadata; modeled Linux CPython 3.12 x86_64 graph; no native ARM64 or Debian OS-package edges claimed; VCS source is pinned to an exact commit and separately verified"}]},

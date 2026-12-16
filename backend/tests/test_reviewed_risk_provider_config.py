@@ -153,7 +153,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         link.symlink_to(self.manifest)
         altered = dict(self.document, manifest_path=str(link))
         self.write_config(value=altered)
-        with self.assertRaises(OSError):
+        with self.assertRaisesRegex(ValueError, "symlink_denied"):
             load_reviewed_risk_provider(self.config)
 
 

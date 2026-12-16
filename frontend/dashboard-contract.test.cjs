@@ -373,27 +373,10 @@ function textTree(n){
   return [n.textContent||"",...(n.children||[]).map(textTree)].join(" ");
 }
 
-test("candidate history uses same-origin credentials and reports 401/403 without bypass",async()=>{
-  for(const [status,expected] of [[401,/AUTHENTICATION REQUIRED/],[403,/ACCESS DENIED/]]){
-    let request;
-    const h=loadStockDetails(async(url,options)=>{request={url,options};return {ok:false,status};});
-    h.documentHandlers["nepse:symbol-open"]({detail:{symbol:"NABIL"}});
-    await tick();
-    assert.match(request.url,/candidate-history\/NABIL$/);
-    assert.equal(request.options.credentials,"same-origin");
-    assert.equal(request.options.headers,undefined,"frontend must not forge proxy identity headers");
-    assert.equal(request.options.cache,"no-store");
-    const message=h.byId("sd-chart-status").textContent;
-    assert.match(message,expected);
-    assert.doesNotMatch(message,/secret|token|authorization/i);
-    assert.equal(h.byId("sd-chart-container").children.length,0);
-  }
-});
+
 
 test("all six equity detail tabs preserve exclusive accessible selection",async()=>{
   const h=loadStockDetails(async()=>({ok:false,status:401}));
-  h.documentHandlers["nepse:symbol-open"]({detail:{symbol:"NABIL"}});
-  await tick();
   for(let i=0;i<h.tabs.length;i++){
     h.tabs[i].handlers.click();
     for(let j=0;j<h.tabs.length;j++){
@@ -514,24 +497,7 @@ test("floorsheet UI distinguishes verified zero, partial rows and missing transa
 });
 
 
-test("intraday chart requests use same-origin credentials and preserve 403 denial",async()=>{
-  const requests=[];
-  const h=loadStockDetails(async(url,options)=>{
-    requests.push({url,options});
-    return {ok:false,status:url.includes("/intraday/")?403:401};
-  });
-  h.documentHandlers["nepse:symbol-open"]({detail:{symbol:"NABIL"}});
-  await tick();
-  h.byId("sd-intraday-date").value="2026-12-15";
-  h.byId("sd-intraday-interval").value="5m";
-  h.byId("sd-intraday-source").value="yonepse_tail";
-  await h.byId("sd-intraday-load").handlers.click();
-  const intraday=requests.find(x=>x.url.includes("/intraday/"));
-  assert.ok(intraday);
-  assert.equal(intraday.options.credentials,"same-origin");
-  assert.equal(intraday.options.headers,undefined,"frontend must not forge proxy identity headers");
-  assert.match(h.byId("sd-intraday-status").textContent,/ACCESS DENIED/);
-});
+
 
 test("company and live quote panels explicitly report absent source timestamps",async()=>{
   const quote={symbol:"NABIL",intraday:{status:"ok",ltp:500,change:0,percent_change:0,

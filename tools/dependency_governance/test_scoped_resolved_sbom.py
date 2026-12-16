@@ -59,6 +59,8 @@ class ScopedGraphTests(unittest.TestCase):
                          "edbdfcff33afe0b6711639a0a56cbce0d32ea9fb")
         self.assertEqual(props["nepse:license-evidence"],
                          "Proprietary project component")
+        self.assertEqual(props["nepse:provenance-status"],
+                         "declared-pending-independent-verification")
         root_edges=next(d["dependsOn"] for d in bom["dependencies"]
                         if d["ref"]=="root")
         self.assertIn("pypi:nepse-shared-validation",root_edges)

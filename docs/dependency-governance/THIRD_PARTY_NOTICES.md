@@ -4,7 +4,7 @@ Scope: exact locked Python/npm package metadata from the PR #589 qualification e
 
 ## Resolved Python and npm distributions
 
-Source: `docs/dependency-governance/c208-python-npm-metadata.json`, captured for PR #589 source commit `e5918e18273fc6279444c9521d6b35f3bc117753`. The 39-component scoped SBOM was generated and passed official CycloneDX 1.5 schema validation in workflow run `47749966412`, artifact `16030071033`. License values below are the recorded distribution metadata, not an independent legal opinion.
+Source: `docs/dependency-governance/c208-python-npm-metadata.json`. The metadata records PR #589 head `e5918e18273fc6279444c9521d6b35f3bc117753`; the capture job log records the actual checkout as merge commit `ee177c08f633a9514d311eeb46ad6be3d895424b` from `refs/pull/589/merge`. Both identities and the capture job are preserved in `c208-metadata-capture-provenance.json`; the PR head is not misrepresented as the checked-out tree. The 39-component scoped SBOM was generated and passed official CycloneDX 1.5 schema validation in workflow run `47749966412`, artifact `16030071033`. License values below are the recorded distribution metadata, not an independent legal opinion.
 
 | Component | Version | Recorded license | Scope |
 |---|---:|---|---|

@@ -120,7 +120,7 @@ def verify_installed(rows):
         if dist.version!=p["version"] or sorted(dist.requires or [])!=sorted(p["requires"]):
             raise ValueError("Installed metadata drift: "+p["name"])
 
-def build(root, check_installed=False):
+def build(root, check_installed=False, vcs_report=None):
     evidence=json.loads((root/"docs/dependency-governance/c208-python-npm-metadata.json").read_text())
     declarations=[s.strip() for s in (root/"backend/requirements.txt").read_text().splitlines() if s.strip() and not s.lstrip().startswith("#")]
     locked=read_lock(root/"backend/requirements-lock.txt")
@@ -133,7 +133,15 @@ def build(root, check_installed=False):
         verify_installed(rows)
     npm_roots=validate_npm(root,evidence["npm"])
     result=graph(rows,declarations)
-    vcs_evidence=json.loads((root/"docs/dependency-governance/vcs-provenance.json").read_text())
+    declared_vcs=json.loads((root/"docs/dependency-governance/vcs-provenance.json").read_text())
+    vcs_evidence = vcs_report or declared_vcs
+    if vcs_report is not None:
+        for key in ("package_name", "package_version", "repository", "commit",
+                    "source", "license_metadata", "license_file_present"):
+            if vcs_report.get(key) != declared_vcs.get(key):
+                raise ValueError("Verified VCS report disagrees with declaration: " + key)
+        if vcs_report.get("verification") != "PASS":
+            raise ValueError("VCS checkout verification is not PASS")
     vcs_entries=[(name,entry) for name,entry in locked.items() if entry.get("source")]
     if len(vcs_entries)!=1:
         raise ValueError("Expected exactly one pinned VCS dependency")
@@ -164,7 +172,10 @@ def build(root, check_installed=False):
             {"name":"nepse:scope","value":"ci-backend-validation"},
             {"name":"nepse:vcs-source","value":vcs_source},
             {"name":"nepse:vcs-commit","value":vcs_evidence["commit"]},
-            {"name":"nepse:provenance-status","value":"exact-commit-and-pyproject-verified"}
+            {"name":"nepse:provenance-status","value":(
+                "exact-commit-and-pyproject-verified" if vcs_report is not None
+                else "declared-pending-independent-verification"
+            )}
         ]
     })
     def ref(n): return "root" if n=="root" else "pypi:"+n
@@ -187,5 +198,7 @@ if __name__=="__main__":
     import argparse
     parser=argparse.ArgumentParser()
     parser.add_argument("--verify-installed",action="store_true")
+    parser.add_argument("--vcs-report",type=Path)
     args=parser.parse_args()
-    print(json.dumps(build(Path("."),args.verify_installed),sort_keys=True,indent=2))
+    report=json.loads(args.vcs_report.read_text()) if args.vcs_report else None
+    print(json.dumps(build(Path("."),args.verify_installed,report),sort_keys=True,indent=2))

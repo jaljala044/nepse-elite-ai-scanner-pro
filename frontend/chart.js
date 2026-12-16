@@ -3,7 +3,7 @@
 const el=id=>document.getElementById(id), svg=el("price-chart");
 const ns="http://www.w3.org/2000/svg";
 let reviewed=false, drawings=[], anchor=null, scenarioPlan=null; let rows=[],events=[],symbol="",generation=0,structureGeneration=0;
-function status(id,msg){el(id).textContent=msg;}
+function status(id,msg){const target=el(id);if(target)target.textContent=msg;}
 function node(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n;}
 function bucket(day,frame){if(frame==="monthly")return day.slice(0,7);const d=new Date(day+"T00:00:00Z");const shift=day<"2026-04-06"?d.getUTCDay():(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-shift);return d.toISOString().slice(0,10);}
 function aggregate(frame){if(frame==="daily")return rows;const m=new Map();for(const r of rows){const k=bucket(r.date,frame),a=m.get(k);if(a){a.high=Math.max(a.high,r.high);a.low=Math.min(a.low,r.low);a.close=r.close;a.volume+=r.volume;a.date=r.date;}else m.set(k,{...r});}return [...m.values()].slice(0,-1);}
@@ -27,41 +27,74 @@ let periods={...periodDefaults}, colors={...colorDefaults}, bandMultiplier=2;
 const settingsKey="nepse-chart-indicator-settings-v1";
 const visibilityIds=["chart-ema9","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-swings","chart-adx","chart-supertrend","chart-levels","chart-profile"];
 const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>[id,id==="chart-rsi"])));
+const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,visibility:{...visibilityDefaults}});
+const cloneSettings=r=>({version:1,periods:{...r.periods},colors:{...r.colors},bandMultiplier:r.bandMultiplier,visibility:{...r.visibility}});
+let savedSettings=defaultSettings();
 function validSettings(record){
- if(!record||record.version!==1||!record.periods||!record.colors||!record.visibility)return false;
+ if(!record||typeof record!=="object"||Array.isArray(record)||record.version!==1||!record.periods||!record.colors||!record.visibility)return false;
  return Object.keys(periodDefaults).every(k=>Number.isInteger(record.periods[k])&&record.periods[k]>=1&&record.periods[k]<=1000)
  &&record.periods["macd-fast"]<record.periods["macd-slow"]
  &&Object.keys(colorDefaults).every(k=>typeof record.colors[k]==="string"&&/^#[0-9a-f]{6}$/i.test(record.colors[k]))
  &&Number.isFinite(record.bandMultiplier)&&record.bandMultiplier>=0.1&&record.bandMultiplier<=10
  &&visibilityIds.every(id=>typeof record.visibility[id]==="boolean");
 }
-function saveIndicatorSettings(){
- const record={version:1,periods,colors,bandMultiplier,visibility:Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked]))};
- try{localStorage.setItem(settingsKey,JSON.stringify(record));return true;}catch{return false;}
+function syncSettings(record,updateControls=false){
+ const previous=savedSettings;
+ if(updateControls){
+  for(const [key,value] of Object.entries(record.periods)){const input=el("chart-period-"+key);if(input&&(input.value===""||Number(input.value)===previous.periods[key]))input.value=value;}
+  for(const [key,value] of Object.entries(record.colors)){const input=el("chart-color-"+key);if(input&&input.value.toLowerCase()===previous.colors[key].toLowerCase())input.value=value;}
+  const multiplier=el("chart-band-multiplier");if(multiplier&&(multiplier.value===""||Number(multiplier.value)===previous.bandMultiplier))multiplier.value=record.bandMultiplier;
+  for(const id of visibilityIds){const input=el(id);if(input)input.checked=record.visibility[id];}
+ }
+ periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;savedSettings=cloneSettings(record);
+}
+function persistSettingsPatch(patch){
+ try{
+  const raw=localStorage.getItem(settingsKey);let latest=defaultSettings();
+  if(raw!==null){const parsed=JSON.parse(raw);if(validSettings(parsed))latest=cloneSettings(parsed);}
+  const merged={version:1,periods:{...latest.periods,...(patch.periods||{})},colors:{...latest.colors,...(patch.colors||{})},bandMultiplier:patch.bandMultiplier??latest.bandMultiplier,visibility:{...latest.visibility,...(patch.visibility||{})}};
+  if(!validSettings(merged))return false;
+  localStorage.setItem(settingsKey,JSON.stringify(merged));syncSettings(merged,true);return true;
+ }catch{return false;}
 }
 function restoreIndicatorSettings(){
  try{
-  const raw=localStorage.getItem(settingsKey);if(raw===null)return;
+  const raw=localStorage.getItem(settingsKey);if(raw===null){savedSettings=defaultSettings();return;}
   const record=JSON.parse(raw);
   if(!validSettings(record)){status("chart-settings-status","Saved indicator settings invalid or unsupported; factory defaults retained.");return;}
-  periods=Object.fromEntries(Object.keys(periodDefaults).map(k=>[k,record.periods[k]]));
-  colors=Object.fromEntries(Object.keys(colorDefaults).map(k=>[k,record.colors[k]]));bandMultiplier=record.bandMultiplier;
-  for(const [key,v] of Object.entries(periods))el("chart-period-"+key).value=v;
-  for(const [key,v] of Object.entries(colors))el("chart-color-"+key).value=v;
-  el("chart-band-multiplier").value=bandMultiplier;
-  for(const id of visibilityIds)if(el(id))el(id).checked=record.visibility[id];
-  status("chart-settings-status","Saved browser indicator settings restored. Scanner strategy unchanged.");
+  syncSettings(record,true);status("chart-settings-status","Saved browser indicator settings restored. Scanner strategy unchanged.");
  }catch{status("chart-settings-status","Saved indicator settings unavailable; factory defaults retained.");}
 }
-function visibilityChanged(){const saved=saveIndicatorSettings();status("chart-settings-status",saved?"Chart visibility saved in this browser.":"Chart visibility applied in memory; browser storage unavailable.");draw();}
+function visibilityChanged(id){
+ const saved=persistSettingsPatch({visibility:{[id]:!!el(id)?.checked}});
+ status("chart-settings-status",saved?"Chart visibility saved without replacing other tabs' settings.":"Chart visibility applied in memory; browser storage unavailable.");draw();
+}
+if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",event=>{
+ if(event.key!==settingsKey&&event.key!==null)return;
+ try{const record=event.newValue===null?defaultSettings():JSON.parse(event.newValue);if(!validSettings(record))return;syncSettings(record,true);draw();}catch{}
+});
 
 function applyIndicatorSettings(){
- const next={};for(const key of Object.keys(periodDefaults)){const v=Number(el("chart-period-"+key).value);if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return;}next[key]=v;}
- const m=Number(el("chart-band-multiplier").value);if(!Number.isFinite(m)||m<0.1||m>10||next["macd-fast"]>=next["macd-slow"]){status("chart-settings-status","Invalid multiplier or MACD periods. Previous settings retained.");return;}
- const nextColors={};for(const key of Object.keys(colorDefaults)){const v=el("chart-color-"+key).value;if(!/^#[0-9a-f]{6}$/i.test(v)){status("chart-settings-status","Invalid color. Previous settings retained.");return;}nextColors[key]=v;}
- periods=next;colors=nextColors;bandMultiplier=m;status("chart-settings-status",saveIndicatorSettings()?"Chart-only settings saved in this browser. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();
+ const next={...periods};for(const key of Object.keys(periodDefaults)){const input=el("chart-period-"+key),v=input?Number(input.value):periods[key];if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return;}next[key]=v;}
+ const multiplierInput=el("chart-band-multiplier"),m=multiplierInput?Number(multiplierInput.value):bandMultiplier;
+ if(!Number.isFinite(m)||m<0.1||m>10||next["macd-fast"]>=next["macd-slow"]){status("chart-settings-status","Invalid multiplier or MACD periods. Previous settings retained.");return;}
+ const nextColors={...colors};for(const key of Object.keys(colorDefaults)){const input=el("chart-color-"+key);if(!input)continue;const v=input.value;if(!/^#[0-9a-f]{6}$/i.test(v)){status("chart-settings-status","Invalid color. Previous settings retained.");return;}nextColors[key]=v;}
+ const changedPeriods={},changedColors={};for(const key of Object.keys(periodDefaults))if(next[key]!==savedSettings.periods[key])changedPeriods[key]=next[key];
+ for(const key of Object.keys(colorDefaults))if(nextColors[key].toLowerCase()!==savedSettings.colors[key].toLowerCase())changedColors[key]=nextColors[key];
+ const patch={periods:changedPeriods,colors:changedColors};if(m!==savedSettings.bandMultiplier)patch.bandMultiplier=m;
+ periods=next;colors=nextColors;bandMultiplier=m;
+ const saved=persistSettingsPatch(patch);
+ status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();
 }
-function resetIndicatorSettings(){for(const [key,v] of Object.entries(periodDefaults))el("chart-period-"+key).value=v;for(const [key,v] of Object.entries(colorDefaults))el("chart-color-"+key).value=v;el("chart-band-multiplier").value=2;for(const id of visibilityIds)if(el(id))el(id).checked=visibilityDefaults[id];applyIndicatorSettings();}
+function resetIndicatorSettings(){
+ for(const [key,v] of Object.entries(periodDefaults)){const input=el("chart-period-"+key);if(input)input.value=v;}
+ for(const [key,v] of Object.entries(colorDefaults)){const input=el("chart-color-"+key);if(input)input.value=v;}
+ const multiplier=el("chart-band-multiplier");if(multiplier)multiplier.value=2;
+ for(const id of visibilityIds){const input=el(id);if(input)input.checked=visibilityDefaults[id];}
+ const defaults=defaultSettings();periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=2;
+ const saved=persistSettingsPatch(defaults);
+ status("chart-settings-status",saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
+}
 function draw(){svg.onclick=svg.onpointermove=svg.onpointerleave=null;svg.replaceChildren();status("chart-readout","");const frame=el("chart-frame").value, history=aggregate(frame), data=history.slice(-Number(el("chart-count").value));
 const I=globalThis.NepseIndicators, overlays=[];
 const close=history.map(r=>r.close);
@@ -123,7 +156,7 @@ el("chart-plan-run")?.addEventListener("click",()=>{
 });
 el("chart-plan-clear")?.addEventListener("click",()=>{resetScenario();draw();});
 for(const id of ["chart-plan-entry","chart-plan-stop","chart-plan-target"])el(id)?.addEventListener("input",()=>{scenarioPlan=null;status("chart-plan-status","Inputs changed — recalculate hypothetical geometry.");draw();});
-for(const id of visibilityIds)el(id)?.addEventListener("change",visibilityChanged);
+for(const id of visibilityIds)el(id)?.addEventListener("change",()=>visibilityChanged(id));
 el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;resetScenario();});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
 restoreIndicatorSettings();
 })();

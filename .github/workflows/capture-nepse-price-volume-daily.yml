@@ -58,11 +58,11 @@ jobs:
           else
             today="$(TZ=Asia/Kathmandu date +%Y-%m-%d)"
             yesterday="$(python3 - "$today" <<'PY'
-from datetime import date, timedelta
-import sys
-print(date.fromisoformat(sys.argv[1]) - timedelta(days=1))
-PY
-)"
+          from datetime import date, timedelta
+          import sys
+          print(date.fromisoformat(sys.argv[1]) - timedelta(days=1))
+          PY
+          )"
             dates=("$yesterday" "$today")
           fi
           run_date="$(TZ=Asia/Kathmandu date +%Y-%m-%d)"

@@ -62,7 +62,7 @@ class OperationalGovernanceTests(unittest.TestCase):
             rows = list(csv.DictReader(handle))
         ci = next(row for row in rows if row["service_class"] == "CI/CD")
         self.assertIn("quota not inspected", ci["cost_evidence"].lower())
-        self.assertIn("may consume plan quota", ci["notes"].lower())
+        self.assertIn("may consume plan quota", ci["zero_expenditure_control"].lower())
 
     def test_supply_chain_maintenance_remains_manual_and_pr_driven(self):
         policy = (GOV / "supply-chain-maintenance.md").read_text(encoding="utf-8")

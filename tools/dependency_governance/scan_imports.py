@@ -8,6 +8,8 @@ from pathlib import Path
 
 def scan(root):
     root = Path(root)
+    if not root.exists() or not root.is_dir():
+        raise ValueError(f"Scan root must be an existing directory: {root}")
     paths = sorted(root.rglob("*.py"))
     local = {p.stem for p in paths} | {
         p.parent.name for p in paths if p.name == "__init__.py"

@@ -169,11 +169,12 @@ class Agent1PhysicalReadinessTests(unittest.TestCase):
         self.assertIsNone(result["symbols_with_price_history"])
         self.assertIsNone(result["latest_session"])
 
-    def test_a28_restricted_only_symbols_do_not_count_as_candidate_history(self):
+    def test_a28_restricted_symbols_remain_loaded_but_not_eligible_candidate_history(self):
         result = self._counts()
         self.assertEqual(result["symbols_with_price_history"], 1)
         self.assertEqual(result["symbols_with_price_history_all"], 3)
-        self.assertEqual(result["candidate_symbols_with_price_history"], 1)
+        self.assertEqual(result["candidate_symbols_with_price_history"], 3)
+        self.assertEqual(result["eligible_candidate_symbols_with_price_history"], 1)
         self.assertEqual(result["restricted_or_quarantined"], 2)
 
     def test_a28_restricted_rows_cannot_advance_latest_eligible_session(self):
@@ -188,7 +189,10 @@ class Agent1PhysicalReadinessTests(unittest.TestCase):
              patch.dict(os.environ, {"NEPSE_STAGING_DB": str(self.db)}):
             result = main.research_readiness()
         self.assertEqual(result["history_status"], "OK")
-        self.assertEqual(result["symbols_with_price_history"], 1)
+        self.assertEqual(result["symbols_with_price_history"], 3)
+        self.assertEqual(result["universe_reconciliation"]["eligible_candidate_symbols_with_price_history"], 1)
+        self.assertEqual(result["universe_reconciliation"]["non_candidate_price_symbols"], 0)
+        self.assertEqual(result["universe_reconciliation"]["without_price_history"], 0)
         self.assertEqual(result["latest_loaded_session"], "2026-03-05")
         self.assertEqual(result["latest_eligible_session"], "2026-02-03")
         self.assertEqual(result["record_counts"]["restricted_or_quarantined"], 2)

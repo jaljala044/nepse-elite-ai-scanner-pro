@@ -29,6 +29,7 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
     def test_manifest_keeps_real_data_and_execution_gates_blocked(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_pr"], 624)
+        self.assertEqual(manifest["source_branch"], SOURCE_BRANCH)
         self.assertEqual(manifest["source_commit"], PINNED_COMMIT)
         self.assertEqual(manifest["colab_execution_status"], "NOT_EXECUTED")
         self.assertEqual(manifest["real_data_status"], "BLOCKED_REAL_DATA")

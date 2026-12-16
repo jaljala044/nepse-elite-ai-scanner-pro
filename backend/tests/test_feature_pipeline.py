@@ -700,5 +700,53 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
         self.assertFalse(result["input_contracts"]["liquidity_quotes"]["score_eligible"])
 
 
+    def test_quarantined_price_history_is_removed_from_liquidity_ranking_cohort(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+        start = date(2026, 11, 1)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(20)]
+        digest = "e" * 64
+        rows = []
+        for day in days:
+            for symbol in ("AAA", "BBB"):
+                rows.append({
+                    "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                    "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                    "source_validation_status": "verified", "source_id": "ohlcv-test",
+                    "source_payload_sha256": digest,
+                    "price_basis_status": "verified_unadjusted_no_actions",
+                    "corporate_action_status": "clear",
+                })
+                rows.append({
+                    "record_type": "liquidity_quote", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:30:00Z", "observed_at": day + "T15:00:00Z",
+                    "turnover": 1000, "trade_count": 10, "best_bid": 99, "best_ask": 101,
+                    "bid_depth": 500, "ask_depth": 400,
+                    "source_validation_status": "verified", "source_id": "book-test",
+                    "source_payload_sha256": digest,
+                })
+        blocked_session = days[10]
+        with patch("app.feature_pipeline.validate_verified_session_calendar",
+                   return_value=(True, set(days), {"status": "verified"})), \
+             patch("app.feature_pipeline.runtime_quarantine_keys",
+                   return_value=frozenset({("AAA", blocked_session)})), \
+             patch("app.feature_pipeline.liquidity_tradability_features",
+                   return_value={"status": "insufficient_evidence", "symbols": {}}) as liquidity:
+            result = build_feature_snapshot(
+                rows, "2026-11-20T17:00:00Z", ["AAA", "BBB"], session_dates=days,
+            )
+        self.assertEqual(liquidity.call_args.kwargs["eligible_symbols"], ["BBB"])
+        self.assertEqual(liquidity.call_args.kwargs["expected_symbols"], ["AAA", "BBB"])
+        self.assertEqual({row["symbol"] for row in liquidity.call_args.args[0]}, {"BBB"})
+        self.assertEqual(len(liquidity.call_args.args[0]), 20)
+        contract = result["input_contracts"]["liquidity_quotes"]
+        self.assertEqual(contract["ranking_cohort_symbols"], ["BBB"])
+        self.assertEqual(contract["excluded_price_unverified_symbols"], ["AAA"])
+        self.assertEqual(contract["as_of_rows"], 20)
+        self.assertEqual(contract["excluded_rows"], 20)
+        self.assertNotIn("AAA", result["security_features"])
+
+
 if __name__ == "__main__":
     unittest.main()

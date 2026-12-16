@@ -173,6 +173,24 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Check the symbol"));
     assert.equal(state.transactions.length,beforeInvalid);
 
+    // Create a second portfolio, start a draft there, then switch portfolios.
+    // Submission must not silently redirect the draft to the newly selected ID.
+    await page.locator("#portfolio-create-name").fill("Growth portfolio");
+    await page.locator("#portfolio-create-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Growth portfolio");
+    const growthId=state.portfolios.find(x=>x.name==="Growth portfolio").id;
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
+    await page.locator("#portfolio-select").selectOption(growthId);
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Growth portfolio");
+    await page.locator("#portfolio-tx-symbol").fill("NABIL");
+    await page.locator("#portfolio-select").selectOption("p1");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
+    const postsBeforePortfolioSwitch=state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length;
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("selection changed"));
+    assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,postsBeforePortfolioSwitch);
+
     // A mutation denial must clear previously rendered private data too;
     // protecting only GET refreshes leaves stale holdings visible after expiry.
     state.authDenied=true;

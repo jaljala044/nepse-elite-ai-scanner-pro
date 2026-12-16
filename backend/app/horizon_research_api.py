@@ -7,7 +7,7 @@ trust configuration is independently accepted. This route cannot issue BUY.
 """
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .private_accounts import principal
@@ -22,7 +22,16 @@ def _private_research_principal(request: Request, response: Response):
     """Set private-response headers before auth so 401/422 paths are covered."""
     response.headers["Cache-Control"] = "private, no-store, max-age=0"
     response.headers["Pragma"] = "no-cache"
-    return principal(request)
+    try:
+        return principal(request)
+    except HTTPException as exc:
+        # Dependency exceptions create a new response; attach privacy headers
+        # to the exception so unauthenticated 401 responses are no-store too.
+        raise HTTPException(
+            status_code=exc.status_code, detail=exc.detail,
+            headers={"Cache-Control": "private, no-store, max-age=0",
+                     "Pragma": "no-cache"},
+        ) from exc
 
 # Only documented public reason codes may cross the provider boundary.
 _PROVIDER_REASONS = frozenset({

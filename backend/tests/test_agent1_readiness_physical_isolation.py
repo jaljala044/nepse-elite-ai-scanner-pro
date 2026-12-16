@@ -191,13 +191,13 @@ class Agent1PhysicalReadinessTests(unittest.TestCase):
             """)
             con.execute("""
                 CREATE TABLE gen_historical_ohlcv (
-                    security_id VARCHAR, trading_date DATE,
+                    security_id VARCHAR, symbol VARCHAR, trading_date DATE,
                     restriction_flags VARCHAR, generation_id VARCHAR
                 )
             """)
             con.execute("""
                 INSERT INTO gen_historical_ohlcv VALUES
-                ('NEPSE:AAA:8101', DATE '2026-01-02', '[]', 'g1')
+                ('NEPSE:AAA:8101', 'AAA', DATE '2026-01-02', '[]', 'g1')
             """)
         finally:
             con.close()

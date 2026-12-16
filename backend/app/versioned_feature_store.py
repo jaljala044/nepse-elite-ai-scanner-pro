@@ -92,8 +92,11 @@ def build_versioned_feature_snapshot(records: list[dict], decision_time: str,
             "available_at": row.get("available_at"),
         })
     lineage_complete = all(
-        item["record_id"] and item["source_id"] and item["payload_sha256"]
-        and isinstance(item["source_row_number"], int) and item["source_row_number"] > 0
+        isinstance(item["record_id"], str) and bool(item["record_id"].strip())
+        and isinstance(item["source_id"], str) and bool(item["source_id"].strip())
+        and item["payload_sha256"]
+        and isinstance(item["source_row_number"], int) and not isinstance(item["source_row_number"], bool)
+        and item["source_row_number"] > 0
         for item in input_lineage
     )
     body = {"schema_version": 1, "decision_time": features["decision_time"],

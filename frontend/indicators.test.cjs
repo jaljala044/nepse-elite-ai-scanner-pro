@@ -88,7 +88,7 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
   element("chart-frame").value="daily";element("chart-count").value="80";
   const document={getElementById:element,addEventListener:(type,fn)=>listeners.set("document:"+type,[...(listeners.get("document:"+type)||[]),fn]),dispatchEvent:()=>{}};
   const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{if(failures.write)throw Error("quota");store.set(k,v);}};
-  vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},console,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
+  vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},console,NepseIndicators:I,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
   return {element,fire:async(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])await fn(event);},emit:async(type,event={})=>{for(const fn of globalListeners.get(type)||[])await fn(event);},setWriteAllowed:allowed=>{failures.write=!allowed;}};
  }
  const store=new Map(), first=boot(store);

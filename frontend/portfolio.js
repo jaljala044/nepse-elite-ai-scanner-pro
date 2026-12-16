@@ -109,7 +109,9 @@
       "portfolio-transaction-form", "portfolio-preference-form"
     ]) byId(id).reset();
     byId("portfolio-tx-fees").value = "0";
-    state.transactionKey = idempotencyKey();
+    state.transactionDraftPortfolioId = "";
+    // Preserve the opaque pending key: a 401/403 must clear private UI state,
+    // not erase the only identity that makes an uncertain POST retry-safe.
     renderPortfolioOptions();
     clearPortfolioView();
     setStatus(message, true);

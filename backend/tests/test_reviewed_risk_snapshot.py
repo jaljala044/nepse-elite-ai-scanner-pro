@@ -164,7 +164,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def evaluate(self, **overrides):
         args = dict(
             symbol="SYM1", horizon="swing", decision_cutoff=self.cutoff,
-            record_ids=[*self.ids, self.history_id], manifest_path=self.manifest,
+            record_ids=list(self.ids), manifest_path=self.manifest,
             manifest_sha256=self.manifest_sha, database_path=self.db,
             capture_root=self.captures, registry=self.registry,
             registry_sha256=self.registry_sha, ledger_path=self.ledger,
@@ -181,7 +181,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         return result
 
     def test_signed_physical_snapshot_reuses_risk_math_but_never_buy(self):
-        result = self.evaluate()
+        result = self.evaluate(record_ids=[*self.ids, self.history_id])
         self.assertEqual(result["reason"], "production_gate_mapping_not_qualified")
         self.assertEqual(result["latest_verified_session"], self.latest_verified_session)
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"], "current")
@@ -192,9 +192,12 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def test_stale_history_cannot_pass_price_derived_research_gates(self):
         next_day = (date.fromisoformat(self.latest_verified_session)
                     + timedelta(days=1))
-        result = self.evaluate(session_calendar={
-            next_day: {"status": "verified_open", "source_id": "synthetic-source"},
-        })
+        result = self.evaluate(
+            record_ids=[*self.ids, self.history_id],
+            session_calendar={
+                next_day: {"status": "verified_open", "source_id": "synthetic-source"},
+            },
+        )
         features = result["reviewed_price_features"]
         self.assertEqual(features["last_session"], self.latest_verified_session)
         self.assertEqual(features["session_coverage_status"], "stale_or_unverified")

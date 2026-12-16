@@ -88,15 +88,27 @@ def main() -> None:
     if before != after:
         raise AssertionError("stored row changed after container restart")
 
+    # Recreate the container entirely (new container ID, same named volume)
+    # to prove the row survives more than a process restart.
+    subprocess.run(
+        ["docker", "compose", "up", "-d", "--force-recreate", "--no-deps", "nepse-api"],
+        check=True,
+    )
+    wait_healthy()
+    recreated = get_expected_row()
+    if before != recreated:
+        raise AssertionError("stored row changed after container recreation")
+
     print(json.dumps({
-        "status": "restart_persistence_passed",
+        "status": "restart_and_recreate_persistence_passed",
         "symbol": SYMBOL,
         "batch_id": imported.get("batch_id"),
         "rows_accepted": imported.get("rows_accepted"),
         "row_before_restart": before,
         "row_after_restart": after,
+        "row_after_recreate": recreated,
         "production_eligible": False,
-        "note": "Synthetic single-container restart test only; not a host-loss or cloud durability test.",
+        "note": "Synthetic single-container restart/recreate test only; not a host-loss or cloud durability test.",
     }, indent=2, sort_keys=True))
 
 

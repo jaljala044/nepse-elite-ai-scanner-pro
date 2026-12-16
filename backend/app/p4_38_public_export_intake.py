@@ -5,8 +5,9 @@ authenticate to, or bypass subscription-only services. Every import is research-
 until independent coverage, identity, calendar and quality gates are satisfied.
 """
 from __future__ import annotations
-import csv, hashlib, io, math
+import csv, hashlib, io, json, math
 from datetime import date, datetime, timezone
+from pathlib import PurePosixPath
 from typing import Any
 
 PROFILES = {
@@ -55,6 +56,54 @@ def _capture_time(value: str) -> str:
         raise ValueError("captured_at_must_be_timezone_aware")
     return parsed.astimezone(timezone.utc).isoformat()
 
+def _manifest_digest(manifest: dict[str, Any]) -> str:
+    body = {key: value for key, value in manifest.items() if key != "manifest_sha256"}
+    encoded = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _manifest_context(manifest: dict[str, Any] | None, *, provider: str, symbol: str) -> dict[str, Any]:
+    if not isinstance(manifest, dict):
+        raise ValueError("import_manifest_required")
+    if manifest.get("provider_id") != provider or manifest.get("symbol") != symbol.strip().upper():
+        raise ValueError("import_manifest_provider_or_symbol_mismatch")
+    digest = manifest.get("raw_sha256")
+    if (not isinstance(digest, str) or len(digest) != 64
+            or any(ch not in "0123456789abcdef" for ch in digest)):
+        raise ValueError("import_manifest_raw_sha256_invalid")
+    raw_bytes = manifest.get("raw_bytes")
+    if isinstance(raw_bytes, bool) or not isinstance(raw_bytes, int) or raw_bytes <= 0:
+        raise ValueError("import_manifest_raw_bytes_invalid")
+    artifact_ref = manifest.get("artifact_ref")
+    if not isinstance(artifact_ref, str) or not artifact_ref.strip():
+        raise ValueError("import_manifest_artifact_ref_required")
+    artifact_path = PurePosixPath(artifact_ref)
+    if artifact_path.is_absolute() or ".." in artifact_path.parts:
+        raise ValueError("import_manifest_artifact_ref_invalid")
+    if manifest.get("research_only") is not True or manifest.get("production_admission_allowed") is not False:
+        raise ValueError("import_manifest_must_remain_research_only")
+    captured_at = manifest.get("captured_at")
+    if not isinstance(captured_at, str) or not captured_at.strip():
+        raise ValueError("import_manifest_capture_time_required")
+    _capture_time(captured_at)
+    manifest_sha = manifest.get("manifest_sha256")
+    if not isinstance(manifest_sha, str) or manifest_sha != _manifest_digest(manifest):
+        raise ValueError("import_manifest_sha256_mismatch")
+    return {
+        "artifact_ref": artifact_ref,
+        "raw_artifact_sha256": digest,
+        "import_manifest_sha256": manifest_sha,
+        "source_url": manifest.get("source_url"),
+        "captured_at": captured_at,
+        "publisher_identity_verified": False,
+        "evidence_tier": "unverified_manual_export",
+    }
+
+
+def _rejected_row(index: int, reason: str, row: dict[str, Any], lineage: dict[str, Any]) -> dict[str, Any]:
+    return {"row_index": index, "reason": reason, "raw_row": dict(row), **lineage}
+
+
 def parse_csv_bytes(raw: bytes) -> list[dict[str, str]]:
     if not isinstance(raw, bytes) or not raw:
         raise ValueError("empty_export")
@@ -77,25 +126,42 @@ def parse_csv_bytes(raw: bytes) -> list[dict[str, str]]:
 
 def build_import_manifest(*, provider: str, symbol: str, filename: str, raw: bytes,
                           source_url: str | None, captured_at: str,
-                          imported_by: str = "manual_export") -> dict[str, Any]:
+                          imported_by: str = "manual_export",
+                          artifact_ref: str | None = None) -> dict[str, Any]:
     provider = provider.strip().lower()
-    if provider not in PROFILES:
+    if provider not in set(PROFILES) | {"public"}:
         raise ValueError("unsupported_provider")
-    if not filename.strip() or not imported_by.strip():
+    if not isinstance(raw, bytes) or not raw:
+        raise ValueError("raw_export_bytes_required")
+    if not isinstance(filename, str) or not filename.strip() or not isinstance(imported_by, str) or not imported_by.strip():
         raise ValueError("filename_and_import_actor_required")
-    return {
+    reference = artifact_ref if artifact_ref is not None else filename
+    if not isinstance(reference, str) or not reference.strip():
+        raise ValueError("artifact_ref_required")
+    manifest = {
         "provider_id": provider, "symbol": symbol.strip().upper(),
-        "filename": filename, "source_url": source_url,
+        "filename": filename, "artifact_ref": reference, "source_url": source_url,
         "captured_at": _capture_time(captured_at), "imported_by": imported_by,
         "raw_sha256": hashlib.sha256(raw).hexdigest(), "raw_bytes": len(raw),
         "access_mode": "public_or_user_export", "subscription_bypass": False,
+        "publisher_identity_verified": False, "evidence_tier": "unverified_manual_export",
         "research_only": True, "production_admission_allowed": False,
     }
+    manifest["manifest_sha256"] = _manifest_digest(manifest)
+    return manifest
 
-def normalize_ohlcv_rows(*, provider: str, symbol: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
+def normalize_ohlcv_rows(*, provider: str, symbol: str, rows: list[dict[str, Any]],
+                        manifest: dict[str, Any] | None = None) -> dict[str, Any]:
     provider = provider.strip().lower()
     if provider not in PROFILES:
         raise ValueError("unsupported_provider")
+    try:
+        lineage = _manifest_context(manifest, provider=provider, symbol=symbol)
+    except ValueError as exc:
+        return {"provider_id": provider, "symbol": symbol.strip().upper(), "records": [],
+                "rejected": [_rejected_row(i, str(exc), row, {}) for i, row in enumerate(rows)],
+                "field_scope": "daily_ohlcv", "research_only": True,
+                "production_admission_allowed": False}
     accepted, rejected, seen = [], [], {}
     for idx, row in enumerate(rows):
         try:
@@ -106,8 +172,7 @@ def normalize_ohlcv_rows(*, provider: str, symbol: str, rows: list[dict[str, Any
                 prior_record = next((item for item in accepted if item["session_date"] == day), None)
                 if prior_record is not None:
                     accepted.remove(prior_record)
-                    rejected.append({"row_index": prior["row_index"], "reason": "duplicate_symbol_session",
-                                     "raw_row": prior["raw_row"]})
+                    rejected.append(_rejected_row(prior["row_index"], "duplicate_symbol_session", prior["raw_row"], lineage))
                 elif not any(item["row_index"] == prior["row_index"] and
                              item["reason"] == "duplicate_symbol_session" for item in rejected):
                     prior_rejection = next((item for item in rejected if item["row_index"] == prior["row_index"]), None)
@@ -118,10 +183,10 @@ def normalize_ohlcv_rows(*, provider: str, symbol: str, rows: list[dict[str, Any
                         prior_rejection.setdefault("prior_reason", prior_rejection.get("reason"))
                         prior_rejection["reason"] = "duplicate_symbol_session"
                         prior_rejection["raw_row"] = prior["raw_row"]
+                        prior_rejection.update(lineage)
                     else:
-                        rejected.append({"row_index": prior["row_index"], "reason": "duplicate_symbol_session",
-                                         "raw_row": prior["raw_row"]})
-                rejected.append({"row_index": idx, "reason": "duplicate_symbol_session", "raw_row": row})
+                        rejected.append(_rejected_row(prior["row_index"], "duplicate_symbol_session", prior["raw_row"], lineage))
+                rejected.append(_rejected_row(idx, "duplicate_symbol_session", row, lineage))
                 continue
             seen[day] = {"row_index": idx, "raw_row": row}
             raw_values = {key: _pick(row, aliases) for key, aliases in fields.items() if key != "date"}
@@ -137,16 +202,25 @@ def normalize_ohlcv_rows(*, provider: str, symbol: str, rows: list[dict[str, Any
             if vals["low"] > min(vals["open"], vals["close"]) or vals["high"] < max(vals["open"], vals["close"]) or vals["low"] > vals["high"]:
                 raise ValueError("invalid_ohlc_relationship")
             accepted.append({"symbol": symbol.strip().upper(), "session_date": day, **vals,
-                             "provider_id": provider, "row_index": idx})
+                             "provider_id": provider, "row_index": idx, "raw_row": dict(row), **lineage})
         except (ValueError, TypeError) as exc:
-            rejected.append({"row_index": idx, "reason": str(exc)})
+            rejected.append(_rejected_row(idx, str(exc), row, lineage))
     return {"provider_id": provider, "symbol": symbol.strip().upper(),
             "records": accepted, "rejected": rejected,
             "field_scope": "daily_ohlcv", "research_only": True,
             "production_admission_allowed": False}
 
 def normalize_close_only_rows(*, provider: str, symbol: str,
-                              rows: list[dict[str, Any]]) -> dict[str, Any]:
+                              rows: list[dict[str, Any]],
+                              manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+    provider = provider.strip().lower()
+    try:
+        lineage = _manifest_context(manifest, provider=provider, symbol=symbol)
+    except ValueError as exc:
+        return {"provider_id": provider, "symbol": symbol.strip().upper(), "records": [],
+                "rejected": [_rejected_row(i, str(exc), row, {}) for i, row in enumerate(rows)],
+                "field_scope": "daily_close_only", "ohlcv_eligible": False,
+                "floorsheet_eligible": False, "production_admission_allowed": False}
     accepted, rejected, seen = [], [], set()
     for idx, row in enumerate(rows):
         try:
@@ -159,9 +233,10 @@ def normalize_close_only_rows(*, provider: str, symbol: str,
             seen.add(day)
             accepted.append({"symbol": symbol.strip().upper(), "session_date": day,
                              "close": close, "field_coverage": ["close"],
-                             "provider_id": provider})
+                             "provider_id": provider, "row_index": idx,
+                             "raw_row": dict(row), **lineage})
         except (ValueError, TypeError) as exc:
-            rejected.append({"row_index": idx, "reason": str(exc)})
+            rejected.append(_rejected_row(idx, str(exc), row, lineage))
     return {"provider_id": provider, "symbol": symbol.strip().upper(),
             "records": accepted, "rejected": rejected, "field_scope": "daily_close_only",
             "ohlcv_eligible": False, "floorsheet_eligible": False,
@@ -189,7 +264,16 @@ def reconcile_provider_rows(captures: list[dict[str, Any]], tolerance: float = 0
                                  ("SINGLE_PROVIDER" if len(by_provider) == 1 else "MATCHED")})
     return result
 
-def normalize_floorsheet_rows(*, symbol: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
+def normalize_floorsheet_rows(*, symbol: str, rows: list[dict[str, Any]],
+                             manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+    try:
+        lineage = _manifest_context(manifest, provider=str((manifest or {}).get("provider_id") or ""), symbol=symbol)
+    except ValueError as exc:
+        return {"symbol": symbol.strip().upper(), "records": [],
+                "rejected": [_rejected_row(i, str(exc), row, {}) for i, row in enumerate(rows)],
+                "coverage_start": None, "coverage_end": None, "coverage_verified": False,
+                "broker_numbers_are_execution_channels_not_owners": True,
+                "production_admission_allowed": False}
     daily: dict[str, dict[str, Any]] = {}
     rejected = []
     for idx, row in enumerate(rows):
@@ -206,7 +290,10 @@ def normalize_floorsheet_rows(*, symbol: str, rows: list[dict[str, Any]]) -> dic
                 raise ValueError("non_positive_quantity_or_price")
             item = daily.setdefault(day, {"symbol": row_symbol, "session_date": day,
                 "trade_count": 0, "volume": 0.0, "turnover": 0.0,
-                "buyer_brokers": set(), "seller_brokers": set()})
+                "buyer_brokers": set(), "seller_brokers": set(),
+                "raw_row_indices": [], "raw_rows": [], **lineage})
+            item["raw_row_indices"].append(idx)
+            item["raw_rows"].append(dict(row))
             item["trade_count"] += 1
             item["volume"] += qty
             item["turnover"] += qty * price
@@ -215,7 +302,7 @@ def normalize_floorsheet_rows(*, symbol: str, rows: list[dict[str, Any]]) -> dic
             if buyer not in (None, ""): item["buyer_brokers"].add(str(buyer))
             if seller not in (None, ""): item["seller_brokers"].add(str(seller))
         except (ValueError, TypeError) as exc:
-            rejected.append({"row_index": idx, "reason": str(exc)})
+            rejected.append(_rejected_row(idx, str(exc), row, lineage))
     records = []
     for day in sorted(daily):
         item = daily[day]

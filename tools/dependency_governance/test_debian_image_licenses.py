@@ -55,7 +55,7 @@ class DebianImageLicenseInventoryTests(unittest.TestCase):
         run.return_value.stdout = "\t".join([
             "bash", "5.2.37", "amd64", "/usr/share/doc/bash/copyright",
             "b" * 64, "GPL-3+",
-        ]) + "\\n"
+        ]) + "\n"
         scan_image("python:3.12-slim@sha256:" + "f" * 64)
         script = run.call_args.args[0][-1]
         self.assertIn('packages="$(dpkg-query', script)

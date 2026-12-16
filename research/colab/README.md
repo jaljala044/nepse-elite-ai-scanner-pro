@@ -4,7 +4,7 @@ This notebook is an execution wrapper for the existing, pinned implementation an
 
 ## Reproducible run
 
-- Pinned source: PR #624, commit `d7c8c8e2069e291c1f7fe57b085230a75d913abe`.
+- Pinned source: PR #624, branch `chatgpt/phase8-ema9-55-research`, commit `d7c8c8e2069e291c1f7fe57b085230a75d913abe`.
 - Runs the existing `test_ema9_55_research.py` suite (23 synthetic tests at the checkpoint) and `test_scanner_backtest_comparison.py`.
 - Uses only Python's standard library and the repository's existing tests; no market-data download, paid API, credentials or historical collection.
 - Detects whether the notebook is actually running in Google Colab and writes `NOT_EXECUTED_IN_COLAB` otherwise.

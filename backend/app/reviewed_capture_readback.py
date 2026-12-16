@@ -17,7 +17,9 @@ from typing import Any
 
 import duckdb
 
-from .reviewed_capture_verification import verify_reviewed_capture
+from .reviewed_capture_verification import (
+    VerifiedPayloadCache, _make_verified_payload, verify_reviewed_capture,
+)
 
 _HEX = re.compile(r"[0-9a-f]{64}")
 
@@ -62,7 +64,10 @@ def read_bronze_capture(
     """Join exact record, capture and object identities; preserve bronze status."""
     if (not isinstance(record_id, str) or not _HEX.fullmatch(record_id)
             or type(max_payload_bytes) is not int or max_payload_bytes <= 0
-            or (_payload_cache is not None and type(_payload_cache) is not dict)
+            or (_payload_cache is not None and (
+                type(_payload_cache) is not VerifiedPayloadCache
+                or not _payload_cache._valid()
+            ))
             or type(_max_total_payload_bytes) is not int
             or _max_total_payload_bytes <= 0):
         return None
@@ -141,19 +146,21 @@ def read_bronze_capture(
         if len(parts) != 4 or parts[0] != source or parts[2:] != (digest, "payload.bin"):
             return None
         cache_key = (str(path), source, digest, size)
-        payload = _payload_cache.get(cache_key) if _payload_cache is not None else None
-        if payload is not None:
-            # Evaluation-local cache entries are immutable, but validate the
-            # exact buffer again before reuse; never trust an arbitrary cache value.
-            if (not isinstance(payload, bytes) or len(payload) != size
-                    or hashlib.sha256(payload).hexdigest() != digest):
+        cached = None
+        if _payload_cache is not None:
+            found, cached = _payload_cache._lookup(cache_key)
+            if found and cached is None:
                 return None
+        if cached is not None:
+            # The evaluator-owned sealed object binds this exact immutable byte
+            # buffer to the digest computed on the first physical read.
+            if len(cached.data) != size or cached.sha256 != digest:
+                return None
+            payload = cached.data
         else:
-            if _payload_cache is not None:
-                retained = sum(len(value) for value in _payload_cache.values()
-                               if isinstance(value, bytes))
-                if retained + size > _max_total_payload_bytes:
-                    return None
+            if (_payload_cache is not None
+                    and _payload_cache._total_bytes() + size > _max_total_payload_bytes):
+                return None
             # Open the resolved path without following a replacement final symlink.
             # Nonblocking open plus fstat prevents FIFO/device reads and verifies
             # the size of the same descriptor from which bytes are obtained.
@@ -168,10 +175,14 @@ def read_bronze_capture(
                 if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
                         after.st_size, after.st_mtime_ns, after.st_ctime_ns):
                     return None
-            if len(payload) != size or hashlib.sha256(payload).hexdigest() != digest:
+            if len(payload) != size:
                 return None
-            if _payload_cache is not None:
-                _payload_cache[cache_key] = payload
+            verified_payload = _make_verified_payload(payload)
+            if verified_payload.sha256 != digest:
+                return None
+            if _payload_cache is not None and not _payload_cache._store(
+                    cache_key, verified_payload):
+                return None
         return {**record, "record_id": record_id}, payload
     except (duckdb.Error, OSError, ValueError, TypeError, AttributeError, OverflowError, RecursionError):
         return None
@@ -188,6 +199,10 @@ def read_reviewed_capture(record_id: str, *, database_path: str | Path,
         "_max_total_payload_bytes", 128 * 1024 * 1024)
     max_payload_bytes = review_context.pop(
         "max_payload_bytes", 64 * 1024 * 1024)
+    if payload_cache is None:
+        payload_cache = VerifiedPayloadCache()
+    if type(payload_cache) is not VerifiedPayloadCache or not payload_cache._valid():
+        return None
     capture = read_bronze_capture(
         record_id, database_path=database_path, capture_root=capture_root,
         max_payload_bytes=max_payload_bytes, _payload_cache=payload_cache,
@@ -196,6 +211,9 @@ def read_reviewed_capture(record_id: str, *, database_path: str | Path,
     if capture is None:
         return None
     record, payload = capture
-    if verify_reviewed_capture(record=record, raw_payload=payload, **review_context):
+    verified_payload = payload_cache._find_buffer(payload)
+    if verified_payload is None:
+        return None
+    if verify_reviewed_capture(record=record, raw_payload=verified_payload, **review_context):
         return capture
     return None

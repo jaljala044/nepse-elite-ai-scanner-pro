@@ -421,8 +421,12 @@ def evaluate_reviewed_candidate(*, symbol: str, horizon: str, decision_cutoff: s
         symbol=symbol, horizon=horizon, decision_cutoff=decision_cutoff,
         record_ids=record_ids, **server_config,
     )
+    price_features = snapshot.get("reviewed_price_features") or {}
     return {
         "reason": snapshot["reason"],
+        "price_history_last_session": price_features.get("last_session"),
+        "latest_verified_session": snapshot.get("latest_verified_session"),
+        "price_history_coverage_status": price_features.get("session_coverage_status"),
         "named_gate_research": {
             name: item["research_status"]
             for name, item in snapshot["named_gate_research"].items()

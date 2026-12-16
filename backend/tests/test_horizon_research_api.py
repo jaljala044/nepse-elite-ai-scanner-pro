@@ -107,7 +107,10 @@ class HorizonResearchApiTests(unittest.TestCase):
         from app.buy_qualification import _REQUIRED_GATES
         return dict({"reason": "production_gate_mapping_not_qualified",
                      "named_gate_research": {name: "unavailable" for name in _REQUIRED_GATES},
-                     "evidence_count": 1}, **changes)
+                     "evidence_count": 1,
+                     "price_history_last_session": None,
+                     "latest_verified_session": None,
+                     "price_history_coverage_status": None}, **changes)
 
     def post_with_provider(self, result=None, error=None, payload=None, headers=None):
         from app.reviewed_risk_provider import ReviewedRiskProvider
@@ -139,12 +142,42 @@ class HorizonResearchApiTests(unittest.TestCase):
         self.assertEqual(data["reason"], "production_gate_mapping_not_qualified")
         self.assertEqual(set(data["named_gate_research"].values()), {"unavailable"})
         self.assertEqual(data["symbol"], "NABIL")
+        self.assertIsNone(data["price_history_last_session"])
+        self.assertIsNone(data["latest_verified_session"])
         self.assertEqual(data["decision"], "NO_TRADE")
         self.assertFalse(data["buy_authorized"])
         self.assertFalse(data["production_eligible"])
         self.assertNotIn("reviewer_keys", data)
         self.assertNotIn("probability", data)
         self.assertNotIn("synthetic-secret", response.text)
+
+    def test_provider_projects_validated_price_history_session_metadata(self):
+        result = self.provider_response(
+            price_history_last_session="2026-01-09",
+            latest_verified_session="2026-01-10",
+            price_history_coverage_status="stale_or_unverified",
+        )
+        response, count = self.post_with_provider(result=result)
+        self.assertEqual(count, 1)
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(data["price_history_last_session"], "2026-01-09")
+        self.assertEqual(data["latest_verified_session"], "2026-01-10")
+        self.assertEqual(data["price_history_coverage_status"], "stale_or_unverified")
+
+    def test_provider_rejects_malformed_price_history_session_metadata(self):
+        for result in (
+            self.provider_response(price_history_last_session="2026-02-30"),
+            self.provider_response(latest_verified_session=123),
+            self.provider_response(price_history_coverage_status="pass"),
+        ):
+            with self.subTest(result=result):
+                response, count = self.post_with_provider(result=result)
+                self.assertEqual(count, 1)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["reason"],
+                                 "trusted_server_evidence_unavailable")
+                self.assertFalse(response.json()["buy_authorized"])
 
     def test_provider_unknown_reason_denied(self):
         self.assert_provider_denied(self.provider_response(reason="/private/synthetic-key"))

@@ -25,6 +25,7 @@ from .reviewed_price_features import reviewed_price_features
 from .source_trust_registry import _utc
 
 _HEX = re.compile(r"[0-9a-f]{64}")
+_MAX_EVALUATION_PAYLOAD_BYTES = 128 * 1024 * 1024
 _BASE_SLOTS = frozenset({
     "market_regime", "sector_participation", "candidate_classification",
     "late_stage_advance", "false_breakout", "relative_strength", "reward_risk",
@@ -140,6 +141,9 @@ def evaluate_reviewed_risk_snapshot(
         inputs = {}
         refs = []
         envelope_records = {}
+        # One digest-verified immutable raw buffer per physical capture for
+        # this evaluation; distinct objects are bounded to 128 MiB aggregate.
+        payload_cache = {}
         price_features = None
         # Copy server-held context to avoid aliasing mutable caller objects.
         registry = deepcopy(registry)
@@ -174,6 +178,8 @@ def evaluate_reviewed_risk_snapshot(
                 expected_policy_version=_ACTIVE_POLICY_VERSION,
                 decision_id=attestation.get("decision_id"),
                 _ledger_snapshot=ledger_snapshot,
+                _payload_cache=payload_cache,
+                _max_total_payload_bytes=_MAX_EVALUATION_PAYLOAD_BYTES,
             )
             if capture is None:
                 return _denied("reviewed_capture_unavailable")

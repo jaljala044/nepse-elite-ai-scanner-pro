@@ -55,12 +55,21 @@ class Steps120129Tests(unittest.TestCase):
   p=self.payload()
   p.pop("raw_response_sha256"); p.pop("raw_response_bytes")
   p.pop("legacy_excerpt_only", None)
+  for row in p["records"]:
+   row.pop("raw_response_sha256", None)
   result=validate_close_only_capture(p)
   self.assertEqual(result["status"],"LEGACY_RESEARCH_ONLY_EXCERPT_UNVERIFIED")
   self.assertEqual(result["accepted_records"],2)
   self.assertFalse(result["raw_response_verified"])
   self.assertFalse(result["extraction_verified"])
   self.assertFalse(result["production_admission_allowed"])
+
+ def test_legacy_excerpt_rejects_unverified_row_raw_response_digest(self):
+  p=self.payload()
+  p.pop("raw_response_sha256"); p.pop("raw_response_bytes")
+  result=validate_close_only_capture(p)
+  self.assertEqual(result["status"],"REJECTED")
+  self.assertIn("row_0:legacy_row_claims_raw_response_sha256",result["errors"])
 
  def test_legacy_excerpt_rows_must_match_artifact_reference(self):
   p=self.payload(); p["legacy_excerpt_only"]=True
@@ -123,7 +132,7 @@ class Steps120129Tests(unittest.TestCase):
    evidence_refs=["nepse:company-list"],primary_evidence_acquired=True)
   self.assertEqual(r["status"],"UNRESOLVED")
   self.assertIn("primary_evidence_artifact_metadata_invalid",r["errors"])
- def test_primary_evidence_requires_raw_bytes_and_exact_mapping_binding(self):
+ def test_primary_evidence_metadata_is_review_only_until_artifact_is_read(self):
   import hashlib
   raw=b"official notice bytes"
   refs=["notice:1"]

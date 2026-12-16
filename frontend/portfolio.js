@@ -84,6 +84,12 @@
     state.generation += 1;
     state.portfolios = [];
     state.activeId = "";
+    for (const id of [
+      "portfolio-create-form", "portfolio-rename-form",
+      "portfolio-transaction-form", "portfolio-preference-form"
+    ]) byId(id).reset();
+    byId("portfolio-tx-fees").value = "0";
+    state.transactionKey = idempotencyKey();
     renderPortfolioOptions();
     clearPortfolioView();
     setStatus(message, true);

@@ -77,7 +77,7 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
 
     def test_input_tampering_fails_before_parsing(self):
         with self.turnover.open("a", encoding="utf-8") as stream:
-            stream.write("NABIL,131,2026-09-04,5\\n")
+            stream.write("NABIL,131,2026-09-04,5\n")
         with self.assertRaisesRegex(ValueError, "turnover_byte_count_mismatch|turnover_sha256_mismatch"):
             diagnose(self.manifest)
 
@@ -93,7 +93,7 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
 
     def test_duplicate_ledger_key_fails_closed(self):
         with self.ledger.open("a", encoding="utf-8") as stream:
-            stream.write("NABIL,131,2026-09-03,UNVERIFIED,UNVERIFIED,UNVERIFIED,SOURCE_TURNOVER_MISSING,BLOCKED,VERIFIED\\n")
+            stream.write("NABIL,131,2026-09-03,UNVERIFIED,UNVERIFIED,UNVERIFIED,SOURCE_TURNOVER_MISSING,BLOCKED,VERIFIED\n")
         self.write_manifest()
         with self.assertRaisesRegex(ValueError, "ledger_duplicate_exact_key"):
             diagnose(self.manifest)
@@ -140,8 +140,7 @@ class HashBoundEligibilityDiagnosticTests(unittest.TestCase):
         from tools.hash_bound_historical_eligibility_diagnostic import load_manifest
         bound = load_manifest(self.manifest)
         snapshot = bound["files"]["ledger"]["raw"]
-        self.ledger.write_text("not,the,original
-", encoding="utf-8")
+        self.ledger.write_text("not,the,original\n", encoding="utf-8")
         # The parser receives the immutable bytes retained by manifest validation.
         from tools.hash_bound_historical_eligibility_diagnostic import rows
         parsed = list(rows(snapshot, "ledger.csv", {"symbol", "security_id", "trade_date"}))

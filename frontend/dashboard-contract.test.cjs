@@ -478,7 +478,7 @@ test("floorsheet UI distinguishes verified zero, partial rows and missing transa
   const cases=[
     [{status:"no_contracts",symbol:"NABIL",session:"2026-12-15",
       session_totals:{market_trades:4},symbol_totals:{qty:0,amount:0,trades:0},
-      validation:{total:0,accepted:4},transactions:[]},/VERIFIED ZERO CONTRACTS/],
+      validation:{total:0,accepted:4},transactions:[]},/VERIFIED ZERO IN SUPPLIED PROVISIONAL FEED/],
     [{status:"no_contracts",symbol:"NABIL",session:"2026-12-15",
       session_totals:{market_trades:4},symbol_totals:{qty:0,amount:0,trades:0},
       validation:{total:1,accepted:3},transactions:[]},/PARTIAL COVERAGE/],

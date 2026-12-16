@@ -182,7 +182,7 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
         "minimum_universe_coverage_pct": round(minimum_universe_coverage * 100, 2),
         "symbols": symbol_details,
         "method": "equal_weight_cross_sectional_percentiles_turnover_trade_count_spread_depth",
-        "point_in_time_cutoff": cutoff.isoformat() if cutoff is not None else None,
+        "point_in_time_cutoff": str(decision_time) if cutoff is not None else None,
         "execution_approval": False,
         "limitations": ["Relative ranking is not an absolute liquidity threshold",
                         "Daily quote snapshots do not establish intraday execution depth",

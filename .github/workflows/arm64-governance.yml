@@ -1,0 +1,82 @@
+name: Native ARM64 dependency governance
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'Dockerfile.research'
+      - 'backend/Dockerfile'
+      - 'tools/dependency_governance/scan_debian_image_licenses.py'
+      - '.github/workflows/arm64-governance.yml'
+permissions:
+  contents: read
+jobs:
+  native-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Verify exact tested revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          printf 'tested_commit=%s\n' "$(git rev-parse HEAD)" > "$RUNNER_TEMP/qualification-provenance.txt"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Verify native ARM64 runner
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          python - <<'PY'
+          import platform
+          assert platform.machine() in {"aarch64", "arm64"}, platform.machine()
+          print("native Python architecture:", platform.machine())
+          PY
+      - name: Verify pinned OCI images execute natively on ARM64
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          images=[]
+          for name in ("Dockerfile", "Dockerfile.research", "backend/Dockerfile"):
+              for line in Path(name).read_text().splitlines():
+                  match=re.match(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)",line,re.I)
+                  if match and match.group(1).lower()!="scratch": images.append(match.group(1))
+          images=sorted(set(images))
+          assert images and all("@sha256:" in image for image in images), images
+          Path("/tmp/candidate-images.txt").write_text("\n".join(images)+"\n")
+          PY
+          while IFS= read -r IMAGE; do
+            case "$IMAGE" in
+              python:*) test "$(docker run --rm --entrypoint python "$IMAGE" -c 'import platform; print(platform.machine())')" = aarch64 ;;
+              node:*) test "$(docker run --rm --entrypoint node "$IMAGE" -p 'process.arch')" = arm64 ;;
+              *) echo "Unsupported candidate base image: $IMAGE" >&2; exit 1 ;;
+            esac
+          done < /tmp/candidate-images.txt
+          python tools/dependency_governance/scan_debian_image_licenses.py \
+            --dockerfile Dockerfile --dockerfile Dockerfile.research \
+            --dockerfile backend/Dockerfile \
+            > "$RUNNER_TEMP/arm64-image-license-inventory.json"
+      - name: Assert ARM64 package inventories and preserve evidence
+        run: |
+          python - "$RUNNER_TEMP/arm64-image-license-inventory.json" <<'PY'
+          import json, sys
+          report=json.load(open(sys.argv[1], encoding="utf-8"))
+          assert len(report["images"]) == 2
+          for image in report["images"]:
+              arch={p["architecture"] for p in image["packages"]}
+              assert "arm64" in arch, (image["image"], sorted(arch))
+              assert "amd64" not in arch, (image["image"], sorted(arch))
+              print(image["image"], "packages:", image["package_count"],
+                    "architectures:", sorted(arch))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-arm64-image-license-inventory-${{ github.event.pull_request.head.sha }}
+          path: |
+            ${{ runner.temp }}/arm64-image-license-inventory.json
+            ${{ runner.temp }}/qualification-provenance.txt
+          if-no-files-found: error

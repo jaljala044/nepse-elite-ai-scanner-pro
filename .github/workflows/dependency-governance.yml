@@ -1,0 +1,129 @@
+name: Dependency governance
+on:
+  pull_request:
+    paths:
+      - 'tools/dependency_governance/**'
+      - 'docs/dependency-governance/**'
+      - 'backend/requirements.txt'
+      - 'backend/requirements-lock.txt'
+      - 'frontend/package.json'
+      - 'frontend/package-lock.json'
+      - 'e2e/package.json'
+      - 'e2e/package-lock.json'
+      - 'Dockerfile'
+      - 'Dockerfile.research'
+      - 'backend/Dockerfile'
+      - '.github/workflows/**'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Verify exact tested revision
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          mkdir -p /tmp/resolved-evidence
+          printf '%s\n' "$(git rev-parse HEAD)" > /tmp/tested-commit.txt
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked Python dependencies
+        run: |
+          grep -v ' @ git+' backend/requirements-lock.txt > /tmp/runtime-lock.txt
+          python -m pip install -r /tmp/runtime-lock.txt pip==25.0.1 jsonschema==4.25.1
+          python -m pip check
+      - name: Synthetic tests and deterministic SBOM
+        run: |
+          python3 -m unittest discover -s tools/dependency_governance -v
+          python3 tools/dependency_governance/generate_sbom.py > /tmp/sbom-a.json
+          python3 tools/dependency_governance/generate_sbom.py > /tmp/sbom-b.json
+          cmp /tmp/sbom-a.json /tmp/sbom-b.json
+          sha256sum /tmp/sbom-a.json
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/Nepse-master-data
+          ref: 2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622
+          path: .master-data
+          persist-credentials: false
+      - name: C201 pinned Master Data script and import inventory
+        run: |
+          set -euo pipefail
+          test "$(git -C .master-data rev-parse HEAD)" = 2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622
+          python tools/dependency_governance/inventory_master_data.py .master-data --source-commit 2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622 > /tmp/resolved-evidence/master-data-script-inventory.json
+          python - <<'PY'
+          import json
+          p=json.load(open("/tmp/resolved-evidence/master-data-script-inventory.json"))
+          assert p["python_file_count"] == 226, p["python_file_count"]
+          assert p["source_commit"] == "2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622"
+          print("Master Data Python files:", p["python_file_count"])
+          print("Declared dependency manifests:", len(p["dependency_manifests"]))
+          print("External/unresolved import names:", len(p["external_or_unresolved_imports"]))
+          print("AST parse errors:", len(p["parse_errors"]))
+          PY
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/nepse-smc-data
+          ref: edbdfcff33afe0b6711639a0a56cbce0d32ea9fb
+          path: .vcs-nepse-smc-data
+          persist-credentials: false
+      - name: C202 verify exact VCS source provenance
+        run: |
+          set -euo pipefail
+          test "$(git -C .vcs-nepse-smc-data rev-parse HEAD)" = edbdfcff33afe0b6711639a0a56cbce0d32ea9fb
+          python tools/dependency_governance/verify_vcs_provenance.py backend/requirements-lock.txt .vcs-nepse-smc-data --expected-commit edbdfcff33afe0b6711639a0a56cbce0d32ea9fb > /tmp/resolved-evidence/vcs-provenance.json
+      - name: C205 scan exact pinned Debian image license files
+        run: |
+          set -euo pipefail
+          python tools/dependency_governance/scan_debian_image_licenses.py \
+            --dockerfile Dockerfile --dockerfile Dockerfile.research \
+            --dockerfile backend/Dockerfile \
+            > /tmp/resolved-evidence/debian-image-license-inventory.json
+      - name: Resolved SBOM and physical evidence
+        run: |
+          set -euo pipefail
+          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed --vcs-report /tmp/resolved-evidence/vcs-provenance.json > /tmp/resolved-evidence/resolved-sbom.json
+          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed --vcs-report /tmp/resolved-evidence/vcs-provenance.json > /tmp/resolved-b.json
+          cmp /tmp/resolved-evidence/resolved-sbom.json /tmp/resolved-b.json
+          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json vcs-provenance.json debian-image-license-inventory.json master-data-script-inventory.json > SHA256SUMS)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: CycloneDX/specification
+          ref: c320fc0f0b46873864927d9d5684eea7ba439728
+          path: cyclonedx-schema
+          persist-credentials: false
+          sparse-checkout: schema
+      - name: Official CycloneDX 1.5 schema validation
+        run: |
+          python tools/dependency_governance/validate_official_sbom.py /tmp/resolved-evidence/resolved-sbom.json cyclonedx-schema/schema > /tmp/resolved-evidence/schema-validation.json
+          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json schema-validation.json master-data-script-inventory.json vcs-provenance.json debian-image-license-inventory.json > SHA256SUMS)
+      - name: Verify npm tarball integrity and frontend reproducibility
+        run: |
+          for dir in frontend e2e; do
+            (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund && npm ls --all)
+          done
+          (cd frontend && npm run check && npm run build)
+          cp -a frontend/public-build /tmp/frontend-first
+          (cd frontend && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          diff -r /tmp/frontend-first frontend/public-build
+      - name: Bind evidence to tested checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          printf 'tested_commit=%s\n' "$(git rev-parse HEAD)" > /tmp/resolved-evidence/qualification-provenance.txt
+          printf 'pr_head=%s\n' "${{ github.event.pull_request.head.sha }}" >> /tmp/resolved-evidence/qualification-provenance.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: resolved-sbom-${{ github.event.pull_request.head.sha }}
+          path: /tmp/resolved-evidence/
+          if-no-files-found: error
+      - name: Release gate (known unresolved defects must fail)
+        run: python3 tools/dependency_governance/verify_build.py

@@ -9,6 +9,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
@@ -25,6 +26,14 @@ API_BASE = "https://api.github.com"
 USER_AGENT = "NEPSE-ELITE-AI-SCANNER/0.4 (read-only archive coverage inventory)"
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 MAX_FILE_BYTES = 20 * 1024 * 1024
+
+
+def _github_api_headers() -> dict[str, str]:
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    return headers
 
 
 def _anniversary(start: date, years: int) -> date:
@@ -176,7 +185,7 @@ def _fetch_one(client: httpx.Client, revision: str, symbol: str,
 def build_inventory(crosswalk_path: Path, output_dir: Path,
                     expected_count: int = 281, workers: int = 8) -> dict[str, Any]:
     rows = load_crosswalk(crosswalk_path, expected_count)
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    headers = _github_api_headers()
     with httpx.Client(timeout=TIMEOUT, headers=headers, follow_redirects=False) as client:
         commit_response = client.get(f"{API_BASE}/repos/{REPOSITORY}/commits/{BRANCH}")
         commit_response.raise_for_status()

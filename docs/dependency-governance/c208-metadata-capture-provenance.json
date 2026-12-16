@@ -1,0 +1,10 @@
+{
+  "schema": "nepse-dependency-metadata-capture-provenance/1",
+  "source_pr": 589,
+  "source_pr_head": "e5918e18273fc6279444c9521d6b35f3bc117753",
+  "source_job": 145817070515,
+  "checkout_ref": "refs/pull/589/merge",
+  "checkout_commit": "ee177c08f633a9514d311eeb46ad6be3d895424b",
+  "evidence": "GitHub Actions job log records checkout of refs/pull/589/merge at the stated merge commit before metadata capture.",
+  "semantics": "The checked-in metadata source_commit identifies the exact producing checkout commit (the PR #589 merge commit above). source_pr_head separately identifies the PR head; the two identifiers are retained and must not be conflated."
+}

@@ -316,7 +316,7 @@
         !rejectedKnown || v.total > 0 ||
         (d.status === "no_contracts" && !verifiedZero);
       const coverage = partial ? "PARTIAL COVERAGE"
-        : verifiedZero ? "VERIFIED ZERO CONTRACTS"
+        : verifiedZero ? "VERIFIED ZERO IN SUPPLIED PROVISIONAL FEED"
         : "CONTRACT ROWS RETURNED";
       let html = `<p><strong>${esc(d.symbol)}</strong> · session ${esc(d.session)} · ` +
         `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(trades, 0)} trades · provisional · ${coverage}` +
@@ -332,7 +332,8 @@
       host.innerHTML = html;
       if (status) status.textContent = coverage + " · " + trades + " contracts · session " + d.session +
         (partial ? " · some contract rows are withheld or truncated" : "") +
-        (!rejectedKnown ? " · rejection count unavailable" : v.total > 0 ? ` · ${v.total} rejected` : "");
+        (!rejectedKnown ? " · rejection count unavailable" : v.total > 0 ? ` · ${v.total} rejected` : "") +
+        (verifiedZero ? " · zero is scoped to this supplied provisional feed, not certification of full-market completeness" : "");
     } catch (e) {
       if (current !== floorsheetGeneration) return;
       host.innerHTML = "";

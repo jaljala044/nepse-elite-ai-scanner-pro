@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from inventory_master_data import inventory
+from scan_imports import scan
 
 
 class MasterDataInventoryTests(unittest.TestCase):
@@ -20,6 +21,17 @@ class MasterDataInventoryTests(unittest.TestCase):
             self.assertEqual(a["dependency_manifests"],["requirements.txt"])
             self.assertEqual(len(a["python_files"][0]["sha256"]),64)
             self.assertIn("external_demo",a["external_or_unresolved_imports"])
+
+    def test_import_scanner_rejects_missing_and_non_directory_roots(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            missing = root / "missing"
+            ordinary_file = root / "not-a-directory"
+            ordinary_file.write_text("not a directory")
+            with self.assertRaisesRegex(ValueError, "existing directory"):
+                scan(missing)
+            with self.assertRaisesRegex(ValueError, "existing directory"):
+                scan(ordinary_file)
 
     def test_inventory_records_parse_errors_without_executing_code(self):
         with tempfile.TemporaryDirectory() as td:

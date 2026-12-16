@@ -4,14 +4,6 @@ const el=id=>document.getElementById(id), svg=el("price-chart");
 const ns="http://www.w3.org/2000/svg";
 let reviewed=false, drawings=[], anchor=null; let rows=[],events=[],symbol="",generation=0,structureGeneration=0;
 function status(id,msg){el(id).textContent=msg;}
-function numeric(value){
-  if(typeof value!=="number"&&!(typeof value==="string"&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim())))throw Error("Invalid OHLCV number");
-  const n=Number(value);if(!Number.isFinite(n))throw Error("Nonfinite OHLCV number");return n;
-}
-function calendarDate(value){
-  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
-  const d=new Date(value+"T00:00:00Z");return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value;
-}
 function node(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n;}
 function bucket(day,frame){if(frame==="monthly")return day.slice(0,7);const d=new Date(day+"T00:00:00Z");const shift=day<"2026-04-06"?d.getUTCDay():(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-shift);return d.toISOString().slice(0,10);}
 function aggregate(frame){if(frame==="daily")return rows;const m=new Map();for(const r of rows){const k=bucket(r.date,frame),a=m.get(k);if(a){a.high=Math.max(a.high,r.high);a.low=Math.min(a.low,r.low);a.close=r.close;a.volume+=r.volume;a.date=r.date;}else m.set(k,{...r});}return [...m.values()].slice(0,-1);}
@@ -29,51 +21,7 @@ svg.onclick=ev=>{const tool=el("chart-tool").value;if(tool==="none")return;const
 const cross=node("line",{x1:0,x2:0,y1:10,y2:410,stroke:"#98a8bc","stroke-dasharray":"4 4",visibility:"hidden"});svg.onpointermove=ev=>{const rect=svg.getBoundingClientRect(),px=(ev.clientX-rect.left)*1000/rect.width,i=Math.max(0,Math.min(data.length-1,Math.floor((px-10)/step))),r=data[i],x=10+step*(i+.5);cross.setAttribute("x1",x);cross.setAttribute("x2",x);cross.setAttribute("visibility","visible");status("chart-readout",r.date+"  O "+r.open+"  H "+r.high+"  L "+r.low+"  C "+r.close+"  V "+r.volume);};svg.onpointerleave=()=>cross.setAttribute("visibility","hidden");}
 function clearHistory(){++generation;++structureGeneration;rows=[];events=[];symbol="";reviewed=false;drawings=[];anchor=null;draw();status("chart-status","Historical observations not loaded.");status("structure-status","Structural evidence not loaded.");}
 document.addEventListener("nepse:symbol-open",event=>{if(event.detail?.symbol!==symbol)clearHistory();});
-async function load(){
-  clearHistory();
-  const id=generation,s=el("chart-symbol").value.trim().toUpperCase();
-  if(!/^[A-Z0-9]{1,20}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}
-  const decisionCutoff=new Date().toISOString(),cutoffTime=Date.parse(decisionCutoff),cutoffDate=decisionCutoff.slice(0,10);
-  status("chart-status","Loading authenticated point-in-time research observations…");
-  try{
-    const url="/v1/research/historical/"+encodeURIComponent(s)+"?"+new URLSearchParams({decision_cutoff:decisionCutoff});
-    const response=await fetch(url,{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(10000)});
-    let d=null;try{d=await response.json();}catch(_){d=null;}
-    if(id!==generation)return;
-    if(response.status===401)throw Error("AUTHENTICATION REQUIRED — sign in through the trusted same-origin proxy session.");
-    if(response.status===403)throw Error("ACCESS DENIED — the authenticated session cannot read this research history.");
-    if(!response.ok)throw Error("History unavailable — "+(Array.isArray(d?.reasons)?d.reasons.join("; "):"HTTP "+response.status));
-    if(!d||d.symbol!==s||d.status!=="RESEARCH_ONLY"||d.data_class!=="research_candidate"||
-       d.certified!==false||d.admitted_records!==0||d.production_promotion_allowed!==false||
-       d.pit_bounded!==true||d.decision_cutoff!==decisionCutoff||!Array.isArray(d.rows))
-      throw Error("Invalid, unbounded or non-research historical response");
-    const displayable=d.rows.filter(r=>{
-      const available=typeof r?.available_at==="string"?Date.parse(r.available_at):NaN;
-      return r&&Array.isArray(r.restriction_flags)&&r.restriction_flags.length===0&&
-        ["RESEARCH_ONLY","ELIGIBLE"].includes(r.eligibility_status)&&
-        r.data_class==="research_candidate"&&r.price_basis==="raw"&&r.adjusted===false&&
-        Number.isFinite(available)&&available<=cutoffTime&&calendarDate(r.date)&&r.date<=cutoffDate;
-    });
-    const withheld=d.rows.length-displayable.length,seen=new Set();
-    const normalized=displayable.map(r=>{
-      if(!calendarDate(r.date)||seen.has(r.date))throw Error("Invalid or duplicate OHLCV date");
-      const row={date:r.date};seen.add(r.date);
-      for(const k of ["open","high","low","close","volume"])row[k]=numeric(r[k]);
-      if(row.low<=0||row.high<Math.max(row.open,row.close,row.low)||
-         row.low>Math.min(row.open,row.close)||row.volume<0||!Number.isInteger(row.volume))
-        throw Error("Invalid OHLCV geometry");
-      return row;
-    }).sort((x,y)=>x.date.localeCompare(y.date));
-    if(!normalized.length)throw Error("No unrestricted point-in-time research observations");
-    rows=normalized.filter(r=>r.date>="2015-01-01");
-    if(!rows.length)throw Error("No primary history (2015 onward); older archive is not charted.");
-    symbol=s;
-    status("chart-status",s+" · "+rows.length+" raw observed candles · PIT cutoff "+decisionCutoff+
-      " · "+withheld+" rows withheld by row restrictions or cutoff · primary history 2015 onward · "+
-      (normalized.length-rows.length)+" older rows withheld · RESEARCH ONLY / UNCERTIFIED");
-    draw();
-  }catch(e){if(id===generation)status("chart-status",e.message);}
-}
-async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),credentials:"same-origin",signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
+async function load(){clearHistory();const id=generation;const s=el("chart-symbol").value.trim().toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}status("chart-status","Loading historical observations…");try{const response=await fetch("/v1/data/"+encodeURIComponent(s),{cache:"no-store",signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("History unavailable");const d=await response.json();if(id!==generation)return;if(!Array.isArray(d.rows))throw Error("Invalid history");const seen=new Set();const normalized=d.rows.map(r=>{const a={date:String(r.date)};for(const k of ["open","high","low","close","volume"])a[k]=r[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(a.date)||seen.has(a.date)||!["open","high","low","close","volume"].every(k=>Number.isFinite(a[k]))||a.low<=0||a.volume<0||a.high<Math.max(a.open,a.close,a.low)||a.low>Math.min(a.open,a.close))throw Error("Invalid or duplicate OHLCV");seen.add(a.date);return a;}).sort((a,b)=>a.date.localeCompare(b.date));if(!normalized.length)throw Error("No historical data");rows=normalized.filter(r=>r.date>="2015-01-01");if(!rows.length)throw Error("No primary history (2015 onward); older archive is not charted.");symbol=s;status("chart-status",s+" · "+rows.length+" raw observed candles · primary history 2015 onward · "+(normalized.length-rows.length)+" older rows withheld · not independently certified");draw();}catch(e){if(id===generation)status("chart-status",e.message);}}
+async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-profile").addEventListener("change",draw);el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
 })();

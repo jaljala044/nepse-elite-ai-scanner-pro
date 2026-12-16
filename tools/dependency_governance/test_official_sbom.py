@@ -40,8 +40,8 @@ class OfficialSbomVersionTests(unittest.TestCase):
             root = Path(td)
             bom = root / "bom.json"
             bom.write_text(json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1}))
-            (root / "schema.json").write_bytes(raw)
-            with patch.object(module, "SCHEMAS", {"schema.json": blob_sha}), \
+            (root / "bom-1.5.schema.json").write_bytes(raw)
+            with patch.object(module, "SCHEMAS", {"bom-1.5.schema.json": blob_sha}), \
                  patch.object(module, "Registry", RegistryStub), \
                  patch.object(module, "Resource", ResourceStub), \
                  patch.object(module, "Draft7Validator", ValidatorStub):

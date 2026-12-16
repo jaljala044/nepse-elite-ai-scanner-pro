@@ -162,7 +162,7 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
         "session_date": session_date,
         "eligible_for_research": not provider_disabled and status in {
             "UNVERIFIED_RESEARCH_ONLY", "REGISTERED_DISTRIBUTION_PENDING_REVIEW",
-            "INDEPENDENT_MATCH_REVIEW_REQUIRED", "CONFLICT_REVIEW",
+            "INDEPENDENT_MATCH_REVIEW_REQUIRED",
         },
         # This helper never authorizes production admission or trade signals.
         "eligible_for_production_signal": False,

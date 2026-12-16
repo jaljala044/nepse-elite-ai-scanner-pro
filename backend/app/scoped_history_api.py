@@ -86,13 +86,15 @@ def _warmup_start(calendar: dict, scope_start: str, cutoff: str,
     if cutoff_dt.tzinfo is None or cutoff_dt.utcoffset() is None:
         raise ValueError("warmup_cutoff_must_be_timezone_aware")
     eligible = []
-    for day_text, row in calendar.items():
-        if day_text >= scope_start or row.get("status") not in {
+    scope_start_day = date.fromisoformat(scope_start)
+    for day_value, row in calendar.items():
+        day = day_value if type(day_value) is date else date.fromisoformat(str(day_value))
+        if day >= scope_start_day or row.get("status") not in {
             "verified_open", "verified_exceptional_open"
         }:
             continue
         if _available_at_not_after(row.get("verified_at_utc"), cutoff_dt):
-            eligible.append(date.fromisoformat(day_text))
+            eligible.append(day)
     eligible.sort()
     if len(eligible) < required_sessions:
         return None
@@ -106,7 +108,7 @@ def _select_symbol_rows(canonical_rows: dict, symbol: str,
     for (row_symbol, day_text), row in canonical_rows.items():
         if row_symbol != symbol:
             continue
-        day = date.fromisoformat(day_text)
+        day = day_text if type(day_text) is date else date.fromisoformat(str(day_text))
         if start_day <= day <= end_day:
             selected.append(dict(row))
     return selected

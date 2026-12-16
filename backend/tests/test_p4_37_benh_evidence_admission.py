@@ -184,6 +184,8 @@ class Steps120129Tests(unittest.TestCase):
    effective_from="2024-02-22",primary_evidence_artifact=artifact)
   self.assertEqual(r["status"],"PRIMARY_EVIDENCE_REVIEW")
   self.assertTrue(r["primary_evidence_artifact_metadata_validated"])
+  self.assertEqual(r["primary_evidence_artifact_ref_declared"], artifact["artifact_ref"])
+  self.assertEqual(r["primary_evidence_artifact_sha256_declared"], artifact["raw_sha256"])
   self.assertFalse(r["primary_evidence_artifact_verified"])
   self.assertFalse(r["primary_evidence_bytes_verified"])
   self.assertIn("primary_evidence_artifact_bytes_not_verified",r["errors"])

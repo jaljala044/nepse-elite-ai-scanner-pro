@@ -125,9 +125,13 @@ class LiquidityBoundaryTests(unittest.TestCase):
     def test_boolean_turnover_is_rejected(self):
         dates, rows = liquidity_fixture()
         rows[0]["turnover"] = True
-        with self.assertRaisesRegex(ValueError, "turnover must be numeric"):
-            liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
-                                            session_dates=dates)
+        result = liquidity_tradability_features(
+            rows, expected_symbols=["AAA", "BBB", "CCC"], session_dates=dates
+        )
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertEqual(result["rejection_counts"]["invalid_quote_numeric_field"], 1)
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertIsNone(result["symbols"]["AAA"]["score"])
 
     def test_invalid_digest_does_not_complete_session_coverage(self):
         dates, rows = liquidity_fixture()

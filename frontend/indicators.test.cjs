@@ -164,5 +164,89 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.ok(stockDetailsSource.includes("setTextIfPresent"));
  assert.ok(fs.readFileSync(__dirname+"/index.html","utf8").includes('id="sd-session-candle"'));
  const serviceWorkerSource=fs.readFileSync(__dirname+"/sw.js","utf8");
- assert.match(serviceWorkerSource,/nepse-shell-v30/);
+ assert.match(serviceWorkerSource,/nepse-shell-v31/);
 }
+
+// CH03: trailing weighted averages, zero-volume windows and causal prefixes.
+assert.deepEqual(I.wma([1,2,3,4],3),[null,null,14/6,20/6]);
+assert.deepEqual(I.wma([1,null,3,4],2),[null,null,null,11/3]);
+assert.deepEqual(I.vwma([10,20,30],[1,3,2],2),[null,17.5,24]);
+assert.deepEqual(I.vwma([10,20,30],[0,0,2],2),[null,null,30]);
+assert.deepEqual(I.vwma([10,20,30],[1,null,2],2),[null,null,null]);
+assert.throws(()=>I.vwma([1],[1,2],1),TypeError);
+assert.throws(()=>I.vwma([1],[-1],1),TypeError);
+assert.throws(()=>I.wma([1],0),RangeError);
+assert.deepEqual(I.wma(a,7).slice(0,80),I.wma(a.slice(0,80),7));
+const weights=a.map(x=>x%7);
+assert.deepEqual(I.vwma(a,weights,7).slice(0,80),I.vwma(a.slice(0,80),weights.slice(0,80),7));
+
+// CH03 RSI smoothing options preserve null warmup and source/build parity.
+assert.ok(chartHtml.includes('id="chart-rsi-smoothing-type"'));
+for(const method of ["SMMA","SMA","EMA","WMA","VWMA"])assert.ok(chartHtml.includes(">"+method+"</option>"));
+for(const fn of [I.wilder,I.sma,I.ema,I.wma]){const smoothed=fn(rs,14);assert.ok(smoothed.slice(0,27).every(v=>v===null));assert.deepEqual(smoothed.slice(0,80),fn(rs.slice(0,80),14));}
+const weightedRsi=I.vwma(rs,weights,14);assert.ok(weightedRsi.slice(0,27).every(v=>v===null));assert.deepEqual(weightedRsi.slice(0,80),I.vwma(rs.slice(0,80),weights.slice(0,80),14));
+
+// CH03: EMA 21/200 and PSAR synthetic regression fixtures.
+const emaLongFixture=Array.from({length:250},(_,i)=>i+1);
+for(const n of [21,200]){const result=I.ema(emaLongFixture,n);assert.ok(result.slice(0,n-1).every(v=>v===null));assert.equal(result[n-1],(n+1)/2);assert.deepEqual(result.slice(0,220),I.ema(emaLongFixture.slice(0,220),n));}
+const sarFixture=[10,11,12,13,8,7,15,16].map((v,i)=>({date:"2025-01-"+String(i+1).padStart(2,"0"),open:v,close:v,high:v+1,low:v-1,volume:100}));
+const sarResult=I.psar(sarFixture);assert.equal(sarResult.line[0],null);assert.equal(sarResult.direction[1],"bullish");assert.equal(sarResult.line[1],9);assert.equal(sarResult.direction[4],"bearish");assert.equal(sarResult.direction[6],"bullish");
+for(let i=1;i<=sarFixture.length;i++){const prefix=I.psar(sarFixture.slice(0,i));assert.deepEqual(prefix.line,sarResult.line.slice(0,i));assert.deepEqual(prefix.direction,sarResult.direction.slice(0,i));}
+assert.throws(()=>I.psar(sarFixture,0.3,0.2),RangeError);
+for(const id of ["chart-ema21","chart-ema200","chart-psar","chart-psar-step","chart-psar-max"])assert.ok(chartHtml.includes('id="'+id+'"'));
+
+// CH06: daily session must not be confused with visible aggregated range.
+const markerFixture=I.priceMarkers(sarFixture,sarFixture.slice(0,4));
+assert.deepEqual(markerFixture.session,{date:"2025-01-08",high:17,low:15,close:16});
+assert.deepEqual(markerFixture.previous,{date:"2025-01-07",close:15});
+assert.deepEqual(markerFixture.visible,{high:14,highIndex:3,low:9,lowIndex:0,lastClose:13,lastDate:"2025-01-04"});
+assert.equal(I.priceMarkers(sarFixture.slice(0,1),sarFixture.slice(0,1)).previous,null);
+assert.equal(I.priceMarkers([],[]),null);
+assert.equal(I.priceMarkers(sarFixture,[]),null);
+assert.ok(chartHtml.includes('id="chart-price-markers" checked'));
+
+// CH04/05: execute layout validation from the real chart source in an isolated VM.
+const vm=require("node:vm");
+const defaultsCode=chartSource.slice(chartSource.indexOf("const periodDefaults="),chartSource.indexOf("function applyIndicatorSettings"));
+const validationCode=chartSource.slice(chartSource.indexOf("const layoutKey="),chartSource.indexOf("function readLayouts"));
+const layoutTest=vm.runInNewContext(defaultsCode+validationCode+';({validLayout,example:{version:1,frame:"daily",count:80,periods:{...periodDefaults},colors:{...colorDefaults},checks:Object.fromEntries(layoutChecks.map(k=>[k,true])),smoothing:"SMMA",multiplier:2,step:.02,max:.2,width:1.7,opacity:1,height:125,style:"solid"}})');
+assert.equal(layoutTest.validLayout(layoutTest.example),true);
+for(const patch of [{version:2},{frame:"unknown"},{count:201},{opacity:0},{width:NaN},{height:99},{style:"invalid"},{step:.3,max:.2},{checks:{}},{periods:{}},{colors:{}}])assert.equal(layoutTest.validLayout({...layoutTest.example,...patch}),false);
+for(const id of ["chart-layout-save","chart-layout-load","chart-layout-delete","chart-line-width","chart-line-opacity","chart-line-style","chart-panel-height"])assert.ok(chartHtml.includes('id="'+id+'"'));
+
+assert.ok(chartSource.includes("step<0.001"),"SAR Apply must enforce the saved-layout minimum");
+assert.ok(chartSource.includes('el("chart-frame").dispatchEvent(new Event("change",{bubbles:true}))'),"loading a different saved timeframe must persist the preference and run the frame-change reset");
+const smoothingCode=chartSource.slice(chartSource.indexOf("function smoothingMethod"),chartSource.indexOf("const periodDefaults="));
+const smoothingApi=vm.runInNewContext(smoothingCode+";({smoothingMethod,hasSmoothingMethod})");
+const oldIndicatorApi={wilder(){},sma(){},ema(){}};
+assert.equal(smoothingApi.hasSmoothingMethod(oldIndicatorApi,"SMMA"),true);
+assert.equal(smoothingApi.hasSmoothingMethod(oldIndicatorApi,"WMA"),false);
+assert.equal(smoothingApi.hasSmoothingMethod(oldIndicatorApi,"VWMA"),false);
+assert.equal(smoothingApi.hasSmoothingMethod(I,"WMA"),true);
+assert.equal(smoothingApi.hasSmoothingMethod(I,"VWMA"),true);
+
+// A stale tab must not delete a replacement layout with the same name.
+(async()=>{
+const layoutRuntimeCode=chartSource.slice(chartSource.indexOf("const layoutKey="),chartSource.indexOf("function zoneLifecycle"));
+const storedLayouts={value:JSON.stringify([{id:"original-id",name:"Primary",layout:layoutTest.example}])};
+const layoutList={value:"",options:[],replaceChildren(){this.options=[];this.value="";},append(option){this.options.push(option);}};
+const layoutElements={"chart-layout-list":layoutList,"chart-layout-name":{value:""}};
+const layoutMessages=[];
+const layoutRuntime=vm.runInNewContext(layoutRuntimeCode+";({refreshLayouts,layoutAction})",{
+ periodDefaults:layoutTest.example.periods,colorDefaults:layoutTest.example.colors,
+ el:id=>layoutElements[id],document:{createElement:()=>({})},
+ localStorage:{getItem:()=>storedLayouts.value,setItem:(key,value)=>{storedLayouts.value=value;}},
+ status:(id,message)=>layoutMessages.push(message),crypto:{randomUUID:()=>"generated-id"},
+ navigator:{locks:{request:async(name,options,task)=>task()}}
+});
+layoutRuntime.refreshLayouts();
+layoutList.value="original-id";
+storedLayouts.value=JSON.stringify([{id:"replacement-id",name:"Primary",layout:layoutTest.example}]);
+await layoutRuntime.layoutAction("delete");
+assert.equal(JSON.parse(storedLayouts.value)[0].id,"replacement-id");
+assert.match(layoutMessages.at(-1),/changed in another tab/);
+assert.equal(layoutList.value,"");
+layoutList.value="replacement-id";
+await layoutRuntime.layoutAction("delete");
+assert.deepEqual(JSON.parse(storedLayouts.value),[]);
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -121,6 +121,9 @@ function renderLiveFreshness(result){
   const freshness=data.freshness&&typeof data.freshness==="object"?data.freshness:{};
   const assembled=typeof data.generated_at_npt==="string"&&data.generated_at_npt.trim()
     ?"assembled at "+data.generated_at_npt:"assembly timestamp unavailable";
+  // The producer must bind feed state separately from the freshness snapshot.
+  // The current API omits this envelope, so fail closed instead of inferring
+  // a successful fetch from a newly assembled response.
   const liveSource=data.live&&typeof data.live==="object"?data.live:null;
   if(!liveSource){
     set("live-freshness-note","LIVE FEED SOURCE STATUS UNKNOWN — the response did not include the quote-feed status; freshness is not shown; "+assembled+".");

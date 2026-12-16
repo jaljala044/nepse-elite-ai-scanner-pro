@@ -66,6 +66,8 @@ assert.ok(chartSource.includes("hasSmoothingMethod(globalThis.NepseIndicators,sm
 assert.ok(chartSource.includes("visibility:Object.fromEntries(visibilityIds.map"));
 assert.ok(chartSource.includes("storage"));
 assert.ok(chartSource.includes("persistSettingsPatch"));
+ assert.ok(chartSource.includes("applyIndicatorSettings({fullSnapshot:true})"));
+ assert.ok(chartSource.includes("if(fullSnapshot)patch.visibility="));
 
 // CH02: RSI smoothing is causal and does not fill warmup gaps.
 const rs=I.rsi(a,14), sm=I.wilder(rs,14);
@@ -89,7 +91,7 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
   element("chart-frame").value="daily";element("chart-count").value="80";
   const document={getElementById:element,createElement:()=>({}),addEventListener:(type,fn)=>listeners.set("document:"+type,[...(listeners.get("document:"+type)||[]),fn]),dispatchEvent:()=>{}};
   const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{if(failures.write)throw Error("quota");store.set(k,v);}};
-  vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},console,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
+  vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},console,NepseIndicators:I,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
   return {element,fire:async(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])await fn(event);},emit:async(type,event={})=>{for(const fn of globalListeners.get(type)||[])await fn(event);},setWriteAllowed:allowed=>{failures.write=!allowed;}};
  }
  const store=new Map(), first=boot(store);
@@ -153,6 +155,13 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.equal(merged.periods.rsi,12);
  assert.equal(merged.visibility["chart-ema9"],true);
  assert.equal(Number(tabB.element("chart-period-rsi").value),12);
+ // Tab A has not received Tab B's storage event: applying another period must not
+ // write its stale unchecked EMA9 box over Tab B's newer true value.
+ tabA.element("chart-period-bands").value="25";
+ await tabA.fire("chart-settings-apply","click");
+ merged=JSON.parse(shared.get(key));
+ assert.equal(merged.periods.bands,25);
+ assert.equal(merged.visibility["chart-ema9"],true);
  tabA.element("chart-period-ema9").value="15"; // unsaved local draft survives remote storage sync
  const staleNotification=JSON.stringify({...merged,visibility:{...merged.visibility,"chart-ema9":false}});
  await tabA.emit("storage",{key,newValue:staleNotification});

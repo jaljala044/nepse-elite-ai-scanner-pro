@@ -56,6 +56,7 @@ const server = http.createServer((req,res) => {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});p.name=data.name;send(res,200,p);});return;
     }
     if (parts.length===3 && method==="DELETE") {
+      state.calls.push({method,path:url.pathname});
       state.portfolios=state.portfolios.filter(x=>x.id!==id);
       return send(res,204,null);
     }

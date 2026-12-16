@@ -56,19 +56,21 @@ def _valid_artifact_ref(value: Any) -> bool:
     return not path.is_absolute() and ".." not in path.parts
 
 
-def _valid_primary_artifact(value: Any, *, predecessor: str, successor: str | None,
-                            event_date: date | None, effective_from: date | None,
-                            effective_to: date | None, evidence_refs: list[str],
-                            security_id: str | None) -> bool:
+def _valid_primary_artifact_metadata(value: Any, *, predecessor: str, successor: str | None,
+                                     event_date: date | None, effective_from: date | None,
+                                     effective_to: date | None, evidence_refs: list[str],
+                                     security_id: str | None) -> bool:
+    """Validate the declared evidence metadata without claiming to read the artifact.
+
+    The artifact reference is not dereferenced here. A caller-provided byte field,
+    readable flag, or digest cannot prove that the referenced retained object was
+    actually opened and hashed. This predicate therefore supports routing to
+    human primary-evidence review only.
+    """
     if not isinstance(value, dict):
         return False
-    raw_bytes = value.get("raw_bytes")
     raw_digest = value.get("raw_sha256")
-    if not isinstance(raw_bytes, bytes) or not raw_bytes:
-        return False
     if not isinstance(raw_digest, str) or not _SHA256.fullmatch(raw_digest):
-        return False
-    if sha256(raw_bytes).hexdigest() != raw_digest:
         return False
     source_url = value.get("source_url")
     if not isinstance(source_url, str) or not source_url.strip():
@@ -228,9 +230,11 @@ def validate_close_only_capture(payload: dict[str, Any], *, raw_response: bytes 
           or sha256(excerpt.encode("utf-8")).hexdigest() != excerpt_digest):
         errors.append("raw_excerpt_sha256_mismatch")
 
+    # Historical excerpt-only captures are retained as legacy research evidence
+    # when neither a raw response nor raw-response digest/byte count exists.
+    # They are never promoted to raw-response or extraction verification.
     legacy_mode = (
-        payload.get("legacy_excerpt_only") is True
-        and raw_response is None
+        raw_response is None
         and payload.get("raw_response_sha256") is None
         and payload.get("raw_response_bytes") is None
     )
@@ -420,12 +424,14 @@ def assess_predecessor_lineage(*, predecessor: str, successor: str | None,
         return {"predecessor": code, "status": "BLOCKED", "errors": [str(exc)],
                 "production_identity_approved": False}
 
-    has_primary_artifact = _valid_primary_artifact(
+    primary_metadata_valid = _valid_primary_artifact_metadata(
         primary_evidence_artifact, predecessor=code, successor=successor,
         event_date=parsed_event, effective_from=parsed_from, effective_to=parsed_to,
         evidence_refs=evidence_refs, security_id=security_id,
     )
-    primary_ready = has_primary_artifact
+    # No retained-artifact store is read by this function. Metadata validation
+    # may route a candidate to review but must never be reported as verification.
+    primary_ready = primary_metadata_valid
     if primary_ready:
         status = "PRIMARY_EVIDENCE_REVIEW"
     elif successor and evidence_refs:
@@ -433,14 +439,18 @@ def assess_predecessor_lineage(*, predecessor: str, successor: str | None,
     else:
         status = "UNRESOLVED"
     errors = []
-    if primary_evidence_acquired and not has_primary_artifact:
-        errors.append("primary_evidence_artifact_not_verified")
+    if primary_evidence_acquired and not primary_metadata_valid:
+        errors.append("primary_evidence_artifact_metadata_invalid")
+    if primary_metadata_valid:
+        errors.append("primary_evidence_artifact_bytes_not_verified")
     return {"predecessor": code, "successor": successor,
             "security_id": security_id, "event_date": parsed_event.isoformat() if parsed_event else None,
             "effective_from": parsed_from.isoformat() if parsed_from else None,
             "effective_to": parsed_to.isoformat() if parsed_to else None,
             "evidence_refs": evidence_refs, "primary_evidence_acquired": primary_evidence_acquired,
-            "primary_evidence_artifact_verified": has_primary_artifact,
+            "primary_evidence_artifact_metadata_validated": primary_metadata_valid,
+            "primary_evidence_artifact_verified": False,
+            "primary_evidence_bytes_verified": False,
             "evidence_summary": evidence_summary, "status": status,
             "errors": errors, "production_identity_approved": False}
 

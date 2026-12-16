@@ -115,9 +115,14 @@ async function applyIndicatorSettings(){
  const nextColors={...colors};
  for(const key of Object.keys(colorDefaults)){const input=el("chart-color-"+key);if(!input)continue;const v=input.value;if(!/^#[0-9a-f]{6}$/i.test(v)){status("chart-settings-status","Invalid color. Previous settings retained.");return;}nextColors[key]=v;}
  const changedPeriods={},changedColors={};
- for(const key of Object.keys(periodDefaults))if(next[key]!==savedSettings.periods[key])changedPeriods[key]=next[key];
- for(const key of Object.keys(colorDefaults))if(nextColors[key].toLowerCase()!==savedSettings.colors[key].toLowerCase())changedColors[key]=nextColors[key];
- const patch={periods:changedPeriods,colors:changedColors};if(m!==savedSettings.bandMultiplier)patch.bandMultiplier=m;
+ for(const key of Object.keys(periodDefaults)){
+  if(next[key]!==savedSettings.periods[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.periods||{},key))changedPeriods[key]=next[key];
+ }
+ for(const key of Object.keys(colorDefaults)){
+  if(nextColors[key].toLowerCase()!==savedSettings.colors[key].toLowerCase()||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.colors||{},key))changedColors[key]=nextColors[key];
+ }
+ const patch={periods:changedPeriods,colors:changedColors};
+ if(m!==savedSettings.bandMultiplier||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,"bandMultiplier"))patch.bandMultiplier=m;
  periods=next;colors=nextColors;bandMultiplier=m;
  const saved=await persistSettingsPatch(patch);
  status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();

@@ -1140,6 +1140,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 price_tables = []
                 price_dates = {}
                 price_eligibility = {}
+                price_eligibility_proven = {}
                 for view, info in views.items():
                     tbl = (info or {}).get("table")
                     if not tbl or not (
@@ -1171,17 +1172,21 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         price_tables.append(tbl)
                         price_dates[tbl] = dc
                         price_eligibility[tbl] = " AND ".join(terms) if terms else "TRUE"
+                        price_eligibility_proven[tbl] = (
+                            '"eligibility_status" = \'ELIGIBLE\''
+                            if "eligibility_status" in cols else "FALSE")
                 if price_tables:
                     union = " UNION ALL ".join(
                         f'SELECT upper("symbol") AS symbol, "{price_dates[t]}" AS trade_date, '
-                        f'CASE WHEN {price_eligibility[t]} THEN TRUE ELSE FALSE END AS eligible '
+                        f'CASE WHEN {price_eligibility[t]} THEN TRUE ELSE FALSE END AS eligible, '
+                        f'CASE WHEN {price_eligibility_proven[t]} THEN TRUE ELSE FALSE END AS eligibility_proven '
                         f'FROM "{t}"' for t in price_tables)
                     candidate_eligible = (
                         f"eligible AND ({sym_in('symbol')})" if cands else "eligible")
                     r = q(f"SELECT count(*), count(distinct symbol), "
                           f"count(distinct symbol) FILTER (WHERE {candidate_eligible}), "
                           f"max(trade_date), "
-                          f"max(trade_date) FILTER (WHERE eligible) FROM ({union})")
+                          f"max(trade_date) FILTER (WHERE eligible AND eligibility_proven) FROM ({union})")
                     if r:
                         out["loaded_price_bars"] = int(r[0])
                         out["latest_session"] = str(r[3]) if r[3] is not None else None

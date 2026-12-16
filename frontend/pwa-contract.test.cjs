@@ -45,7 +45,7 @@ assert.match(html, /name="theme-color"/, "theme-color missing");
 // ---- app.js service-worker registration ----------------------------------
 const app = read("app.js");
 assert.match(app, /serviceWorker" in navigator/, "app.js must feature-detect serviceWorker");
-assert.match(app, /navigator\.serviceWorker\.register\("sw\.js"\)/, "app.js must register sw.js");
+assert.match(app, /navigator\.serviceWorker\.register\("sw\.js\?v=32"\)/, "app.js must register the current versioned service worker");
 
 // ---- Service worker security contract ------------------------------------
 const sw = read("sw.js");
@@ -64,19 +64,26 @@ assert.ok(!/caches\.(open|match|put)\([^)]*v1\//.test(sw), "API responses must n
 const shellMatch = sw.match(/const SHELL = \[([\s\S]*?)\];/);
 assert.ok(shellMatch, "sw.js must declare a SHELL asset list");
 const shellAssets = [...shellMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-const htmlAssets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => m[1]);
+const htmlAssets = [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)].map((m) => m[1]);
 const build = read("build.mjs");
 const copiedAssets = build.match(/for\(const name of \[([^\]]+)\]\)\{/);
 assert.ok(copiedAssets, "build must declare shell copy list");
 const buildAssets = [...copiedAssets[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+const filePath = (asset) => asset.split("?")[0];
 for (const asset of htmlAssets) {
-  assert.ok(buildAssets.includes(asset), "index.html asset missing from build copy list: " + asset);
+  const file = filePath(asset);
+  assert.ok(buildAssets.includes(file), "index.html asset missing from build copy list: " + asset);
   assert.ok(shellAssets.includes(asset), "index.html asset missing from service-worker SHELL: " + asset);
-  assert.ok(fs.existsSync(path.join(root, asset)), "shell asset missing on disk: " + asset);
+  assert.ok(fs.existsSync(path.join(root, file)), "shell asset missing on disk: " + asset);
 }
 for (const asset of shellAssets) {
   if (asset.startsWith("icons/")) continue;
-  assert.ok(fs.existsSync(path.join(root, asset)), "SHELL lists missing file: " + asset);
+  assert.ok(fs.existsSync(path.join(root, filePath(asset))), "SHELL lists missing file: " + asset);
+}
+const cacheVersion = sw.match(/const CACHE = "nepse-shell-v(\\d+)"/)?.[1];
+assert.ok(cacheVersion, "service-worker cache version missing");
+for (const asset of htmlAssets.filter((item) => item.endsWith(".js?v=32"))) {
+  assert.equal(asset.split("?v=")[1], cacheVersion, "script URL and service-worker cache release must match: " + asset);
 }
 assert.ok(shellAssets.includes("manifest.webmanifest"), "manifest must be in the offline shell");
 

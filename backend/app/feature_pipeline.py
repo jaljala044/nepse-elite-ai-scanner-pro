@@ -231,9 +231,6 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                   "exclusions": broker_contract_failures, "symbols": broker_contract_by_symbol},
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},
-        "liquidity_quotes": {"input_rows": len(liquidity_quote_rows),
-                             "score_eligible": liquidity_snapshot.get("status") == "observed",
-                             "reason": liquidity_snapshot.get("reason")},
     }
     by_symbol = {}
     for row in prices:
@@ -338,6 +335,11 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "reason": "expected_universe_and_canonical_calendar_not_supplied",
             "symbols": {},
         }
+    input_contracts["liquidity_quotes"] = {
+        "input_rows": len(liquidity_quote_rows),
+        "score_eligible": liquidity_snapshot.get("status") == "observed",
+        "reason": liquidity_snapshot.get("reason"),
+    }
     component_candidates = {}
     component_feature_bundles = {}
     for symbol in sorted(by_symbol):

@@ -495,7 +495,7 @@ class BuyQualificationTests(unittest.TestCase):
         self.assertFalse(buy_authorized(envelope))
         # Keep the original envelope inside the freshness window so the
         # substituted mapping is rejected specifically for its split view.
-        self.clock.now.return_value = self.now + timedelta(days=7, minutes=-90)
+        self.clock.now.return_value = self.now + timedelta(days=6, hours=21)
         self.assertTrue(buy_authorized(envelope))
         # A mapping whose digest view and freshness view disagree must not
         # reuse an issued seal, even when dataclasses.replace retains it.

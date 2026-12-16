@@ -29,6 +29,74 @@ def normalized_record_sha256(record: dict[str, Any]) -> str:
     ).encode("utf-8")).hexdigest()
 
 
+_PAYLOAD_SEAL = object()
+_CACHE_SEAL = object()
+
+
+@dataclass(frozen=True)
+class _VerifiedPayload:
+    """Immutable exact raw bytes plus the digest computed when first read."""
+    data: bytes
+    sha256: str
+    seal: object
+
+
+def _make_verified_payload(data: bytes) -> _VerifiedPayload:
+    if not isinstance(data, bytes) or not data:
+        raise ValueError("verified_payload_bytes_invalid")
+    return _VerifiedPayload(data, hashlib.sha256(data).hexdigest(), _PAYLOAD_SEAL)
+
+
+def _is_verified_payload(value: Any) -> bool:
+    return (type(value) is _VerifiedPayload and value.seal is _PAYLOAD_SEAL
+            and isinstance(value.data, bytes) and bool(value.data)
+            and isinstance(value.sha256, str)
+            and len(value.sha256) == 64
+            and all(char in "0123456789abcdef" for char in value.sha256))
+
+
+class VerifiedPayloadCache:
+    """Evaluation-local cache; entries cannot be caller-supplied digest tuples."""
+    __slots__ = ("_entries", "_seal")
+
+    def __init__(self):
+        self._entries = {}
+        self._seal = _CACHE_SEAL
+
+    def _valid(self) -> bool:
+        return type(self) is VerifiedPayloadCache and self._seal is _CACHE_SEAL
+
+    def _lookup(self, key):
+        if not self._valid():
+            return False, None
+        if key not in self._entries:
+            return False, None
+        value = self._entries[key]
+        if not _is_verified_payload(value):
+            return True, None
+        return True, value
+
+    def _store(self, key, value: _VerifiedPayload) -> bool:
+        if not self._valid() or not _is_verified_payload(value):
+            return False
+        self._entries[key] = value
+        return True
+
+    def _find_buffer(self, data: bytes) -> _VerifiedPayload | None:
+        if not self._valid():
+            return None
+        for value in self._entries.values():
+            if _is_verified_payload(value) and value.data is data:
+                return value
+        return None
+
+    def _total_bytes(self) -> int:
+        if not self._valid():
+            return 0
+        return sum(len(value.data) for value in self._entries.values()
+                   if _is_verified_payload(value))
+
+
 @dataclass(frozen=True)
 class _VerifiedLedgerSnapshot:
     """Internal evaluation-local index; never accept from HTTP or catalog rows."""
@@ -68,7 +136,7 @@ def load_verified_ledger_snapshot(
 def verify_reviewed_capture(
     *,
     record: dict[str, Any],
-    raw_payload: bytes,
+    raw_payload: bytes | _VerifiedPayload,
     validation: dict[str, Any],
     registry: dict[str, Any],
     trusted_registry_sha256: str,
@@ -95,7 +163,13 @@ def verify_reviewed_capture(
     try:
         if not isinstance(record, dict) or not isinstance(validation, dict):
             return False
-        if not isinstance(raw_payload, bytes) or not raw_payload:
+        if type(raw_payload) is _VerifiedPayload:
+            if not _is_verified_payload(raw_payload):
+                return False
+            raw_digest = raw_payload.sha256
+        elif isinstance(raw_payload, bytes) and raw_payload:
+            raw_digest = hashlib.sha256(raw_payload).hexdigest()
+        else:
             return False
         context = {
             "symbol": expected_symbol, "security_id": expected_security_id,
@@ -109,7 +183,6 @@ def verify_reviewed_capture(
         if not all(isinstance(record.get(k), str) and record[k].strip()
                    for k in ("record_id", "source_id", "parser_version", "schema_version")):
             return False
-        raw_digest = hashlib.sha256(raw_payload).hexdigest()
         if record.get("source_payload_sha256") != raw_digest:
             return False
         binding = {

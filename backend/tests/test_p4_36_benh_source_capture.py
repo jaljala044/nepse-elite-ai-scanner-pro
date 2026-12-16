@@ -28,8 +28,10 @@ class Steps110119Tests(unittest.TestCase):
    captured_at="2026-11-28T08:00:00+00:00",provider_registry=registry)
   import hashlib
   self.assertEqual(c["raw_payload_sha256"],hashlib.sha256(raw_bytes).hexdigest())
-  self.assertTrue(c["records"][0]["publisher_identity_verified"])
-  self.assertEqual(c["records"][0]["publisher_id"],"sharehub-publisher")
+  self.assertTrue(c["records"][0]["publisher_registry_match"])
+  self.assertFalse(c["records"][0]["publisher_identity_verified"])
+  self.assertEqual(c["records"][0]["claimed_publisher_id"],"sharehub-publisher")
+  self.assertEqual(c["source_verification_status"],"REGISTERED_HOST_PENDING_SIGNED_REVIEW")
   self.assertEqual(c["records"][0]["raw_artifact_ref"],"captures/benh.bin")
 
  def test_wrong_host_is_retained_only_as_unverified_research(self):
@@ -40,7 +42,7 @@ class Steps110119Tests(unittest.TestCase):
    raw_artifact_ref="captures/benh.bin",source_url="https://evil.example/capture",
    captured_at="2026-11-28T08:00:00+00:00",provider_registry=registry)
   self.assertEqual(c["source_verification_status"],"UNVERIFIED_RESEARCH_ONLY")
-  self.assertIsNone(c["records"][0]["publisher_id"])
+  self.assertIsNone(c["records"][0]["claimed_publisher_id"])
   self.assertFalse(c["records"][0]["publisher_identity_verified"])
 
  def test_111_chukul_adapter(self):
@@ -101,7 +103,8 @@ class Steps110119Tests(unittest.TestCase):
    "lowPrice":98,"closePrice":100,"totalVolume":1200}],raw_payload=b"raw-b",raw_artifact_ref="captures/b.bin",
    source_url="https://example.invalid/b",captured_at="2026-11-28T08:00:00+00:00",provider_registry=registry)
   comparison=reconcile_history_sources(chart_captures=[a,b],floorsheet=None)["provider_comparisons"][0]
-  self.assertEqual(comparison["independent_lineage_count"],1)
+  self.assertEqual(comparison["independent_lineage_count"],0)
+  self.assertEqual(comparison["candidate_lineage_count"],1)
   self.assertEqual(comparison["status"],"SAME_LINEAGE_OR_UNVERIFIED")
 
  def test_117_bpw_identity_requires_authoritative_evidence(self):

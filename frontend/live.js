@@ -99,14 +99,14 @@
     } else if (sum) sum.innerHTML = '<p class="unavailable">Market summary unavailable.</p>';
 
     const fr = el("live-freshness");
-    const lfn = el("live-freshness-note");
     if (fr) fr.textContent = "Live freshness unavailable.";
-    if (lfn) lfn.textContent = "Live freshness unavailable.";
     if (m.freshness?.status === "computed") {
       const f = m.freshness;
       const txt = `Live feed freshness (provisional, uncertified — separate from certified history): newest quote ${Math.round(f.newest_age_seconds / 60)}m · median ${Math.round(f.median_age_seconds / 60)}m · oldest ${Math.round(f.oldest_age_seconds / 60)}m ago · ${f.stale_symbols_gt_15min}/${f.symbols_with_timestamp} symbols older than 15 min`;
       if (fr) fr.textContent = txt;
-      if (lfn) lfn.textContent = txt;
+    }
+    if (typeof window.renderLiveFreshness === "function") {
+      window.renderLiveFreshness({ status: "fulfilled", value: m });
     }
 
     const idx = el("live-indices");
@@ -178,6 +178,9 @@
       const host = el("live-status");
       if (host) host.innerHTML = `<span class="live-stale">LIVE DATA UNAVAILABLE — ${esc(e.message)}. Certified historical data unaffected.</span>`;
       renderMarket({});
+      if (typeof window.renderLiveFreshness === "function") {
+        window.renderLiveFreshness({ status: "rejected", reason: e });
+      }
       const badge = el("live-data-badge");
       if (badge) badge.textContent = "LIVE DATA UNAVAILABLE";
       if (activeSymbol) renderQuote(activeSymbol);

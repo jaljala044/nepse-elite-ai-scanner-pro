@@ -646,5 +646,276 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
 
 
 
+    def test_liquidity_pipeline_uses_only_quote_records_not_ohlcv(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+        start = date(2026, 11, 1)
+        rows = []
+        digest = "d" * 64
+        for i in range(20):
+            day = (start + timedelta(days=i)).isoformat()
+            for symbol in ("AAA", "BBB"):
+                rows.append({
+                    "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                    "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                    "source_validation_status": "verified", "source_id": "ohlcv-test",
+                    "source_payload_sha256": digest,
+                    "price_basis_status": "verified_unadjusted_no_actions",
+                    "corporate_action_status": "clear",
+                })
+        quote = {
+            "record_type": "liquidity_quote", "symbol": "AAA",
+            "session_date": "2026-11-20", "available_at": "2026-11-20T16:30:00Z",
+            "observed_at": "2026-11-20T15:00:00Z", "turnover": 1000,
+            "trade_count": 10, "best_bid": 99, "best_ask": 101,
+            "bid_depth": 500, "ask_depth": 400,
+            "source_validation_status": "verified", "source_id": "book-test",
+            "source_payload_sha256": digest,
+        }
+        rows.append(quote)
+        malformed_quote = dict(quote, symbol="BBB", available_at="not-a-timestamp")
+        malformed_identity_quote = dict(quote, symbol="BBB", record_id="")
+        rows.extend((malformed_quote, malformed_identity_quote))
+        from app.liquidity_features import LiquidityQuoteValidationError
+        with patch("app.feature_pipeline.validate_verified_session_calendar",
+                   return_value=(True, set((start + timedelta(days=i)).isoformat() for i in range(20)),
+                                 {"status": "verified"})), \
+             patch("app.feature_pipeline.runtime_quarantine_keys", return_value=frozenset()), \
+             patch("app.feature_pipeline.liquidity_tradability_features",
+                   side_effect=LiquidityQuoteValidationError("crossed order book")) as liquidity:
+            result = build_feature_snapshot(
+                rows, "2026-11-20T17:00:00Z", ["AAA", "BBB"],
+                session_dates=[(start + timedelta(days=i)).isoformat() for i in range(20)],
+            )
+        self.assertEqual(liquidity.call_args.args[0], [quote])
+        self.assertEqual(liquidity.call_args.kwargs["decision_time"], "2026-11-20T17:00:00Z")
+        self.assertEqual(liquidity.call_args.kwargs["eligible_symbols"], ["AAA", "BBB"])
+        self.assertEqual(result["liquidity_tradability"]["reason"],
+                         "authenticated_quote_source_adapter_not_connected")
+        self.assertEqual(result["liquidity_tradability"]["diagnostic_calculation_reason"],
+                         "quote_validation_failed")
+        self.assertIn("AAA", result["security_features"])
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 3)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["as_of_rows"], 1)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["excluded_rows"], 2)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["pre_calculation_excluded_rows"], 2)
+        self.assertEqual(result["input_contracts"]["liquidity_quotes"]["diagnostic_rejected_rows"], 0)
+        self.assertEqual(result["excluded_input_count"], 2)
+        self.assertEqual(
+            {item["reason"] for item in result["input_contracts"]["liquidity_quotes"]["exclusions"]},
+            {"invalid_quote_available_at", "invalid_quote_record_id"},
+        )
+        self.assertFalse(result["input_contracts"]["liquidity_quotes"]["score_eligible"])
+
+
+    def test_extreme_quote_timezone_overflow_preserves_feature_snapshot(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+        start = date(2026, 11, 1)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(20)]
+        digest = "d" * 64
+        rows = []
+        for day in days:
+            for symbol in ("AAA", "BBB"):
+                rows.append({
+                    "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                    "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                    "source_validation_status": "verified", "source_id": "ohlcv-test",
+                    "source_payload_sha256": digest,
+                    "price_basis_status": "verified_unadjusted_no_actions",
+                    "corporate_action_status": "clear",
+                })
+        quote = {
+            "record_type": "liquidity_quote", "symbol": "AAA",
+            "session_date": days[-1], "available_at": days[-1] + "T16:30:00Z",
+            "observed_at": days[-1] + "T15:00:00Z", "turnover": 1000,
+            "trade_count": 10, "best_bid": 99, "best_ask": 101,
+            "bid_depth": 500, "ask_depth": 400,
+            "source_validation_status": "verified", "source_id": "book-test",
+            "source_payload_sha256": digest,
+        }
+        overflow_quote = dict(
+            quote, symbol="BBB",
+            available_at="0001-01-01T00:00:00+23:59",
+            observed_at=days[-1] + "T15:00:00Z",
+        )
+        rows.extend((quote, overflow_quote))
+        with patch("app.feature_pipeline.validate_verified_session_calendar",
+                   return_value=(True, set(days), {"status": "verified"})), \
+             patch("app.feature_pipeline.runtime_quarantine_keys", return_value=frozenset()):
+            result = build_feature_snapshot(
+                rows, days[-1] + "T17:00:00Z", ["AAA", "BBB"], session_dates=days,
+            )
+        self.assertIn("AAA", result["security_features"])
+        self.assertIn("BBB", result["security_features"])
+        quote_contract = result["input_contracts"]["liquidity_quotes"]
+        self.assertEqual(quote_contract["pre_calculation_excluded_rows"], 1)
+        self.assertEqual(quote_contract["diagnostic_rejection_counts"], {})
+        self.assertEqual(
+            [item["reason"] for item in quote_contract["exclusions"]],
+            ["unrepresentable_quote_available_at"],
+        )
+        self.assertEqual(result["excluded_input_count"], 1)
+        self.assertFalse(quote_contract["score_eligible"])
+        self.assertIsNone(result["component_candidates"]["AAA"]["liquidity"])
+        self.assertIsNone(result["component_candidates"]["BBB"]["liquidity"])
+
+    def test_quarantined_price_history_is_removed_from_liquidity_ranking_cohort(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+        start = date(2026, 11, 1)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(20)]
+        symbols = ["AAA", "BBB", "CCC", "DDD", "EEE"]
+        digest = "e" * 64
+        rows = []
+        for day in days:
+            for symbol in symbols:
+                rows.append({
+                    "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
+                    "low": 99, "close": 101, "previous_close": 100, "volume": 1000,
+                    "source_validation_status": "verified", "source_id": "ohlcv-test",
+                    "source_payload_sha256": digest,
+                    "price_basis_status": "verified_unadjusted_no_actions",
+                    "corporate_action_status": "clear",
+                })
+                rows.append({
+                    "record_type": "liquidity_quote", "symbol": symbol, "session_date": day,
+                    "available_at": day + "T16:30:00Z", "observed_at": day + "T15:00:00Z",
+                    "turnover": 1000, "trade_count": 10, "best_bid": 99, "best_ask": 101,
+                    "bid_depth": 500, "ask_depth": 400,
+                    "source_validation_status": "verified", "source_id": "book-test",
+                    "source_payload_sha256": digest,
+                })
+        blocked_session = days[10]
+        diagnostic_symbols = {
+            symbol: {"status": "observed", "score_status": "observed",
+                     "score": 90, "observed_sessions": 20, "required_sessions": 20}
+            for symbol in symbols if symbol != "AAA"
+        }
+        with patch("app.feature_pipeline.validate_verified_session_calendar",
+                   return_value=(True, set(days), {"status": "verified"})), \
+             patch("app.feature_pipeline.runtime_quarantine_keys",
+                   return_value=frozenset({("AAA", blocked_session)})), \
+             patch("app.feature_pipeline.liquidity_tradability_features",
+                   return_value={"status": "observed", "reason": None,
+                                 "expected_symbols": 5, "observed_symbols": 4,
+                                 "universe_coverage_pct": 80.0,
+                                 "symbols": diagnostic_symbols}) as liquidity:
+            result = build_feature_snapshot(
+                rows, "2026-11-20T17:00:00Z", symbols, session_dates=days,
+            )
+        self.assertEqual(liquidity.call_args.kwargs["eligible_symbols"], ["BBB", "CCC", "DDD", "EEE"])
+        self.assertEqual(liquidity.call_args.kwargs["expected_symbols"], symbols)
+        self.assertEqual({row["symbol"] for row in liquidity.call_args.args[0]},
+                         {"BBB", "CCC", "DDD", "EEE"})
+        self.assertEqual(len(liquidity.call_args.args[0]), 80)
+        contract = result["input_contracts"]["liquidity_quotes"]
+        self.assertEqual(contract["ranking_cohort_symbols"], ["BBB", "CCC", "DDD", "EEE"])
+        self.assertEqual(contract["excluded_price_unverified_symbols"], ["AAA"])
+        self.assertEqual(contract["as_of_rows"], 80)
+        self.assertEqual(contract["excluded_rows"], 20)
+        self.assertFalse(contract["score_eligible"])
+        self.assertEqual(contract["reason"], "authenticated_quote_source_adapter_not_connected")
+        self.assertEqual(result["liquidity_tradability"]["diagnostic_calculation_status"], "observed")
+        self.assertEqual(result["liquidity_tradability"]["reason"],
+                         "authenticated_quote_source_adapter_not_connected")
+        self.assertNotIn("AAA", result["security_features"])
+        self.assertIsNone(result["component_candidates"]["BBB"]["liquidity"])
+        self.assertEqual(result["component_feature_bundles"]["BBB"]["liquidity"]["reason"],
+                         "authenticated_quote_source_adapter_not_connected")
+
+
+class BooleanOHLCVIsolationTests(unittest.TestCase):
+    def test_boolean_input_withholds_only_affected_symbol(self):
+        day = "2026-11-23"
+        cutoff = "2026-11-23T17:00:00Z"
+        rows = []
+        for symbol, open_value in (("AAA", True), ("BBB", 10)):
+            rows.append({
+                "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                "available_at": day + "T16:00:00Z", "open": open_value,
+                "high": 11, "low": 9, "close": 10, "previous_close": 9,
+                "volume": 100, "source_validation_status": "verified",
+                "source_id": "synthetic-price", "source_payload_sha256": DIGEST,
+                "price_basis_status": "verified_unadjusted_no_actions",
+                "corporate_action_status": "clear",
+            })
+        result = build_feature_snapshot(
+            rows, cutoff, ["AAA", "BBB"], session_dates=[day],
+            session_calendar_evidence=calendar_evidence([day]),
+            session_calendar_manifest=calendar_manifest([day]),
+        )
+        self.assertEqual(result["feature_input_failures"]["AAA"][0]["error_type"],
+                         "boolean_numeric_value")
+        self.assertFalse(result["input_contracts"]["ohlcv"]["symbols"]["AAA"]["score_eligible"])
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+        self.assertIn("BBB", result["component_candidates"])
+        self.assertNotIn("AAA", result["market_breadth"]["symbols"] if "symbols" in result["market_breadth"] else [])
+        self.assertEqual(result["input_contracts"]["ohlcv"]["score_eligible"], False)
+
+
+class SectorIsolationWithInvalidPriceTests(unittest.TestCase):
+    def test_one_invalid_symbol_does_not_suppress_other_sector_members(self):
+        from datetime import date, timedelta
+
+        session_count = 127
+        start = date(2026, 1, 1)
+        days = [(start + timedelta(days=i)).isoformat() for i in range(session_count)]
+        cutoff = days[-1] + "T17:00:00Z"
+        sectors = {
+            "BANK": ["AAA", "AAB", "AAC", "AAD", "AAE"],
+            "HYDRO": ["HYA", "HYB", "HYC", "HYD", "HYE"],
+        }
+        membership = {}
+        rows = []
+        for sector, symbols in sectors.items():
+            for offset, symbol in enumerate(symbols):
+                membership[symbol] = {
+                    "status": "verified", "as_of_status": "verified",
+                    "sector_code": sector, "effective_from": days[0],
+                    "effective_to": days[-1], "available_at": cutoff,
+                    "source_id": "synthetic-sector", "source_payload_sha256": DIGEST,
+                }
+                for i, day in enumerate(days):
+                    close = 100 + offset + i * (1 if sector == "BANK" else 2)
+                    rows.append({
+                        "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                        "available_at": day + "T16:00:00Z",
+                        "open": True if symbol == "AAA" and i == len(days) - 1 else close,
+                        "high": close + 1, "low": close - 1, "close": close,
+                        "previous_close": close - 1, "volume": 1000,
+                        "source_validation_status": "verified", "source_id": "synthetic-price",
+                        "source_payload_sha256": DIGEST,
+                        "price_basis_status": "verified_unadjusted_no_actions",
+                        "corporate_action_status": "clear",
+                    })
+
+        result = build_feature_snapshot(
+            rows, cutoff, [symbol for members in sectors.values() for symbol in members],
+            sector_membership=membership, expected_sector_members=sectors,
+            session_dates=days, session_calendar_evidence=calendar_evidence(days),
+            session_calendar_manifest=calendar_manifest(days),
+        )
+
+        self.assertFalse(result["input_contracts"]["sector_membership"]["price_contract_eligible"])
+        self.assertEqual(
+            result["input_contracts"]["sector_membership"]["price_contract_excluded_symbols"],
+            ["AAA"],
+        )
+        self.assertEqual(
+            result["sector_strength"]["sectors"]["BANK"]["windows"]["1W"]["status"],
+            "observed",
+        )
+        self.assertEqual(
+            result["sector_strength"]["sectors"]["HYDRO"]["windows"]["1W"]["status"],
+            "observed",
+        )
+        self.assertIsNotNone(result["component_candidates"]["AAB"]["sector"])
+        self.assertIsNone(result["component_candidates"]["AAA"]["sector"])
+
+
 if __name__ == "__main__":
     unittest.main()

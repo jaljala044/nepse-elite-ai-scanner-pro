@@ -414,7 +414,7 @@ test("scanner renders four independent horizon actions and never substitutes ano
 
 test("live feed freshness distinguishes stale source quotes from upstream request failure",async()=>{
   let live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
-    freshness:{status:"computed",observed_at_utc:"2026-12-16T08:00:00Z",
+    live:{status:"ok"},freshness:{status:"computed",observed_at_utc:"2026-12-16T08:00:00Z",
       symbols_with_timestamp:10,stale_symbols_gt_15min:3,newest_age_seconds:120}};
   const h=loadPanel(app,async url=>{
     if(url==="/health")return response({status:"ok"});
@@ -596,12 +596,46 @@ test("financial dashboard preserves source units, periods and provenance without
     assert.ok(rendered.includes(token),token);
 });
 
+test("cached quote feed is labelled degraded even when cached freshness appears recent",async()=>{
+  const payload={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
+    live:{status:"ok",degraded:true,served_stale:true},
+    freshness:{status:"computed",observed_at_utc:"2026-12-16T08:00:00Z",
+      symbols_with_timestamp:10,stale_symbols_gt_15min:0,newest_age_seconds:10}};
+  const h=loadPanel(app,async url=>{
+    if(url==="/health")return response({status:"ok"});
+    if(url==="/v1/research/readiness")return response({mode:"research_only"});
+    if(url==="/v1/market-health")return response({});
+    if(url==="/v1/symbols")return response({symbols:[]});
+    if(url==="/v1/live/market")return response(payload);
+    return response({});
+  });
+  await tick();
+  assert.match(h("live-freshness-note").textContent,/LIVE FEED DEGRADED — cached quote rows were served after an upstream fetch failure/);
+  assert.doesNotMatch(h("live-freshness-note").textContent,/No stale symbols reported/);
+});
+
+test("unavailable quote source is distinct from successful feed with unknown freshness",async()=>{
+  const payload={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",
+    live:{status:"unavailable",reason:"fetch_failed"},
+    freshness:{status:"unknown"}};
+  const h=loadPanel(app,async url=>{
+    if(url==="/health")return response({status:"ok"});
+    if(url==="/v1/research/readiness")return response({mode:"research_only"});
+    if(url==="/v1/market-health")return response({});
+    if(url==="/v1/symbols")return response({symbols:[]});
+    if(url==="/v1/live/market")return response(payload);
+    return response({});
+  });
+  await tick();
+  assert.match(h("live-freshness-note").textContent,/LIVE FEED UNAVAILABLE — fetch_failed/);
+});
+
 test("freshness snapshots without valid observation timestamps are never shown as current",async()=>{
   for(const observation of [undefined,"2026-02-30T10:00:00Z"]){
     const freshness={status:"computed",symbols_with_timestamp:10,
       stale_symbols_gt_15min:0,newest_age_seconds:10};
     if(observation!==undefined)freshness.observed_at_utc=observation;
-    const live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",freshness};
+    const live={data_class:"live_provisional",generated_at_npt:"2026-12-16T14:00:00+05:45",live:{status:"ok"},freshness};
     const h=loadPanel(app,async url=>{
       if(url==="/health")return response({status:"ok"});
       if(url==="/v1/research/readiness")return response({mode:"research_only"});

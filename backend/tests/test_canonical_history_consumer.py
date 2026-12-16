@@ -603,10 +603,6 @@ class TestRevocationFileLevel5(unittest.TestCase):
 
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestIncrementalBarsBySymbol(unittest.TestCase):
     """Item-2 readiness: LOADED consumer output groups into the
     bars_by_symbol contract the horizon engine consumes, sorted by
@@ -629,3 +625,7 @@ class TestIncrementalBarsBySymbol(unittest.TestCase):
             {"status": "BLOCKED", "bars": [{"symbol": "X"}]}), {})
         self.assertEqual(chc.bars_by_symbol(None), {})
         self.assertEqual(chc.bars_by_symbol({"status": "LOADED"}), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

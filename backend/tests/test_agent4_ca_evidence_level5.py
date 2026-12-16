@@ -1,5 +1,7 @@
 """Agent-4 CA evidence adapter tests — fail-closed consumption."""
 import json
+import hashlib
+import os
 import sys
 import tempfile
 import unittest
@@ -98,12 +100,20 @@ class TestAgent4CAAdapter(unittest.TestCase):
         self.assertNotIn("factor", out["events"][0])
 
     def test_real_agent4_artifact_yields_zero_events(self):
-        # path injected via env for the real checkout; skipped if absent
-        import os
         p = os.environ.get("AGENT4_CA_LEDGER")
-        if not p or not Path(p).exists():
-            self.skipTest("agent4 artifact not present")
-        out = a4.load_agent4_ca_evidence(p)
+        required = os.environ.get("NEPSE_REQUIRE_EXTERNAL_EVIDENCE") == "1"
+        if not p:
+            if required:
+                self.fail("mandatory Agent 4 artifact not configured")
+            self.skipTest("agent4 artifact not configured")
+        data = Path(p).expanduser().read_bytes()
+        self.assertEqual(len(data), 1709105)
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         "7ead83395df2a357a11481a613368b0db45fd3fdbda6135758f7878b3d441c28")
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp) / "verified.json"
+            snapshot.write_bytes(data)
+            out = a4.load_agent4_ca_evidence(str(snapshot))
         self.assertEqual(out["summary"]["usable_events"], 0)
         self.assertGreater(out["summary"]["excluded"], 0)
 

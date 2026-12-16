@@ -14,9 +14,11 @@ const fmt=(v,d=4)=>v==null?"—":(typeof v==="number"?v.toFixed(d):v);
 const FRESHNESS_LABEL={CURRENT:"CURRENT",HISTORICAL:"HISTORICAL (point-in-time)",
   STALE:"STALE — beyond certified sessions",UNKNOWN:"UNKNOWN — calendar unbound"};
 
+let snapshotGeneration = 0;
 async function loadAgent6(){
   const statusEl=$("a6-status"), out=$("a6-out");
   if(!statusEl||!out)return;
+  const request = ++snapshotGeneration;
   const dateEl=$("a6-date");
   const decision=dateEl&&dateEl.value?dateEl.value:null;
   statusEl.textContent="Loading…";
@@ -27,11 +29,13 @@ async function loadAgent6(){
       get("/v1/research/agent6-market-intelligence/snapshot"+qs)]);
     if(!stResp.ok||!snResp.ok)throw new Error("HTTP "+(stResp.status||snResp.status));
     const st=await stResp.json(), sn=await snResp.json();
+    if(request !== snapshotGeneration)return;
     render(st,sn);
     const withheld=Object.entries(st.datasets||{}).filter(([,d])=>d.status!=="ok").map(([k])=>k);
     statusEl.textContent=`Feed ${st.status} · decision ${sn.decision_date||"—"} · freshness ${sn.freshness&&sn.freshness.status||"?"}`+
       (withheld.length?` · withheld: ${withheld.join(", ")}`:"")+" · research only";
   }catch(e){
+    if(request !== snapshotGeneration)return;
     statusEl.textContent="Agent-6 market intelligence unavailable — "+e.message;
     out.innerHTML="";
   }

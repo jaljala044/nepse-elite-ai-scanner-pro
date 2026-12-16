@@ -35,6 +35,13 @@ from .canonical_history_consumer import load_certified_ohlcv_bars
 from .runtime_generation import artifact_authorized, generation_status as gen_status
 from .ca_research_endpoints import register_ca_research_routes
 
+# Private stores and SQLite journals/WAL/SHM/temp files are created by the
+# kernel with the process umask. A permissive default (022) would expose them
+# between creation and the explicit chmod, so the service starts restrictive.
+# The container command sets the same value for processes that start before
+# this module is imported.
+os.umask(0o077)
+
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
 app.add_middleware(BrokerResearchSecurity)
@@ -457,6 +464,24 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
             or persisted["records_count"] != len(bars)):
         raise HTTPException(500, "Persistence result does not match verified bundle")
 
+    # A successful metadata write is not proof of a typed database readback.
+    # The storage layer checks actual typed rows before committing and returns
+    # a receipt bound to the verified source dataset and generation.
+    bundle_id = loaded.get("bundle_id") or verdict.get("bundle_id")
+    source_digest = loaded.get("dataset_sha256")
+    if (not isinstance(bundle_id, str) or not bundle_id.strip()
+            or not isinstance(source_digest, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", source_digest)
+            or persisted.get("bundle_id") != bundle_id
+            or persisted.get("typed_readback_verified") is not True
+            or persisted.get("readback_release_id") != release_id
+            or persisted.get("readback_generation_id") != generation_id
+            or persisted.get("readback_bundle_id") != bundle_id
+            or type(persisted.get("readback_count")) is not int
+            or persisted["readback_count"] != len(bars)
+            or persisted.get("readback_payload_sha256") != source_digest):
+        raise HTTPException(500, "Typed persistence readback does not match verified bundle")
+
     already = persisted.get("status") == "already_imported"
     return {
         "status": "ADMITTED_FOR_RESEARCH",
@@ -466,6 +491,14 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
         "bundle_id": persisted.get("bundle_id"),
         "records": persisted.get("records_count"),
         "batch_id": persisted.get("batch_id"),
+        "typed_readback_verified": persisted["typed_readback_verified"],
+        "readback_release_id": persisted["readback_release_id"],
+        "readback_generation_id": persisted["readback_generation_id"],
+        "readback_bundle_id": persisted["readback_bundle_id"],
+        "readback_count": persisted["readback_count"],
+        "readback_payload_sha256": persisted["readback_payload_sha256"],
+        "readback_typed_sha256": persisted.get("readback_typed_sha256"),
+        "readback_source_dataset_sha256": persisted.get("readback_source_dataset_sha256"),
         "quarantined_rows": persisted.get("quarantined_rows"),
         "result_label": "HISTORICAL_RESEARCH",
         "research_only": True,
@@ -981,7 +1014,12 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
            "turnover_rows": None, "gap_fill_rows": None,
            "active_generation": None, "previous_generation": None,
            "quarantined_records": None, "generation_states": None,
-           "symbols_with_price_history_all": None}
+           "symbols_with_price_history_all": None,
+           "candidate_symbols_with_price_history": None,
+           "candidate_symbols_with_price_history_loaded": None,
+           "eligible_candidate_symbols_with_price_history": None,
+           "latest_observed_session": None,
+           "latest_eligible_session": None}
     cands = sorted({str(s).upper() for s in (candidate_symbols or [])})
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
@@ -995,7 +1033,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         import duckdb
         con = duckdb.connect(str(Path(path).expanduser()), read_only=True)
     except Exception as exc:
-        out["staging_db"] = f"unreadable:{exc}"
+        out["staging_db"] = "unreadable"
         return out
     def q(sql, params=None):
         try:
@@ -1014,7 +1052,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         # interactive CSV-upload path and is used as a fallback.
         states = con.execute(
             "SELECT generation_id, release_id, status, symbol_count, "
-            "record_count FROM generation_state ORDER BY created_at"
+            "record_count, activated_at FROM generation_state "
+            "ORDER BY activated_at DESC NULLS LAST, created_at DESC"
         ).fetchall() if _table_exists(con, "generation_state") else []
         out["generation_states"] = [
             {"generation_id": s[0], "release_id": s[1], "status": s[2],
@@ -1029,26 +1068,57 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         "upper(split_part(security_id, ':', 2)) "
                         "ELSE upper(security_id) END")
             cand_filter = sym_in(sym_expr) if cands else None
+            generation_columns = {
+                row[1] for row in con.execute(
+                    'PRAGMA table_info("gen_historical_ohlcv")').fetchall()
+            }
+            eligibility_terms = []
+            if "eligibility_status" in generation_columns:
+                eligibility_terms.append(
+                    "COALESCE(eligibility_status, '') = 'ELIGIBLE'")
+            if "restriction_flags" in generation_columns:
+                eligibility_terms.append(
+                    "(restriction_flags IS NULL OR "
+                    "CAST(restriction_flags AS VARCHAR) IN ('', '[]'))")
+            if "agent5_broker_adjudication" in generation_columns:
+                eligibility_terms.append(
+                    "(agent5_broker_adjudication IS NULL OR "
+                    "agent5_broker_adjudication = 'OK')")
+            # Loaded membership is still counted when a legacy generation
+            # has no eligibility receipt; eligibility remains unknown/false.
+            eligible_filter = (
+                " AND ".join(eligibility_terms)
+                if "eligibility_status" in generation_columns else "FALSE"
+            )
+            candidate_loaded_filter = (
+                cand_filter if cand_filter else
+                ("FALSE" if candidate_symbols is not None else "TRUE")
+            )
+            candidate_eligible_filter = (
+                f"({candidate_loaded_filter}) AND ({eligible_filter})"
+            )
             r = q(f"SELECT count(*), count(distinct {sym_expr}), "
-                  f"count(distinct {sym_expr})"
-                  + (f" FILTER (WHERE {cand_filter})"
-                     if cand_filter else "")
-                  + ", count(*) FILTER (WHERE eligibility_status <> 'ELIGIBLE' "
-                    "OR (restriction_flags IS NOT NULL AND "
-                    "CAST(restriction_flags AS VARCHAR) NOT IN ('', '[]'))), "
-                    "max(trading_date) "
-                    "FROM gen_historical_ohlcv WHERE generation_id = ?",
+                  f"count(distinct {sym_expr}) FILTER "
+                  f"(WHERE {candidate_loaded_filter}), "
+                  f"count(distinct {sym_expr}) FILTER "
+                  f"(WHERE {candidate_eligible_filter}), "
+                  f"count(*) FILTER (WHERE NOT ({eligible_filter})), "
+                  "max(trading_date), "
+                  f"max(trading_date) FILTER (WHERE {eligible_filter}) "
+                  "FROM gen_historical_ohlcv WHERE generation_id = ?",
                   [gid])
             if r:
-                out["loaded_price_bars"], out["latest_session"] = \
-                    int(r[0]), str(r[4]) if r[4] is not None else None
+                out["loaded_price_bars"] = int(r[0])
+                out["latest_session"] = str(r[5]) if r[5] is not None else None
+                out["latest_observed_session"] = out["latest_session"]
+                out["latest_eligible_session"] = (
+                    str(r[6]) if r[6] is not None else None)
                 out["symbols_with_price_history_all"] = int(r[1])
-                out["symbols_with_price_history"] = int(
-                    r[2] if cand_filter else r[1])
-                out["restricted_or_quarantined"] = int(r[3])
+                out["candidate_symbols_with_price_history_loaded"] = int(r[2])
+                out["symbols_with_price_history"] = int(r[3])
+                out["restricted_or_quarantined"] = int(r[4])
             r = q("SELECT count(*), count(*) FILTER "
-                  "(WHERE eligibility_status = 'ELIGIBLE' OR "
-                  "certification_status = 'ADMITTED_FOR_RESEARCH') "
+                  "(WHERE eligibility_status = 'ELIGIBLE') "
                   "FROM gen_certification WHERE generation_id = ?", [gid])
             if r:
                 out["certification_rows"], out["eligible_records"] = \
@@ -1093,6 +1163,9 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                                "daily_ohlcv_extension",
                                "lifecycle_unverified_history"}
                 price_tables = []
+                price_dates = {}
+                price_eligibility = {}
+                price_eligibility_proven = {}
                 for view, info in views.items():
                     tbl = (info or {}).get("table")
                     if not tbl or not (
@@ -1100,37 +1173,68 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             or view.startswith(price_prefixes)):
                         continue
                     if _table_exists(con, tbl):
+                        cols = {row[1] for row in con.execute(
+                            f'PRAGMA table_info("{tbl}")').fetchall()}
+                        dc = next((v for v in ("trade_date", "trading_date")
+                                   if v in cols), None)
+                        if dc is None or "symbol" not in cols:
+                            out["history_unavailable_reason"] = (
+                                "required_date_column_missing" if dc is None
+                                else "history_unavailable")
+                            price_tables = []
+                            break
+                        terms = []
+                        if "eligibility_status" in cols:
+                            terms.append('COALESCE("eligibility_status", \'\') = \'ELIGIBLE\'')
+                        if "restriction_flags" in cols:
+                            terms.append(
+                                '("restriction_flags" IS NULL OR '
+                                'CAST("restriction_flags" AS VARCHAR) IN (\'\', \'[]\'))')
+                        if "agent5_broker_adjudication" in cols:
+                            terms.append(
+                                '("agent5_broker_adjudication" IS NULL OR '
+                                '"agent5_broker_adjudication" = \'OK\')')
                         price_tables.append(tbl)
+                        price_dates[tbl] = dc
+                        price_eligibility[tbl] = " AND ".join(terms) if terms else "TRUE"
+                        price_eligibility_proven[tbl] = (
+                            'COALESCE("eligibility_status", \'\') = \'ELIGIBLE\''
+                            if "eligibility_status" in cols else "FALSE")
                 if price_tables:
                     union = " UNION ALL ".join(
-                        f'SELECT upper("symbol") AS symbol, "trade_date" '
+                        f'SELECT upper("symbol") AS symbol, "{price_dates[t]}" AS trade_date, '
+                        f'CASE WHEN {price_eligibility[t]} THEN TRUE ELSE FALSE END AS eligible, '
+                        f'CASE WHEN {price_eligibility_proven[t]} THEN TRUE ELSE FALSE END AS eligibility_proven '
                         f'FROM "{t}"' for t in price_tables)
-                    cand_filter = sym_in("symbol") if cands else None
+                    candidate_loaded = (
+                        sym_in("symbol") if cands else
+                        ("FALSE" if candidate_symbols is not None else "TRUE"))
+                    candidate_eligible = f"eligible AND eligibility_proven AND ({candidate_loaded})"
                     r = q(f"SELECT count(*), count(distinct symbol), "
-                          f"count(distinct symbol)"
-                          + (f" FILTER (WHERE {cand_filter})"
-                             if cand_filter else "")
-                          + f", max(trade_date) FROM ({union})")
+                          f"count(distinct symbol) FILTER (WHERE {candidate_loaded}), "
+                          f"count(distinct symbol) FILTER (WHERE {candidate_eligible}), "
+                          f"max(trade_date), "
+                          f"max(trade_date) FILTER (WHERE eligible AND eligibility_proven) FROM ({union})")
                     if r:
-                        out["loaded_price_bars"], out["latest_session"] = \
-                            int(r[0]), str(r[3]) if r[3] is not None else None
+                        out["loaded_price_bars"] = int(r[0])
+                        out["latest_session"] = str(r[4]) if r[4] is not None else None
+                        out["latest_observed_session"] = out["latest_session"]
+                        out["latest_eligible_session"] = (
+                            str(r[5]) if r[5] is not None else None)
                         out["symbols_with_price_history_all"] = int(r[1])
-                        out["symbols_with_price_history"] = int(
-                            r[2] if cand_filter else r[1])
-                    # restricted observations flagged by domain
-                    # adjudication columns on the price-bearing tables
+                        out["candidate_symbols_with_price_history_loaded"] = int(r[2])
+                        out["symbols_with_price_history"] = int(r[3])
                     restricted = 0
                     found = False
                     for t in price_tables:
-                        tcols = {r[1] for r in con.execute(
-                            f'PRAGMA table_info("{t}")').fetchall()}
-                        if "agent5_broker_adjudication" in tcols:
-                            rr = q(f'SELECT count(*) FROM "{t}" WHERE '
-                                   "agent5_broker_adjudication IS NOT NULL "
-                                   "AND agent5_broker_adjudication <> 'OK'")
-                            if rr:
-                                restricted += int(rr[0])
-                                found = True
+                        if price_eligibility[t] == "TRUE":
+                            continue
+                        rr = q(
+                            f'SELECT count(*) FILTER (WHERE NOT '
+                            f'({price_eligibility[t]})) FROM "{t}"')
+                        if rr:
+                            restricted += int(rr[0])
+                            found = True
                     if found:
                         out["restricted_or_quarantined"] = restricted
                 # certification ledger view of the active generation
@@ -1160,7 +1264,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             tbl = (info or {}).get("table")
                             break
                     if tbl is None:
-                        tbl = view
+                        continue
                     if _table_exists(con, tbl):
                         r = q(f'SELECT count(*) FROM "{tbl}"')
                         if r:
@@ -1169,7 +1273,9 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             out[key] = int(r[0])
             # Fallback: legacy interactive-upload table (only when no
             # generation store reported price history).
-            if out["symbols_with_price_history"] is None:
+            if (out["symbols_with_price_history"] is None
+                    and not _table_exists(con, "generation_state")
+                    and not _table_exists(con, "staging_release_state")):
                 cand_filter = sym_in("upper(symbol)") if cands else None
                 r = q("SELECT count(*), count(distinct upper(symbol)), "
                       "count(distinct upper(symbol))"
@@ -1179,9 +1285,20 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 if r:
                     out["loaded_price_bars"], out["latest_session"] = \
                         int(r[0]), str(r[3]) if r[3] is not None else None
+                    # Legacy upload rows have no generation-bound eligibility
+                    # receipt: expose their observed/loaded date, but never
+                    # infer an eligible session from the date alone.
+                    out["latest_observed_session"] = out["latest_session"]
+                    out["latest_eligible_session"] = None
                     out["symbols_with_price_history_all"] = int(r[1])
                     out["symbols_with_price_history"] = int(
                         r[2] if cand_filter else r[1])
+                    out["candidate_symbols_with_price_history_loaded"] = int(
+                        r[2] if cand_filter else r[1])
+        if (out["active_generation"] is not None
+                and out["symbols_with_price_history"] is None):
+            out.setdefault("history_unavailable_reason",
+                           "active_generation_table_missing")
         # discover generation-suffixed certification/turnover tables
         cert_t = turnover_t = None
         for (t,) in con.execute(
@@ -1198,27 +1315,37 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 "ORDER BY table_name DESC").fetchall():
             turnover_t = t
             break
-        if cert_t and out["certification_rows"] is None:
+        generation_bound = (_table_exists(con, "generation_state") or
+                            _table_exists(con, "staging_release_state"))
+        if not generation_bound and cert_t and out["certification_rows"] is None:
             r = q(f'SELECT count(*) FROM "{cert_t}"')
             if r:
                 out["certification_rows"] = int(r[0])
             r = q(f'SELECT count(*) FROM "{cert_t}" WHERE eligible=\'ELIGIBLE\'')
             if r:
                 out["eligible_records"] = int(r[0])
-        if turnover_t and out["turnover_rows"] is None:
+        if not generation_bound and turnover_t and out["turnover_rows"] is None:
             r = q(f'SELECT count(*) FROM "{turnover_t}"')
             if r:
                 out["turnover_rows"] = int(r[0])
-        for t in ("held_records", "research_turnover_gap_fill_g04"):
+        for t in (() if generation_bound else
+                  ("held_records", "research_turnover_gap_fill_g04")):
             r = q(f"SELECT count(*) FROM {t}")
             if r:
                 key = {"held_records": "held_records",
                        "research_turnover_gap_fill_g04":
                            "gap_fill_rows"}[t]
                 out[key] = int(r[0])
-        con.close()
     except Exception:
         pass
+    finally:
+        con.close()
+    if candidate_symbols is not None:
+        out["candidate_symbols_with_price_history"] = (
+            out["candidate_symbols_with_price_history_loaded"] if cands else
+            (0 if out["candidate_symbols_with_price_history_loaded"] is not None else None))
+        out["eligible_candidate_symbols_with_price_history"] = (
+            out["symbols_with_price_history"])
     return out
 
 
@@ -1237,33 +1364,84 @@ def research_readiness():
     candidates = len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None
     cand_syms = (EQUITY_UNIVERSE["symbols"] if EQUITY_UNIVERSE else None)
     db = _staging_db_counts(cand_syms)
-    with_bars = db.get("symbols_with_price_history")
+    # Only expose candidate membership, not the total history population.
+    db = {k: v for k, v in db.items() if k != "internal_error"}
+    total = db.get("history_symbols_total",
+                   db.get("symbols_with_price_history_all"))
+    with_bars = db.get("candidate_symbols_with_price_history")
+    eligible_with_bars = db.get("eligible_candidate_symbols_with_price_history")
+    if type(total) is not int or total < 0:
+        total = None
+        with_bars = None
+    history_status = db.get("history_status")
+    if history_status not in (None, "OK"):
+        with_bars = None
+    if (type(with_bars) is not int or candidates is None
+            or not 0 <= with_bars <= candidates
+            or (type(total) is int and with_bars > total)):
+        with_bars = None
+    history_status = "OK" if with_bars is not None else "UNAVAILABLE"
+    reason = db.get("history_unavailable_reason")
+    allowed_reasons = {"active_generation_table_missing",
+                       "required_date_column_missing", "history_unavailable"}
+    if history_status != "OK":
+        reason = reason if reason in allowed_reasons else "history_unavailable"
+        db["latest_session"] = None
+        db["latest_observed_session"] = None
+        db["latest_eligible_session"] = None
+        db["symbols_with_price_history"] = None
+        db["candidate_symbols_with_price_history"] = None
+        db["eligible_candidate_symbols_with_price_history"] = None
+        eligible_with_bars = None
+        total = None
+    else:
+        reason = None
+    db["history_status"] = history_status
+    db["history_unavailable_reason"] = reason
+    db["admitted_records"] = 0
+    if str(db.get("staging_db", "")).startswith("unreadable:"):
+        db["staging_db"] = "unreadable"
+    db["eligible_candidate_symbols_with_price_history"] = eligible_with_bars
+    db["symbols_with_price_history"] = with_bars
+    db["symbols_with_price_history_all"] = total
+    db["history_symbols_total"] = total
+    db["history_symbols_outside_candidate_universe"] = (
+        total - with_bars if type(total) is int and with_bars is not None else None)
     return {
         "mode": "research_only",
+        "active_generation": db.get("active_generation"),
+        "previous_generation": db.get("previous_generation"),
+        "latest_session": db.get("latest_session"),
+        "latest_loaded_session": db.get("latest_session"),
+        "latest_observed_session": db.get("latest_observed_session"),
+        "latest_eligible_session": db.get("latest_eligible_session"),
+        "latest_admitted_session": None,
+        "history_status": history_status,
+        "history_unavailable_reason": reason,
         "candidate_equities": candidates,
         "symbols_with_price_history": with_bars,
         "universe_reconciliation": {
             "candidate_equities": candidates,
             "symbols_with_loaded_price_history": with_bars,
-            "symbols_with_price_history_all": db.get(
-                "symbols_with_price_history_all"),
-            "non_candidate_price_symbols": (
-                db["symbols_with_price_history_all"] - with_bars
-                if db.get("symbols_with_price_history_all") is not None
-                and with_bars is not None else None),
+            "symbols_with_price_history_all": total,
+            "eligible_candidate_symbols_with_price_history": eligible_with_bars,
+            "non_candidate_price_symbols": db.get("history_symbols_outside_candidate_universe"),
             "without_price_history": (
                 candidates - with_bars
                 if candidates is not None and with_bars is not None
                 else None),
             "explanation": (
                 "candidate_equities is the secondary candidate manifest "
-                f"({candidates} symbols); symbols_with_price_history counts "
-                "candidate symbols with verified OHLCV bars actually "
-                "loaded in the staging database for the active generation "
-                f"({db.get('active_generation') or 'none'}); "
-                "symbols_with_price_history_all counts every loaded "
+                f"({candidates} symbols); symbols_with_price_history ({with_bars}) counts "
+                "candidate symbols with OHLCV bars actually loaded in the "
+                "staging database for the active generation, including "
+                "restricted/quarantined observations; "
+                f"({db.get('active_generation') or 'none'}). "
+                f"{eligible_with_bars} of those symbols currently have "
+                "eligibility-qualified history. symbols_with_price_history_all "
+                "counts every loaded "
                 "symbol including non-candidates. The difference "
-                "are candidates lacking admitted price history — shown, "
+                "are candidates lacking loaded research history — shown, "
                 "never filled."),
         },
         "record_counts": db,
@@ -1386,13 +1564,102 @@ def universe():
 def imports():
     return {"imports": IMPORTS[-100:]}
 
+MAX_CSV_UPLOAD_BYTES = 15 * 1024 * 1024
+CSV_UPLOAD_CHUNK_BYTES = 64 * 1024
+# A multipart body wraps the file in a boundary and part headers. Allow a small
+# envelope on top of the file limit so a legal 15 MiB upload is never refused by
+# the transport cap below.
+CSV_MULTIPART_OVERHEAD_BYTES = 64 * 1024
+MAX_CSV_REQUEST_BYTES = MAX_CSV_UPLOAD_BYTES + CSV_MULTIPART_OVERHEAD_BYTES
+CSV_INGEST_PATH = "/v1/ingest/csv"
+
+
+class CsvUploadGuardMiddleware:
+    """Reject an oversized CSV body before multipart parsing spools it to disk.
+
+    ``_read_csv_upload`` stops the application from buffering an oversized file
+    in memory, but Starlette's multipart parser has already streamed the whole
+    part to a spool file before the endpoint runs. A declared ``Content-Length``
+    above the cap is therefore rejected without reading the body at all, and a
+    chunked body (no ``Content-Length``) is counted as it arrives so parsing is
+    aborted at the cap instead of after the complete upload.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http" or scope.get("path") != CSV_INGEST_PATH:
+            await self.app(scope, receive, send)
+            return
+        declared = None
+        for name, value in scope.get("headers", ()):
+            if name.lower() == b"content-length":
+                try:
+                    declared = int(value)
+                except ValueError:
+                    declared = None
+                break
+        if declared is not None and declared > MAX_CSV_REQUEST_BYTES:
+            await _send_csv_too_large(send)
+            return
+        received = 0
+
+        async def guarded_receive():
+            nonlocal received
+            message = await receive()
+            if message.get("type") == "http.request":
+                received += len(message.get("body", b""))
+                if received > MAX_CSV_REQUEST_BYTES:
+                    # Raised while the body is still being read. The inner
+                    # ExceptionMiddleware turns it into the 413 response; no
+                    # spool file is completed because parsing stops here.
+                    raise HTTPException(413, "CSV exceeds 15 MiB limit")
+            return message
+
+        await self.app(scope, guarded_receive, send)
+
+
+async def _send_csv_too_large(send):
+    body = b'{"detail":"CSV exceeds 15 MiB limit"}'
+    await send({
+        "type": "http.response.start",
+        "status": 413,
+        "headers": [(b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode()),
+                    (b"x-content-type-options", b"nosniff")],
+    })
+    await send({"type": "http.response.body", "body": body})
+
+
+# Registered before the authentication gate so the gate stays outermost: an
+# unauthenticated caller is still rejected on headers alone, and an
+# authenticated oversized body is refused before it is spooled.
+app.add_middleware(CsvUploadGuardMiddleware)
+
+
+async def _read_csv_upload(file) -> bytes:
+    """Read at most 15 MiB so an oversized upload is rejected while streaming.
+
+    Reading the whole upload first let one request buffer an unbounded body in
+    memory before the size check ran.
+    """
+    content = bytearray()
+    while True:
+        chunk = await file.read(CSV_UPLOAD_CHUNK_BYTES)
+        if not chunk:
+            break
+        if len(content) + len(chunk) > MAX_CSV_UPLOAD_BYTES:
+            raise HTTPException(413, "CSV exceeds 15 MiB limit")
+        content.extend(chunk)
+    return bytes(content)
+
+
 @app.post("/v1/ingest/csv")
 async def ingest_csv(file: UploadFile = File(...), x_source_label: str = Header(default="user_upload")):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(400, "Upload a .csv file")
-    raw = await file.read()
-    if len(raw) > 15 * 1024 * 1024:
-        raise HTTPException(413, "CSV exceeds 15 MiB limit")
+    raw = await _read_csv_upload(file)
     try:
         result = store_rows(raw.decode("utf-8-sig"), x_source_label[:100])
     except (ValueError, UnicodeDecodeError) as exc:
@@ -1401,7 +1668,11 @@ async def ingest_csv(file: UploadFile = File(...), x_source_label: str = Header(
 
 @app.post("/v1/scan")
 def scan(request: ScanRequest):
-    selected = request.symbols
+    # ``null``/omitted symbols means the whole candidate universe. An explicit
+    # empty list means the caller selected nothing and must not silently be
+    # expanded into a full-universe scan.
+    requested = request.symbols
+    selected = sorted(DATA.keys()) if requested is None else list(requested)
     results = []
     if EQUITY_UNIVERSE is None:
         unavailable = [{
@@ -1413,7 +1684,7 @@ def scan(request: ScanRequest):
             "eligibility": {"eligible": False, "reasons": ["candidate_universe_unavailable"]},
             "signals": [],
             "metrics": {},
-        } for symbol in (selected or sorted(DATA.keys()))]
+        } for symbol in selected]
         return {
             "mode": "research_only",
             "results": unavailable,
@@ -1426,7 +1697,7 @@ def scan(request: ScanRequest):
             "disclaimer": "Fail-closed: no equity universe manifest is available.",
         }
     candidate_symbols = set(EQUITY_UNIVERSE["symbols"])
-    selected = selected or sorted(candidate_symbols)
+    selected = sorted(candidate_symbols) if requested is None else list(requested)
     for symbol in selected:
         normalized_symbol = symbol.upper()
         if normalized_symbol not in candidate_symbols:
@@ -1768,7 +2039,11 @@ def _is_public_shell_asset(request: Request) -> bool:
     if not path.startswith(prefix):
         return False
     rel = path[len(prefix):]
-    if not rel or ".." in rel.split("/"):
+    if not rel:
+        # The mount root is the PWA start_url (manifest scope /terminal/);
+        # StaticFiles(html=True) serves index.html for it.
+        rel = "index.html"
+    if ".." in rel.split("/"):
         return False
     try:
         root = Path(os.environ.get(
@@ -1780,6 +2055,48 @@ def _is_public_shell_asset(request: Request) -> bool:
         return target.is_file()
     except (OSError, ValueError):
         return False
+_DEVELOPMENT_DEPLOYMENT_MODES = frozenset({"development", "dev", "local", "test"})
+ALLOW_UNAUTHENTICATED_DEVELOPMENT_ENV = "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT"
+_ENVIRONMENT_KEYS = ("NEPSE_ENVIRONMENT", "NEPSE_ENV", "APP_ENV", "ENVIRONMENT")
+_NON_DEVELOPMENT_ENVIRONMENT_VALUES = frozenset({
+    "production", "prod", "live",
+    # Staging, pre-production and QA run against production-like data and
+    # credentials, so they must never inherit the unauthenticated local
+    # contract even when the deployment mode says ``development``.
+    "staging", "stage", "preprod", "pre-production", "qa", "uat",
+})
+
+
+def _environment_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _non_development_environment_declared() -> bool:
+    """True when the process declares staging, production or equivalent."""
+    if _environment_flag("NEPSE_PRODUCTION"):
+        return True
+    return any(
+        os.getenv(key, "").strip().lower() in _NON_DEVELOPMENT_ENVIRONMENT_VALUES
+        for key in _ENVIRONMENT_KEYS
+    )
+
+
+def _deployment_mode_requires_auth() -> bool:
+    """Only an explicit, opted-in development process may skip authentication.
+
+    Unauthenticated local development is an opt-in, not a default: an unset or
+    empty ``NEPSE_DEPLOYMENT_MODE`` requires the perimeter, and a development
+    mode requires ``NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT=1`` as well. Any
+    unknown mode value (``production``, ``staging``, a misspelling) and any
+    staging/production environment declaration fail closed regardless of the
+    opt-in.
+    """
+    if _non_development_environment_declared():
+        return True
+    mode = os.getenv("NEPSE_DEPLOYMENT_MODE", "").strip().lower()
+    if mode not in _DEVELOPMENT_DEPLOYMENT_MODES:
+        return True
+    return not _environment_flag(ALLOW_UNAUTHENTICATED_DEVELOPMENT_ENV)
 
 
 @app.middleware("http")
@@ -1793,8 +2110,12 @@ async def private_deployment_gate(request: Request, call_next):
             response.headers["Pragma"] = "no-cache"
         return response
 
-    # Opt-in development API only. A deployed service must authenticate all non-health routes.
-    if os.getenv("NEPSE_DEPLOYMENT_MODE") == "private" and request.url.path != "/health" \
+    # Opt-in development API only. A deployed service must authenticate all
+    # non-health routes. Fail closed: only an explicit development mode may
+    # skip the perimeter, so a misspelled or unknown deployment mode cannot
+    # silently expose unauthenticated ingest and market routes. Public PWA
+    # shell assets stay exempt so the offline shell keeps working.
+    if _deployment_mode_requires_auth() and request.url.path != "/health" \
             and not _is_public_shell_asset(request):
         try:
             owner = principal(request)
@@ -1938,6 +2259,8 @@ def candidate_history(symbol: str, request: Request):
     if len(ids) != 1:
         raise HTTPException(404, "Candidate identity unavailable")
     response = _canonical_runtime.research_history(symbol, next(iter(ids)))
+    # Explicitly publish the candidate endpoint policy; never promote research data.
+    response = {**response, "research_only": True, "production_eligible": False}
     return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
 
 @app.get("/v1/research/historical/{symbol}")

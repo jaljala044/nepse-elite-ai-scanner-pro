@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Preserve repository UI settings while enabling reviews on Agent 9's
+# integration branch (the default branch remains reviewed by CodeRabbit).
+inheritance: true
+
+reviews:
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    base_branches:
+      - "^agent9/combined-p0-qualification-2026-12-07$"

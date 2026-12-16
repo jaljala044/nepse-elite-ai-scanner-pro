@@ -1,12 +1,13 @@
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from datetime import datetime, timezone
 
 import hashlib
 import json
 
+from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 from app.main import app
 from app.evidence_store import persist_evidence_batch
@@ -70,7 +71,12 @@ def _write_provenance(directory: Path, master_path: Path) -> tuple[str, str]:
 
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # Freeze only the evidence clock for the dated synthetic marks.
+        clock = patch("app.portfolio_evidence._now",
+                      return_value=datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.tmp = private_temp_directory()
         tmp = Path(self.tmp.name)
         qpath, qsha = _write_quarantine_ledger(tmp)
         self.env = patch.dict(os.environ, {

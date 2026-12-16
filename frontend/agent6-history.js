@@ -13,11 +13,17 @@ window.Agent6History = (() => {
 
   const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-  function validBar(r){
-    return r && ISO_DATE.test(r.date||"") &&
-      ["open","high","low","close","volume"].every(k=>r[k]!=null) &&
-      r.data_class==="research_candidate" &&
-      r.eligibility_status==="RESEARCH_ONLY";
+  function validBar(r, verifiedGeneration){
+    if(!r || !ISO_DATE.test(r.date||"") || r.data_class!=="research_candidate") return false;
+    const values = ["open","high","low","close","volume"].map(k=>
+      typeof r[k]==="number" || (typeof r[k]==="string" && /^[+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(r[k]))
+        ? Number(r[k]) : NaN);
+    const [open, high, low, close, volume] = values;
+    return values.every(Number.isFinite) && low>0 && volume>=0 &&
+      high>=Math.max(open,close,low) && low<=Math.min(open,close) &&
+      (r.eligibility_status==="RESEARCH_ONLY" ||
+        (verifiedGeneration && r.eligibility_status==="ELIGIBLE" &&
+          Array.isArray(r.restriction_flags) && r.restriction_flags.length===0));
   }
 
   const ISO_DT = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -51,7 +57,12 @@ window.Agent6History = (() => {
       }
       if(!res.ok) throw new Error("HTTP "+res.status);
       const body = await res.json();
-      const rows = Array.isArray(body.rows)?body.rows.filter(validBar):[];
+      const verifiedGeneration = Boolean(opts.generation_id && opts.release_id &&
+        body.generation_scoped===true && body.generation_id===opts.generation_id &&
+        body.release_id===opts.release_id && body.admitted_records===0 &&
+        body.production_promotion_allowed===false);
+      if(opts.generation_id && !verifiedGeneration) return bad("generation_scope_unverified");
+      const rows = Array.isArray(body.rows)?body.rows.filter(r=>validBar(r,verifiedGeneration)):[];
       return {status: rows.length? "RESEARCH_ONLY":"UNAVAILABLE",
               symbol:sym, rows:rows,
               restrictions:body.restrictions||[],

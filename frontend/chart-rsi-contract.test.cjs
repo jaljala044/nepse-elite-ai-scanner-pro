@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict"),fs=require("node:fs");
-const html=fs.readFileSync(__dirname+"/index.html","utf8"),chart=fs.readFileSync(__dirname+"/chart.js","utf8"),build=fs.readFileSync(__dirname+"/build.mjs","utf8");
+const html=fs.readFileSync(__dirname+"/index.html","utf8"),chart=fs.readFileSync(__dirname+"/chart.js","utf8"),build=fs.readFileSync(__dirname+"/build.mjs","utf8"),I=require("./indicators.js");
 for(const id of ["chart-rsi-period","chart-rsi-smoothing","chart-rsi-smoothing-period","rsi-panel"])assert.ok(html.includes('id="'+id+'"'),"missing "+id);
 assert.ok(html.indexOf('src="indicators.js"')<html.indexOf('src="chart.js"'),"indicator API must load before chart");
 assert.ok(chart.includes("drawRsiPanel(fullData,data.length)"));

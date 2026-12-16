@@ -320,6 +320,27 @@ async function main() {
     ).length, transactionPostsBeforeStorageFailure);
     await page.evaluate(() => { delete Storage.prototype.setItem; });
 
+    // Corrupt pending metadata must not be treated as if no transaction were
+    // pending; block new writes until the recovery state is explicitly cleared.
+    await page.evaluate(() => sessionStorage.setItem("nepse.portfolio.pending-transaction.v1", "{"));
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("#portfolio-form-status").textContent.includes("pending transaction key is unreadable"));
+    await page.locator("#portfolio-tx-symbol").fill("NICA");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("1");
+    await page.locator("#portfolio-tx-price").fill("100");
+    const transactionPostsBeforeMalformedKey = state.calls.filter(x =>
+      x.method === "POST" && /\\/transactions$/.test(x.path)
+    ).length;
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(() => document.querySelector("#portfolio-form-status").textContent.includes("pending transaction key is unreadable"));
+    assert.equal(state.calls.filter(x =>
+      x.method === "POST" && /\\/transactions$/.test(x.path)
+    ).length, transactionPostsBeforeMalformedKey);
+    await page.evaluate(() => sessionStorage.removeItem("nepse.portfolio.pending-transaction.v1"));
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("#portfolio-name").textContent === "Core portfolio");
+
     // Archive the temporary second portfolio first; the final archive
     // assertion below verifies that the account is genuinely empty.
     await page.locator("#portfolio-select").selectOption(secondPortfolio.id);

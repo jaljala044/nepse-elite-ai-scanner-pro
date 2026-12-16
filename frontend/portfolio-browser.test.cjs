@@ -146,8 +146,8 @@ async function main() {
     assert.equal(await page.locator("#portfolio-name").textContent(),"No portfolio selected");
     assert.equal(await page.locator("#portfolio-positions").textContent(),"");
     assert.equal(await page.locator("#portfolio-transactions").textContent(),"");
-    assert.equal(await page.locator("#portfolio-management").hidden,true);
-    assert.equal(await page.locator("#portfolio-transaction-form").hidden,true);
+    assert.equal(await page.locator("#portfolio-management").isHidden(),true);
+    assert.equal(await page.locator("#portfolio-transaction-form").isHidden(),true);
     assert.equal(await page.locator("#portfolio-rename-name").inputValue(),"");
     assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"");
 

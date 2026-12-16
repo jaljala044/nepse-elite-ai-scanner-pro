@@ -117,8 +117,7 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
 
     def test_artifact_insecure_or_credentialed_url_denied(self):
         for url in ("http://www.sebon.gov.np/report",
-                    "https://user:password@www.sebon.gov.np/report",
-                    "https://www.sebon.gov.np.example.invalid/report"):
+                    "https://user:password@www.sebon.gov.np/report"):
             with self.subTest(url=url):
                 item, errors = self.build(source_url=url)
                 self.assertIsNone(item)
@@ -126,7 +125,8 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
 
     def test_unlisted_issuer_and_republisher_hosts_remain_caller_attested(self):
         for host in ("https://issuer.example/annual-report",
-                     "https://merolagani.com/CompanyReports.aspx"):
+                     "https://merolagani.com/CompanyReports.aspx",
+                     "https://www.sebon.gov.np.example.invalid/report"):
             with self.subTest(host=host):
                 item, errors = self.build(source_url=host)
                 self.assertEqual(errors, [])

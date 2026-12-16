@@ -9,10 +9,10 @@ class MasterDataInventoryTests(unittest.TestCase):
     def test_inventory_is_deterministic_and_hashes_sources(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
-            (root/"a.py").write_text("import json\\nimport external_demo\\n")
+            (root/"a.py").write_text("import json\nimport external_demo\n")
             (root/"nested").mkdir()
-            (root/"nested"/"b.py").write_text("from pathlib import Path\\n")
-            (root/"requirements.txt").write_text("demo==1\\n")
+            (root/"nested"/"b.py").write_text("from pathlib import Path\n")
+            (root/"requirements.txt").write_text("demo==1\n")
             a=inventory(root,"a"*40)
             b=inventory(root,"a"*40)
             self.assertEqual(a,b)
@@ -24,7 +24,7 @@ class MasterDataInventoryTests(unittest.TestCase):
     def test_inventory_records_parse_errors_without_executing_code(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td)
-            (root/"bad.py").write_text("def broken(:\\n    pass\\n")
+            (root/"bad.py").write_text("def broken(:\n    pass\n")
             result=inventory(root,"b"*40)
             self.assertEqual(result["python_file_count"],1)
             self.assertEqual([x["path"] for x in result["parse_errors"]],["bad.py"])

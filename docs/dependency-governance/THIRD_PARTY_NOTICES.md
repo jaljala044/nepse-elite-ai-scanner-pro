@@ -38,7 +38,7 @@ Source: `docs/dependency-governance/c208-python-npm-metadata.json`, captured for
 | `python-dotenv` | `1.2.4` | `BSD-3-Clause` | python-environment |
 | `python-multipart` | `0.0.34` | `Apache-2.0` | python-environment |
 | `pytz` | `2026.6` | `MIT` | python-environment |
-| `PyYAML` | `6.0.4` | `MIT` | python-environment |
+| `pyyaml` | `6.0.4` | `MIT` | python-environment |
 | `starlette` | `1.10.0` | `BSD-3-Clause` | python-environment |
 | `tqdm` | `4.70.1` | `MPL-2.0 AND MIT` | python-environment |
 | `typing-extensions` | `4.16.0` | `PSF-2.0` | python-environment |

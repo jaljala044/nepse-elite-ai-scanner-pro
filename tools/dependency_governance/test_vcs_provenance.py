@@ -15,11 +15,11 @@ class VcsProvenanceTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)
         (self.root/"pyproject.toml").write_text(
-            '[project]\\nname = "nepse-shared-validation"\\n'
-            'version = "0.1.0"\\n'
-            'license = { text = "Proprietary project component" }\\n')
+            '[project]\nname = "nepse-shared-validation"\n'
+            'version = "0.1.0"\n'
+            'license = { text = "Proprietary project component" }\n')
         self.lock=self.root/"requirements-lock.txt"
-        self.lock.write_text(LINE+"\\n")
+        self.lock.write_text(LINE+"\n")
 
     def test_exact_commit_and_source_metadata_pass(self):
         result=verify(self.lock,self.root,COMMIT)
@@ -29,7 +29,7 @@ class VcsProvenanceTests(unittest.TestCase):
                          "PROPRIETARY_METADATA_NO_LICENSE_FILE")
 
     def test_branch_or_tag_reference_is_rejected(self):
-        self.lock.write_text(LINE.rsplit("@",1)[0]+"@main\\n")
+        self.lock.write_text(LINE.rsplit("@",1)[0]+"@main\n")
         with self.assertRaises(ValueError):
             verify(self.lock,self.root,COMMIT)
 
@@ -39,7 +39,7 @@ class VcsProvenanceTests(unittest.TestCase):
 
     def test_wrong_package_metadata_is_rejected(self):
         (self.root/"pyproject.toml").write_text(
-            '[project]\\nname = "other"\\nversion = "0.1.0"\\n')
+            '[project]\nname = "other"\nversion = "0.1.0"\n')
         with self.assertRaises(ValueError):
             verify(self.lock,self.root,COMMIT)
 

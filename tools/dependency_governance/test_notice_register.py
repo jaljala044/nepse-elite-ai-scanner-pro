@@ -10,7 +10,7 @@ class NoticeRegisterTests(unittest.TestCase):
         notices=(root/"docs/dependency-governance/THIRD_PARTY_NOTICES.md").read_text()
         rows=[]
         for p in metadata["python"]:
-            rows.append((p["name"].replace("_","-"),p["version"],p["license"]))
+            rows.append((p["name"].replace("_","-").lower(),p["version"],p["license"]))
         for c in metadata["npm"]["components"]:
             license_value=next((p["value"] for p in c.get("properties",[])
                                 if p.get("name")=="nepse:license-evidence"),"UNKNOWN")

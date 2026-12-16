@@ -21,7 +21,7 @@
     const raw = v && typeof v === "object" && Object.hasOwn(v, "value") ? v.value : v;
     if (raw === null || raw === undefined) return null;
     if (typeof raw === "number" || (typeof raw === "string" &&
-        /^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(raw.trim()))) {
+        /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()))) {
       const n = Number(raw);
       if (!Number.isFinite(n)) return null;
       return Math.abs(n) >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(raw);

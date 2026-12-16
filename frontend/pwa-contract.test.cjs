@@ -43,11 +43,15 @@ assert.match(html, /name="mobile-web-app-capable" content="yes"/, "Android stand
 assert.match(html, /name="theme-color"/, "theme-color missing");
 assert.match(html, /id="update-status"/, "service-worker update notice needs a dedicated status element");
 assert.match(html, /getElementById\("update-status"\)/, "controllerchange must not overwrite connection status");
+assert.doesNotMatch(html, /getElementById\("connection"\).*A new app version is ready/, "update notice must not replace API connection status");
+assert.equal(read("public-build/index.html"), html, "production HTML must match source HTML");
 
 // ---- app.js service-worker registration ----------------------------------
 const app = read("app.js");
 assert.match(app, /serviceWorker" in navigator/, "app.js must feature-detect serviceWorker");
 assert.match(app, /navigator\.serviceWorker\.register\("sw\.js\?v=32"\)/, "app.js must register the current versioned service worker");
+assert.equal(read("public-build/app.js"), app, "production app.js must match source");
+assert.equal(read("public-build/sw.js"), read("sw.js"), "production service worker must match source");
 
 // ---- Service worker security contract ------------------------------------
 const sw = read("sw.js");

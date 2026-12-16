@@ -17,7 +17,7 @@
   function loadPendingTransactionKey() {
     try {
       const stored = window.sessionStorage.getItem(PENDING_TX_KEY);
-      if (typeof stored === "string" && /^[0-9a-f-]{36}$/i.test(stored)) return stored;
+      if (typeof stored === "string" && /^[A-Za-z0-9-]{16,128}$/.test(stored)) return stored;
     } catch (_) { /* Storage can be unavailable; retain the in-memory fallback. */ }
     return idempotencyKey();
   }

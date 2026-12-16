@@ -43,11 +43,17 @@ def _verified_entry(provider: dict[str, Any] | None, source_url: str | None) -> 
         return None
     if not isinstance(source_url, str) or not source_url.strip():
         return None
-    parsed = urlsplit(source_url)
-    host = (parsed.hostname or "").lower().rstrip(".")
+    try:
+        parsed = urlsplit(source_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        port = parsed.port
+    except ValueError:
+        # Malformed IPv6 literals and invalid ports are validation failures,
+        # not uncaught exceptions in a research classifier.
+        return None
     hosts = provider.get("canonical_hosts")
     if (parsed.scheme != "https" or not host or parsed.username is not None
-            or parsed.password is not None or parsed.port not in (None, 443)
+            or parsed.password is not None or port not in (None, 443)
             or not isinstance(hosts, (list, tuple, set)) or host not in hosts):
         return None
     required = ("publisher_id", "upstream_lineage", "product_modality", "permitted_use", "evidence_tier")
@@ -69,7 +75,12 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
     registry = provider_registry if provider_registry is not None else DEFAULT_PROVIDERS
     provider = registry.get(normalized_id)
     verified = _verified_entry(provider, source_url)
+    provider_disabled = isinstance(provider, dict) and provider.get("enabled") is False
     errors = []
+    if provider_disabled:
+        # An operator's explicit disable withdraws research eligibility; it is
+        # not equivalent to an unverified but otherwise usable distribution.
+        errors.append("provider_disabled")
     if not normalized_id:
         errors.append("provider_id_missing")
     if not captured_at:
@@ -110,10 +121,12 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
 
     if errors:
         status = "QUARANTINED"
+    elif verified is None:
+        # A conflict claim cannot upgrade an unknown or wrong-host source into
+        # a recognized conflict review. Keep the unverified disposition.
+        status = "UNVERIFIED_RESEARCH_ONLY"
     elif independent_check_status == "conflict":
         status = "CONFLICT_REVIEW"
-    elif verified is None:
-        status = "UNVERIFIED_RESEARCH_ONLY"
     elif (independent_check_status == "match"
           and len(independent_lineages) >= 2
           and bool(independent_refs)):
@@ -147,7 +160,7 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
         "source_url": source_url,
         "symbol": symbol,
         "session_date": session_date,
-        "eligible_for_research": status in {
+        "eligible_for_research": not provider_disabled and status in {
             "UNVERIFIED_RESEARCH_ONLY", "REGISTERED_DISTRIBUTION_PENDING_REVIEW",
             "INDEPENDENT_MATCH_REVIEW_REQUIRED", "CONFLICT_REVIEW",
         },

@@ -74,6 +74,7 @@ const rs=I.rsi(a,14), sm=I.wilder(rs,14);
 assert.equal(sm[26],null);assert.equal(sm[27],100);
 assert.deepEqual(sm.slice(0,80),I.wilder(I.rsi(a.slice(0,80),14),14));
 assert.ok(chartHtml.includes('id="chart-rsi" checked'));
+ assert.ok(chartHtml.includes('id="update-status"'));
 assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
 
  // Exercise real chart initialization and settings event handlers with an isolated DOM/storage fixture.
@@ -192,7 +193,7 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.ok(stockDetailsSource.includes("setTextIfPresent"));
  assert.ok(fs.readFileSync(__dirname+"/index.html","utf8").includes('id="sd-session-candle"'));
  const serviceWorkerSource=fs.readFileSync(__dirname+"/sw.js","utf8");
- assert.match(serviceWorkerSource,/nepse-shell-v31/);
+ assert.match(serviceWorkerSource,/nepse-shell-v32/);
  })().catch(error=>{console.error(error);process.exitCode=1;});
 }
 

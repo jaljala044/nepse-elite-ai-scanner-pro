@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 from datetime import datetime, timezone
 from uuid import UUID
@@ -7,12 +6,13 @@ from threading import Barrier
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service as service
 
 
 class PortfolioServiceTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = private_temp_directory()
         self.env = patch.dict("os.environ", {
             "NEPSE_PORTFOLIO_DB": str(Path(self.tmp.name) / "portfolio.sqlite3")
         })

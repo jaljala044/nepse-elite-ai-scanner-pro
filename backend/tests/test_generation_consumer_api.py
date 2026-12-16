@@ -42,6 +42,10 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         trust_env.start()
         self.addCleanup(trust_env.stop)
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env_patch = patch.dict(os.environ)
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         base = Path(self.tmp.name)
         self.db = base / "test_nepse_api.duckdb"
         self.repo = base / "repo"
@@ -57,13 +61,6 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         from fastapi.testclient import TestClient
         from app.main import app
         self.client = TestClient(app)
-
-    def tearDown(self):
-        for k in ("NEPSE_API_DATABASE", "NEPSE_PROXY_SECRET",
-                  "NEPSE_OPERATOR_KEYRING", "NEPSE_BUNDLE_ROOT",
-                  "NEPSE_BUNDLE_SHA256"):
-            os.environ.pop(k, None)
-        self.tmp.cleanup()
 
     def _bundle(self, **kw):
         return build_bundle(self.repo, **kw)
@@ -323,6 +320,52 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         self.assertEqual(r.status_code, 422)
         self.assertIn("approval_bundle_binding_mismatch",
                       str(r.json()))
+
+
+
+class TestGenerationEnvironmentRestoration(unittest.TestCase):
+    def test_restores_environment_after_setup_failure(self):
+        original = {
+            "NEPSE_API_DATABASE": "/synthetic/original.duckdb",
+            "NEPSE_PROXY_SECRET": "original-test-secret",
+            "NEPSE_OPERATOR_KEYRING": "/synthetic/original-keyring.json",
+            "NEPSE_RELEASE_GATE_APPROVAL": "/synthetic/original-approval.json",
+            "NEPSE_BUNDLE_SHA256": "a" * 64,
+            "NEPSE_BUNDLE_ROOT": "/synthetic/original-root",
+        }
+        with patch.dict(os.environ, original):
+            before = dict(os.environ)
+            case = TestGenerationConsumerAPI("test_import_requires_auth")
+            with patch("fastapi.testclient.TestClient",
+                       side_effect=RuntimeError("synthetic setup failure")):
+                result = case.run()
+            self.assertEqual(len(result.errors), 1)
+            self.assertIn("synthetic setup failure", result.errors[0][1])
+            self.assertEqual(dict(os.environ), before)
+
+
+    def test_environment_restored_after_success_failure_and_teardown(self):
+        class Probe(TestGenerationConsumerAPI):
+            def runTest(self):
+                self.assertNotEqual(os.environ["NEPSE_API_DATABASE"], original)
+                if mode == "assertion":
+                    self.fail("synthetic assertion failure")
+            def tearDown(self):
+                if mode == "teardown":
+                    raise RuntimeError("synthetic teardown failure")
+        with tempfile.TemporaryDirectory() as td:
+            original = str(Path(td) / "original.duckdb")
+            with patch.dict(os.environ, {"NEPSE_API_DATABASE": original,
+                                        "NEPSE_RELEASE_GATE_APPROVAL": "original"}):
+                before = dict(os.environ)
+                for mode in ("success", "assertion", "teardown"):
+                    with self.subTest(mode=mode):
+                        case = Probe()
+                        result = case.run()
+                        self.assertEqual(len(result.failures), int(mode == "assertion"))
+                        self.assertEqual(len(result.errors), int(mode == "teardown"))
+                        self.assertEqual(dict(os.environ), before)
+                        self.assertFalse(Path(case.tmp.name).exists())
 
 
 if __name__ == "__main__":

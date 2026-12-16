@@ -32,7 +32,7 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
                 "date": "2026-12-04", "open": "100.00",
                 "high": "105.00", "low": "99.00",
                 "close": "103.00", "volume": "1000",
-                "evidence_id": "synthetic", "available_at": "2026-01-01T00:00:00Z",
+                "evidence_id": "synthetic", "available_at": "2026-12-04T12:30:00Z",
             }],
             "symbols": ["AAA"], "bundle_id": "bundle-test",
             "dataset_sha256": "a" * 64,
@@ -155,8 +155,8 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
         from app import database
         loaded = self.loaded()
         loaded["bars"] = [
-            dict(loaded["bars"][0], date="2026-03-01"),
-            dict(loaded["bars"][0], date="2026-03-02"),
+            dict(loaded["bars"][0], date="2026-03-01", available_at="2026-03-01T12:30:00Z"),
+            dict(loaded["bars"][0], date="2026-03-02", available_at="2026-03-02T12:30:00Z"),
         ]
         self.assertEqual(storage.persist_generation(loaded)["status"],
                          "imported")
@@ -180,8 +180,8 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
 
     def test_cutoff_survives_eviction_restart_and_reactivation(self):
         loaded = self.loaded()
-        earlier = dict(loaded["bars"][0], date="2026-02-15")
-        later = dict(loaded["bars"][0], date="2026-06-01")
+        earlier = dict(loaded["bars"][0], date="2026-02-15", available_at="2026-02-15T12:30:00Z")
+        later = dict(loaded["bars"][0], date="2026-06-01", available_at="2026-06-01T12:30:00Z")
         loaded["bars"] = [earlier, later]
         self.assertEqual(storage.persist_generation(loaded)["status"], "imported")
         first = storage.activate_generation(
@@ -242,8 +242,8 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
     def test_proof_refusal_and_recovery_cannot_widen_cutoff(self):
         loaded = self.loaded()
         loaded["bars"] = [
-            dict(loaded["bars"][0], date="2026-02-15"),
-            dict(loaded["bars"][0], date="2026-06-01"),
+            dict(loaded["bars"][0], date="2026-02-15", available_at="2026-02-15T12:30:00Z"),
+            dict(loaded["bars"][0], date="2026-06-01", available_at="2026-06-01T12:30:00Z"),
         ]
         self.assertEqual(storage.persist_generation(loaded)["status"], "imported")
         self.assertEqual(storage.activate_generation(
@@ -270,6 +270,53 @@ class TypedPersistenceReceiptTests(unittest.TestCase):
                 "SELECT decision_cutoff_utc FROM gen_activation_cutoff "
                 "WHERE generation_id='gen-test'").fetchone()
         self.assertEqual(proof[0].date().isoformat(), "2026-03-01")
+
+
+    def test_late_publication_excluded_across_restart_and_rollback(self):
+        import subprocess
+        import sys
+        loaded = self.loaded()
+        base = loaded["bars"][0]
+        loaded["bars"] = [
+            dict(base, date="2026-02-15", available_at="2026-02-15T12:30:00Z"),
+            dict(base, date="2026-02-16", available_at="2026-03-01T00:00:01Z"),
+            dict(base, date="2026-02-17", available_at="2026-03-01T05:45:00+05:45"),
+        ]
+        self.assertEqual(storage.persist_generation(loaded)["status"], "imported")
+        cutoff = "2026-03-01T00:00:00Z"
+        expected = ["2026-02-15", "2026-02-17"]
+        def assert_visible():
+            result = storage.get_generation_data("gen-test", "AAA")
+            self.assertEqual(result["status"], "ok", result)
+            self.assertEqual([str(row["date"]) for row in result["rows"]], expected)
+        result = storage.activate_generation("rel-test", "gen-test", decision_cutoff=cutoff)
+        self.assertEqual(result["status"], "activated", result)
+        self.assertEqual(result["pit_withheld_rows"], 1)
+        assert_visible()
+        storage._evict_generation_caches("gen-test")
+        assert_visible()
+        command = (
+            "from app import storage; "
+            "r=storage.get_generation_data('gen-test','AAA'); "
+            "assert r['status']=='ok', r; "
+            "assert [str(x['date']) for x in r['rows']]==['2026-02-15','2026-02-17'], r"
+        )
+        process = subprocess.run(
+            [sys.executable, "-c", command],
+            cwd=str(Path(__file__).resolve().parents[1]),
+            env={**os.environ, "NEPSE_API_DATABASE": self.db},
+            capture_output=True, text=True, timeout=120)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(storage.rollback_generation("rel-test", "gen-test")["status"],
+                         "rolled_back")
+        self.assertEqual(storage.get_generation_data("gen-test")["status"], "not_activated")
+        result = storage.activate_generation("rel-test", "gen-test",
+                                             decision_cutoff="2026-03-02T00:00:00Z")
+        self.assertEqual(result["status"], "blocked", result)
+        result = storage.activate_generation("rel-test", "gen-test", decision_cutoff=cutoff)
+        self.assertEqual(result["status"], "activated", result)
+        assert_visible()
+
 
     def test_other_generation_reads_continue_during_typed_scan(self):
         from concurrent.futures import ThreadPoolExecutor

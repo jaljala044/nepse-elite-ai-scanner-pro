@@ -55,6 +55,7 @@ def store_rows(csv_text: str, source: str) -> dict:
     record = {"source": source, "rows_accepted": len(seen),
               "symbols": sorted(parsed),
               "latest_session": str(max((d for _, d in seen), default="")),
+              "captured_at": persisted["captured_at"],
               "batch_id": persisted["batch_id"]}
     IMPORTS.append(record)
     return record

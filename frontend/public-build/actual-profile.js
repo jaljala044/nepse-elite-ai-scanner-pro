@@ -4,6 +4,7 @@ const el=id=>document.getElementById(id);
 let generation=0;
 function reset(){generation++;el("profile-levels").replaceChildren();el("profile-status").textContent="Requires reviewed transaction evidence.";}
 el("chart-symbol").addEventListener("input",reset);
+document.addEventListener("nepse:symbol-open",reset);
 el("profile-start").addEventListener("change",reset);
 el("profile-end").addEventListener("change",reset);
 el("profile-load").addEventListener("click",async()=>{

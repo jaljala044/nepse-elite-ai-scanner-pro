@@ -179,7 +179,8 @@ class TestAdversarial(StoreFixture):
 
     def test_m83_missing_column(self):
         path = self.root / "agent6_market_regime_v3_2026-12-01.csv"
-        rows = list(csv.DictReader(path.open()))
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
         for r in rows:
             del r["regime_v2"]
         with path.open("w", newline="") as h:
@@ -202,7 +203,8 @@ class TestAdversarial(StoreFixture):
 
     def test_m85_malformed_activation(self):
         path = self.root / "agent6_market_exposure_rules_v3_2026-12-01.csv"
-        rows = list(csv.DictReader(path.open()))
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["activation"] = "ACTIVATED_LIVE"
         with path.open("w", newline="") as h:
             w = csv.DictWriter(h, fieldnames=EXPOSURE_COLS)
@@ -213,7 +215,8 @@ class TestAdversarial(StoreFixture):
 
     def test_m85b_aggressive_without_research_label(self):
         path = self.root / "agent6_market_exposure_rules_v3_2026-12-01.csv"
-        rows = list(csv.DictReader(path.open()))
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["exposure_rule"] = "AGGRESSIVE_TRADING"
         with path.open("w", newline="") as h:
             w = csv.DictWriter(h, fieldnames=EXPOSURE_COLS)
@@ -224,7 +227,8 @@ class TestAdversarial(StoreFixture):
 
     def test_m86_impossible_component_count(self):
         path = self.root / "agent6_market_risk_dashboard_v3_2026-12-01.csv"
-        rows = list(csv.DictReader(path.open()))
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["components_available"] = "9"
         with path.open("w", newline="") as h:
             w = csv.DictWriter(h, fieldnames=RISK_COLS)
@@ -235,7 +239,8 @@ class TestAdversarial(StoreFixture):
 
     def test_m86b_low_risk_with_insufficient_components(self):
         path = self.root / "agent6_market_risk_dashboard_v3_2026-12-01.csv"
-        rows = list(csv.DictReader(path.open()))
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["components_available"] = "1"
         rows[0]["risk_level"] = "LOW"
         with path.open("w", newline="") as h:
@@ -297,7 +302,8 @@ class TestM89Acceptance(StoreFixture):
 
     def test_c_malformed_trading_date_rejected(self):
         path = self.root / "agent6_breadth_intelligence_v3_2026-12-01.csv"
-        rows = list(csv.DictReader(path.open()))
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["trade_date"] = "2026-13-99"
         with path.open("w", newline="") as h:
             w = csv.DictWriter(h, fieldnames=BREADTH_COLS)
@@ -310,7 +316,8 @@ class TestM89Acceptance(StoreFixture):
 
     def test_d_nan_mandatory_numeric_rejected(self):
         path = self.root / "agent6_market_regime_v3_2026-12-01.csv"
-        rows = list(csv.DictReader(path.open()))
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["health_score_0_100"] = "NaN"
         with path.open("w", newline="") as h:
             w = csv.DictWriter(h, fieldnames=REGIME_COLS)
@@ -323,8 +330,9 @@ class TestM89Acceptance(StoreFixture):
         # drop the latest risk row so risk latest=2026-11-26 while
         # regime/exposure stay at 2026-11-27
         path = self.root / "agent6_market_risk_dashboard_v3_2026-12-01.csv"
-        rows = [r for r in csv.DictReader(path.open())
-                if r["date"] != "2026-11-27"]
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = [r for r in csv.DictReader(handle)
+                    if r["date"] != "2026-11-27"]
         with path.open("w", newline="") as h:
             w = csv.DictWriter(h, fieldnames=RISK_COLS)
             w.writeheader(); w.writerows(rows)
@@ -355,11 +363,13 @@ class TestM89Acceptance(StoreFixture):
 
     def test_i_exposure_contradicts_risk_withheld(self):
         path = self.root / "agent6_market_exposure_rules_v3_2026-12-01.csv"
-        rows = list(csv.DictReader(path.open()))
+        with path.open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["exposure_rule"] = "AGGRESSIVE_TRADING_RESEARCH_ONLY"
         # pair it with non-LOW risk on the same date
         rpath = self.root / "agent6_market_risk_dashboard_v3_2026-12-01.csv"
-        rrows = list(csv.DictReader(rpath.open()))
+        with rpath.open(newline="", encoding="utf-8") as handle:
+            rrows = list(csv.DictReader(handle))
         for r in rrows:
             if r["date"] == rows[0]["date"]:
                 r["risk_level"] = "HIGH"

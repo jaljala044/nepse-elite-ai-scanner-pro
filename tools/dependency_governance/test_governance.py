@@ -77,4 +77,27 @@ class GovernanceTests(unittest.TestCase):
         rows=scan(self.root)["files"]
         self.assertEqual({i["classification"] for i in rows[0]["imports"]},{"local","stdlib","external_or_unresolved"})
 
+    def test_vcs_component_preserves_inventory_license_and_generic_purl(self):
+        inventory={"components":[
+            {"name":"demo","ecosystem":"pypi","direct":True,"scope":"runtime",
+             "manifest":"backend/requirements.txt","license":"MIT"},
+            {"name":"nepse-shared-validation","ecosystem":"pypi","direct":True,
+             "scope":"ci-backend-validation","manifest":"backend/requirements-lock.txt",
+             "license":"Proprietary project component","resolved_version":"0.1.0"}
+        ]}
+        self.write("docs/dependency-governance/dependency-inventory.json",
+                   json.dumps(inventory))
+        self.write("backend/requirements-lock.txt",
+                   "demo==1.0\\nchild==2.0\\n"
+                   "nepse-shared-validation @ git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb\\n")
+        bom=generate(self.root)
+        vcs=next(c for c in bom["components"]
+                 if c["name"]=="nepse-shared-validation")
+        props={p["name"]:p["value"] for p in vcs["properties"]}
+        self.assertEqual(vcs["purl"],"pkg:generic/nepse-shared-validation@0.1.0")
+        self.assertEqual(props["nepse:license-evidence"],
+                         "Proprietary project component")
+        self.assertEqual(props["nepse:vcs-commit"],
+                         "edbdfcff33afe0b6711639a0a56cbce0d32ea9fb")
+
 if __name__=="__main__": unittest.main()

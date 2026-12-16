@@ -51,13 +51,16 @@ def generate(root, installed=None):
         if m and not version:
             version = m.get("version")
         ref = eco + ":" + name
-        props = {"ecosystem":eco,"declared":row.get("declared_requirement",""),"direct":str(row["direct"]).lower(),"build-scope":row["scope"],"source":row["manifest"],"resolution": "installed" if m else "lock-declared" if version else "unresolved","license-evidence":m.get("license_expression") or m.get("license") or "UNKNOWN"}
+        props = {"ecosystem":eco,"declared":row.get("declared_requirement",""),"direct":str(row["direct"]).lower(),"build-scope":row["scope"],"source":row["manifest"],"resolution": "installed" if m else "lock-declared" if version else "unresolved","license-evidence":m.get("license_expression") or m.get("license") or row.get("license") or "UNKNOWN"}
         if locked.get("source"):
             props["vcs-source"] = locked["source"]
+            props["vcs-commit"] = locked["source"].rsplit("@",1)[-1]
         c = {"type":"container" if eco=="oci" else "library" if eco in ("pypi","npm") else "application","name":name,"bom-ref":ref,"properties":[{"name":"nepse:"+k,"value":str(v)} for k,v in sorted(props.items())]}
         if version:
             c["version"] = version
-        if eco in ("pypi","npm"):
+        if locked.get("source"):
+            c["purl"] = "pkg:generic/"+quote(name,safe="/")+("@"+quote(version,safe="") if version else "")
+        elif eco in ("pypi","npm"):
             c["purl"] = "pkg:"+eco+"/"+quote(name,safe="/")+("@"+quote(version,safe="") if version else "")
         result.append(c)
     return {"bomFormat":"CycloneDX","specVersion":"1.5","version":1,"metadata":{"component":{"type":"application","name":"NEPSE ELITE AI SCANNER PRO","bom-ref":"project"},"properties":[{"name":"nepse:coverage","value":"partial; lock declarations are not installed evidence; npm, OS and container graph unresolved"}]},"components":result,"dependencies":[{"ref":"project","dependsOn":sorted(c["bom-ref"] for c in result if any(p["name"]=="nepse:direct" and p["value"]=="true" for p in c["properties"]))}],"compositions":[{"aggregate":"incomplete"}]}

@@ -67,7 +67,7 @@
       "manifest": "backend/requirements.txt",
       "license": "MIT",
       "purpose": "ASGI API framework",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "uvicorn",
@@ -79,7 +79,7 @@
       "manifest": "backend/requirements.txt",
       "license": "BSD-3-Clause",
       "purpose": "ASGI server and standard extras",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "pydantic",
@@ -91,7 +91,7 @@
       "manifest": "backend/requirements.txt",
       "license": "MIT",
       "purpose": "API and data validation",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "python-multipart",
@@ -103,7 +103,7 @@
       "manifest": "backend/requirements.txt",
       "license": "Apache-2.0",
       "purpose": "Multipart request parsing",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "httpx",
@@ -115,7 +115,7 @@
       "manifest": "backend/requirements.txt",
       "license": "BSD-3-Clause",
       "purpose": "HTTP client and tests",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "duckdb",
@@ -127,7 +127,7 @@
       "manifest": "backend/requirements.txt",
       "license": "UNKNOWN",
       "purpose": "Embedded analytical database",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "huggingface-hub",
@@ -139,7 +139,7 @@
       "manifest": "backend/requirements.txt",
       "license": "Apache-2.0",
       "purpose": "Hugging Face dataset access and metadata",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "pytz",
@@ -151,7 +151,7 @@
       "manifest": "backend/requirements.txt",
       "license": "MIT",
       "purpose": "Timezone database compatibility",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "pypdf",
@@ -163,7 +163,7 @@
       "manifest": "backend/requirements.txt",
       "license": "BSD-3-Clause",
       "purpose": "PDF text extraction",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "opentelemetry-api",
@@ -175,7 +175,7 @@
       "manifest": "backend/requirements.txt",
       "license": "Apache-2.0",
       "purpose": "Telemetry API; exact pin from completed PR #576 recovery",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "lightweight-charts",
@@ -322,7 +322,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "0.0.7",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "annotated-types",
@@ -334,7 +334,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "0.8.0",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "anyio",
@@ -346,7 +346,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "4.16.0",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "certifi",
@@ -358,7 +358,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "2026.11.20",
       "license": "MPL-2.0",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "click",
@@ -370,7 +370,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "8.5.1",
       "license": "BSD-3-Clause",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "filelock",
@@ -382,7 +382,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "4.3.2",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "fsspec",
@@ -394,7 +394,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "2026.9.0",
       "license": "BSD-3-Clause",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "h11",
@@ -406,7 +406,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "0.16.0",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "hf-xet",
@@ -418,7 +418,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "1.8.0",
       "license": "Apache-2.0",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "httpcore",
@@ -430,7 +430,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "1.0.9",
       "license": "BSD-3-Clause",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "httptools",
@@ -442,7 +442,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "0.9.0",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "idna",
@@ -454,7 +454,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "3.20",
       "license": "BSD-3-Clause",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "packaging",
@@ -466,7 +466,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "26.4",
       "license": "Apache-2.0 OR BSD-2-Clause",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "pip",
@@ -478,7 +478,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "25.0.1",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "pydantic-core",
@@ -490,7 +490,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "2.50.5",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "python-dotenv",
@@ -502,7 +502,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "1.2.4",
       "license": "BSD-3-Clause",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "pyyaml",
@@ -514,7 +514,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "6.0.4",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "starlette",
@@ -526,7 +526,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "1.10.0",
       "license": "BSD-3-Clause",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "tqdm",
@@ -538,7 +538,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "4.70.1",
       "license": "MPL-2.0 AND MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "typing-inspection",
@@ -550,7 +550,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "0.4.5",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "typing-extensions",
@@ -562,7 +562,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "4.16.0",
       "license": "PSF-2.0",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "uvloop",
@@ -574,7 +574,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "0.23.0",
       "license": "MIT License",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "watchfiles",
@@ -586,7 +586,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "1.3.0",
       "license": "MIT",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "websockets",
@@ -598,7 +598,7 @@
       "purpose": "Resolved dependency",
       "resolved_version": "17.4",
       "license": "BSD-3-Clause",
-      "evidence_scope": "PR #589 e5918e18273fc6279444c9521d6b35f3bc117753"
+      "evidence_scope": "PR #589 merge checkout ee177c08f633a9514d311eeb46ad6be3d895424b (PR head e5918e18273fc6279444c9521d6b35f3bc117753)"
     },
     {
       "name": "fancy-canvas",

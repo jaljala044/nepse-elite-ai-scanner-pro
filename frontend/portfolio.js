@@ -289,6 +289,10 @@
 
   byId("portfolio-archive").addEventListener("click", async () => {
     if (!state.activeId) return;
+    if (state.pendingTransaction?.portfolio_id === state.activeId) {
+      setFormStatus("This portfolio has a transaction awaiting reconciliation. Verify the transaction before archiving it.", true);
+      return;
+    }
     if (!window.confirm("Archive this portfolio from your account? Its transaction ledger is retained; this does not erase financial records.")) return;
     const id = state.activeId;
     byId("portfolio-archive").disabled = true;
@@ -469,8 +473,36 @@
         return;
       }
       const verified = await refresh(pending.portfolio_id, found);
-      if (!verified) {
-        setFormStatus("A prior transaction exists, but its exact ledger readback is not yet verified.", true);
+      if (verified) {
+        state.pendingTransaction = null;
+        try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+        byId("portfolio-transaction-form").reset();
+        byId("portfolio-tx-fees").value = "0";
+        state.transactionDraftPortfolioId = "";
+        setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
+        return;
+      }
+      // An archived portfolio is intentionally absent from normal portfolio
+      // listings. Verify its immutable ledger through the owner's opaque-key
+      // recovery endpoint before clearing the only retry identity.
+      const recovery = await request("/v1/portfolios/transactions/idempotency/"
+        + encodeURIComponent(pending.key) + "/ledger");
+      const recovered = recovery?.transaction;
+      const ledgerContainsExactWrite = recovery?.portfolio_id === pending.portfolio_id
+        && recovery?.archived === true
+        && recovered?.id === found.id
+        && recovered?.portfolio_id === pending.portfolio_id
+        && Array.isArray(recovery.transactions)
+        && recovery.transactions.some(item => item.id === found.id
+          && item.portfolio_id === pending.portfolio_id
+          && item.symbol === found.symbol
+          && item.side === found.side
+          && item.quantity === found.quantity
+          && item.price === found.price
+          && item.fees === found.fees
+          && item.trade_date === found.trade_date);
+      if (!ledgerContainsExactWrite) {
+        setFormStatus("A prior transaction exists, but its exact archived-ledger readback is not yet verified. Keep the original retry key.", true);
         return;
       }
       state.pendingTransaction = null;
@@ -478,7 +510,7 @@
       byId("portfolio-transaction-form").reset();
       byId("portfolio-tx-fees").value = "0";
       state.transactionDraftPortfolioId = "";
-      setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
+      setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
     } catch (error) {
       if (error.status === 404) {
         const targetLoaded = await refresh(pending.portfolio_id);

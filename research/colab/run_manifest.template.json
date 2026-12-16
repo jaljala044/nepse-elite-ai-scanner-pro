@@ -1,26 +1,22 @@
 {
   "task": "issue-633",
-  "source_commit": "6ad5dedd3be34538c8be4b9bb9f19443d1bcf6cc",
+  "source_pr": 624,
+  "source_commit": "d7c8c8e2069e291c1f7fe57b085230a75d913abe",
   "execution_environment": "Google Colab free CPU",
   "colab_execution_status": "NOT_EXECUTED",
   "real_data_status": "BLOCKED_REAL_DATA",
   "real_data_reviewed_rows": 0,
   "real_data_admitted_symbols": 0,
   "synthetic_fixtures_only": true,
+  "test_suites": [
+    "backend/tests/test_ema9_55_research.py",
+    "backend/tests/test_scanner_backtest_comparison.py"
+  ],
   "historical_collection_performed": false,
   "paid_services_used": false,
   "strategy_modified": false,
   "production_signals_enabled": false,
   "performance_claims": false,
-  "pending_rules": [
-    "volume_threshold",
-    "gap_up_exclusion",
-    "news_corporate_action_exclusions",
-    "stop_loss",
-    "target",
-    "minimum_reward_risk",
-    "trailing_stop",
-    "exit_rule"
-  ],
+  "exit_rules_status": "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT",
   "outputs": []
 }

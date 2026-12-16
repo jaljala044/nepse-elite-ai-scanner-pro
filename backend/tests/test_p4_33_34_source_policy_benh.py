@@ -47,7 +47,7 @@ class DistributedSourcePolicyTests(unittest.TestCase):
     def test_default_provider_label_does_not_prove_canonical_host(self):
         r=self.base()
         self.assertEqual(r["status"],"UNVERIFIED_RESEARCH_ONLY")
-        self.assertIsNone(r["canonical_host"])
+        self.assertIsNone(r["matched_registry_host"])
 
     def test_independent_match_requires_two_distinct_reviewed_lineages(self):
         r=self.base(provider="sharehub",url="https://sharehub.example/history",

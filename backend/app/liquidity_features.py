@@ -76,7 +76,7 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
                        "bid_depth", "ask_depth", "source_validation_status",
                        "source_id", "source_payload_sha256")
     if cutoff is not None:
-        expected_fields += ("available_at", "observed_at")
+        expected_fields += ("record_type", "available_at", "observed_at")
     grouped = {}
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
@@ -87,6 +87,8 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
         if any(key not in row or row[key] is None for key in expected_fields):
             continue
         if row["source_validation_status"] != "verified":
+            continue
+        if cutoff is not None and row["record_type"] != "liquidity_quote":
             continue
         digest = str(row["source_payload_sha256"]).lower()
         if (not isinstance(row["source_id"], str) or not row["source_id"].strip()

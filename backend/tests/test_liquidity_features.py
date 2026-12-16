@@ -11,7 +11,7 @@ def fixture():
     rows = []
     for symbol, scale in (("AAA", 4.0), ("BBB", 2.0), ("CCC", 1.0)):
         for day in dates:
-            rows.append({"symbol": symbol, "session_date": day,
+            rows.append({"record_type": "liquidity_quote", "symbol": symbol, "session_date": day,
                 "turnover": 10000 * scale, "trade_count": 100 * scale,
                 "best_bid": 99.0, "best_ask": 101.0 + (4 - scale),
                 "bid_depth": 500 * scale, "ask_depth": 400 * scale,
@@ -136,6 +136,18 @@ class LiquidityFeatureTests(unittest.TestCase):
         result = liquidity_tradability_features([], expected_symbols=["AAA", "BBB", "CCC"],
                                                 session_dates=dates, decision_time="2026-01-20T17:00:00Z")
         self.assertEqual(result["reason"], "verified_quote_depth_evidence_incomplete")
+
+
+    def test_non_quote_record_type_cannot_supply_liquidity_score(self):
+        dates, rows = fixture()
+        for row in rows:
+            row["available_at"] = row["session_date"] + "T16:00:00Z"
+            row["observed_at"] = row["session_date"] + "T15:00:00Z"
+            row["record_type"] = "ohlcv"
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertEqual(result["observed_symbols"], 0)
 
 
 if __name__ == "__main__":

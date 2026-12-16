@@ -81,6 +81,32 @@ class Agent1PhysicalReadinessTests(unittest.TestCase):
         self.assertEqual(result["latest_observed_session"], "2026-03-05")
         self.assertEqual(result["latest_eligible_session"], "2026-02-03")
 
+    def test_a09_legacy_upload_date_is_observed_not_eligible(self):
+        import duckdb
+        from app import main
+        legacy_db = Path(self.tmp.name) / "legacy.duckdb"
+        con = duckdb.connect(str(legacy_db))
+        try:
+            con.execute("CREATE TABLE daily_ohlcv (symbol VARCHAR, trading_date DATE)")
+            con.execute("""
+                INSERT INTO daily_ohlcv VALUES
+                ('AAA', DATE '2026-12-01'),
+                ('AAA', DATE '2026-12-02')
+            """)
+        finally:
+            con.close()
+        with patch.dict(os.environ, {"NEPSE_STAGING_DB": str(legacy_db)}):
+            counts = main._staging_db_counts(["AAA"])
+            with patch.object(main, "EQUITY_UNIVERSE", {"symbols": ["AAA"]}):
+                readiness = main.research_readiness()
+        self.assertEqual(counts["latest_session"], "2026-12-02")
+        self.assertEqual(counts["latest_observed_session"], "2026-12-02")
+        self.assertIsNone(counts["latest_eligible_session"])
+        self.assertEqual(readiness["latest_loaded_session"], "2026-12-02")
+        self.assertEqual(readiness["latest_observed_session"], "2026-12-02")
+        self.assertIsNone(readiness["latest_eligible_session"])
+        self.assertEqual(readiness["record_counts"]["admitted_records"], 0)
+
     def test_a09_physical_ledger_coverage_is_not_latest_eligible_session(self):
         from app import release_status
         from test_release_status_generation_counts import _make_staging_db

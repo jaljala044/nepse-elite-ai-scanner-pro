@@ -11,3 +11,30 @@
 .portfolio-empty,.portfolio-disclaimer{font-size:13px;color:var(--muted)}
 #portfolio-status{padding:10px 0}
 @media(max-width:600px){.portfolio-controls{align-items:stretch;flex-direction:column}.portfolio-controls select,.portfolio-controls button{width:100%}.portfolio-panel{padding:12px}.portfolio-table-wrap table{min-width:620px}}
+
+/* Current-main indicator panels and responsive chart controls. */
+.chart-indicator-toolbar{display:grid;gap:12px;margin:14px 0}
+.chart-indicator-toggles{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0;border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.chart-indicator-toggles legend{padding:0 6px;color:var(--muted);font-size:12px}
+.chart-indicator-toggles label{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13px}
+.chart-indicator-toggles input{width:auto;margin:0}
+#chart-indicator-settings{border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:#101a27}
+#chart-indicator-settings summary{cursor:pointer;color:var(--accent);font-weight:650}
+.chart-indicator-settings-grid{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:8px 12px;margin:12px 0}
+.chart-indicator-settings-grid label{display:grid;gap:4px;margin:0;color:var(--muted);font-size:12px}
+.chart-indicator-settings-grid input{width:100%;min-width:0;padding:7px 8px}
+.chart-indicator-settings-grid input[type=color]{height:38px;padding:3px}
+.chart-layout-controls{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.chart-layout-controls label{display:grid;gap:4px;margin:0;color:var(--muted);font-size:12px}
+.chart-layout-controls input,.chart-layout-controls select{min-width:150px}
+.chart-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:14px 0;padding:12px;background:#101a27;border:1px solid var(--border);border-radius:8px}
+.chart-summary div{min-width:0}
+.chart-summary small{display:block;font-size:11px}
+.chart-summary strong{display:block;overflow-wrap:anywhere;font-size:14px;font-variant-numeric:tabular-nums}
+.chart-summary p{grid-column:1/-1;margin:0;font-size:12px}
+.chart-indicator-readouts{padding:8px 0;color:var(--muted);font-size:12px;line-height:1.7}
+.indicator-subchart{display:block;width:100%;height:auto;min-height:120px;margin:10px 0;background:#0e1723;border:1px solid var(--border);border-radius:7px;touch-action:pan-y}
+#chart-drawing-stage{position:relative}
+#chart-indicator-overlay{position:absolute;inset:0;pointer-events:none}
+@media(max-width:850px){.chart-indicator-settings-grid{grid-template-columns:repeat(2,minmax(120px,1fr))}.chart-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.chart-summary p{grid-column:1/-1}}
+@media(max-width:480px){.chart-indicator-settings-grid{grid-template-columns:1fr}.chart-layout-controls{align-items:stretch;flex-direction:column}.chart-layout-controls label,.chart-layout-controls input,.chart-layout-controls select,.chart-layout-controls button{width:100%}.chart-summary{grid-template-columns:1fr 1fr}}

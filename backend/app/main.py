@@ -1067,7 +1067,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         "ELSE upper(security_id) END")
             cand_filter = sym_in(sym_expr) if cands else None
             eligible_filter = (
-                "eligibility_status = 'ELIGIBLE' AND "
+                "COALESCE(eligibility_status, '') = 'ELIGIBLE' AND "
                 "(restriction_flags IS NULL OR "
                 "CAST(restriction_flags AS VARCHAR) IN ('', '[]'))"
             )
@@ -1160,7 +1160,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             break
                         terms = []
                         if "eligibility_status" in cols:
-                            terms.append('"eligibility_status" = \'ELIGIBLE\'')
+                            terms.append('COALESCE("eligibility_status", \'\') = \'ELIGIBLE\'')
                         if "restriction_flags" in cols:
                             terms.append(
                                 '("restriction_flags" IS NULL OR '
@@ -1173,7 +1173,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         price_dates[tbl] = dc
                         price_eligibility[tbl] = " AND ".join(terms) if terms else "TRUE"
                         price_eligibility_proven[tbl] = (
-                            '"eligibility_status" = \'ELIGIBLE\''
+                            'COALESCE("eligibility_status", \'\') = \'ELIGIBLE\''
                             if "eligibility_status" in cols else "FALSE")
                 if price_tables:
                     union = " UNION ALL ".join(

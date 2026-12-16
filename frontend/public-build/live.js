@@ -12,6 +12,14 @@
     ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const pct = v => (typeof v === "number" && isFinite(v)) ? (v > 0 ? "+" : "") + fmt(v) + "%" : "—";
+  function quoteFreshnessLabel(freshness) {
+    const raw = freshness && freshness.last_updated;
+    const timestamp = typeof raw === "string" && Number.isFinite(Date.parse(raw)) ? raw : null;
+    if (!timestamp) return "FRESHNESS UNKNOWN — source timestamp unavailable or invalid";
+    const age = Number.isFinite(freshness.age_seconds) && freshness.age_seconds >= 0
+      ? " · " + Math.round(freshness.age_seconds / 60) + "m old" : "";
+    return "as of " + esc(timestamp) + age + (freshness.stale === true ? " · STALE" : "");
+  }
 
   async function j(url, opts) {
     const r = await fetch(url, opts ? { ...opts, cache: "no-store", signal: AbortSignal.timeout(25000) } : { cache: "no-store", signal: AbortSignal.timeout(25000) });
@@ -413,7 +421,7 @@
         `O ${fmt(it.open)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
         `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · ` +
         `Prev close ${fmt(it.previous_close)}` +
-        (f.last_updated ? ` · <small>as of ${esc(f.last_updated)}${f.age_seconds != null ? ` (${Math.round(f.age_seconds / 60)}m)` : ""}${f.stale ? " STALE" : ""}</small>` : "") +
+        ` · <small>${quoteFreshnessLabel(f)}</small>` +
         (fs ? ` <br><small>Last floorsheet ${esc(fs.session)}: O ${fmt(fs.open)} H ${fmt(fs.high)} L ${fmt(fs.low)} C ${fmt(fs.close)} · ${fmt(fs.volume, 0)} sh · ${fmt(fs.amount, 0)} Rs · ${fmt(fs.trades, 0)} trades</small>` : "");
     }).catch(e => {
       if (current !== quoteGeneration) return;

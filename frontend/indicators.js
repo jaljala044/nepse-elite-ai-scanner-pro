@@ -54,13 +54,16 @@
     return {session:{date:latest.date,high:latest.high,low:latest.low,close:latest.close},previous:previous?{date:previous.date,close:previous.close}:null,visible:{high:visible[high].high,highIndex:high,low:visible[low].low,lowIndex:low,lastClose:visible.at(-1).close,lastDate:visible.at(-1).date}};
   }
   // Keep coincident marker prices exact while assigning separate horizontal lanes and labels.
-  function priceMarkerDisplay(markers){
+  function priceMarkerDisplay(markers,options={}){
     if(!Array.isArray(markers))throw new TypeError("Markers must be an array");
+    const min=Number.isFinite(options.min)?options.min:null,max=Number.isFinite(options.max)?options.max:null,height=Number.isFinite(options.height)&&options.height>0?options.height:null,threshold=Number.isFinite(options.threshold)?Math.max(0,options.threshold):0;
+    const usePixels=min!==null&&max!==null&&max>min&&height!==null&&threshold>0;
     const groups=[];
     for(const marker of markers){
       if(!marker||!Number.isFinite(marker.price)||typeof marker.text!=="string"||typeof marker.color!=="string"||typeof marker.dash!=="string")continue;
-      let group=groups.find(g=>g.price===marker.price);
-      if(!group){group={price:marker.price,items:[]};groups.push(group);}
+      const pixel=usePixels?(marker.price-min)/(max-min)*height:marker.price;
+      let group=groups.find(g=>usePixels?Math.abs(g.pixel-pixel)<=threshold:g.price===marker.price);
+      if(!group){group={price:marker.price,pixel,items:[]};groups.push(group);}
       group.items.push(marker);
     }
     const output=[];

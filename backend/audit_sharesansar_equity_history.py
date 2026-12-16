@@ -29,7 +29,7 @@ MAX_FILE_BYTES = 20 * 1024 * 1024
 
 
 def _github_api_headers() -> dict[str, str]:
-    headers = _github_api_headers()
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     if token:
         headers["Authorization"] = "Bearer " + token

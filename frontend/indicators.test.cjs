@@ -164,5 +164,24 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.ok(stockDetailsSource.includes("setTextIfPresent"));
  assert.ok(fs.readFileSync(__dirname+"/index.html","utf8").includes('id="sd-session-candle"'));
  const serviceWorkerSource=fs.readFileSync(__dirname+"/sw.js","utf8");
- assert.match(serviceWorkerSource,/nepse-shell-v30/);
+ assert.match(serviceWorkerSource,/nepse-shell-v31/);
 }
+
+ // CH03 weighted averages: complete trailing windows, null propagation and volume guards.
+ assert.deepEqual(I.wma([1,2,3,4],3),[null,null,14/6,20/6]);
+ assert.deepEqual(I.wma([1,null,3,4],2),[null,null,null,11/3]);
+ assert.deepEqual(I.vwma([10,20,30],[1,3,2],2),[null,17.5,24]);
+ assert.deepEqual(I.vwma([10,20,30],[0,0,2],2),[null,null,30]);
+ assert.deepEqual(I.vwma([10,20,30],[1,null,2],2),[null,null,null]);
+ assert.throws(()=>I.vwma([1],[1,2],1),TypeError);
+ assert.throws(()=>I.vwma([1],[-1],1),TypeError);
+ assert.throws(()=>I.wma([1],0),RangeError);
+ assert.deepEqual(I.wma(a,7).slice(0,80),I.wma(a.slice(0,80),7));
+ const weightedVolume=a.map(x=>x%7);
+ assert.deepEqual(I.vwma(a,weightedVolume,7).slice(0,80),I.vwma(a.slice(0,80),weightedVolume.slice(0,80),7));
+ assert.ok(chartHtml.includes('id="chart-wma20"'));
+ assert.ok(chartHtml.includes('id="chart-vwma20"'));
+ assert.ok(chartHtml.includes('id="chart-period-wma20"'));
+ assert.ok(chartHtml.includes('id="chart-period-vwma20"'));
+ assert.ok(chartSource.includes("I.wma(close,periods.wma20)"));
+ assert.ok(chartSource.includes("I.vwma(close,volume,periods.vwma20)"));

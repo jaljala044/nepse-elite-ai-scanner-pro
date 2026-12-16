@@ -25,6 +25,7 @@ def detect_structure(rows: list[dict], pivot_width: int = 2, equal_tolerance: fl
     broken_levels = set()
     breakout_engine = FailedBreakoutEngine(FailedBreakoutConfig(pivot_width=pivot_width))
     emitted_failures = set()
+    breakout_unavailable_reason = None
     last_opposing: dict[str, int] = {}
     open_zones: dict[str, dict] = {}
     retested_zones = set()
@@ -73,24 +74,32 @@ def detect_structure(rows: list[dict], pivot_width: int = 2, equal_tolerance: fl
 
         # The same V2 lifecycle is used for descriptive chart observations.
         # This low-level path does not certify calendar continuity or eligibility.
-        breakout_engine.process(Candle(day, opening, high, low, close, float(row["volume"])))
-        for candidate in breakout_engine.candidates.values():
-            if candidate.candidate_id in emitted_failures:
-                continue
-            if candidate.state != BreakoutState.FAILURE_CONFIRMED:
-                continue
-            if candidate.resolution_session != day:
-                continue
-            side = "high" if candidate.direction == "bullish" else "low"
-            emit("failed_breakout", day,
-                 [candidate.pivot_session, candidate.pivot_confirmed_session,
-                  candidate.trigger_session], side=side, direction=candidate.direction,
-                 level=candidate.level, breakout_date=candidate.trigger_session,
-                 pivot_date=candidate.pivot_session, observed_close=close,
-                 candidate_id=candidate.candidate_id,
-                 classification="research_only_v2_strict_close_reentry",
-                 calendar_verified=False)
-            emitted_failures.add(candidate.candidate_id)
+        if breakout_engine is not None:
+            try:
+                breakout_engine.process(Candle(day, opening, high, low, close, float(row["volume"])))
+                for candidate in breakout_engine.candidates.values():
+                    if candidate.candidate_id in emitted_failures:
+                        continue
+                    if candidate.state != BreakoutState.FAILURE_CONFIRMED:
+                        continue
+                    if candidate.resolution_session != day:
+                        continue
+                    side = "high" if candidate.direction == "bullish" else "low"
+                    emit("failed_breakout", day,
+                         [candidate.pivot_session, candidate.pivot_confirmed_session,
+                          candidate.trigger_session], side=side, direction=candidate.direction,
+                         level=candidate.level, breakout_date=candidate.trigger_session,
+                         pivot_date=candidate.pivot_session, observed_close=close,
+                         candidate_id=candidate.candidate_id,
+                         classification="research_only_v2_strict_close_reentry",
+                         calendar_verified=False)
+                    emitted_failures.add(candidate.candidate_id)
+            except (ValueError, OverflowError) as exc:
+                # Breakout research is an optional overlay. A derived-value
+                # failure must not discard valid legacy structure observations
+                # or abort a multi-symbol scan.
+                breakout_unavailable_reason = str(exc)
+                breakout_engine = None
 
         # A swing confirmed by the current bar is eligible to break only on
         # subsequent bars.
@@ -183,6 +192,7 @@ def detect_structure(rows: list[dict], pivot_width: int = 2, equal_tolerance: fl
         "limitations": [
             "Daily OHLCV observations are proxies for chart structure.",
             "Zone touches and invalidations use completed bars. Intraday order is unavailable.",
+            *([f"Failed-breakout research overlay unavailable after derived-value validation: {breakout_unavailable_reason}"] if breakout_unavailable_reason else []),
         ],
     }
 

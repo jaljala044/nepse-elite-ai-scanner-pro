@@ -1,0 +1,271 @@
+"""Authenticated, read-only lifecycle-scoped historical readiness API.
+
+The route consumes only repository/deployment-owned evidence. It never accepts
+caller-supplied OHLCV, calendar, lifecycle, rights, identity or eligibility.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from .historical_scope import audit_scope
+from .scoped_historical_eligibility import review_scoped_history
+from .scanner_eligibility import load_reviewed_rows
+from .session_calendar import load_calendar
+
+
+ROOT = Path(__file__).resolve().parents[2]
+CALENDAR_PATH = ROOT / "data/reference/nepse_session_calendar.csv"
+LIFECYCLE_PATH = ROOT / "data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv"
+CANONICAL_ROWS_PATH = ROOT / "data/reference/scanner_canonical_reviewed_rows.json"
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_REQUIRED_LIFECYCLE_FIELDS = {
+    "security_id", "symbol", "valid_from", "valid_to",
+    "valid_from_evidence_status", "valid_from_evidence_uri",
+    "valid_from_evidence_sha256", "valid_to_evidence_sha256",
+    "lifecycle_events_sha256", "lifecycle_completeness_status",
+    "suspensions_json", "suspensions_sha256",
+}
+_REQUIRED_ROW_FIELDS = {
+    "observation_status", "evidence_id", "source_payload_sha256",
+    "available_at", "rights_status", "adjustment_basis",
+}
+_OHLCV_FIELDS = ("open", "high", "low", "close", "volume")
+_REQUIRED_WARMUP_SESSIONS = 200
+_MINIMUM_IN_WINDOW_SESSIONS = 120
+
+
+class ScopedHistoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str = Field(min_length=1, max_length=16, pattern=r"^[A-Z0-9.-]+$")
+    available_as_of: str
+    years: Literal[3, 5] = 3
+
+
+def _sha256(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _read_snapshot(path: Path) -> tuple[bytes, str]:
+    try:
+        with path.open("rb") as handle:
+            raw = handle.read()
+    except OSError as exc:
+        raise ValueError("scoped_evidence_file_unavailable") from exc
+    return raw, _sha256(raw)
+
+
+def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
+    calendar_raw, calendar_sha = _read_snapshot(CALENDAR_PATH)
+    calendar = load_calendar(CALENDAR_PATH)
+    if _read_snapshot(CALENDAR_PATH)[1] != calendar_sha:
+        raise ValueError("calendar_changed_during_read")
+
+    canonical_raw, canonical_sha = _read_snapshot(CANONICAL_ROWS_PATH)
+    canonical_rows = load_reviewed_rows(CANONICAL_ROWS_PATH)
+    if _read_snapshot(CANONICAL_ROWS_PATH)[1] != canonical_sha:
+        raise ValueError("canonical_rows_changed_during_read")
+    try:
+        canonical_document = json.loads(canonical_raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError("canonical_rows_manifest_invalid") from exc
+    if (not isinstance(canonical_document, dict)
+            or canonical_document.get("schema_version") != 1
+            or not isinstance(canonical_document.get("records"), list)):
+        raise ValueError("canonical_rows_manifest_invalid")
+
+    lifecycle_raw, lifecycle_sha = _read_snapshot(LIFECYCLE_PATH)
+    try:
+        reader = csv.DictReader(io.StringIO(lifecycle_raw.decode("utf-8-sig"), newline=""))
+        headers = set(reader.fieldnames or [])
+        lifecycle_rows = list(reader)
+    except (UnicodeDecodeError, csv.Error) as exc:
+        raise ValueError("lifecycle_manifest_invalid") from exc
+    lifecycle_by_symbol = {}
+    for row in lifecycle_rows:
+        row_symbol = (row.get("symbol") or "").strip().upper()
+        if not row_symbol or row_symbol in lifecycle_by_symbol:
+            raise ValueError("lifecycle_symbol_missing_or_duplicate")
+        lifecycle_by_symbol[row_symbol] = row
+
+    scope = audit_scope(calendar, available_as_of=cutoff, years=years)
+    selected_rows = [
+        dict(row) for (row_symbol, _day), row in canonical_rows.items()
+        if row_symbol == symbol
+    ]
+    lifecycle_row = lifecycle_by_symbol.get(symbol)
+    blockers = []
+
+    if not lifecycle_row:
+        blockers.append("lifecycle_record_missing")
+        lifecycle = None
+        security_id = None
+    else:
+        security_id = (lifecycle_row.get("security_id") or "").strip()
+        if not _REQUIRED_LIFECYCLE_FIELDS <= headers:
+            blockers.append("lifecycle_manifest_missing_required_evidence_fields")
+        status = (lifecycle_row.get("valid_from_evidence_status") or "").strip()
+        valid_from = (lifecycle_row.get("valid_from") or "").strip()
+        valid_from_sha = (lifecycle_row.get("valid_from_evidence_sha256") or "").strip()
+        event_sha = (lifecycle_row.get("lifecycle_events_sha256") or "").strip()
+        suspension_sha = (lifecycle_row.get("suspensions_sha256") or "").strip()
+        if (status != "verified_primary_first_trade"
+                or not valid_from or not _SHA256.fullmatch(valid_from_sha)
+                or not _SHA256.fullmatch(event_sha)
+                or not _SHA256.fullmatch(suspension_sha)
+                or lifecycle_row.get("lifecycle_completeness_status") != "verified_complete"):
+            blockers.append("lifecycle_primary_evidence_or_event_coverage_unverified")
+            lifecycle = None
+        else:
+            try:
+                suspensions = json.loads(lifecycle_row["suspensions_json"])
+                if not isinstance(suspensions, list):
+                    raise ValueError
+                lifecycle = {
+                    "listing_date": valid_from,
+                    "delisting_date": (lifecycle_row.get("valid_to") or "").strip() or None,
+                    "suspensions": suspensions,
+                }
+                # Validate all dates before the adapter sees the lifecycle.
+                datetime.strptime(valid_from, "%Y-%m-%d")
+                if lifecycle["delisting_date"]:
+                    datetime.strptime(lifecycle["delisting_date"], "%Y-%m-%d")
+            except (KeyError, TypeError, ValueError):
+                blockers.append("lifecycle_manifest_values_invalid")
+                lifecycle = None
+
+    if not selected_rows:
+        blockers.append("canonical_reviewed_ohlcv_unavailable")
+    else:
+        normalized = []
+        for row in selected_rows:
+            missing = _REQUIRED_ROW_FIELDS - set(row)
+            if missing:
+                blockers.append("canonical_row_evidence_contract_incomplete")
+                break
+            digest = str(row.get("source_payload_sha256") or "").lower()
+            if (not _SHA256.fullmatch(digest)
+                    or not isinstance(row.get("evidence_id"), str)
+                    or not row["evidence_id"].strip()
+                    or row.get("rights_status") != "approved"
+                    or row.get("observation_status") not in {"traded", "no_trade"}
+                    or row.get("adjustment_basis") not in {
+                        "raw_unadjusted", "split_adjusted", "total_return_adjusted"
+                    }):
+                blockers.append("canonical_row_evidence_contract_invalid")
+                break
+            normalized.append({
+                "session_date": row["date"],
+                "observation_status": row["observation_status"],
+                "evidence_id": row["evidence_id"],
+                "source_sha256": digest,
+                "available_at": row["available_at"],
+                "rights_status": row["rights_status"],
+                "adjustment_basis": row["adjustment_basis"],
+                "ohlcv": ({key: row[key] for key in _OHLCV_FIELDS}
+                          if row["observation_status"] == "traded" else None),
+            })
+        selected_rows = normalized
+
+    verified_open = scope["groups"]["verified_open"]
+    if not verified_open:
+        blockers.append("no_exchange_verified_open_sessions")
+    if scope["groups"]["unresolved"]:
+        blockers.append("unresolved_calendar_dates")
+
+    return {
+        "calendar": calendar,
+        "calendar_sha256": calendar_sha,
+        "lifecycle_sha256": lifecycle_sha,
+        "canonical_rows_sha256": canonical_sha,
+        "security_id": security_id,
+        "lifecycle": lifecycle,
+        "records": selected_rows,
+        "scope": scope,
+        "blockers": sorted(set(blockers)),
+        "coverage": {
+            "canonical_reviewed_rows": len(selected_rows),
+            "exchange_verified_open_sessions": len(verified_open),
+            "exchange_verified_closed_sessions": len(scope["groups"]["verified_closed"]),
+            "unresolved_calendar_dates": len(scope["groups"]["unresolved"]),
+            "lifecycle_source_status": (
+                lifecycle_row.get("valid_from_evidence_status")
+                if lifecycle_row else "missing"
+            ),
+            "lifecycle_required_fields_present": _REQUIRED_LIFECYCLE_FIELDS <= headers,
+        },
+    }
+
+
+def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -> dict:
+    try:
+        cutoff = datetime.fromisoformat(available_as_of.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError):
+        raise ValueError("available_as_of_must_be_timezone_aware") from None
+    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+        raise ValueError("available_as_of_must_be_timezone_aware")
+    if cutoff.astimezone(timezone.utc) > datetime.now(timezone.utc):
+        raise ValueError("available_as_of_cannot_be_in_future")
+
+    inputs = _load_inputs(symbol, available_as_of, years)
+    blockers = list(inputs["blockers"])
+    review = None
+    if not blockers:
+        review = review_scoped_history(
+            inputs["records"], calendar=inputs["calendar"], symbol=symbol,
+            lifecycle=inputs["lifecycle"], available_as_of=available_as_of,
+            years=years, required_warmup_sessions=_REQUIRED_WARMUP_SESSIONS,
+            minimum_sessions=_MINIMUM_IN_WINDOW_SESSIONS,
+        )
+        blockers.extend(review["blockers"])
+
+    review_candidate = bool(review and review["review_candidate"] and not blockers)
+    return {
+        "mode": "research_only",
+        "status": "eligible_for_independent_review" if review_candidate else "blocked",
+        "symbol": symbol,
+        "security_id": inputs["security_id"],
+        "available_as_of": cutoff.astimezone(timezone.utc).isoformat(),
+        "years": years,
+        "scope": inputs["scope"],
+        "coverage": inputs["coverage"],
+        "evidence_sha256": {
+            "calendar": inputs["calendar_sha256"],
+            "lifecycle": inputs["lifecycle_sha256"],
+            "canonical_rows": inputs["canonical_rows_sha256"],
+        },
+        "review": review,
+        "blockers": sorted(set(blockers)),
+        "review_candidate": review_candidate,
+        "exploratory_replay_allowed": bool(
+            review_candidate and review and review["exploratory_replay_allowed"]),
+        "approved_backtest": False,
+        "canonical_promotion_allowed": False,
+        "training_allowed": False,
+        "production_eligible": False,
+        "buy_authorized": False,
+        "decision": "NO_TRADE",
+    }
+
+
+router = APIRouter()
+
+
+@router.post("/v1/research/scoped-history")
+def scoped_history(request: ScopedHistoryRequest):
+    try:
+        return evaluate_scoped_history(
+            request.symbol, request.available_as_of, request.years)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="Scoped history evidence unavailable") from exc

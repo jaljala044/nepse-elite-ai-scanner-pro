@@ -42,3 +42,8 @@ Three additional priority-date transaction extracts were also inspected from tha
 The independent per-day summary candidates differ materially from the extracted archive on all three dates. These extracts are **PARTIAL / NOT CERTIFIED**. Preserve the disagreements as unresolved evidence; do not arithmetic-patch, select a preferred source, or promote these records.
 
 This follow-up adds evidence status only. No canonical rows, source archives, eligibility gates, or production release controls are changed. All 841 OHLCV anomaly keys and unresolved floorsheet records remain quarantined/review-only pending independent evidence and review.
+## Additional owner evidence — 2026-11-30 (review-only)
+
+A follow-up comparison found that the pinned ShareSansar-derived source reproduces all five OHLCV fields for 840 of the 841 quarantined observations. Because this is shared lineage, it is not an independent correction source; all 841 anomaly keys remain quarantined. Five direct provider captures were separately reported to reconcile date-specific contract counts, volume, high, low and turnover. Their publisher opens equal the previous close (four are zero); MERO's only matched contract at NPR 392 supports only a review-only open candidate. Direct March and October 2017 captures reproduce the disputed publisher totals, while NCCB is absent from the March table. These observations do not establish canonical replacement values or justify releasing any quarantined key.
+
+The prior owner evidence report records independent approvals as absent at that checkpoint. Preserve source-specific evidence and do not merge shared-lineage agreement with independent corroboration.

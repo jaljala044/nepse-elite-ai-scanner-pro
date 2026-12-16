@@ -54,6 +54,7 @@
   }
   const api=Object.freeze({summarize,validRows});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseStockOverview=api;
+  if(root.document?.addEventListener)root.document.addEventListener("nepse-chart-data-error",event=>{const detail=event.detail||{};const symbol=typeof detail.symbol==="string"?detail.symbol:"Selected symbol";const message=typeof detail.message==="string"?detail.message:"Daily history unavailable";render(null,"");const status=root.document.getElementById("stock-overview-status");if(status)status.textContent=symbol+" · UNKNOWN — "+message;});
   if(root.document?.addEventListener)root.document.addEventListener("nepse-chart-data",event=>{
     const detail=event.detail||{};
     try{render(summarize(detail.dailyRows||[]),detail.symbol||"");}

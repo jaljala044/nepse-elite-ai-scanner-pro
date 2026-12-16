@@ -65,16 +65,43 @@ function syncSettings(record,updateControls=false){
  }
  periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;rsiSmoothing=record.rsiSmoothing;psarStep=record.psarStep;psarMax=record.psarMax;lineWidth=record.lineWidth;lineStyle=record.lineStyle;lineOpacity=record.lineOpacity;panelHeight=record.panelHeight;savedSettings=cloneSettings(record);
 }
-function persistSettingsPatch(patch){
+let unsavedSettingsPatch={};
+function mergeSettingsPatch(a,b){
+ return {...a,...b,periods:{...(a.periods||{}),...(b.periods||{})},colors:{...(a.colors||{}),...(b.colors||{})},visibility:{...(a.visibility||{}),...(b.visibility||{})}};
+}
+function applySettingsPatch(record,patch){
+ const merged={...record,periods:{...record.periods,...(patch.periods||{})},colors:{...record.colors,...(patch.colors||{})},visibility:{...record.visibility,...(patch.visibility||{})}};
+ for(const key of ["bandMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight"])if(patch[key]!==undefined)merged[key]=patch[key];
+ return merged;
+}
+async function persistSettingsPatch(patch){
+ unsavedSettingsPatch=mergeSettingsPatch(unsavedSettingsPatch,patch);
  try{
-  const raw=localStorage.getItem(settingsKey),latest=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
-  if(!latest)return false;
-  const merged={...latest,periods:{...latest.periods,...(patch.periods||{})},colors:{...latest.colors,...(patch.colors||{})},visibility:{...latest.visibility,...(patch.visibility||{})}};
-  for(const key of ["bandMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight"])if(patch[key]!==undefined)merged[key]=patch[key];
-  if(!validSettings(merged))return false;
-  localStorage.setItem(settingsKey,JSON.stringify(merged));syncSettings(merged,true);return true;
+  const locks=globalThis.navigator?.locks;
+  if(!locks||typeof locks.request!=="function")return false;
+  const saved=await locks.request(settingsKey,{mode:"exclusive"},async()=>{
+   const raw=localStorage.getItem(settingsKey),latest=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
+   if(!latest)return false;
+   const merged=applySettingsPatch(latest,unsavedSettingsPatch);
+   if(!validSettings(merged))return false;
+   localStorage.setItem(settingsKey,JSON.stringify(merged));
+   const verifyRaw=localStorage.getItem(settingsKey);if(verifyRaw===null)return false;
+   const verified=normalizeSettings(JSON.parse(verifyRaw));if(!verified)return false;
+   syncSettings(verified,true);unsavedSettingsPatch={};return true;
+  });
+  return saved===true;
  }catch{return false;}
 }
+async function reconcileSettingsFromStorage(){
+ try{
+  const raw=localStorage.getItem(settingsKey),record=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
+  if(!record)return;
+  const current=applySettingsPatch(record,unsavedSettingsPatch);
+  if(!validSettings(current))return;
+  syncSettings(current,true);draw();
+ }catch{}
+}
+
 function restoreIndicatorSettings(){
  try{
   const raw=localStorage.getItem(settingsKey);
@@ -84,15 +111,15 @@ function restoreIndicatorSettings(){
   syncSettings(record,true);status("chart-settings-status","Saved browser indicator settings restored. Scanner strategy unchanged.");
  }catch{syncSettings(defaultSettings(),true);status("chart-settings-status","Saved indicator settings unavailable; factory defaults retained.");}
 }
-function visibilityChanged(id){
- const saved=persistSettingsPatch({visibility:{[id]:!!el(id)?.checked}});
+async function visibilityChanged(id){
+ const saved=await persistSettingsPatch({visibility:{[id]:!!el(id)?.checked}});
  status("chart-settings-status",saved?"Chart visibility saved without replacing other tabs' settings.":"Chart visibility applied in memory; browser storage unavailable.");draw();
 }
-if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",event=>{
- if(event.key===settingsKey){try{const record=event.newValue===null?defaultSettings():normalizeSettings(JSON.parse(event.newValue));if(record){syncSettings(record,true);draw();}}catch{}}
- if(event.key===layoutKey)refreshLayouts();
+if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",async event=>{
+ if(event.key===settingsKey||event.key===null)await reconcileSettingsFromStorage();
+ if(event.key===layoutKey||event.key===null)refreshLayouts();
 });
-function applyIndicatorSettings(){
+async function applyIndicatorSettings(){
  const next={...periods};
  for(const key of Object.keys(periodDefaults)){const input=el("chart-period-"+key),raw=input?.value,v=input&&raw!==""?Number(raw):periods[key];if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return false;}next[key]=v;}
  const multiplierInput=el("chart-band-multiplier"),m=multiplierInput&&multiplierInput.value!==""?Number(multiplierInput.value):bandMultiplier;
@@ -113,10 +140,10 @@ function applyIndicatorSettings(){
  const scalar={bandMultiplier:m,rsiSmoothing:smoothing,psarStep:step,psarMax:max,lineWidth:width,lineStyle:style,lineOpacity:opacity,panelHeight:height};
  for(const [key,value] of Object.entries(scalar))if(value!==savedSettings[key])patch[key]=value;
  periods=next;colors=nextColors;bandMultiplier=m;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
- const saved=persistSettingsPatch(patch);
+ const saved=await persistSettingsPatch(patch);
  status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
 }
-function resetIndicatorSettings(){
+async function resetIndicatorSettings(){
  for(const [key,v] of Object.entries(periodDefaults)){const input=el("chart-period-"+key);if(input)input.value=v;}
  for(const [key,v] of Object.entries(colorDefaults)){const input=el("chart-color-"+key);if(input)input.value=v;}
  const defaults=defaultSettings();
@@ -124,7 +151,7 @@ function resetIndicatorSettings(){
  for(const [id,value] of Object.entries(controlValues)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const id of visibilityIds){const input=el(id);if(input)input.checked=visibilityDefaults[id];}
  periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=2;rsiSmoothing="SMMA";psarStep=.02;psarMax=.2;lineWidth=1.7;lineStyle="solid";lineOpacity=1;panelHeight=125;
- const saved=persistSettingsPatch(defaults);
+ const saved=await persistSettingsPatch(defaults);
  status("chart-settings-status",saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
 }
 // Saved layouts use stable IDs and an exclusive browser lock; unsafe concurrent writes are refused.
@@ -160,7 +187,7 @@ function refreshLayouts(){
  list.value=entries.some(e=>e.id===selected)?selected:"";
 }
 function snapshotLayout(){return {version:1,frame:el("chart-frame").value,count:Number(el("chart-count").value),periods:{...periods},colors:{...colors},checks:Object.fromEntries(layoutChecks.map(k=>[k,!!el("chart-"+k)?.checked])),smoothing:rsiSmoothing,multiplier:bandMultiplier,step:psarStep,max:psarMax,width:lineWidth,opacity:lineOpacity,height:panelHeight,style:lineStyle};}
-function restoreLayout(x){
+async function restoreLayout(x){
  if(!validLayout(x))throw Error("Invalid layout");
  if(!hasSmoothingMethod(globalThis.NepseIndicators,x.smoothing))throw Error("This layout requires an RSI smoothing method unavailable in the loaded indicator library.");
  if(x.checks.psar&&typeof globalThis.NepseIndicators?.psar!=="function")throw Error("This layout requires Parabolic SAR unavailable in the loaded indicator library.");
@@ -170,7 +197,7 @@ function restoreLayout(x){
  for(const [id,value] of Object.entries(controls)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const k of layoutChecks){const input=el("chart-"+k);if(input)input.checked=x.checks[k];}
  const previousFrame=el("chart-frame").value;el("chart-frame").value=x.frame;el("chart-count").value=x.count;
- if(applyIndicatorSettings()!==true)throw Error("Saved layout could not be applied; previous applied settings remain active.");
+ if(await applyIndicatorSettings()!==true)throw Error("Saved layout could not be applied; previous applied settings remain active.");
  if(previousFrame!==x.frame)el("chart-frame").dispatchEvent(new Event("change",{bubbles:true}));
 }
 async function withLayoutLock(task){
@@ -194,7 +221,7 @@ async function layoutAction(action){
    }else{
     const entry=entries.find(e=>e.id===selected);
     if(!entry){refreshLayouts();throw Error("Saved layout changed in another tab or is no longer available. The list was refreshed; select it again.");}
-    if(action==="load"){restoreLayout(entry.layout);status("chart-layout-status","Loaded browser-local layout.");}
+    if(action==="load"){await restoreLayout(entry.layout);status("chart-layout-status","Loaded browser-local layout.");}
     else if(action==="delete"){
      const next=entries.filter(e=>e.id!==entry.id);localStorage.setItem(layoutKey,JSON.stringify(next));
      if(readLayouts().some(e=>e.id===entry.id))throw Error("Layout deletion could not be verified; retry.");
@@ -342,9 +369,9 @@ async function structure(){if(!symbol||!rows.length)return;const id=generation,r
 restoreIndicatorSettings();
 for(const action of ["save","load","delete"])el("chart-layout-"+action)?.addEventListener("click",()=>{void layoutAction(action);});
 refreshLayouts();
-el("chart-settings-apply").addEventListener("click",applyIndicatorSettings);
-el("chart-settings-reset").addEventListener("click",resetIndicatorSettings);
-for(const id of visibilityIds)el(id)?.addEventListener("change",()=>visibilityChanged(id));
+el("chart-settings-apply").addEventListener("click",async()=>{await applyIndicatorSettings();});
+el("chart-settings-reset").addEventListener("click",async()=>{await resetIndicatorSettings();});
+for(const id of visibilityIds)el(id)?.addEventListener("change",async()=>{await visibilityChanged(id);});
 for(const id of ["chart-zone-type","chart-zone-state","chart-liquidity"])el(id)?.addEventListener("change",draw);
 el("chart-plan-run")?.addEventListener("click",()=>{
   scenarioPlan=null;

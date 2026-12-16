@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.source_trust_registry import (
     _event_hash, verify_promotion_ledger_text, append_promotion_event,
-    verify_promotion_ledger,
+    verify_promotion_ledger, active_promoted_record_ids,
 )
 
 
@@ -38,12 +38,54 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertIn("line_3:duplicate_decision_id", result["errors"])
 
-    def test_invalid_decision_ids(self):
+    def test_legacy_invalid_decision_ids_remain_auditable_but_are_withheld(self):
         for value in (None, "", [], {}, False, 1):
             with self.subTest(value=value):
                 result = audit(chain([value]))
-                self.assertFalse(result["valid"])
-                self.assertIn("line_1:invalid_decision_id", result["errors"])
+                self.assertTrue(result["valid"])
+                self.assertEqual(result["errors"], [])
+                self.assertIn("line_1:legacy_invalid_decision_id_withheld",
+                              result["warnings"])
+
+    def test_legacy_invalid_decision_ids_do_not_block_append_or_activate_records(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            events = []
+            previous = None
+            for decision_id, action, record_id, accepted in (
+                ("valid-prior", "promote", "OLD", True),
+                (1, "revoke", "OLD", False),
+                ("", "promote", "NEW", True),
+            ):
+                event = {
+                    "decision_id": decision_id, "action": action,
+                    "record_id": record_id, "accepted": accepted,
+                    "previous_event_sha256": previous,
+                }
+                event["event_sha256"] = _event_hash(event)
+                previous = event["event_sha256"]
+                events.append(event)
+            original_lines = [json.dumps(event, sort_keys=True, separators=(",", ":"))
+                              for event in events]
+            path.write_text("\\n".join(original_lines) + "\\n")
+
+            result = verify_promotion_ledger(path)
+            self.assertTrue(result["valid"])
+            self.assertEqual(len(result["warnings"]), 2)
+            self.assertEqual(path.read_text().splitlines(), original_lines)
+            # The legacy malformed revoke cannot reactivate the earlier valid
+            # promotion, and the malformed promotion itself is never admitted.
+            self.assertEqual(active_promoted_record_ids(path), set())
+
+            append_promotion_event(path, {
+                "decision_id": "valid-next", "action": "reject",
+                "record_id": None, "accepted": False,
+            })
+            after = verify_promotion_ledger(path)
+            self.assertTrue(after["valid"])
+            self.assertEqual(len(after["events"]), 4)
+            self.assertEqual(len(after["warnings"]), 2)
+            self.assertEqual(active_promoted_record_ids(path), set())
 
     def test_payload_tampering(self):
         events = chain(["a", "b"])

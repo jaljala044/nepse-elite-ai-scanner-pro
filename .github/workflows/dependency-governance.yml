@@ -110,7 +110,7 @@ jobs:
           for dir in frontend e2e; do
             (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund && npm ls --all)
           done
-          (cd frontend && npm run check && npm run build)
+          (cd frontend && npm run build && npm run check)
           cp -a frontend/public-build /tmp/frontend-first
           (cd frontend && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
           diff -r /tmp/frontend-first frontend/public-build

@@ -30,11 +30,11 @@ jobs:
       - name: Install pinned chart dependency
         working-directory: frontend
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Syntax checks and isolated build
+      - name: Build public assets before source and bundle regression checks
         working-directory: frontend
         run: |
-          npm run check
           npm run build
+          npm run check
           test -s public-build/vendor/lightweight-charts.standalone.production.mjs
           test -s public-build/vendor/LICENSE
           test -s public-build/vendor/NOTICE

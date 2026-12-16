@@ -90,7 +90,15 @@ async function main() {
     const context=await browser.newContext({viewport:{width:1280,height:900}});
     const page=await context.newPage(), errors=[];
     page.on("pageerror",e=>errors.push(e.message));
-    await page.addInitScript(()=>{window.confirm=()=>true;});
+    await page.addInitScript(()=>{
+      window.confirm=()=>true;
+      const originalSetItem=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value){
+        if(key==="nepse.portfolio.pending-transaction.v1"&&window.__failPendingTransactionStorage)
+          throw new DOMException("Storage disabled for regression","QuotaExceededError");
+        return originalSetItem.call(this,key,value);
+      };
+    });
     const base="http://127.0.0.1:"+server.address().port;
     await page.goto(base+"/terminal");
     await page.locator("#portfolio-status").waitFor();
@@ -127,6 +135,23 @@ async function main() {
     assert.equal(tx.data.symbol,"CFCL");assert.ok(tx.data.idempotency_key);
     assert.match(await page.locator("#portfolio-positions").textContent(),/CFCL/);
     assert.match(await page.locator("#portfolio-positions").textContent(),/UNKNOWN/);
+
+
+    // If the browser cannot durably retain the retry identity, fail closed
+    // before sending a transaction POST.
+    const postsBeforeStorageFailure = state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length;
+    await page.evaluate(()=>{window.__failPendingTransactionStorage=true;});
+    await page.locator("#portfolio-tx-symbol").fill("NICA");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("1");
+    await page.locator("#portfolio-tx-price").fill("100");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Transaction was not submitted"));
+    assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,postsBeforeStorageFailure);
+    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,0);
+    await page.evaluate(()=>{window.__failPendingTransactionStorage=false;});
 
     // Simulate a committed POST whose response is lost, then reload.
     await page.locator("#portfolio-tx-symbol").fill("NABIL");

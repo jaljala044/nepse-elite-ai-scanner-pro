@@ -767,3 +767,8 @@ app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_route
 app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_routes.add_transaction, methods=["POST"], status_code=201, tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
+
+
+# CH09 publisher-linked headline feed; public metadata only, no article-body storage.
+from .news_feed import router as news_router
+app.include_router(news_router)

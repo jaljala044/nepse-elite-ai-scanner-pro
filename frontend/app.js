@@ -3,7 +3,7 @@ const byId = id => document.getElementById(id);
 // PWA: register the versioned shell service worker. The worker never caches
 // API responses; offline use shows the app's honest unavailable states.
 if ("serviceWorker" in navigator) {
-  addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+  addEventListener("load", () => { navigator.serviceWorker.register("sw.js?v=32").catch(() => {}); });
 }
 // Offline/online status surfaced on the existing connection indicator.
 function netStatus(){

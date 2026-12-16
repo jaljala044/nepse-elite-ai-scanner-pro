@@ -60,6 +60,39 @@ class PortfolioRouteTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 422)
 
+    def test_idempotency_reconciliation_is_owner_scoped_and_returns_only_committed_write(self):
+        created = self.client.post("/v1/portfolios", headers=self.headers, json={"name": "Recovery"})
+        portfolio_id = created.json()["id"]
+        key = "recover-commit-1"
+        payload = {"symbol": "CFCL", "side": "BUY", "quantity": "5",
+                   "price": "100", "fees": "1", "trade_date": "2026-12-15",
+                   "idempotency_key": key}
+        missing = self.client.get(
+            f"/v1/portfolios/transactions/idempotency/{key}", headers=self.headers
+        )
+        self.assertEqual(missing.status_code, 404)
+        committed = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/transactions", headers=self.headers, json=payload
+        )
+        self.assertEqual(committed.status_code, 201)
+        recovered = self.client.get(
+            f"/v1/portfolios/transactions/idempotency/{key}", headers=self.headers
+        )
+        self.assertEqual(recovered.status_code, 200)
+        self.assertEqual(recovered.json()["id"], committed.json()["id"])
+        self.assertEqual(recovered.json()["portfolio_id"], portfolio_id)
+        self.assertNotIn("idempotency_key", recovered.json())
+
+        other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
+        self.assertEqual(
+            self.client.get(f"/v1/portfolios/transactions/idempotency/{key}", headers=other).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(f"/v1/portfolios/transactions/idempotency/{key}").status_code,
+            401,
+        )
+
     def test_portfolio_crud_and_transaction_routes(self):
         created = self.client.post("/v1/portfolios", headers=self.headers,
                                    json={"name": "Long term"})

@@ -70,7 +70,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     valid_calendar, canonical_sessions, calendar_evidence_audit = validate_verified_session_calendar(
         session_dates, session_calendar_evidence, decision_time, session_calendar_manifest
     )
-    from datetime import date, datetime, timedelta, timezone
+    from datetime import date, timedelta, timezone
     local_cutoff_date = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00")).astimezone(
         timezone(timedelta(hours=5, minutes=45))
     ).date().isoformat()

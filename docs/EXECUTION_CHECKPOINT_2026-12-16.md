@@ -42,3 +42,60 @@ These are draft replacements, not merged work. Keep the original PRs open until 
 - Preserve all canonical historical data and external archives. No overwrite, reset, deletion, bulk collection or unapproved merge/deployment.
 - Green CI is not independent security review, canonical admission or production acceptance.
 - Keep research-only SMC, failed-breakout and BUY-qualification previews fail-closed/NO_TRADE.
+
+
+---
+
+## Same-day continuation — 2026-12-16, later checkpoint
+
+This addendum supersedes earlier status statements above for the listed PRs only. Historical checkpoints are retained for auditability.
+
+### Reconciled ten-PR window: #669–#678
+
+| PR | Latest disposition | Exact-head state at this checkpoint |
+|---|---|---|
+| #669 | Active clean replacement for #629 | Head `b1813e72`; 3 hosted workflows queued; base is the Agent 1 Phase-A renderer branch |
+| #670 | Active authenticated frontend/browser-contract follow-up | Head `ee95681e`; 3 hosted workflows queued; base is Agent 9 combined qualification branch |
+| #671 | Active liquidity-quote point-in-time evidence | Head `b9d9ab88`; 5 hosted workflows queued |
+| #672 | Closed; superseded by #679 | Stale boolean-OHLCV branch; previous exact head had 5/5 hosted checks |
+| #673 | Active Issue #632 offline evidence replay | Head `5c300490`; 2/2 hosted workflows PASS |
+| #674 | Closed; superseded by #681 | Partial weighted-indicator branch |
+| #675 | Active Agent 2 dependency-governance task | Head `a4c51948`; 2 hosted workflows queued; do not duplicate or take ownership |
+| #676 | Closed; superseded by #681 | Partial EMA21/EMA200/PSAR branch |
+| #677 | Closed; superseded by #681 | Earlier integrated chart replacement |
+| #678 | Closed; superseded by #681 | Partial observed-price-marker branch |
+
+### Current-base replacements and duplicate cleanup
+
+- **#679 — boolean OHLCV / per-symbol isolation:** clean current-main replacement for #644, #667 and #672. Head `409a9371`; current main base; mergeable. Backend, evidence audit, Docker and staging workflows are queued; backend contract is in progress. #644, #667 and #672 are closed as superseded. Later duplicate #680 is also closed.
+- **#681 — chart indicators and layouts:** integrated current Phase-8 chart replacement for #636 and the partial #674/#676/#677/#678 branches. Head `5de37e67`; base #669; mergeable. Frontend build, backend tests and staging workflows are queued. #629 and #636 are closed as superseded by #669/#681.
+- **#682 — Issue #633 Colab runner:** draft runner only, pinned to existing EMA9/55 implementation PR #624 at `d7c8c8e2069e291c1f7fe57b085230a75d913abe`. It runs the existing EMA research and backtest-comparison suites; it does not duplicate their implementation. Colab has **not** been executed. Real-data remains BLOCKED_REAL_DATA: 0 reviewed rows and 0 admitted symbols. No performance claim or trade authorization.
+
+### Other active work — exact latest heads
+
+- **#304:** head `8fc82fe0`; backend and contract workflows queued. Its earlier exact head passed 2/2; re-qualify the latest commit.
+- **#307:** head `4c6aee5a`; backend and contract workflows queued. Its earlier exact head passed 2/2; re-qualify the latest commit.
+- **#643 / Issue #635:** head `51df2392`; frontend build PASS, seven other hosted workflows queued. An earlier exact head passed 8/8, but the latest head must be re-qualified. The generic provisional evidence store remains non-authoritative; BUY admission stays zero.
+- **#624 / EMA9/55 implementation:** head `d7c8c8e2`; 6/6 hosted workflows PASS. Synthetic tests do not replace real-data qualification or the outstanding Colab run.
+- **#671:** latest head changed after an earlier green run; all five workflows are queued on the latest head.
+- **#673:** 2/2 hosted workflows PASS on its current head.
+
+### Superseded predecessors closed
+
+- #290, #292 and #293 → integrated correction #304.
+- #295 and #309 → public-export correction #307 / integrated evidence successor.
+- #629 → #669; #636 → #681.
+- #644, #667 and #672 → #679.
+- #674, #676, #677 and #678 → #681.
+- #680 → #679.
+
+Closures were accompanied by successor comments. No PR was merged by this cleanup.
+
+### Remaining executable-work boundary
+
+- Issue #633's only remaining independent action is the actual free-CPU Colab run and preservation of its output manifest; #682 supplies the runner but does not claim execution.
+- Issue #134 (official index-graph source) and #146 (official sector-membership source) remain blocked on authorized first-party evidence. Do not fabricate source data or substitute unverified secondary sources.
+- Issue #4's row-level quarantine ledger work is already recorded; only the owner decision remains. Do not reopen historical collection.
+- #670 and #675 are already owned/active; do not duplicate or reassign them.
+- No ten additional independent unassigned tasks were available after checking the open issue queue. Do not create placeholder PRs to satisfy a count.
+- Production remains HOLD; AI/BUY remains disabled; canonical admissions remain zero. No paid services, historical collection, merge, deployment or production activation is authorized.

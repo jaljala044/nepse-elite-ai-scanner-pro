@@ -30,3 +30,11 @@ Public listings were inspected on 2026-12-15. Mero Lagani and ShareSansar expose
 The parser uses HTTPS and exact publisher-host allowlists, bounded response sizes, headline-only extraction, stable IDs derived from canonical article URLs, and per-source failure isolation. Hosted CI and browser acceptance remain required. Source robots/terms and request-rate policies must be respected; no high-frequency polling or article-body republication is introduced.
 
 No historical NEPSE dataset, OHLCV record, broker/floorsheet evidence, scanner output, or deployment configuration is changed. No merge, production deployment, or data promotion is authorized.
+
+
+## Publisher transport safety (clean-main port)
+
+- Automatic HTTP redirects are disabled. Each redirect target is resolved and checked against the exact configured HTTPS publisher host before any follow-up request; cross-host, non-HTTPS, credential-bearing and non-standard-port targets are rejected.
+- Redirect chains are limited to three hops.
+- Publisher responses are streamed and capped at 5 MiB after decompression; a declared oversized content length is rejected before reading.
+- Publisher failures remain source-level `unavailable` states and do not create headlines or influence scanner scores, trading signals or BUY authorization.

@@ -14,7 +14,7 @@ function el(id) {
 const events = [];
 let responseRows = [];
 const document = {
-    getElementById: el, createElementNS: () => ({setAttribute(){}}),
+    getElementById: el, createElement: () => ({value:"",textContent:""}), createElementNS: () => ({setAttribute(){}}),
     listeners: {},
     addEventListener(type, fn) { this.listeners[type] = fn; },
     dispatchEvent(e) { events.push(e); this.listeners[e.type]?.(e); },
@@ -22,9 +22,11 @@ const document = {
 el("chart-symbol").value = "AAA";
 el("chart-frame").value = "daily";
 el("chart-count").value = "100";
+el("chart-psar").checked = true; // Exercise fallback against a stale indicator library.
 const context = {
     document, AbortSignal,
     CustomEvent: class { constructor(type, init) { this.type=type; this.detail=init.detail; }},
+    NepseIndicators: {}, // Older cached API lacks priceMarkers and PSAR.
     fetch: async () => ({ok:true,json:async()=>({rows:responseRows})}),
 };
 vm.runInNewContext(fs.readFileSync(__dirname+"/chart.js","utf8"),context);
@@ -35,6 +37,8 @@ const bar = date => ({date,open:10,high:12,low:9,close:11,volume:100});
     assert.deepEqual(Array.from(events.at(-1).detail.rows,r=>r.date),
         ["2015-01-01","2015-01-02","2015-02-01"]);
     assert.match(el("chart-status").textContent,/3 older rows withheld/);
+    assert.match(el("chart-price-marker-summary").textContent,/Price markers unavailable/);
+    assert.match(el("chart-indicator-status").textContent,/Parabolic SAR unavailable/);
     assert.equal(typeof el("price-chart").onclick,"function");
     el("chart-frame").value = "monthly";
     el("chart-frame").listeners.change();

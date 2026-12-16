@@ -8,12 +8,29 @@ class Steps110119Tests(unittest.TestCase):
  def row(self, **kw):
   return {"date":"2024-06-03","open":99,"high":101,"low":98,"close":100,"volume":1200,**kw}
  def capture(self, parser, provider_row=None):
-  return parser(symbol="BENH",rows=[provider_row or self.row()],raw_payload='{"raw":true}',
-   source_url="https://example.invalid/capture",captured_at="2026-11-28T08:00:00+00:00")
+  return parser(symbol="BENH",rows=[provider_row or self.row()],raw_payload=b'{"raw":true}',
+   raw_artifact_ref="test-artifacts/benh-chart.json",source_url="https://example.invalid/capture",
+   captured_at="2026-11-28T08:00:00+00:00")
  def test_110_sharehub_chart_capture_hash_and_provenance(self):
   c=self.capture(parse_sharehub_chart)
   self.assertEqual(c["provider_id"],"sharehub"); self.assertEqual(len(c["raw_payload_sha256"]),64)
   self.assertEqual(c["records"][0]["symbol"],"BENH")
+  self.assertEqual(c["records"][0]["raw_artifact_ref"],"test-artifacts/benh-chart.json")
+  self.assertEqual(c["records"][0]["raw_payload_sha256"],c["raw_payload_sha256"])
+  self.assertEqual(c["source_verification_status"],"UNVERIFIED_RESEARCH_ONLY")
+ def test_exact_raw_bytes_and_reviewed_host_registry_bind_each_row(self):
+  registry={"sharehub":{"publisher_id":"sharehub-publisher","canonical_hosts":["example.invalid"],
+   "product_modality":"daily_ohlcv_chart","upstream_lineage":"sharehub-feed",
+   "permitted_use":"research_only","evidence_tier":"secondary_distribution","enabled":True}}
+  c=parse_sharehub_chart(symbol="BENH",rows=[self.row()],raw_payload=b"\\xff\\x00raw",
+   raw_artifact_ref="captures/benh.bin",source_url="https://example.invalid/capture",
+   captured_at="2026-11-28T08:00:00+00:00",provider_registry=registry)
+  import hashlib
+  self.assertEqual(c["raw_payload_sha256"],hashlib.sha256(b"\\xff\\x00raw").hexdigest())
+  self.assertTrue(c["records"][0]["publisher_identity_verified"])
+  self.assertEqual(c["records"][0]["publisher_id"],"sharehub-publisher")
+  self.assertEqual(c["records"][0]["raw_artifact_ref"],"captures/benh.bin")
+
  def test_111_chukul_adapter(self):
   c=self.capture(parse_chukul_chart,{"trading_date":"2024-06-03","openPrice":99,"highPrice":101,"lowPrice":98,"closePrice":100,"totalVolume":1200})
   self.assertEqual(c["records"][0]["provider_id"],"chukul")
@@ -45,7 +62,8 @@ class Steps110119Tests(unittest.TestCase):
    self.assertEqual(result["rejected"][0]["reason"],"missing_ohlcv_field")
  def test_114_floorsheet_daily_aggregation(self):
   f=aggregate_floorsheet(symbol="BENH",trades=[{"trade_date":"2024-06-03","quantity":10,"rate":100},{"trade_date":"2024-06-03","qty":5,"price":110}],
-   raw_payload="trades",source_url="https://example.invalid/floorsheet",captured_at="2026-11-28T08:00:00+00:00")
+   raw_payload=b"trades",raw_artifact_ref="test-artifacts/benh-floorsheet.json",
+   source_url="https://example.invalid/floorsheet",captured_at="2026-11-28T08:00:00+00:00")
   self.assertEqual(f["records"][0]["trade_count"],2); self.assertEqual(f["records"][0]["volume"],15)
   self.assertFalse(f["coverage_verified"])
  def test_115_earliest_date_mismatch_is_partial(self):
@@ -58,6 +76,22 @@ class Steps110119Tests(unittest.TestCase):
   b=self.capture(parse_chukul_chart,brow)
   r=reconcile_history_sources(chart_captures=[a,b],floorsheet=None)
   self.assertEqual(r["provider_comparisons"][0]["status"],"CONFLICT_REVIEW")
+ def test_same_upstream_mirror_does_not_count_as_independent_source(self):
+  registry={
+   "sharehub":{"publisher_id":"sharehub","canonical_hosts":["example.invalid"],"product_modality":"chart",
+    "upstream_lineage":"same-upstream","permitted_use":"research_only","evidence_tier":"secondary","enabled":True},
+   "chukul":{"publisher_id":"chukul","canonical_hosts":["example.invalid"],"product_modality":"chart",
+    "upstream_lineage":"same-upstream","permitted_use":"research_only","evidence_tier":"secondary","enabled":True},
+  }
+  a=parse_sharehub_chart(symbol="BENH",rows=[self.row()],raw_payload=b"raw-a",raw_artifact_ref="captures/a.bin",
+   source_url="https://example.invalid/a",captured_at="2026-11-28T08:00:00+00:00",provider_registry=registry)
+  b=parse_chukul_chart(symbol="BENH",rows=[{"trading_date":"2024-06-03","openPrice":99,"highPrice":101,
+   "lowPrice":98,"closePrice":100,"totalVolume":1200}],raw_payload=b"raw-b",raw_artifact_ref="captures/b.bin",
+   source_url="https://example.invalid/b",captured_at="2026-11-28T08:00:00+00:00",provider_registry=registry)
+  comparison=reconcile_history_sources(chart_captures=[a,b],floorsheet=None)["provider_comparisons"][0]
+  self.assertEqual(comparison["independent_lineage_count"],1)
+  self.assertEqual(comparison["status"],"SAME_LINEAGE_OR_UNVERIFIED")
+
  def test_117_bpw_identity_requires_authoritative_evidence(self):
   r=assess_predecessor_identity(symbol="BPW",security_id="S1",effective_from="2001-01-01",effective_to=None,evidence_refs=["chart"],evidence_type="chart")
   self.assertEqual(r["status"],"UNRESOLVED")

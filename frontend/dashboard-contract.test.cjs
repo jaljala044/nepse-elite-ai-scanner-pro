@@ -609,12 +609,11 @@ test("freshness snapshot without a valid observation timestamp is never shown as
 test("live polling and initial refresh use one freshness-note renderer",()=>{
   const appSource=fs.readFileSync(path.join(root,"app.js"),"utf8");
   const liveSource=fs.readFileSync(path.join(root,"live.js"),"utf8");
-  assert.match(appSource,/window\\.renderLiveFreshness=renderLiveFreshness/);
-  assert.match(liveSource,/window\\.renderLiveFreshness\\(\\{ status: "fulfilled", value: m \\}\\)/);
-  assert.match(liveSource,/window\\.renderLiveFreshness\\(\\{ status: "rejected", reason: e \\}\\)/);
-  assert.doesNotMatch(liveSource,/lfn\\.textContent/);
+  assert.ok(appSource.includes("window.renderLiveFreshness=renderLiveFreshness"));
+  assert.ok(liveSource.includes('window.renderLiveFreshness({ status: "fulfilled", value: m })'));
+  assert.ok(liveSource.includes('window.renderLiveFreshness({ status: "rejected", reason: e })'));
+  assert.ok(!liveSource.includes("lfn.textContent"));
 });
-
 test("service worker cache version changes to invalidate cached frontend scripts",()=>{
   const worker=fs.readFileSync(path.join(root,"sw.js"),"utf8");
   const publicWorker=fs.readFileSync(path.join(root,"public-build","sw.js"),"utf8");

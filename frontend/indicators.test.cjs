@@ -39,6 +39,10 @@ for(const price of [15,10]){const group=coincident.filter(m=>m.price===price);as
 assert.deepEqual(coincident.map(m=>m.dash),["none","2 3","none","2 3"]);
 assert.ok(coincident.every(m=>m.price===15||m.price===10),"display lanes must not alter price coordinates");
 assert.deepEqual(I.priceMarkerDisplay([{price:12,text:"Only",color:"#fff",dash:"6 4"}]).map(({x1,x2,labelX})=>({x1,x2,labelX})),[{x1:10,x2:930,labelX:15}]);
+const nearby=I.priceMarkerDisplay([{price:109.99,text:"Session high",color:"#eab308",dash:"none"},{price:110,text:"Visible high",color:"#60a5fa",dash:"2 3"}],{min:90,max:130,height:290,threshold:12});
+assert.equal(nearby.length,2);
+assert.deepEqual(nearby.map(({x1,x2})=>({x1,x2})),[{x1:10,x2:470},{x1:470,x2:930}]);
+assert.deepEqual(nearby.map(m=>m.price),[109.99,110],"nearby marker lanes must preserve exact prices");
 assert.throws(()=>I.priceMarkerDisplay(null),TypeError);
 
 assert.equal(I.supertrend(series).line[8],null);

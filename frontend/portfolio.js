@@ -57,6 +57,44 @@
     wrapper.append(t);
     host.append(wrapper);
   }
+  function percentageToBps(value) {
+    if (typeof value !== "string" || !/^(?:0|[1-9]\\d*)(?:\\.\\d{1,2})?$/.test(value.trim())) return null;
+    const [whole, fraction = ""] = value.trim().split(".");
+    const bps = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+    return Number.isSafeInteger(bps) && bps < 10000 ? bps : null;
+  }
+  function renderBreakEven(positions) {
+    state.positions = Array.isArray(positions) ? positions : [];
+    const select = byId("portfolio-breakeven-symbol");
+    if (!select) return;
+    const previous = select.value;
+    select.replaceChildren();
+    for (const position of state.positions.filter(p => Number(p.quantity) > 0)) {
+      const option = node("option", position.symbol);
+      option.value = position.symbol;
+      select.append(option);
+    }
+    select.value = state.positions.some(p => p.symbol === previous && Number(p.quantity) > 0)
+      ? previous : (select.options[0]?.value || "");
+    updateBreakEven();
+  }
+  function updateBreakEven() {
+    const output = byId("portfolio-breakeven-result");
+    if (!output) return;
+    const symbol = byId("portfolio-breakeven-symbol").value;
+    const position = state.positions.find(p => p.symbol === symbol && Number(p.quantity) > 0);
+    if (!position) { output.textContent = "No open ledger position to calculate."; return; }
+    const fee = percentageToBps(byId("portfolio-sell-fee-bps").value);
+    const tax = percentageToBps(byId("portfolio-sell-tax-bps").value);
+    const fixed = byId("portfolio-fixed-sell-fee").value.trim() || "0";
+    const result = window.NepsePortfolioBreakEven.calculate({
+      quantity: String(position.quantity), costBasis: String(position.cost_basis),
+      sellFeeBps: fee, sellTaxBps: tax, fixedSellFee: fixed
+    });
+    output.textContent = result
+      ? "Estimated break-even gross sale price: NPR " + result.breakEvenPrice + " per share. Ledger cost basis: NPR " + result.costBasis + ". User-entered assumptions only; not a tax or broker-fee determination."
+      : "Scenario unavailable: enter valid non-negative rates (combined below 100%) and a fixed fee with at most two decimal places.";
+  }
   function setStatus(value, error = false) {
     byId("portfolio-status").textContent = value;
     byId("portfolio-status").dataset.state = error ? "error" : "normal";
@@ -345,5 +383,9 @@
     }
   });
   state.transactionKey = idempotencyKey();
+  for (const id of ["portfolio-breakeven-symbol", "portfolio-sell-fee-bps", "portfolio-sell-tax-bps", "portfolio-fixed-sell-fee"]) {
+    byId(id)?.addEventListener("input", updateBreakEven);
+    byId(id)?.addEventListener("change", updateBreakEven);
+  }
   refresh();
 })();

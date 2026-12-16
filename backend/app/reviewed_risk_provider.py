@@ -189,7 +189,7 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
     try:
         config = json.loads(
             raw_config.decode("utf-8"), object_pairs_hook=_unique_json_object,
-            parse_constant=_reject_json_constant,
+            parse_constant=_reject_json_constant, parse_float=_finite_json_float,
         )
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("provider_config_json_invalid") from exc

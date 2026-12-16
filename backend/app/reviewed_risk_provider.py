@@ -11,6 +11,7 @@ from typing import Any
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 import stat
@@ -89,7 +90,7 @@ def _reject_json_constant(_value):
 
 def _finite_json_float(value):
     parsed = float(value)
-    if not __import__("math").isfinite(parsed):
+    if not math.isfinite(parsed):
         raise ValueError("nonfinite_json_number")
     return parsed
 

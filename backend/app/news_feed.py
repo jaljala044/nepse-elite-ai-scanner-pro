@@ -272,22 +272,60 @@ def parse_html_feed(source: dict[str, str], payload: bytes, source_index: int = 
     return rows
 
 
+MAX_REDIRECTS = 3
+
+
 def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     try:
+        content = b""
+        current_url = source["url"]
         with httpx.Client(timeout=httpx.Timeout(10.0, connect=4.0),
                           headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/rss+xml,application/atom+xml,*/*"},
-                          follow_redirects=True) as client:
-            response = client.get(source["url"])
-            response.raise_for_status()
-            if len(response.content) > MAX_RESPONSE_BYTES:
-                raise ValueError("response_too_large")
-            final_host = urlparse(str(response.url)).hostname
-            if final_host != source["host"]:
-                raise ValueError("unexpected_final_host")
-            if source["kind"] == "rss":
-                items = parse_rss_feed(source, response.content, source_index)
+                          follow_redirects=False) as client:
+            for redirect_count in range(MAX_REDIRECTS + 1):
+                request_url = _canonical_url(current_url, source)
+                if request_url is None:
+                    raise ValueError("unexpected_request_host")
+                with client.stream("GET", request_url) as response:
+                    if response.is_redirect:
+                        if redirect_count >= MAX_REDIRECTS:
+                            raise ValueError("too_many_redirects")
+                        location = response.headers.get("location")
+                        if not location:
+                            raise ValueError("redirect_missing_location")
+                        # Validate every hop before making the next request. A
+                        # publisher open-redirect must never reach an untrusted
+                        # host or a private/network metadata address.
+                        current_url = urljoin(request_url, location)
+                        if _canonical_url(current_url, source) is None:
+                            raise ValueError("unexpected_redirect_host")
+                        continue
+                    response.raise_for_status()
+                    if _canonical_url(str(response.url), source) is None:
+                        raise ValueError("unexpected_final_host")
+                    declared_length = response.headers.get("content-length")
+                    if declared_length:
+                        try:
+                            if int(declared_length) > MAX_RESPONSE_BYTES:
+                                raise ValueError("response_too_large")
+                        except ValueError as exc:
+                            if str(exc) == "response_too_large":
+                                raise
+                    chunks: list[bytes] = []
+                    total_bytes = 0
+                    for chunk in response.iter_bytes():
+                        total_bytes += len(chunk)
+                        if total_bytes > MAX_RESPONSE_BYTES:
+                            raise ValueError("response_too_large")
+                        chunks.append(chunk)
+                    content = b"".join(chunks)
+                    break
             else:
-                items = parse_html_feed(source, response.content, source_index)
+                raise ValueError("too_many_redirects")
+        if source["kind"] == "rss":
+            items = parse_rss_feed(source, content, source_index)
+        else:
+            items = parse_html_feed(source, content, source_index)
         return items, {"publisher_id": source["id"], "publisher": source["name"],
                        "status": "available" if items else "empty",
                        "headline_count": len(items), "retrieved_at": None}

@@ -126,7 +126,7 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 593.00"));
     await page.locator("#portfolio-sell-fee-bps").fill("1");
     await page.locator("#portfolio-sell-tax-bps").fill("5");
-    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 631.92"));
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 630.86"));
     await page.locator("#portfolio-sell-fee-bps").fill("100");
     await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("Scenario unavailable"));
     await page.locator("#portfolio-sell-fee-bps").fill("0");

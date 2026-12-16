@@ -22,7 +22,7 @@
   }
 
   async function j(url, opts) {
-    const r = await fetch(url, opts ? { ...opts, cache: "no-store", signal: AbortSignal.timeout(25000) } : { cache: "no-store", signal: AbortSignal.timeout(25000) });
+    const r = await fetch(url, opts ? { ...opts, cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(25000) } : { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   }

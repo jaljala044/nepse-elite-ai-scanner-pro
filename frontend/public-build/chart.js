@@ -30,6 +30,10 @@ const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>
 const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,visibility:{...visibilityDefaults}});
 const cloneSettings=r=>({version:1,periods:{...r.periods},colors:{...r.colors},bandMultiplier:r.bandMultiplier,visibility:{...r.visibility}});
 let savedSettings=defaultSettings();
+const settingsDraftVersions=new Map();
+function markSettingsDraft(id){settingsDraftVersions.set(id,(settingsDraftVersions.get(id)||0)+1);}
+function captureSettingsDrafts(){return new Map(settingsDraftVersions);}
+function clearCapturedSettingsDrafts(snapshot){for(const [id,version] of snapshot)if(settingsDraftVersions.get(id)===version)settingsDraftVersions.delete(id);}
 function validSettings(record){
  if(!record||typeof record!=="object"||Array.isArray(record)||record.version!==1||!record.periods||!record.colors||!record.visibility)return false;
  return Object.keys(periodDefaults).every(k=>Number.isInteger(record.periods[k])&&record.periods[k]>=1&&record.periods[k]<=1000)
@@ -39,11 +43,10 @@ function validSettings(record){
  &&visibilityIds.every(id=>typeof record.visibility[id]==="boolean");
 }
 function syncSettings(record,updateControls=false){
- const previous=savedSettings;
  if(updateControls){
-  for(const [key,value] of Object.entries(record.periods)){const input=el("chart-period-"+key);if(input&&(input.value===""||Number(input.value)===previous.periods[key]))input.value=value;}
-  for(const [key,value] of Object.entries(record.colors)){const input=el("chart-color-"+key);if(input&&typeof input.value==="string"&&input.value.toLowerCase()===previous.colors[key].toLowerCase())input.value=value;}
-  const multiplier=el("chart-band-multiplier");if(multiplier&&(multiplier.value===""||Number(multiplier.value)===previous.bandMultiplier))multiplier.value=record.bandMultiplier;
+  for(const [key,value] of Object.entries(record.periods)){const id="chart-period-"+key,input=el(id);if(input&&!settingsDraftVersions.has(id))input.value=value;}
+  for(const [key,value] of Object.entries(record.colors)){const id="chart-color-"+key,input=el(id);if(input&&!settingsDraftVersions.has(id))input.value=value;}
+  const multiplier=el("chart-band-multiplier");if(multiplier&&!settingsDraftVersions.has("chart-band-multiplier"))multiplier.value=record.bandMultiplier;
   for(const id of visibilityIds){const input=el(id);if(input)input.checked=record.visibility[id];}
  }
  periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;savedSettings=cloneSettings(record);
@@ -103,6 +106,7 @@ if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("
  await reconcileSettingsFromStorage();
 });
 async function applyIndicatorSettings(){
+ const appliedDrafts=captureSettingsDrafts();
  const next={...periods};
  for(const key of Object.keys(periodDefaults)){
   const input=el("chart-period-"+key),raw=input?.value;
@@ -125,15 +129,20 @@ async function applyIndicatorSettings(){
  if(m!==savedSettings.bandMultiplier||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,"bandMultiplier"))patch.bandMultiplier=m;
  periods=next;colors=nextColors;bandMultiplier=m;
  const saved=await persistSettingsPatch(patch);
+ if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
  status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();
 }
 async function resetIndicatorSettings(){
+ const resetDraftIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier"];
+ for(const id of resetDraftIds)markSettingsDraft(id);
+ const appliedDrafts=captureSettingsDrafts();
  for(const [key,v] of Object.entries(periodDefaults)){const input=el("chart-period-"+key);if(input)input.value=v;}
  for(const [key,v] of Object.entries(colorDefaults)){const input=el("chart-color-"+key);if(input)input.value=v;}
  const multiplier=el("chart-band-multiplier");if(multiplier)multiplier.value=2;
  for(const id of visibilityIds){const input=el(id);if(input)input.checked=visibilityDefaults[id];}
  const defaults=defaultSettings();periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=2;
  const saved=await persistSettingsPatch(defaults);
+ if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
  status("chart-settings-status",saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
 }
 
@@ -255,6 +264,8 @@ document.addEventListener("nepse:symbol-open",event=>{if(event.detail?.symbol!==
 async function load(){clearHistory();const id=generation;const s=el("chart-symbol").value.trim().toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}status("chart-status","Loading historical observations…");try{const response=await fetch("/v1/data/"+encodeURIComponent(s),{cache:"no-store",signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("History unavailable");const d=await response.json();if(id!==generation)return;if(!Array.isArray(d.rows))throw Error("Invalid history");const seen=new Set();const normalized=d.rows.map(r=>{const a={date:String(r.date)};for(const k of ["open","high","low","close","volume"])a[k]=r[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(a.date)||seen.has(a.date)||!["open","high","low","close","volume"].every(k=>Number.isFinite(a[k]))||a.low<=0||a.volume<0||a.high<Math.max(a.open,a.close,a.low)||a.low>Math.min(a.open,a.close))throw Error("Invalid or duplicate OHLCV");seen.add(a.date);return a;}).sort((a,b)=>a.date.localeCompare(b.date));if(!normalized.length)throw Error("No historical data");rows=normalized.filter(r=>r.date>="2015-01-01");if(!rows.length)throw Error("No primary history (2015 onward); older archive is not charted.");symbol=s;status("chart-status",s+" · "+rows.length+" raw observed candles · primary history 2015 onward · "+(normalized.length-rows.length)+" older rows withheld · not independently certified");draw();}catch(e){if(id===generation)status("chart-status",e.message);}}
 async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.symbol!==symbol||r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(Array.isArray(r.market_structure.events)?r.market_structure.events:[]).filter(e=>e&&typeof e.date==="string"&&e.date<=rows.at(-1).date&&Array.isArray(e.evidence)&&e.evidence.length>0).sort((a,b)=>a.date.localeCompare(b.date));status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 restoreIndicatorSettings();
+const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier"];
+for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}
 el("chart-settings-apply").addEventListener("click",async()=>{await applyIndicatorSettings();});
 el("chart-settings-reset").addEventListener("click",async()=>{await resetIndicatorSettings();});
 for(const id of visibilityIds)el(id)?.addEventListener("change",async()=>{await visibilityChanged(id);});

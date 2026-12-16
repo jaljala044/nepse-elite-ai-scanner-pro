@@ -16,7 +16,7 @@ for (const id of [
   assert.match(html, new RegExp('id="' + id + '"'), "missing portfolio control #" + id);
 }
 for (const contract of [
-  'method: "GET"', 'method: "POST"', 'method: "PATCH"', 'method: "DELETE"',
+  'method = "GET"', 'method: "POST"', 'method: "PATCH"', 'method: "DELETE"',
   'method: "PUT"', 'credentials: "same-origin"', 'cache: "no-store"',
   'idempotency_key:', 'textContent', 'positions.valuation_note'
 ]) assert.ok(js.includes(contract), "missing portfolio workflow contract: " + contract);

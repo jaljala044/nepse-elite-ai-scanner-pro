@@ -14,7 +14,7 @@
   }
   function summarize(rows){
     validRows(rows);
-    const latest=rows[rows.length-1],end=Date.parse(latest.date+"T00:00:00Z"),start=end-364*86400000;
+    const latest=rows[rows.length-1],end=Date.parse(latest.date+"T00:00:00Z"),start=end-363*86400000;
     const startDate=new Date(start).toISOString().slice(0,10);
     const windowRows=rows.filter(row=>row.date>=startDate);
     const covered=rows[0].date<=startDate;

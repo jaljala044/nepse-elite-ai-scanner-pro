@@ -18,7 +18,7 @@
     if (!match) return null;
     const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
     const offset = match[5];
-    if (month < 1 || month > 12 || day < 1 ||
+    if (year < 1 || month < 1 || month > 12 || day < 1 ||
         day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return null;
     if (offset !== "Z" && offset.slice(1, 3) === "14" && offset.slice(4) !== "00") return null;
     return Number.isFinite(Date.parse(raw)) ? raw : null;

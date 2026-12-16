@@ -37,6 +37,21 @@
     });
   });
 
+  function numeric(value) {
+    if (typeof value !== "number" &&
+        !(typeof value === "string" && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value.trim()))) {
+      throw Error("invalid numeric OHLCV");
+    }
+    const n = Number(value);
+    if (!Number.isFinite(n)) throw Error("nonfinite price");
+    return n;
+  }
+  function calendarDate(value) {
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(value + "T00:00:00Z");
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }
+
   function make(parent, tag, attrs, text) {
     const n = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
@@ -94,13 +109,11 @@
       }
       const seen=new Set();
       const rows=d.rows.map(b=>{
-        if(!b || typeof b.date!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.date) ||
+        if(!b || !calendarDate(b.date) ||
             b.date<"2015-01-01" || seen.has(b.date))throw Error("invalid or duplicate date");
         const x={date:b.date}; seen.add(b.date);
         for(const k of ["open","high","low","close","volume"]){
-          if(b[k]===null || b[k]===undefined || String(b[k]).trim()==="")throw Error("missing price");
-          x[k]=Number(b[k]);
-          if(!Number.isFinite(x[k]))throw Error("nonfinite price");
+          x[k]=numeric(b[k]);
         }
         if(x.low<=0||x.high<Math.max(x.open,x.close,x.low)||x.low>Math.min(x.open,x.close)||
             x.volume<0||!Number.isInteger(x.volume))throw Error("invalid candle");
@@ -127,7 +140,7 @@
           status=el("sd-intraday-status"), host=el("sd-intraday-chart");
     if(intradayPending) intradayPending.abort();
     host.replaceChildren();
-    if(!session){status.textContent="Select a historical session.";return;}
+    if(!calendarDate(session)){status.textContent="Select a valid historical session.";return;}
     const request=new AbortController(); intradayPending=request;
     const timeout=setTimeout(()=>request.abort(),12000);
     status.textContent="Loading "+sym+" timestamp-qualified evidence…";
@@ -153,9 +166,7 @@
         seen.add(b.bucket_min);
         const x={date:interval==="SESSION"?session:b.first_time.slice(0,8),bucket:b.bucket_min};
         for(const k of ["open","high","low","close","volume"]){
-          if(b[k]===null || b[k]===undefined || String(b[k]).trim()==="")throw Error("missing price");
-          x[k]=Number(b[k]);
-          if(!Number.isFinite(x[k]))throw Error("nonfinite price");
+          x[k]=numeric(b[k]);
         }
         if(x.low<=0||x.high<Math.max(x.open,x.close)||x.low>Math.min(x.open,x.close)||
             x.volume<=0||!Number.isInteger(x.volume))throw Error("invalid candle geometry");

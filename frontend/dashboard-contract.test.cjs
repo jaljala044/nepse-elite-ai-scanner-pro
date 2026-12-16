@@ -223,3 +223,100 @@ test("unified coverage preserves partial values, empty results and HTTP errors",
 test("unified coverage tracked build is byte-identical to source", () => {
   assert.deepEqual(fs.readFileSync(path.join(root,"unified-coverage.js")),fs.readFileSync(path.join(root,"public-build","unified-coverage.js")));
 });
+
+function evidencePanel(name, fetch) {
+  const elements = new Map(), events = {};
+  function element() {
+    return {children:[], handlers:{}, attributes:{}, dataset:{}, style:{}, value:"", textContent:"",
+      classList:{toggle(){}}, querySelectorAll(){return [];},
+      append(...nodes){this.children.push(...nodes);}, replaceChildren(...nodes){this.children=nodes;},
+      addEventListener(k,f){this.handlers[k]=f;}, setAttribute(k,v){this.attributes[k]=v;},
+      createTHead(){const n=element();this.append(n);return n;},
+      createTBody(){const n=element();this.append(n);return n;},
+      insertRow(){const n=element();this.append(n);return n;}
+    };
+  }
+  const byId=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
+  const document={getElementById:byId,createElement:element,createElementNS:element,
+    addEventListener(k,f){events[k]=f;}};
+  vm.runInNewContext(fs.readFileSync(path.join(root,name),"utf8"),{
+    document,window:{},fetch,AbortController,AbortSignal,URLSearchParams,setTimeout,clearTimeout
+  });
+  return {byId,events};
+}
+const candle={date:"2024-02-29",open:"10.5",high:12,low:9,close:"11",volume:80};
+const intradayCandle={...candle,interval:"1m",ambiguous_ties:0,bucket_min:660,first_time:"11:00:00"};
+function candidatePayload(row, intraday=false){
+  return {symbol:"NABIL",research_only:true,certified:false,admitted_records:0,
+    production_promotion_allowed:false,status:"RESEARCH_ONLY",
+    data_class:intraday?"research_candidate_intraday":"research_candidate",
+    ...(intraday?{session_date:"2024-02-29",interval:"1m",source:"fixture",withheld_ambiguous_buckets:0}:{}),
+    rows:[row]};
+}
+async function drawEvidence(row,intraday=false,session="2024-02-29"){
+  let calls=0;
+  const {byId,events}=evidencePanel("stock-details.js",async url=>{
+    if(url.includes("/intraday/")){calls++;return response(candidatePayload(row,true));}
+    return response(candidatePayload(intraday?candle:row));
+  });
+  events["nepse:symbol-open"]({detail:{symbol:"NABIL"}});
+  await tick();
+  if(intraday){
+    byId("sd-intraday-date").value=session;
+    byId("sd-intraday-interval").value="1m";
+    byId("sd-intraday-source").value="fixture";
+    await byId("sd-intraday-load").handlers.click();
+  }
+  return {status:byId(intraday?"sd-intraday-status":"sd-chart-status").textContent,
+    rendered:byId(intraday?"sd-intraday-chart":"sd-chart-container").children.length,calls};
+}
+test("candidate and intraday candles reject nonnumeric or nonfinite values in every OHLCV field",async()=>{
+  for(const intraday of [false,true]){
+    const base=intraday?intradayCandle:candle;
+    for(const k of ["open","high","low","close","volume"]){
+      for(const v of [true,false,[11],[],{},null,undefined,NaN,Infinity,-Infinity,"Infinity","1e999","0x10"," "]){
+        const actual=await drawEvidence({...base,[k]:v},intraday);
+        assert.match(actual.status,/^UNAVAILABLE/,k+" "+String(v));
+        assert.equal(actual.rendered,0);
+      }
+    }
+    const valid=await drawEvidence({...base,volume:"80"},intraday);
+    assert.match(valid.status,/RESEARCH ONLY/);
+    assert.equal(valid.rendered,1);
+  }
+});
+test("candidate calendar dates and intraday session input reject impossible dates",async()=>{
+  for(const date of ["2025-02-29","2024-02-30","2024-04-31","2024-13-01","2024-00-01","2024-01-00"]){
+    const actual=await drawEvidence({...candle,date});
+    assert.match(actual.status,/^UNAVAILABLE/);
+    assert.equal(actual.rendered,0);
+    const session=await drawEvidence(intradayCandle,true,date);
+    assert.match(session.status,/valid historical session/);
+    assert.equal(session.calls,0);
+  }
+  assert.equal((await drawEvidence(candle)).rendered,1);
+  assert.equal((await drawEvidence({...candle,volume:0})).rendered,1);
+});
+test("financial count renderers preserve zero and reject missing or malformed counts",async()=>{
+  const inputs=[undefined,null,true,false,[],{},-1,1.5,NaN,Infinity,"0","bad",0,12];
+  for(const value of inputs){
+    const q={quarantined_metrics:value,prior_conflicts:value,dataset:{quarantined_metrics_total:value,prior_conflicts_total:value}};
+    const {byId}=evidencePanel("financial-dashboard.js",async url=>response(url.endsWith("financial-symbols")?
+      {symbols:[{symbol:"NABIL",...q}],symbol_count:1}:{quarantine:q,production_eligible:false}));
+    await tick();
+    byId("financial-symbol").value="NABIL";
+    await byId("financial-run").handlers.click();
+    const expected=Number.isSafeInteger(value)&&value>=0?String(value):"unavailable";
+    const overview=byId("financial-results").children.at(-1);
+    for(const i of [1,3,5,7])assert.equal(overview.children[i].textContent,expected);
+    const table=byId("financial-symbol-list").children.at(-1).children[0];
+    const row=table.children[1].children[0];
+    assert.equal(row.children[2].textContent,expected);
+    assert.equal(row.children[3].textContent,expected);
+    assert.match(row.children[0].children[0].title,new RegExp("quarantined="+expected+" prior_conflicts="+expected));
+  }
+});
+test("equity evidence renderers match tracked public build",()=>{
+  for(const name of ["stock-details.js","financial-dashboard.js"])
+    assert.deepEqual(fs.readFileSync(path.join(root,name)),fs.readFileSync(path.join(root,"public-build",name)));
+});

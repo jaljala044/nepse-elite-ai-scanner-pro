@@ -15,6 +15,7 @@
   let loadGeneration = 0;
 
   const esc = (s) => String(s ?? "");
+  const count = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
   const fmtNum = (v) => {
     if (v === null || v === undefined) return null;
     if (typeof v === "number") {
@@ -129,10 +130,10 @@
 
       const q = d.quarantine || {};
       host.append(kvTable([
-        ["Quarantined metrics (this symbol)", q.quarantined_metrics],
-        ["Prior-period conflicts (this symbol)", q.prior_conflicts],
-        ["Dataset quarantined total", q.dataset ? q.dataset.quarantined_metrics_total : "unavailable"],
-        ["Dataset prior conflicts total", q.dataset ? q.dataset.prior_conflicts_total : "unavailable"],
+        ["Quarantined metrics (this symbol)", count(q.quarantined_metrics)],
+        ["Prior-period conflicts (this symbol)", count(q.prior_conflicts)],
+        ["Dataset quarantined total", count(q.dataset?.quarantined_metrics_total)],
+        ["Dataset prior conflicts total", count(q.dataset?.prior_conflicts_total)],
       ]));
       status.textContent = `Loaded ${sym} — research-only; unavailable values show reasons, quarantined evidence is never verified.`;
     } catch (e) {
@@ -197,8 +198,8 @@
         const rows = d.symbols.slice(0, 300).map(s => ({
           symbol: s.symbol || "",
           review_status: s.review_status || "none",
-          quarantined_metrics: s.quarantined_metrics ?? 0,
-          prior_conflicts: s.prior_conflicts ?? 0
+          quarantined_metrics: count(s.quarantined_metrics),
+          prior_conflicts: count(s.prior_conflicts)
         }));
         let sortKey = "symbol", sortDir = 1;
         const render = () => {
@@ -207,6 +208,7 @@
             .filter(r => !q || r.symbol.includes(q) || String(r.review_status).toUpperCase().includes(q))
             .sort((a, b) => {
               const av = a[sortKey], bv = b[sortKey];
+              if (av === null || bv === null) return av === bv ? 0 : av === null ? 1 : -1;
               const c = typeof av === "number" ? av - bv : String(av).localeCompare(String(bv));
               return c * sortDir;
             });
@@ -219,13 +221,13 @@
             btn.type = "button";
             btn.className = "financial-symbol-link";
             btn.textContent = r.symbol;
-            btn.title = `review=${r.review_status} quarantined=${r.quarantined_metrics} prior_conflicts=${r.prior_conflicts}`;
+            btn.title = `review=${r.review_status} quarantined=${fmt(r.quarantined_metrics)} prior_conflicts=${fmt(r.prior_conflicts)}`;
             btn.addEventListener("click", () => { if (symInput) symInput.value = r.symbol; load(); });
             tdSym.append(btn);
             tr.append(tdSym);
             for (const key of ["review_status", "quarantined_metrics", "prior_conflicts"]) {
               const td = document.createElement("td");
-              td.textContent = r[key];
+              td.textContent = fmt(r[key]);
               if (key !== "review_status") td.className = "num";
               tr.append(td);
             }

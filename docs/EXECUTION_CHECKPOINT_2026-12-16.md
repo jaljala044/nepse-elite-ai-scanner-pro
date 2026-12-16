@@ -140,3 +140,32 @@ Protected ownership remains unchanged: Agent 2 #614/#684, Agent 9 #630/#603, Age
 - Production HOLD; AI/BUY disabled; canonical admissions remain zero.
 - No paid review or service, no historical collection, no turnover/floorsheet recovery, no data overwrite.
 - Any task blocked on an independent owner, actual Colab session, licensed quote producer or fresh hosted CI remains open and explicitly blocked.
+
+
+---
+
+## Same-day continuation — post-rebase exact-head state
+
+### Chart integration and persistence
+
+- **#669 / CH02:** head `815025393487bcc832d56acd850ef44a285c7c8a`, based on Agent 1 Phase-A renderer. Source and production-build `chart.js` are identical. Added per-control draft-version tracking for periods, colors and band multiplier. Cross-tab storage updates preserve unapplied edits even when they equal an intermediate saved value; explicit Apply includes those dirty values against a newer remote value and clears only the draft versions consumed by that Apply. Reset marks and consumes a full default snapshot. Added multi-tab regression coverage for RSI, color, multiplier, repeated remote updates, explicit Apply and later synchronization. The existing Web Locks transaction already serializes read/merge/write/readback. Two outstanding CodeRabbit threads were addressed/resolved. Exact-head frontend, backend and staging workflows are queued; no pass or independent acceptance is claimed.
+- **#681 / CH03:** rebased twice to include the latest #669 changes. Current head `cea08c5d86049e2369310fe242b5f3179a35c4e7`; base #669 `815025393487bcc832d56acd850ef44a285c7c8a`; 13 commits ahead, 0 behind, mergeable. Preserves weighted averages, RSI smoothing, PSAR, chart layouts, price markers, PWA shell v32 and all five prior review corrections. Also carries the new #669 draft tracking and regression. Source/public-build parity is byte-identical for chart.js, index.html, app.js, sw.js and indicators.js. Five prior inline CodeRabbit threads are resolved. Exact-head frontend, backend and staging workflows are queued; fresh independent review is still required.
+- **PWA v32:** all 22 local JS script URLs use the same v32 query release as the service-worker SHELL entries; app.js registers `sw.js?v=32`. A dedicated update-status element prevents controllerchange notices from replacing API connection status. PWA tests verify source/build parity and cache/script version alignment.
+
+### Liquidity quote evidence
+
+- **#671:** current head `150e00124847381fb129d51f1d1dc64a522605d9`. Added UTC-representability validation for quote availability before point-in-time snapshot construction; an extreme parseable offset is recorded as `unrepresentable_quote_available_at` and excluded without suppressing unrelated features. Updated the integration regression to assert pre-calculation exclusion. Corrected the existing boolean-turnover boundary test to assert the intended `invalid_quote_numeric_field` insufficient-evidence result and absent score. Verified the eligible-price ranking cohort and quote-only exception containment. All five exact-head hosted workflows are queued; no pass or quote admission is claimed.
+
+### Other latest queue state
+
+- **#679:** head `ad44487ad2eea69ac5ba559108735ace68aad086`; five required workflows are queued on this newer head. The earlier 5/5 green result was on a previous SHA and must not be reused. Independent acceptance remains pending.
+- **#682:** head `e7484a9cb2614b680a2b575815934d4ff2a726e9`; five workflows queued. Actual Colab execution remains unverified; do not claim real-data qualification.
+- **#670:** head `e64e70cffd17f05e1ce07766582fa618a9199646`; mergeability is false against its Agent 9 base. Preserve Agent 1 ownership and inspect/reconcile the base before accepting; do not duplicate its UI/browser work.
+- **#684:** head `c03499d17b0c7a214264b10532447d983587c4ab`; Agent 2-owned governance work. Native ARM64 dependency governance PASS; 20 other workflows queued. Preserve ownership.
+- **#666:** backend-tests PASS on `db524a941156afef48964e7cb11201f3a5b4b9f3`; independent scoring-audit acceptance remains outstanding.
+
+### Execution controls
+
+- No task is closed solely because a review thread is resolved or CI is queued.
+- No PR is merged, deployed or promoted without exact-head hosted CI and designated independent acceptance.
+- Production HOLD; AI/BUY disabled; canonical admissions remain zero; no paid services or historical collection.

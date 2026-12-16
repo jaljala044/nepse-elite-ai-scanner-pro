@@ -375,6 +375,23 @@ async function main() {
     await page.reload();
     await page.waitForFunction(() => document.querySelector("#portfolio-name").textContent === "Core portfolio");
 
+    // An unknown idempotency key is a definite 404, even when the API
+    // supplies a JSON detail instead of an "HTTP 404" message.
+    const notCommittedContext = await browser.newContext({viewport:{width:1280,height:900}});
+    const notCommittedPage = await notCommittedContext.newPage();
+    await notCommittedPage.addInitScript(() => {
+      sessionStorage.setItem("nepse.portfolio.pending-transaction.v1",
+        JSON.stringify({key:"never-committed-key",portfolio_id:"p1"}));
+    });
+    await notCommittedPage.goto(base+"/terminal");
+    await notCommittedPage.waitForFunction(() =>
+      document.querySelector("#portfolio-form-status").textContent.includes("No committed transaction was found"));
+    const retainedMissingKey = await notCommittedPage.evaluate(() =>
+      JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    assert.equal(retainedMissingKey.key,"never-committed-key");
+    assert.equal(state.transactions.some(x=>x.idempotency_key==="never-committed-key"),false);
+    await notCommittedContext.close();
+
     // Archive the temporary second portfolio first; the final archive
     // assertion below verifies that the account is genuinely empty.
     await page.locator("#portfolio-select").selectOption(secondPortfolio.id);

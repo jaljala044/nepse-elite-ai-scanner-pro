@@ -27,10 +27,14 @@ assert.ok(build.includes('"indicators.js"'));
  assert.match(el("rsi-panel").children[0].textContent,/RSI 14 · SMMA 14/);
  assert.equal(el("rsi-panel").children[2].children.length,5); // three guides + two plotted series
  assert.match(el("rsi-panel").children[1].textContent,/session completeness not certified/);
- const priceCandle=el("price-chart").children.find(n=>n.attributes.stroke==="#45d6a0");
  const rsiPath=el("rsi-panel").children[2].children.find(n=>n.attributes.stroke==="#45d6c5");
- assert.ok(priceCandle&&rsiPath);
- assert.ok(Math.abs(Number(priceCandle.attributes.x1)-Number(rsiPath.attributes.d.match(/M([0-9.]+)/)[1]))<0.001,"RSI points must align with candle centers");
+ assert.ok(rsiPath);
+ const firstRsiX=Number(rsiPath.attributes.d.match(/M([0-9.]+)/)[1]);
+ const firstValidRsiIndex=14;
+ const expectedCandleX=10+(firstValidRsiIndex+.5)*920/60;
+ const alignedCandle=el("price-chart").children.find(n=>n.attributes.stroke==="#45d6a0"&&Math.abs(Number(n.attributes.x1)-expectedCandleX)<0.001);
+ assert.ok(alignedCandle,"corresponding price candle must exist");
+ assert.ok(Math.abs(expectedCandleX-firstRsiX)<0.001,"RSI points must align with corresponding candle centers");
  const chartEventsAfterLoad=chartDataEvents;
  el("chart-rsi-smoothing").value="VWMA";await fire("chart-rsi-smoothing","change");
  assert.match(el("rsi-panel").children[0].textContent,/VWMA 14/);

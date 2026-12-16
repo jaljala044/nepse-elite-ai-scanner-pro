@@ -3,7 +3,7 @@ import copy
 import hashlib
 import hmac
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -114,6 +114,9 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         raw_sha = capture_manifest["payload_sha256"]
         cls.ids = []
         cls.attestations = {}
+        cls.session_calendar = {date.fromisoformat(session): {
+            "status": "verified_open", "source_id": "synthetic-source",
+        }}
         for i, slot in enumerate([*slots, "price_history"], 1):
             rid = hashlib.sha256(
                 f"synthetic-fetch:synthetic-source:{raw_sha}:{i}:test-v1".encode()
@@ -166,6 +169,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             registry_sha256=self.registry_sha, ledger_path=self.ledger,
             ledger_head=self.head, ledger_sha256=self.ledger_sha,
             reviewer_keys={"synthetic-reviewer": self.key}, attestations=self.attestations,
+            session_calendar=self.session_calendar,
         )
         args.update(overrides)
         result = evaluate_reviewed_risk_snapshot(**args)
@@ -178,6 +182,8 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def test_signed_physical_snapshot_reuses_risk_math_but_never_buy(self):
         result = self.evaluate()
         self.assertEqual(result["reason"], "production_gate_mapping_not_qualified")
+        self.assertEqual(result["latest_verified_session"], self.session_calendar.keys().__iter__().__next__().isoformat())
+        self.assertEqual(result["reviewed_price_features"]["session_coverage_status"], "current")
         self.assertTrue(result["legacy_risk_result"]["trusted_eligible"])
         self.assertEqual(len(result["evidence"]), 15)
         self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})

@@ -18,7 +18,7 @@
   }
   function summarize(rows,asOfDate=nepalToday()){
     validRows(rows);
-    const asOf=typeof asOfDate==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(asOfDate)?Date.parse(asOfDate+"T00:00:00Z"):NaN;
+    const asOf=typeof asOfDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)?Date.parse(asOfDate+"T00:00:00Z"):NaN;
     if(!Number.isFinite(asOf)||new Date(asOf).toISOString().slice(0,10)!==asOfDate)throw new TypeError("Invalid as-of date");
     const latest=rows[rows.length-1];if(latest.date>asOfDate)throw new TypeError("Future-dated daily history is ineligible");
     const end=Date.parse(latest.date+"T00:00:00Z"),start=end-363*86400000;

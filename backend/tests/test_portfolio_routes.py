@@ -93,6 +93,39 @@ class PortfolioRouteTests(unittest.TestCase):
             401,
         )
 
+    def test_uncertain_write_reconciliation_survives_portfolio_archive(self):
+        created = self.client.post("/v1/portfolios", headers=self.headers,
+                                   json={"name": "Archived recovery"})
+        portfolio_id = created.json()["id"]
+        key = "archive-recovery-commit"
+        committed = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/transactions", headers=self.headers,
+            json={"symbol": "NABIL", "side": "BUY", "quantity": "2",
+                  "price": "500", "fees": "1", "trade_date": "2026-12-15",
+                  "idempotency_key": key},
+        )
+        self.assertEqual(committed.status_code, 201)
+        archived = self.client.delete(f"/v1/portfolios/{portfolio_id}",
+                                       headers=self.headers)
+        self.assertEqual(archived.status_code, 204)
+        recovered = self.client.get(
+            f"/v1/portfolios/transactions/idempotency/{key}", headers=self.headers
+        )
+        self.assertEqual(recovered.status_code, 200)
+        payload = recovered.json()
+        self.assertTrue(payload["portfolio_archived"])
+        self.assertEqual(payload["id"], committed.json()["id"])
+        self.assertEqual(len(payload["ledger_transactions"]), 1)
+        self.assertEqual(payload["ledger_transactions"][0]["id"], committed.json()["id"])
+        self.assertEqual(payload["ledger_transactions"][0]["portfolio_id"], portfolio_id)
+        self.assertNotIn("idempotency_key", payload["ledger_transactions"][0])
+
+        other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
+        self.assertEqual(
+            self.client.get(f"/v1/portfolios/transactions/idempotency/{key}",
+                            headers=other).status_code, 404,
+        )
+
     def test_portfolio_crud_and_transaction_routes(self):
         created = self.client.post("/v1/portfolios", headers=self.headers,
                                    json={"name": "Long term"})

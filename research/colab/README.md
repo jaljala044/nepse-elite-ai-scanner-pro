@@ -1,6 +1,6 @@
 # EMA 9/55 Colab execution runner
 
-This notebook is an execution wrapper for the existing, pinned implementation and synthetic regression suite in PR #624. It intentionally contains **no second EMA implementation** and does not modify PR #624.
+This notebook is an execution wrapper for the existing, pinned implementation and synthetic regression suite in PR #624. It intentionally contains **no second EMA implementation**, does not duplicate PR #624 and does not modify its implementation.
 
 ## Reproducible run
 

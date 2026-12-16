@@ -165,5 +165,8 @@
   $("chart-symbol")?.addEventListener("input", event => {
     selectStockSymbol(event.currentTarget.value);
   });
+  document.addEventListener("nepse-chart-data", event => {
+    if (event.detail?.symbol) selectStockSymbol(event.detail.symbol);
+  });
   loadMarket();
 })();

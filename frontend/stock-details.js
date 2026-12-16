@@ -52,7 +52,20 @@
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
   }
 
-  function authFailure(sym, kind, error) {\n    const message=String(error?.message||error);\n    if(message === "HTTP 401") return "AUTHENTICATION REQUIRED — "+sym+" "+kind+" requires the trusted same-origin application session.";\n    if(message === "HTTP 403") return "ACCESS DENIED — the authenticated session is not authorized to view "+sym+" "+kind+".";\n    return "UNAVAILABLE — "+sym+" "+kind+": "+message;\n  }\n\n  function make(parent, tag, attrs, text) {
+  function authFailure(sym, kind, error) {
+    const message = String(error?.message || error);
+    if (message === "HTTP 401") {
+      return "AUTHENTICATION REQUIRED — " + sym + " " + kind +
+        " requires the trusted same-origin application session.";
+    }
+    if (message === "HTTP 403") {
+      return "ACCESS DENIED — the authenticated session is not authorized to view " +
+        sym + " " + kind + ".";
+    }
+    return "UNAVAILABLE — " + sym + " " + kind + ": " + message;
+  }
+
+  function make(parent, tag, attrs, text) {
     const n = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
     if (text !== undefined) n.textContent = text;

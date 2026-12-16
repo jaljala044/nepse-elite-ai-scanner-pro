@@ -110,17 +110,21 @@ def read_bronze_capture(
             "available_at": _utc(available), "source_validation_status": validation,
             "finality_status": finality,
         }
-        if not isinstance(record, dict) or any(record.get(k) != v for k, v in expected.items()):
+        if (not isinstance(record, dict)
+                or type(record.get("source_row_number")) is not int
+                or any(record.get(k) != v for k, v in expected.items())):
             return None
         if (record.get("session_date") or None) != (session.isoformat() if session else None):
             return None
         if "record_id" in record and record["record_id"] != record_id:
             return None
-        if not isinstance(manifest, dict) or any(manifest.get(k) != v for k, v in {
+        if (not isinstance(manifest, dict)
+                or type(manifest.get("payload_bytes")) is not int
+                or any(manifest.get(k) != v for k, v in {
             "fetch_id": fetch_id, "source_id": source, "payload_sha256": digest,
             "payload_bytes": size, "parser_version": parser,
             "received_at_utc": _utc(received),
-        }.items()):
+        }.items())):
             return None
         if type(size) is not int or not 0 < size <= max_payload_bytes:
             return None

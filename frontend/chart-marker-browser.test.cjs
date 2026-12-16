@@ -6,9 +6,9 @@ const path=require("node:path");
 const {chromium}=require("playwright");
 const root=path.join(__dirname,"public-build");
 const mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".mjs":"application/javascript",".svg":"image/svg+xml"};
-const rows=Array.from({length:3000},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:100+(i%5),high:110+(i%17),low:90-(i%11),close:101+(i%7),volume:1000+(i%13)}));
-rows[2998]={...rows[2998],open:250,high:260,low:240,close:250};
-rows[2999]={...rows[2999],open:100,high:110,low:90,close:100};
+const rows=Array.from({length:6400},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:100+(i%5),high:110+(i%17),low:90-(i%11),close:101+(i%7),volume:1000+(i%13)}));
+rows[6398]={...rows[2998],open:250,high:260,low:240,close:250};
+rows[6399]={...rows[2999],open:100,high:110,low:90,close:100};
 function fixtureBucket(day,frame){if(frame==="monthly")return day.slice(0,7);const d=new Date(day+"T00:00:00Z"),shift=day<"2026-04-06"?d.getUTCDay():(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-shift);return d.toISOString().slice(0,10);}
 function fixtureVisible(frame,count){if(frame==="daily")return rows.slice(-count);const grouped=new Map();for(const row of rows){const key=fixtureBucket(row.date,frame),old=grouped.get(key);if(old){old.high=Math.max(old.high,row.high);old.low=Math.min(old.low,row.low);old.close=row.close;old.volume+=row.volume;old.date=row.date;}else grouped.set(key,{...row});}return [...grouped.values()].slice(0,-1).slice(-count);}
 const server=http.createServer((req,res)=>{
@@ -43,7 +43,7 @@ async function main(){
    assert.equal(markers.visible.length,2,JSON.stringify({frame,count,markers}));
    assert.equal(markers.previous.length,1,JSON.stringify({frame,count,markers}));
    const priceY=price=>{const ticks=[...markers.axis].sort((a,b)=>a.price-b.price),lower=ticks.filter(x=>x.price<=price).at(-1),upper=ticks.find(x=>x.price>=price);assert.ok(lower&&upper,JSON.stringify({price,ticks}));return lower.price===upper.price?lower.y:lower.y+(price-lower.price)*(upper.y-lower.y)/(upper.price-lower.price);};
-   const visibleRows=fixtureVisible(frame,count),visibleHigh=Math.max(...visibleRows.map(r=>r.high)),visibleLow=Math.min(...visibleRows.map(r=>r.low)),near=(a,b)=>Math.abs(priceY(a)-priceY(b))<=12;
+   const visibleRows=fixtureVisible(frame,count);assert.equal(visibleRows.length,count,JSON.stringify({frame,count,actual:visibleRows.length}));const visibleHigh=Math.max(...visibleRows.map(r=>r.high)),visibleLow=Math.min(...visibleRows.map(r=>r.low)),near=(a,b)=>Math.abs(priceY(a)-priceY(b))<=12;
    assert.equal(markers.session[0].x1,10);assert.equal(markers.session[0].x2,near(110,visibleHigh)?470:930);
    assert.equal(markers.session[1].x1,10);assert.equal(markers.session[1].x2,near(90,visibleLow)?470:930);
    for(const line of markers.session){assert.equal(line.dash,"none");assert.equal(line.y,line.y2);}

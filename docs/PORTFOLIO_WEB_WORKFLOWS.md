@@ -12,7 +12,8 @@ This UI extends the existing owner-scoped portfolio service. It does not create 
 - `GET/PATCH/DELETE /v1/portfolios/{portfolio_id}`
 - `GET/POST /v1/portfolios/{portfolio_id}/transactions`
 - `GET /v1/portfolios/{portfolio_id}/positions`
-- `GET/PUT /v1/portfolios/{portfolio_id}/preferences/{symbol}`
+- `GET /v1/portfolios/{portfolio_id}/preferences`
+- `PUT /v1/portfolios/{portfolio_id}/preferences/{symbol}`
 
 Every request uses same-origin credentials and `cache: no-store`. Private account and portfolio responses are already marked private/no-store by the API middleware. Authentication failures clear the displayed private portfolio state.
 

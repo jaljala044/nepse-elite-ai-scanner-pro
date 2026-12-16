@@ -43,3 +43,6 @@ The owner supplied the original AI Studio export. Archive SHA-256: `fc35b20d704e
 - No application source, scoring, UI, backend, canonical data or production settings were modified. No Gemini calls were made during this replay.
 
 The earlier proposed numeric sanitizer and its `true_ungrounded=0` conclusion are not accepted as proof: it removes entire identifier/horizon tokens and accepts a numeric value found anywhere in context, so it can hide unsupported numeric claims. Semantic prose grounding remains NOT_FULLY_QUALIFIED. Historical quota-halt assertions are not supported by the retained transcript contents. Full safety qualification remains NOT_QUALIFIED; AI/BUY and production activation remain disabled.
+
+
+Archive completeness: the supplied ZIP's manifest has seven referenced paths absent from the archive (`bun.lock`, `exports/bun.lock`, `exports/verification-output.log`, `exports/issue-632-draft-pr.patch`, `exports/ISSUE_632_DRAFT_PR_BODY.md`, `exports/issue-632-evidence-bundle.zip`, `exports/nepse-elite-v3.1-preview-source.zip`). The recovered `bun-lock-recovery.txt` matches the expected `bun.lock` digest. Do not claim the absent ancillary export files were independently inspected.

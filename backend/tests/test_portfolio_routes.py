@@ -93,6 +93,66 @@ class PortfolioRouteTests(unittest.TestCase):
             401,
         )
 
+    def test_archived_portfolio_ledger_remains_owner_scoped_for_uncertain_write_recovery(self):
+        created = self.client.post(
+            "/v1/portfolios", headers=self.headers, json={"name": "Archived recovery"}
+        )
+        portfolio_id = created.json()["id"]
+        key = "archive-race-commit"
+        payload = {
+            "symbol": "NABIL", "side": "BUY", "quantity": "3",
+            "price": "500", "fees": "1", "trade_date": "2026-12-15",
+            "idempotency_key": key,
+        }
+        committed = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/transactions",
+            headers=self.headers, json=payload,
+        )
+        self.assertEqual(committed.status_code, 201)
+
+        archived = self.client.delete(
+            f"/v1/portfolios/{portfolio_id}", headers=self.headers
+        )
+        self.assertEqual(archived.status_code, 204)
+        self.assertEqual(self.client.get("/v1/portfolios", headers=self.headers).json()["portfolios"], [])
+        self.assertEqual(
+            self.client.get(f"/v1/portfolios/{portfolio_id}", headers=self.headers).status_code,
+            404,
+        )
+
+        recovered = self.client.get(
+            f"/v1/portfolios/transactions/idempotency/{key}", headers=self.headers
+        )
+        self.assertEqual(recovered.status_code, 200)
+        self.assertEqual(recovered.json()["id"], committed.json()["id"])
+        self.assertNotIn("idempotency_key", recovered.json())
+
+        ledger = self.client.get(
+            f"/v1/portfolios/transactions/idempotency/{key}/ledger",
+            headers=self.headers,
+        )
+        self.assertEqual(ledger.status_code, 200)
+        self.assertTrue(ledger.json()["archived"])
+        self.assertEqual(ledger.json()["portfolio_id"], portfolio_id)
+        self.assertEqual(len(ledger.json()["transactions"]), 1)
+        self.assertEqual(ledger.json()["transactions"][0]["id"], committed.json()["id"])
+        self.assertEqual(ledger.json()["transactions"][0]["symbol"], "NABIL")
+
+        other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
+        self.assertEqual(
+            self.client.get(
+                f"/v1/portfolios/transactions/idempotency/{key}/ledger",
+                headers=other,
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/v1/portfolios/transactions/idempotency/{key}/ledger"
+            ).status_code,
+            401,
+        )
+
     def test_portfolio_crud_and_transaction_routes(self):
         created = self.client.post("/v1/portfolios", headers=self.headers,
                                    json={"name": "Long term"})

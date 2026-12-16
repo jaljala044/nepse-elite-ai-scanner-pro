@@ -36,6 +36,21 @@ class ScopedGraphTests(unittest.TestCase):
         evidence["components"][0]["hashes"][0]["content"]="0"*128
         with self.assertRaises(ValueError): validate_npm(root,evidence)
 
+    def test_metadata_capture_provenance_is_bound(self):
+        import json
+        from pathlib import Path
+        from scoped_resolved_sbom import validate_capture_metadata
+        root=Path(__file__).resolve().parents[2]
+        evidence=json.loads((root/"docs/dependency-governance/c208-python-npm-metadata.json").read_text())
+        capture=json.loads((root/"docs/dependency-governance/c208-metadata-capture-provenance.json").read_text())
+        validate_capture_metadata(evidence,capture)
+        self.assertEqual(evidence["source_commit"],"ee177c08f633a9514d311eeb46ad6be3d895424b")
+        self.assertEqual(evidence["source_pr_head"],"e5918e18273fc6279444c9521d6b35f3bc117753")
+        tampered=dict(evidence)
+        tampered["source_commit"]=tampered["source_pr_head"]
+        with self.assertRaises(ValueError):
+            validate_capture_metadata(tampered,capture)
+
     def test_full_scoped_bom(self):
         from pathlib import Path
         from scoped_resolved_sbom import build

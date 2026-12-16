@@ -432,13 +432,23 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         for members in (expected_sector_members or {}).values()
         for member in members
     } if isinstance(expected_sector_members, dict) else set()
-    sector_price_contract_ok = bool(sector_expected_symbols) and all(
-        input_contracts["ohlcv"]["symbols"].get(member, {}).get("score_eligible", False)
+    sector_price_eligible_symbols = {
+        member for member in sector_expected_symbols
+        if input_contracts["ohlcv"]["symbols"].get(member, {}).get("score_eligible", False)
         and member not in feature_input_failures
-        for member in sector_expected_symbols
+    }
+    # Keep the complete-cohort contract explicit, but allow the sector
+    # calculator to apply its own per-sector 80% member-coverage threshold.
+    # A single invalid symbol must not suppress every unaffected sector.
+    sector_price_contract_ok = bool(sector_expected_symbols) and (
+        len(sector_price_eligible_symbols) == len(sector_expected_symbols)
     )
+    sector_price_input_available = bool(sector_price_eligible_symbols)
     input_contracts["sector_membership"]["price_contract_eligible"] = sector_price_contract_ok
-    if sector_membership_contract_ok and sector_price_contract_ok:
+    input_contracts["sector_membership"]["price_contract_excluded_symbols"] = sorted(
+        sector_expected_symbols - sector_price_eligible_symbols
+    )
+    if sector_membership_contract_ok and sector_price_input_available:
         sector_features = sector_strength_features(
             valid_prices, sector_membership=admitted_membership,
             expected_sector_members=expected_sector_members,
@@ -479,7 +489,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                             and symbol not in feature_input_failures)
         broker_score_gate = input_contracts["broker_floorsheet"]["symbols"].get(symbol, {}).get("score_eligible", False)
         sector_score_gate = (price_score_gate and sector_membership_contract_ok
-                             and sector_price_contract_ok and symbol in sector_expected_symbols)
+                             and sector_price_input_available and symbol in sector_expected_symbols)
 
         def gated_price_feature(feature):
             if symbol in feature_input_failures:

@@ -249,4 +249,23 @@ assert.equal(layoutList.value,"");
 layoutList.value="replacement-id";
 await layoutRuntime.layoutAction("delete");
 assert.deepEqual(JSON.parse(storedLayouts.value),[]);
+
+// Concurrent saves in separate tabs serialize under the same origin lock;
+// neither successful save can overwrite the other.
+const concurrentStore={value:"[]"};let lockQueue=Promise.resolve(),layoutSequence=0;
+const sharedLocks={request:async(name,options,task)=>{const previous=lockQueue;let release;lockQueue=new Promise(resolve=>{release=resolve;});await previous;try{return await task();}finally{release();}}};
+function makeLayoutTab(name){
+ const elements={"chart-layout-list":{value:"",replaceChildren(){this.value="";},append(){}},
+  "chart-layout-name":{value:name},"chart-frame":{value:"daily"},"chart-count":{value:"80"}};
+ const context={periodDefaults:layoutTest.example.periods,colorDefaults:layoutTest.example.colors,
+  periods:{...layoutTest.example.periods},colors:{...layoutTest.example.colors},rsiSmoothing:"SMMA",
+  bandMultiplier:2,psarStep:.02,psarMax:.2,lineWidth:1.7,lineStyle:"solid",lineOpacity:1,panelHeight:125,
+  el:id=>elements[id],document:{createElement:()=>({})},
+  localStorage:{getItem:()=>concurrentStore.value,setItem:(key,value)=>{concurrentStore.value=value;}},
+  status:()=>{},crypto:{randomUUID:()=> "concurrent-"+(++layoutSequence)},navigator:{locks:sharedLocks}};
+ return vm.runInNewContext(layoutRuntimeCode+";({layoutAction})",context);
+}
+const firstTab=makeLayoutTab("First"),secondTab=makeLayoutTab("Second");
+await Promise.all([firstTab.layoutAction("save"),secondTab.layoutAction("save")]);
+assert.deepEqual(JSON.parse(concurrentStore.value).map(x=>x.name).sort(),["First","Second"]);
 })().catch(error=>{console.error(error);process.exitCode=1;});

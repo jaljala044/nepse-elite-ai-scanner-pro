@@ -3,6 +3,7 @@ import os
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from app import portfolio_evidence as evidence
 from app import temporal_registry
@@ -38,7 +39,17 @@ def _resolve(eid, symbol="NABIL", record=None, **kwargs):
     return evidence.resolve_price_mark(eid, symbol, record_provider=provider, **kwargs)
 
 
-class ResolvePriceMarkAdversarialTests(unittest.TestCase):
+_FIXTURE_NOW = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+
+
+class _FixedEvidenceClockTests(unittest.TestCase):
+    def setUp(self):
+        clock = patch.object(evidence, "_now", return_value=_FIXTURE_NOW)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+
+class ResolvePriceMarkAdversarialTests(_FixedEvidenceClockTests):
     def provider(self, mapping):
         return lambda eid: mapping.get(eid)
 
@@ -107,7 +118,7 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         self.assertEqual(r["security_id"], "SEC-NABIL")
 
 
-class PointInTimeCutoffTests(unittest.TestCase):
+class PointInTimeCutoffTests(_FixedEvidenceClockTests):
     """A01: historical analysis cutoffs must prevent look-ahead bias."""
 
     def test_available_after_cutoff_rejected(self):
@@ -147,7 +158,7 @@ class PointInTimeCutoffTests(unittest.TestCase):
         self.assertEqual(r["reason"], "invalid_analysis_cutoff")
 
 
-class RightsEnforcementTests(unittest.TestCase):
+class RightsEnforcementTests(_FixedEvidenceClockTests):
     """A02: only explicitly authorized rights permit verified valuation."""
 
     def test_unknown_missing_and_non_approved_rights_rejected(self):
@@ -158,7 +169,7 @@ class RightsEnforcementTests(unittest.TestCase):
             self.assertEqual(r["reason"], "source_rights_not_authorized", rights)
 
 
-class QuarantineFailClosedTests(unittest.TestCase):
+class QuarantineFailClosedTests(_FixedEvidenceClockTests):
     """A03: missing or invalid quarantine state must not authorize value."""
 
     def test_unconfigured_registry_blocks_verified_mark(self):
@@ -187,7 +198,7 @@ class QuarantineFailClosedTests(unittest.TestCase):
         self.assertEqual(r["status"], "resolved")
 
 
-class IdentityVerificationTests(unittest.TestCase):
+class IdentityVerificationTests(_FixedEvidenceClockTests):
     """A04: permanent identity resolution, not ticker-string matching."""
 
     def test_missing_master_rejects(self):

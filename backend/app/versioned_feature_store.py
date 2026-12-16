@@ -83,10 +83,17 @@ def build_versioned_feature_snapshot(records: list[dict], decision_time: str,
     for row_index, row in enumerate(records):
         if not isinstance(row, dict):
             continue
-        available_value = row.get("available_at")
-        if not available_value:
-            continue
         if row.get("record_type") == "liquidity_quote":
+            record_id = row.get("record_id")
+            if "record_id" in row and (
+                not isinstance(record_id, str) or not record_id.strip()
+            ):
+                input_lineage_exclusions.append({
+                    "row_index": row_index, "record_type": "liquidity_quote",
+                    "reason": "invalid_quote_record_id",
+                })
+                continue
+            available_value = row.get("available_at")
             try:
                 if not isinstance(available_value, str) or not available_value.strip():
                     raise ValueError("available_at must be a nonblank ISO-8601 string")
@@ -102,13 +109,14 @@ def build_versioned_feature_snapshot(records: list[dict], decision_time: str,
                     "reason": "invalid_or_unrepresentable_quote_available_at",
                 })
                 continue
-        else:
+            if available_at_utc <= cutoff_utc:
+                included_records.append(row)
+            continue
+        available_value = row.get("available_at")
+        if available_value:
             available_at = datetime.fromisoformat(available_value.replace("Z", "+00:00"))
             if available_at <= cutoff:
                 included_records.append(row)
-            continue
-        if available_at_utc <= cutoff_utc:
-            included_records.append(row)
     input_lineage = []
     for row in included_records:
         payload_hash = str(row.get("source_payload_sha256") or row.get("payload_sha256") or "").lower()

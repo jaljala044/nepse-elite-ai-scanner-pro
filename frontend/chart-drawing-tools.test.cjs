@@ -19,7 +19,7 @@ const requiredTools = [
 for (const tool of requiredTools) assert.ok(drawing.includes('"'+tool+'"'), "missing drawing tool: "+tool);
 for (const behavior of [
   'localStorage.setItem(session.key,next)', 'localStorage.getItem(storageKey)', 'pointermove',
-  'pointerup', 'data-handle', 'function styleSelected', 'function history',
+  'pointerup', 'data-handle', 'function styleSelected', 'function history', 'if(S.locked||!S.selected)return;cancelGesture();commit();',
   'function reorder', 'function beginDrag', 'nepse-chart-data',
   'extendLeft', 'extendRight', 'STORE+S.symbol', 'panel.insertBefore(toolbar,wrap)',
   'flat-channel', 'S.lastStored', 'drawings changed in another tab', 'nextSymbol',

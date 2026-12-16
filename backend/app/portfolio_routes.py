@@ -55,6 +55,20 @@ def transaction_by_idempotency_key(idempotency_key: str, request: Request):
     return result
 
 
+@router.get("/transactions/idempotency/{idempotency_key}/ledger")
+def transaction_reconciliation_by_idempotency_key(idempotency_key: str, request: Request):
+    """Verify a committed owner's ledger even if its portfolio was archived."""
+    try:
+        result = service.transaction_reconciliation_by_idempotency_key(
+            _owner(request), idempotency_key
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Transaction not found")
+    return result
+
+
 @router.get("/{portfolio_id}")
 def get_portfolio(portfolio_id: str, request: Request):
     result = service.get_portfolio(_owner(request), portfolio_id)

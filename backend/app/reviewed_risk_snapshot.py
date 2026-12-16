@@ -187,6 +187,8 @@ def evaluate_reviewed_risk_snapshot(
             envelope_records[rid] = {**deepcopy(record), "payload_bytes": raw_payload}
             if record.get("risk_gate_slot") != slot:
                 return _denied("signed_slot_mismatch")
+            if slot == "price_history" and record.get("record_type") != "ohlcv":
+                return _denied("price_history_requires_ohlcv_record")
             available = _utc(record["available_at"], "available_at")
             if (available > cutoff or available > now
                     or now - available > _POLICY_FRESHNESS[_ACTIVE_POLICY_VERSION]):

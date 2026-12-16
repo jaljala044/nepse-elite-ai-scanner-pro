@@ -1,0 +1,38 @@
+"use strict";
+const assert=require("node:assert/strict");
+const I=require("./indicators.js");
+const bars=Array.from({length:90},(_,i)=>{
+ const close=100+i*.22+Math.sin(i/4)*2;
+ return {date:new Date(Date.UTC(2026,0,1+i)).toISOString().slice(0,10),open:close-.4,high:close+1.2,low:close-1.1,close,volume:1000+i*17};
+});
+function last(a){return a.filter(v=>v!==null).at(-1);}
+assert.equal(I.ema(bars.map(x=>x.close),9).length,bars.length);
+assert.equal(I.smma(bars.map(x=>x.close),14).length,bars.length);
+assert.deepEqual(I.smma(bars.map(x=>x.close),14),I.wilder(bars.map(x=>x.close),14));
+assert.ok(Number.isFinite(last(I.rsi(bars.map(x=>x.close),14))));
+assert.ok(Number.isFinite(last(I.ema(bars.map(x=>x.close),55))));
+assert.ok(Number.isFinite(last(I.wma(bars.map(x=>x.close),10))));
+assert.ok(Number.isFinite(last(I.vwma(bars.map(x=>x.close),bars.map(x=>x.volume),10))));
+assert.ok(Number.isFinite(last(I.bands(bars.map(x=>x.close),20,2).upper)));
+assert.ok(Number.isFinite(last(I.macd(bars.map(x=>x.close)).histogram)));
+assert.ok(Number.isFinite(last(I.atr(bars,14))));
+assert.ok(Number.isFinite(last(I.obv(bars))));
+assert.ok(Number.isFinite(last(I.rvol(bars,20))));
+assert.ok(I.swings(bars,3).every(p=>p.confirmedIndex>p.index));
+assert.ok(Number.isFinite(last(I.mfi(bars,14))));
+assert.ok(Number.isFinite(last(I.adx(bars,14).adx)));
+assert.ok(Number.isFinite(last(I.supertrend(bars,10,3).line)));
+assert.ok(Number.isFinite(last(I.psar(bars).line)));
+assert.ok(I.structureLevels(bars,3));
+assert.ok(I.priceMarkers(bars,bars.slice(-30)).previous);
+assert.ok(Number.isFinite(last(I.stochastic(bars,14,3).d)));
+assert.ok(Number.isFinite(last(I.cci(bars,20))));
+assert.ok(Number.isFinite(last(I.williamsR(bars,14))));
+assert.ok(Number.isFinite(last(I.donchian(bars,20).middle)));
+assert.ok(Number.isFinite(last(I.keltner(bars,20,10,2).upper)));
+assert.equal(I.volumeProfile(bars,24).levels.length,24);
+assert.ok(I.scenario(100,95,110).rr===2);
+assert.equal(I.scenario(100,105,110),null);
+assert.throws(()=>I.ema([1,true,3],2),TypeError);
+assert.throws(()=>I.atr(bars.map((r,i)=>i===4?{...r,close:true}:r),14),TypeError);
+console.log("Technical indicator library tests passed.");

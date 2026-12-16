@@ -514,9 +514,12 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
     snapshot_quote_ids = {id(row) for row in snapshot_quote_rows}
     post_guard_quote_ids = {id(row) for row in post_guard_quote_rows}
     filtered_quote_ids = {id(row) for row in liquidity_quote_rows}
-    quote_exclusions = list(invalid_quote_availability)
+    quote_exclusions = [*invalid_quote_metadata_rows, *invalid_quote_availability]
+    invalid_quote_row_indexes = {
+        item["row_index"] for item in quote_exclusions
+    }
     for row_index, row in raw_liquidity_quote_rows:
-        if any(item["row_index"] == row_index for item in invalid_quote_availability):
+        if row_index in invalid_quote_row_indexes:
             continue
         if id(row) not in snapshot_quote_ids:
             quote_exclusions.append({

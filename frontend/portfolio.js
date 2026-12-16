@@ -401,7 +401,9 @@
   byId("portfolio-preference-form").addEventListener("input", () => {
     if (!state.preferenceDraftPortfolioId) state.preferenceDraftPortfolioId = state.activeId;
   });
-  byId("portfolio-refresh").addEventListener("click", refresh);
+  byId("portfolio-refresh").addEventListener("click", async () => {
+    if (await refresh()) await reconcilePendingTransaction();
+  });
   byId("portfolio-select").addEventListener("change", async event => {
     state.activeId = event.target.value;
     const generation = ++state.generation;
@@ -438,8 +440,15 @@
     } catch (error) {
       if (!String(error.message || "").includes("HTTP 404")) {
         setFormStatus("Pending transaction reconciliation is unavailable. Keep the same opaque retry key; do not start another transaction.", true);
+      } else if (error.status === 404) {
+        const targetLoaded = await refresh(pending.portfolio_id);
+        if (targetLoaded) {
+          setFormStatus("No committed transaction was found for the pending key. Re-enter the exact original details to safely retry.", true);
+        } else {
+          setFormStatus("The original portfolio is unavailable. The pending key is retained; no replacement transaction was submitted.", true);
+        }
       } else {
-        setFormStatus("No committed transaction was found for the pending key. Re-enter the exact original details to safely retry.", true);
+        setFormStatus("Pending transaction reconciliation is unavailable. Keep the same opaque retry key; do not start another transaction.", true);
       }
     }
   }

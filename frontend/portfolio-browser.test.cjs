@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, nextId: 1 };
+const state = { portfolios: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -66,7 +66,7 @@ const server = http.createServer((req,res) => {
       return send(res,204,null);
     }
     if (parts[3]==="positions" && method==="GET") return send(res,200,{portfolio_id:id,positions:positionRows(id),valuation_note:"Market value and unrealized P&L remain UNKNOWN until eligible timestamped prices are connected."});
-    if (parts[3]==="transactions" && method==="GET") return send(res,200,{portfolio_id:state.wrongReadbackFor===id?"wrong-portfolio":id,transactions:state.transactions.filter(x=>x.portfolio_id===id && x.id!==state.hideTransactionId)});
+    if (parts[3]==="transactions" && method==="GET") return send(res,200,{portfolio_id:state.wrongReadbackFor===id?"wrong-portfolio":id,transactions:state.transactions.filter(x=>x.portfolio_id===id && x.id!==state.hideTransactionId).map(x=>state.wrongTransactionPayloadFor===id?{...x,price:"999"}:x)});
     if (parts[3]==="transactions" && method==="POST") {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});if(state.forceIdempotencyConflict)return send(res,422,{detail:"idempotency_key already used for a different transaction"});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.holdNextTransactionResponse){state.holdNextTransactionResponse=false;state.pendingTransactionResponse=()=>{res.destroy();state.pendingTransactionResponse=null;};return;}send(res,201,tx);});return;
     }
@@ -237,6 +237,22 @@ async function main() {
     await page.locator("#portfolio-refresh").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NLIC").length,1);
+
+    // A matching transaction ID is insufficient if the ledger fields differ.
+    await page.locator("#portfolio-tx-symbol").fill("NIBL");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("2");
+    await page.locator("#portfolio-tx-price").fill("700");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    state.wrongTransactionPayloadFor = "p1";
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("exact ledger readback is not verified"));
+    assert.equal(state.transactions.filter(x=>x.symbol==="NIBL").length,1);
+    state.wrongTransactionPayloadFor = "";
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
+    assert.equal(state.transactions.filter(x=>x.symbol==="NIBL").length,1);
 
     // Drafts remain bound to the portfolio selected when editing began.
     const secondPortfolio = await page.evaluate(async () => {

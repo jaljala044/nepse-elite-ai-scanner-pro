@@ -381,6 +381,7 @@ test("candidate history uses same-origin credentials and reports 401/403 without
     await tick();
     assert.match(request.url,/candidate-history\/NABIL$/);
     assert.equal(request.options.credentials,"same-origin");
+    assert.equal(request.options.headers,undefined,"frontend must not forge proxy identity headers");
     assert.equal(request.options.cache,"no-store");
     const message=h.byId("sd-chart-status").textContent;
     assert.match(message,expected);
@@ -526,6 +527,7 @@ test("intraday chart requests use same-origin credentials and preserve 403 denia
   const intraday=requests.find(x=>x.url.includes("/intraday/"));
   assert.ok(intraday);
   assert.equal(intraday.options.credentials,"same-origin");
+  assert.equal(intraday.options.headers,undefined,"frontend must not forge proxy identity headers");
   assert.match(h.byId("sd-intraday-status").textContent,/ACCESS DENIED/);
 });
 

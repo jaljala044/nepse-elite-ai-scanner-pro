@@ -22,11 +22,12 @@ class Steps110119Tests(unittest.TestCase):
   registry={"sharehub":{"publisher_id":"sharehub-publisher","canonical_hosts":["example.invalid"],
    "product_modality":"daily_ohlcv_chart","upstream_lineage":"sharehub-feed",
    "permitted_use":"research_only","evidence_tier":"secondary_distribution","enabled":True}}
-  c=parse_sharehub_chart(symbol="BENH",rows=[self.row()],raw_payload=b"\\xff\\x00raw",
+  raw_bytes=bytes((255, 0)) + b"raw"
+  c=parse_sharehub_chart(symbol="BENH",rows=[self.row()],raw_payload=raw_bytes,
    raw_artifact_ref="captures/benh.bin",source_url="https://example.invalid/capture",
    captured_at="2026-11-28T08:00:00+00:00",provider_registry=registry)
   import hashlib
-  self.assertEqual(c["raw_payload_sha256"],hashlib.sha256(b"\\xff\\x00raw").hexdigest())
+  self.assertEqual(c["raw_payload_sha256"],hashlib.sha256(raw_bytes).hexdigest())
   self.assertTrue(c["records"][0]["publisher_identity_verified"])
   self.assertEqual(c["records"][0]["publisher_id"],"sharehub-publisher")
   self.assertEqual(c["records"][0]["raw_artifact_ref"],"captures/benh.bin")

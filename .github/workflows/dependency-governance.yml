@@ -39,7 +39,7 @@ jobs:
       - name: Install locked Python dependencies
         run: |
           grep -v ' @ git+' backend/requirements-lock.txt > /tmp/runtime-lock.txt
-          python -m pip install -r /tmp/runtime-lock.txt pip==25.0.1
+          python -m pip install -r /tmp/runtime-lock.txt pip==25.0.1 jsonschema==4.25.1
           python -m pip check
       - name: Synthetic tests and deterministic SBOM
         run: |
@@ -103,7 +103,6 @@ jobs:
           sparse-checkout: schema
       - name: Official CycloneDX 1.5 schema validation
         run: |
-          python -m pip install jsonschema==4.25.1
           python tools/dependency_governance/validate_official_sbom.py /tmp/resolved-evidence/resolved-sbom.json cyclonedx-schema/schema > /tmp/resolved-evidence/schema-validation.json
           (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json schema-validation.json master-data-script-inventory.json vcs-provenance.json debian-image-license-inventory.json > SHA256SUMS)
       - name: Verify npm tarball integrity and frontend reproducibility

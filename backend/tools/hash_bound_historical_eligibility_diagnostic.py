@@ -72,7 +72,6 @@ def load_manifest(path: Path) -> dict:
         if actual_hash != expected:
             raise ValueError(f"{name}_sha256_mismatch")
         verified[name] = {"path": candidate, "raw": raw, "sha256": actual_hash}
-    manifest_raw = path.read_bytes()
     return {"generation_id": generation, "files": verified,
             "manifest_path": path.resolve(),
             "manifest_sha256": hashlib.sha256(manifest_raw).hexdigest()}

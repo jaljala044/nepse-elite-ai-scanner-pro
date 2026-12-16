@@ -17,10 +17,11 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
         }
         self.record = {"available_at": "2026-12-14T09:00:00Z", "history": [self.row], "reviewed_sessions": ["2026-12-13"]}
 
-    def evaluate(self, record=None):
+    def evaluate(self, record=None, latest_verified_session="2026-12-13"):
         return reviewed_price_features(
             self.record if record is None else record,
             symbol="NABIL", security_id="123", cutoff="2026-12-14T10:00:00Z",
+            latest_verified_session=latest_verified_session,
         )
 
     def test_rejects_invalid_rows_before_feature_computation(self):
@@ -66,6 +67,16 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
         self.assertEqual(result["research_checks"]["volume_confirmation"], "pass")
         self.assertIs(result["production_eligible"], False)
 
+
+    def test_stale_or_missing_latest_verified_session_withholds_research_gates(self):
+        stale = self.evaluate(latest_verified_session="2026-12-14")
+        self.assertEqual(stale["last_session"], "2026-12-13")
+        self.assertEqual(stale["session_coverage_status"], "stale_or_unverified")
+        self.assertEqual(stale["research_checks"]["data_quality"], "unavailable")
+        self.assertEqual(stale["research_checks"]["trend_structure"], "unavailable")
+        self.assertEqual(stale["research_checks"]["volume_confirmation"], "unavailable")
+        missing = self.evaluate(latest_verified_session=None)
+        self.assertEqual(missing["research_checks"]["volume_confirmation"], "unavailable")
 
     def test_row_availability_cannot_postdate_capture(self):
         self.row["available_at"] = "2026-12-14T09:30:00Z"

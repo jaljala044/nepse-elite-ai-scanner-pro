@@ -94,22 +94,26 @@ def _cost_fractions(cost_model: dict | None) -> tuple[Decimal, Decimal] | str:
     if not isinstance(cost_model, dict):
         return "invalid_cost_model"
     try:
-        commission = _decimal(cost_model.get("commission_pct"),
-                              "commission_pct") / 100
-        slippage = _decimal(cost_model.get("slippage_pct"),
-                            "slippage_pct") / 100
-        stt = (_decimal(cost_model.get("stt_pct", "0"), "stt_pct") / 100
-               if cost_model.get("stt_pct") is not None else Decimal(0))
-        other = (_decimal(cost_model.get("other_cost_pct", "0"),
-                          "other_cost_pct") / 100
-                 if cost_model.get("other_cost_pct") is not None
-                 else Decimal(0))
+        commission_pct = _decimal(cost_model.get("commission_pct"),
+                                  "commission_pct")
+        slippage_pct = _decimal(cost_model.get("slippage_pct"),
+                                "slippage_pct")
+        stt_pct = (_decimal(cost_model.get("stt_pct", "0"), "stt_pct")
+                   if cost_model.get("stt_pct") is not None else Decimal(0))
+        other_pct = (_decimal(cost_model.get("other_cost_pct", "0"),
+                              "other_cost_pct")
+                     if cost_model.get("other_cost_pct") is not None
+                     else Decimal(0))
     except ValueError:
         return "invalid_cost_parameters"
-    for name, frac in (("commission", commission), ("slippage", slippage),
-                       ("stt", stt), ("other", other)):
-        if frac < 0 or frac * 100 > _MAX_COST_PCT:
+    for name, pct in (("commission", commission_pct), ("slippage", slippage_pct),
+                      ("stt", stt_pct), ("other", other_pct)):
+        if pct < 0 or pct > _MAX_COST_PCT:
             return f"invalid_cost_parameters:{name}_out_of_range"
+    commission = commission_pct / 100
+    slippage = slippage_pct / 100
+    stt = stt_pct / 100
+    other = other_pct / 100
     buy_frac = commission + slippage
     sell_frac = commission + slippage + stt + other
     if buy_frac <= 0 and sell_frac <= 0:
@@ -218,21 +222,36 @@ def build_trade_plan(plan: dict, *, horizon: str,
                     for x in invalidation):
             raise ValueError("missing_invalidation_conditions")
         evidence = plan.get("evidence")
-        if not isinstance(evidence, dict) or \
-                evidence.get("level_status") != "inferred_chart_level" or \
-                not evidence.get("evidence_dates"):
+        raw_evidence_dates = (evidence.get("evidence_dates")
+                              if isinstance(evidence, dict) else None)
+        if (not isinstance(evidence, dict)
+                or evidence.get("level_status") != "inferred_chart_level"
+                or not isinstance(raw_evidence_dates, list)
+                or not raw_evidence_dates):
             raise ValueError("level_provenance_missing")
+        from datetime import date, datetime, timedelta, timezone
+        validated_evidence_dates = []
+        for raw_date in raw_evidence_dates:
+            if not isinstance(raw_date, str):
+                raise ValueError("evidence_dates_invalid")
+            try:
+                parsed_date = date.fromisoformat(raw_date)
+            except ValueError:
+                raise ValueError("evidence_dates_invalid") from None
+            if parsed_date.isoformat() != raw_date:
+                raise ValueError("evidence_dates_invalid")
+            validated_evidence_dates.append(parsed_date)
         if as_of is not None:
-            from datetime import datetime
             try:
                 cutoff = datetime.fromisoformat(
                     str(as_of).replace("Z", "+00:00"))
-                if cutoff.tzinfo is None:
+                if cutoff.tzinfo is None or cutoff.utcoffset() is None:
                     raise ValueError
-                ev_dates = [str(d) for d in evidence["evidence_dates"]]
-                if any(str(d) > cutoff.date().isoformat() for d in ev_dates):
+                cutoff_day = cutoff.astimezone(
+                    timezone(timedelta(hours=5, minutes=45))).date()
+                if any(day > cutoff_day for day in validated_evidence_dates):
                     raise ValueError("evidence_dates_after_cutoff")
-            except (TypeError, ValueError) as exc:
+            except (TypeError, ValueError, OverflowError) as exc:
                 if "after_cutoff" in str(exc):
                     raise
                 raise ValueError("invalid_as_of") from None
@@ -257,9 +276,9 @@ def build_trade_plan(plan: dict, *, horizon: str,
     risk = worst_entry - stop
     if risk <= 0:
         return {**base, "reasons": ["stop_not_below_worst_entry"]}
-    gross_rr = [float((t["price"] - worst_entry) / risk) for t in targets]
+    gross_rr = [(t["price"] - worst_entry) / risk for t in targets]
     first_rr = gross_rr[0]
-    if first_rr < float(MIN_GROSS_RR):
+    if first_rr < MIN_GROSS_RR:
         return {**base, "status": "insufficient_reward_risk",
                 "reasons": [f"first_target_gross_rr_{first_rr:.2f}"
                             f"_at_worst_entry_below_2"]}
@@ -279,8 +298,8 @@ def build_trade_plan(plan: dict, *, horizon: str,
         net_risk = entry_cost - stop_net
         if net_risk <= 0:
             return {**base, "reasons": ["costs_exceed_risk_budget"]}
-        net_rr = float((targets[0]["price"] * (1 - sell_frac)
-                        - entry_cost) / net_risk)
+        net_rr = ((targets[0]["price"] * (1 - sell_frac)
+                   - entry_cost) / net_risk)
         cost_status = "applied"
 
     # Position sizing — capital, risk budget, concentration, cumulative
@@ -289,6 +308,8 @@ def build_trade_plan(plan: dict, *, horizon: str,
     sizing_out = {"status": "unavailable", "actionable": False}
     if sizing is not None:
         try:
+            if not isinstance(sizing, dict):
+                raise ValueError("sizing_must_be_object")
             equity = _decimal(sizing.get("equity"), "sizing_equity",
                               positive=True)
             risk_pct = _decimal(sizing.get("risk_pct"), "sizing_risk_pct") \
@@ -330,15 +351,21 @@ def build_trade_plan(plan: dict, *, horizon: str,
                         rounding=ROUND_FLOOR))))
                 addon_risk = Decimal(addon_qty) * addon_risk_per_unit
             total_qty = qty + addon_qty
-            # Total exposure cap across base + add-on notional.
+            # Apply both combined exposure and concentration caps before
+            # allocating the final base/add-on legs.
             exp_cap_qty = int((equity * exp_cap / worst_entry
                                ).to_integral_value(rounding=ROUND_FLOOR))
-            total_qty = min(total_qty, exp_cap_qty)
-            total_notional = Decimal(total_qty) * worst_entry
-            # Liquidity participation cap on total quantity.
+            position_cap_qty = int((equity * pos_cap / worst_entry
+                                    ).to_integral_value(rounding=ROUND_FLOOR))
+            total_qty = min(total_qty, exp_cap_qty, position_cap_qty)
             capped_by = []
-            if liquidity_participation_cap_pct is not None and \
-                    plan.get("median_turnover") is not None:
+            if total_qty < qty + addon_qty:
+                capped_by.append("position_or_exposure")
+            # A configured liquidity cap without turnover cannot be applied;
+            # withhold sizing instead of silently ignoring the constraint.
+            if liquidity_participation_cap_pct is not None:
+                if plan.get("median_turnover") is None:
+                    raise ValueError("median_turnover_required_for_liquidity_cap")
                 turnover = _decimal(plan.get("median_turnover"),
                                     "median_turnover", positive=True)
                 liq_qty = int((turnover * liquidity_participation_cap_pct
@@ -347,7 +374,15 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 if total_qty > liq_qty:
                     total_qty = liq_qty
                     capped_by.append("liquidity_participation")
-            base_qty = max(0, total_qty - addon_qty)
+            # Allocate base first, then the add-on from the remaining cap.
+            base_qty = min(qty, total_qty)
+            final_addon_qty = min(addon_qty, max(0, total_qty - base_qty))
+            if final_addon_qty != addon_qty:
+                capped_by.append("add_on_allocation")
+            addon_qty = final_addon_qty
+            if add_on is not None:
+                addon_risk = Decimal(addon_qty) * addon_risk_per_unit
+            total_notional = Decimal(total_qty) * worst_entry
             total_risk = Decimal(base_qty) * risk_per_unit + addon_risk
             sizing_out = {
                 "status": "computed",
@@ -375,7 +410,7 @@ def build_trade_plan(plan: dict, *, horizon: str,
     objectives = []
     for i, (t, rr) in enumerate(zip(targets, gross_rr)):
         obj = {"label": labels[i], "price": str(t["price"]),
-               "reward_risk_at_worst_entry": str(round(rr, 3))}
+               "reward_risk_at_worst_entry": str(rr)}
         for key in ("kind", "rationale", "evidence_date", "source_id"):
             if t.get(key) is not None:
                 obj[key] = t[key]
@@ -402,9 +437,9 @@ def build_trade_plan(plan: dict, *, horizon: str,
         "demand_zones": optional["demand_zones"] or None,
         "supply_zones": optional["supply_zones"] or None,
         "gross_reward_risk_first_target_at_worst_entry":
-            str(round(first_rr, 3)),
+            str(first_rr),
         "cost_adjusted_reward_risk_first_target":
-            (str(round(net_rr, 3)) if net_rr is not None else None),
+            (str(net_rr) if net_rr is not None else None),
         "cost_model_status": cost_status,
         "position_sizing": sizing_out,
         "risk_pct_of_equity": (sizing_out.get("risk_pct")
@@ -412,7 +447,7 @@ def build_trade_plan(plan: dict, *, horizon: str,
                                else None),
         "rationale": plan.get("rationale") or plan.get("thesis"),
         "level_status": evidence["level_status"],
-        "evidence_dates": sorted(set(evidence["evidence_dates"])),
+        "evidence_dates": sorted({day.isoformat() for day in validated_evidence_dates}),
     }
     if dropped:
         plan_out["dropped_malformed_optional_levels"] = dropped

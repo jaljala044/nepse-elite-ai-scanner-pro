@@ -90,12 +90,81 @@ function populateDashboardCards(marketData){
   const rawSectors=marketData?.sector_values;
   const sectors=Array.isArray(rawSectors)?rawSectors.slice(0,6)
     .filter(s=>s&&typeof s==="object").map(s=>{
-      const change=Number.isFinite(s.value)&&Number.isFinite(s.previous_value)&&s.previous_value>0
+      const forming=s.intraday_forming===true;
+      const change=!forming&&Number.isFinite(s.value)&&Number.isFinite(s.previous_value)&&s.previous_value>0
         ?(s.value-s.previous_value)/s.previous_value*100:null;
-      return overviewRow("sector-item",s.indexName,overviewNumber(change,"%",true),change);
+      const value=forming
+        ? "FORMING — current-session close withheld"+(typeof s.as_of==="string"&&s.as_of.trim()?" · "+s.as_of:"")
+        : overviewNumber(change,"%",true);
+      return overviewRow("sector-item",s.indexName,value,forming?null:change);
     }):[];
   showOverviewCard("overview-sectors",sectors);
 }
+function validFreshnessObservationTimestamp(raw){
+  if(typeof raw!=="string")return null;
+  const m=raw.match(/^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/);
+  if(!m)return null;
+  const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]),offset=m[5];
+  if(year<1||month<1||month>12||day<1||day>new Date(Date.UTC(year,month,0)).getUTCDate())return null;
+  if(offset!=="Z"&&offset.slice(1,3)==="14"&&offset.slice(4)!=="00")return null;
+  return Number.isFinite(Date.parse(raw))?raw:null;
+}
+function renderLiveFreshness(result){
+  if(!byId("live-freshness-note"))return;
+  if(result.status!=="fulfilled"){
+    const message=result.reason&&result.reason.message;
+    const detail=typeof message==="string"&&/^HTTP \d{3}$/.test(message)?message:"upstream request failed";
+    set("live-freshness-note","LIVE FEED UNAVAILABLE — "+detail+". No stale fallback is displayed.");
+    return;
+  }
+  const data=result.value&&typeof result.value==="object"?result.value:{};
+  const freshness=data.freshness&&typeof data.freshness==="object"?data.freshness:{};
+  const assembled=typeof data.generated_at_npt==="string"&&data.generated_at_npt.trim()
+    ?"assembled at "+data.generated_at_npt:"assembly timestamp unavailable";
+  // The producer must bind feed state separately from the freshness snapshot.
+  // The current API omits this envelope, so fail closed instead of inferring
+  // a successful fetch from a newly assembled response.
+  const liveSource=data.live&&typeof data.live==="object"?data.live:null;
+  if(!liveSource){
+    set("live-freshness-note","LIVE FEED SOURCE STATUS UNKNOWN — the response did not include the quote-feed status; freshness is not shown; "+assembled+".");
+    return;
+  }
+  if(liveSource.status==="unavailable"){
+    const reason=typeof liveSource.reason==="string"&&liveSource.reason.trim()?liveSource.reason:"quote source unavailable";
+    set("live-freshness-note","LIVE FEED UNAVAILABLE — "+reason+". No cached freshness is presented; "+assembled+".");
+    return;
+  }
+  if(liveSource.served_stale===true||liveSource.degraded===true){
+    set("live-freshness-note","LIVE FEED DEGRADED — cached quote rows were served after an upstream fetch failure; freshness is not current; "+assembled+".");
+    return;
+  }
+  if(liveSource.status!=="ok"){
+    set("live-freshness-note","LIVE FEED SOURCE STATUS UNKNOWN — quote-feed status is not verified; freshness is not shown; "+assembled+".");
+    return;
+  }
+  if(freshness.status!=="computed"){
+    set("live-freshness-note","LIVE FEED FRESHNESS UNKNOWN — no source timestamps are available; "+assembled+".");
+    return;
+  }
+  const observedRaw=freshness.observed_at_utc||freshness.computed_at_utc||data.freshness_observed_at_utc;
+  const observed=validFreshnessObservationTimestamp(observedRaw);
+  if(!observed||Date.parse(observed)>Date.now()){
+    set("live-freshness-note","LIVE FEED FRESHNESS UNKNOWN — freshness observation time is missing or invalid; cached ages are not treated as current; "+assembled+".");
+    return;
+  }
+  const count=Number.isSafeInteger(freshness.symbols_with_timestamp)&&freshness.symbols_with_timestamp>=0
+    ?freshness.symbols_with_timestamp:"UNKNOWN";
+  const stale=Number.isSafeInteger(freshness.stale_symbols_gt_15min)&&freshness.stale_symbols_gt_15min>=0
+    ?freshness.stale_symbols_gt_15min:"UNKNOWN";
+  const newest=Number.isFinite(freshness.newest_age_seconds)&&freshness.newest_age_seconds>=0
+    ?Math.round(freshness.newest_age_seconds/60)+"m":"UNKNOWN";
+  const staleText=stale==="UNKNOWN"?"STALE COUNT UNKNOWN":stale>0
+    ?"STALE — "+stale+" symbols older than 15 minutes as of "+observed
+    :"No stale symbols reported as of "+observed;
+  set("live-freshness-note",staleText+" · "+count+" timestamped symbols · newest quote age "+newest+
+    " at observation time · observed "+observed+" · "+assembled+" · provisional research only.");
+}
+window.renderLiveFreshness=renderLiveFreshness;
 function renderHealthGauge(score, label="Score"){
   const host=byId("health-gauge"); if(!host)return;
   host.replaceChildren();
@@ -134,5 +203,6 @@ if(byId("record-counts"))set("record-counts","Records: "+fmtN(rc.loaded_price_ba
 if(market.status==="fulfilled"){const m=market.value||{};const score=m.market_health_score;set("market-health",score===null||score===undefined?"UNKNOWN":String(score));set("market-health-note",(m.score_kind==="research_composite_descriptive_only"?"research composite (descriptive) · ":"")+(m.coverage_status||m.status||"No coverage status"));const session=m.decision_session;set("market-data-freshness",typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?session:"UNKNOWN");const ts=typeof m.data_timestamp==="string"&&m.data_timestamp.trim()?m.data_timestamp:"not supplied";set("market-data-freshness-note",(typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?"Latest verified trading session from loaded data; payload generated "+ts+".":"No verified market-data session is connected to the API.")+" Values are research-only.");const missing=Array.isArray(m.missing_components)?m.missing_components.join(", "):"none";const comps=m.components&&typeof m.components==="object"?Object.entries(m.components).map(([k,c])=>k+":"+(c&&c.status||"?")).join(" · "):"";set("market-health-detail","Regime: "+(m.regime||"unknown")+" · Confidence: "+(m.confidence||"unknown")+" · Coverage: "+(m.coverage_pct??"unknown")+"% · Components: "+comps+" · Missing: "+missing+". Methodology: equal-weight descriptive research composite over the listed components at decision_session "+(m.decision_session||"unknown")+"; observation dates differ per component. A different score in the Agent-6 regime panel (e.g. 42.1) is the frozen engine v3.1 regime score at its own decision date — a different methodology, not interchangeable with this composite. "+(m.note||""))+renderHealthGauge(score,"Market health");}else{set("market-health","UNKNOWN");set("market-health-note","Market-health endpoint unavailable.");set("market-health-detail","Could not retrieve market-health evidence.");set("market-data-freshness","UNKNOWN");set("market-data-freshness-note","Freshness cannot be verified while the market-health endpoint is unavailable.");renderHealthGauge(null);}
 if(symbols.status==="fulfilled"&&Array.isArray(symbols.value?.symbols)){loadedSymbols=[...new Set(symbols.value.symbols.filter(s=>typeof s==="string"))].sort();set("symbol-count",loadedSymbols.length+" loaded symbols");renderSymbols();}else{set("symbol-count","Symbol service unavailable");}
 populateDashboardCards(liveMarket.status==="fulfilled"?liveMarket.value:null);
+renderLiveFreshness(liveMarket);
 }
 byId("refresh").addEventListener("click",refresh);byId("filter").addEventListener("input",renderSymbols);refresh();

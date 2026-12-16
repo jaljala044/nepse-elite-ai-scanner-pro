@@ -12,9 +12,29 @@
     ? v.toLocaleString("en-US", { maximumFractionDigits: d }) : "—";
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const pct = v => (typeof v === "number" && isFinite(v)) ? (v > 0 ? "+" : "") + fmt(v) + "%" : "—";
+  function validSourceTimestamp(raw) {
+    if (typeof raw !== "string") return null;
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/);
+    if (!match) return null;
+    const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+    const offset = match[5];
+    if (year < 1 || month < 1 || month > 12 || day < 1 ||
+        day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return null;
+    if (offset !== "Z" && offset.slice(1, 3) === "14" && offset.slice(4) !== "00") return null;
+    return Number.isFinite(Date.parse(raw)) ? raw : null;
+  }
+
+  function quoteFreshnessLabel(freshness) {
+    const raw = freshness && freshness.last_updated;
+    const timestamp = validSourceTimestamp(raw);
+    if (!timestamp) return "FRESHNESS UNKNOWN — source timestamp unavailable or invalid";
+    const age = Number.isFinite(freshness.age_seconds) && freshness.age_seconds >= 0
+      ? " · " + Math.round(freshness.age_seconds / 60) + "m old" : "";
+    return "as of " + esc(timestamp) + age + (freshness.stale === true ? " · STALE" : "");
+  }
 
   async function j(url, opts) {
-    const r = await fetch(url, opts ? { ...opts, cache: "no-store", signal: AbortSignal.timeout(25000) } : { cache: "no-store", signal: AbortSignal.timeout(25000) });
+    const r = await fetch(url, opts ? { ...opts, cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(25000) } : { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   }
@@ -79,14 +99,14 @@
     } else if (sum) sum.innerHTML = '<p class="unavailable">Market summary unavailable.</p>';
 
     const fr = el("live-freshness");
-    const lfn = el("live-freshness-note");
     if (fr) fr.textContent = "Live freshness unavailable.";
-    if (lfn) lfn.textContent = "Live freshness unavailable.";
     if (m.freshness?.status === "computed") {
       const f = m.freshness;
       const txt = `Live feed freshness (provisional, uncertified — separate from certified history): newest quote ${Math.round(f.newest_age_seconds / 60)}m · median ${Math.round(f.median_age_seconds / 60)}m · oldest ${Math.round(f.oldest_age_seconds / 60)}m ago · ${f.stale_symbols_gt_15min}/${f.symbols_with_timestamp} symbols older than 15 min`;
       if (fr) fr.textContent = txt;
-      if (lfn) lfn.textContent = txt;
+    }
+    if (typeof window.renderLiveFreshness === "function") {
+      window.renderLiveFreshness({ status: "fulfilled", value: m });
     }
 
     const idx = el("live-indices");
@@ -158,6 +178,9 @@
       const host = el("live-status");
       if (host) host.innerHTML = `<span class="live-stale">LIVE DATA UNAVAILABLE — ${esc(e.message)}. Certified historical data unaffected.</span>`;
       renderMarket({});
+      if (typeof window.renderLiveFreshness === "function") {
+        window.renderLiveFreshness({ status: "rejected", reason: e });
+      }
       const badge = el("live-data-badge");
       if (badge) badge.textContent = "LIVE DATA UNAVAILABLE";
       if (activeSymbol) renderQuote(activeSymbol);
@@ -242,7 +265,7 @@
         `O ${fmt(it.open)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
         `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · Prev ${fmt(it.previous_close)}</div>` :
         `<div class="cp-quote unavailable">No live quote${it ? "" : " — symbol not in today's feed"}${fs ? ` · last floorsheet ${esc(fs.session)} close ${fmt(fs.close)}` : ""}</div>`) +
-      (q?.freshness ? `<div class="cp-meta"><small>Quote as of ${esc(q.freshness.last_updated || "unknown")}${q.freshness.age_seconds != null ? ` · ${Math.round(q.freshness.age_seconds / 60)}m old` : ""}${q.freshness.stale ? " · STALE" : ""} · provisional</small></div>` : "") +
+      (q ? `<div class="cp-meta"><small>Quote ${quoteFreshnessLabel(q.freshness || {})} · provisional</small></div>` : `<div class="cp-meta"><small>Quote freshness unavailable — live quote request failed.</small></div>`) +
       finHtml +
       `<div class="cp-horizons"><small>Four-horizon research (auto-scan, research-only): ${esc(hz)}</small></div>`;
   }
@@ -267,7 +290,7 @@
       if (date) q.set("date", date);
       const d = await j("/v1/live/floorsheet/" + encodeURIComponent(sym) + (q.size ? "?" + q : ""));
       if (current !== floorsheetGeneration) return;
-      if (d.status !== "ok" || d.symbol !== sym) {
+      if (!["ok", "no_contracts"].includes(d.status) || d.symbol !== sym) {
         host.innerHTML = "";
         if (status) status.textContent = "UNAVAILABLE — " + (d.reason || d.status) +
           (d.available_sessions?.length ? " Sessions: " + d.available_sessions.join(", ") : "");
@@ -275,19 +298,42 @@
       }
       const st = d.symbol_totals || {};
       const v = d.validation || {};
+      const transactions = Array.isArray(d.transactions) ? d.transactions : null;
+      const trades = Number.isSafeInteger(st.trades) && st.trades >= 0 ? st.trades : null;
+      if (!transactions || trades === null || transactions.length > trades) {
+        if (status) status.textContent = "UNAVAILABLE — floorsheet transaction coverage is missing or inconsistent.";
+        return;
+      }
+      const rejectedKnown = Number.isSafeInteger(v.total) && v.total >= 0;
+      const acceptedKnown = Number.isSafeInteger(v.accepted) && v.accepted >= 0;
+      const sourceTradesKnown = Number.isSafeInteger(d.session_totals?.market_trades) &&
+        d.session_totals.market_trades > 0;
+      const verifiedZero = d.status === "no_contracts" && trades === 0 &&
+        transactions.length === 0 && d.transactions_truncated !== true &&
+        rejectedKnown && v.total === 0 && acceptedKnown && sourceTradesKnown &&
+        v.accepted === d.session_totals.market_trades;
+      const partial = d.transactions_truncated === true || transactions.length < trades ||
+        !rejectedKnown || v.total > 0 ||
+        (d.status === "no_contracts" && !verifiedZero);
+      const coverage = partial ? "PARTIAL COVERAGE"
+        : verifiedZero ? "VERIFIED ZERO IN SUPPLIED PROVISIONAL FEED"
+        : "CONTRACT ROWS RETURNED";
       let html = `<p><strong>${esc(d.symbol)}</strong> · session ${esc(d.session)} · ` +
-        `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(st.trades, 0)} trades · provisional` +
-        (v.rejected ? ` · <span class="live-stale">${v.rejected} rows rejected by validation</span>` : "") + `</p>`;
+        `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(trades, 0)} trades · provisional · ${coverage}` +
+        (!rejectedKnown ? ` · <span class="live-stale">validation rejection count unavailable</span>` :
+          v.total > 0 ? ` · <span class="live-stale">${v.total} rows rejected by validation</span>` : "") + `</p>`;
       if (d.top_buyers?.length) html += "<h4>Top buyers (broker channels — not ownership)</h4><table class='live-table'><tbody>" +
         d.top_buyers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       if (d.top_sellers?.length) html += "<h4>Top sellers</h4><table class='live-table'><tbody>" +
         d.top_sellers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       html += "<h4>Transactions (latest first)</h4><div class='live-fs-scroll'><table class='live-table'><thead><tr><th>Time</th><th>Contract</th><th>Buyer</th><th>Seller</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>" +
-        (d.transactions || []).map(t => `<tr><td>${esc(t.time)}</td><td>${esc(t.contract_id)}</td><td>${esc(t.buyer.name)}</td><td>${esc(t.seller.name)}</td><td>${fmt(t.qty, 0)}</td><td>${fmt(t.rate)}</td><td>${fmt(t.amount, 0)}</td></tr>`).join("") +
+        transactions.map(t => `<tr><td>${esc(t.time)}</td><td>${esc(t.contract_id)}</td><td>${esc(t.buyer.name)}</td><td>${esc(t.seller.name)}</td><td>${fmt(t.qty, 0)}</td><td>${fmt(t.rate)}</td><td>${fmt(t.amount, 0)}</td></tr>`).join("") +
         "</tbody></table></div>" + (d.transactions_truncated ? "<p><small>Showing first 2000 of " + fmt(st.trades, 0) + " trades.</small></p>" : "");
       host.innerHTML = html;
-      if (status) status.textContent = `${st.trades} contracts · session ${d.session}` +
-        (v.rejected ? ` · ${v.rejected} rejected` : "");
+      if (status) status.textContent = coverage + " · " + trades + " contracts · session " + d.session +
+        (partial ? " · some contract rows are withheld or truncated" : "") +
+        (!rejectedKnown ? " · rejection count unavailable" : v.total > 0 ? ` · ${v.total} rejected` : "") +
+        (verifiedZero ? " · zero is scoped to this supplied provisional feed, not certification of full-market completeness" : "");
     } catch (e) {
       if (current !== floorsheetGeneration) return;
       host.innerHTML = "";
@@ -401,7 +447,7 @@
         `O ${fmt(it.open)} H ${fmt(it.high)} L ${fmt(it.low)} · ` +
         `Vol ${fmt(it.volume, 0)} · Turnover ${fmt(it.turnover, 0)} · Trades ${fmt(it.trades, 0)} · ` +
         `Prev close ${fmt(it.previous_close)}` +
-        (f.last_updated ? ` · <small>as of ${esc(f.last_updated)}${f.age_seconds != null ? ` (${Math.round(f.age_seconds / 60)}m)` : ""}${f.stale ? " STALE" : ""}</small>` : "") +
+        ` · <small>${quoteFreshnessLabel(f)}</small>` +
         (fs ? ` <br><small>Last floorsheet ${esc(fs.session)}: O ${fmt(fs.open)} H ${fmt(fs.high)} L ${fmt(fs.low)} C ${fmt(fs.close)} · ${fmt(fs.volume, 0)} sh · ${fmt(fs.amount, 0)} Rs · ${fmt(fs.trades, 0)} trades</small>` : "");
     }).catch(e => {
       if (current !== quoteGeneration) return;

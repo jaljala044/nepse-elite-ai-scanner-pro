@@ -18,10 +18,15 @@
   const count = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
   const fmtNum = (v) => {
     if (v === null || v === undefined) return null;
-    if (typeof v === "number") {
-      return Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(v);
+    const raw = v && typeof v === "object" && Object.hasOwn(v, "value") ? v.value : v;
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === "number" || (typeof raw === "string" &&
+        /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()))) {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return null;
+      return Math.abs(n) >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(raw);
     }
-    return String(v);
+    return String(raw);
   };
   const UNK = (v) => v === undefined || v === null || v === "" || v === "UNKNOWN" || v === "UNAVAILABLE" ||
     (typeof v === "object" && v !== null && v.status === "UNAVAILABLE");
@@ -45,7 +50,11 @@
       dt.textContent = pretty + (kind && kind[name] ? ` (${kind[name]})` : "");
       const dd = document.createElement("dd");
       if (metrics && metrics[name] !== undefined && metrics[name] !== null) {
-        dd.textContent = fmtNum(metrics[name]);
+        const metric = metrics[name];
+        const value = fmtNum(metric);
+        const unit = metric && typeof metric === "object" && typeof metric.unit === "string" && metric.unit.trim()
+          ? " " + metric.unit.trim() : "";
+        dd.textContent = value === null ? "unavailable" : value + unit;
       } else {
         dd.textContent = `unavailable: ${fmt(unavailable ? unavailable[name] : "no_value")}`;
         dd.className = "unavailable";
@@ -72,7 +81,9 @@
     if (!sym) { status.textContent = "Enter a symbol (e.g. EBL)."; return; }
     status.textContent = `Loading ${sym}…`;
     try {
-      const r = await fetch(`/v1/research/financial-overview?symbol=${encodeURIComponent(sym)}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+      const r = await fetch(`/v1/research/financial-overview?symbol=${encodeURIComponent(sym)}`, { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(15000) });
+      if (r.status === 401) throw new Error("AUTHENTICATION REQUIRED — sign in through the trusted same-origin proxy session.");
+      if (r.status === 403) throw new Error("ACCESS DENIED — the authenticated session cannot view financial evidence.");
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
       if (generation !== loadGeneration) return;
@@ -94,11 +105,19 @@
       if (f.status === "OK") {
         host.append(metricTable(`Statement metrics — ${f.reporting_period_label || f.reporting_period || ""}`, f.metrics, {}, null));
         host.append(kvTable([
+          ["Reporting period", f.reporting_period_label || f.reporting_period],
+          ["Metric unit mapping", f.unit],
+          ["Unit mapping status", f.unit_status],
+          ["Unverified unit hint (not applied)", f.unit_hint],
+          ["Unit normalization factor (not applied)", f.unit_normalization_factor],
+          ["Figures basis", f.figures_basis],
           ["Sector", f.sector], ["Company", f.company_name],
           ["Published dates", Array.isArray(f.published_dates) ? `${f.published_dates.length} dates, latest ${f.published_dates[f.published_dates.length - 1] || "—"}` : f.published_dates],
           ["Fetched at (acquisition)", f.fetched_at],
           ["Available at", f.available_at],
           ["Source sha256", f.source_sha256],
+          ["Source payload sha256", f.source_payload_sha256],
+          ["Fetch id", f.fetch_id],
           ["Parser", f.parser_version], ["Finality", f.finality_status],
           ["Validation", f.source_validation_status], ["Coverage", f.coverage],
         ]));
@@ -120,8 +139,13 @@
           ["Coverage", v.completeness && v.completeness.coverage],
           ["Partial", v.completeness && v.completeness.partial],
           ["Published at", v.timestamps && v.timestamps.published_at],
-          ["Acquired at", v.timestamps && v.timestamps.acquired_at],
+          ["Record available at (acquired)", v.timestamps && v.timestamps.acquired_at],
           ["Decision at", v.timestamps && v.timestamps.decision_at],
+          ["Price source sha256", v.inputs && v.inputs.price_source_sha256],
+          ["Trust tier", v.trust_tier],
+          ["Fetch id", v.fetch_id],
+          ["Parser", v.parser_version],
+          ["Finality", v.finality_status],
           ["Authentication", v.authentication && v.authentication.binding ? `authenticated=${v.authentication.binding.authenticated} checks=${v.authentication.binding.checks_performed}` : "unavailable"],
         ]));
       } else {
@@ -148,7 +172,7 @@
 
   // populate symbol dropdown from /v1/research/financial-symbols
   try {
-    const r = await fetch("/v1/research/financial-symbols", { cache: "no-store", signal: AbortSignal.timeout(15000) });
+    const r = await fetch("/v1/research/financial-symbols", { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(15000) });
     if (r.ok) {
       const d = await r.json();
       const list = el("financial-symbol-list");

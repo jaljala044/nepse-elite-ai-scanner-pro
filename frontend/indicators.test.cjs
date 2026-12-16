@@ -159,7 +159,6 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.ok(!stockDetailsSource.includes('el("sd-session-status").textContent'));
  assert.ok(!stockDetailsSource.includes('el("sd-session-candle").replaceChildren()'));
  assert.ok(!stockDetailsSource.includes('el("sd-year-range").textContent'));
- const stockDetailsSource=fs.readFileSync(__dirname+"/stock-details.js","utf8");
  assert.ok(stockDetailsSource.includes("function renderOverview(rows)"));
  assert.ok(stockDetailsSource.includes("render(rows);renderOverview(rows)"));
  assert.ok(stockDetailsSource.includes("setTextIfPresent"));

@@ -129,41 +129,43 @@ def _level_list(value: Any, field: str, *, strict: bool,
 def _cost_fractions(cost_model: dict | None) -> tuple[Decimal, Decimal] | str:
     """Return (buy_cost_frac, sell_cost_frac) or an error string.
 
-    Supported parameters (percent units, each 0..10, finite):
-      commission_pct, slippage_pct — required when a model is supplied
-      stt_pct, other_cost_pct     — optional sell-side additions
+    Parse percentages before scaling them to fractions. This keeps the
+    configured 0..10 percent boundary exact, including very large exponents.
     """
     if cost_model is None:
         return "unavailable"
     if not isinstance(cost_model, dict):
         return "invalid_cost_model"
-    try:
-        commission_pct = _decimal(cost_model.get("commission_pct"),
-                                  "commission_pct")
-        slippage_pct = _decimal(cost_model.get("slippage_pct"),
-                                "slippage_pct")
-        stt_pct = (_decimal(cost_model.get("stt_pct", "0"), "stt_pct")
-                   if cost_model.get("stt_pct") is not None else Decimal(0))
-        other_pct = (_decimal(cost_model.get("other_cost_pct", "0"),
-                              "other_cost_pct")
-                     if cost_model.get("other_cost_pct") is not None
-                     else Decimal(0))
-    except ValueError:
-        return "invalid_cost_parameters"
-    for name, pct in (("commission", commission_pct), ("slippage", slippage_pct),
-                      ("stt", stt_pct), ("other", other_pct)):
+
+    raw_values = {
+        "commission": cost_model.get("commission_pct"),
+        "slippage": cost_model.get("slippage_pct"),
+        "stt": cost_model.get("stt_pct", "0"),
+        "other": cost_model.get("other_cost_pct", "0"),
+    }
+    percentages = {}
+    for name, raw in raw_values.items():
+        try:
+            pct = Decimal(str(raw))
+        except (InvalidOperation, TypeError, ValueError):
+            return "invalid_cost_parameters"
+        if not pct.is_finite():
+            return "invalid_cost_parameters"
         if pct < 0 or pct > _MAX_COST_PCT:
             return f"invalid_cost_parameters:{name}_out_of_range"
-    commission = commission_pct / 100
-    slippage = slippage_pct / 100
-    stt = stt_pct / 100
-    other = other_pct / 100
+        if pct != 0 and (pct.adjusted() > 1000 or pct.adjusted() < -1000):
+            return "invalid_cost_parameters"
+        percentages[name] = pct
+
+    commission = percentages["commission"] / 100
+    slippage = percentages["slippage"] / 100
+    stt = percentages["stt"] / 100
+    other = percentages["other"] / 100
     buy_frac = commission + slippage
     sell_frac = commission + slippage + stt + other
     if buy_frac <= 0 and sell_frac <= 0:
         return "invalid_cost_parameters:all_zero"
     return buy_frac, sell_frac
-
 
 def build_trade_plan(plan: dict, *, horizon: str,
                      eligible: bool = False,

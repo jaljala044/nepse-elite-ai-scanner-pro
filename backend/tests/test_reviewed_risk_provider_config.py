@@ -85,6 +85,16 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(load_reviewed_risk_provider())
 
+    def test_environment_path_loads_only_the_pinned_provider(self):
+        with patch.dict(os.environ, {"NEPSE_REVIEWED_RISK_CONFIG": str(self.config)}):
+            provider = load_reviewed_risk_provider()
+        self.assertEqual(type(provider).__name__, "ReviewedRiskProvider")
+
+    def test_nonfinite_configuration_numbers_are_rejected(self):
+        self.write_config(raw='{"schema_version":1,"unused":1e999}', mode=0o600)
+        with self.assertRaisesRegex(ValueError, "nonfinite_json_number"):
+            load_reviewed_risk_provider(self.config)
+
     def test_valid_pinned_configuration_installs_provider(self):
         provider = load_reviewed_risk_provider(self.config)
         self.assertEqual(type(provider).__name__, "ReviewedRiskProvider")

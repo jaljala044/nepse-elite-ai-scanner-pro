@@ -690,7 +690,10 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
         self.assertEqual(liquidity.call_args.args[0], [quote])
         self.assertEqual(liquidity.call_args.kwargs["decision_time"], "2026-11-20T17:00:00Z")
         self.assertEqual(liquidity.call_args.kwargs["eligible_symbols"], ["AAA", "BBB"])
-        self.assertEqual(result["liquidity_tradability"]["reason"], "quote_validation_failed")
+        self.assertEqual(result["liquidity_tradability"]["reason"],
+                         "authenticated_quote_source_adapter_not_connected")
+        self.assertEqual(result["liquidity_tradability"]["diagnostic_calculation_reason"],
+                         "quote_validation_failed")
         self.assertIn("AAA", result["security_features"])
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["input_rows"], 2)
         self.assertEqual(result["input_contracts"]["liquidity_quotes"]["as_of_rows"], 1)
@@ -705,10 +708,11 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
         from unittest.mock import patch
         start = date(2026, 11, 1)
         days = [(start + timedelta(days=i)).isoformat() for i in range(20)]
+        symbols = ["AAA", "BBB", "CCC", "DDD", "EEE"]
         digest = "e" * 64
         rows = []
         for day in days:
-            for symbol in ("AAA", "BBB"):
+            for symbol in symbols:
                 rows.append({
                     "record_type": "ohlcv", "symbol": symbol, "session_date": day,
                     "available_at": day + "T16:00:00Z", "open": 100, "high": 102,
@@ -727,25 +731,42 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
                     "source_payload_sha256": digest,
                 })
         blocked_session = days[10]
+        diagnostic_symbols = {
+            symbol: {"status": "observed", "score_status": "observed",
+                     "score": 90, "observed_sessions": 20, "required_sessions": 20}
+            for symbol in symbols if symbol != "AAA"
+        }
         with patch("app.feature_pipeline.validate_verified_session_calendar",
                    return_value=(True, set(days), {"status": "verified"})), \
              patch("app.feature_pipeline.runtime_quarantine_keys",
                    return_value=frozenset({("AAA", blocked_session)})), \
              patch("app.feature_pipeline.liquidity_tradability_features",
-                   return_value={"status": "insufficient_evidence", "symbols": {}}) as liquidity:
+                   return_value={"status": "observed", "reason": None,
+                                 "expected_symbols": 5, "observed_symbols": 4,
+                                 "universe_coverage_pct": 80.0,
+                                 "symbols": diagnostic_symbols}) as liquidity:
             result = build_feature_snapshot(
-                rows, "2026-11-20T17:00:00Z", ["AAA", "BBB"], session_dates=days,
+                rows, "2026-11-20T17:00:00Z", symbols, session_dates=days,
             )
-        self.assertEqual(liquidity.call_args.kwargs["eligible_symbols"], ["BBB"])
-        self.assertEqual(liquidity.call_args.kwargs["expected_symbols"], ["AAA", "BBB"])
-        self.assertEqual({row["symbol"] for row in liquidity.call_args.args[0]}, {"BBB"})
-        self.assertEqual(len(liquidity.call_args.args[0]), 20)
+        self.assertEqual(liquidity.call_args.kwargs["eligible_symbols"], ["BBB", "CCC", "DDD", "EEE"])
+        self.assertEqual(liquidity.call_args.kwargs["expected_symbols"], symbols)
+        self.assertEqual({row["symbol"] for row in liquidity.call_args.args[0]},
+                         {"BBB", "CCC", "DDD", "EEE"})
+        self.assertEqual(len(liquidity.call_args.args[0]), 80)
         contract = result["input_contracts"]["liquidity_quotes"]
-        self.assertEqual(contract["ranking_cohort_symbols"], ["BBB"])
+        self.assertEqual(contract["ranking_cohort_symbols"], ["BBB", "CCC", "DDD", "EEE"])
         self.assertEqual(contract["excluded_price_unverified_symbols"], ["AAA"])
-        self.assertEqual(contract["as_of_rows"], 20)
+        self.assertEqual(contract["as_of_rows"], 80)
         self.assertEqual(contract["excluded_rows"], 20)
+        self.assertFalse(contract["score_eligible"])
+        self.assertEqual(contract["reason"], "authenticated_quote_source_adapter_not_connected")
+        self.assertEqual(result["liquidity_tradability"]["diagnostic_calculation_status"], "observed")
+        self.assertEqual(result["liquidity_tradability"]["reason"],
+                         "authenticated_quote_source_adapter_not_connected")
         self.assertNotIn("AAA", result["security_features"])
+        self.assertIsNone(result["component_candidates"]["BBB"]["liquidity"])
+        self.assertEqual(result["component_feature_bundles"]["BBB"]["liquidity"]["reason"],
+                         "authenticated_quote_source_adapter_not_connected")
 
 
 if __name__ == "__main__":

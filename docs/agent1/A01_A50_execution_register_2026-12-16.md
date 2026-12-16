@@ -22,32 +22,32 @@ Successor snapshot. The 2026-12-07 register remains unchanged. Original task IDs
 | A06 | PASS | Corrected legacy release-status assertion previously qualified; commit: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md). |
 | A07 | PASS | Original twelve release-status/readiness regressions previously qualified; evidence: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md). |
 | A08 | DEPENDENCY | Agent 6 owns RB01–RB08 typed-readback integration. |
-| A09 | PARTIAL | Legacy readiness date semantics still require full qualification. |
+| A09 | IMPLEMENTED_PENDING_CI | PR #685 `28518ceb91e0ae09e8c9df5022430ed5cd80d4a5` separates loaded/observed dates from explicitly eligible sessions and prevents legacy upload dates from implying eligibility; physical DuckDB regressions added. Exact-head CI queued. |
 | A10 | PASS | Latest observed/loaded/eligible/admitted semantics and response regressions previously qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A11 | PASS | Physical candidate membership intersection previously qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A12 | PASS | Unsupported generic history-count fallback removed and qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A13 | PASS | Invalid readiness population counts rejected and qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A14 | PASS | `trade_date` / `trading_date` compatibility qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A15 | PASS | Physical malformed DuckDB date-schema fixtures qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A16 | PASS | Missing active-generation history remains fail-closed.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A17 | PARTIAL | Metadata rollback tested; readiness-specific physical rollback acceptance still pending. |
+| A16 | PASS | Missing active-generation history remains fail-closed; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A17 | IMPLEMENTED_PENDING_CI | PR #685 `28518ceb91e0ae09e8c9df5022430ed5cd80d4a5` selects the most recently activated generation and tests rollback to the prior active generation without legacy fallback. Exact-head CI queued. |
 | A18 | PASS | Real failing-connection sanitization previously qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A19 | PASS | Historical-reader direct execution/discovery equivalence committed and included in later backend qualification.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A20 | PASS | Canonical-history direct execution/discovery equivalence committed and included in later backend qualification.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A21 | PASS | Multiple suite-order qualification committed and included in later backend qualification.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A22 | PARTIAL | Environment/database isolation coverage exists; full concurrent physical byte-preservation qualification remains pending. |
+| A19 | PASS | Historical-reader direct execution/discovery equivalence committed and included in later backend qualification; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A20 | PASS | Canonical-history direct execution/discovery equivalence committed and included in later backend qualification; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A21 | PASS | Multiple suite-order qualification committed and included in later backend qualification; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A22 | IMPLEMENTED_PENDING_CI | PR #685 `28518ceb91e0ae09e8c9df5022430ed5cd80d4a5` adds concurrent read-only DuckDB reads with before/after SHA-256 preservation and environment restoration. Exact-head CI queued. |
 | A23 | PARTIAL | Environment restoration success/failure regression previously qualified; the additional cross-suite test recorded as pending in the [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) remains open. |
 | A24 | PASS | Adversarial late-publication exclusion tests qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A25 | PASS | Cold-reload PIT enforcement qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A26 | PASS | Rollback/reactivation look-ahead exclusion qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A27 | PASS | Exact cutoff and timezone boundary tests qualified; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
-| A28 | PARTIAL | Concurrent certification isolation exists; readiness-specific restricted-row isolation still requires physical acceptance. |
-| A29 | DEPENDENCY | Agent 6 RB01 typed-readback receipt implementation. |
-| A30 | DEPENDENCY | Agent 6 RB02–RB03 release/generation identity checks. |
-| A31 | DEPENDENCY | Agent 6 RB04–RB05 bundle/row-count checks. |
-| A32 | DEPENDENCY | Agent 6 RB06–RB07 digest and readback verification. |
-| A33 | DEPENDENCY | Agent 6 RB08 authenticated receipt exposure. |
-| A34 | IMPLEMENTED_PENDING_INTEGRATION | Agent 1 consumer contract tests for idempotent import/receipt are committed in existing PR #593 (`test_generation_consumer_api.py`); exact integration acceptance remains pending. Do not duplicate. |
+| A28 | IMPLEMENTED_PENDING_CI | PR #685 `28518ceb91e0ae09e8c9df5022430ed5cd80d4a5` excludes blocked/restricted rows from eligible candidate history and latest eligible session; physical fixtures include a restricted-only symbol. Exact-head CI queued.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A29 | DEPENDENCY | Agent 6 RB01 typed-readback receipt implementation.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A30 | DEPENDENCY | Agent 6 RB02–RB03 release/generation identity checks.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A31 | DEPENDENCY | Agent 6 RB04–RB05 bundle/row-count checks.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A32 | DEPENDENCY | Agent 6 RB06–RB07 digest and readback verification.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A33 | DEPENDENCY | Agent 6 RB08 authenticated receipt exposure.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
+| A34 | IMPLEMENTED_PENDING_INTEGRATION | Agent 1 consumer contract tests for idempotent import/receipt are committed in existing PR #593 (`test_generation_consumer_api.py`); exact integration acceptance remains pending. Do not duplicate.; historical commit/run reference: [2026-12-07 evidence register](A01_A50_execution_register_2026-12-07.md) |
 | A35 | IMPLEMENTED_PENDING_INTEGRATION | Verified in PR #593 head `565cae8eae28c452d95fee2493a028a6443b8236`: `test_failed_typed_readback_rolls_back_import` patches `_typed_generation_readback` to raise, then asserts both `generation_imports` and `gen_historical_ohlcv` are empty after the failed import; `persist_generation` executes ROLLBACK on the readback exception. Exact-head CI after the base refresh and Agent 9/11 integration acceptance remain pending; no duplicate test or storage implementation created. |
 | A36 | IMPLEMENTED_PENDING_INTEGRATION | PR #593 consumer tests assert `admitted_records=0` and `production_activation=false`; combined exact-head qualification remains pending. Do not duplicate. |
 | A37 | PARTIAL | PR #657 CodeRabbit review had no actionable inline threads; PR #670 review is pending. |

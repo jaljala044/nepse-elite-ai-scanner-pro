@@ -160,7 +160,7 @@
     try {
       const q=new URLSearchParams({session_date:session,interval,source});
       const response=await fetch("/v1/research/intraday/"+encodeURIComponent(sym)+"?"+q,
-        {cache:"no-store",signal:request.signal});
+        {cache:"no-store",credentials:"same-origin",signal:request.signal});
       if(!response.ok)throw Error("HTTP "+response.status);
       const d=await response.json();
       if(id!==generation || intradayPending!==request)return;

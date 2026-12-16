@@ -275,18 +275,30 @@
       }
       const st = d.symbol_totals || {};
       const v = d.validation || {};
+      const transactions = Array.isArray(d.transactions) ? d.transactions : null;
+      const trades = Number.isSafeInteger(st.trades) && st.trades >= 0 ? st.trades : null;
+      if (!transactions || trades === null || transactions.length > trades) {
+        if (status) status.textContent = "UNAVAILABLE — floorsheet transaction coverage is missing or inconsistent.";
+        return;
+      }
+      const partial = d.transactions_truncated === true || transactions.length < trades ||
+        (Number.isSafeInteger(v.rejected) && v.rejected > 0);
+      const coverage = trades === 0 && transactions.length === 0
+        ? "VERIFIED ZERO CONTRACTS"
+        : partial ? "PARTIAL COVERAGE" : "CONTRACT ROWS RETURNED";
       let html = `<p><strong>${esc(d.symbol)}</strong> · session ${esc(d.session)} · ` +
-        `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(st.trades, 0)} trades · provisional` +
+        `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(trades, 0)} trades · provisional · ${coverage}` +
         (v.rejected ? ` · <span class="live-stale">${v.rejected} rows rejected by validation</span>` : "") + `</p>`;
       if (d.top_buyers?.length) html += "<h4>Top buyers (broker channels — not ownership)</h4><table class='live-table'><tbody>" +
         d.top_buyers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       if (d.top_sellers?.length) html += "<h4>Top sellers</h4><table class='live-table'><tbody>" +
         d.top_sellers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       html += "<h4>Transactions (latest first)</h4><div class='live-fs-scroll'><table class='live-table'><thead><tr><th>Time</th><th>Contract</th><th>Buyer</th><th>Seller</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>" +
-        (d.transactions || []).map(t => `<tr><td>${esc(t.time)}</td><td>${esc(t.contract_id)}</td><td>${esc(t.buyer.name)}</td><td>${esc(t.seller.name)}</td><td>${fmt(t.qty, 0)}</td><td>${fmt(t.rate)}</td><td>${fmt(t.amount, 0)}</td></tr>`).join("") +
+        transactions.map(t => `<tr><td>${esc(t.time)}</td><td>${esc(t.contract_id)}</td><td>${esc(t.buyer.name)}</td><td>${esc(t.seller.name)}</td><td>${fmt(t.qty, 0)}</td><td>${fmt(t.rate)}</td><td>${fmt(t.amount, 0)}</td></tr>`).join("") +
         "</tbody></table></div>" + (d.transactions_truncated ? "<p><small>Showing first 2000 of " + fmt(st.trades, 0) + " trades.</small></p>" : "");
       host.innerHTML = html;
-      if (status) status.textContent = `${st.trades} contracts · session ${d.session}` +
+      if (status) status.textContent = coverage + " · " + trades + " contracts · session " + d.session +
+        (partial ? " · some contract rows are withheld or truncated" : "") +
         (v.rejected ? ` · ${v.rejected} rejected` : "");
     } catch (e) {
       if (current !== floorsheetGeneration) return;

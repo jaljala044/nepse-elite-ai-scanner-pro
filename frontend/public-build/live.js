@@ -289,14 +289,16 @@
         if (status) status.textContent = "UNAVAILABLE — floorsheet transaction coverage is missing or inconsistent.";
         return;
       }
+      const rejectedKnown = Number.isSafeInteger(v.rejected) && v.rejected >= 0;
       const partial = d.transactions_truncated === true || transactions.length < trades ||
-        (Number.isSafeInteger(v.rejected) && v.rejected > 0);
+        !rejectedKnown || v.rejected > 0;
       const coverage = partial ? "PARTIAL COVERAGE"
         : trades === 0 && transactions.length === 0 ? "VERIFIED ZERO CONTRACTS"
         : "CONTRACT ROWS RETURNED";
       let html = `<p><strong>${esc(d.symbol)}</strong> · session ${esc(d.session)} · ` +
         `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(trades, 0)} trades · provisional · ${coverage}` +
-        (v.rejected ? ` · <span class="live-stale">${v.rejected} rows rejected by validation</span>` : "") + `</p>`;
+        (!rejectedKnown ? ` · <span class="live-stale">validation rejection count unavailable</span>` :
+          v.rejected > 0 ? ` · <span class="live-stale">${v.rejected} rows rejected by validation</span>` : "") + `</p>`;
       if (d.top_buyers?.length) html += "<h4>Top buyers (broker channels — not ownership)</h4><table class='live-table'><tbody>" +
         d.top_buyers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       if (d.top_sellers?.length) html += "<h4>Top sellers</h4><table class='live-table'><tbody>" +
@@ -307,7 +309,7 @@
       host.innerHTML = html;
       if (status) status.textContent = coverage + " · " + trades + " contracts · session " + d.session +
         (partial ? " · some contract rows are withheld or truncated" : "") +
-        (v.rejected ? ` · ${v.rejected} rejected` : "");
+        (!rejectedKnown ? " · rejection count unavailable" : v.rejected > 0 ? ` · ${v.rejected} rejected` : "");
     } catch (e) {
       if (current !== floorsheetGeneration) return;
       host.innerHTML = "";

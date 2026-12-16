@@ -31,8 +31,9 @@ class DistributedSourcePolicyTests(unittest.TestCase):
 
     def test_reviewed_provider_host_is_pending_crosscheck_not_auto_promoted(self):
         r=self.base(provider_registry=provider_registry())
-        self.assertEqual(r["status"],"TRUSTED_DISTRIBUTION_PENDING_CROSSCHECK")
-        self.assertTrue(r["publisher_identity_verified"])
+        self.assertEqual(r["status"],"REGISTERED_DISTRIBUTION_PENDING_REVIEW")
+        self.assertTrue(r["publisher_registry_match"])
+        self.assertFalse(r["publisher_identity_verified"])
         self.assertTrue(r["eligible_for_research"])
         self.assertFalse(r["eligible_for_production_signal"])
 
@@ -54,8 +55,8 @@ class DistributedSourcePolicyTests(unittest.TestCase):
             independent_observations=[{"provider_id":"nepse_official",
              "source_url":"https://nepalstock.com.np/notice/1","raw_sha256":"b"*64,
              "evidence_ref":"capture:nepse:1"}])
-        self.assertEqual(r["status"],"CORROBORATED")
-        self.assertEqual(r["independent_lineage_count"],2)
+        self.assertEqual(r["status"],"INDEPENDENT_MATCH_REVIEW_REQUIRED")
+        self.assertEqual(r["candidate_lineage_count"],2)
         self.assertFalse(r["eligible_for_production_signal"])
 
     def test_aliases_sharing_upstream_lineage_do_not_corroborate(self):
@@ -64,8 +65,8 @@ class DistributedSourcePolicyTests(unittest.TestCase):
             independent_observations=[{"provider_id":"chukul",
              "source_url":"https://chukul.example/history","raw_sha256":"b"*64,
              "evidence_ref":"capture:chukul:1"}])
-        self.assertEqual(r["status"],"TRUSTED_DISTRIBUTION_PENDING_CROSSCHECK")
-        self.assertEqual(r["independent_lineage_count"],1)
+        self.assertEqual(r["status"],"REGISTERED_DISTRIBUTION_PENDING_REVIEW")
+        self.assertEqual(r["candidate_lineage_count"],1)
 
     def test_unapproved_host_does_not_trust_registered_provider(self):
         r=self.base(url="https://evil.example/history",provider_registry=provider_registry())

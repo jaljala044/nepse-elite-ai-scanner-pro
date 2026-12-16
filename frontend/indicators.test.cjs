@@ -188,7 +188,7 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.equal(merged.periods.rsi,12);
  assert.equal(merged.visibility["chart-ema9"],true);
  assert.equal(Number(tabB.element("chart-period-rsi").value),12);
- tabA.element("chart-period-ema9").value="15"; // unsaved local draft survives remote storage sync
+ tabA.element("chart-period-ema9").value="15";await tabA.fire("chart-period-ema9","input"); // unsaved local draft survives remote storage sync
  const staleNotification=JSON.stringify({...merged,visibility:{...merged.visibility,"chart-ema9":false}});
  await tabA.emit("storage",{key,newValue:staleNotification});
  assert.equal(tabA.element("chart-ema9").checked,true);

@@ -117,9 +117,9 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
     elif (independent_check_status == "match"
           and len(independent_lineages) >= 2
           and bool(independent_refs)):
-        status = "CORROBORATED"
+        status = "INDEPENDENT_MATCH_REVIEW_REQUIRED"
     else:
-        status = "TRUSTED_DISTRIBUTION_PENDING_CROSSCHECK"
+        status = "REGISTERED_DISTRIBUTION_PENDING_REVIEW"
 
     return {
         "provider_id": normalized_id,
@@ -131,12 +131,14 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
         "upstream_lineage": verified.get("upstream_lineage") if verified else None,
         "permitted_use": verified.get("permitted_use") if verified else "research_only",
         "evidence_tier": verified.get("evidence_tier") if verified else "unverified_distribution",
-        "publisher_identity_verified": verified is not None,
+        # Exact host/metadata match is not itself a signed publisher attestation.
+        "publisher_registry_match": verified is not None,
+        "publisher_identity_verified": False,
         "status": status,
         "errors": errors,
         "missing_fields": missing,
         "independent_check_status": independent_check_status,
-        "independent_lineage_count": len(independent_lineages),
+        "candidate_lineage_count": len(independent_lineages),
         "independent_evidence_refs": independent_refs,
         "primary_exchange_origin_independently_proven": False,
         "raw_sha256": raw_sha256,
@@ -144,8 +146,8 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
         "symbol": symbol,
         "session_date": session_date,
         "eligible_for_research": status in {
-            "UNVERIFIED_RESEARCH_ONLY", "TRUSTED_DISTRIBUTION_PENDING_CROSSCHECK",
-            "CONFLICT_REVIEW", "CORROBORATED",
+            "UNVERIFIED_RESEARCH_ONLY", "REGISTERED_DISTRIBUTION_PENDING_REVIEW",
+            "INDEPENDENT_MATCH_REVIEW_REQUIRED", "CONFLICT_REVIEW",
         },
         # This helper never authorizes production admission or trade signals.
         "eligible_for_production_signal": False,

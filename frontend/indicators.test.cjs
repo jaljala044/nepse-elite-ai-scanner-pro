@@ -63,7 +63,7 @@ const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8"),chartHtml=fs.rea
 for(const id of ["chart-period-ema9","chart-period-ema55","chart-period-ema20","chart-period-ema50","chart-period-sma50","chart-period-bands","chart-period-rsi","chart-period-atr","chart-period-rvol","chart-period-macd-fast","chart-period-macd-slow","chart-period-macd-signal","chart-color-ema9","chart-color-ema55","chart-color-ema20","chart-color-ema50","chart-color-sma50","chart-color-bands","chart-band-multiplier","chart-settings-apply","chart-settings-reset","chart-settings-status"])assert.ok(chartHtml.includes('id="'+id+'"'),id);
 assert.ok(chartSource.includes('next["macd-fast"]>=next["macd-slow"]'));
 assert.ok(chartSource.includes("hasSmoothingMethod(globalThis.NepseIndicators,smoothing)"));
-assert.ok(chartSource.includes("visibility:Object.fromEntries(visibilityIds.map"));
+assert.ok(chartSource.includes("if(fullSnapshot)patch.visibility=Object.fromEntries(visibilityIds.map"));
 assert.ok(chartSource.includes("storage"));
 assert.ok(chartSource.includes("persistSettingsPatch"));
  assert.ok(chartSource.includes("applyIndicatorSettings({fullSnapshot:true})"));

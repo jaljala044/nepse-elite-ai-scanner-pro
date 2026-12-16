@@ -152,6 +152,9 @@ async function main() {
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,postsBeforeStorageFailure);
     assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,0);
     await page.evaluate(()=>{window.__failPendingTransactionStorage=false;});
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NICA"));
+    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
 
     // Simulate a committed POST whose response is lost, then reload.
     await page.locator("#portfolio-tx-symbol").fill("NABIL");

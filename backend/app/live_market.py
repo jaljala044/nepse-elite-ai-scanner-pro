@@ -360,8 +360,10 @@ def _feed_freshness(rows: list) -> dict:
             ages.append(max(0, int((now - t.astimezone(NPT)).total_seconds())))
         except ValueError:
             continue
+    observed_at_utc = datetime.now(timezone.utc).isoformat()
     if not ages:
-        result = {"symbols_with_timestamp": 0, "status": "unavailable"}
+        result = {"symbols_with_timestamp": 0, "status": "unavailable",
+                  "observed_at_utc": observed_at_utc}
     else:
         ages.sort()
         result = {"symbols_with_timestamp": len(ages),
@@ -369,7 +371,8 @@ def _feed_freshness(rows: list) -> dict:
                   "oldest_age_seconds": ages[-1],
                   "median_age_seconds": ages[len(ages) // 2],
                   "stale_symbols_gt_15min": sum(1 for a in ages if a > 900),
-                  "status": "computed"}
+                  "status": "computed",
+                  "observed_at_utc": observed_at_utc}
     _freshness_memo["rows"] = rows
     _freshness_memo["value"] = result
     return dict(result)
@@ -512,6 +515,16 @@ def live_market() -> dict:
                        ("market/summary.json", "market/indices.json",
                         "market/sector_indices.json", "market/top_stocks.json",
                         "market/live.json", "market/supply_demand.json")},
+        "live": {
+            "status": live.get("status") if isinstance(live.get("status"), str) else "unknown",
+            "degraded": live.get("degraded") is True,
+            "served_stale": live.get("served_stale") is True,
+            "reason": (
+                "upstream_unavailable" if live.get("status") != "ok"
+                else "stale_fallback" if live.get("served_stale") is True
+                else None
+            ),
+        },
         "freshness": _feed_freshness(rows if isinstance(rows, list) else []),
         "summary": trim(summary),
         "indices": trim(indices),

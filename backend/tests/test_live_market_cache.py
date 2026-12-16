@@ -219,6 +219,10 @@ class BoundedMemoryTests(CacheIsolation, unittest.TestCase):
         v1 = lm._feed_freshness(rows_b)
         v2 = lm._feed_freshness(rows_b)
         self.assertEqual(v1, v2)
+        self.assertIn("observed_at_utc", v1)
+        observed = datetime.fromisoformat(v1["observed_at_utc"])
+        self.assertIsNotNone(observed.tzinfo)
+        self.assertEqual(v1["observed_at_utc"], v2["observed_at_utc"])
         # mutation of returned dict cannot corrupt memo
         v1["status"] = "tampered"
         self.assertEqual(lm._feed_freshness(rows_b)["status"], "computed")

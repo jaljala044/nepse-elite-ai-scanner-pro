@@ -156,5 +156,50 @@ class LiveMarketCoreTests(unittest.TestCase):
         self.assertFalse(h["certified"])
 
 
+
+    def test_live_market_exposes_source_state_without_quote_rows(self):
+        live_payload = {
+            "status": "ok", "data": [{"symbol": "NABIL", "last_updated": "2026-12-16T10:00:00"}],
+            "degraded": True, "served_stale": True, "error": "sensitive upstream detail",
+        }
+        payloads = {
+            "summary.json": {"status": "unavailable", "reason": "missing"},
+            "indices.json": {"status": "unavailable", "reason": "missing"},
+            "sector_indices.json": {"status": "unavailable", "reason": "missing"},
+            "top_stocks.json": {"status": "unavailable", "reason": "missing"},
+            "live.json": live_payload,
+            "supply_demand.json": {"status": "unavailable", "reason": "missing"},
+        }
+        with mock.patch.object(lm, "_payload", side_effect=lambda name: payloads[name]), \
+             mock.patch.object(lm, "_monthly_indices", return_value=None), \
+             mock.patch.object(lm, "_assembly_key", return_value=("test",)):
+            lm._live_assembly.update({"key": None, "payload": None, "body": None})
+            result = lm.live_market()
+        self.assertEqual(result["live"], {
+            "status": "ok", "degraded": True, "served_stale": True,
+            "reason": "stale_fallback",
+        })
+        self.assertNotIn("data", result["live"])
+        self.assertNotIn("error", result["live"])
+        self.assertIn("observed_at_utc", result["freshness"])
+
+    def test_unavailable_live_source_is_explicit(self):
+        payloads = {
+            "summary.json": {"status": "unavailable", "reason": "missing"},
+            "indices.json": {"status": "unavailable", "reason": "missing"},
+            "sector_indices.json": {"status": "unavailable", "reason": "missing"},
+            "top_stocks.json": {"status": "unavailable", "reason": "missing"},
+            "live.json": {"status": "unavailable", "reason": "timeout"},
+            "supply_demand.json": {"status": "unavailable", "reason": "missing"},
+        }
+        with mock.patch.object(lm, "_payload", side_effect=lambda name: payloads[name]), \
+             mock.patch.object(lm, "_monthly_indices", return_value=None), \
+             mock.patch.object(lm, "_assembly_key", return_value=("unavailable",)):
+            lm._live_assembly.update({"key": None, "payload": None, "body": None})
+            result = lm.live_market()
+        self.assertEqual(result["live"]["status"], "unavailable")
+        self.assertEqual(result["live"]["reason"], "upstream_unavailable")
+        self.assertFalse(result["live"]["served_stale"])
+
 if __name__ == "__main__":
     unittest.main()

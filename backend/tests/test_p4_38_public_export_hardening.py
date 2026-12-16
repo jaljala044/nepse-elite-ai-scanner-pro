@@ -64,6 +64,7 @@ class PublicExportHardeningTests(unittest.TestCase):
             manifest=manifest, raw_export=raw)
         self.assertEqual(result["records"], [])
         self.assertEqual(result["rejected"][0]["reason"], "non_finite_quantity_or_price")
+        self.assertEqual(result["rejected"][0]["provider_id"], "sharehub")
 
     def test_manifest_tampering_is_rejected(self):
         raw, rows, manifest = self.export([{
@@ -85,6 +86,7 @@ class PublicExportHardeningTests(unittest.TestCase):
         self.assertEqual(result["records"][0]["import_manifest_sha256"], manifest["manifest_sha256"])
         self.assertEqual(result["records"][0]["artifact_ref"], manifest["artifact_ref"])
         self.assertEqual(result["rejected"][0]["raw_artifact_sha256"], manifest["raw_sha256"])
+        self.assertEqual(result["rejected"][0]["provider_id"], "sharehub")
         self.assertEqual(result["rejected"][0]["raw_row"], rows[1])
         self.assertEqual(result["records"][0]["provider_id"], "sharehub")
 

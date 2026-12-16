@@ -468,6 +468,25 @@
         setFormStatus("A prior transaction retry could not be reconciled. Keep the original target and key; no new transaction has been submitted.", true);
         return;
       }
+      if (found.portfolio_archived === true) {
+        const exactArchivedReadback = Array.isArray(found.ledger_transactions)
+          && found.ledger_transactions.some(item => item.id === found.id
+            && item.portfolio_id === pending.portfolio_id
+            && item.symbol === found.symbol && item.side === found.side
+            && item.quantity === found.quantity && item.price === found.price
+            && item.fees === found.fees && item.trade_date === found.trade_date);
+        if (!exactArchivedReadback) {
+          setFormStatus("A committed transaction was found in an archived portfolio, but its retained ledger readback did not match. Keep the original retry key; do not submit another transaction.", true);
+          return;
+        }
+        state.pendingTransaction = null;
+        try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+        byId("portfolio-transaction-form").reset();
+        byId("portfolio-tx-fees").value = "0";
+        state.transactionDraftPortfolioId = "";
+        setFormStatus("Recovered and verified the committed transaction in the archived portfolio's retained ledger. No duplicate was created.");
+        return;
+      }
       const verified = await refresh(pending.portfolio_id, found);
       if (!verified) {
         setFormStatus("A prior transaction exists, but its exact ledger readback is not yet verified.", true);

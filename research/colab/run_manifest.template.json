@@ -18,5 +18,6 @@
   "production_signals_enabled": false,
   "performance_claims": false,
   "exit_rules_status": "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT",
-  "outputs": []
+  "outputs": [],
+  "source_branch": "chatgpt/phase8-ema9-55-research"
 }

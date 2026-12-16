@@ -32,6 +32,17 @@ class Steps110119Tests(unittest.TestCase):
   self.assertEqual(c["records"][0]["publisher_id"],"sharehub-publisher")
   self.assertEqual(c["records"][0]["raw_artifact_ref"],"captures/benh.bin")
 
+ def test_wrong_host_is_retained_only_as_unverified_research(self):
+  registry={"sharehub":{"publisher_id":"sharehub-publisher","canonical_hosts":["approved.example"],
+   "product_modality":"daily_ohlcv_chart","upstream_lineage":"sharehub-feed",
+   "permitted_use":"research_only","evidence_tier":"secondary_distribution","enabled":True}}
+  c=parse_sharehub_chart(symbol="BENH",rows=[self.row()],raw_payload=b"raw",
+   raw_artifact_ref="captures/benh.bin",source_url="https://evil.example/capture",
+   captured_at="2026-11-28T08:00:00+00:00",provider_registry=registry)
+  self.assertEqual(c["source_verification_status"],"UNVERIFIED_RESEARCH_ONLY")
+  self.assertIsNone(c["records"][0]["publisher_id"])
+  self.assertFalse(c["records"][0]["publisher_identity_verified"])
+
  def test_111_chukul_adapter(self):
   c=self.capture(parse_chukul_chart,{"trading_date":"2024-06-03","openPrice":99,"highPrice":101,"lowPrice":98,"closePrice":100,"totalVolume":1200})
   self.assertEqual(c["records"][0]["provider_id"],"chukul")

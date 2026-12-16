@@ -5,7 +5,7 @@ from app.main import app
 
 class Part2ResearchRouteTests(unittest.TestCase):
     def test_market_and_broker_research_routes_are_registered(self):
-        paths = {route.path for route in app.routes}
+        paths = set(app.openapi()["paths"])
         expected = {
             "/v1/research/index-intelligence",
             "/v1/research/sector-rotation",

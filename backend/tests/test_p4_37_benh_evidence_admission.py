@@ -37,6 +37,12 @@ class Steps120129Tests(unittest.TestCase):
   p=self.payload()
   del p["raw_response_sha256"]
   self.assertEqual(validate_close_only_capture(p,raw_response=self.raw_response())["status"],"REJECTED")
+ def test_altered_response_bytes_rejected(self):
+  p=self.payload()
+  self.assertEqual(validate_close_only_capture(p,raw_response=b"<html>altered</html>")["status"],"REJECTED")
+ def test_altered_source_excerpt_rejected(self):
+  p=self.payload(); p["raw_excerpt"] += " altered"
+  self.assertEqual(validate_close_only_capture(p,raw_response=self.raw_response())["status"],"REJECTED")
  def test_row_must_bind_to_exact_raw_response_artifact(self):
   p=self.payload(); p["records"][0]["raw_response_sha256"]="c"*64
   r=validate_close_only_capture(p,raw_response=self.raw_response())

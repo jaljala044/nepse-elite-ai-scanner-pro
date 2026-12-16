@@ -185,7 +185,7 @@ def _fetch_one(client: httpx.Client, revision: str, symbol: str,
 def build_inventory(crosswalk_path: Path, output_dir: Path,
                     expected_count: int = 281, workers: int = 8) -> dict[str, Any]:
     rows = load_crosswalk(crosswalk_path, expected_count)
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    headers = _github_api_headers()
     with httpx.Client(timeout=TIMEOUT, headers=headers, follow_redirects=False) as client:
         commit_response = client.get(f"{API_BASE}/repos/{REPOSITORY}/commits/{BRANCH}")
         commit_response.raise_for_status()

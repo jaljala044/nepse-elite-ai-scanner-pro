@@ -646,5 +646,34 @@ class FailedBreakoutPipelineTests(unittest.TestCase):
 
 
 
+class BooleanOHLCVIsolationTests(unittest.TestCase):
+    def test_boolean_input_withholds_only_affected_symbol(self):
+        day = "2026-11-23"
+        cutoff = "2026-11-23T17:00:00Z"
+        rows = []
+        for symbol, open_value in (("AAA", True), ("BBB", 10)):
+            rows.append({
+                "record_type": "ohlcv", "symbol": symbol, "session_date": day,
+                "available_at": day + "T16:00:00Z", "open": open_value,
+                "high": 11, "low": 9, "close": 10, "previous_close": 9,
+                "volume": 100, "source_validation_status": "verified",
+                "source_id": "synthetic-price", "source_payload_sha256": DIGEST,
+                "price_basis_status": "verified_unadjusted_no_actions",
+                "corporate_action_status": "clear",
+            })
+        result = build_feature_snapshot(
+            rows, cutoff, ["AAA", "BBB"], session_dates=[day],
+            session_calendar_evidence=calendar_evidence([day]),
+            session_calendar_manifest=calendar_manifest([day]),
+        )
+        self.assertEqual(result["feature_input_failures"]["AAA"][0]["error_type"],
+                         "boolean_numeric_value")
+        self.assertFalse(result["input_contracts"]["ohlcv"]["symbols"]["AAA"]["score_eligible"])
+        self.assertEqual(result["aggregate_scores"]["AAA"]["action"], "NO_TRADE")
+        self.assertIn("BBB", result["component_candidates"])
+        self.assertNotIn("AAA", result["market_breadth"]["symbols"] if "symbols" in result["market_breadth"] else [])
+        self.assertEqual(result["input_contracts"]["ohlcv"]["score_eligible"], False)
+
+
 if __name__ == "__main__":
     unittest.main()

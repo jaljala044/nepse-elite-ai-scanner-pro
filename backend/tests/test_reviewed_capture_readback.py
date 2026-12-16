@@ -302,9 +302,6 @@ class CaptureReadbackTests(unittest.TestCase):
 
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_raw_capture_digest_is_computed_once_per_cached_buffer(self):
         import hashlib
         from unittest.mock import patch
@@ -323,3 +320,7 @@ if __name__ == "__main__":
         self.assertIsNotNone(second)
         self.assertIs(first[1], second[1])
         self.assertEqual(payload_hash_inputs, [self.payload])
+
+
+if __name__ == "__main__":
+    unittest.main()

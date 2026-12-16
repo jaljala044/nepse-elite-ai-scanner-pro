@@ -140,19 +140,24 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
             except (TypeError, ValueError, OverflowError):
                 reject("invalid_quote_timestamp", symbol)
                 continue
-            nepal_tz = timezone(timedelta(hours=5, minutes=45))
-            cutoff_session_date = cutoff.astimezone(nepal_tz).date().isoformat()
-            observed_session_date = (
-                observed_at.astimezone(nepal_tz).date().isoformat()
-                if observed_at.tzinfo is not None and observed_at.utcoffset() is not None
-                else None
-            )
             if (available_at.tzinfo is None or available_at.utcoffset() is None
                     or observed_at.tzinfo is None or observed_at.utcoffset() is None):
                 reject("naive_quote_timestamp", symbol)
                 continue
-            if (available_at < observed_at or available_at > cutoff or observed_at > cutoff
-                    or day > cutoff_session_date or observed_session_date != day):
+            try:
+                nepal_tz = timezone(timedelta(hours=5, minutes=45))
+                cutoff_session_date = cutoff.astimezone(nepal_tz).date().isoformat()
+                observed_session_date = observed_at.astimezone(nepal_tz).date().isoformat()
+                outside_session_or_cutoff = (
+                    available_at < observed_at or available_at > cutoff or observed_at > cutoff
+                    or day > cutoff_session_date or observed_session_date != day
+                )
+            except (OverflowError, TypeError, ValueError):
+                # Extreme but syntactically valid offsets can overflow while
+                # converting to Nepal local time. Reject only this quote row.
+                reject("invalid_quote_timestamp", symbol)
+                continue
+            if outside_session_or_cutoff:
                 reject("quote_timestamp_outside_session_or_cutoff", symbol)
                 continue
         try:

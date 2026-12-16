@@ -105,7 +105,9 @@ test("overview finishes failed cards and preserves missing values", async () => 
     indices: {data: [{index: "NEPSE & market", change: null, perChange: 1.2}]},
     sector_values: [
       {indexName: "Banking", value: null, previous_value: 100},
-      {indexName: "NegativePrev", value: 10, previous_value: -5}
+      {indexName: "NegativePrev", value: 10, previous_value: -5},
+      {indexName: "FormingBanking", value: null, previous_value: 100,
+        intraday_forming: true, as_of: "2026-12-16"}
     ],
     top_stocks: {data: {top_gainer: [{symbol: "EBL", percentageChange: null}]}}
   };

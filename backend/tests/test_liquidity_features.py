@@ -69,5 +69,58 @@ class LiquidityFeatureTests(unittest.TestCase):
         self.assertEqual(result["reason"], "canonical_calendar_below_20_sessions")
 
 
+    def test_point_in_time_requires_offset_aware_quote_timestamps(self):
+        dates, rows = fixture()
+        for row in rows:
+            row["available_at"] = row["session_date"] + "T16:00:00Z"
+            row["observed_at"] = row["session_date"] + "T15:00:00Z"
+        cutoff = "2026-01-20T17:00:00Z"
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates, decision_time=cutoff)
+        self.assertEqual(result["status"], "observed")
+        self.assertEqual(result["point_in_time_cutoff"], cutoff)
+
+    def test_missing_or_naive_quote_timestamps_withhold_symbol(self):
+        for bad in (None, "", "2026-01-01T15:00:00"):
+            dates, rows = fixture()
+            for row in rows:
+                row["available_at"] = row["session_date"] + "T16:00:00Z"
+                row["observed_at"] = row["session_date"] + "T15:00:00Z"
+                if row["symbol"] == "AAA":
+                    row["available_at"] = bad
+            result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                    session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+            self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+
+    def test_future_publication_or_observation_withheld(self):
+        for field in ("available_at", "observed_at"):
+            dates, rows = fixture()
+            for row in rows:
+                row["available_at"] = row["session_date"] + "T16:00:00Z"
+                row["observed_at"] = row["session_date"] + "T15:00:00Z"
+                if row["symbol"] == "AAA" and row["session_date"] == dates[-1]:
+                    row[field] = "2026-01-20T17:00:01Z"
+            result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                    session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+            self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+
+    def test_observation_must_match_session_date(self):
+        dates, rows = fixture()
+        for row in rows:
+            row["available_at"] = row["session_date"] + "T16:00:00Z"
+            row["observed_at"] = row["session_date"] + "T15:00:00Z"
+            if row["symbol"] == "AAA" and row["session_date"] == dates[0]:
+                row["observed_at"] = "2026-01-02T15:00:00Z"
+        result = liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                                session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+
+    def test_naive_decision_cutoff_rejected(self):
+        dates, rows = fixture()
+        with self.assertRaisesRegex(ValueError, "offset-aware"):
+            liquidity_tradability_features(rows, expected_symbols=["AAA", "BBB", "CCC"],
+                                            session_dates=dates, decision_time="2026-01-20T17:00:00")
+
+
 if __name__ == "__main__":
     unittest.main()

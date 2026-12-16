@@ -7,7 +7,7 @@ remain separate gates.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 from math import isfinite
 
 MIN_HISTORY_SESSIONS = 20
@@ -42,7 +42,7 @@ def _percentile_ranks(values, *, lower_is_better=False):
 
 
 def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[str],
-                                   session_dates: list[str],
+                                   session_dates: list[str], decision_time: str | None = None,
                                    minimum_universe_coverage: float = 0.80) -> dict:
     """Score cross-sectional liquidity only from verified 20-session evidence.
 
@@ -64,9 +64,19 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
     if calendar != sorted(calendar) or len(calendar) != len(set(calendar)):
         raise ValueError("session_dates must be unique and ascending")
     required_dates = calendar[-MIN_HISTORY_SESSIONS:]
+    cutoff = None
+    if decision_time is not None:
+        try:
+            cutoff = datetime.fromisoformat(str(decision_time).replace("Z", "+00:00"))
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("decision_time must be an offset-aware ISO-8601 timestamp") from exc
+        if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+            raise ValueError("decision_time must be an offset-aware ISO-8601 timestamp")
     expected_fields = ("turnover", "trade_count", "best_bid", "best_ask",
                        "bid_depth", "ask_depth", "source_validation_status",
                        "source_id", "source_payload_sha256")
+    if cutoff is not None:
+        expected_fields += ("available_at", "observed_at")
     grouped = {}
     for index, row in enumerate(rows):
         if not isinstance(row, dict):
@@ -83,6 +93,19 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
                 or len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest)):
             continue
         day = _day(row.get("session_date"))
+        if day not in calendar:
+            continue
+        if cutoff is not None:
+            try:
+                available_at = datetime.fromisoformat(str(row["available_at"]).replace("Z", "+00:00"))
+                observed_at = datetime.fromisoformat(str(row["observed_at"]).replace("Z", "+00:00"))
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if (available_at.tzinfo is None or available_at.utcoffset() is None
+                    or observed_at.tzinfo is None or observed_at.utcoffset() is None
+                    or available_at > cutoff or observed_at > cutoff
+                    or observed_at.date().isoformat() != day):
+                continue
         turnover = _number(row["turnover"], f"row {index} turnover")
         trade_count = _number(row["trade_count"], f"row {index} trade_count")
         bid = _number(row["best_bid"], f"row {index} best_bid", positive=True)
@@ -150,6 +173,7 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
         "minimum_universe_coverage_pct": round(minimum_universe_coverage * 100, 2),
         "symbols": symbol_details,
         "method": "equal_weight_cross_sectional_percentiles_turnover_trade_count_spread_depth",
+        "point_in_time_cutoff": cutoff.isoformat() if cutoff is not None else None,
         "execution_approval": False,
         "limitations": ["Relative ranking is not an absolute liquidity threshold",
                         "Daily quote snapshots do not establish intraday execution depth",

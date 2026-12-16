@@ -231,6 +231,9 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                   "exclusions": broker_contract_failures, "symbols": broker_contract_by_symbol},
         "sector_membership": {"score_eligible": sector_membership_contract_ok,
                               "reason": sector_membership_contract_reason},
+        "liquidity_quotes": {"input_rows": len(liquidity_quote_rows),
+                             "score_eligible": liquidity_snapshot.get("status") == "observed",
+                             "reason": liquidity_snapshot.get("reason")},
     }
     by_symbol = {}
     for row in prices:
@@ -318,9 +321,16 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
             "reason": sector_membership_contract_reason,
             "sectors": {},
         }
+    # Liquidity scores require their own verified quote/depth evidence records.
+    # OHLCV rows are never repurposed as order-book observations.
+    liquidity_quote_rows = [
+        row for row in rows
+        if row.get("record_type") == "liquidity_quote"
+    ]
     if expected_symbols is not None and valid_calendar:
         liquidity_snapshot = liquidity_tradability_features(
-            prices, expected_symbols=expected_symbols, session_dates=canonical_session_list,
+            liquidity_quote_rows, expected_symbols=expected_symbols,
+            session_dates=canonical_session_list, decision_time=decision_time,
         )
     else:
         liquidity_snapshot = {

@@ -46,7 +46,7 @@ async function main(){
   const position=await page.locator("#stock-range-marker").evaluate(n=>parseFloat(n.style.left));
   assert.ok(Math.abs(position-((144.9-93.6)/(149.9-93.6))*100)<.01);
   const accessibleRangeLabel=await page.locator(".stock-range-track").getAttribute("aria-label");
-  assert.match(accessibleRangeLabel,/Latest close 144\.90, [0-9.]+ percent of observed range from 93\.60 to 149\.90/);
+  assert.match(accessibleRangeLabel,/latest close 144\.90, [0-9.]+ percent of observed range from 93\.60 to 149\.90/);
   const desktopLayout=await page.locator(".stock-overview").evaluate(n=>({width:n.getBoundingClientRect().width,scroll:n.scrollWidth,columns:getComputedStyle(n.querySelector(".stock-overview-ohlc")).gridTemplateColumns.split(" ").length}));
   assert.ok(desktopLayout.width<=1280&&desktopLayout.scroll<=desktopLayout.width+1,JSON.stringify(desktopLayout));
   assert.equal(desktopLayout.columns,6);

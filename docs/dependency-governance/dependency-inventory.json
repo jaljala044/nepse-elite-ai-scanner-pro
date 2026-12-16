@@ -44,8 +44,16 @@
         "Dockerfile",
         "LICENSE"
       ],
-      "manifest_finding": "No root dependency manifest or container manifest found at checked paths; GitHub code search for common third-party Python imports returned no matches. This is not proof that every script is stdlib-only.",
-      "dependency_status": "UNRESOLVED_NO_DECLARED_LOCKED_ENVIRONMENT"
+      "manifest_finding": "No common dependency/container manifests found in the pinned 7,133-entry source tree. 226 Python files are inventoried by path/blob; C201 CI performs a read-only AST import scan. This is not proof of stdlib-only runtime behavior.",
+      "dependency_status": "UNRESOLVED_NO_DECLARED_LOCKED_ENVIRONMENT; STATIC_SOURCE_INVENTORY_PINNED",
+      "source_inventory": {
+        "source_commit": "2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622",
+        "python_file_count": 226,
+        "git_tree_entries": 7133,
+        "manifest_candidates": [],
+        "committed_file": "docs/dependency-governance/master-data-script-tree-inventory.json",
+        "ci_static_ast_inventory": "PENDING_EXACT_HEAD"
+      }
     }
   ],
   "components": [
@@ -645,6 +653,18 @@
         }
       ],
       "evidence_scope": "PR #589 installed evidence; current-head installation not asserted"
+    },
+    {
+      "name": "nepse-shared-validation",
+      "ecosystem": "pypi",
+      "declared_requirement": "git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb",
+      "resolved_version": "0.1.0",
+      "direct": true,
+      "scope": "ci-backend-validation",
+      "manifest": "backend/requirements-lock.txt",
+      "license": "Proprietary project component",
+      "purpose": "CI-only shared validation cache package",
+      "evidence_scope": "nepse-smc-data commit edbdfcff33afe0b6711639a0a56cbce0d32ea9fb"
     }
   ],
   "resolution_limits": [

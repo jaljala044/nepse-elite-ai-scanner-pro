@@ -40,6 +40,45 @@ jobs:
           (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json > SHA256SUMS)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          repository: jaljala044/Nepse-master-data
+          ref: 2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622
+          path: .master-data
+          persist-credentials: false
+      - name: C201 pinned Master Data script and import inventory
+        run: |
+          set -euo pipefail
+          test "$(git -C .master-data rev-parse HEAD)" = 2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622
+          python tools/dependency_governance/inventory_master_data.py .master-data --source-commit 2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622 > /tmp/resolved-evidence/master-data-script-inventory.json
+          python - <<'PY'
+          import json
+          p=json.load(open("/tmp/resolved-evidence/master-data-script-inventory.json"))
+          assert p["python_file_count"] == 226, p["python_file_count"]
+          assert p["source_commit"] == "2cddfcfb3a43c6bc0baaf76f6485fe0bc99d6622"
+          print("Master Data Python files:", p["python_file_count"])
+          print("Declared dependency manifests:", len(p["dependency_manifests"]))
+          print("External/unresolved import names:", len(p["external_or_unresolved_imports"]))
+          print("AST parse errors:", len(p["parse_errors"]))
+          PY
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/nepse-smc-data
+          ref: edbdfcff33afe0b6711639a0a56cbce0d32ea9fb
+          path: .vcs-nepse-smc-data
+          persist-credentials: false
+      - name: C202 verify exact VCS source provenance
+        run: |
+          set -euo pipefail
+          test "$(git -C .vcs-nepse-smc-data rev-parse HEAD)" = edbdfcff33afe0b6711639a0a56cbce0d32ea9fb
+          python tools/dependency_governance/verify_vcs_provenance.py backend/requirements-lock.txt .vcs-nepse-smc-data --expected-commit edbdfcff33afe0b6711639a0a56cbce0d32ea9fb > /tmp/resolved-evidence/vcs-provenance.json
+      - name: C205 scan exact pinned Debian image license files
+        run: |
+          set -euo pipefail
+          python tools/dependency_governance/scan_debian_image_licenses.py \
+            --image "python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016" \
+            --image "node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb" \
+            > /tmp/resolved-evidence/debian-image-license-inventory.json
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
           repository: CycloneDX/specification
           ref: c320fc0f0b46873864927d9d5684eea7ba439728
           path: cyclonedx-schema
@@ -49,7 +88,7 @@ jobs:
         run: |
           python -m pip install jsonschema==4.25.1
           python tools/dependency_governance/validate_official_sbom.py /tmp/resolved-evidence/resolved-sbom.json cyclonedx-schema/schema > /tmp/resolved-evidence/schema-validation.json
-          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json schema-validation.json > SHA256SUMS)
+          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json schema-validation.json master-data-script-inventory.json vcs-provenance.json debian-image-license-inventory.json > SHA256SUMS)
       - name: Verify npm tarball integrity and frontend reproducibility
         run: |
           for dir in frontend e2e; do

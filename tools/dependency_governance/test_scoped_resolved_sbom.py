@@ -45,3 +45,20 @@ class ScopedGraphTests(unittest.TestCase):
         roots=next(d["dependsOn"] for d in bom["dependencies"] if d["ref"]=="root")
         self.assertIn("npm:frontend:node_modules/lightweight-charts",roots)
         self.assertIn("npm:e2e:node_modules/@playwright/test",roots)
+
+    def test_exact_vcs_dependency_is_in_sbom_and_root_graph(self):
+        from pathlib import Path
+        from scoped_resolved_sbom import build
+        root=Path(__file__).resolve().parents[2]
+        bom=build(root)
+        component=next(c for c in bom["components"]
+                      if c["name"]=="nepse-shared-validation")
+        props={p["name"]:p["value"] for p in component["properties"]}
+        self.assertEqual(component["version"],"0.1.0")
+        self.assertEqual(props["nepse:vcs-commit"],
+                         "edbdfcff33afe0b6711639a0a56cbce0d32ea9fb")
+        self.assertEqual(props["nepse:license-evidence"],
+                         "Proprietary project component")
+        root_edges=next(d["dependsOn"] for d in bom["dependencies"]
+                        if d["ref"]=="root")
+        self.assertIn("pypi:nepse-shared-validation",root_edges)

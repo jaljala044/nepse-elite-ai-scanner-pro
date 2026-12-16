@@ -133,10 +133,40 @@ def build(root, check_installed=False):
         verify_installed(rows)
     npm_roots=validate_npm(root,evidence["npm"])
     result=graph(rows,declarations)
+    vcs_evidence=json.loads((root/"docs/dependency-governance/vcs-provenance.json").read_text())
+    vcs_entries=[(name,entry) for name,entry in locked.items() if entry.get("source")]
+    if len(vcs_entries)!=1:
+        raise ValueError("Expected exactly one pinned VCS dependency")
+    vcs_name,vcs_lock=vcs_entries[0]
+    vcs_source=vcs_lock["source"]
+    vcs_prefix="git+https://github.com/jaljala044/nepse-smc-data.git@"
+    if (vcs_name!=canonicalize_name(vcs_evidence["package_name"])
+            or not vcs_source.startswith(vcs_prefix)
+            or vcs_source.count("@")!=1
+            or vcs_source[len(vcs_prefix):]!=vcs_evidence["commit"]
+            or vcs_source!=vcs_evidence["source"]):
+        raise ValueError("VCS lock/provenance mismatch")
+    if vcs_name in versions:
+        raise ValueError("VCS dependency duplicated in PyPI metadata")
+    result["edges"].setdefault("root",[]).append(vcs_name)
+    result["edges"]["root"]=sorted(set(result["edges"]["root"]))
+    result["edges"][vcs_name]=[]
     components=[{"type":"library","name":canonicalize_name(p["name"]),"version":p["version"],
                  "bom-ref":"pypi:"+canonicalize_name(p["name"]),
                  "properties":[{"name":"nepse:license-evidence","value":p["license"]},
                                {"name":"nepse:scope","value":"runtime" if canonicalize_name(p["name"]) in result["selected_extras"] else "tooling-or-unreachable"}]} for p in rows]
+    components.append({
+        "type":"library","name":vcs_name,"version":vcs_evidence["package_version"],
+        "bom-ref":"pypi:"+vcs_name,
+        "purl":"pkg:generic/"+vcs_name+"@"+vcs_evidence["package_version"],
+        "properties":[
+            {"name":"nepse:license-evidence","value":vcs_evidence["license_metadata"]},
+            {"name":"nepse:scope","value":"ci-backend-validation"},
+            {"name":"nepse:vcs-source","value":vcs_source},
+            {"name":"nepse:vcs-commit","value":vcs_evidence["commit"]},
+            {"name":"nepse:provenance-status","value":"exact-commit-and-pyproject-verified"}
+        ]
+    })
     def ref(n): return "root" if n=="root" else "pypi:"+n
     dependencies=[{"ref":ref(k),"dependsOn":[ref(v) for v in vals]} for k,vals in result["edges"].items()]
     next(d for d in dependencies if d["ref"]=="root")["dependsOn"].extend(npm_roots)
@@ -148,7 +178,7 @@ def build(root, check_installed=False):
                                       {"name":"nepse:source-job","value":str(evidence["source_job"])},
                                       {"name":"nepse:marker-profile","value":json.dumps(ENV,sort_keys=True)},
                                       {"name":"nepse:inactive-requirements","value":json.dumps(result["inactive_requirements"])},
-                                      {"name":"nepse:limitations","value":"PR #589 metadata; modeled Linux CPython 3.12 x86_64 graph; no exact-head installation, native ARM64, Debian edges or VCS package verification claimed"}]},
+                                      {"name":"nepse:limitations","value":"PR #589 metadata; modeled Linux CPython 3.12 x86_64 graph; no native ARM64 or Debian OS-package edges claimed; VCS source is pinned to an exact commit and separately verified"}]},
             "components":sorted(components,key=lambda c:c["bom-ref"]),
             "dependencies":sorted(dependencies,key=lambda d:d["ref"]),
             "compositions":[{"aggregate":"incomplete"}]})

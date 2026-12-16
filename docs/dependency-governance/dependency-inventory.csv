@@ -47,4 +47,4 @@ repository,component,ecosystem,declared_requirement,resolved_version,direct_or_t
 "jaljala044/nepse-elite-ai-scanner-pro","fancy-canvas","npm","2.1.0","2.1.0","transitive","Resolved transitive dependency","frontend-runtime","frontend/package-lock.json","MIT"
 "jaljala044/nepse-elite-ai-scanner-pro","playwright","npm","1.65.1","1.65.1","transitive","Resolved transitive dependency","CI-browser-test-only","e2e/package-lock.json","Apache-2.0"
 "jaljala044/nepse-elite-ai-scanner-pro","playwright-core","npm","1.65.1","1.65.1","transitive","Resolved transitive dependency","CI-browser-test-only","e2e/package-lock.json","Apache-2.0"
-
+"jaljala044/nepse-elite-ai-scanner-pro","nepse-shared-validation","pypi","git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb","0.1.0","direct","CI-only shared validation cache package","ci-backend-validation","backend/requirements-lock.txt","Proprietary project component (no LICENSE file at pinned source)"

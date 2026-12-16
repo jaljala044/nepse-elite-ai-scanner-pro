@@ -110,6 +110,7 @@
     form.setAttribute("aria-busy", busy ? "true" : "false");
   }
   function clearPortfolioView() {
+    renderBreakEven([]);
     byId("portfolio-name").textContent = "No portfolio selected";
     byId("portfolio-valuation-note").textContent =
       "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";

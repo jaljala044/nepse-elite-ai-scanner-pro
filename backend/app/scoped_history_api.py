@@ -10,7 +10,7 @@ import hashlib
 import io
 import json
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
@@ -38,6 +38,9 @@ _REQUIRED_LIFECYCLE_FIELDS = {
     "lifecycle_completeness_status", "lifecycle_rights_status",
     "lifecycle_rights_artifact", "lifecycle_rights_sha256",
     "suspensions_artifact", "suspensions_sha256",
+    "valid_from_evidence_available_at", "valid_to_evidence_available_at",
+    "lifecycle_events_available_at", "lifecycle_rights_available_at",
+    "suspensions_available_at",
 }
 _REQUIRED_ROW_FIELDS = {
     "observation_status", "evidence_id", "source_id", "source_payload_sha256",
@@ -64,6 +67,49 @@ class ScopedHistoryRequest(BaseModel):
 
 def _sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
+
+def _available_at_not_after(value: str, cutoff: datetime) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return (parsed.tzinfo is not None and parsed.utcoffset() is not None
+            and parsed.astimezone(timezone.utc) <= cutoff.astimezone(timezone.utc))
+
+
+def _warmup_start(calendar: dict, scope_start: str, cutoff: str,
+                  required_sessions: int) -> date | None:
+    cutoff_dt = datetime.fromisoformat(cutoff.replace("Z", "+00:00"))
+    if cutoff_dt.tzinfo is None or cutoff_dt.utcoffset() is None:
+        raise ValueError("warmup_cutoff_must_be_timezone_aware")
+    eligible = []
+    for day_text, row in calendar.items():
+        if day_text >= scope_start or row.get("status") not in {
+            "verified_open", "verified_exceptional_open"
+        }:
+            continue
+        if _available_at_not_after(row.get("verified_at_utc"), cutoff_dt):
+            eligible.append(date.fromisoformat(day_text))
+    eligible.sort()
+    if len(eligible) < required_sessions:
+        return None
+    return eligible[-required_sessions]
+
+
+def _select_symbol_rows(canonical_rows: dict, symbol: str,
+                        audit_start: str, scope_end: str) -> list[dict]:
+    start_day, end_day = date.fromisoformat(audit_start), date.fromisoformat(scope_end)
+    selected = []
+    for (row_symbol, day_text), row in canonical_rows.items():
+        if row_symbol != symbol:
+            continue
+        day = date.fromisoformat(day_text)
+        if start_day <= day <= end_day:
+            selected.append(dict(row))
+    return selected
 
 
 def _read_snapshot(path: Path) -> tuple[bytes, str]:
@@ -139,13 +185,23 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
             raise ValueError("lifecycle_symbol_missing_or_duplicate")
         lifecycle_by_symbol[row_symbol] = row
 
-    scope = audit_scope(calendar, available_as_of=cutoff, years=years)
-    selected_rows = [
-        dict(row) for (row_symbol, _day), row in canonical_rows.items()
-        if row_symbol == symbol
-    ]
+    cutoff_dt = datetime.fromisoformat(cutoff.replace("Z", "+00:00"))
+    if cutoff_dt.tzinfo is None or cutoff_dt.utcoffset() is None:
+        raise ValueError("scoped_cutoff_must_be_timezone_aware")
+    window = audit_scope(calendar, available_as_of=cutoff, years=years)
+    warmup_start = _warmup_start(
+        calendar, window["scope_start"], cutoff, _REQUIRED_WARMUP_SESSIONS)
+    if warmup_start is None:
+        blockers = ["insufficient_pre_window_calendar_sessions"]
+        scope = window
+    else:
+        blockers = []
+        scope = audit_scope(
+            calendar, available_as_of=cutoff, years=years,
+            warmup_start=warmup_start)
+    selected_rows = _select_symbol_rows(
+        canonical_rows, symbol, scope["audit_start"], scope["scope_end"])
     lifecycle_row = lifecycle_by_symbol.get(symbol)
-    blockers = []
 
     if not lifecycle_row:
         blockers.append("lifecycle_record_missing")
@@ -158,6 +214,16 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
         status = (lifecycle_row.get("valid_from_evidence_status") or "").strip()
         valid_from = (lifecycle_row.get("valid_from") or "").strip()
         valid_to = (lifecycle_row.get("valid_to") or "").strip() or None
+        availability_fields = [
+            "valid_from_evidence_available_at", "lifecycle_events_available_at",
+            "lifecycle_rights_available_at", "suspensions_available_at",
+        ]
+        if valid_to:
+            availability_fields.append("valid_to_evidence_available_at")
+        lifecycle_available = all(
+            _available_at_not_after(lifecycle_row.get(field), cutoff_dt)
+            for field in availability_fields
+        )
         if (not _REQUIRED_LIFECYCLE_FIELDS <= headers
                 or not security_id.isdigit()
                 or status != "verified_primary_first_trade"
@@ -166,6 +232,9 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 or lifecycle_row.get("lifecycle_completeness_status") != "verified_complete"
                 or lifecycle_row.get("lifecycle_rights_status") != "approved"):
             blockers.append("lifecycle_primary_evidence_or_event_coverage_unverified")
+            lifecycle = None
+        elif not lifecycle_available:
+            blockers.append("lifecycle_evidence_unavailable_at_cutoff")
             lifecycle = None
         else:
             try:
@@ -233,6 +302,9 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                             "price_basis_evidence_id", "corporate_action_evidence_id")
             evidence_hashes = ("source_payload_sha256", "rights_evidence_sha256",
                                "price_basis_evidence_sha256", "corporate_action_evidence_sha256")
+            if not _available_at_not_after(row.get("available_at"), cutoff_dt):
+                blockers.append("canonical_row_evidence_unavailable_at_cutoff")
+                break
             if (str(row.get("security_id") or "") != str(security_id or "")
                     or row.get("source_id") not in APPROVED_SOURCES
                     or any(not isinstance(row.get(key), str) or not row[key].strip()
@@ -329,7 +401,9 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
             review = review_scoped_history(
                 inputs["records"], calendar=inputs["calendar"], symbol=symbol,
                 lifecycle=inputs["lifecycle"], available_as_of=available_as_of,
-                years=years, required_warmup_sessions=_REQUIRED_WARMUP_SESSIONS,
+                years=years,
+                warmup_start=date.fromisoformat(inputs["scope"]["audit_start"]),
+                required_warmup_sessions=_REQUIRED_WARMUP_SESSIONS,
                 minimum_sessions=_MINIMUM_IN_WINDOW_SESSIONS,
             )
         except (OSError, ValueError, TypeError, KeyError, AttributeError,

@@ -117,6 +117,7 @@ jobs:
       - name: Bind evidence to tested checkout
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
           printf 'tested_commit=%s\n' "$(git rev-parse HEAD)" > /tmp/resolved-evidence/qualification-provenance.txt
           printf 'pr_head=%s\n' "${{ github.event.pull_request.head.sha }}" >> /tmp/resolved-evidence/qualification-provenance.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

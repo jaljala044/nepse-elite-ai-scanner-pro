@@ -63,8 +63,7 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
                            fields_present: list[str], expected_fields: list[str],
                            independent_check_status: str = "pending",
                            source_url: str | None = None,
-                           independent_provider_ids: list[str] | None = None,
-                           independent_evidence_refs: list[str] | None = None,
+                           independent_observations: list[dict[str, Any]] | None = None,
                            provider_registry: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     normalized_id = provider_id.strip().lower() if isinstance(provider_id, str) else ""
     registry = provider_registry if provider_registry is not None else DEFAULT_PROVIDERS
@@ -93,15 +92,21 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
         errors.append("published_after_capture")
 
     independent_lineages = set()
+    independent_refs = []
     if verified:
         independent_lineages.add(verified["upstream_lineage"])
-    for independent_id in independent_provider_ids or []:
-        candidate = _verified_entry(registry.get(independent_id), None)
-        # Registry entries alone do not establish an observed source URL.
-        # Require the caller to provide an evidence reference and a separately
-        # verified provider URL via the structured observation form below.
-        if candidate:
+    for observation in independent_observations or []:
+        if not isinstance(observation, dict):
+            continue
+        independent_id = observation.get("provider_id")
+        candidate = _verified_entry(registry.get(independent_id), observation.get("source_url"))
+        digest = observation.get("raw_sha256")
+        evidence_ref = observation.get("evidence_ref")
+        if (candidate and isinstance(digest, str) and len(digest) == 64
+                and all(c in "0123456789abcdef" for c in digest)
+                and isinstance(evidence_ref, str) and evidence_ref.strip()):
             independent_lineages.add(candidate["upstream_lineage"])
+            independent_refs.append(evidence_ref)
 
     if errors:
         status = "QUARANTINED"
@@ -111,8 +116,7 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
         status = "UNVERIFIED_RESEARCH_ONLY"
     elif (independent_check_status == "match"
           and len(independent_lineages) >= 2
-          and bool(independent_evidence_refs)
-          and all(isinstance(ref, str) and ref.strip() for ref in independent_evidence_refs)):
+          and bool(independent_refs)):
         status = "CORROBORATED"
     else:
         status = "TRUSTED_DISTRIBUTION_PENDING_CROSSCHECK"
@@ -133,7 +137,7 @@ def classify_source_record(*, provider_id: str, captured_at: str, published_at: 
         "missing_fields": missing,
         "independent_check_status": independent_check_status,
         "independent_lineage_count": len(independent_lineages),
-        "independent_evidence_refs": list(independent_evidence_refs or []),
+        "independent_evidence_refs": independent_refs,
         "primary_exchange_origin_independently_proven": False,
         "raw_sha256": raw_sha256,
         "source_url": source_url,

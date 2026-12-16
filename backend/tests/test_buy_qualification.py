@@ -473,30 +473,34 @@ class BuyQualificationTests(unittest.TestCase):
             self.build()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-    def test_rejects_replaced_evidence_mapping_with_split_items_and_get(self):
-        from collections.abc import Mapping
-
+    def test_replaced_evidence_mapping_cannot_bypass_freshness(self):
         envelope = self.build()
         original = envelope.evidence[0]
 
-        class SplitView(Mapping):
-            def __getitem__(self, key):
-                return original[key]
-            def __iter__(self):
-                return iter(original)
-            def __len__(self):
-                return len(original)
+        class SplitView(dict):
+            def __init__(self, source, cutoff):
+                super().__init__(source)
+                self._source = source
+                self._cutoff = cutoff
+
             def items(self):
-                return original.items()
+                return self._source.items()
+
             def get(self, key, default=None):
                 if key == "available_at":
-                    return self.cutoff
-                return original.get(key, default)
+                    return self._cutoff
+                return self._source.get(key, default)
 
         self.clock.now.return_value = self.now + timedelta(days=8)
         self.assertFalse(buy_authorized(envelope))
-        replaced = replace(envelope, evidence=(SplitView(),))
-        self.assertFalse(buy_authorized(replaced))
+        # A mapping whose digest view and freshness view disagree must not
+        # reuse an issued seal, even when dataclasses.replace retains it.
+        forged = replace(
+            envelope,
+            evidence=(SplitView(original, envelope.decision_cutoff),),
+        )
+        self.assertFalse(buy_authorized(forged))
+
+
+if __name__ == "__main__":
+    unittest.main()

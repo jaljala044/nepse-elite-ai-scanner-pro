@@ -22,10 +22,10 @@ function renderIndicatorPanel(host,p,count){
  graph.append(make("text",{x:935,y:24,fill:"#98a8bc","font-size":12},max.toFixed(2)),make("text",{x:935,y:110,fill:"#98a8bc","font-size":12},min.toFixed(2)));
  host.append(graph);
 }
-const periodDefaults=Object.freeze({"ema9":9,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9}), colorDefaults=Object.freeze({"ema9":"#eab308","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa"});
+const periodDefaults=Object.freeze({"ema9":9,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"wma20":20,"vwma20":20,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9}), colorDefaults=Object.freeze({"ema9":"#eab308","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","wma20":"#f97316","vwma20":"#14b8a6","bands":"#a78bfa"});
 let periods={...periodDefaults}, colors={...colorDefaults}, bandMultiplier=2;
 const settingsKey="nepse-chart-indicator-settings-v1";
-const visibilityIds=["chart-ema9","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-swings","chart-adx","chart-supertrend","chart-levels","chart-profile"];
+const visibilityIds=["chart-ema9","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-wma20","chart-vwma20","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-swings","chart-adx","chart-supertrend","chart-levels","chart-profile"];
 const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked])));
 const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,visibility:{...visibilityDefaults}});
 const cloneSettings=r=>({version:1,periods:{...r.periods},colors:{...r.colors},bandMultiplier:r.bandMultiplier,visibility:{...r.visibility}});
@@ -146,7 +146,7 @@ function showZoneEvidence(zones,frame){
 function draw(){svg.onclick=svg.onpointermove=svg.onpointerleave=null;svg.replaceChildren();status("chart-readout","");const frame=el("chart-frame").value, history=aggregate(frame), data=history.slice(-Number(el("chart-count").value));
 const zones=reviewed&&frame==="daily"?filteredZones():[];showZoneEvidence(zones,frame);
 const I=globalThis.NepseIndicators, overlays=[];
-const close=history.map(r=>r.close);
+const close=history.map(r=>r.close), volume=history.map(r=>r.volume);
 const panels=[];
 const panelHost=el("chart-indicator-panels");
 if(panelHost)panelHost.replaceChildren();
@@ -158,6 +158,8 @@ const visiblePlan=frame==="daily"&&scenarioPlan?.symbol===symbol&&scenarioPlan?.
 
 if(indicatorStatus)indicatorStatus.textContent=data.length?(I?"Observed bars only; not certified.":"Indicator library unavailable."):"Load history to calculate indicators.";
 if(I&&data.length){for(const [id,fn,n,color] of [["chart-ema9","ema",9,"#eab308"],["chart-ema55","ema",55,"#60a5fa"],["chart-ema20","ema",20,"#45d6a0"],["chart-ema50","ema",50,"#f0d78e"],["chart-sma50","sma",50,"#c084fc"]]){if(el(id)?.checked){const key=id.slice(6),p=periods[key];overlays.push({label:fn.toUpperCase()+" "+p,values:I[fn](close,p).slice(-data.length),color:colors[key]});}}}
+ if(I&&data.length&&el("chart-wma20")?.checked)overlays.push({label:"WMA "+periods.wma20,values:I.wma(close,periods.wma20).slice(-data.length),color:colors.wma20});
+ if(I&&data.length&&el("chart-vwma20")?.checked)overlays.push({label:"VWMA "+periods.vwma20,values:I.vwma(close,volume,periods.vwma20).slice(-data.length),color:colors.vwma20});
 if(I&&data.length){
  if(el("chart-bands")?.checked){const b=I.bands(close,periods.bands,bandMultiplier);for(const k of ["upper","middle","lower"])overlays.push({label:"BB "+periods.bands+" / "+bandMultiplier+" "+k,values:b[k].slice(-data.length),color:colors.bands});}
  if(el("chart-supertrend")?.checked){const st=I.supertrend(history);overlays.push({label:"Supertrend 10 / 3",values:st.line.slice(-data.length),color:"#2dd4bf"});}

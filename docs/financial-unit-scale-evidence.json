@@ -1,0 +1,36 @@
+{
+  "schema": "nepse-financial-unit-scale-evidence/1",
+  "source_repository": "jaljala044/nepse-elite-ai-scanner-pro",
+  "source_commit": "fd50efdee19a477238f209754cfc9637943019b2",
+  "source_artifact": "backend/evidence/sharesansar_fundamentals_2026-12-02/normalized_evidence_records.jsonl",
+  "source_artifact_sha256": "a5f0e055fcebdae09591c5a7174959b55d6884d5d3eccffcaf98fc759c71b8f8",
+  "source_manifest": "backend/evidence/sharesansar_fundamentals_2026-12-02/extracted/artifact_manifest_f01.json",
+  "verified_record_count": 546,
+  "fundamental_observations": 300,
+  "source_class_counts": {
+    "third_party_republisher": 260,
+    "official_regulatory_filing": 40
+  },
+  "statement_unit_counts": {
+    "Rs. '000": 300
+  },
+  "unit_normalization_factor_counts": {
+    "1": 26,
+    "100": 10,
+    "1000": 4,
+    "not_declared": 260
+  },
+  "figures_basis_counts": {
+    "quarterly_cumulative_as_reported": 40,
+    "not_declared": 260
+  },
+  "metric_level_unit_maps_present": 0,
+  "metric_level_unit_maps_missing": 300,
+  "interpretation": {
+    "statement_unit": "Source-declared Rs. '000 bound to a source class and SHA-256 lineage.",
+    "normalization_factor": "Exposed as recorded; not reapplied by dashboard.",
+    "metric_level_units": "No per-metric unit map exists in these 300 fundamental records; no units are inferred from metric names.",
+    "provenance": "Manifest-bound store integrity is not independent source authentication."
+  },
+  "status": "SOURCE_STATEMENT_UNIT_AND_SCALE_METADATA_VERIFIED; METRIC_LEVEL_UNIT_MAPPING_UNAVAILABLE"
+}

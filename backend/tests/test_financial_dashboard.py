@@ -203,6 +203,66 @@ class FinancialDashboardTest(unittest.TestCase):
                  patch.object(fd, "MANIFEST_JSON", manifest):
                 self.assertEqual(fd._load_reviews("2026-12-03T00:00:00Z"), {})
 
+    def test_source_declared_financial_unit_and_scale_are_bound_without_rescaling(self):
+        payload = {
+            "unit": "Rs. '000",
+            "source_class": "official_regulatory_filing",
+            "source_sha256": {"p158_pdf_sha256": "a" * 64},
+            "unit_hint": "in nepali rupees lakhs",
+            "unit_normalization_factor": 100,
+            "figures_basis": "quarterly_cumulative_as_reported",
+            "metrics": {"net_profit": 12345.0, "eps": 10.2},
+        }
+        view = fd._fundamentals_view({
+            "payload": payload, "record_id": "record-123",
+            "available_at": "2026-12-03T00:00:00Z"
+        })
+        self.assertEqual(view["unit"], "Rs. '000")
+        self.assertEqual(view["unit_status"],
+                         "source_declared_manifest_bound_record")
+        self.assertEqual(view["unit_normalization_factor"], 100)
+        self.assertEqual(view["unit_normalization_status"],
+                         "source_declared_factor_not_reapplied")
+        self.assertEqual(view["figures_basis"],
+                         "quarterly_cumulative_as_reported")
+        self.assertEqual(view["metric_unit_status"], "not_provided_by_source")
+        self.assertIsNone(view["metric_units"])
+        self.assertFalse(view["dashboard_rescaled_metrics"])
+        self.assertEqual(view["record_id"], "record-123")
+
+    def test_financial_unit_is_withheld_without_source_class_and_hash(self):
+        view = fd._fundamentals_view({"payload": {
+            "unit": "Rs. '000", "metrics": {"net_profit": 1}
+        }})
+        self.assertIsNone(view["unit"])
+        self.assertEqual(view["unit_status"],
+                         "unverified_or_missing_source_unit")
+        self.assertEqual(view["metric_unit_status"], "not_provided_by_source")
+
+    def test_invalid_unit_normalization_factors_are_withheld(self):
+        for factor in (True, 0, -1, "100", float("nan"), float("inf")):
+            view = fd._financial_unit_view({
+                "unit": "Rs. '000",
+                "source_class": "official_regulatory_filing",
+                "source_sha256": {"p158_pdf_sha256": "b" * 64},
+                "unit_normalization_factor": factor,
+            })
+            self.assertIsNone(view["unit_normalization_factor"])
+            self.assertEqual(view["unit_normalization_status"],
+                             "invalid_factor_withheld")
+
+    def test_republisher_unit_is_bound_but_missing_factor_stays_unavailable(self):
+        view = fd._financial_unit_view({
+            "unit": "Rs. '000",
+            "source_class": "third_party_republisher",
+            "source_sha256": {"quarterly_report_sha256": "c" * 64},
+        })
+        self.assertEqual(view["unit"], "Rs. '000")
+        self.assertEqual(view["unit_status"],
+                         "source_declared_manifest_bound_record")
+        self.assertIsNone(view["unit_normalization_factor"])
+        self.assertEqual(view["unit_normalization_status"], "no_factor_declared")
+
     def test_quarantine_counts_nonneg_and_labeled(self):
         q, c, summary = fd._quarantine_counts()
         self.assertGreaterEqual(summary["quarantined_metrics_total"], 0)

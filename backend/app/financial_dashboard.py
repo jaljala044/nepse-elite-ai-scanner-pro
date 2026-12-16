@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -145,7 +146,13 @@ def _records(record_type: str, as_of: str | None = None):
         if isinstance(rec, dict):
             # The query's authoritative availability column, not a duplicate
             # timestamp embedded in record_json, defines the PIT boundary.
-            yield {**rec, "available_at": row["available_at"]}
+            yield {
+                **rec,
+                "record_id": row.get("record_id"),
+                "available_at": row["available_at"],
+                "source_validation_status": row.get("source_validation_status"),
+                "finality_status": row.get("finality_status"),
+            }
 
 
 def _rec_symbol(rec: dict) -> str:
@@ -161,6 +168,69 @@ def _latest(records) -> dict | None:
         if best is None or key > best[0]:
             best = (key, d)
     return best[1] if best else None
+
+
+def _financial_unit_view(payload: dict) -> dict[str, Any]:
+    """Bind source-declared statement units and scale evidence without guessing.
+
+    The global statement unit is not a metric-level unit map. A factor is
+    exposed exactly as recorded; the dashboard never reapplies it.
+    """
+    unit = payload.get("unit")
+    source_class = payload.get("source_class")
+    source_hashes = payload.get("source_sha256")
+    if not isinstance(source_hashes, dict):
+        source_hashes = {}
+    has_source_hash = any(
+        isinstance(value, str) and len(value) == 64
+        and all(ch in "0123456789abcdefABCDEF" for ch in value)
+        for value in source_hashes.values()
+    )
+    trusted_source_class = source_class in {
+        "third_party_republisher", "official_regulatory_filing"
+    }
+    unit_declared = isinstance(unit, str) and bool(unit.strip())
+    unit_status = (
+        "source_declared_manifest_bound_record"
+        if unit_declared and trusted_source_class and has_source_hash
+        else "unverified_or_missing_source_unit"
+    )
+    factor = payload.get("unit_normalization_factor")
+    if factor is None:
+        factor_status = "no_factor_declared"
+        factor_value = None
+    elif (isinstance(factor, bool) or not isinstance(factor, (int, float))
+          or not math.isfinite(factor) or factor <= 0):
+        factor_status = "invalid_factor_withheld"
+        factor_value = None
+    else:
+        factor_status = "source_declared_factor_not_reapplied"
+        factor_value = factor
+    metric_units = payload.get("metric_units")
+    if not isinstance(metric_units, dict) or not metric_units:
+        metric_units = None
+        metric_unit_status = "not_provided_by_source"
+    else:
+        metric_unit_status = "source_declared_metric_units"
+    return {
+        "unit": unit.strip() if unit_declared and unit_status.startswith("source_declared") else None,
+        "unit_status": unit_status,
+        "unit_scope": "statement_amounts_only; metric-level units are separate",
+        "unit_source_class": source_class,
+        "unit_source_sha256": source_hashes or None,
+        "unit_hint": payload.get("unit_hint"),
+        "unit_hint_semantics": (
+            "parser_pattern_not_verbatim_source_text"
+            if source_class == "official_regulatory_filing" and payload.get("unit_hint")
+            else None
+        ),
+        "unit_normalization_factor": factor_value,
+        "unit_normalization_status": factor_status,
+        "figures_basis": payload.get("figures_basis"),
+        "metric_units": metric_units,
+        "metric_unit_status": metric_unit_status,
+        "dashboard_rescaled_metrics": False,
+    }
 
 
 def _fundamentals_view(rec: dict | None) -> dict[str, Any]:
@@ -186,14 +256,8 @@ def _fundamentals_view(rec: dict | None) -> dict[str, Any]:
         "finality_status": rec.get("finality_status"),
         "source_validation_status": rec.get("source_validation_status"),
         "coverage": p.get("coverage"),
-        # P158 "unit" can originate from a normalized prior, not the
-        # publisher's metric-level source. Withhold until the mapping is
-        # independently verified; never present it as source truth.
-        "unit": None,
-        "unit_hint": p.get("unit_hint"),
-        "unit_normalization_factor": p.get("unit_normalization_factor"),
-        "unit_status": "unresolved_source_unit_mapping",
-        "figures_basis": p.get("figures_basis"),
+        **_financial_unit_view(p),
+        "record_id": rec.get("record_id"),
     }
 
 

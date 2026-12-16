@@ -134,7 +134,7 @@
     byId("portfolio-preference-form").hidden = !active;
     byId("portfolio-rename-name").value = active?.name || "";
   }
-  async function loadPortfolio(id, generation, expectedTransactionId = "", expectedPreferenceSymbol = "") {
+  async function loadPortfolio(id, generation, expectedTransactionId = "", expectedPreference = null) {
     const encoded = encodeURIComponent(id);
     const [detail, positions, transactions, preferences] = await Promise.all([
       request("/v1/portfolios/" + encoded),
@@ -188,12 +188,14 @@
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
     const transactionReadback = !expectedTransactionId
       || transactions.transactions.some(item => item.id === expectedTransactionId);
-    const preferenceReadback = !expectedPreferenceSymbol
-      || preferences.preferences.some(item => item.symbol === expectedPreferenceSymbol);
+    const preferenceReadback = !expectedPreference
+      || preferences.preferences.some(item => item.symbol === expectedPreference.symbol
+        && item.horizon === expectedPreference.horizon
+        && item.risk_preference === expectedPreference.risk_preference);
     setStatus("Private portfolio loaded. Values are ledger-derived; market valuation remains UNKNOWN without eligible timestamped prices.");
     return transactionReadback && preferenceReadback;
   }
-  async function refresh(preferredPortfolioId = "", expectedTransactionId = "", expectedPreferenceSymbol = "") {
+  async function refresh(preferredPortfolioId = "", expectedTransactionId = "", expectedPreference = null) {
     const generation = ++state.generation;
     setStatus("Loading private portfolio data…");
     clearPortfolioView();
@@ -214,7 +216,7 @@
         setStatus("No private portfolios found for this account.");
         return false;
       }
-      return await loadPortfolio(state.activeId, generation, expectedTransactionId, expectedPreferenceSymbol);
+      return await loadPortfolio(state.activeId, generation, expectedTransactionId, expectedPreference);
     } catch (error) {
       if (generation !== state.generation) return;
       state.portfolios = [];
@@ -396,7 +398,7 @@
         + "/preferences/" + encodeURIComponent(symbol), {
         method: "PUT", body: { horizon, risk_preference }
       });
-      if (!await refresh(targetPortfolioId, "", symbol)) throw new Error("Preference saved; exact portfolio readback is not yet verified.");
+      if (!await refresh(targetPortfolioId, "", { symbol, horizon, risk_preference })) throw new Error("Preference saved; exact portfolio readback is not yet verified.");
       state.preferenceDraftPortfolioId = "";
       form.reset();
       setFormStatus("Holding preferences saved and verified in the selected portfolio.");

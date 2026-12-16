@@ -119,7 +119,7 @@ if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("
  if(event.key===settingsKey||event.key===null)await reconcileSettingsFromStorage();
  if(event.key===layoutKey||event.key===null)refreshLayouts();
 });
-async function applyIndicatorSettings(){
+async function applyIndicatorSettings({fullSnapshot=false}={}){
  const next={...periods};
  for(const key of Object.keys(periodDefaults)){const input=el("chart-period-"+key),raw=input?.value,v=input&&raw!==""?Number(raw):periods[key];if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return false;}next[key]=v;}
  const multiplierInput=el("chart-band-multiplier"),m=multiplierInput&&multiplierInput.value!==""?Number(multiplierInput.value):bandMultiplier;
@@ -202,7 +202,7 @@ async function restoreLayout(x){
  for(const [id,value] of Object.entries(controls)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const k of layoutChecks){const input=el("chart-"+k);if(input)input.checked=x.checks[k];}
  const previousFrame=el("chart-frame").value;el("chart-frame").value=x.frame;el("chart-count").value=x.count;
- if(await applyIndicatorSettings()!==true)throw Error("Saved layout could not be applied; previous applied settings remain active.");
+ if(await applyIndicatorSettings({fullSnapshot:true})!==true)throw Error("Saved layout could not be applied; previous applied settings remain active.");
  if(previousFrame!==x.frame)el("chart-frame").dispatchEvent(new Event("change",{bubbles:true}));
 }
 async function withLayoutLock(task){

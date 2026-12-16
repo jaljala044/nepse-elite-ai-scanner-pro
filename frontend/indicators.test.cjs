@@ -207,7 +207,7 @@ assert.ok(chartHtml.includes('id="chart-price-markers" checked'));
 
 // CH04/05: execute layout validation from the real chart source in an isolated VM.
 const vm=require("node:vm");
-const defaultsCode=chartSource.slice(chartSource.indexOf("const periodDefaults="),chartSource.indexOf("const settingsKey="));
+const defaultsCode=chartSource.slice(chartSource.indexOf("const periodDefaults="),chartSource.indexOf("\nlet periods="));
 const validationCode=chartSource.slice(chartSource.indexOf("const layoutKey="),chartSource.indexOf("function readLayouts"));
 const layoutTest=vm.runInNewContext(defaultsCode+validationCode+';({validLayout,example:{version:1,frame:"daily",count:80,periods:{...periodDefaults},colors:{...colorDefaults},checks:Object.fromEntries(layoutChecks.map(k=>[k,true])),smoothing:"SMMA",multiplier:2,step:.02,max:.2,width:1.7,opacity:1,height:125,style:"solid"}})');
 assert.equal(layoutTest.validLayout(layoutTest.example),true);

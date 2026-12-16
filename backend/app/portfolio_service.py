@@ -254,10 +254,46 @@ def transaction_by_idempotency_key(owner: str, idempotency_key: str) -> dict | N
         row = con.execute(
             """SELECT tx.* FROM portfolio_transactions AS tx
                JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner
-               WHERE tx.owner=? AND tx.idempotency_key=? AND p.deleted_at IS NULL""",
+               WHERE tx.owner=? AND tx.idempotency_key=?""",
             (owner, key),
         ).fetchone()
     return _transaction(row) if row else None
+
+
+def transaction_reconciliation_by_idempotency_key(owner: str, idempotency_key: str) -> dict | None:
+    """Return an owner's exact committed ledger for recovery, including archived portfolios.
+
+    This narrow lookup is available only through an existing opaque transaction key.
+    It does not make archived portfolios generally listable or writable.
+    """
+    key = str(idempotency_key).strip()
+    if not key or len(key) > 200:
+        raise ValueError("idempotency_key must contain 1 to 200 characters")
+    with _connect() as con:
+        row = con.execute(
+            """SELECT tx.* FROM portfolio_transactions AS tx
+               JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner
+               WHERE tx.owner=? AND tx.idempotency_key=?""",
+            (owner, key),
+        ).fetchone()
+        if row is None:
+            return None
+        ledger = con.execute(
+            """SELECT tx.* FROM portfolio_transactions AS tx
+               JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner
+               WHERE tx.owner=? AND tx.portfolio_id=?
+               ORDER BY tx.trade_date,tx.ledger_sequence""",
+            (owner, row["portfolio_id"]),
+        ).fetchall()
+        return {
+            "transaction": _transaction(row),
+            "portfolio_id": row["portfolio_id"],
+            "archived": con.execute(
+                "SELECT deleted_at IS NOT NULL FROM portfolios WHERE id=? AND owner=?",
+                (row["portfolio_id"], owner),
+            ).fetchone()[0],
+            "transactions": [_transaction(item) for item in ledger],
+        }
 
 
 def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:

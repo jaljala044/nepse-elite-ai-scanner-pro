@@ -19,7 +19,9 @@ from .buy_qualification import (
 )
 from .instrument_manifest import load_pinned_security_lookup
 from .reviewed_capture_readback import read_reviewed_capture
-from .reviewed_capture_verification import normalized_record_sha256, load_verified_ledger_snapshot
+from .reviewed_capture_verification import (
+    VerifiedPayloadCache, normalized_record_sha256, load_verified_ledger_snapshot,
+)
 from .risk_gates import evaluate_risk_gates
 from .reviewed_price_features import reviewed_price_features
 from .source_trust_registry import _utc
@@ -143,7 +145,7 @@ def evaluate_reviewed_risk_snapshot(
         envelope_records = {}
         # One digest-verified immutable raw buffer per physical capture for
         # this evaluation; distinct objects are bounded to 128 MiB aggregate.
-        payload_cache = {}
+        payload_cache = VerifiedPayloadCache()
         price_features = None
         # Copy server-held context to avoid aliasing mutable caller objects.
         registry = deepcopy(registry)

@@ -1,0 +1,167 @@
+"""Authenticated scoped-history API boundary tests; all records are synthetic."""
+import csv
+import json
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from app import scoped_history_api as api
+from app.main import app
+
+
+class ScopedHistoryApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.calendar = root / "calendar.csv"
+        self.lifecycle = root / "lifecycle.csv"
+        self.canonical = root / "canonical.json"
+        with self.calendar.open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow([
+                "date", "status", "source_id", "evidence_uri",
+                "raw_evidence_sha256", "published_at", "retrieved_at_utc",
+                "verified_at_utc", "scope", "notes",
+            ])
+            writer.writerow([
+                "2026-11-30", "project_accepted_open", "SS_ARCHIVE",
+                "https://example.invalid/archive", "", "", "", "",
+                "project_baseline", "synthetic project-only fixture",
+            ])
+        with self.lifecycle.open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow([
+                "security_id", "symbol", "instrument_type", "valid_from",
+                "valid_to", "target_in_scope", "valid_from_evidence_status",
+                "valid_from_evidence_uri", "valid_from_evidence_note",
+            ])
+            writer.writerow([
+                "999", "NABIL", "equity", "", "", "true", "unverified",
+                "", "Synthetic fixture has no reviewed first-trade evidence",
+            ])
+        self.canonical.write_text(json.dumps({
+            "schema_version": 1, "records": [],
+            "notes": "No canonical promotion authorized",
+        }))
+        self.paths = patch.multiple(
+            api, CALENDAR_PATH=self.calendar, LIFECYCLE_PATH=self.lifecycle,
+            CANONICAL_ROWS_PATH=self.canonical,
+        )
+        self.paths.start()
+        self.addCleanup(self.paths.stop)
+
+    def test_current_server_evidence_returns_blocked_not_a_signal(self):
+        result = api.evaluate_scoped_history(
+            "NABIL", "2026-11-30T12:00:00Z", years=3)
+        self.assertEqual(result["status"], "blocked")
+        self.assertFalse(result["review_candidate"])
+        self.assertIn("no_exchange_verified_open_sessions", result["blockers"])
+        self.assertIn("unresolved_calendar_dates", result["blockers"])
+        self.assertIn("lifecycle_manifest_missing_required_evidence_fields",
+                      result["blockers"])
+        self.assertIn("canonical_reviewed_ohlcv_unavailable", result["blockers"])
+        self.assertFalse(result["approved_backtest"])
+        self.assertFalse(result["canonical_promotion_allowed"])
+        self.assertFalse(result["training_allowed"])
+        self.assertFalse(result["production_eligible"])
+        self.assertFalse(result["buy_authorized"])
+        self.assertEqual(result["decision"], "NO_TRADE")
+
+    def test_adapter_is_not_called_when_server_evidence_is_incomplete(self):
+        with patch.object(api, "review_scoped_history",
+                          side_effect=AssertionError("must not use incomplete evidence")) as review:
+            result = api.evaluate_scoped_history(
+                "NABIL", "2026-11-30T12:00:00Z", years=5)
+        review.assert_not_called()
+        self.assertEqual(result["status"], "blocked")
+
+    def test_invalid_or_future_cutoff_is_rejected(self):
+        for cutoff in ("2026-11-30", "2026-11-30T12:00:00", "9999-01-01T00:00:00Z"):
+            with self.subTest(cutoff=cutoff):
+                with self.assertRaises(api.InvalidScopedCutoff):
+                    api.evaluate_scoped_history("NABIL", cutoff)
+
+    def test_evidence_mutation_during_load_fails_closed(self):
+        original = self.calendar.read_bytes()
+        real_loader = api.load_calendar
+        def mutate_after_load(path):
+            result = real_loader(path)
+            self.calendar.write_bytes(original + b"\n")
+            return result
+        try:
+            with patch.object(api, "load_calendar", side_effect=mutate_after_load):
+                with self.assertRaises(api.ScopedEvidenceUnavailable):
+                    api.evaluate_scoped_history("NABIL", "2026-11-30T12:00:00Z")
+        finally:
+            self.calendar.write_bytes(original)
+
+    def test_validated_server_inputs_reach_adapter_without_client_overrides(self):
+        inputs = {
+            "calendar": {"2026-11-30": {"status": "verified_open"}},
+            "calendar_sha256": "a" * 64,
+            "lifecycle_sha256": "b" * 64,
+            "canonical_rows_sha256": "c" * 64,
+            "security_id": "999",
+            "lifecycle": {"listing_date": "2020-01-01",
+                          "delisting_date": None, "suspensions": []},
+            "records": [{"session_date": "2026-11-30"}],
+            "scope": {"groups": {"verified_open": ["2026-11-30"]}},
+            "blockers": [],
+            "coverage": {"canonical_reviewed_rows": 1},
+        }
+        adapter_result = {
+            "review_candidate": True, "exploratory_replay_allowed": True,
+            "blockers": [], "scope": {"scope_start": "2023-11-30"},
+        }
+        with patch.object(api, "_load_inputs", return_value=inputs), \
+             patch.object(api, "review_scoped_history",
+                          return_value=adapter_result) as review:
+            result = api.evaluate_scoped_history(
+                "NABIL", "2026-11-30T12:00:00Z", years=5)
+        kwargs = review.call_args.kwargs
+        self.assertEqual(kwargs["records"], inputs["records"])
+        self.assertIs(kwargs["calendar"], inputs["calendar"])
+        self.assertEqual(kwargs["lifecycle"], inputs["lifecycle"])
+        self.assertEqual(kwargs["required_warmup_sessions"], 200)
+        self.assertEqual(kwargs["minimum_sessions"], 120)
+        self.assertEqual(kwargs["years"], 5)
+        self.assertEqual(result["status"], "eligible_for_independent_review")
+        self.assertTrue(result["exploratory_replay_allowed"])
+        self.assertFalse(result["approved_backtest"])
+        self.assertFalse(result["training_allowed"])
+        self.assertFalse(result["canonical_promotion_allowed"])
+        self.assertFalse(result["buy_authorized"])
+        self.assertEqual(result["decision"], "NO_TRADE")
+
+    def test_http_requires_bearer_token_and_never_accepts_client_evidence(self):
+        token = "synthetic-scoped-history-token"
+        payload = {
+            "symbol": "NABIL", "available_as_of": "2026-11-30T12:00:00Z",
+            "years": 3,
+        }
+        with patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": token}):
+            with TestClient(app) as client:
+                unauthorized = client.post("/v1/research/scoped-history", json=payload)
+                self.assertEqual(unauthorized.status_code, 401)
+                success = client.post(
+                    "/v1/research/scoped-history", json=payload,
+                    headers={"Authorization": "Bearer " + token})
+                self.assertEqual(success.status_code, 200, success.text)
+                self.assertEqual(success.json()["decision"], "NO_TRADE")
+                self.assertIn("no_exchange_verified_open_sessions",
+                              success.json()["blockers"])
+                forged = client.post(
+                    "/v1/research/scoped-history",
+                    json={**payload, "calendar": {}, "lifecycle": {},
+                          "records": [], "approved_backtest": True},
+                    headers={"Authorization": "Bearer " + token})
+                self.assertEqual(forged.status_code, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()

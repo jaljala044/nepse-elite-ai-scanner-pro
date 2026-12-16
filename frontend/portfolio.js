@@ -187,14 +187,15 @@
     byId("portfolio-valuation-note").textContent =
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
     const transactionReadback = !expectedTransaction
-      || transactions.transactions.some(item => item.id === expectedTransaction.id
+      || (expectedTransaction.portfolio_id === id
+        && transactions.transactions.some(item => item.id === expectedTransaction.id
         && item.portfolio_id === id
         && item.symbol === expectedTransaction.symbol
         && item.side === expectedTransaction.side
         && item.quantity === expectedTransaction.quantity
         && item.price === expectedTransaction.price
         && item.fees === expectedTransaction.fees
-        && item.trade_date === expectedTransaction.trade_date);
+        && item.trade_date === expectedTransaction.trade_date));
     const preferenceReadback = !expectedPreference
       || preferences.preferences.some(item => item.symbol === expectedPreference.symbol
         && item.horizon === expectedPreference.horizon

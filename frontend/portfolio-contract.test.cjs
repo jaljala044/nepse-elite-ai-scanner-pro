@@ -30,6 +30,10 @@ assert.match(js, /preferenceDraftPortfolioId/,
   "preference draft must remain bound to the portfolio selected when editing began");
 assert.match(js, /transaction_by_idempotency|transactions\/idempotency/,
   "uncertain transaction writes must have a reconciliation path");
+assert.match(js, /transactions\/idempotency\/.*\/ledger/,
+  "archived transaction recovery must verify the exact owner-scoped ledger by opaque key");
+assert.match(js, /archived === true/,
+  "an archived ledger fallback must be accepted only when the recovery endpoint confirms archival");
 assert.match(js, /item\.horizon === expectedPreference\.horizon\s*&&\s*item\.risk_preference === expectedPreference\.risk_preference/,
   "preference success must verify exact saved values, not only the symbol");
 assert.match(js, /if \(error\.status === 404\)/,

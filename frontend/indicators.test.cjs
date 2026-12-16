@@ -133,6 +133,15 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  const recovered=JSON.parse(recoveryStore.get(key));
  assert.equal(recovered.periods.rsi,19);assert.equal(Number(flaky.element("chart-period-rsi").value),19);
 
+ // A later Apply must replace an earlier applied-but-unsaved value, including
+ // an explicit revert to the persisted baseline.
+ const revertStore=new Map(),reverting=boot(revertStore,false,true);
+ reverting.element("chart-period-rsi").value="19";await reverting.fire("chart-settings-apply","click");
+ reverting.setWriteAllowed(true);reverting.element("chart-period-rsi").value="14";
+ await reverting.fire("chart-settings-apply","click");
+ assert.equal(JSON.parse(revertStore.get(key)).periods.rsi,14);
+ assert.equal(Number(reverting.element("chart-period-rsi").value),14);
+
  // Two-tab regression: a visibility-only edit must merge with the latest
  // persisted record instead of overwriting another tab's newer RSI period.
  let lockQueue=Promise.resolve();const sharedLocks={request:async(name,options,task)=>{const previous=lockQueue;let release;lockQueue=new Promise(resolve=>{release=resolve;});await previous;try{return await task();}finally{release();}}};

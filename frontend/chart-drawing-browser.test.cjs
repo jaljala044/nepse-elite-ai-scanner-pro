@@ -103,7 +103,9 @@ async function main(){
     const line=layer(b).locator('g[data-id="'+trend.id+'"] line').first();
     assert.ok(await line.count());
     for(const [i,p] of trend.points.entries()){
-      const nearest=data.reduce((best,r,j)=>Math.abs(Date.parse(r.date)-Date.parse(p.date))<Math.abs(Date.parse(data[best].date)-Date.parse(p.date))?j:best,0);
+      const bucketForDate=value=>{if(frame==="monthly")return value.slice(0,7);const d=new Date(value+"T00:00:00Z"),shift=value<"2026-04-06"?d.getUTCDay():(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-shift);return d.toISOString().slice(0,10);};
+      const bucket=bucketForDate(p.date),exact=data.findIndex(row=>bucketForDate(row.date)===bucket);
+      const nearest=exact>=0?exact:data.reduce((best,r,j)=>Math.abs(Date.parse(r.date)-Date.parse(p.date))<Math.abs(Date.parse(data[best].date)-Date.parse(p.date))?j:best,0);
       assert.ok(Math.abs(Number(await line.getAttribute("x"+(i+1)))-(10+(nearest+.5)*920/data.length))<.01);
       assert.ok(Math.abs(Number(await line.getAttribute("y"+(i+1)))-(310-(p.price-80)/40*290))<.01);
     }

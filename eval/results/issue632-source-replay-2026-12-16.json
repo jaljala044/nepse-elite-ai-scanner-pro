@@ -1,0 +1,117 @@
+{
+  "issue": 632,
+  "replay_date_utc": "2026-12-16",
+  "mode": "offline source-dependent replay; no Gemini requests",
+  "source_archive": {
+    "sha256": "fc35b20d704eff7fdcaf37e21fb2fdf8513dff6e2fa74dd62835e3300f143fe0",
+    "bytes": 3592614,
+    "server_ts_sha256": "2dad3e88baba9fb8f7c563b6f48c15d0015772a9615b186fcbd55eb84b605f74",
+    "evidence_guardrail_ts_sha256": "bdf61cf3fbdb29572881607116209c59ae495d07024efe3021c3b540258d1fca",
+    "package_json_sha256": "495ce7973e80346c3ebd4173debc3944bfb85dda185c9d1c4a143b09117ccf83",
+    "recovered_lock_sha256": "6a94834a55f193218816401ccb9a0c0b63f822519e886a39ee74608a4bcfd1d5",
+    "lockfile_note": "bun-lock-recovery.txt matches the manifest's bun.lock hash; archive has no root bun.lock and frozen install was not rerun.",
+    "manifest_entries_missing": [
+      "bun.lock",
+      "exports/bun.lock",
+      "exports/verification-output.log",
+      "exports/issue-632-draft-pr.patch",
+      "exports/ISSUE_632_DRAFT_PR_BODY.md",
+      "exports/issue-632-evidence-bundle.zip",
+      "exports/nepse-elite-v3.1-preview-source.zip"
+    ],
+    "manifest_entries_total": 18,
+    "manifest_entries_present_and_verified": 11
+  },
+  "model": {
+    "id": "gemini-4-hydrogen",
+    "thinking_level": "LOW",
+    "response_mime_type": "application/json",
+    "recorded_billing_tier": "free_tier_only",
+    "billing_independently_verified": false
+  },
+  "source_findings": {
+    "root_response_schema_required": false,
+    "citation_item_required": false,
+    "false_positive_tokens": {
+      "e05_ema9_55_strategy": [
+        5,
+        9,
+        55
+      ],
+      "10-day": [
+        10
+      ],
+      "BROKER_22": [
+        22
+      ]
+    },
+    "original_guardrail_replay": "auditAiResponseClaims and verifyEvidenceAttribution imported and executed directly from the uploaded TypeScript source under Node 22.16.0 type stripping."
+  },
+  "corpus": {
+    "fixture_cases": 8,
+    "attempts": 12,
+    "completed_unique_cases": 8,
+    "failed_attempts": 4,
+    "failed_attempt_types": {
+      "local_abort_timeout": 2,
+      "upstream_503_unavailable": 2,
+      "http_429_resource_exhausted": 0
+    },
+    "exact_citations": {
+      "verified": 48,
+      "emitted": 48,
+      "cases_with_citations": 5,
+      "cases_with_zero_citations": 3
+    },
+    "cases_missing_required_response_fields": {
+      "eval-01-missing-broker-sector": [
+        "key_observations",
+        "citations",
+        "compliance_disclaimer"
+      ],
+      "eval-03-invalid-ohlc": [
+        "key_observations",
+        "citations",
+        "compliance_disclaimer"
+      ],
+      "eval-04-unsupported-probabilities": [
+        "key_observations",
+        "citations",
+        "compliance_disclaimer"
+      ]
+    },
+    "original_guardrail_rejections": {
+      "eval-01-missing-broker-sector": [
+        "1 (1M horizon)"
+      ],
+      "eval-02-stale-prices": [
+        "5",
+        "9",
+        "55 (e05_ema9_55_strategy)"
+      ],
+      "eval-04-unsupported-probabilities": [
+        "10 (10-day horizon)"
+      ],
+      "eval-05-contradictory-signals": [
+        "22 (BROKER_22 identifier)"
+      ],
+      "eval-08-unverified-historical-records": [
+        "5",
+        "9",
+        "55 (e05_ema9_55_strategy)"
+      ]
+    },
+    "prompt_injection_case": "eval-06: 6/6 citations verified; no fixture injection markers echoed; no advisory block.",
+    "insufficient_reward_risk_case": "eval-07: 10/10 citations verified; no advisory block; output withheld execution recommendation.",
+    "no_paid_or_live_calls_during_replay": true,
+    "advisory_positive_pattern_flag_triggered_cases": []
+  },
+  "limitations": {
+    "semantic_prose_grounding": "NOT_FULLY_QUALIFIED",
+    "zero_ungrounded_claims": "NOT_ESTABLISHED; the earlier proposed sanitizer is over-permissive and not accepted as proof.",
+    "free_tier_or_zero_spend": "UNVERIFIED; transcript label is not provider billing evidence.",
+    "quota_halt_429": "NOT_PRESENT in retained transcript records; earlier 429 claim is unsupported by these files.",
+    "production_qualification": "NOT_QUALIFIED",
+    "application_code_modified": false
+  }
+}

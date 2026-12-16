@@ -331,6 +331,27 @@ async function main() {
     assert.deepEqual(errors,[]);
     await context.close();
 
+
+    // Malformed pending metadata is not silently treated as an empty retry state.
+    const malformedContext=await browser.newContext({viewport:{width:1280,height:900}});
+    const malformedPage=await malformedContext.newPage();
+    await malformedPage.addInitScript(()=>{
+      sessionStorage.setItem("nepse.portfolio.pending-transaction.v1","{malformed");
+    });
+    await malformedPage.goto(base+"/terminal");
+    await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("malformed or inaccessible"));
+    const beforeMalformedRetry=state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length;
+    await malformedPage.locator("#portfolio-tx-symbol").fill("NLIC");
+    await malformedPage.locator("#portfolio-tx-side").selectOption("BUY");
+    await malformedPage.locator("#portfolio-tx-quantity").fill("1");
+    await malformedPage.locator("#portfolio-tx-price").fill("100");
+    await malformedPage.locator("#portfolio-tx-fees").fill("0");
+    await malformedPage.locator("#portfolio-tx-date").fill("2026-12-15");
+    await malformedPage.locator("#portfolio-transaction-form button[type=submit]").click();
+    await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("No transaction will be submitted"));
+    assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,beforeMalformedRetry);
+    await malformedContext.close();
+
     const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     const m=await mobile.newPage();m.on("pageerror",e=>errors.push(e.message));
     await m.goto(base+"/terminal");

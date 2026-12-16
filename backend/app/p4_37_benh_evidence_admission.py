@@ -91,7 +91,8 @@ def _valid_primary_artifact_metadata(value: Any, *, predecessor: str, successor:
     if artifact_to and artifact_to < artifact_from:
         return False
     return bool(
-        value.get("evidence_type") in _PRIMARY_TYPES
+        isinstance(value.get("evidence_type"), str)
+        and value.get("evidence_type") in _PRIMARY_TYPES
         and isinstance(value.get("security_id"), str) and value["security_id"].strip()
         and value.get("security_id") == security_id
         and value.get("predecessor") == predecessor
@@ -306,8 +307,16 @@ def validate_close_only_capture(payload: dict[str, Any], *, raw_response: bytes 
                 errors.append(str(exc))
 
     seen: set[str] = set()
-    if extracted_rows and len(extracted_rows) != len(records):
-        errors.append("extracted_record_count_mismatch")
+    extracted_by_date: dict[str, dict[str, Any]] = {}
+    if extracted_rows:
+        if len(extracted_rows) != len(records):
+            errors.append("extracted_record_count_mismatch")
+        for extracted in extracted_rows:
+            extracted_day = extracted.get("session_date")
+            if not isinstance(extracted_day, str) or extracted_day in extracted_by_date:
+                errors.append("extracted_duplicate_or_invalid_session")
+                continue
+            extracted_by_date[extracted_day] = extracted
     for index, row in enumerate(records):
         if not isinstance(row, dict):
             errors.append(f"row_{index}:row_must_be_object")
@@ -343,9 +352,11 @@ def validate_close_only_capture(payload: dict[str, Any], *, raw_response: bytes 
                     raise ValueError("row_source_url_mismatch")
                 if row.get("captured_at") != payload.get("captured_at"):
                     raise ValueError("row_capture_timestamp_mismatch")
-            if index < len(extracted_rows):
-                extracted = extracted_rows[index]
-                if day.isoformat() != extracted["session_date"] or close != extracted["close"]:
+            if extracted_rows:
+                extracted = extracted_by_date.get(day.isoformat())
+                if extracted is None:
+                    raise ValueError("row_date_not_bound_to_raw_response")
+                if close != extracted["close"]:
                     raise ValueError("row_value_not_bound_to_raw_response")
         except (KeyError, TypeError, ValueError) as exc:
             errors.append(f"row_{index}:{exc}")
@@ -454,6 +465,14 @@ def assess_predecessor_lineage(*, predecessor: str, successor: str | None,
             "primary_evidence_artifact_metadata_validated": primary_metadata_valid,
             "primary_evidence_artifact_verified": False,
             "primary_evidence_bytes_verified": False,
+            "primary_evidence_artifact_ref_declared": (
+                primary_evidence_artifact.get("artifact_ref")
+                if primary_metadata_valid else None
+            ),
+            "primary_evidence_artifact_sha256_declared": (
+                primary_evidence_artifact.get("raw_sha256")
+                if primary_metadata_valid else None
+            ),
             "evidence_summary": evidence_summary, "status": status,
             "errors": errors, "production_identity_approved": False}
 

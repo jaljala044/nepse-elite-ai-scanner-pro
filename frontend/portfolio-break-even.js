@@ -7,7 +7,7 @@
     const [whole,fraction=""]=value.split(".");
     return BigInt(whole)*100n+BigInt((fraction+"00").slice(0,2));
   }
-  function calculate({quantity,costBasis,sellFeeBps="0",sellTaxBps="0",fixedSellFee="0"}){
+  function calculate({quantity,costBasis,sellFeeBps=0,sellTaxBps=0,fixedSellFee="0"}){
     if(typeof quantity!=="string"||!/^[1-9]\d*$/.test(quantity))return null;
     if(!Number.isInteger(sellFeeBps)||!Number.isInteger(sellTaxBps)||sellFeeBps<0||sellTaxBps<0||sellFeeBps+sellTaxBps>=10000)return null;
     let cost,fee;

@@ -145,6 +145,34 @@ class LiquidityFeatureTests(unittest.TestCase):
         self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
         self.assertEqual(result["rejection_counts"]["invalid_quote_timestamp"], 1)
 
+    def test_missing_session_date_rejects_only_the_affected_symbol(self):
+        dates, rows = fixture()
+        for row in rows:
+            row["available_at"] = row["session_date"] + "T16:00:00Z"
+            row["observed_at"] = row["session_date"] + "T15:00:00Z"
+        del rows[0]["session_date"]
+        result = liquidity_tradability_features(
+            rows, expected_symbols=["AAA", "BBB", "CCC"],
+            session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertEqual(result["symbols"]["BBB"]["status"], "observed")
+        self.assertEqual(result["symbols"]["CCC"]["status"], "observed")
+        self.assertEqual(result["rejection_counts"]["invalid_session_date"], 1)
+
+    def test_extreme_observation_offset_rejects_only_the_affected_symbol(self):
+        dates, rows = fixture()
+        for row in rows:
+            row["available_at"] = row["session_date"] + "T16:00:00Z"
+            row["observed_at"] = row["session_date"] + "T15:00:00Z"
+        rows[0]["observed_at"] = "0001-01-01T00:00:00+23:59"
+        result = liquidity_tradability_features(
+            rows, expected_symbols=["AAA", "BBB", "CCC"],
+            session_dates=dates, decision_time="2026-01-20T17:00:00Z")
+        self.assertEqual(result["symbols"]["AAA"]["status"], "insufficient_evidence")
+        self.assertEqual(result["symbols"]["BBB"]["status"], "observed")
+        self.assertEqual(result["symbols"]["CCC"]["status"], "observed")
+        self.assertEqual(result["rejection_counts"]["invalid_quote_timestamp"], 1)
+
     def test_observation_must_match_session_date(self):
         dates, rows = fixture()
         for row in rows:

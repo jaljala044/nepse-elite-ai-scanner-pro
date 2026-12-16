@@ -466,3 +466,43 @@ test("equity detail, scanner and dashboard tracked builds match their sources",(
   for(const name of ["stock-details.js","scanner.js","app.js","live.js"])
     assert.deepEqual(fs.readFileSync(path.join(root,name)),fs.readFileSync(path.join(root,"public-build",name)));
 });
+
+
+function loadLive(fetchImpl){
+  const elements=new Map();
+  function node(id=""){
+    return {id,children:[],handlers:{},attributes:{},value:"",textContent:"",innerHTML:"",hidden:false,dataset:{},
+      append(...children){this.children.push(...children);},replaceChildren(...children){this.children=children;},
+      addEventListener(name,fn){this.handlers[name]=fn;},setAttribute(name,value){this.attributes[name]=String(value);},
+      getAttribute(name){return this.attributes[name]??null;},querySelectorAll(){return [];},scrollIntoView(){},
+    };
+  }
+  const byId=id=>{if(!elements.has(id))elements.set(id,node(id));return elements.get(id);};
+  const document={readyState:"complete",getElementById:byId,createElement:()=>node(),createTextNode:text=>({textContent:text}),
+    addEventListener(){},dispatchEvent(){},querySelector(){return null;}};
+  vm.runInNewContext(fs.readFileSync(path.join(root,"live.js"),"utf8"),{
+    document,window:{},fetch:fetchImpl,URLSearchParams,AbortSignal,AbortController,CustomEvent:class{constructor(type,init){this.type=type;Object.assign(this,init||{});}},
+    setInterval:()=>1,clearInterval(){},setTimeout,clearTimeout
+  });
+  return byId;
+}
+
+test("floorsheet UI distinguishes verified zero, partial rows and missing transaction evidence",async()=>{
+  const cases=[
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:0,amount:0,trades:0},validation:{rejected:0},transactions:[]},/VERIFIED ZERO CONTRACTS/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{rejected:0},transactions:[{time:"11:00",contract_id:"1",buyer:{name:"B1"},seller:{name:"S1"},qty:2,rate:500,amount:1000}]},/PARTIAL COVERAGE/],
+    [{status:"ok",symbol:"NABIL",session:"2026-12-15",symbol_totals:{qty:10,amount:5000,trades:5},validation:{rejected:0}},/UNAVAILABLE — floorsheet transaction coverage/]
+  ];
+  for(const [payload,expected] of cases){
+    const byId=loadLive(async url=>{
+      if(url==="/v1/live/status")return response({market:{scheduled_session:"CLOSED"}});
+      if(url==="/v1/live/market")return response({});
+      if(url==="/v1/live/floorsheet/NABIL")return response(payload);
+      return response({});
+    });
+    byId("live-fs-symbol").value="NABIL";
+    await tick();
+    await byId("live-fs-run").handlers.click();
+    assert.match(byId("live-fs-status").textContent,expected);
+  }
+});

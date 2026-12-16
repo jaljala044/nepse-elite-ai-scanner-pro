@@ -1,0 +1,71 @@
+"use strict";
+const assert=require("node:assert/strict");
+const http=require("node:http");
+const fs=require("node:fs");
+const path=require("node:path");
+const {chromium}=require("playwright");
+const root=path.join(__dirname,"public-build");
+const mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".mjs":"application/javascript",".svg":"image/svg+xml"};
+const day=n=>new Date(Date.UTC(2025,0,1+n)).toISOString().slice(0,10);
+const full=Array.from({length:400},(_,i)=>({date:day(i),open:100+i/10,high:110+i/10,low:90+i/10,close:105+i/10,volume:1000}));
+const short=full.slice(-100);
+let mode="full";
+const server=http.createServer((req,res)=>{
+ const url=new URL(req.url,"http://127.0.0.1");
+ if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
+ if(url.pathname.startsWith("/v1/data/")){
+  const symbol=decodeURIComponent(url.pathname.split("/").at(-1));
+  if(symbol==="NABIL"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:mode==="full"?full:short}));}
+  res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Symbol not found"}));
+ }
+ if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
+ const relative=url.pathname==="/terminal/"?"index.html":decodeURIComponent(url.pathname.replace(/^\/terminal\//,""));
+ const file=path.resolve(root,relative);
+ if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end("Not found");}
+ res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream"});fs.createReadStream(file).pipe(res);
+});
+async function main(){
+ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+ const browser=await chromium.launch({headless:true});
+ try{
+  const context=await browser.newContext({viewport:{width:1280,height:900}});
+  const page=await context.newPage(),errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
+  await page.locator("#chart-symbol").fill("NABIL");
+  await page.locator("#chart-load").click();
+  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 400 raw"));
+  assert.equal(await page.locator("#stock-overview-date").textContent(),day(399));
+  assert.equal(await page.locator("#stock-overview-open").textContent(),"139.90");
+  assert.equal(await page.locator("#stock-overview-high").textContent(),"149.90");
+  assert.equal(await page.locator("#stock-overview-low").textContent(),"129.90");
+  assert.equal(await page.locator("#stock-overview-close").textContent(),"144.90");
+  assert.equal(await page.locator("#stock-range-values").textContent(),"93.50 – 149.90");
+  assert.equal(await page.locator("#stock-range-low").textContent(),"Low 93.50");
+  assert.equal(await page.locator("#stock-range-high").textContent(),"High 149.90");
+  const position=await page.locator("#stock-range-marker").evaluate(n=>parseFloat(n.style.left));
+  assert.ok(Math.abs(position-((144.9-93.5)/(149.9-93.5))*100)<.01);
+  mode="short";
+  await page.locator("#chart-load").click();
+  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 100 raw"));
+  assert.equal(await page.locator("#stock-overview-open").textContent(),"139.90");
+  assert.equal(await page.locator("#stock-range-values").textContent(),"Insufficient history");
+  assert.match(await page.locator("#stock-range-note").textContent(),/full 364-day window/);
+  assert.equal(await page.locator("#stock-range-marker").isHidden(),true);
+  await page.locator("#chart-symbol").fill("UNKNOWN");
+  await page.locator("#chart-load").click();
+  await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.startsWith("UNKNOWN"));
+  assert.equal(await page.locator("#stock-overview-open").textContent(),"—");
+  assert.equal(await page.locator("#stock-range-values").textContent(),"Unavailable");
+  await page.setViewportSize({width:390,height:844});
+  await page.locator("#chart-symbol").fill("NABIL");mode="full";await page.locator("#chart-load").click();
+  await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("NABIL"));
+  const layout=await page.locator(".stock-overview").evaluate(n=>({width:n.getBoundingClientRect().width,scroll:n.scrollWidth,columns:getComputedStyle(n.querySelector(".stock-overview-ohlc")).gridTemplateColumns.split(" ").length}));
+  assert.ok(layout.width<=390&&layout.scroll<=layout.width+1,JSON.stringify(layout));
+  assert.equal(layout.columns,3);
+  assert.deepEqual(errors,[]);
+  await context.close();
+  console.log("Chromium stock overview: full 364-day range, exact OHLC, insufficient-history withholding, stale-symbol clearing, and mobile layout passed.");
+ }finally{await browser.close();server.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

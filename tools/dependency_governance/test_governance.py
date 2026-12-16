@@ -89,7 +89,7 @@ class GovernanceTests(unittest.TestCase):
                    json.dumps(inventory))
         self.write("backend/requirements-lock.txt",
                    "demo==1.0\nchild==2.0\n"
-                   "nepse-shared-validation @ git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb\\n")
+                   "nepse-shared-validation @ git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb\n")
         bom=generate(self.root)
         vcs=next(c for c in bom["components"]
                  if c["name"]=="nepse-shared-validation")

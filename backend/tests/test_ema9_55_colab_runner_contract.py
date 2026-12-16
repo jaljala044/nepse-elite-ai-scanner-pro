@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 NOTEBOOK_PATH = ROOT / "research" / "colab" / "ema_9_55_independent_qualification.ipynb"
 MANIFEST_PATH = ROOT / "research" / "colab" / "run_manifest.template.json"
 README_PATH = ROOT / "research" / "colab" / "README.md"
+SOURCE_BRANCH = "chatgpt/phase8-ema9-55-research"
 PINNED_COMMIT = "d7c8c8e2069e291c1f7fe57b085230a75d913abe"
 
 
@@ -17,6 +18,7 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
         self.assertEqual(notebook["nbformat"], 4)
         self.assertEqual(notebook["metadata"]["kernelspec"]["name"], "python3")
         source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+        self.assertIn("SOURCE_BRANCH = '" + SOURCE_BRANCH + "'", source)
         self.assertIn("PINNED_COMMIT = '" + PINNED_COMMIT + "'", source)
         self.assertIn("test_ema9_55_research.py", source)
         self.assertIn("test_scanner_backtest_comparison.py", source)

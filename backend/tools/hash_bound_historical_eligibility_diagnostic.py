@@ -12,8 +12,11 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
+import os
 import re
+from datetime import date
 from collections import Counter, defaultdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -60,24 +63,26 @@ def load_manifest(path: Path) -> dict:
             raise ValueError(f"{name}_path_escapes_manifest_root")
         if not candidate.is_file():
             raise ValueError(f"{name}_file_missing")
-        actual_size = candidate.stat().st_size
-        if actual_size != size:
+        raw = candidate.read_bytes()
+        if len(raw) != size:
             raise ValueError(f"{name}_byte_count_mismatch")
-        actual_hash = digest(candidate)
+        actual_hash = hashlib.sha256(raw).hexdigest()
         if actual_hash != expected:
             raise ValueError(f"{name}_sha256_mismatch")
-        verified[name] = candidate
+        verified[name] = {"path": candidate, "raw": raw, "sha256": actual_hash}
+    manifest_raw = path.read_bytes()
     return {"generation_id": generation, "files": verified,
-            "manifest_sha256": digest(path)}
+            "manifest_path": path.resolve(),
+            "manifest_sha256": hashlib.sha256(manifest_raw).hexdigest()}
 
 
-def rows(path: Path, required: set[str]):
-    with path.open("r", encoding="utf-8-sig", newline="") as stream:
-        reader = csv.DictReader(stream)
-        if reader.fieldnames is None or not required.issubset(reader.fieldnames):
-            raise ValueError(f"csv_required_columns_missing:{path.name}")
-        for line, row in enumerate(reader, start=2):
-            yield line, row
+def rows(raw: bytes, label: str, required: set[str]):
+    stream = io.StringIO(raw.decode("utf-8-sig"), newline="")
+    reader = csv.DictReader(stream)
+    if reader.fieldnames is None or not required.issubset(reader.fieldnames):
+        raise ValueError(f"csv_required_columns_missing:{label}")
+    for line, row in enumerate(reader, start=2):
+        yield line, row
 
 
 def key_of(row: dict, source: str, line: int) -> tuple[str, str, str]:
@@ -86,12 +91,18 @@ def key_of(row: dict, source: str, line: int) -> tuple[str, str, str]:
         raise ValueError(f"{source}_empty_key_line_{line}")
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", key[2]):
         raise ValueError(f"{source}_invalid_trade_date_line_{line}")
+    try:
+        parsed = date.fromisoformat(key[2])
+    except ValueError:
+        raise ValueError(f"{source}_invalid_trade_date_line_{line}") from None
+    if parsed.isoformat() != key[2]:
+        raise ValueError(f"{source}_invalid_trade_date_line_{line}")
     return key
 
 
-def load_unique_turnover(path: Path) -> dict:
+def load_unique_turnover(raw: bytes, label: str) -> dict:
     result = {}
-    for line, row in rows(path, set(KEY) | {"turnover"}):
+    for line, row in rows(raw, label, set(KEY) | {"turnover"}):
         key = key_of(row, "turnover", line)
         if key in result:
             raise ValueError(f"turnover_duplicate_exact_key:{key}")
@@ -105,10 +116,10 @@ def load_unique_turnover(path: Path) -> dict:
     return result
 
 
-def load_ca(path: Path) -> dict:
+def load_ca(raw: bytes, label: str) -> dict:
     # Multiple event rows per security/session are retained as a sorted set.
     result = defaultdict(set)
-    for line, row in rows(path, {"date", "symbol", "security_id", "record_decision"}):
+    for line, row in rows(raw, label, {"date", "symbol", "security_id", "record_decision"}):
         key = key_of(row, "corporate_actions", line)
         decision = (row.get("record_decision") or "").strip()
         if not decision:
@@ -119,16 +130,18 @@ def load_ca(path: Path) -> dict:
 
 def diagnose(manifest_path: Path) -> tuple[dict, list[dict]]:
     bound = load_manifest(manifest_path)
-    ledger_path = bound["files"]["ledger"]
-    turnover = load_unique_turnover(bound["files"]["turnover"])
-    ca = load_ca(bound["files"]["corporate_actions"])
+    ledger = bound["files"]["ledger"]
+    turnover_file = bound["files"]["turnover"]
+    ca_file = bound["files"]["corporate_actions"]
+    turnover = load_unique_turnover(turnover_file["raw"], turnover_file["path"].name)
+    ca = load_ca(ca_file["raw"], ca_file["path"].name)
     seen = set()
     output = []
     dimension_counts = Counter()
     ledger_rows = 0
     sidecar_hits = 0
     ca_hits = 0
-    for line, row in rows(ledger_path, set(KEY) | {
+    for line, row in rows(ledger["raw"], ledger["path"].name, set(KEY) | {
         "ca_clearance", "point_in_time", "adjusted_series_eligible",
         "turnover_evidence", "eligible", "admission_authority"
     }):
@@ -176,7 +189,7 @@ def diagnose(manifest_path: Path) -> tuple[dict, list[dict]]:
         "schema": "nepse-historical-eligibility-diagnostic/1",
         "generation_id": bound["generation_id"],
         "manifest_sha256": bound["manifest_sha256"],
-        "input_sha256": {name: digest(path) for name, path in bound["files"].items()},
+        "input_sha256": {name: item["sha256"] for name, item in bound["files"].items()},
         "ledger_rows": ledger_rows,
         "unique_ledger_keys": len(seen),
         "turnover_sidecar_rows": len(turnover),
@@ -195,12 +208,40 @@ def diagnose(manifest_path: Path) -> tuple[dict, list[dict]]:
     return summary, output
 
 
+def reject_output_aliases(manifest_path: Path, summary_out: Path, records_out: Path,
+                          bound: dict) -> None:
+    protected = [manifest_path.resolve()] + [
+        item["path"].resolve() for item in bound["files"].values()
+    ]
+    outputs = [summary_out, records_out]
+    resolved = [path.resolve() for path in outputs]
+    if resolved[0] == resolved[1]:
+        raise ValueError("output_paths_alias_each_other")
+    for output, target in zip(outputs, resolved):
+        if target in protected:
+            raise ValueError("output_path_aliases_protected_input")
+        if output.exists():
+            for source in [manifest_path] + [
+                item["path"] for item in bound["files"].values()
+            ]:
+                try:
+                    if os.path.samefile(output, source):
+                        raise ValueError("output_path_aliases_protected_input")
+                except FileNotFoundError:
+                    continue
+    if outputs[0].exists() and outputs[1].exists():
+        if os.path.samefile(outputs[0], outputs[1]):
+            raise ValueError("output_paths_alias_each_other")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--summary-out", required=True, type=Path)
     parser.add_argument("--records-out", required=True, type=Path)
     args = parser.parse_args()
+    bound = load_manifest(args.manifest)
+    reject_output_aliases(args.manifest, args.summary_out, args.records_out, bound)
     summary, records = diagnose(args.manifest)
     args.summary_out.parent.mkdir(parents=True, exist_ok=True)
     args.records_out.parent.mkdir(parents=True, exist_ok=True)

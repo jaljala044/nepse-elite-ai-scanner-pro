@@ -35,7 +35,7 @@ async function main(){
    await target.locator("#chart-count").evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},count);
    const markers=await target.locator("#price-chart").evaluate(svg=>{
     const line=stroke=>Array.from(svg.querySelectorAll("line[stroke]")).filter(n=>n.getAttribute("stroke")===stroke).map(n=>({x1:Number(n.getAttribute("x1")),x2:Number(n.getAttribute("x2")),y:Number(n.getAttribute("y1")),y2:Number(n.getAttribute("y2")),dash:n.getAttribute("stroke-dasharray")}));
-    const labels=Array.from(svg.querySelectorAll("text")).map(n=>({text:n.textContent,x:Number(n.getAttribute("x")),y:Number(n.getAttribute("y"))}));
+    const labels=Array.from(svg.querySelectorAll("text")).map(n=>({text:n.textContent,x:Number(n.getAttribute("x")),y:Number(n.getAttribute("y"))-4}));
     const axis=Array.from(svg.querySelectorAll("text")).filter(n=>Number(n.getAttribute("x"))===935).map(n=>({price:Number(n.textContent),y:Number(n.getAttribute("y"))}));
     return {session:line("#eab308"),visible:line("#60a5fa"),previous:line("#94a3b8"),labels,axis};
    });

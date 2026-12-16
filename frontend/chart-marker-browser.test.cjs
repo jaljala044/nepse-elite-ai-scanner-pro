@@ -93,7 +93,7 @@ async function main(){
   for(const [price,sessionText,visibleText,index] of [[110,"Latest session high","Visible high",0],[90,"Latest session low","Visible low",1]]){
    const session=collision.session[index],visible=collision.visible[index],sessionLabel=collision.labels.find(x=>x.text===sessionText),visibleLabel=collision.labels.find(x=>x.text===visibleText),y=collisionY(price);
    assert.equal(session.y,y);assert.equal(visible.y,y,"coincident marker lines must retain exact price y");
-   assert.notEqual(session.x2,visible.x1,"coincident marker lines must occupy separate horizontal lanes");
+   assert.notEqual(session.x1,visible.x1,"coincident marker lines must occupy separate horizontal lanes");assert.notEqual(session.x2,visible.x2,"coincident marker lines must occupy separate horizontal lanes");
    assert.ok(sessionLabel&&visibleLabel);
    assert.ok(Math.abs(sessionLabel.y-(y-6.5))<.15,JSON.stringify({sessionLabel,y}));
    assert.ok(Math.abs(visibleLabel.y-(y+6.5))<.15,JSON.stringify({visibleLabel,y}));

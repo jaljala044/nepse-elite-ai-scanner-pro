@@ -14,6 +14,10 @@ MIN_HISTORY_SESSIONS = 20
 METRICS = ("turnover", "trade_count", "spread_pct", "displayed_depth")
 
 
+class LiquidityQuoteValidationError(ValueError):
+    """A structurally contradictory quote batch that invalidates liquidity output."""
+
+
 def _day(value):
     return date.fromisoformat(str(value)).isoformat()
 
@@ -43,7 +47,8 @@ def _percentile_ranks(values, *, lower_is_better=False):
 
 def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[str],
                                    session_dates: list[str], decision_time: str | None = None,
-                                   minimum_universe_coverage: float = 0.80) -> dict:
+                                   minimum_universe_coverage: float = 0.80,
+                                   eligible_symbols: list[str] | None = None) -> dict:
     """Score cross-sectional liquidity only from verified 20-session evidence.
 
     Each row must contain symbol, session_date, turnover, trade_count, best_bid,
@@ -57,6 +62,16 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
     symbols = [str(item).strip().upper() for item in expected_symbols]
     if not symbols or any(not item for item in symbols) or len(symbols) != len(set(symbols)):
         raise ValueError("expected_symbols must be unique nonblank symbols")
+    if eligible_symbols is None:
+        ranking_symbols = list(symbols)
+    else:
+        if not isinstance(eligible_symbols, list):
+            raise ValueError("eligible_symbols must be a list")
+        ranking_symbols = [str(item).strip().upper() for item in eligible_symbols]
+        if (any(not item for item in ranking_symbols)
+                or len(ranking_symbols) != len(set(ranking_symbols))
+                or not set(ranking_symbols).issubset(set(symbols))):
+            raise ValueError("eligible_symbols must be unique members of expected_symbols")
     if not isinstance(session_dates, list) or len(session_dates) < MIN_HISTORY_SESSIONS:
         return {"status": "insufficient_evidence", "reason": "canonical_calendar_below_20_sessions",
                 "symbols": {}, "expected_symbols": len(symbols)}
@@ -79,7 +94,6 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
         expected_fields += ("record_type", "available_at", "observed_at")
     grouped = {}
     invalid_symbols = set()
-    duplicate_sessions = {symbol: set() for symbol in symbols}
     rejection_counts = {}
 
     def reject(reason, symbol=None):
@@ -92,7 +106,7 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
             reject("invalid_row_type")
             continue
         symbol = str(row.get("symbol", "")).strip().upper()
-        if symbol not in symbols:
+        if symbol not in ranking_symbols:
             continue
         if any(key not in row or row[key] is None for key in expected_fields):
             reject("missing_required_fields", symbol)
@@ -149,16 +163,10 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
             reject("invalid_quote_numeric_field", symbol)
             continue
         if ask < bid:
-            reject("crossed_order_book", symbol)
-            continue
+            raise LiquidityQuoteValidationError(f"row {index}: crossed order book")
         series = grouped.setdefault(symbol, {})
-        if day in duplicate_sessions[symbol]:
-            continue
         if day in series:
-            series.pop(day, None)
-            duplicate_sessions[symbol].add(day)
-            reject("duplicate_symbol_session", symbol)
-            continue
+            raise LiquidityQuoteValidationError(f"duplicate symbol/session: {symbol} {day}")
         mid = (bid + ask) / 2
         series[day] = {
             "turnover": turnover, "trade_count": trade_count,
@@ -170,14 +178,19 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
     symbol_details = {}
     for symbol in symbols:
         series = grouped.get(symbol, {})
+        if symbol not in ranking_symbols:
+            symbol_details[symbol] = {"status": "insufficient_evidence",
+                "reason": "excluded_from_ranking_cohort",
+                "observed_sessions": 0, "required_sessions": MIN_HISTORY_SESSIONS,
+                "score": None, "missing_sessions": list(required_dates)}
+            continue
         missing_sessions = [day for day in required_dates if day not in series]
         if symbol in invalid_symbols or missing_sessions:
             symbol_details[symbol] = {"status": "insufficient_evidence",
                 "reason": "invalid_quote_rows" if symbol in invalid_symbols else "incomplete_20_session_quote_coverage",
                 "observed_sessions": sum(day in series for day in required_dates),
                 "required_sessions": MIN_HISTORY_SESSIONS, "score": None,
-                "missing_sessions": missing_sessions,
-                "duplicate_sessions": sorted(duplicate_sessions[symbol])}
+                "missing_sessions": missing_sessions}
             continue
         observations = [series[day] for day in required_dates]
         # Median daily turnover/trade count and median quote metrics reduce
@@ -218,6 +231,7 @@ def liquidity_tradability_features(rows: list[dict], *, expected_symbols: list[s
         "universe_coverage_pct": round(universe_coverage * 100, 2),
         "minimum_universe_coverage_pct": round(minimum_universe_coverage * 100, 2),
         "symbols": symbol_details,
+        "ranking_cohort_symbols": ranking_symbols,
         "rejected_rows": sum(rejection_counts.values()),
         "rejection_counts": rejection_counts,
         "method": "equal_weight_cross_sectional_percentiles_turnover_trade_count_spread_depth",

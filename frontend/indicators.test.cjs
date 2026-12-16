@@ -159,3 +159,4 @@ assert.ok(chartHtml.includes('id="chart-period-rsi-smoothing"'));
  assert.ok(!stockDetailsSource.includes('el("sd-year-range").textContent'));
  const serviceWorkerSource=fs.readFileSync(__dirname+"/sw.js","utf8");
  assert.match(serviceWorkerSource,/nepse-shell-v29/);
+}

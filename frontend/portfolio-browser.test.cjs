@@ -330,12 +330,12 @@ async function main() {
     await page.locator("#portfolio-tx-quantity").fill("1");
     await page.locator("#portfolio-tx-price").fill("100");
     const transactionPostsBeforeMalformedKey = state.calls.filter(x =>
-      x.method === "POST" && /\\/transactions$/.test(x.path)
+      x.method === "POST" && /\/transactions$/.test(x.path)
     ).length;
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(() => document.querySelector("#portfolio-form-status").textContent.includes("pending transaction key is unreadable"));
     assert.equal(state.calls.filter(x =>
-      x.method === "POST" && /\\/transactions$/.test(x.path)
+      x.method === "POST" && /\/transactions$/.test(x.path)
     ).length, transactionPostsBeforeMalformedKey);
     await page.evaluate(() => sessionStorage.removeItem("nepse.portfolio.pending-transaction.v1"));
     await page.reload();

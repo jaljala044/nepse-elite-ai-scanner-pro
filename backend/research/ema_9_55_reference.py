@@ -103,7 +103,7 @@ def real_data_gate(manifest: Mapping[str, Any] | None) -> dict[str, Any]:
     reviewed = manifest.get("reviewed_rows", 0)
     admitted = manifest.get("admitted_symbols", 0)
     certified = manifest.get("source_certified") is True
-    if not certified or not isinstance(reviewed, int) or reviewed <= 0 or not isinstance(admitted, int) or admitted <= 0:
+    if not certified or isinstance(reviewed, bool) or not isinstance(reviewed, int) or reviewed <= 0 or isinstance(admitted, bool) or not isinstance(admitted, int) or admitted <= 0:
         return {
             "status": "BLOCKED_REAL_DATA",
             "reason": "no_source_certified_reviewed_and_admitted_rows",
@@ -146,6 +146,10 @@ def evaluate_candidate(
     minimum_support_distance_pct: float = 2.0,
     maximum_support_distance_pct: float = 3.0,
 ) -> dict[str, Any]:
+    minimum_distance = _number(minimum_support_distance_pct, "minimum_support_distance_pct")
+    maximum_distance = _number(maximum_support_distance_pct, "maximum_support_distance_pct")
+    if minimum_distance < 0 or maximum_distance < minimum_distance:
+        raise ValueError("support_distance_range_invalid")
     bars = validate_bars(rows, expected_sessions)
     if not bars:
         return {"status": "NO_TRADE", "reason": "no_observed_daily_bars", "blocked_rules": list(BLOCKED_RULES)}
@@ -185,7 +189,7 @@ def evaluate_candidate(
         return {"status": "ENTRY_PENDING_NEXT_SESSION", "crossover_date": bars[crossover_index]["date"], "confirmation_date": bars[confirmation_index]["date"], "blocked_rules": list(BLOCKED_RULES)}
     entry_price = bars[next_index]["open"]
     distance = (entry_price - support) / support * 100.0
-    if distance < minimum_support_distance_pct or distance > maximum_support_distance_pct:
+    if distance < minimum_distance or distance > maximum_distance:
         return {
             "status": "NO_TRADE",
             "reason": "next_session_open_outside_support_proximity",
@@ -194,7 +198,8 @@ def evaluate_candidate(
             "blocked_rules": list(BLOCKED_RULES),
         }
     return {
-        "status": "RESEARCH_CANDIDATE",
+        "status": "BLOCKED_INCOMPLETE_STRATEGY",
+        "core_rule_status": "PASS",
         "decision": "NO_TRADE_AUTHORIZATION",
         "crossover_date": bars[crossover_index]["date"],
         "confirmation_date": bars[confirmation_index]["date"],

@@ -56,10 +56,15 @@ def _utc(value):
 def read_bronze_capture(
     record_id: str, *, database_path: str | Path, capture_root: str | Path,
     max_payload_bytes: int = 64 * 1024 * 1024,
+    _payload_cache: dict | None = None,
+    _max_total_payload_bytes: int = 128 * 1024 * 1024,
 ) -> tuple[dict[str, Any], bytes] | None:
     """Join exact record, capture and object identities; preserve bronze status."""
     if (not isinstance(record_id, str) or not _HEX.fullmatch(record_id)
-            or type(max_payload_bytes) is not int or max_payload_bytes <= 0):
+            or type(max_payload_bytes) is not int or max_payload_bytes <= 0
+            or (_payload_cache is not None and type(_payload_cache) is not dict)
+            or type(_max_total_payload_bytes) is not int
+            or _max_total_payload_bytes <= 0):
         return None
     try:
         root = Path(capture_root).resolve(strict=True)
@@ -135,22 +140,38 @@ def read_bronze_capture(
         parts = relative.parts
         if len(parts) != 4 or parts[0] != source or parts[2:] != (digest, "payload.bin"):
             return None
-        # Open the resolved path without following a replacement final symlink.
-        # Nonblocking open plus fstat prevents FIFO/device reads and verifies
-        # the size of the same descriptor from which bytes are obtained.
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-        fd = os.open(path, flags)
-        with os.fdopen(fd, "rb") as stream:
-            before = os.fstat(stream.fileno())
-            if not stat.S_ISREG(before.st_mode) or before.st_size != size:
+        cache_key = (str(path), source, digest, size)
+        payload = _payload_cache.get(cache_key) if _payload_cache is not None else None
+        if payload is not None:
+            # Evaluation-local cache entries are immutable, but validate the
+            # exact buffer again before reuse; never trust an arbitrary cache value.
+            if (not isinstance(payload, bytes) or len(payload) != size
+                    or hashlib.sha256(payload).hexdigest() != digest):
                 return None
-            payload = stream.read(size + 1)
-            after = os.fstat(stream.fileno())
-            if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
-                    after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+        else:
+            if _payload_cache is not None:
+                retained = sum(len(value) for value in _payload_cache.values()
+                               if isinstance(value, bytes))
+                if retained + size > _max_total_payload_bytes:
+                    return None
+            # Open the resolved path without following a replacement final symlink.
+            # Nonblocking open plus fstat prevents FIFO/device reads and verifies
+            # the size of the same descriptor from which bytes are obtained.
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            fd = os.open(path, flags)
+            with os.fdopen(fd, "rb") as stream:
+                before = os.fstat(stream.fileno())
+                if not stat.S_ISREG(before.st_mode) or before.st_size != size:
+                    return None
+                payload = stream.read(size + 1)
+                after = os.fstat(stream.fileno())
+                if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                        after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                    return None
+            if len(payload) != size or hashlib.sha256(payload).hexdigest() != digest:
                 return None
-        if len(payload) != size or hashlib.sha256(payload).hexdigest() != digest:
-            return None
+            if _payload_cache is not None:
+                _payload_cache[cache_key] = payload
         return {**record, "record_id": record_id}, payload
     except (duckdb.Error, OSError, ValueError, TypeError, AttributeError, OverflowError, RecursionError):
         return None
@@ -162,8 +183,16 @@ def read_reviewed_capture(record_id: str, *, database_path: str | Path,
 
     Internal helper. Review context must come from trusted server configuration.
     """
-    capture = read_bronze_capture(record_id, database_path=database_path,
-                                  capture_root=capture_root)
+    payload_cache = review_context.pop("_payload_cache", None)
+    max_total_payload_bytes = review_context.pop(
+        "_max_total_payload_bytes", 128 * 1024 * 1024)
+    max_payload_bytes = review_context.pop(
+        "max_payload_bytes", 64 * 1024 * 1024)
+    capture = read_bronze_capture(
+        record_id, database_path=database_path, capture_root=capture_root,
+        max_payload_bytes=max_payload_bytes, _payload_cache=payload_cache,
+        _max_total_payload_bytes=max_total_payload_bytes,
+    )
     if capture is None:
         return None
     record, payload = capture

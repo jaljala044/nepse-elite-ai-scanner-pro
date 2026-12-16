@@ -143,7 +143,14 @@ async function main() {
     const pendingEnvelope = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
     assert.ok(pendingEnvelope && pendingEnvelope.key && pendingEnvelope.portfolio_id);
     assert.equal(Object.keys(pendingEnvelope).sort().join(","),"key,portfolio_id");
+    state.authDenied = true;
+    state.authStatus = 401;
     await page.reload();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
+    const retainedAfter401 = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    assert.equal(retainedAfter401.key,pendingEnvelope.key);
+    state.authDenied = false;
+    await page.locator("#portfolio-refresh").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NABIL").length,1);
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);

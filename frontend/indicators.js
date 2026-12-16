@@ -4,6 +4,13 @@
   function period(n){if(!Number.isInteger(n)||n<1||n>1000)throw new RangeError("Invalid period");return n;}
   function values(a){if(!Array.isArray(a)||Array.from(a).some(v=>v!==null&&!Number.isFinite(v)))throw new TypeError("Invalid series");}
   function sma(a,n){period(n);values(a);let sum=0,count=0;return a.map((v,i)=>{if(v!==null){sum+=v;count++;}if(i>=n&&a[i-n]!==null){sum-=a[i-n];count--;}return count===n?sum/n:null;});}
+  // Weighted moving average: newest observation receives the largest weight.
+  function wma(a,n){period(n);values(a);const divisor=n*(n+1)/2;
+    return a.map((_,i)=>{if(i<n-1)return null;let sum=0;for(let j=0;j<n;j++){const v=a[i-n+1+j];if(v===null)return null;sum+=v*(j+1);}const result=sum/divisor;return Number.isFinite(result)?result:null;});}
+  // Volume-weighted moving average requires aligned nonnegative volume; zero-volume windows stay unavailable.
+  function vwma(a,volume,n){period(n);values(a);values(volume);
+    if(a.length!==volume.length||volume.some(v=>v!==null&&v<0))throw new TypeError("Invalid aligned volume");
+    return a.map((_,i)=>{if(i<n-1)return null;let sum=0,weight=0;for(let j=i-n+1;j<=i;j++){if(a[j]===null||volume[j]===null)return null;sum+=a[j]*volume[j];weight+=volume[j];}const result=weight>0?sum/weight:null;return Number.isFinite(result)?result:null;});}
   function smooth(a,n,k){period(n);values(a);let count=0,sum=0,prev=null;return a.map(v=>{if(v===null){count=0;sum=0;prev=null;return null;}if(prev===null){sum+=v;if(++count<n)return null;prev=sum/n;}else prev+=k*(v-prev);return prev;});}
   function ema(a,n){return smooth(a,n,2/(period(n)+1));}
   function wilder(a,n){return smooth(a,n,1/period(n));}
@@ -36,6 +43,6 @@
     const risk=entry-stop,reward=target-entry,rr=reward/risk,riskPct=100*risk/entry;
     if(![risk,reward,rr,riskPct].every(Number.isFinite))return null;
     return {entry,stop,target,risk,reward,rr,riskPct};}
-  const api=Object.freeze({sma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,structureLevels,scenario});
+  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,structureLevels,scenario});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
 })(typeof globalThis==="object"?globalThis:this);

@@ -25,9 +25,22 @@ from .index_intelligence import build_verified_index_intelligence
 from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
 
+from .horizon_research_api import router as horizon_research_router
+from .reviewed_risk_provider import load_reviewed_risk_provider
+import logging
+
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
 app.add_middleware(BrokerResearchSecurity)
+app.include_router(horizon_research_router)
+
+# Install only an explicitly pinned, operator-provisioned evidence configuration.
+# Missing/invalid configuration leaves the authenticated research route NO_TRADE.
+try:
+    app.state.reviewed_risk_provider = load_reviewed_risk_provider()
+except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+    app.state.reviewed_risk_provider = None
+    logging.getLogger(__name__).error("Reviewed-risk provider disabled: deployment trust configuration invalid")
 
 from .scoped_history_api import router as scoped_history_router
 app.include_router(scoped_history_router)

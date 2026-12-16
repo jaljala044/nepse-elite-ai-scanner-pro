@@ -247,7 +247,7 @@ function renderIndicatorPanel(host,p,count){
  graph.append(make("text",{x:935,y:24,fill:"#98a8bc","font-size":12},max.toFixed(2)),make("text",{x:935,y:110,fill:"#98a8bc","font-size":12},min.toFixed(2)));
  host.append(graph);
 }
-function draw(){svg.replaceChildren();status("chart-readout","");const panelHost=el("chart-indicator-panels");if(panelHost)panelHost.replaceChildren();const frame=el("chart-frame").value,fullData=aggregate(frame),data=fullData.slice(-Number(el("chart-count").value)),close=fullData.map(r=>r.close);document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{rows:data.map(r=>({...r})),frame,symbol}}));if(!data.length){status("chart-indicator-status","Load history to calculate indicators.");return;}let overlays=[];
+function draw(){svg.replaceChildren();status("chart-readout","");const panelHost=el("chart-indicator-panels");if(panelHost)panelHost.replaceChildren();const frame=el("chart-frame").value,fullData=aggregate(frame),data=fullData.slice(-Number(el("chart-count").value)),close=fullData.map(r=>r.close);document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{rows:data.map(r=>({...r})),dailyRows:rows.map(r=>({...r})),frame,symbol}}));if(!data.length){status("chart-indicator-status","Load history to calculate indicators.");return;}let overlays=[];
 if(I){
  const overlayDefs=[["chart-ema9","ema","ema9"],["chart-ema21","ema","ema21"],["chart-ema55","ema","ema55"],["chart-ema200","ema","ema200"],["chart-ema20","ema","ema20"],["chart-ema50","ema","ema50"],["chart-sma50","sma","sma50"]];
  for(const [id,method,key] of overlayDefs)if(el(id)?.checked)overlays.push({label:method.toUpperCase()+" "+periods[key],values:I[method](close,periods[key]),color:colors[key]});

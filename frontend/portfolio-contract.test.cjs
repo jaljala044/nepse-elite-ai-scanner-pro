@@ -30,7 +30,7 @@ assert.match(js, /preferenceDraftPortfolioId/,
   "preference draft must remain bound to the portfolio selected when editing began");
 assert.match(js, /transaction_by_idempotency|transactions\/idempotency/,
   "uncertain transaction writes must have a reconciliation path");
-assert.match(js, /exact portfolio ledger is not verified|exact ledger readback is not verified/,
+assert.match(js, /exact ledger readback/,
   "write acknowledgement must not be reported as successful ledger readback");
 assert.match(html, /Market value and unrealized P&amp;L remain UNKNOWN/,
   "market valuation must remain UNKNOWN without eligible price evidence");

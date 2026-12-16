@@ -29,6 +29,20 @@ class MarketStructureTests(unittest.TestCase):
         rows[0]["high"]=7
         self.assertEqual(detect_structure(rows)["status"],"data_quality_failed")
 
+    def test_failed_breakout_derived_error_does_not_discard_structure(self):
+        from unittest.mock import patch
+        from app.market_structure import FailedBreakoutEngine
+
+        rows = bars([(10,8,9),(12,9,11),(11,8,10),(14,11,13)])
+        with patch.object(FailedBreakoutEngine, "process", side_effect=OverflowError("derived value overflow")):
+            result = detect_structure(rows, 1)
+
+        self.assertEqual(result["status"], "screened")
+        self.assertTrue(any(event["type"] == "swing_high" for event in result["events"]))
+        self.assertTrue(any(event["type"] == "bos" for event in result["events"]))
+        self.assertFalse(any(event["type"] == "failed_breakout" for event in result["events"]))
+        self.assertTrue(any("derived value overflow" in item for item in result["limitations"]))
+
 
 class ZoneTests(unittest.TestCase):
     def test_order_block_forms_after_break_and_retests_once(self):

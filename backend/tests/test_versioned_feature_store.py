@@ -56,6 +56,25 @@ class VersionedFeatureStoreTests(unittest.TestCase):
         self.assertEqual(snapshot["input_lineage_status"], "incomplete")
         self.assertEqual(snapshot["input_lineage"][0]["record_id"], "r1")
 
+    def test_blank_quote_identity_cannot_certify_complete_lineage(self):
+        records = [{
+            "record_id": "   ", "source_id": "quote-source",
+            "source_payload_sha256": "b" * 64, "source_row_number": 1,
+            "record_type": "liquidity_quote", "symbol": "AAA",
+            "session_date": "2026-11-23", "available_at": "2026-11-23T16:00:00Z",
+            "observed_at": "2026-11-23T15:00:00Z", "turnover": 1000,
+            "trade_count": 10, "best_bid": 99, "best_ask": 101,
+            "bid_depth": 500, "ask_depth": 400,
+            "source_validation_status": "verified",
+        }]
+        securities = [SecurityMasterRecord("SEC-A", "AAA", "equity", "active",
+                                           date(2020, 1, 1), None, "security-registry-v1")]
+        snapshot = build_versioned_feature_snapshot(
+            records, "2026-11-24T12:00:00Z", securities, [], ["AAA"]
+        )
+        self.assertEqual(snapshot["input_lineage_status"], "incomplete")
+        self.assertEqual(snapshot["input_lineage"][0]["record_id"], "   ")
+
     def test_snapshot_reports_complete_input_lineage(self):
         records = [{"record_id":"r1","source_id":"official-eod","source_payload_sha256":"a"*64,
                     "source_row_number":2,"record_type":"ohlcv","symbol":"AAA",

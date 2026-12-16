@@ -103,7 +103,7 @@ if __name__ == "__main__":
     images = list(args.image)
     for filename in args.dockerfile:
         for number, line in enumerate(open(filename, encoding="utf-8"), 1):
-            match = re.match(r"^\\s*FROM\\s+(?:--platform=\\S+\\s+)?(\\S+)", line, re.I)
+            match = re.match(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", line, re.I)
             if match and match.group(1).lower() != "scratch":
                 image = match.group(1)
                 if "@sha256:" not in image:

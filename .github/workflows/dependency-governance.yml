@@ -80,13 +80,6 @@ jobs:
           set -euo pipefail
           test "$(git -C .vcs-nepse-smc-data rev-parse HEAD)" = edbdfcff33afe0b6711639a0a56cbce0d32ea9fb
           python tools/dependency_governance/verify_vcs_provenance.py backend/requirements-lock.txt .vcs-nepse-smc-data --expected-commit edbdfcff33afe0b6711639a0a56cbce0d32ea9fb > /tmp/resolved-evidence/vcs-provenance.json
-      - name: Resolved SBOM and physical evidence
-        run: |
-          set -euo pipefail
-          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed --vcs-report /tmp/resolved-evidence/vcs-provenance.json > /tmp/resolved-evidence/resolved-sbom.json
-          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed --vcs-report /tmp/resolved-evidence/vcs-provenance.json > /tmp/resolved-b.json
-          cmp /tmp/resolved-evidence/resolved-sbom.json /tmp/resolved-b.json
-          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json vcs-provenance.json debian-image-license-inventory.json master-data-script-inventory.json > SHA256SUMS)
       - name: C205 scan exact pinned Debian image license files
         run: |
           set -euo pipefail
@@ -94,6 +87,13 @@ jobs:
             --dockerfile Dockerfile --dockerfile Dockerfile.research \
             --dockerfile backend/Dockerfile \
             > /tmp/resolved-evidence/debian-image-license-inventory.json
+      - name: Resolved SBOM and physical evidence
+        run: |
+          set -euo pipefail
+          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed --vcs-report /tmp/resolved-evidence/vcs-provenance.json > /tmp/resolved-evidence/resolved-sbom.json
+          python tools/dependency_governance/scoped_resolved_sbom.py --verify-installed --vcs-report /tmp/resolved-evidence/vcs-provenance.json > /tmp/resolved-b.json
+          cmp /tmp/resolved-evidence/resolved-sbom.json /tmp/resolved-b.json
+          (cd /tmp/resolved-evidence && sha256sum resolved-sbom.json vcs-provenance.json debian-image-license-inventory.json master-data-script-inventory.json > SHA256SUMS)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: CycloneDX/specification

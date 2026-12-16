@@ -43,11 +43,11 @@ jobs:
           images=[]
           for name in ("Dockerfile", "Dockerfile.research", "backend/Dockerfile"):
               for line in Path(name).read_text().splitlines():
-                  match=re.match(r"^\\s*FROM\\s+(?:--platform=\\S+\\s+)?(\\S+)",line,re.I)
+                  match=re.match(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)",line,re.I)
                   if match and match.group(1).lower()!="scratch": images.append(match.group(1))
           images=sorted(set(images))
           assert images and all("@sha256:" in image for image in images), images
-          Path("/tmp/candidate-images.txt").write_text("\\n".join(images)+"\\n")
+          Path("/tmp/candidate-images.txt").write_text("\n".join(images)+"\n")
           PY
           while IFS= read -r IMAGE; do
             case "$IMAGE" in

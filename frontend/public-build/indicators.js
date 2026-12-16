@@ -48,11 +48,18 @@
   function structureLevels(rows,n=3){bars(rows);period(n);if(!rows.length)return {support:null,resistance:null};const close=rows.at(-1).close,pivots=swings(rows,n);
     const nearest=(type,side)=>pivots.filter(p=>p.type===type&&side(p.price)).sort((a,b)=>Math.abs(a.price-close)-Math.abs(b.price-close)||b.index-a.index)[0]||null;
     return {support:nearest("low",v=>v<close),resistance:nearest("high",v=>v>close)};}
+  // Latest observed daily session plus the currently visible chart range.
+  // No live quote or future support/resistance is inferred.
+  function priceMarkers(daily,visible){bars(daily);bars(visible);if(!daily.length||!visible.length)return null;
+    const latest=daily.at(-1),previous=daily.length>1?daily.at(-2):null;
+    let high=0,low=0;for(let i=1;i<visible.length;i++){if(visible[i].high>=visible[high].high)high=i;if(visible[i].low<=visible[low].low)low=i;}
+    return {session:{date:latest.date,high:latest.high,low:latest.low,close:latest.close},previous:previous?{date:previous.date,close:previous.close}:null,visible:{high:visible[high].high,highIndex:high,low:visible[low].low,lowIndex:low,lastClose:visible.at(-1).close,lastDate:visible.at(-1).date}};
+  }
   // User-entered hypothetical long geometry; not an evidence-qualified plan.
   function scenario(entry,stop,target){if(![entry,stop,target].every(v=>Number.isFinite(v)&&v>0)||!(stop<entry&&entry<target))return null;
     const risk=entry-stop,reward=target-entry,rr=reward/risk,riskPct=100*risk/entry;
     if(![risk,reward,rr,riskPct].every(Number.isFinite))return null;
     return {entry,stop,target,risk,reward,rr,riskPct};}
-  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,psar,structureLevels,scenario});
+  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,psar,structureLevels,priceMarkers,scenario});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
 })(typeof globalThis==="object"?globalThis:this);

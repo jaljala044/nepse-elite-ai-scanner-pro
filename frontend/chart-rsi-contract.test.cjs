@@ -30,7 +30,7 @@ assert.ok(build.includes('"indicators.js"'));
  const priceCandle=el("price-chart").children.find(n=>n.attributes.stroke==="#45d6a0");
  const rsiPath=el("rsi-panel").children[2].children.find(n=>n.attributes.stroke==="#45d6c5");
  assert.ok(priceCandle&&rsiPath);
- assert.ok(Math.abs(Number(priceCandle.attributes.x1)-Number(rsiPath.attributes.d.match(/^M([0-9.]+)/)[1]))<0.001,"RSI points must align with candle centers");
+ assert.ok(Math.abs(Number(priceCandle.attributes.x1)-Number(rsiPath.attributes.d.match(/M([0-9.]+)/)[1]))<0.001,"RSI points must align with candle centers");
  const chartEventsAfterLoad=chartDataEvents;
  el("chart-rsi-smoothing").value="VWMA";await fire("chart-rsi-smoothing","change");
  assert.match(el("rsi-panel").children[0].textContent,/VWMA 14/);

@@ -100,11 +100,20 @@ function populateDashboardCards(marketData){
     }):[];
   showOverviewCard("overview-sectors",sectors);
 }
+function validFreshnessObservationTimestamp(raw){
+  if(typeof raw!=="string")return null;
+  const m=raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d{1,9})?(Z|[+-](?:0\\d|1[0-4]):[0-5]\\d)$/);
+  if(!m)return null;
+  const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]),offset=m[5];
+  if(month<1||month>12||day<1||day>new Date(Date.UTC(year,month,0)).getUTCDate())return null;
+  if(offset!=="Z"&&offset.slice(1,3)==="14"&&offset.slice(4)!=="00")return null;
+  return Number.isFinite(Date.parse(raw))?raw:null;
+}
 function renderLiveFreshness(result){
   if(!byId("live-freshness-note"))return;
   if(result.status!=="fulfilled"){
     const message=result.reason&&result.reason.message;
-    const detail=typeof message==="string"&&/^HTTP \d{3}$/.test(message)?message:"upstream request failed";
+    const detail=typeof message==="string"&&/^HTTP \\d{3}$/.test(message)?message:"upstream request failed";
     set("live-freshness-note","LIVE FEED UNAVAILABLE — "+detail+". No stale fallback is displayed.");
     return;
   }
@@ -116,15 +125,25 @@ function renderLiveFreshness(result){
     set("live-freshness-note","LIVE FEED FRESHNESS UNKNOWN — no source timestamps are available; "+assembled+".");
     return;
   }
+  const observedRaw=freshness.observed_at_utc||freshness.computed_at_utc||data.freshness_observed_at_utc;
+  const observed=validFreshnessObservationTimestamp(observedRaw);
+  if(!observed||Date.parse(observed)>Date.now()){
+    set("live-freshness-note","LIVE FEED FRESHNESS UNKNOWN — freshness observation time is missing or invalid; cached ages are not treated as current; "+assembled+".");
+    return;
+  }
   const count=Number.isSafeInteger(freshness.symbols_with_timestamp)&&freshness.symbols_with_timestamp>=0
     ?freshness.symbols_with_timestamp:"UNKNOWN";
   const stale=Number.isSafeInteger(freshness.stale_symbols_gt_15min)&&freshness.stale_symbols_gt_15min>=0
     ?freshness.stale_symbols_gt_15min:"UNKNOWN";
   const newest=Number.isFinite(freshness.newest_age_seconds)&&freshness.newest_age_seconds>=0
     ?Math.round(freshness.newest_age_seconds/60)+"m":"UNKNOWN";
-  set("live-freshness-note",(stale==="UNKNOWN"?"STALE COUNT UNKNOWN":stale>0?"STALE — "+stale+" symbols older than 15 minutes":"Source timestamp freshness computed")+
-    " · "+count+" timestamped symbols · newest quote age "+newest+" · "+assembled+" · provisional research only.");
+  const staleText=stale==="UNKNOWN"?"STALE COUNT UNKNOWN":stale>0
+    ?"STALE — "+stale+" symbols older than 15 minutes as of "+observed
+    :"No stale symbols reported as of "+observed;
+  set("live-freshness-note",staleText+" · "+count+" timestamped symbols · newest quote age "+newest+
+    " at observation time · observed "+observed+" · "+assembled+" · provisional research only.");
 }
+window.renderLiveFreshness=renderLiveFreshness;
 function renderHealthGauge(score, label="Score"){
   const host=byId("health-gauge"); if(!host)return;
   host.replaceChildren();

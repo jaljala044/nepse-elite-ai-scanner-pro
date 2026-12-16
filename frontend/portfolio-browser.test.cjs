@@ -114,6 +114,33 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-name").textContent==="Core portfolio");
     assert.ok(state.calls.some(x=>x.method==="PATCH"&&x.data.name==="Core portfolio"));
 
+    // If sessionStorage cannot persist the retry identity, fail closed before POST.
+    const beforeStorageFailure = state.transactions.length;
+    await page.evaluate(() => {
+      window.__portfolioOriginalSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === "nepse.portfolio.pending-transaction.v1") {
+          throw new DOMException("Storage disabled by test", "QuotaExceededError");
+        }
+        return window.__portfolioOriginalSetItem.call(this, key, value);
+      };
+    });
+    await page.locator("#portfolio-tx-symbol").fill("NABIL");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("1");
+    await page.locator("#portfolio-tx-price").fill("100");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("The transaction was not sent"));
+    assert.equal(state.transactions.length, beforeStorageFailure);
+    assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length, 0);
+    await page.evaluate(() => {
+      Storage.prototype.setItem = window.__portfolioOriginalSetItem;
+      delete window.__portfolioOriginalSetItem;
+    });
+    await page.locator("#portfolio-transaction-form button[type=reset]").click();
+
     await page.locator("#portfolio-tx-symbol").fill("cfcl");
     await page.locator("#portfolio-tx-side").selectOption("BUY");
     await page.locator("#portfolio-tx-quantity").fill("2500");

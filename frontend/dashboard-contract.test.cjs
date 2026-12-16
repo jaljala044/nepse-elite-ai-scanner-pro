@@ -551,3 +551,53 @@ test("company and live quote panels explicitly report absent source timestamps",
   assert.match(byId("live-quote-strip").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
   assert.match(byId("company-profile").innerHTML,/FRESHNESS UNKNOWN — source timestamp unavailable or invalid/);
 });
+
+
+test("financial dashboard preserves source units, periods and provenance without applying unverified hints",async()=>{
+  const payload={
+    symbol:"NABIL",production_eligible:false,action:"RESEARCH_REVIEW_ONLY",
+    review:{status:"UNAVAILABLE",policy:"research_only"},
+    fundamentals:{
+      status:"OK",reporting_period:"2083Q2",reporting_period_label:"Q2 FY2083",
+      metrics:{revenue:"1234567.50",eps:"12.3456",market_value:{value:"2500000.00",unit:"NPR"}},
+      published_dates:["2026-11-15"],fetched_at:"2026-11-16T01:00:00Z",available_at:"2026-11-16T02:00:00Z",
+      source_sha256:"source-sha",source_payload_sha256:"payload-sha",fetch_id:"fund-fetch",
+      parser_version:"parser-1",finality_status:"preliminary",source_validation_status:"verified",
+      coverage:"partial",unit:null,unit_hint:"NPR thousands",unit_normalization_factor:null,
+      unit_status:"unresolved_source_unit_mapping",figures_basis:"reported"
+    },
+    valuation:{
+      status:"OK",metrics:{pe_ratio:"12.50"},metric_kind:{pe_ratio:"multiple"},
+      completeness:{coverage:"partial",partial:true},
+      timestamps:{published_at:"2026-11-15T00:00:00Z",acquired_at:"2026-11-16T01:00:00Z",
+        available_at:"2026-11-16T02:00:00Z",decision_at:"2026-11-17T00:00:00Z"},
+      inputs:{price:"500",price_date:"2026-11-16",price_source_sha256:"price-sha",
+        price_evidence_tier:"research",identity:{isin:"NP0000000000",instrument_type:"equity"},
+        security_identity_status:"verified"},
+      trust_tier:"research_only",fetch_id:"valuation-fetch",parser_version:"parser-2",
+      finality_status:"preliminary",authentication:{binding:{authenticated:true,checks_performed:2}}
+    },
+    quarantine:{quarantined_metrics:0,prior_conflicts:0,dataset:{quarantined_metrics_total:0,prior_conflicts_total:0}}
+  };
+  let overviewRequest;
+  const {byId}=evidencePanel("financial-dashboard.js",async(url,options)=>{
+    if(url.endsWith("financial-symbols"))return response({symbols:[],symbol_count:0});
+    overviewRequest={url,options};return response(payload);
+  });
+  await tick();
+  byId("financial-symbol").value="NABIL";
+  await byId("financial-run").handlers.click();
+  const rendered=textTree(byId("financial-results"));
+  assert.equal(overviewRequest.options.credentials,"same-origin");
+  assert.match(rendered,/Q2 FY2083/);
+  assert.match(rendered,/1,234,567\.5/);
+  assert.match(rendered,/12\.3456/);
+  assert.match(rendered,/2,500,000 NPR/);
+  assert.match(rendered,/Metric unit mapping unavailable/);
+  assert.match(rendered,/unresolved_source_unit_mapping/);
+  assert.match(rendered,/Unverified unit hint \(not applied\) NPR thousands/);
+  assert.match(rendered,/Unit normalization factor \(not applied\) unavailable/);
+  assert.match(rendered,/reported/);
+  for(const token of ["source-sha","payload-sha","fund-fetch","parser-1","valuation-fetch","price-sha","Available at","Acquired at","Decision at"])
+    assert.ok(rendered.includes(token),token);
+});

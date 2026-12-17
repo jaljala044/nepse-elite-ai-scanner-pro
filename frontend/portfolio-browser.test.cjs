@@ -659,7 +659,7 @@ async function main() {
     }, archivedBeforeCommit.id);
     assert.equal(archivedBeforeCommitStatus,204);
     await page.reload();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("retry identity is safely retired"));
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("retry identity was safely retired"));
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
     const replacementPortfolio = await page.evaluate(async () => {
       const response = await fetch("/v1/portfolios", {

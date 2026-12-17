@@ -53,6 +53,8 @@ class EMAResearchTests(unittest.TestCase):
         self.assertIsNone(result["probability"])
         self.assertIsNone(result["entry_price"])
         self.assertEqual(result["exit_rules_status"], "FIRST_RESISTANCE_OR_TRAILING_STOP_OR_COMPLETED_CLOSE_BELOW_EMA9")
+        self.assertEqual(result["stop_target_status"], "NOT_REQUIRED_BY_BASELINE")
+        self.assertEqual(result["reason"], "research_conditions_met")
 
     def test_support_distance_exactly_three_percent_is_included(self):
         rows = fixture([100] * 55 + [103, 103])

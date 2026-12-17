@@ -390,7 +390,10 @@
         state.pendingTransaction = null;
         try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
       }
-      setFormStatus(error.message || "Could not record transaction. Retry with the same idempotency key if the write outcome is uncertain.", true);
+      const statusMessage = error instanceof TypeError
+        ? "Could not record transaction. Retry with the same idempotency key if the write outcome is uncertain."
+        : (error.message || "Could not record transaction. Retry with the same idempotency key if the write outcome is uncertain.");
+      setFormStatus(statusMessage, true);
     } finally {
       setBusy(form, false);
     }

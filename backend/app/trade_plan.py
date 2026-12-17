@@ -421,7 +421,7 @@ def build_trade_plan(plan: dict, *, horizon: str,
             )
             # Request-level sizing cannot loosen the outer caller/server caps.
             pos_cap = min(max_position_pct, requested_pos_cap) / 100
-            exp_cap = min(max_total_exposure_pct_of_equity, requested_exp_cap) / 100
+            exp_cap = min(max_exposure_pct, requested_exp_cap) / 100
             risk_budget = equity * risk_pct
             addon_budget = Decimal(0)
             if add_on is not None and sizing.get("addon_risk_pct") is not None:

@@ -735,7 +735,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                                        "price_history_coverage_status"})
 
     def _physical_http(self, *, mutate=None, config=None, change=None,
-                       expected_reason="trusted_server_evidence_unavailable"):
+                       expected_reason="reviewed_capture_unavailable"):
         import os
         from unittest.mock import patch
         from fastapi.testclient import TestClient
@@ -781,7 +781,10 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
 
 
     def test_http_orchestrated_cross_symbol_replay(self):
-        self._physical_http(change={"symbol": "SYM2"})
+        self._physical_http(
+            change={"symbol": "SYM2"},
+            expected_reason="canonical_identity_unavailable",
+        )
 
     def test_http_orchestrated_cross_horizon_replay(self):
         self._physical_http(change={"horizon": "positional"})
@@ -802,16 +805,28 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         )
 
     def test_http_orchestrated_stale_cutoff(self):
-        self._physical_http(change={"decision_cutoff": "2020-01-01T00:00:00Z"})
+        self._physical_http(
+            change={"decision_cutoff": "2020-01-01T00:00:00Z"},
+            expected_reason="canonical_identity_unavailable",
+        )
 
     def test_http_orchestrated_partial_evidence(self):
-        self._physical_http(change={"evidence_record_ids": self.ids[:1]})
+        self._physical_http(
+            change={"evidence_record_ids": self.ids[:1]},
+            expected_reason="incomplete_gate_inputs",
+        )
 
     def test_http_orchestrated_history_only(self):
-        self._physical_http(change={"evidence_record_ids": [self.history_id]})
+        self._physical_http(
+            change={"evidence_record_ids": [self.history_id]},
+            expected_reason="incomplete_gate_inputs",
+        )
 
     def test_http_orchestrated_missing_required_slot(self):
-        self._physical_http(change={"evidence_record_ids": [*self.ids[:-1], self.history_id]})
+        self._physical_http(
+            change={"evidence_record_ids": [*self.ids[:-1], self.history_id]},
+            expected_reason="incomplete_gate_inputs",
+        )
 
     def test_http_rejects_physically_modified_raw_bytes(self):
         paths = list(self.captures.rglob("payload.bin"))
@@ -851,7 +866,10 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def test_http_rejects_changed_manifest_after_provider_initialization(self):
         original = self.manifest.read_bytes()
         try:
-            self._physical_http(mutate=lambda: self.manifest.write_bytes(original + b" "))
+            self._physical_http(
+                mutate=lambda: self.manifest.write_bytes(original + b" "),
+                expected_reason="canonical_identity_unavailable",
+            )
         finally:
             self.manifest.write_bytes(original)
 
@@ -870,7 +888,10 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self._physical_http(config={"attestations": attestations})
 
     def test_http_rejects_unknown_record_selector(self):
-        self._physical_http(change={"evidence_record_ids": [*self.ids, "0"*64]})
+        self._physical_http(
+            change={"evidence_record_ids": [*self.ids, "0"*64]},
+            expected_reason="incomplete_gate_inputs",
+        )
 
     def test_http_rejects_wrong_normalized_digest(self):
         attestations = copy.deepcopy(self.attestations)
@@ -885,7 +906,10 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def test_http_rejects_missing_history_attestation(self):
         attestations = copy.deepcopy(self.attestations)
         del attestations[self.history_id]
-        self._physical_http(config={"attestations": attestations})
+        self._physical_http(
+            config={"attestations": attestations},
+            expected_reason="review_attestation_missing",
+        )
 
     def test_http_rejects_forged_promotion_decision_id(self):
         attestations = copy.deepcopy(self.attestations)

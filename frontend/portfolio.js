@@ -58,7 +58,8 @@
   }
 
   const state = {
-    portfolios: [], portfoliosLoaded: false, accountScope: "", activeId: "", generation: 0, keyCounter: 0,
+    portfolios: [], portfoliosLoaded: false, accountScope: "", legacyPendingIgnoredForScope: "",
+    activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
     pendingTransactions: readPendingTransactions(), pendingTransaction: null,
     // Forced privacy cleanup must bypass the user-discard guard without
@@ -613,6 +614,7 @@
       const nextEntries = { ...stored };
       delete nextEntries[storageSlot];
       state.pendingTransactions = persistPendingTransactions(nextEntries);
+      if (pending.legacy) state.legacyPendingIgnoredForScope = "";
     } catch (_) { return false; }
     state.pendingTransaction = null;
     return true;

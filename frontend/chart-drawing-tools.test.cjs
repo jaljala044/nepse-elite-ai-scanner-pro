@@ -112,7 +112,7 @@ testPersistenceBehavior().catch(error=>{console.error(error);process.exitCode=1;
 
 /* Execute the actual gesture callbacks in isolation, without claiming DOM acceptance. */
 function testGestureCancellation() {
-  const callbacks=new Map(), original=[{date:"2026-06-05",price:100}], originalPath=[...original,{date:"2026-06-08",price:105}];
+  const callbacks=new Map(),documentCallbacks=new Map(), original=[{date:"2026-06-05",price:100}], originalPath=[...original,{date:"2026-06-08",price:105}];
   const d={id:"a",points:[{date:"2026-06-09",price:200}],path:[]};
   const svgTarget={},ctx={S:{drawings:[d],drag:{id:"a",original,path:originalPath},pending:[{}],undo:["prior"],redo:["future"]},brush:[{},{}],svg:{addEventListener:(name,fn)=>callbacks.set(name,fn),contains:target=>target===svgTarget},document:{addEventListener:(name,fn)=>documentCallbacks.set(name,fn)},render:()=>ctx.renders++,renders:0,saves:0,adds:0,save:()=>ctx.saves++,add:()=>ctx.adds++,select:{value:"brush"},snap:()=>JSON.stringify(ctx.S.drawings)};
   vm.createContext(ctx);

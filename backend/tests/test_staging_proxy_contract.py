@@ -18,6 +18,7 @@ class StagingProxyContractTests(unittest.TestCase):
             "/v1/research/broker-patterns",
             "/v1/research/sector-confluence",
             "/v1/broker/summary/*",
+            "/v1/volume-profile/*",
         ):
             self.assertIn(route, caddy)
 

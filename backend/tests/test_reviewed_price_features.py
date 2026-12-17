@@ -37,6 +37,8 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
             ("volume", True, "invalid_numeric_field"),
             ("volume", -1, "invalid_numeric_field"),
             ("high", 480, "invalid_ohlc"),
+            ("high", "99.99999999999999999", "invalid_ohlc"),
+            ("volume", "100.00000000000000001", "invalid_numeric_field"),
         ]
         for key, value, error in cases:
             with self.subTest(key=key, value=value):

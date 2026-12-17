@@ -49,7 +49,7 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
                 self.assertIn("line_1:legacy_invalid_decision_id_withheld",
                               result["warnings"])
 
-    def test_legacy_invalid_decision_ids_do_not_block_append_or_activate_records(self):
+    def test_legacy_invalid_decision_ids_remain_auditable_but_block_append_and_activation(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"
             events = []
@@ -79,13 +79,16 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             # promotion, and the malformed promotion itself is never admitted.
             self.assertEqual(active_promoted_record_ids(path), set())
 
-            append_promotion_event(path, {
-                "decision_id": "valid-next", "action": "reject",
-                "record_id": None, "accepted": False,
-            })
+            before_append = path.read_bytes()
+            with self.assertRaisesRegex(ValueError, "legacy invalid decision IDs"):
+                append_promotion_event(path, {
+                    "decision_id": "valid-next", "action": "reject",
+                    "record_id": None, "accepted": False,
+                })
+            self.assertEqual(path.read_bytes(), before_append)
             after = verify_promotion_ledger(path)
             self.assertTrue(after["valid"])
-            self.assertEqual(len(after["events"]), 4)
+            self.assertEqual(len(after["events"]), 3)
             self.assertEqual(len(after["warnings"]), 2)
             self.assertEqual(active_promoted_record_ids(path), set())
 
@@ -120,7 +123,8 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
     def test_valid_append_after_legacy_event_without_decision_id(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"
-            legacy = {"action": "reject", "record_id": None, "accepted": False,
+            legacy = {"decision_id": "legacy-no-newline", "action": "reject",
+                      "record_id": None, "accepted": False,
                       "previous_event_sha256": None}
             legacy["event_sha256"] = _event_hash(legacy)
             path.write_text(json.dumps(legacy))  # Legacy final record has no newline.

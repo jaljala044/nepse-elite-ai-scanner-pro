@@ -26,7 +26,7 @@
   const money = value => window.NepsePortfolioFormat.money(value);
   function canonicalDecimal(value) {
     const text = String(value);
-    if (!/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text)) return null;
+    if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text)) return null;
     const [whole, fraction = ""] = text.split(".");
     const normalizedFraction = fraction.replace(/0+$/, "");
     return normalizedFraction ? whole + "." + normalizedFraction : whole;

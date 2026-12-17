@@ -22,10 +22,10 @@ for (const contract of [
 ]) assert.ok(js.includes(contract), "missing portfolio workflow contract: " + contract);
 assert.doesNotMatch(js, /localStorage/,
   "private portfolio contents must not be persisted in durable browser storage");
-assert.match(js, /sessionStorage\.setItem\(PENDING_TRANSACTION_STORAGE_KEY, JSON\.stringify\(pending\)\)/,
-  "only the opaque pending idempotency key and portfolio target may survive a reload");
-assert.match(js, /const pending = state\.pendingTransaction \|\| \{ key: idempotencyKey\(\), portfolio_id: targetPortfolioId \};/,
-  "new retry envelopes must contain only the opaque key and portfolio target");
+assert.match(js, /sessionStorage\.setItem\(PENDING_TRANSACTION_STORAGE_KEY,\s*JSON\.stringify\(\{\s*version:\s*2,\s*entries:\s*nextEntries\s*\}\)\)/,
+  "only account-scoped opaque retry identities may survive a reload");
+assert.match(js, /pending = state\.pendingTransaction \|\| \{ key: idempotencyKey\(\), portfolio_id: targetPortfolioId \};/,
+  "new retry envelopes must begin with only the opaque key and portfolio target before account scoping");
 assert.match(js, /transactionDraftPortfolioId/,
   "transaction draft must remain bound to the portfolio selected when editing began");
 assert.match(js, /preferenceDraftPortfolioId/,
@@ -34,14 +34,18 @@ assert.match(js, /transaction_by_idempotency|transactions\/idempotency/,
   "uncertain transaction writes must have a reconciliation path");
 assert.match(js, /idempotency-ledger\?idempotency_key=/,
   "archived transaction recovery must verify the exact owner-scoped ledger by opaque key");
-assert.match(js, /archived === true/,
-  "an archived ledger fallback must be accepted only when the recovery endpoint confirms archival");
+assert.match(js, /typeof recovery\?\.archived === "boolean"/,
+  "active and archived ledger fallback must require an explicit server archive state");
 assert.match(js, /item\.horizon === expectedPreference\.horizon\s*&&\s*item\.risk_preference === expectedPreference\.risk_preference/,
   "preference success must verify exact saved values, not only the symbol");
 assert.match(js, /if \(error\.status === 404\)/,
   "structured 404 reconciliation responses must permit a safe retry of the original pending identity");
-assert.match(js, /exact ledger readback/,
+assert.match(js, /exact owner-ledger readback|exact archived-ledger readback/,
   "write acknowledgement must not be reported as successful ledger readback");
+assert.match(js, /clearRecoveredDraftIfMatches/,
+  "reconciliation must retire an unchanged submitted draft after verifying the committed transaction");
+assert.match(js, /account_scope: state\.accountScope/,
+  "pending retry identities must be scoped to the authenticated account");
 assert.match(html, /Market value and unrealized P&amp;L remain UNKNOWN/,
   "market valuation must remain UNKNOWN without eligible price evidence");
 assert.match(html, /Transactions are append-only/,

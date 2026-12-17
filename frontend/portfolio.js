@@ -411,7 +411,6 @@
           JSON.stringify({ version: 2, entries: nextEntries }));
         state.pendingTransactions = nextEntries;
         pending = scopedPending;
-        pending = scopedPending;
         state.pendingTransaction = scopedPending;
       } catch (_) {
         setFormStatus("This browser cannot safely retain the retry key. The transaction was not sent; enable session storage and retry.", true);

@@ -93,6 +93,27 @@ class PortfolioRouteTests(unittest.TestCase):
             401,
         )
 
+        # Query-based routes preserve opaque keys containing reserved URL characters.
+        slash_key = "recover/a"
+        slash_payload = {**payload, "symbol": "NABIL", "idempotency_key": slash_key}
+        slash_commit = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/transactions",
+            headers=self.headers, json=slash_payload,
+        )
+        self.assertEqual(slash_commit.status_code, 201)
+        slash_recovered = self.client.get(
+            "/v1/portfolios/transactions/idempotency?idempotency_key=recover%2Fa",
+            headers=self.headers,
+        )
+        self.assertEqual(slash_recovered.status_code, 200)
+        self.assertEqual(slash_recovered.json()["id"], slash_commit.json()["id"])
+        slash_ledger = self.client.get(
+            "/v1/portfolios/transactions/idempotency/ledger?idempotency_key=recover%2Fa",
+            headers=self.headers,
+        )
+        self.assertEqual(slash_ledger.status_code, 200)
+        self.assertEqual(slash_ledger.json()["transaction"]["id"], slash_commit.json()["id"])
+
     def test_archived_portfolio_ledger_remains_owner_scoped_for_uncertain_write_recovery(self):
         created = self.client.post(
             "/v1/portfolios", headers=self.headers, json={"name": "Archived recovery"}

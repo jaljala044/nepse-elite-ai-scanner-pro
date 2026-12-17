@@ -95,7 +95,7 @@ def build_candidate_rows(
             classification = "observed_candidate_yonepse_row_missing"
         else:
             classification = "observed_session_candidate_unverified"
-        ohlcv_scope = market.get("ohlcv_audit_scope_status", "scope_not_recorded")
+        ohlcv_scope = market.get("ohlcv_audit_scope_status", "within_audit_scope")
         ohlcv_in_scope = ohlcv_scope == "within_audit_scope"
         ohlcv = (market.get("ohlcv_sources") or {}) if ohlcv_in_scope else {}
         floorsheet = market.get("floorsheet_sources_file_count") or {}

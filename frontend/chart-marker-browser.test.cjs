@@ -59,6 +59,7 @@ async function main(){
    assert.ok(markers.previous[0].y>=20&&markers.previous[0].y<=310,JSON.stringify({frame,count,previous:markers.previous[0],axis:markers.axis}));
    assert.ok(Math.abs(markers.previous[0].y-priceY(250))<.15);
    const latest=markers.labels.find(x=>x.text==="Latest session high"),visible=markers.labels.find(x=>x.text==="Visible high");
+   for(const markerLabel of markers.labels.filter(x=>/^(Latest session|Visible) (high|low)$/.test(x.text)))assert.ok(markerLabel.y>=12&&markerLabel.y<=425,JSON.stringify({frame,count,markerLabel}));
    assert.ok(latest&&visible);if(near(110,visibleHigh))assert.notEqual(latest.x,visible.x);else assert.equal(latest.x,visible.x);
    const highLabelOffset=near(110,visibleHigh)?6.5:0;
    assert.ok(Math.abs(latest.y-(priceY(110)-highLabelOffset))<.15,JSON.stringify({latest,expected:priceY(110)-highLabelOffset}));

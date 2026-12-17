@@ -96,6 +96,10 @@ def _denied(reason: str) -> dict:
     }
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 def _verified_open_session_days(session_calendar: Mapping | None,
                                   cutoff: datetime) -> set[str]:
     if not isinstance(session_calendar, Mapping):
@@ -201,7 +205,7 @@ def evaluate_reviewed_risk_snapshot(
         if horizon not in _ALLOWED_HORIZONS:
             return _denied("unsupported_horizon")
         cutoff = _utc(decision_cutoff, "decision_cutoff")
-        now = datetime.now(timezone.utc)
+        now = _utc_now()
         if cutoff > now:
             return _denied("future_cutoff")
         latest_verified_session = _latest_verified_open_session(session_calendar, cutoff)

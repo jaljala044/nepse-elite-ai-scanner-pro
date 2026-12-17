@@ -15,6 +15,14 @@ from app.main import app
 
 
 class ScopedHistoryApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The global app middleware has a shared process-local budget; this
+        # suite tests the route contract, not the production rate-limit value.
+        cls._research_limit_patch = patch("app.broker_research_security.LIMIT", 1000)
+        cls._research_limit_patch.start()
+        cls.addClassCleanup(cls._research_limit_patch.stop)
+
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

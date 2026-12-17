@@ -236,6 +236,7 @@ def qualify_next_session_entry(
     next_session_date=None,
     next_session_open=None,
     confirmation_volume=None,
+    confirmation_volume_date=None,
     liquidity_ok=None,
     news_spike_clear=None,
     corporate_action_clear=None,
@@ -259,7 +260,13 @@ def qualify_next_session_entry(
         "trailing_stop_status": "TRAILING_STOP_NOT_CONFIRMED",
         "exit_rule": EXIT_RULES_STATUS, "reason": "unavailable",
     }
-    if not isinstance(observation, dict) or observation.get("known_conditions_met") is not True:
+    if (not isinstance(observation, dict)
+            or observation.get("method") != METHOD
+            or observation.get("research_only") is not True
+            or observation.get("production_eligible") is not False
+            or observation.get("signals_enabled") is not False
+            or observation.get("known_conditions_met") is not True
+            or observation.get("latest_candle_complete") is not True):
         return dict(result, reason="daily_setup_conditions_not_met")
     if next_session_date != observation.get("next_entry_session"):
         return dict(result, reason="next_session_date_mismatch")
@@ -275,6 +282,8 @@ def qualify_next_session_entry(
         gap_pct, MAX_NEXT_SESSION_GAP_PCT, rel_tol=0.0, abs_tol=1e-9
     ):
         return dict(result, gap_pct=gap_pct, reason="next_session_gap_exceeds_3_percent")
+    if confirmation_volume_date != observation.get("last_observed_date"):
+        return dict(result, gap_pct=gap_pct, reason="confirmation_volume_session_mismatch")
     if not _positive_real(confirmation_volume) or confirmation_volume < MIN_DAILY_VOLUME:
         return dict(result, gap_pct=gap_pct, reason="volume_below_10000_or_unavailable")
     if liquidity_ok is not True:

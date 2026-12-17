@@ -177,8 +177,11 @@ class TestV31Boundary(unittest.TestCase):
             nica_alone["per_symbol"]["NICA"]["horizons"],
             "a malformed candidate must not replace a valid symbol's own evaluation",
         )
-        self.assertEqual(result["per_symbol"]["NABIL"]["evaluation_error"],
-                         "candidate_not_object")
+        for horizon in ("t_plus_2", "swing", "positional", "investment"):
+            self.assertIn(
+                "evaluation_error:candidate_not_object",
+                result["per_symbol"]["NABIL"]["horizons"][horizon]["reasons"],
+            )
         for row in result["per_symbol"].values():
             for horizon in HORIZONS:
                 self.assertEqual(row["horizons"][horizon]["horizon_action"], "NO_TRADE")

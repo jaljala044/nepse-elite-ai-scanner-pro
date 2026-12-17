@@ -121,6 +121,18 @@ class BuyQualificationTests(unittest.TestCase):
             datetime(2026, 12, 14, 11, 0, 0, 123456, tzinfo=timezone.utc),
         )
 
+    def test_timestamp_parser_rejects_non_rfc3339_separators_and_fractional_offsets(self):
+        from app.buy_qualification import _timestamp
+        for value in (
+            "2026-12-14X11:00:00.1234567Z",
+            "2026-12-14 11:00:00Z",
+            "2026-12-14T11:00:00+05:45:00.1",
+            "2026-12-14T11:00:00+0545",
+        ):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(QualificationError, "cutoff_invalid"):
+                    _timestamp(value, "cutoff")
+
     def test_rechecks_evidence_freshness_after_gate_resolution(self):
         def slow_resolver(*_args):
             self.clock.now.return_value = self.now + timedelta(days=7, seconds=1)
@@ -130,6 +142,22 @@ class BuyQualificationTests(unittest.TestCase):
                 resolve_named_gates=slow_resolver,
                 now_provider=lambda: self.clock.now.return_value,
             )
+
+    def test_rechecks_evidence_expiry_after_envelope_hash_before_sealing(self):
+        clock_values = iter((
+            self.now,
+            self.now + timedelta(days=7, seconds=1),
+        ))
+        with self.assertRaisesRegex(QualificationError, "stale_evidence"):
+            self.build(now_provider=lambda: next(clock_values))
+
+    def test_rejects_cutoff_that_moves_into_the_future_before_sealing(self):
+        clock_values = iter((
+            self.now,
+            self.now.replace(hour=10, minute=59),
+        ))
+        with self.assertRaisesRegex(QualificationError, "future_decision_cutoff"):
+            self.build(now_provider=lambda: next(clock_values))
 
     def test_nested_evidence_freeze_failure_is_a_qualification_error(self):
         nested = []

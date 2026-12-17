@@ -512,7 +512,7 @@ async function main() {
     const notCommittedPage = await notCommittedContext.newPage();
     await notCommittedPage.addInitScript(() => {
       sessionStorage.setItem("nepse.portfolio.pending-transaction.v1",
-        JSON.stringify({version:2,entries:{"a".repeat(64):{key:"never-committed-key",portfolio_id:"p1",account_scope:"a".repeat(64)}}}));
+        JSON.stringify({version:2,entries:{["a".repeat(64)]:{key:"never-committed-key",portfolio_id:"p1",account_scope:"a".repeat(64)}}}));
     });
     await notCommittedPage.goto(base+"/terminal");
     await notCommittedPage.waitForFunction(() =>
@@ -621,7 +621,7 @@ async function main() {
     await page.locator("#portfolio-select").selectOption(archivedBeforeCommit.id);
     await page.evaluate(id => sessionStorage.setItem(
       "nepse.portfolio.pending-transaction.v1",
-      JSON.stringify({version:2,entries:{"a".repeat(64):{key:"never-committed-archived-key",portfolio_id:id,account_scope:"a".repeat(64)}}})
+      JSON.stringify({version:2,entries:{["a".repeat(64)]:{key:"never-committed-archived-key",portfolio_id:id,account_scope:"a".repeat(64)}}})
     ), archivedBeforeCommit.id);
     const archivedBeforeCommitStatus = await page.evaluate(async id => {
       const response = await fetch("/v1/portfolios/"+encodeURIComponent(id),{method:"DELETE"});

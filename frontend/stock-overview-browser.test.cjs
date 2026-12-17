@@ -64,8 +64,8 @@ async function main(){
   assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/52-week range position unavailable because history is shorter than 364 calendar days/);
   mode="sparse";await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 2 raw"));
-  assert.equal(await page.locator("#stock-range-values").textContent(),"Insufficient history","one in-window session must not produce a 52-week range");
-  assert.match(await page.locator("#stock-range-note").textContent(),/at least 200 observed sessions/);
+  assert.notEqual(await page.locator("#stock-range-values").textContent(),"Insufficient history","one valid observation at the inclusive boundary may establish date-span coverage");
+  assert.match(await page.locator("#stock-range-note").textContent(),/Observed 364-day window/);
   mode="future";await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN — Future-dated daily history is ineligible"));
   assert.equal(await page.locator("#stock-overview-open").textContent(),"—");

@@ -36,19 +36,21 @@ class InstrumentManifestTests(unittest.TestCase):
         self.assertTrue(result["duplicate_active_symbols"])
 
     def test_non_primary_evidence_allows_identity_but_not_promotion(self):
-        r = row(1)
-        r["source_tier"] = "secondary"
-        result = validate_instrument_manifest([r], as_of="2026-11-25")
+        records = [row(i) for i in range(281)] + [
+            row(1000+i, "mutual_fund") for i in range(47)]
+        records[0]["source_tier"] = "secondary"
+        result = validate_instrument_manifest(records, as_of="2026-11-25")
         self.assertTrue(result["manifest_verified"])
         self.assertTrue(result["identity_lookup_allowed"])
         self.assertFalse(result["promotion_allowed"])
-        self.assertEqual(result["identity_source_tiers"], ["secondary"])
+        self.assertEqual(result["identity_source_tiers"], ["primary", "secondary"])
 
     def test_primary_only_mode_remains_available_when_explicitly_required(self):
-        r = row(1)
-        r["source_tier"] = "owner_provided"
+        records = [row(i) for i in range(281)] + [
+            row(1000+i, "mutual_fund") for i in range(47)]
+        records[0]["source_tier"] = "owner_provided"
         result = validate_instrument_manifest(
-            [r], as_of="2026-11-25", require_primary_evidence=True)
+            records, as_of="2026-11-25", require_primary_evidence=True)
         self.assertFalse(result["identity_lookup_allowed"])
         self.assertFalse(result["promotion_allowed"])
         self.assertIn("active_rows_lack_primary_source_tier",

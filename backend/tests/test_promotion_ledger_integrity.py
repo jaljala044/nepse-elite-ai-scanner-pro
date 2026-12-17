@@ -87,6 +87,21 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             self.assertEqual(len(after["warnings"]), 2)
             self.assertEqual(active_promoted_record_ids(path), set())
 
+    def test_valid_append_after_legacy_event_without_decision_id(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            legacy = {"action": "reject", "record_id": None, "accepted": False,
+                      "previous_event_sha256": None}
+            legacy["event_sha256"] = _event_hash(legacy)
+            path.write_text(json.dumps(legacy) + "\\n")
+            appended = append_promotion_event(path, {
+                "decision_id": "valid-after-legacy", "action": "reject",
+                "record_id": None, "accepted": False,
+            })
+            self.assertFalse(appended["idempotent"])
+            self.assertTrue(verify_promotion_ledger(path)["valid"])
+            self.assertEqual(len(verify_promotion_ledger(path)["events"]), 2)
+
     def test_payload_tampering(self):
         events = chain(["a", "b"])
         events[0]["decision_id"] = "changed"

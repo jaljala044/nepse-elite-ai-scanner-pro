@@ -50,7 +50,7 @@ function positionRows(id) {
 const server = http.createServer((req,res) => {
   const url = new URL(req.url, "http://127.0.0.1");
   const method = req.method;
-  state.requests.push({method,path:url.pathname});
+  state.requests.push({method,path:url.pathname,search:url.search,queryKeys:[...url.searchParams.keys()]});
   // Starlette StaticFiles redirects the mount root to a trailing slash so
   // relative assets remain beneath /terminal rather than the site root.
   if (url.pathname === "/terminal") {
@@ -644,12 +644,14 @@ async function main() {
       return response.status;
     },archiveRacePortfolio.id);
     assert.equal(archiveResult,204);
+    const archiveRecoveryRequestStart = state.requests.length;
     await page.reload();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("archived portfolio ledger"));
     assert.equal(state.transactions.filter(x=>x.idempotency_key===archiveRaceKey).length,1);
-    assert.ok(state.requests.some(x=>x.method==="POST"&&x.path==="/v1/portfolios/transactions/reconcile-ledger"),
-      "archived recovery must use the owner-scoped body-based ledger endpoint");
-    assert.equal(state.requests.some(x=>x.path.includes("idempotency_key=")),false,
+    const archiveRecoveryRequests = state.requests.slice(archiveRecoveryRequestStart);
+    assert.ok(archiveRecoveryRequests.some(x=>x.method==="POST"&&x.path==="/v1/portfolios/transactions/reconcile-ledger"),
+      "this archive recovery must use the owner-scoped body-based ledger endpoint");
+    assert.equal(archiveRecoveryRequests.some(x=>x.queryKeys.includes("idempotency_key")),false,
       "opaque retry keys must not be placed in request URLs");
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
     assert.deepEqual(state.portfolios,[]);
@@ -764,11 +766,12 @@ async function main() {
     await otherAccountPage.locator("#portfolio-tx-price").fill("100");
     await otherAccountPage.locator("#portfolio-tx-fees").fill("0");
     await otherAccountPage.locator("#portfolio-tx-date").fill("2026-12-15");
+    const otherAccountWriteStart = state.calls.length;
     await otherAccountPage.locator("#portfolio-transaction-form button[type=submit]").click();
     await otherAccountPage.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NICA"));
     assert.equal((await legacyPending(otherAccountPage)).key,"legacy-other-account-key");
     assert.equal(await pendingEntry(otherAccountPage,"b".repeat(64)),null);
-    const otherAccountWrite=state.calls.find(x=>x.method==="POST"&&x.path.endsWith("/transactions")&&x.data.symbol==="NICA");
+    const otherAccountWrite=state.calls.slice(otherAccountWriteStart).find(x=>x.method==="POST"&&x.path==="/v1/portfolios/p-other/transactions"&&x.data.symbol==="NICA");
     assert.ok(otherAccountWrite);
     assert.notEqual(otherAccountWrite.data.idempotency_key,"legacy-other-account-key",
       "a legacy key from another account must never be reused for this account's new transaction");

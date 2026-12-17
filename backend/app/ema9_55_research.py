@@ -91,7 +91,7 @@ def observe_daily(
         entry_price=None,
         entry_price_status="AWAITING_NEXT_SESSION_OPEN",
         exit_rules_status=EXIT_RULES_STATUS,
-        stop_target_status="AWAITING_NEXT_SESSION_MANUAL_STOP_TARGET",
+        stop_target_status="NOT_REQUIRED_BY_BASELINE",
         trailing_stop_status="AWAITING_MANUAL_CONFIRMATION",
         reason="unavailable",
     )
@@ -202,7 +202,7 @@ def observe_daily(
     elif next_entry is None:
         reason = "next_verified_session_unavailable"
     else:
-        reason = "research_conditions_met_exit_rules_blocked"
+        reason = "research_conditions_met"
 
     return dict(
         result,

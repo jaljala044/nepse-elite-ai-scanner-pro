@@ -240,6 +240,8 @@ def build_trade_plan(plan: dict, *, horizon: str,
             "probability": None}
     if horizon not in HORIZONS:
         return {**base, "reasons": ["unsupported_horizon"]}
+    if horizon == "investment":
+        return {**base, "reasons": ["investment_requires_dedicated_review_path"]}
     if not isinstance(plan, dict):
         return {**base, "reasons": ["plan_input_missing"]}
     if not eligible:
@@ -256,27 +258,6 @@ def build_trade_plan(plan: dict, *, horizon: str,
             timezone(timedelta(hours=5, minutes=45))).date()
     except (TypeError, ValueError, OverflowError):
         return {**base, "reasons": ["invalid_as_of"]}
-
-    # Investment plans require source-bound, point-in-time fundamental,
-    # valuation and risk records; a status label alone is insufficient.
-    if horizon == "investment":
-        fund = plan.get("fundamental_valuation_evidence")
-        risk = plan.get("risk_evidence")
-        fund_ok = (isinstance(fund, dict) and fund.get("status") == "verified"
-                   and isinstance(fund.get("metrics"), dict) and bool(fund["metrics"])
-                   and _evidence_records_valid(fund.get("evidence_records"),
-                                               cutoff=cutoff_instant,
-                                               cutoff_day=cutoff_day))
-        risk_status = risk.get("status") if isinstance(risk, dict) else None
-        risk_ok = (isinstance(risk, dict) and isinstance(risk_status, str)
-                   and risk_status in {"verified", "observed"}
-                   and _evidence_records_valid(risk.get("evidence_records"),
-                                               cutoff=cutoff_instant,
-                                               cutoff_day=cutoff_day))
-        if not (fund_ok and risk_ok):
-            return {**base,
-                    "reasons": ["investment_requires_verified_"
-                                "fundamental_valuation_and_risk_evidence"]}
 
     reasons: list[str] = []
     dropped: dict[str, int] = {}

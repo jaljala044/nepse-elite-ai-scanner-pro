@@ -88,6 +88,28 @@ class TradePlanBuilderTests(unittest.TestCase):
                 plan["evidence"]["evidence_dates"] = dates
                 self.assertNotEqual(self.build(plan)["status"], "plan_ready")
 
+    def test_missing_as_of_withholds_evidence_bound_plan(self):
+        result = build_trade_plan(
+            self.plan(), horizon="swing", eligible=True, as_of=None,
+        )
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reasons"], ["decision_cutoff_required"])
+
+    def test_investment_horizon_is_withheld_from_generic_trade_plan_helper(self):
+        source_record = self.plan()["evidence"]["evidence_records"][0]
+        result = build_trade_plan(
+            self.plan(
+                fundamental_valuation_evidence={
+                    "status": "verified", "metrics": {"pe_ratio": "10"},
+                    "evidence_records": [source_record],
+                },
+                risk_evidence={"status": "verified", "evidence_records": [source_record]},
+            ),
+            horizon="investment", eligible=True, as_of="2026-01-10T10:00:00Z",
+        )
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reasons"], ["investment_requires_dedicated_review_path"])
+
     def test_non_dict_sizing_is_unavailable(self):
         result = self.build(sizing=[])
         self.assertEqual(result["status"], "plan_ready")

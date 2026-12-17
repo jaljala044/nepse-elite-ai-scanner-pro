@@ -13,10 +13,7 @@ from math import floor
 
 def _day(value, name):
     try:
-        parsed = value if isinstance(value, date) and not isinstance(value, datetime) else date.fromisoformat(value)
-        if parsed.isoformat() != str(value):
-            raise ValueError
-        return parsed
+        return date.fromisoformat(str(value)[:10])
     except (TypeError, ValueError):
         raise ValueError("invalid_" + name) from None
 
@@ -99,7 +96,6 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         bars[symbol] = lookup
     seen_trade, seen_action = set(), set()
     trades_by_day = defaultdict(list)
-    trade_settlements = defaultdict(list)
     for trade in trades or []:
         if not isinstance(trade, dict):
             raise ValueError("trade_record_invalid")
@@ -123,9 +119,8 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             raise ValueError("trade_dates_must_be_verified_portfolio_sessions")
         if days.index(settle_day) - days.index(trade_day) != 2:
             raise ValueError("trade_settlement_must_be_t_plus_two")
-        prepared_trade = {**trade, "_qty": qty, "_price": price, "_fees": fees, "_settle": settle_day}
-        trades_by_day[trade_day].append(prepared_trade)
-        trade_settlements[settle_day].append(prepared_trade)
+        trades_by_day[trade_day].append({**trade, "_qty": qty, "_price": price,
+                                         "_fees": fees, "_settle": settle_day})
     actions_by_day = defaultdict(list)
     entitlement_by_action = {}
     for action in corporate_actions or []:
@@ -168,86 +163,218 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         actions_by_day[record_day].append(action)
         entitlement_by_action[aid] = {"symbol": symbol, "event": event,
                                       "source_id": action["source_id"], "action": action}
-    # Settlement, record-date snapshot, corporate actions, then trade execution.
-    pending_ca = defaultdict(list)
+    # Events are keyed to their actual economic dates after record-date entitlement is known.
+    pending_events = defaultdict(list)
     curve = []
+    receivables = 0.0
+    rights_paid = 0.0
     audit = []
+    sized_trades = []
+    executed_trades = []
+    linked_entries = {}
+    pending_buys = defaultdict(float)
     for day in days:
-        for trade in trade_settlements.get(day, []):
-            symbol = trade["symbol"]
-            if trade["side"] == "BUY":
-                pos = positions.setdefault(symbol, {"quantity": 0.0, "cost_basis": 0.0})
-                pos["quantity"] += trade["_qty"]
-                pos["cost_basis"] += trade["_qty"] * trade["_price"] + trade["_fees"]
-                audit.append({"date": day.isoformat(), "type": "buy_shares_settled",
-                              "trade_id": trade["trade_id"], "symbol": symbol,
-                              "quantity": trade["_qty"], "source_id": trade["source_id"]})
-            else:
-                proceeds = trade["_qty"] * trade["_price"] - trade["_fees"]
-                cash += proceeds
-                audit.append({"date": day.isoformat(), "type": "sell_proceeds_settled",
-                              "trade_id": trade["trade_id"], "symbol": symbol,
-                              "cash_delta": proceeds, "source_id": trade["source_id"]})
+        # Settlement of purchases adds shares; sale proceeds become spendable cash.
+        for trade in trades_by_day.get(day, []):
+            if trade["side"] == "BUY" and trade["_settle"] == day:
+                pass
+        for trade_day, records in list(trades_by_day.items()):
+            for trade in records:
+                if trade["side"] == "BUY" and trade["_settle"] == day:
+                    symbol = trade["symbol"]
+                    pos = positions.setdefault(symbol, {"quantity": 0.0, "cost_basis": 0.0})
+                    pending_buys[symbol] -= trade["_qty"]
+                    pos["quantity"] += trade["_qty"]
+                    pos["cost_basis"] += trade["_qty"] * trade["_price"] + trade["_fees"]
+                    pending_events[day].append({"type": "buy_shares_settled", "trade_id": trade["trade_id"],
+                                                "symbol": symbol, "quantity": trade["_qty"],
+                                                "source_id": trade["source_id"]})
+        # Corporate-action entitlement is determined from settled holdings at record-date close.
         for action in actions_by_day.get(day, []):
-            symbol, aid = action["symbol"], action["action_id"]
+            symbol = action["symbol"]
             entitlement = positions.get(symbol, {"quantity": 0.0})["quantity"]
+            aid = action["action_id"]
             kind, effective, terms = entitlement_by_action[aid]["event"]
-            if kind == "rights" and terms[0] > entitlement + 1e-8:
+            if kind == "rights_payment" and terms[0] > entitlement * _positive(action.get("ratio"), "rights_ratio") + 1e-8:
                 raise ValueError("rights_subscription_exceeds_record_date_entitlement:" + aid)
             entitlement_by_action[aid]["quantity"] = entitlement
-            if kind == "shares":
-                pending_ca[effective].append({"type": action["action_type"] + "_shares",
-                    "action_id": aid, "symbol": symbol, "quantity": entitlement * terms,
-                    "source_id": action["source_id"]})
+            entitlement_by_action[aid]["terms"] = terms
+            active = [(tid, lot) for tid, lot in linked_entries.items()
+                      if lot["symbol"] == symbol and not lot["closed"] and lot["settlement"] <= day]
+            if kind != "dividend" and active:
+                if len(active) != 1 or abs(active[0][1]["quantity"] - entitlement) > 1e-8:
+                    raise ValueError("corporate_action_requires_unambiguous_single_lot")
+                active[0][1]["pending_actions"].add(aid)
+                entitlement_by_action[aid]["linked_entry_id"] = active[0][0]
+            if kind == "split":
+                pending_events[effective].append({"type": "split_conversion", "action_id": aid,
+                                                  "symbol": symbol, "factor": terms,
+                                                  "source_id": action["source_id"]})
+            elif kind == "shares":
+                pending_events[effective].append({"type": action["action_type"] + "_shares", "action_id": aid,
+                                                  "symbol": symbol, "quantity": entitlement * terms,
+                                                  "source_id": action["source_id"]})
             elif kind == "dividend":
-                pending_ca[effective].append({"type": "dividend_cash", "action_id": aid,
-                    "symbol": symbol, "quantity": entitlement, "cash_delta": entitlement * terms,
-                    "source_id": action["source_id"]})
+                pending_events[effective].append({"type": "dividend_cash", "action_id": aid,
+                                                  "symbol": symbol, "quantity": entitlement,
+                                                  "cash_delta": entitlement * terms,
+                                                  "source_id": action["source_id"]})
             else:
                 subscribed, price, listing = terms
-                pending_ca[effective].append({"type": "rights_payment", "action_id": aid,
-                    "symbol": symbol, "quantity": subscribed, "cash_delta": -subscribed * price,
-                    "price": price, "listing_date": listing, "source_id": action["source_id"]})
-        for event in pending_ca.pop(day, []):
+                pending_events[effective].append({"type": "rights_subscription_payment", "action_id": aid,
+                                                  "symbol": symbol, "quantity": subscribed,
+                                                  "cash_delta": -subscribed * price, "price": price,
+                                                  "listing_date": listing, "source_id": action["source_id"]})
+        # Apply due corporate-action events before trades executed on this date.
+        for event in pending_events.pop(day, []):
+            if event["type"] == "sell_proceeds_settled":
+                cash += event["cash_delta"]
+                receivables -= event["cash_delta"]
+                continue
+            if event["type"] in ("trade_settlement_audit", "buy_shares_settled"):
+                continue
             symbol = event["symbol"]
             pos = positions.setdefault(symbol, {"quantity": 0.0, "cost_basis": 0.0})
-            if event["type"] == "dividend_cash":
+            if event["type"] == "split_conversion":
+                if abs(pending_buys[symbol]) > 1e-8 or any(t["symbol"] == symbol for t in trades_by_day.get(day, [])):
+                    raise ValueError("split_with_overlapping_trade_requires_custody_reconciliation")
+                converted = pos["quantity"] * event["factor"]
+                if abs(converted - round(converted)) > 1e-8:
+                    raise ValueError("fractional_split_requires_cash_in_lieu_evidence")
+                pos["quantity"] = round(converted)
+            elif event["type"] == "dividend_cash":
                 cash += event["cash_delta"]
-            elif event["type"] == "rights_payment":
+            elif event["type"] == "rights_subscription_payment":
                 if cash + event["cash_delta"] < -1e-8:
                     raise ValueError("insufficient_cash_for_rights_subscription:" + event["action_id"])
                 cash += event["cash_delta"]
-                pending_ca[event["listing_date"]].append({
-                    "type": "rights_shares", "action_id": event["action_id"],
-                    "symbol": symbol, "quantity": event["quantity"], "price": event["price"],
-                    "source_id": event["source_id"]})
+                rights_paid -= event["cash_delta"]
+                pending_events[event["listing_date"]].append({
+                    "type": "rights_shares", "action_id": event["action_id"], "symbol": symbol,
+                    "quantity": event["quantity"], "price": event["price"], "source_id": event["source_id"]})
             else:
                 pos["quantity"] += event["quantity"]
                 if event["type"] == "rights_shares":
                     pos["cost_basis"] += event["quantity"] * event["price"]
+                    rights_paid -= event["quantity"] * event["price"]
+            if event["type"] in ("split_conversion", "bonus_shares", "rights_shares"):
+                lot_id = entitlement_by_action[event["action_id"]].get("linked_entry_id")
+                if lot_id is not None:
+                    lot = linked_entries[lot_id]
+                    if lot["closed"] or abs(pending_buys[symbol]) > 1e-8:
+                        raise ValueError("corporate_action_lot_changed_before_credit")
+                    lot["quantity"] = pos["quantity"]
+                    lot["pending_actions"].discard(event["action_id"])
+            if event["type"] != "dividend_cash":
                 pos["average_cost"] = pos["cost_basis"] / pos["quantity"] if pos["quantity"] else 0.0
-            audit.append({"date": day.isoformat(), **event})
+            event["effective_date"] = day.isoformat()
+            audit.append({**event, "effective_date": day.isoformat()})
+        # Execute trades after record-date snapshots and corporate-action credits.
         for trade in trades_by_day.get(day, []):
             symbol, qty = trade["symbol"], trade["_qty"]
             gross = qty * trade["_price"]
+            if any(lot["symbol"] == symbol and lot["pending_actions"] for lot in linked_entries.values()):
+                raise ValueError("trade_during_pending_lot_corporate_action")
             if trade["side"] == "BUY":
+                if trade.get("auto_size") is True:
+                    if not all(k in limits for k in ("max_position_pct", "max_sector_pct", "risk_per_trade_pct", "max_positions", "max_drawdown_pct")):
+                        raise ValueError("complete_auto_size_risk_limits_required")
+                if limits:
+                    if circuit_breaker:
+                        raise ValueError("portfolio_drawdown_circuit_breaker_active")
+                    if not curve:
+                        if any(p["quantity"] > 0 for p in positions.values()):
+                            raise ValueError("opening_risk_marks_required")
+                        sizing_equity = starting_cash
+                        exposure = {sym: n * bars[sym][day] for sym, n in pending_buys.items() if n > 1e-8}
+                    else:
+                        sizing_equity = curve[-1]["equity"]
+                        previous = days[days.index(day) - 1]
+                        exposure = {}
+                        for sym in set(positions) | set(pending_buys):
+                            held = positions.get(sym, {}).get("quantity", 0) + pending_buys[sym]
+                            if held > 1e-8:
+                                if previous not in bars.get(sym, {}):
+                                    raise ValueError("prior_risk_mark_missing:" + sym)
+                                exposure[sym] = held * bars[sym][previous]
+                    if trade.get("auto_size") is True:
+                        if any(not sectors.get(sym) for sym in set(exposure) | {symbol}):
+                            raise ValueError("sector_mapping_required")
+                        stop = _positive(trade.get("stop"), "trade_stop")
+                        capacity = _positive(trade.get("liquidity_quantity_cap"), "liquidity_quantity_cap")
+                        if stop >= trade["_price"]:
+                            raise ValueError("invalid_stop_geometry")
+                        sector_value = sum(v for sym, v in exposure.items() if sectors[sym] == sectors[symbol])
+                        price = trade["_price"]
+                        fees = trade["_fees"]  # conservative fixed upper bound, not prorated
+                        qty = floor(min(qty, capacity, (cash-fees)/price,
+                            (sizing_equity*limits["max_position_pct"]-exposure.get(symbol,0))/price,
+                            (sizing_equity*limits["max_sector_pct"]-sector_value)/price,
+                            (sizing_equity*limits["risk_per_trade_pct"]-fees)/(price-stop)))
+                        if qty < 1:
+                            raise ValueError("auto_size_no_affordable_quantity")
+                        trade["_qty"] = qty
+                        gross = qty * price
+                        sized_trades.append({"trade_id": trade["trade_id"], "quantity": qty})
+                    if len(set(exposure) | {symbol}) > limits.get("max_positions", float("inf")):
+                        raise ValueError("max_positions_exceeded")
+                    if exposure.get(symbol, 0) + gross > sizing_equity * limits.get("max_position_pct", 1):
+                        raise ValueError("position_cap_exceeded")
+                    if "max_sector_pct" in limits:
+                        if any(not sectors.get(sym) for sym in set(exposure) | {symbol}):
+                            raise ValueError("sector_mapping_required")
+                        sector_value = sum(v for sym, v in exposure.items() if sectors[sym] == sectors[symbol])
+                        if sector_value + gross > sizing_equity * limits["max_sector_pct"]:
+                            raise ValueError("sector_cap_exceeded")
+                    if "risk_per_trade_pct" in limits:
+                        stop = _positive(trade.get("stop"), "trade_stop")
+                        if stop >= trade["_price"] or qty * (trade["_price"] - stop) + trade["_fees"] > sizing_equity * limits["risk_per_trade_pct"]:
+                            raise ValueError("trade_risk_budget_exceeded")
                 debit = gross + trade["_fees"]
                 if debit > cash + 1e-8:
                     raise ValueError("insufficient_cash_for_buy:" + trade["trade_id"])
                 cash -= debit
+                pending_buys[symbol] += qty
+                linked_entries[trade["trade_id"]] = {"symbol": symbol, "quantity": qty, "settlement": trade["_settle"], "closed": False, "pending_actions": set()}
+                # Shares enter holdings only on settlement date.
             else:
+                if trade.get("exit_entry_id") is not None:
+                    entry = linked_entries.get(trade["exit_entry_id"])
+                    if not entry or entry["symbol"] != symbol or entry["settlement"] > day or entry["closed"]:
+                        raise ValueError("linked_exit_entry_unavailable")
+                    if entry["pending_actions"]:
+                        raise ValueError("linked_exit_pending_corporate_action")
+                    if any(a.get("symbol") == symbol for a in corporate_actions or []) and abs(positions.get(symbol, {}).get("quantity", 0) - entry["quantity"]) > 1e-8:
+                        raise ValueError("linked_exit_corporate_action_requires_lot_reconciliation")
+                    qty = entry["quantity"]
+                    gross = qty * trade["_price"]
+                    entry["closed"] = True
                 pos = positions.setdefault(symbol, {"quantity": 0.0, "cost_basis": 0.0})
                 if qty > pos["quantity"] + 1e-8:
                     raise ValueError("sell_exceeds_settled_holdings:" + trade["trade_id"])
                 old_qty = pos["quantity"]
-                avg = pos["cost_basis"] / old_qty if old_qty else 0.0
+                average_cost = pos["cost_basis"] / old_qty if old_qty else 0.0
                 pos["quantity"] -= qty
-                pos["cost_basis"] -= avg * qty
-            audit.append({"date": day.isoformat(), "type": "trade_executed",
-                          "trade_id": trade["trade_id"], "symbol": symbol,
-                          "side": trade["side"], "quantity": qty, "price": trade["_price"],
-                          "fees": trade["_fees"], "settlement_date": trade["_settle"].isoformat(),
-                          "source_id": trade["source_id"]})
+                pos["cost_basis"] -= average_cost * qty
+                proceeds = gross - trade["_fees"]
+                if proceeds < 0:
+                    raise ValueError("negative_sale_proceeds")
+                receivables += proceeds
+                pending_events[trade["_settle"]].append({"type": "sell_proceeds_settled",
+                                                          "trade_id": trade["trade_id"],
+                                                          "symbol": symbol, "cash_delta": proceeds,
+                                                          "source_id": trade["source_id"]})
+            executed_trades.append({"trade_id": trade["trade_id"], "signal_id": trade.get("signal_id"), "side": trade["side"], "symbol": symbol, "quantity": qty, "price": trade["_price"], "fees": trade["_fees"], "date": day.isoformat()})
+            pending_events[trade["_settle"]].append({"type": "trade_settlement_audit",
+                                                      "trade_id": trade["trade_id"], "symbol": symbol,
+                                                      "side": trade["side"], "source_id": trade["source_id"]})
+        # Credit sell proceeds on settlement date; they are not spendable before this point.
+        # Process settlements posted today after today's trades to prevent same-day reuse
+        # of proceeds where a caller supplies same-day settlement.
+        for event in pending_events.pop(day, []):
+            if event["type"] == "sell_proceeds_settled":
+                cash += event["cash_delta"]
+        # Mark holdings at same-date close; every held symbol needs a point-in-time close.
         market_value = 0.0
         for symbol, pos in positions.items():
             if pos["quantity"] <= 1e-8:
@@ -255,14 +382,23 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             if day not in bars.get(symbol, {}):
                 raise ValueError("portfolio_mark_missing:" + symbol + ":" + day.isoformat())
             market_value += bars[symbol][day] * pos["quantity"]
-        equity = cash + market_value
+        for symbol, qty in pending_buys.items():
+            if qty > 1e-8:
+                if day not in bars.get(symbol, {}):
+                    raise ValueError("pending_buy_mark_missing:" + symbol)
+                market_value += qty * bars[symbol][day]
+        equity = cash + market_value + receivables + rights_paid
         if equity <= 0:
             raise ValueError("nonpositive_portfolio_equity")
-        curve.append({"date": day.isoformat(), "cash": round(cash, 8),
-                      "market_value": round(market_value, 8), "equity": round(equity, 8),
-                      "holdings": {s: round(v["quantity"], 8) for s, v in positions.items()
-                                   if v["quantity"] > 1e-8}})
-    late = [d.isoformat() for d, events in pending_ca.items() if events and d <= as_of]
+        peak_equity = max(peak_equity or equity, equity, starting_cash)
+        drawdown = (peak_equity - equity) / peak_equity
+        if "max_drawdown_pct" in limits and drawdown >= limits["max_drawdown_pct"]:
+            circuit_breaker = True
+        curve.append({"drawdown_pct": drawdown * 100, "date": day.isoformat(), "cash": round(cash, 8),
+                      "market_value": round(market_value, 8), "sale_receivables": round(receivables, 8), "rights_paid_at_cost": round(rights_paid, 8), "equity": round(equity, 8),
+                      "holdings": {s: round(v["quantity"], 8) for s, v in positions.items() if v["quantity"] > 1e-8}})
+    # Any pending event effective on/before as_of indicates a missing replay event/session.
+    late = [d.isoformat() for d, events in pending_events.items() if events and d <= as_of]
     if late:
         raise ValueError("unprocessed_effective_events:" + ",".join(sorted(late)))
     benchmark = None
@@ -294,9 +430,8 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         "classification": "caller_attested_transaction_and_corporate_action_research_ledger",
         "methodology_version": "p4.48_unified_portfolio_event_engine_v1",
         "as_of_date": as_of.isoformat(), "initial_cash": starting_cash,
-        "ending_equity": curve[-1]["equity"], "equity_curve": curve, "event_audit": audit,
+        "ending_equity": curve[-1]["equity"], "equity_curve": curve,
         "benchmark_comparison": benchmark,
-        "ending_cost_basis": {s: v["cost_basis"] for s,v in positions.items() if v["quantity"] > 1e-8},
         "sized_trades": sized_trades,
         "executed_trade_scenarios": executed_trades,
         "risk_limits": limits, "circuit_breaker_triggered": circuit_breaker,
@@ -312,7 +447,6 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             "Initial holdings must be a reconciled opening snapshot; transactions before the first supplied session are outside this replay.",
             "Buy shares enter holdings on supplied settlement date; sale proceeds become spendable cash on supplied settlement date.",
             "Corporate-action entitlement is calculated from settled holdings at the supplied record date; record-date/ex-date eligibility conventions must be confirmed against official event terms.",
-            "Record-date overlap with unsettled sales (including same-day settlement before custody confirmation) is rejected rather than guessing entitlement.",
             "Rights subscribed quantity and allotment/listing are caller supplied; no default election is inferred.",
             "Split ratio is new shares per old share; effective-date conversion preserves total cost basis. Overlapping unsettled buys or same-day trades and fractional shares are rejected.",
             "Paid unlisted rights are carried at subscription cost, not fair value; unpaid entitlements are not valued.",

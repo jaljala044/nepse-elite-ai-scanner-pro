@@ -119,11 +119,19 @@ def segment_performance(trades: list[dict], *,
             unresolved = sum(status in UNRESOLVED_STATUSES
                              for status in statuses)
             withheld_status = len(subset) - len(completed) - unresolved
+            metric_context = dict(context.get(f"{dimension}:{label}", {}))
+            # evaluate_trades otherwise falls back to per-trade returns for
+            # Sharpe/Sortino. Those irregular trade observations are not a
+            # periodic time series and must never be annualized using a caller
+            # supplied frequency. An explicit empty series suppresses fallback;
+            # callers must supply aligned periodic returns to qualify ratios.
+            if metric_context.get("returns") is None:
+                metric_context["returns"] = []
             metrics = pa.evaluate_trades(
                 completed,
                 minimum_sample=minimum_sample,
                 cost_grid_pct=cost_grid_pct,
-                **context.get(f"{dimension}:{label}", {}))
+                **metric_context)
             dim_report[label] = {
                 "trade_count": len(subset),
                 "completed_trade_count": len(completed),

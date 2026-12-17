@@ -72,6 +72,16 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
         if missing:
             errors.append({"row": index, "error": "missing_or_invalid_required_fields", "fields": missing})
             continue
+        for field in ("evidence_id", "source_id", "source_record_id"):
+            if row[field] != row[field].strip():
+                errors.append({"row": index, "error": "identity_evidence_locator_has_surrounding_whitespace",
+                               "field": field})
+                break
+        else:
+            pass
+        if any(row[field] != row[field].strip()
+               for field in ("evidence_id", "source_id", "source_record_id")):
+            continue
         if row["security_id"] != row["security_id"].strip():
             errors.append({"row": index, "error": "security_id_has_surrounding_whitespace"})
             continue

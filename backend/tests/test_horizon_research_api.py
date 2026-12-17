@@ -60,7 +60,8 @@ class HorizonResearchApiTests(unittest.TestCase):
         extra = self.post({**self.payload, "trusted_eligible": True})
         self.assertEqual(extra.status_code, 422)
         self.assertIn("no-store", extra.headers["cache-control"])
-        self.assertNotIn("trusted_eligible", extra.text)
+        self.assertTrue(any(error["loc"][-1] == "trusted_eligible" for error in extra.json()["detail"]))
+        self.assertTrue(all("input" not in error and "ctx" not in error for error in extra.json()["detail"]))
         nonfinite = self.client.post(
             "/v1/research/horizon-screen",
             content=b'{"symbol":"NABIL","horizon":"swing","decision_cutoff":NaN,"evidence_record_ids":["' + b"a" * 64 + b'"]}',

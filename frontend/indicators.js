@@ -58,25 +58,53 @@
     if(!Array.isArray(markers))throw new TypeError("Markers must be an array");
     const min=Number.isFinite(options.min)?options.min:null,max=Number.isFinite(options.max)?options.max:null,height=Number.isFinite(options.height)&&options.height>0?options.height:null,threshold=Number.isFinite(options.threshold)?Math.max(0,options.threshold):0;
     const usePixels=min!==null&&max!==null&&max>min&&height!==null&&threshold>0;
-    const groups=[];
-    for(const marker of markers){
-      if(!marker||!Number.isFinite(marker.price)||typeof marker.text!=="string"||typeof marker.color!=="string"||typeof marker.dash!=="string")continue;
+    const valid=[];
+    markers.forEach((marker,index)=>{
+      if(!marker||!Number.isFinite(marker.price)||typeof marker.text!=="string"||typeof marker.color!=="string"||typeof marker.dash!=="string")return;
       const pixel=usePixels?(marker.price-min)/(max-min)*height:marker.price;
-      let group=groups.find(g=>usePixels?Math.abs(g.pixel-pixel)<=threshold:g.price===marker.price);
-      if(!group){group={price:marker.price,pixel,items:[]};groups.push(group);}
-      group.items.push(marker);
+      valid.push({marker,index,pixel,screenY:usePixels?height-pixel:marker.price});
+    });
+    // Form connected proximity groups, not groups anchored only to their
+    // first member: A~B and B~C must keep A/B/C in the same visual lane.
+    const ordered=[...valid].sort((a,b)=>a.pixel-b.pixel||a.index-b.index),groups=[];
+    for(const item of ordered){
+      const group=groups[groups.length-1],previous=group?.items[group.items.length-1];
+      const connected=group&&(usePixels
+        ? item.pixel-previous.pixel<=threshold
+        : item.marker.price===previous.marker.price);
+      if(connected)group.items.push(item);
+      else groups.push({items:[item]});
     }
     const output=[];
     for(const group of groups){
+      group.items.sort((a,b)=>a.index-b.index);
       const count=group.items.length,width=920/count;
-      group.items.forEach((marker,index)=>{
+      group.items.forEach((item,index)=>{
         const x1=10+index*width,x2=index===count-1?930:10+(index+1)*width;
-        // Coincident or near-coincident labels occupy separate vertical rows;
-        // the horizontal marker line itself remains anchored to its exact price.
-        const labelOffsetY=(index-(count-1)/2)*13;
-        output.push({...marker,x1,x2,labelX:x1+5,labelOffsetY});
+        output.push({...item.marker,index:item.index,x1,x2,labelX:x1+5,labelOffsetY:0,_screenY:item.screenY});
       });
     }
+    if(usePixels&&height>0){
+      // Resolve label collisions across every group after horizontal lane
+      // assignment. Price lines remain anchored to their exact y(price).
+      const labels=[...output].sort((a,b)=>a._screenY-b._screenY||a.index-b.index);
+      const minY=Math.min(12,height/2),maxY=height-2,minGap=Math.min(13,(maxY-minY)/Math.max(1,labels.length-1));
+      let previous=-Infinity;
+      for(const item of labels){
+        item._labelY=Math.max(minY,item._screenY-3,previous+minGap);
+        previous=item._labelY;
+      }
+      const overflow=Math.max(0,previous-maxY);
+      for(const item of labels){
+        item._labelY-=overflow;
+        item.labelOffsetY=item._labelY-(item._screenY-3);
+        delete item._labelY;delete item._screenY;
+      }
+    }else{
+      for(const item of output)delete item._screenY;
+    }
+    output.sort((a,b)=>a.index-b.index);
+    for(const item of output)delete item.index;
     return output;
   }
   // User-entered hypothetical long geometry; not an evidence-qualified plan.

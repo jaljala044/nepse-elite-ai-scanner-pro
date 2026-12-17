@@ -232,11 +232,13 @@ def observe_daily(
 def qualify_next_session_entry(
     observation,
     *,
+    next_session_date,
     next_session_open,
-    volume,
+    confirmation_volume,
     liquidity_ok,
     news_spike_clear,
     corporate_action_clear,
+    trailing_stop_confirmed,
     stop_price,
     stop_basis,
     target_price,
@@ -253,11 +255,13 @@ def qualify_next_session_entry(
         "production_eligible": False, "signals_enabled": False,
         "entry_price": None, "stop_price": None, "target_price": None,
         "gap_pct": None, "volume": None, "reward_risk": None,
-        "trailing_stop_status": "MANUAL_TRAILING_STOP_REQUIRED",
+        "trailing_stop_status": "OWNER_CONFIRMED_MANUAL_TRAIL",
         "exit_rule": EXIT_RULES_STATUS, "reason": "unavailable",
     }
     if not isinstance(observation, dict) or observation.get("known_conditions_met") is not True:
         return dict(result, reason="daily_setup_conditions_not_met")
+    if next_session_date != observation.get("next_entry_session"):
+        return dict(result, reason="next_session_date_mismatch")
     if not _positive_real(next_session_open):
         return dict(result, reason="next_session_open_unavailable")
     last_close = observation.get("last_close")
@@ -270,35 +274,36 @@ def qualify_next_session_entry(
         gap_pct, MAX_NEXT_SESSION_GAP_PCT, rel_tol=0.0, abs_tol=1e-9
     ):
         return dict(result, gap_pct=gap_pct, reason="next_session_gap_exceeds_3_percent")
-    if (isinstance(volume, bool) or not isinstance(volume, Real)
-            or not isfinite(volume) or volume < MIN_DAILY_VOLUME):
+    if not _positive_real(confirmation_volume) or confirmation_volume < MIN_DAILY_VOLUME:
         return dict(result, gap_pct=gap_pct, reason="volume_below_10000_or_unavailable")
     if liquidity_ok is not True:
-        return dict(result, gap_pct=gap_pct, volume=volume, reason="liquidity_not_confirmed")
+        return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="liquidity_not_confirmed")
     if news_spike_clear is not True:
-        return dict(result, gap_pct=gap_pct, volume=volume, reason="news_spike_not_cleared")
+        return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="news_spike_not_cleared")
     if corporate_action_clear is not True:
-        return dict(result, gap_pct=gap_pct, volume=volume, reason="corporate_action_window_not_cleared")
+        return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="corporate_action_window_not_cleared")
+    if trailing_stop_confirmed is not True:
+        return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="trailing_stop_not_confirmed")
     if stop_basis == "support":
         basis_price = observation.get("support_reference_price")
     elif stop_basis == "ema55":
         basis_price = observation.get("ema55")
     else:
-        return dict(result, gap_pct=gap_pct, volume=volume, reason="stop_basis_not_confirmed")
+        return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="stop_basis_not_confirmed")
     if (not _positive_real(basis_price) or not _positive_real(stop_price)
             or stop_price >= basis_price or stop_price >= next_session_open):
-        return dict(result, gap_pct=gap_pct, volume=volume, reason="stop_not_below_support_or_ema55")
+        return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="stop_not_below_support_or_ema55")
     if not _positive_real(target_price) or target_price <= next_session_open:
-        return dict(result, gap_pct=gap_pct, volume=volume, reason="target_not_above_entry")
+        return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="target_not_above_entry")
     risk = next_session_open - stop_price
     reward = target_price - next_session_open
     reward_risk = reward / risk
     if not isfinite(reward_risk) or reward_risk < MIN_REWARD_RISK:
-        return dict(result, gap_pct=gap_pct, volume=volume, reason="reward_risk_below_1_to_2")
+        return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="reward_risk_below_1_to_2")
     return dict(
         result, status="research_only", entry_price=float(next_session_open),
         stop_price=float(stop_price), target_price=float(target_price),
-        gap_pct=gap_pct, volume=volume, reward_risk=reward_risk,
+        gap_pct=gap_pct, volume=confirmation_volume, reward_risk=reward_risk,
         stop_basis=stop_basis, reason="entry_filters_passed_research_only",
     )
 

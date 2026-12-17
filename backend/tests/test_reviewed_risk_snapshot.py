@@ -228,6 +228,18 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(result["named_gate_research"]["trend_structure"]["research_status"],
                          "unavailable")
 
+    def test_session_calendar_verification_after_cutoff_is_not_eligible(self):
+        calendar = copy.deepcopy(self.session_calendar)
+        latest = date.fromisoformat(self.latest_verified_session)
+        calendar[latest]["verified_at_utc"] = "2099-01-01T00:00:00Z"
+        result = self.evaluate(
+            record_ids=[*self.ids, self.history_id],
+            session_calendar=calendar,
+        )
+        self.assertEqual(result["latest_verified_session"], None)
+        self.assertEqual(result["reviewed_price_features"]["session_coverage_status"],
+                         "stale_or_unverified")
+
     def test_stale_history_cannot_pass_price_derived_research_gates(self):
         next_day = (date.fromisoformat(self.latest_verified_session)
                     + timedelta(days=1))

@@ -211,6 +211,10 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertIsNone(rows[0]["published_at"])
         self.assertEqual(rows[0]["timestamp_status"], "date_only")
 
+    def test_timezone_unknown_datetime_preserves_local_date_without_instant(self):
+        from app.news_feed import _parse_date
+        self.assertEqual(_parse_date("2026-12-17T09:30:00"), (None, "2026-12-17"))
+
     def test_publication_timestamps_are_normalized_by_instant(self):
         source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
         xml = b"""<rss><channel><item><title>Published headline</title>
@@ -237,6 +241,20 @@ class NewsPublisherParserTests(unittest.TestCase):
         rows = parse_html_feed(source, html)
         self.assertEqual(len(rows), 1)
         self.assertIsNone(rows[0]["published_date"])
+
+    def test_html_publication_time_does_not_leak_from_shared_listing_container(self):
+        source = next(x for x in SOURCES if x["id"] == "mero_lagani")
+        html = b"""<div class="listing">
+          <article><h3><a href="/NewsDetail.aspx?newsID=456">First company announces dividend</a></h3>
+            <time datetime="2026-12-15T10:00:00+05:45"></time></article>
+          <article><h3><a href="/NewsDetail.aspx?newsID=457">Second company announces annual results</a></h3></article>
+        </div>"""
+        rows = parse_html_feed(source, html)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["published_date"], "2026-12-15")
+        second = next(row for row in rows if row["source_url"].endswith("newsID=457"))
+        self.assertIsNone(second["published_date"])
+        self.assertIsNone(second["published_at"])
 
     def test_html_image_anchor_does_not_claim_headline_url(self):
         source = next(x for x in SOURCES if x["id"] == "mero_lagani")
@@ -273,6 +291,15 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertLessEqual(parser.node_count, MAX_HTML_NODES)
 
 
+    def test_unapproved_publishers_are_not_contacted(self):
+        from app.news_feed import PUBLISHER_ACCESS_APPROVALS
+        with patch("app.news_feed._fetch_source") as fetch:
+            result = _refresh_news()
+        fetch.assert_not_called()
+        self.assertEqual(len(result["publishers"]), len(SOURCES))
+        self.assertEqual({row["status"] for row in result["publishers"]}, {"pending_approval"})
+        self.assertEqual(result["items"], [])
+
     def test_refresh_returns_healthy_publishers_without_waiting_for_expired_fetch(self):
         from app import news_feed as news_module
         from threading import Event
@@ -287,6 +314,8 @@ class NewsPublisherParserTests(unittest.TestCase):
                         "status": "empty", "headline_count": 0}
         started = monotonic()
         with (
+            patch.dict("app.news_feed.PUBLISHER_ACCESS_APPROVALS",
+                       {source["id"]: True for source in SOURCES}),
             patch("app.news_feed._fetch_source", side_effect=fake_fetch),
             patch("app.news_feed.PUBLISHER_FETCH_DEADLINE_SECONDS", 0.05),
             patch("app.news_feed.PUBLISHER_COLLECTION_GRACE_SECONDS", 0.05),
@@ -316,7 +345,11 @@ class NewsPublisherParserTests(unittest.TestCase):
             return [], {"publisher_id": source["id"], "publisher": source["name"],
                          "status": "empty", "headline_count": 0}
         try:
-            with patch("app.news_feed._fetch_source", side_effect=fake_fetch):
+            with (
+                patch.dict("app.news_feed.PUBLISHER_ACCESS_APPROVALS",
+                           {source["id"]: True for source in SOURCES}),
+                patch("app.news_feed._fetch_source", side_effect=fake_fetch),
+            ):
                 with ThreadPoolExecutor(max_workers=5) as pool:
                     results = list(pool.map(lambda _index: get_news(), range(5)))
             self.assertEqual(len(calls), len(SOURCES))

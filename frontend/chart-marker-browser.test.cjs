@@ -91,7 +91,8 @@ async function main(){
   await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));
   const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));
-  assert.ok(Math.abs(savedDrawing.points[0].price-110)<.1,JSON.stringify({expected:110,saved:savedDrawing.points[0].price}));
+  const pointerDebug=await page.locator('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]').getAttribute("data-last-point-debug");
+  assert.ok(Math.abs(savedDrawing.points[0].price-110)<.1,JSON.stringify({expected:110,saved:savedDrawing.points[0].price,pointerDebug}));
   assert.deepEqual(errors,[]);
   await context.close();
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});

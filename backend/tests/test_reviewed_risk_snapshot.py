@@ -289,6 +289,28 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(result["named_gate_research"]["data_quality"]["research_status"],
                          "unavailable")
 
+    def test_evidence_freshness_age_guard_with_matching_cutoff_and_manifest(self):
+        cutoff = datetime.fromisoformat(self.cutoff.replace("Z", "+00:00"))
+        manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
+        nepal_day = cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date()
+        self.assertEqual(manifest["as_of"], nepal_day.isoformat())
+        record_ids = [*self.ids, self.history_id]
+
+        # Same pinned manifest, signed captures and request cutoff: first evaluate
+        # just inside the seven-day window, then advance only the server clock.
+        with patch("app.reviewed_risk_snapshot._utc_now",
+                   return_value=cutoff + timedelta(minutes=1)):
+            fresh = self.evaluate(record_ids=record_ids)
+        self.assertEqual(len(fresh["evidence"]), 16)
+        self.assertEqual(fresh["reason"], "production_gate_mapping_not_qualified")
+
+        with patch("app.reviewed_risk_snapshot._utc_now",
+                   return_value=cutoff + timedelta(days=7, seconds=1)):
+            stale = self.evaluate(record_ids=record_ids)
+        self.assertEqual(stale["reason"], "stale_or_future_gate_input")
+        self.assertEqual(stale["evidence"], [])
+        self.assertIsNone(stale["legacy_risk_result"])
+
     def test_stale_history_cannot_pass_price_derived_research_gates(self):
         from unittest.mock import patch
         record_ids = [*self.ids, self.history_id]

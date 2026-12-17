@@ -228,7 +228,7 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
     from .reviewed_capture_verification import load_verified_ledger_snapshot
     load_verified_ledger_snapshot(
         ledger_path, trusted_ledger_sha256=config["ledger_sha256"],
-        trusted_ledger_head=config["ledger_head"],
+        trusted_ledger_head=config["ledger_head"], snapshot_bytes=ledger_bytes,
     )
     attestations, _ = _read_pinned_json(
         str(attestations_path), config["attestations_sha256"],

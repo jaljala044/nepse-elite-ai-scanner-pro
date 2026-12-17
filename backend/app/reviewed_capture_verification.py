@@ -145,10 +145,16 @@ class _VerifiedLedgerSnapshot:
 
 def load_verified_ledger_snapshot(
     ledger_path: str | Path, *, trusted_ledger_sha256: str, trusted_ledger_head: str,
+    snapshot_bytes: bytes | None = None,
 ) -> _VerifiedLedgerSnapshot:
-    """Read and verify exactly one pinned byte snapshot, then index latest events."""
+    """Verify one pinned bounded snapshot; reuse preloaded bytes when supplied."""
     path = Path(ledger_path)
-    snapshot = _read_bounded_regular_file(path, limit=_MAX_LEDGER_SNAPSHOT_BYTES)
+    if snapshot_bytes is None:
+        snapshot = _read_bounded_regular_file(path, limit=_MAX_LEDGER_SNAPSHOT_BYTES)
+    elif type(snapshot_bytes) is bytes and len(snapshot_bytes) <= _MAX_LEDGER_SNAPSHOT_BYTES:
+        snapshot = snapshot_bytes
+    else:
+        raise ValueError("promotion_snapshot_size_or_type_invalid")
     if hashlib.sha256(snapshot).hexdigest() != trusted_ledger_sha256:
         raise ValueError("promotion_snapshot_digest_mismatch")
     audit = verify_promotion_ledger_text(snapshot.decode("utf-8"))

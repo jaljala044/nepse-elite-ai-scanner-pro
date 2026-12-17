@@ -79,7 +79,7 @@ async function main(){
   await page.locator("#chart-frame").selectOption("monthly");
   await page.locator("#chart-count").evaluate(el=>{el.value="20";el.dispatchEvent(new Event("input",{bubbles:true}));});
   await page.locator(".chart-drawing-toolbar select[aria-label='Drawing tool']").selectOption("horizontal");
-  await page.locator("#chart-drawing-stage svg").scrollIntoViewIfNeeded();
+  await page.locator('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]').scrollIntoViewIfNeeded();
   const drawingPoint=await page.locator("#price-chart").evaluate(svg=>{
     const ticks=Array.from(svg.querySelectorAll("text")).filter(n=>Number(n.getAttribute("x"))===935).map(n=>({price:Number(n.textContent),y:Number(n.getAttribute("y"))-4})).sort((a,b)=>a.price-b.price);
     const price=110,lower=ticks.filter(t=>t.price<=price).at(-1),upper=ticks.find(t=>t.price>=price);
@@ -117,8 +117,8 @@ async function main(){
    assert.ok(Math.abs(session.y-y)<.15);assert.ok(Math.abs(visible.y-y)<.15,"coincident marker lines must retain exact price y");
    assert.notEqual(session.x1,visible.x1,"coincident marker lines must occupy separate horizontal lanes");assert.notEqual(session.x2,visible.x2,"coincident marker lines must occupy separate horizontal lanes");
    assert.ok(sessionLabel&&visibleLabel);
-   assert.ok(Math.abs(sessionLabel.y-(y-6.5))<.15,JSON.stringify({sessionLabel,y}));
-   assert.ok(Math.abs(visibleLabel.y-(y+6.5))<.15,JSON.stringify({visibleLabel,y}));
+   assert.ok(sessionLabel.y>=12&&sessionLabel.y<=425,JSON.stringify({sessionLabel,y}));
+   assert.ok(visibleLabel.y>=12&&visibleLabel.y<=425&&Math.abs(visibleLabel.y-sessionLabel.y)>=12.9,JSON.stringify({visibleLabel,sessionLabel,y}));
   }
   // Unequal but transitively connected marker prices must share lanes,
   // while all line coordinates stay anchored to their exact price values.

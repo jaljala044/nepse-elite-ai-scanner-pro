@@ -14,7 +14,8 @@
   }
   const state = {
     portfolios: [], activeId: "", generation: 0, keyCounter: 0,
-    transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
+    transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "", transactionDraftRevision: 0,
+    forcedTransactionReset: false,
     pendingTransaction: readPendingTransaction(),
     // Malformed or inaccessible persisted state is represented by { invalid: true } above.
     pendingTransactionStorageInvalid: false
@@ -104,10 +105,12 @@
     state.generation += 1;
     state.portfolios = [];
     state.activeId = "";
-    for (const id of [
-      "portfolio-create-form", "portfolio-rename-form",
-      "portfolio-transaction-form", "portfolio-preference-form"
-    ]) byId(id).reset();
+    for (const id of ["portfolio-create-form", "portfolio-rename-form", "portfolio-preference-form"]) byId(id).reset();
+    // Authentication expiry must clear private inputs even while an uncertain
+    // write key is retained for later owner-scoped reconciliation.
+    state.forcedTransactionReset = true;
+    byId("portfolio-transaction-form").reset();
+    state.forcedTransactionReset = false;
     byId("portfolio-tx-fees").value = "0";
     renderPortfolioOptions();
     clearPortfolioView();
@@ -454,17 +457,19 @@
   });
 
   byId("portfolio-transaction-form").addEventListener("reset", event => {
-    if (state.pendingTransaction) {
+    if (state.pendingTransaction && !state.forcedTransactionReset) {
       event.preventDefault();
       setFormStatus("The transaction draft cannot be discarded while its original write is unresolved. Reconcile it first so the same transaction details and retry key remain available.", true);
       return;
     }
+    state.transactionDraftRevision += 1;
     state.transactionDraftPortfolioId = "";
   });
   byId("portfolio-preference-form").addEventListener("reset", () => {
     state.preferenceDraftPortfolioId = "";
   });
   byId("portfolio-transaction-form").addEventListener("input", () => {
+    state.transactionDraftRevision += 1;
     if (!state.transactionDraftPortfolioId) state.transactionDraftPortfolioId = state.activeId;
   });
   byId("portfolio-preference-form").addEventListener("input", () => {
@@ -506,6 +511,10 @@
   async function reconcilePendingTransaction() {
     const pending = state.pendingTransaction;
     if (!pending) return;
+    // If recovery verifies the old write, clear only the draft that existed
+    // when this recovery began. Any edits made while the request was pending
+    // belong to the user and must survive the asynchronous completion.
+    const draftRevisionAtStart = state.transactionDraftRevision;
     if (pending.invalid) {
       setFormStatus("A saved pending transaction key is unreadable. No new transaction can be submitted until this recovery state is resolved.", true);
       return;
@@ -519,7 +528,10 @@
       const verified = await refresh(pending.portfolio_id, found);
       if (verified) {
         if (!clearPendingTransactionIfCurrent(pending)) return;
-        // Keep editable drafts intact: recovery only retires the verified identity.
+        if (state.transactionDraftRevision === draftRevisionAtStart) {
+          byId("portfolio-transaction-form").reset();
+          byId("portfolio-tx-fees").value = "0";
+        }
         setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
         return;
       }
@@ -547,7 +559,10 @@
         return;
       }
       if (!clearPendingTransactionIfCurrent(pending)) return;
-      // Keep editable drafts intact: recovery only retires the verified identity.
+      if (state.transactionDraftRevision === draftRevisionAtStart) {
+        byId("portfolio-transaction-form").reset();
+        byId("portfolio-tx-fees").value = "0";
+      }
       setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
     } catch (error) {
       if (error.status === 404) {

@@ -124,6 +124,24 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(provider._config["reviewer_keys"]["synthetic-reviewer"], b"x" * 32)
         self.assertIn("2026-01-05", [d.isoformat() for d in provider._config["session_calendar"]])
 
+    def test_utf16_pinned_manifest_loads_with_the_same_encoding_detection_as_lookup(self):
+        manifest = {
+            "schema_version": 1, "as_of": "2026-01-05",
+            "published_at": "2026-01-05T10:00:00Z",
+            "label": "Łódź", "records": [],
+        }
+        self.manifest.write_bytes(
+            json.dumps(manifest, ensure_ascii=False).encode("utf-16")
+        )
+        self.manifest.chmod(0o600)
+        self.document["manifest_sha256"] = self.digest(self.manifest)
+        self.write_config()
+
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(type(provider).__name__, "ReviewedRiskProvider")
+        self.assertEqual(provider._config["manifest_sha256"],
+                         self.document["manifest_sha256"])
+
     def test_config_must_be_private_and_non_symlink(self):
         self.write_config(mode=0o644)
         with self.assertRaisesRegex(ValueError, "permissions_invalid"):

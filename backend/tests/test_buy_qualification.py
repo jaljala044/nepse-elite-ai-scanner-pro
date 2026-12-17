@@ -159,12 +159,16 @@ class BuyQualificationTests(unittest.TestCase):
             })
 
     def test_rejects_payload_source_or_schema_missing(self):
-        altered = json.dumps({"symbol": "NABIL"}).encode()
-        with self.assertRaisesRegex(QualificationError, "payload_record_mismatch|payload_binding_missing"):
-            self.build(record={
-                "payload_bytes": altered,
-                "source_payload_sha256": hashlib.sha256(altered).hexdigest(),
-            })
+        for field in ("source_id", "schema_version"):
+            with self.subTest(field=field):
+                payload_record = dict(self.metadata)
+                payload_record.pop(field)
+                altered = json.dumps({**payload_record, "close": "500"}).encode()
+                with self.assertRaisesRegex(QualificationError, "payload_record_mismatch|payload_binding_missing"):
+                    self.build(record={
+                        "payload_bytes": altered,
+                        "source_payload_sha256": hashlib.sha256(altered).hexdigest(),
+                    })
 
     def test_rejects_provisional_store_record_even_with_trusted_tier(self):
         with self.assertRaisesRegex(QualificationError, "independently_verified_and_final"):
@@ -223,15 +227,20 @@ class BuyQualificationTests(unittest.TestCase):
 
     def test_rejects_caller_supplied_policy_and_clock_on_public_api(self):
         from app.buy_qualification import create_qualification_envelope
-        with self.assertRaises(TypeError):
-            create_qualification_envelope(
-                requested_symbol="NABIL", requested_horizon="swing",
-                decision_cutoff=self.cutoff, evidence_record_ids=["ev-1"],
-                canonical_security_lookup=lambda _: {"symbol": "NABIL", "security_id": "123"},
-                evidence_record_lookup=lambda _: self.record,
-                resolve_named_gates=lambda *args: self.gates,
-                policy_version="attacker-policy", now=self.now,
-            )
+        common = {
+            "requested_symbol": "NABIL", "requested_horizon": "swing",
+            "decision_cutoff": self.cutoff, "evidence_record_ids": ["ev-1"],
+            "canonical_security_lookup": lambda _: {"symbol": "NABIL", "security_id": "123"},
+            "evidence_record_lookup": lambda _: self.record,
+            "resolve_named_gates": lambda *args: self.gates,
+        }
+        for forbidden in ({"policy_version": "attacker-policy"}, {"now": self.now}):
+            with self.subTest(forbidden=tuple(forbidden)):
+                with self.assertRaises(TypeError):
+                    create_qualification_envelope(**common, **forbidden)
+        envelope = create_qualification_envelope(**common)
+        self.assertEqual(envelope.policy_version, "v3.1.1")
+        self.assertTrue(buy_authorized(envelope))
 
     def test_rejects_blank_canonical_security_id(self):
         with self.assertRaisesRegex(QualificationError, "canonical_identity_incomplete"):
@@ -243,6 +252,13 @@ class BuyQualificationTests(unittest.TestCase):
                 resolve_named_gates=lambda *args: self.gates,
                 policy_version="v3.1.1", now=self.now,
             )
+
+    def test_material_hash_binds_symbol_without_replacing_registry_identity(self):
+        envelope = self.build()
+        forged = replace(envelope, symbol="NICA")
+        self.assertEqual(forged.envelope_id, envelope.envelope_id)
+        self.assertIs(forged._seal, envelope._seal)
+        self.assertFalse(buy_authorized(forged))
 
     def test_rejects_recomputed_digest_on_replaced_identity(self):
         envelope = self.build()

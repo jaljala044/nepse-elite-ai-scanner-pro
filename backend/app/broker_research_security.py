@@ -6,11 +6,13 @@ PATHS={"/v1/research/unified-broker-confluence","/v1/research/broker-mode","/v1/
 MAX_BYTES=5*1024*1024
 WINDOW=60
 LIMIT=30
+GLOBAL_LIMIT=30
 class BrokerResearchSecurity:
     def __init__(self,app):
         self.app=app
         self.lock=threading.Lock()
         self.requests=defaultdict(deque)
+        self.global_requests=deque()
     async def __call__(self,scope,receive,send):
         if scope["type"]!="http" or scope.get("path") not in PATHS or scope.get("method")!="POST":
             return await self.app(scope,receive,send)
@@ -32,8 +34,15 @@ class BrokerResearchSecurity:
             route_requests = self.requests[scope["path"]]
             while route_requests and route_requests[0]<=now-WINDOW:
                 route_requests.popleft()
-            limited=len(route_requests)>=LIMIT
-            if not limited: route_requests.append(now)
+            while self.global_requests and self.global_requests[0]<=now-WINDOW:
+                self.global_requests.popleft()
+            # Keep the per-route budget while preserving the original shared
+            # process ceiling across all research endpoints.
+            limited=(len(route_requests)>=LIMIT
+                     or len(self.global_requests)>=GLOBAL_LIMIT)
+            if not limited:
+                route_requests.append(now)
+                self.global_requests.append(now)
         if limited: return await deny(429,"Research request limit exceeded",{"Retry-After":"60"})
         lengths=[v for k,v in headers if k.lower()==b"content-length"]
         try:

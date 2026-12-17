@@ -114,11 +114,13 @@
     const failed = publishers.filter(item => item.status === "unavailable");
     const empty = publishers.filter(item => item.status === "empty");
     const pending = publishers.filter(item => item.status === "pending_approval");
+    const deferred = publishers.filter(item => item.status === "deferred");
     return ready + "/7 publishers available · " + (data.count ?? data.items.length) +
       " headlines · checked " + (data.retrieved_at || "unknown") +
       (empty.length ? " · no headlines: " + empty.map(item => item.publisher).join(", ") : "") +
       (failed.length ? " · unavailable: " + failed.map(item => item.publisher).join(", ") : "") +
-      (pending.length ? " · access review pending: " + pending.map(item => item.publisher).join(", ") : "");
+      (pending.length ? " · access review pending: " + pending.map(item => item.publisher).join(", ") : "") +
+      (deferred.length ? " · next bounded refresh: " + deferred.map(item => item.publisher).join(", ") : "");
   }
   async function loadMarket() {
     const q = queryFilters();
@@ -145,20 +147,25 @@
       const data = await requestFeed(q, "stock");
       if (activeSymbol !== requestedSymbol) return;
       stockStatus.textContent = sourceStatus(data) + " · company symbol " + requestedSymbol + ".";
-      const available = Number(data.available_publishers || 0);
-      const total = Number(data.publisher_count || publishers.length);
       const sourceRows = Array.isArray(data.publishers) ? data.publishers : [];
+      const available = Number(data.available_publishers || 0);
+      const total = Number(data.publisher_count || sourceRows.length);
       const successful = sourceRows.length
         ? sourceRows.filter(item => item.status === "available" || item.status === "empty").length
         : available;
       const pending = sourceRows.filter(item => item.status === "pending_approval").length;
+      const deferred = sourceRows.filter(item => item.status === "deferred").length;
       const emptyMessage = successful === 0 && pending > 0
         ? "Company headlines are disabled until each publisher's access, reuse and request-rate review is accepted."
-        : successful === 0
-          ? "No company headlines are shown because publisher coverage is unavailable."
-          : successful < total
-            ? "No matching headline among successfully checked publishers; some publishers are unavailable or empty."
-            : "No publisher headline contains the exact symbol " + requestedSymbol + ".";
+        : successful === 0 && deferred > 0
+          ? "Publisher checks are being split into bounded refresh batches; retry after the next refresh."
+          : successful === 0
+            ? "No company headlines are shown because publisher coverage is unavailable."
+            : successful < total && deferred > 0
+              ? "No matching headline among checked publishers; remaining approved publishers are deferred to the next bounded refresh."
+              : successful < total
+                ? "No matching headline among successfully checked publishers; some publishers are unavailable or empty."
+                : "No publisher headline contains the exact symbol " + requestedSymbol + ".";
       renderItems(host, data.items, emptyMessage);
     } catch (error) {
       if (error.name === "AbortError" || activeSymbol !== requestedSymbol) return;

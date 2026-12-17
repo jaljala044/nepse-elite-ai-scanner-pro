@@ -785,7 +785,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def test_http_orchestrated_cross_symbol_replay(self):
         self._physical_http(
             change={"symbol": "SYM2"},
-            expected_reason="canonical_identity_unavailable",
+            expected_reason="reviewed_capture_unavailable",
         )
 
     def test_http_orchestrated_cross_horizon_replay(self):
@@ -892,7 +892,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
     def test_http_rejects_unknown_record_selector(self):
         self._physical_http(
             change={"evidence_record_ids": [*self.ids, "0"*64]},
-            expected_reason="incomplete_gate_inputs",
+            expected_reason="review_attestation_missing",
         )
 
     def test_http_rejects_wrong_normalized_digest(self):

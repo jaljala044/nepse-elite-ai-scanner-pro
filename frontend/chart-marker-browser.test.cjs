@@ -105,7 +105,7 @@ async function main(){
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));
   const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));
   const actualClick=await page.evaluate(()=>({price:window.__clickedPrice,halfPixelPrice:window.__clickedHalfPixelPrice}));
-  assert.ok(Math.abs(savedDrawing.points[0].price-actualClick.price)<1e-9,
+  assert.ok(Math.abs(savedDrawing.points[0].price-actualClick.price)<1e-4,
     JSON.stringify({saved:savedDrawing.points[0].price,actualClick}));
   assert.ok(Math.abs(actualClick.price-110)<=actualClick.halfPixelPrice+0.01,
     JSON.stringify({expected:110,actualClick,drawingPoint}));

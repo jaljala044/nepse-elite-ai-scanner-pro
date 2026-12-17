@@ -460,7 +460,7 @@ async function main() {
       return response.json();
     });
     await page.locator("#portfolio-refresh").click();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-select").options.length===2);
+    await page.waitForFunction(id=>Array.from(document.querySelector("#portfolio-select").options).some(option=>option.value===id),secondPortfolio.id);
     await page.locator("#portfolio-select").selectOption(secondPortfolio.id);
     await page.locator("#portfolio-tx-symbol").fill("NICA");
     await page.locator("#portfolio-select").selectOption("p1");

@@ -112,6 +112,36 @@ class BuyQualificationTests(unittest.TestCase):
         with self.assertRaisesRegex(QualificationError, "stale"):
             self.build(record={"available_at": "2026-12-01T10:00:00Z"})
 
+    def test_rejects_timestamp_precision_beyond_datetime_microseconds(self):
+        with self.assertRaisesRegex(QualificationError, "precision_unsupported"):
+            self.build(record={"available_at": "2026-12-14T11:00:00.1234567Z"})
+        from app.buy_qualification import _timestamp
+        self.assertEqual(
+            _timestamp("2026-12-14T11:00:00.123456Z", "cutoff"),
+            datetime(2026, 12, 14, 11, 0, 0, 123456, tzinfo=timezone.utc),
+        )
+
+    def test_rechecks_evidence_freshness_after_gate_resolution(self):
+        def slow_resolver(*_args):
+            self.clock.now.return_value = self.now + timedelta(days=7, seconds=1)
+            return self.gates
+        with self.assertRaisesRegex(QualificationError, "stale_evidence"):
+            self.build(
+                resolve_named_gates=slow_resolver,
+                now_provider=lambda: self.clock.now.return_value,
+            )
+
+    def test_nested_evidence_freeze_failure_is_a_qualification_error(self):
+        nested = []
+        for _ in range(600):
+            nested = [nested]
+        payload = json.dumps({**self.metadata, "nested": nested}).encode()
+        with self.assertRaisesRegex(QualificationError, "evidence_payload_nesting_invalid"):
+            self.build(record={
+                "payload_bytes": payload,
+                "source_payload_sha256": hashlib.sha256(payload).hexdigest(),
+            })
+
     def test_rejects_future_evidence(self):
         with self.assertRaisesRegex(QualificationError, "future_evidence"):
             self.build(record={"available_at": "2026-12-15T10:00:00Z"})

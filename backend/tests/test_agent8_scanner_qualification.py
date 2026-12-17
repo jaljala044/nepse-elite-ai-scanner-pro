@@ -47,7 +47,7 @@ def _trades(n_per_segment=40):
     trades = []
     for i in range(n_per_segment):
         trades.append({
-            "symbol": f"S{i % 4}", "side": "BUY",
+            "symbol": f"S{i % 4}", "side": "BUY", "status": "COMPLETED",
             "net_return_pct": 5.0 if i % 2 == 0 else -2.5,
             "gross_return_pct": 6.0 if i % 2 == 0 else -2.0,
             "exit_reason": "target" if i % 2 == 0 else "stop",
@@ -281,6 +281,56 @@ class TestPerformanceMetricsAndSegmentation(unittest.TestCase):
         metrics = with_curve["dimensions"]["horizon"]["segments"]["swing"]["metrics"]
         self.assertIsNotNone(metrics["max_drawdown_pct"])
         self.assertIsNotNone(metrics["cagr"])
+
+    def test_unresolved_censored_and_unknown_statuses_are_withheld(self):
+        completed = _trades(40)
+        baseline = segment_performance(
+            completed, dimensions=("horizon",), minimum_sample=1,
+            cost_grid_pct=(0.1, 0.2))
+        contaminated = completed + [
+            {"status": "UNRESOLVED", "horizon": "swing", "side": "BUY",
+             "net_return_pct": 900.0, "gross_return_pct": 950.0,
+             "exit_reason": "target", "outcome": "win"},
+            {"status": "unresolved", "horizon": "swing", "side": "SELL",
+             "net_return_pct": -900.0, "gross_return_pct": -950.0,
+             "exit_reason": "stop", "outcome": "loss"},
+            {"status": "CENSORED", "horizon": "swing", "side": "BUY",
+             "net_return_pct": 700.0, "gross_return_pct": 750.0,
+             "exit_reason": "target", "outcome": "win"},
+            {"status": "PARTIALLY_FILLED", "horizon": "swing", "side": "BUY",
+             "net_return_pct": 500.0, "gross_return_pct": 550.0,
+             "exit_reason": "target", "outcome": "win"},
+            {"horizon": "swing", "side": "BUY",
+             "net_return_pct": 400.0, "gross_return_pct": 450.0,
+             "exit_reason": "target", "outcome": "win"},
+        ]
+        actual = segment_performance(
+            contaminated, dimensions=("horizon",), minimum_sample=1,
+            cost_grid_pct=(0.1, 0.2))
+        expected_swing = baseline["dimensions"]["horizon"]["segments"]["swing"]
+        actual_swing = actual["dimensions"]["horizon"]["segments"]["swing"]
+        self.assertEqual(actual_swing["metrics"], expected_swing["metrics"])
+        self.assertEqual(actual_swing["completed_trade_count"],
+                         expected_swing["completed_trade_count"])
+        self.assertEqual(actual_swing["valid_return_samples"],
+                         expected_swing["valid_return_samples"])
+        self.assertEqual(actual_swing["unresolved_or_censored"], 3)
+        self.assertEqual(actual_swing["withheld_status_count"], 2)
+        self.assertEqual(actual_swing["trade_count"],
+                         actual_swing["completed_trade_count"] + 5)
+
+    def test_missing_status_is_not_assumed_completed(self):
+        report = segment_performance(
+            [{"horizon": "swing", "net_return_pct": 12.0,
+              "gross_return_pct": 15.0, "exit_reason": "target"}],
+            dimensions=("horizon",), minimum_sample=1)
+        segment = report["dimensions"]["horizon"]["segments"]["swing"]
+        self.assertEqual(segment["trade_count"], 1)
+        self.assertEqual(segment["completed_trade_count"], 0)
+        self.assertEqual(segment["valid_return_samples"], 0)
+        self.assertEqual(segment["withheld_status_count"], 1)
+        self.assertIsNone(segment["metrics"]["win_rate_pct"])
+        self.assertTrue(segment["metrics"]["insufficient_sample"])
 
     def test_segment_context_validated(self):
         with self.assertRaises(ValueError):

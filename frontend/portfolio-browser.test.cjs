@@ -6,6 +6,24 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
 const accountScope = "a".repeat(64);
+async function pendingEntry(page, scope=accountScope) {
+  return page.evaluate(account => {
+    const value=JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")||"null");
+    return value?.entries?.[account] || null;
+  },scope);
+}
+async function legacyPending(page) {
+  return page.evaluate(()=>{
+    const value=JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")||"null");
+    return value?.legacy || (value?.key && value?.portfolio_id ? value : null);
+  });
+}
+async function pendingStorageEmpty(page) {
+  return page.evaluate(()=>{
+    const value=JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")||"null");
+    return !value || (value.version===2 && !value.legacy && Object.keys(value.entries||{}).length===0);
+  });
+}
 const state = { accountScope, portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", failPreferenceReadback: false, forceIdempotencyConflict: false, forceValidationReject: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
@@ -193,7 +211,7 @@ async function main() {
     state.forceValidationReject = true;
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("sell quantity exceeds available shares"));
-    assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null,
+    assert.equal(await pendingStorageEmpty(page),true,
       "a definitively rejected first attempt must not strand a new retry identity");
     assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"NLICP",
       "a rejected first attempt must preserve editable transaction details");
@@ -229,11 +247,11 @@ async function main() {
       && document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
     const committedBeforeReload = state.transactions.filter(x=>x.symbol==="NABIL").length;
     assert.equal(committedBeforeReload,1);
-    const pendingEnvelope = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).entries["a".repeat(64)]);
+    const pendingEnvelope = await pendingEntry(page);
     assert.ok(pendingEnvelope && pendingEnvelope.key && pendingEnvelope.portfolio_id);
     assert.equal(Object.keys(pendingEnvelope).sort().join(","),"account_scope,key,portfolio_id");
     // The server committed but the browser received no acknowledgement.
-    const retainedAfterLostResponse = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    const retainedAfterLostResponse = await pendingEntry(page);
     assert.equal(retainedAfterLostResponse.key,pendingEnvelope.key);
     assert.equal(retainedAfterLostResponse.portfolio_id,pendingEnvelope.portfolio_id);
     // A changed payload with the same key is a definite idempotency conflict,
@@ -242,13 +260,13 @@ async function main() {
     state.forceIdempotencyConflict = true;
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("belongs to a committed transaction"));
-    const retainedAfterConflict = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    const retainedAfterConflict = await pendingEntry(page);
     assert.equal(retainedAfterConflict.key,pendingEnvelope.key);
     state.forceIdempotencyConflict = false;
     state.forceValidationReject = true;
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("sell quantity exceeds available shares"));
-    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).entries["a".repeat(64)].key),pendingEnvelope.key);
+    assert.equal((await pendingEntry(page)).key,pendingEnvelope.key);
     state.forceValidationReject = false;
     state.authDenied = true;
     state.authStatus = 401;
@@ -259,17 +277,17 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
     assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"");
     assert.equal(await page.locator("#portfolio-tx-quantity").inputValue(),"");
-    const retainedAfterMutation401 = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    const retainedAfterMutation401 = await pendingEntry(page);
     assert.equal(retainedAfterMutation401.key,pendingEnvelope.key);
     await page.reload();
     await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
-    const retainedAfter401 = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    const retainedAfter401 = await pendingEntry(page);
     assert.equal(retainedAfter401.key,pendingEnvelope.key);
     state.authDenied = false;
     await page.locator("#portfolio-refresh").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NABIL").length,1);
-    assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
+    assert.equal(await pendingStorageEmpty(page),true);
 
     // A 201 acknowledgement is not success until the exact transaction is visible in ledger readback.
     await page.locator("#portfolio-tx-symbol").fill("NICA");
@@ -282,7 +300,7 @@ async function main() {
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("exact ledger readback is not verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
-    assert.ok(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    assert.ok(await pendingEntry(page));
     assert.doesNotMatch(await page.locator("#portfolio-form-status").textContent(),/Transaction recorded and verified/);
     state.hideTransactionId = "";
     await page.locator("#portfolio-refresh").click();
@@ -499,8 +517,7 @@ async function main() {
     await notCommittedPage.goto(base+"/terminal");
     await notCommittedPage.waitForFunction(() =>
       document.querySelector("#portfolio-form-status").textContent.includes("No committed transaction was found"));
-    const retainedMissingKey = await notCommittedPage.evaluate(() =>
-      JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    const retainedMissingKey = await pendingEntry(notCommittedPage);
     assert.equal(retainedMissingKey.key,"never-committed-key");
     assert.equal(state.transactions.some(x=>x.idempotency_key==="never-committed-key"),false);
     // Re-enter the exact original intent; the POST must reuse the retained key.
@@ -517,8 +534,7 @@ async function main() {
       && x.data.idempotency_key==="never-committed-key");
     assert.ok(retried,"safe retry must reuse the original pending idempotency key");
     assert.equal(state.transactions.filter(x=>x.idempotency_key==="never-committed-key").length,1);
-    assert.equal(await notCommittedPage.evaluate(() =>
-      sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
+    assert.equal(await pendingStorageEmpty(notCommittedPage),true);
     await notCommittedContext.close();
 
     // Archive the temporary second portfolio first; the final archive
@@ -566,8 +582,7 @@ async function main() {
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>!document.querySelector("#portfolio-transaction-form button[type=submit]").disabled
       && document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
-    const archiveRaceKey = await page.evaluate(() =>
-      JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).key);
+    const archiveRaceKey = (await pendingEntry(page)).key;
     const archiveRequestsBeforeGuard = state.calls.filter(x=>x.method==="DELETE").length;
     await page.locator("#portfolio-archive").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("awaiting reconciliation"));
@@ -657,6 +672,55 @@ async function main() {
     await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("No new transaction can be submitted"));
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,beforeMalformedRetry);
     await malformedContext.close();
+
+    // A valid legacy v1 key is reconciled under the same authenticated owner.
+    state.accountScope=accountScope;
+    const legacyPortfolio={id:"p-legacy",name:"Legacy v1 recovery"};
+    state.portfolios=[legacyPortfolio];
+    state.transactions.push({id:"tx-legacy",portfolio_id:legacyPortfolio.id,
+      idempotency_key:"legacy-committed-key",symbol:"NABIL",side:"BUY",quantity:"1",
+      price:"100",fees:"0",trade_date:"2026-12-15",created_at:"2026-12-16T10:00:00Z"});
+    const legacyContext=await browser.newContext({viewport:{width:1280,height:900}});
+    const legacyPage=await legacyContext.newPage();
+    await legacyPage.addInitScript(()=>{
+      sessionStorage.setItem("nepse.portfolio.pending-transaction.v1",
+        JSON.stringify({key:"legacy-committed-key",portfolio_id:"p-legacy"}));
+    });
+    await legacyPage.goto(base+"/terminal");
+    await legacyPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
+    assert.equal(await pendingStorageEmpty(legacyPage),true);
+    assert.equal(state.transactions.filter(x=>x.idempotency_key==="legacy-committed-key").length,1);
+    await legacyContext.close();
+
+    // A legacy key from another account is retained without blocking scoped
+    // writes or being overwritten by the new account's pending identity.
+    state.accountScope="b".repeat(64);
+    state.portfolios=[{id:"p-other",name:"Other account"}];
+    const otherAccountContext=await browser.newContext({viewport:{width:1280,height:900}});
+    const otherAccountPage=await otherAccountContext.newPage();
+    await otherAccountPage.addInitScript(()=>{
+      sessionStorage.setItem("nepse.portfolio.pending-transaction.v1",
+        JSON.stringify({key:"legacy-other-account-key",portfolio_id:"p-old-account"}));
+    });
+    await otherAccountPage.goto(base+"/terminal");
+    await otherAccountPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("preserved for its original account"));
+    assert.equal((await legacyPending(otherAccountPage)).key,"legacy-other-account-key");
+    await otherAccountPage.locator("#portfolio-select").selectOption("p-other");
+    await otherAccountPage.locator("#portfolio-tx-symbol").fill("NICA");
+    await otherAccountPage.locator("#portfolio-tx-side").selectOption("BUY");
+    await otherAccountPage.locator("#portfolio-tx-quantity").fill("1");
+    await otherAccountPage.locator("#portfolio-tx-price").fill("100");
+    await otherAccountPage.locator("#portfolio-tx-fees").fill("0");
+    await otherAccountPage.locator("#portfolio-tx-date").fill("2026-12-15");
+    await otherAccountPage.locator("#portfolio-transaction-form button[type=submit]").click();
+    await otherAccountPage.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NICA"));
+    await otherAccountPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("preserved for its original account"));
+    assert.equal((await legacyPending(otherAccountPage)).key,"legacy-other-account-key");
+    assert.equal(await pendingEntry(otherAccountPage,"b".repeat(64)),null);
+    assert.equal(state.transactions.filter(x=>x.symbol==="NICA"&&x.portfolio_id==="p-other").length,1);
+    await otherAccountContext.close();
+    state.accountScope=accountScope;
+    state.portfolios=[];
 
     const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     const m=await mobile.newPage();m.on("pageerror",e=>errors.push(e.message));

@@ -141,6 +141,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Pull-request/feature-branch captures are preserved as workflow
+          # artifacts only. Repository archival is owner-controlled on main.
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "Non-main capture: retaining immutable workflow artifact; no repository write."
+            exit 0
+          fi
           capture_id="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           copy_no_clobber() {
             source="$1"

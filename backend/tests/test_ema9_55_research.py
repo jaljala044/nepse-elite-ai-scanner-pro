@@ -2,7 +2,9 @@
 import unittest
 from datetime import date, timedelta
 
-from app.ema9_55_research import ema_series, observe_daily
+from app.ema9_55_research import (
+    ema_series, observe_daily, qualify_next_session_entry, evaluate_exit_condition,
+)
 
 
 def fixture(closes):
@@ -208,6 +210,83 @@ class EMAResearchTests(unittest.TestCase):
             with self.subTest(period=period):
                 with self.assertRaises(ValueError):
                     ema_series([1, 2, 3], period)
+
+
+class NextSessionEntryTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = fixture([100] * 55 + [110, 111])
+        self.observation = observe(self.rows)
+        self.next_session = sessions(self.rows)[-1]
+        self.base = dict(
+            observation=self.observation,
+            next_session_date=self.next_session,
+            next_session_open=112.0,
+            confirmation_volume=10_000,
+            liquidity_ok=True,
+            news_spike_clear=True,
+            corporate_action_clear=True,
+            trailing_stop_confirmed=True,
+            stop_price=107.0,
+            stop_basis="support",
+            target_price=122.0,
+        )
+
+    def test_next_session_entry_requires_exact_open_and_two_risk_reward(self):
+        result = qualify_next_session_entry(**self.base)
+        self.assertEqual(result["reason"], "entry_filters_passed_research_only")
+        self.assertEqual(result["entry_price"], 112.0)
+        self.assertEqual(result["stop_price"], 107.0)
+        self.assertEqual(result["target_price"], 122.0)
+        self.assertAlmostEqual(result["reward_risk"], 2.0)
+        self.assertEqual(result["action"], "NO TRADE")
+        self.assertFalse(result["production_eligible"])
+        self.assertEqual(result["trailing_stop_status"], "OWNER_CONFIRMED_MANUAL_TRAIL")
+
+    def test_gap_up_above_three_percent_is_rejected(self):
+        result = qualify_next_session_entry(**{**self.base, "next_session_open": 114.34})
+        self.assertEqual(result["reason"], "next_session_gap_exceeds_3_percent")
+
+    def test_exact_three_percent_gap_is_allowed(self):
+        result = qualify_next_session_entry(**{
+            **self.base, "next_session_open": 114.33, "target_price": 129.0,
+        })
+        self.assertEqual(result["reason"], "entry_filters_passed_research_only")
+        self.assertAlmostEqual(result["gap_pct"], 3.0)
+
+    def test_volume_below_ten_thousand_is_rejected(self):
+        result = qualify_next_session_entry(**{**self.base, "confirmation_volume": 9_999})
+        self.assertEqual(result["reason"], "volume_below_10000_or_unavailable")
+
+    def test_liquidity_news_and_corporate_action_exclusions_fail_closed(self):
+        for key in ("liquidity_ok", "news_spike_clear", "corporate_action_clear"):
+            with self.subTest(key=key):
+                result = qualify_next_session_entry(**{**self.base, key: False})
+                self.assertNotEqual(result["reason"], "entry_filters_passed_research_only")
+                self.assertEqual(result["action"], "NO TRADE")
+
+    def test_stop_must_be_below_selected_support_or_ema55_basis(self):
+        result = qualify_next_session_entry(**{**self.base, "stop_price": 108.0})
+        self.assertEqual(result["reason"], "stop_not_below_support_or_ema55")
+        result = qualify_next_session_entry(**{**self.base, "stop_basis": "arbitrary"})
+        self.assertEqual(result["reason"], "stop_basis_not_confirmed")
+
+    def test_reward_risk_below_two_is_rejected(self):
+        result = qualify_next_session_entry(**{**self.base, "target_price": 121.99})
+        self.assertEqual(result["reason"], "reward_risk_below_1_to_2")
+
+    def test_trailing_stop_and_exact_next_session_are_required(self):
+        result = qualify_next_session_entry(**{**self.base, "trailing_stop_confirmed": False})
+        self.assertEqual(result["reason"], "trailing_stop_not_confirmed")
+        result = qualify_next_session_entry(**{**self.base, "next_session_date": "2099-01-01"})
+        self.assertEqual(result["reason"], "next_session_date_mismatch")
+
+    def test_exit_rule_is_close_below_ema55_or_confirmed_breakdown(self):
+        below = observe(fixture([100] * 55 + [110, 50]))
+        result = evaluate_exit_condition(below)
+        self.assertTrue(result["exit_triggered"])
+        self.assertEqual(result["action"], "NO TRADE")
+        self.assertTrue(evaluate_exit_condition(self.observation, breakdown_confirmed=True)["exit_triggered"])
+        self.assertFalse(evaluate_exit_condition(self.observation)["exit_triggered"])
 
 
 if __name__ == "__main__":

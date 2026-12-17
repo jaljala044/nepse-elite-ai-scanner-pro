@@ -15,6 +15,14 @@ class TradePlanBuilderTests(unittest.TestCase):
             "evidence": {
                 "level_status": "inferred_chart_level",
                 "evidence_dates": ["2026-01-09"],
+                "evidence_records": [{
+                    "record_id": "synthetic-level-source-1",
+                    "source_id": "synthetic-chart-source",
+                    "schema_version": "1", "record_type": "ohlcv",
+                    "available_at": "2026-01-09T10:00:00Z",
+                    "session_date": "2026-01-09",
+                    "payload_sha256": "a" * 64,
+                }],
             },
         }
         value.update(changes)
@@ -34,6 +42,9 @@ class TradePlanBuilderTests(unittest.TestCase):
     def test_extreme_finite_reward_risk_is_serialized_without_infinity(self):
         result = self.build(self.plan(targets=["1e400"]))
         self.assertEqual(result["status"], "plan_ready")
+        self.assertEqual(result["plan"]["evidence_attribution_status"], "unverified_geometry_only")
+        self.assertIn("evidence_levels_unverified", result["reasons"])
+        self.assertNotIn("evidence_levels_attributed", result["reasons"])
         ratio = result["plan"]["gross_reward_risk_first_target_at_worst_entry"]
         self.assertNotIn("inf", ratio.lower())
         self.assertIn("E+", ratio)
@@ -162,16 +173,21 @@ class TradePlanBuilderTests(unittest.TestCase):
                             "median_turnover": "10000"},
                     **kwargs)
                 self.assertNotEqual(result["status"], "plan_ready")
-        zero = self.build(
-            sizing={"equity": "10000", "risk_pct": "2"},
-            max_position_pct_of_equity=Decimal("0"),
-            max_total_exposure_pct_of_equity=Decimal("0"),
-            liquidity_participation_cap_pct=Decimal("0"),
-            plan=self.plan(median_turnover="10000"),
-        )
-        self.assertEqual(zero["status"], "plan_ready")
-        self.assertEqual(zero["plan"]["position_sizing"]["status"], "computed")
-        self.assertEqual(zero["plan"]["position_sizing"]["total_quantity"], "0")
+        for cap_kwargs in (
+            {"max_position_pct_of_equity": Decimal("0")},
+            {"max_total_exposure_pct_of_equity": Decimal("0")},
+            {"liquidity_participation_cap_pct": Decimal("0")},
+        ):
+            with self.subTest(cap_kwargs=cap_kwargs):
+                zero = self.build(
+                    plan=self.plan(median_turnover="10000"),
+                    sizing={"equity": "10000", "risk_pct": "2",
+                            "median_turnover": "10000"},
+                    **cap_kwargs,
+                )
+                self.assertEqual(zero["status"], "plan_ready")
+                self.assertEqual(zero["plan"]["position_sizing"]["status"], "computed")
+                self.assertEqual(zero["plan"]["position_sizing"]["total_quantity"], "0")
 
     def test_cost_adjusted_addon_risk_uses_the_same_net_stop_basis(self):
         plan = self.plan(

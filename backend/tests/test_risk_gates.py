@@ -14,7 +14,8 @@ class _Ev:
     def item(status="verified", trust="caller_attested", **kw):
         base = {"status": status, "trust_tier": trust,
                 "source_ids": ["src-1"], "coverage": "1.0",
-                "available_at": "2026-01-09T00:00:00+00:00"}
+                "available_at": "2026-01-09T00:00:00+00:00",
+                "session_date": FRESH}
         base.update(kw)
         return base
 
@@ -89,6 +90,21 @@ class RiskGateTests(unittest.TestCase):
         self.assertFalse(result["eligible"])
         self.assertEqual(result["gates"]["stale_or_invalid_data"]
                          ["status"], "unavailable")
+
+    def test_stale_source_session_blocks_each_gate_even_when_capture_is_recent(self):
+        stale_item = _Ev.item(value="bull", session_date="2025-12-01")
+        for horizon, expected in (("t_plus_2", False), ("swing", False),
+                                  ("positional", False), ("investment", True)):
+            with self.subTest(horizon=horizon):
+                evidence = self._clear_evidence(market_regime=stale_item)
+                if horizon == "investment":
+                    evidence["fundamental_evidence"] = _Ev.item(
+                        metrics={"pe_ratio": "10"})
+                result = self._eval(evidence, horizon=horizon)
+                self.assertEqual(result["eligible"], expected)
+                if not expected:
+                    self.assertIn("market_regime_evidence_stale",
+                                  result["gates"]["market_regime"]["detail"])
 
     def test_horizon_specific_freshness(self):
         # ~100 days before the cutoff: inside investment window, outside

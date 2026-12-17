@@ -147,15 +147,30 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
         if cutoff is not None:
             try:
                 stamp = _item_timestamp(item)
+                nepal_tz = timezone(timedelta(hours=5, minutes=45))
+                cutoff_day = cutoff.astimezone(nepal_tz).date()
+                # Prefer the signed session date when present. Otherwise require
+                # an explicit source as_of timestamp; capture availability alone
+                # must not make an old market observation look fresh.
                 if "session_date" in item:
-                    session = date.fromisoformat(item["session_date"])
-                    if session > cutoff.astimezone(
-                            timezone(timedelta(hours=5, minutes=45))).date():
-                        return {"_error": f"{name}_evidence_after_cutoff"}
+                    raw_source_day = item["session_date"]
+                    if not isinstance(raw_source_day, str):
+                        raise ValueError("invalid_session_date")
+                    source_day = date.fromisoformat(raw_source_day)
+                    if source_day.isoformat() != raw_source_day:
+                        raise ValueError("invalid_session_date")
+                else:
+                    source_as_of = item.get("as_of")
+                    source_stamp = _parse_cutoff(source_as_of)
+                    if source_stamp is None:
+                        raise ValueError("source_as_of_missing")
+                    source_day = source_stamp.astimezone(nepal_tz).date()
+                if source_day > cutoff_day or stamp > cutoff:
+                    return {"_error": f"{name}_evidence_after_cutoff"}
+                if (cutoff_day - source_day).days > max_age:
+                    return {"_error": f"{name}_evidence_stale"}
             except (TypeError, ValueError, OverflowError):
                 return {"_error": f"{name}_invalid_evidence_timestamp"}
-            if stamp > cutoff:
-                return {"_error": f"{name}_evidence_after_cutoff"}
         return item
 
     def enum_gate(name, gate_name, allowed_ok, blocked_detail=None):

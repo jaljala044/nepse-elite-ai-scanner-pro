@@ -294,6 +294,9 @@ class BuyQualificationTests(unittest.TestCase):
 
     def test_authorization_rechecks_sealed_digest(self):
         envelope = self.build()
+        symbol_tampered = replace(envelope, symbol="NICA")
+        self.assertFalse(buy_authorized(symbol_tampered),
+                         "symbol tampering must fail against the preserved envelope ID and seal")
         mutated = replace(envelope, envelope_id="0" * 64)
         self.assertFalse(buy_authorized(mutated))
         changed_gate = dict(envelope.gates)

@@ -577,6 +577,7 @@ def build_trade_plan(plan: dict, *, horizon: str,
                                else None),
         "rationale": plan.get("rationale") or plan.get("thesis"),
         "level_status": evidence["level_status"],
+        "evidence_attribution_status": "unverified_geometry_only",
         "evidence_dates": sorted({day.isoformat() for day in validated_evidence_dates}),
     }
     if dropped:
@@ -584,7 +585,7 @@ def build_trade_plan(plan: dict, *, horizon: str,
     return {
         **base,
         "status": "plan_ready",
-        "reasons": ["geometry_valid", "evidence_levels_attributed",
+        "reasons": ["geometry_valid", "evidence_levels_unverified",
                     "minimum_gross_reward_risk_met_at_worst_entry"],
         "plan": plan_out,
         "limitations": [

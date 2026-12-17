@@ -21,7 +21,7 @@ from .instrument_manifest import load_pinned_security_lookup
 from .reviewed_capture_readback import read_reviewed_capture
 from .reviewed_capture_verification import (
     VerifiedPayloadCache, normalized_record_sha256, load_verified_ledger_snapshot,
-    _read_bounded_regular_file, _MAX_LEDGER_SNAPSHOT_BYTES, _MAX_IDENTITY_MANIFEST_BYTES,
+    _read_bounded_regular_file, MAX_PROMOTION_LEDGER_BYTES, _MAX_IDENTITY_MANIFEST_BYTES,
 )
 from .risk_gates import evaluate_risk_gates
 from .reviewed_price_features import reviewed_price_features
@@ -339,7 +339,7 @@ def evaluate_reviewed_risk_snapshot(
         )
         # Recheck the pinned ledger after all reads; do not return a mixed
         # snapshot if a promotion/revocation arrived during evaluation.
-        if hashlib.sha256(_read_bounded_regular_file(ledger_path, limit=_MAX_LEDGER_SNAPSHOT_BYTES)).hexdigest() != ledger_sha256:
+        if hashlib.sha256(_read_bounded_regular_file(ledger_path, limit=MAX_PROMOTION_LEDGER_BYTES)).hexdigest() != ledger_sha256:
             return _denied("promotion_snapshot_changed")
         if hashlib.sha256(_read_bounded_regular_file(manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)).hexdigest() != manifest_sha256:
             return _denied("identity_snapshot_changed")
@@ -382,7 +382,7 @@ def evaluate_reviewed_risk_snapshot(
         # The envelope check can itself take time: verify the pinned ledger
         # again after it returns, before publishing any research results.
         if hashlib.sha256(_read_bounded_regular_file(
-                ledger_path, limit=_MAX_LEDGER_SNAPSHOT_BYTES)).hexdigest() != ledger_sha256:
+                ledger_path, limit=MAX_PROMOTION_LEDGER_BYTES)).hexdigest() != ledger_sha256:
             return _denied("promotion_snapshot_changed")
         if hashlib.sha256(_read_bounded_regular_file(
                 manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)).hexdigest() != manifest_sha256:

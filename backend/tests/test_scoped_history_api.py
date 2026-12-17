@@ -22,6 +22,11 @@ class ScopedHistoryApiTests(unittest.TestCase):
         cls._research_limit_patch = patch("app.broker_research_security.LIMIT", 1000)
         cls._research_limit_patch.start()
         cls.addClassCleanup(cls._research_limit_patch.stop)
+        cls._research_global_limit_patch = patch(
+            "app.broker_research_security.GLOBAL_LIMIT", 1000
+        )
+        cls._research_global_limit_patch.start()
+        cls.addClassCleanup(cls._research_global_limit_patch.stop)
 
     def setUp(self):
         self.temp = TemporaryDirectory()

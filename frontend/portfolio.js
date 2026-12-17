@@ -487,7 +487,7 @@
       return;
     }
     try {
-      const found = await request("/v1/portfolios/transactions/idempotency/" + encodeURIComponent(pending.key));
+      const found = await request("/v1/portfolios/transactions/idempotency?idempotency_key=" + encodeURIComponent(pending.key));
       if (!found || found.portfolio_id !== pending.portfolio_id || typeof found.id !== "string") {
         setFormStatus("A prior transaction retry could not be reconciled. Keep the original target and key; no new transaction has been submitted.", true);
         return;
@@ -504,8 +504,8 @@
       // An archived portfolio is intentionally absent from normal portfolio
       // listings. Verify its immutable ledger through the owner's opaque-key
       // recovery endpoint before clearing the only retry identity.
-      const recovery = await request("/v1/portfolios/transactions/idempotency/"
-        + encodeURIComponent(pending.key) + "/ledger");
+      const recovery = await request("/v1/portfolios/transactions/idempotency/ledger?idempotency_key="
+        + encodeURIComponent(pending.key));
       const recovered = recovery?.transaction;
       const ledgerContainsExactWrite = recovery?.portfolio_id === pending.portfolio_id
         && recovery?.archived === true

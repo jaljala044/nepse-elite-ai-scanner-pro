@@ -573,6 +573,7 @@ def research_apply_portfolio_corporate_actions(request: CorporateActionPortfolio
         raise HTTPException(422, str(exc)) from exc
 
 
+@app.post("/v1/research/portfolio/event-ledger")
 @app.post("/v1/research/portfolio/unified-event-ledger")
 def research_unified_portfolio_event_ledger(request: UnifiedPortfolioEventLedgerRequest):
     """Replay caller-attested trades and corporate actions chronologically; research only."""

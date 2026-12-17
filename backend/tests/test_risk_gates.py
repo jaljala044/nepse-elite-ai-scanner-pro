@@ -92,7 +92,7 @@ class RiskGateTests(unittest.TestCase):
                          ["status"], "unavailable")
 
     def test_stale_source_session_blocks_each_gate_even_when_capture_is_recent(self):
-        stale_item = _Ev.item(value="bull", session_date="2025-12-01")
+        stale_item = _Ev.item(value="bull", session_date="2025-11-01")
         for horizon, expected in (("t_plus_2", False), ("swing", False),
                                   ("positional", False), ("investment", True)):
             with self.subTest(horizon=horizon):

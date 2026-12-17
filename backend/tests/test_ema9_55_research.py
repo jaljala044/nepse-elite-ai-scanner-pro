@@ -234,6 +234,7 @@ class NextSessionEntryTests(unittest.TestCase):
     def test_next_session_entry_requires_exact_open_and_two_risk_reward(self):
         result = qualify_next_session_entry(**self.base)
         self.assertEqual(result["reason"], "entry_filters_passed_research_only")
+        self.assertEqual(result["entry_session"], self.next_session)
         self.assertEqual(result["entry_price"], 112.0)
         self.assertEqual(result["stop_price"], 107.0)
         self.assertEqual(result["target_price"], 122.0)
@@ -287,6 +288,8 @@ class NextSessionEntryTests(unittest.TestCase):
         self.assertEqual(result["action"], "NO TRADE")
         self.assertTrue(evaluate_exit_condition(self.observation, breakdown_confirmed=True)["exit_triggered"])
         self.assertFalse(evaluate_exit_condition(self.observation)["exit_triggered"])
+        incomplete = {**self.observation, "latest_candle_complete": False}
+        self.assertEqual(evaluate_exit_condition(incomplete)["reason"], "latest_candle_not_complete")
 
 
 if __name__ == "__main__":

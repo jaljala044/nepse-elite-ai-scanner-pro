@@ -81,7 +81,7 @@ def transaction_by_idempotency_key_query(request: Request, idempotency_key: str 
     return result
 
 
-@router.get("/transactions/idempotency/ledger")
+@router.get("/transactions/idempotency-ledger")
 def transaction_reconciliation_by_idempotency_key_query(
     request: Request, idempotency_key: str = Query(..., min_length=1, max_length=200)
 ):

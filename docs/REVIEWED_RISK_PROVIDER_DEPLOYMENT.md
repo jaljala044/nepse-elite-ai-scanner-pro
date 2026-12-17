@@ -72,7 +72,7 @@ A production operator must supply and independently approve:
 - signed per-record reviewer attestations binding the raw-payload and normalized-record digests, security identity, horizon, decision cutoff, policy and named gate slot;
 - reviewer HMAC keys delivered through the approved secret-management channel.
 
-The generic bronze evidence store writes records as `review_required` / `provisional`. Those rows are not eligible for this provider. A digest pin, caller-supplied trust label, or synthetic test fixture does not independently qualify a source.
+The generic bronze evidence store must retain records as `review_required` / `provisional`; these labels alone do not qualify a row. A row may be read for research only after the exact raw capture, normalized record, reviewer signature and pinned promotion-ledger event independently verify. Do not rewrite bronze labels to `verified` / `final`: the readback contract rejects those altered states. A digest pin, caller-supplied trust label, or synthetic test fixture does not independently qualify a source.
 
 ## Operational acceptance
 

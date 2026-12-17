@@ -189,7 +189,11 @@ async function main() {
     // Destroy the response only after the mock ledger has committed. Reload
     // while the client has no write acknowledgement, then reconcile by key.
     state.pendingTransactionResponse();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
+    await page.waitForFunction(()=>!document.querySelector("#portfolio-transaction-form button[type=submit]").disabled && document.querySelector("#portfolio-form-status").textContent !== "Saving ledger transaction…");
+    assert.doesNotMatch(await page.locator("#portfolio-form-status").textContent(),/Transaction recorded and verified/i);
+    const retainedAfterLostResponse = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    assert.equal(retainedAfterLostResponse.key,pendingEnvelope.key);
+    assert.equal(retainedAfterLostResponse.portfolio_id,pendingEnvelope.portfolio_id);
     // A changed payload with the same key is a definite idempotency conflict,
     // but the earlier committed transaction must still be recoverable.
     await page.locator("#portfolio-tx-quantity").fill("11");

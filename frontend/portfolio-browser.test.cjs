@@ -524,6 +524,51 @@ async function main() {
     await context.close();
 
 
+    // A key with no committed row can be safely retired after its target
+    // is archived: the active lookup and owner-only archived ledger both
+    // return 404, and the refreshed account list proves the target is absent.
+    const archivedBeforeCommit = await page.evaluate(async () => {
+      const response = await fetch("/v1/portfolios", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({name:"Archived before commit"})
+      });
+      return response.json();
+    });
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-select").options.length===1);
+    await page.locator("#portfolio-select").selectOption(archivedBeforeCommit.id);
+    await page.evaluate(id => sessionStorage.setItem(
+      "nepse.portfolio.pending-transaction.v1",
+      JSON.stringify({key:"never-committed-archived-key",portfolio_id:id})
+    ), archivedBeforeCommit.id);
+    const archivedBeforeCommitStatus = await page.evaluate(async id => {
+      const response = await fetch("/v1/portfolios/"+encodeURIComponent(id),{method:"DELETE"});
+      return response.status;
+    }, archivedBeforeCommit.id);
+    assert.equal(archivedBeforeCommitStatus,204);
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("retry identity is safely retired"));
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
+    const replacementPortfolio = await page.evaluate(async () => {
+      const response = await fetch("/v1/portfolios", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({name:"Replacement after terminal recovery"})
+      });
+      return response.json();
+    });
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-select").options.length===1);
+    await page.locator("#portfolio-select").selectOption(replacementPortfolio.id);
+    await page.locator("#portfolio-tx-symbol").fill("NICA");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("1");
+    await page.locator("#portfolio-tx-price").fill("100");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("recorded and verified"));
+    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
+
     // Malformed pending metadata is not silently treated as an empty retry state.
     const malformedPortfolio = {id:"p"+state.nextId++,name:"Malformed recovery fixture"};
     state.portfolios.push(malformedPortfolio);

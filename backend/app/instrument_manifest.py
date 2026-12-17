@@ -15,6 +15,33 @@ ACTIVE_STATUSES = {"active", "listed", "trading"}
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
+def _json_nesting_within_limit(raw: bytes, *, max_depth: int = 128) -> bool:
+    """Reject deeply nested JSON before the stdlib decoder can recurse."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for byte in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif byte == 0x5C:  # backslash
+                escaped = True
+            elif byte == 0x22:  # quote
+                in_string = False
+            continue
+        if byte == 0x22:
+            in_string = True
+        elif byte in (0x5B, 0x7B):  # [ or {
+            depth += 1
+            if depth > max_depth:
+                return False
+        elif byte in (0x5D, 0x7D):  # ] or }
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0 and not in_string and not escaped
+
+
 def _parse_iso_date(value: object) -> date:
     if not isinstance(value, str) or not ISO_DATE.fullmatch(value):
         raise ValueError("date must use YYYY-MM-DD")
@@ -175,6 +202,8 @@ def load_pinned_security_lookup(
         snapshot = _read_bounded_regular_file(
             manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)
         if hashlib.sha256(snapshot).hexdigest() != trusted_sha256:
+            return lambda symbol: None
+        if not _json_nesting_within_limit(snapshot):
             return lambda symbol: None
         manifest = json.loads(
             snapshot, object_pairs_hook=reject_duplicates,

@@ -38,62 +38,73 @@ def schedule_candidate(day: date) -> tuple[bool, str]:
     return False, "no schedule regime"
 
 
-def load_calendar(path: str | Path) -> dict[date, dict[str, str]]:
+import io
+
+def load_calendar_bytes(payload: bytes) -> dict[date, dict[str, str]]:
+    if not isinstance(payload, bytes):
+        raise ValueError("calendar payload must be bytes")
+    try:
+        text = payload.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("calendar encoding invalid") from exc
     entries: dict[date, dict[str, str]] = {}
-    with Path(path).open(encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        missing = set(CALENDAR_FIELDS) - set(reader.fieldnames or [])
-        if missing:
-            raise ValueError("calendar missing columns: " + ", ".join(sorted(missing)))
-        for line, raw in enumerate(reader, 2):
-            day = date.fromisoformat(raw["date"].strip())
-            status = raw["status"].strip()
-            allowed_statuses = {
-                "verified_open", "verified_closed",
-                "verified_exceptional_open", "verified_exceptional_closed",
-                "project_accepted_open",
-            }
-            if status not in allowed_statuses:
-                raise ValueError(f"line {line}: unsupported calendar status {status!r}")
-            if status == "project_accepted_open":
-                # User-approved archive baseline; deliberately distinct from exchange-certified evidence.
-                if not all(raw[field].strip() for field in ("source_id", "evidence_uri", "scope")):
-                    raise ValueError(f"line {line}: project-accepted rows require source, URI and scope")
-                digest = raw["raw_evidence_sha256"].strip().lower()
-                if digest and (len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest)):
-                    raise ValueError(f"line {line}: raw_evidence_sha256 must be a 64-character hex digest when supplied")
-            else:
-                if not all(raw[field].strip() for field in ("source_id", "evidence_uri", "raw_evidence_sha256", "retrieved_at_utc", "verified_at_utc", "scope")):
-                    raise ValueError(f"line {line}: verified calendar rows require source, URI, raw hash, retrieval/verification timestamps and scope")
-                digest = raw["raw_evidence_sha256"].strip().lower()
-                if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
-                    raise ValueError(f"line {line}: raw_evidence_sha256 must be a 64-character hex digest")
-                from datetime import datetime, timezone
-                timestamps = {}
-                for field in ("retrieved_at_utc", "verified_at_utc"):
-                    try:
-                        parsed = datetime.fromisoformat(raw[field].strip().replace("Z", "+00:00"))
-                    except ValueError as exc:
-                        raise ValueError(f"line {line}: {field} must be an ISO-8601 timestamp") from exc
-                    if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
-                        raise ValueError(f"line {line}: {field} must include UTC timezone")
-                    timestamps[field] = parsed.astimezone(timezone.utc)
-                if timestamps["verified_at_utc"] < timestamps["retrieved_at_utc"]:
-                    raise ValueError(f"line {line}: verified_at_utc cannot precede retrieved_at_utc")
-                if raw["published_at"].strip():
-                    try:
-                        published = datetime.fromisoformat(raw["published_at"].strip().replace("Z", "+00:00"))
-                    except ValueError as exc:
-                        raise ValueError(f"line {line}: published_at must be an ISO-8601 timestamp when supplied") from exc
-                    if published.tzinfo is None:
-                        raise ValueError(f"line {line}: published_at must include timezone")
-                    if published.astimezone(timezone.utc) > timestamps["retrieved_at_utc"]:
-                        raise ValueError(f"line {line}: published_at cannot follow retrieved_at_utc")
-            if day in entries:
-                raise ValueError(f"line {line}: duplicate calendar date {day}")
-            entries[day] = {k: (v or "").strip() for k, v in raw.items()}
+    reader = csv.DictReader(io.StringIO(text, newline=""))
+    missing = set(CALENDAR_FIELDS) - set(reader.fieldnames or [])
+    if missing:
+        raise ValueError("calendar missing columns: " + ", ".join(sorted(missing)))
+    for line, raw in enumerate(reader, 2):
+        day = date.fromisoformat(raw["date"].strip())
+        status = raw["status"].strip()
+        allowed_statuses = {
+            "verified_open", "verified_closed",
+            "verified_exceptional_open", "verified_exceptional_closed",
+            "project_accepted_open",
+        }
+        if status not in allowed_statuses:
+            raise ValueError(f"line {line}: unsupported calendar status {status!r}")
+        if status == "project_accepted_open":
+            # User-approved archive baseline; deliberately distinct from exchange-certified evidence.
+            if not all(raw[field].strip() for field in ("source_id", "evidence_uri", "scope")):
+                raise ValueError(f"line {line}: project-accepted rows require source, URI and scope")
+            digest = raw["raw_evidence_sha256"].strip().lower()
+            if digest and (len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest)):
+                raise ValueError(f"line {line}: raw_evidence_sha256 must be a 64-character hex digest when supplied")
+        else:
+            if not all(raw[field].strip() for field in ("source_id", "evidence_uri", "raw_evidence_sha256", "retrieved_at_utc", "verified_at_utc", "scope")):
+                raise ValueError(f"line {line}: verified calendar rows require source, URI, raw hash, retrieval/verification timestamps and scope")
+            digest = raw["raw_evidence_sha256"].strip().lower()
+            if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+                raise ValueError(f"line {line}: raw_evidence_sha256 must be a 64-character hex digest")
+            from datetime import datetime, timezone
+            timestamps = {}
+            for field in ("retrieved_at_utc", "verified_at_utc"):
+                try:
+                    parsed = datetime.fromisoformat(raw[field].strip().replace("Z", "+00:00"))
+                except ValueError as exc:
+                    raise ValueError(f"line {line}: {field} must be an ISO-8601 timestamp") from exc
+                if parsed.tzinfo is None or parsed.utcoffset() != timezone.utc.utcoffset(parsed):
+                    raise ValueError(f"line {line}: {field} must include UTC timezone")
+                timestamps[field] = parsed.astimezone(timezone.utc)
+            if timestamps["verified_at_utc"] < timestamps["retrieved_at_utc"]:
+                raise ValueError(f"line {line}: verified_at_utc cannot precede retrieved_at_utc")
+            if raw["published_at"].strip():
+                try:
+                    published = datetime.fromisoformat(raw["published_at"].strip().replace("Z", "+00:00"))
+                except ValueError as exc:
+                    raise ValueError(f"line {line}: published_at must be an ISO-8601 timestamp when supplied") from exc
+                if published.tzinfo is None:
+                    raise ValueError(f"line {line}: published_at must include timezone")
+                if published.astimezone(timezone.utc) > timestamps["retrieved_at_utc"]:
+                    raise ValueError(f"line {line}: published_at cannot follow retrieved_at_utc")
+        if day in entries:
+            raise ValueError(f"line {line}: duplicate calendar date {day}")
+        entries[day] = {k: (v or "").strip() for k, v in raw.items()}
     return entries
 
+
+
+def load_calendar(path: str | Path) -> dict[date, dict[str, str]]:
+    return load_calendar_bytes(Path(path).read_bytes())
 
 def classify_date(day: date, evidence: dict[date, dict[str, str]]) -> dict[str, Any]:
     explicit = evidence.get(day)

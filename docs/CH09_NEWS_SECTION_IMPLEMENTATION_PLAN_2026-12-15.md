@@ -14,11 +14,12 @@ The News section uses only the following seven public publisher sites:
 NEPSE API, YONEPSE mirror feeds, and original NEPSE documents are not part of this News feature.
 
 ## Behavior
-- Fetch headline listings from all seven publishers in parallel.
+- Fetch only publishers with explicit per-source access approval; current approvals are all false, so no outbound publisher requests are made.
+- When approvals exist, process a rotating batch of at most three publishers per refresh. Do not queue work behind slow publishers; deferred publishers rotate into the next bounded refresh.
 - Prefer RSS/Atom where the publisher exposes it; otherwise parse the public news listing page.
 - Display headline, publisher, category, source-supplied publication label, retrieval time, and canonical original article URL.
 - Do not copy article body text, infer publication timestamps, or present publisher reporting as official NEPSE notices.
-- Each publisher has independent available/empty/unavailable status. A failed publisher does not suppress the other publishers.
+- Each publisher has independent available/empty/unavailable/pending_approval/deferred status. Successful empty checks count as coverage; a failed publisher does not suppress other publishers.
 - Three-minute in-memory cache; refresh reads current public publisher listings.
 - No news sentiment scoring, price-impact inference, scanner decisions, or corporate-action ledger writes.
 - News remains read-only and separate from canonical market data.
@@ -37,5 +38,5 @@ No historical NEPSE dataset, OHLCV record, broker/floorsheet evidence, scanner o
 - Automatic HTTP redirects are disabled. Each redirect target is resolved and checked against the exact configured HTTPS publisher host before any follow-up request; cross-host, non-HTTPS, credential-bearing and non-standard-port targets are rejected.
 - Redirect chains are limited to three hops.
 - Publisher responses are streamed and capped at 5 MiB after decompression; a declared oversized content length is rejected before reading.
-- Concurrent cache misses are coalesced behind one process-local refresh lock; each publisher fetch has a bounded elapsed-time deadline.
+- Concurrent cache misses are coalesced behind one process-local refresh lock; each publisher fetch has a bounded elapsed-time deadline. A round-robin cursor selects only the immediately runnable batch, so queued publishers cannot consume the client collection deadline or be mislabeled as timed out.
 - Publisher failures remain source-level `unavailable` states and do not create headlines or influence scanner scores, trading signals or BUY authorization.

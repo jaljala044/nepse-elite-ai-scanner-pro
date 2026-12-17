@@ -897,6 +897,40 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         attestations[self.ids[0]]["validation"]["risk_gate_slot"] = "price_history"
         self._physical_http(config={"attestations": attestations})
 
+    def test_promotion_validation_timestamp_boundary_uses_valid_signatures(self):
+        record, raw = read_bronze_capture(
+            self.history_id, database_path=self.db, capture_root=self.captures,
+        )
+        validation = copy.deepcopy(self.attestations[self.history_id]["validation"])
+        common = dict(
+            decision_id="synthetic-validation-time-boundary",
+            action="promote", record=record, registry=self.registry,
+            raw_payload_sha256=hashlib.sha256(raw).hexdigest(),
+            trusted_registry_sha256=self.registry_sha,
+            reviewer_keys={"synthetic-reviewer": self.key},
+        )
+        at_cutoff = build_promotion_event(
+            validation=validation, decision_time=self.cutoff, **common,
+        )
+        self.assertIs(at_cutoff["accepted"], True)
+
+        later = copy.deepcopy(validation)
+        later_time = (
+            datetime.fromisoformat(self.cutoff.replace("Z", "+00:00"))
+            + timedelta(seconds=1)
+        ).isoformat().replace("+00:00", "Z")
+        later["validated_at"] = later_time
+        unsigned = {k: v for k, v in later.items() if k != "signature"}
+        later["signature"] = hmac.new(
+            self.key, json.dumps(unsigned, sort_keys=True, separators=(",", ":")).encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        after_cutoff = build_promotion_event(
+            validation=later, decision_time=self.cutoff, **common,
+        )
+        self.assertIs(after_cutoff["accepted"], False)
+        self.assertIn("validation_occurs_after_decision_time", after_cutoff["reasons"])
+
     def test_http_rejects_forged_signed_availability_context(self):
         attestations = copy.deepcopy(self.attestations)
         attestations[self.ids[0]]["validation"]["validated_at"] = "2099-01-01T00:00:00Z"

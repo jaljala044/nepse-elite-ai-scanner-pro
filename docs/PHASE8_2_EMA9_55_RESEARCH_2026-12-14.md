@@ -5,75 +5,29 @@ Branch: `chatgpt/phase8-ema9-55-research`.
 This is a research-only child of #623. It does not change composite scoring,
 public APIs, trade authorization, production gates, or canonical admission.
 
-## Owner strategy conditions preserved
+## Owner-specified original strategy rules (baseline)
 
-The recoverable owner instructions specify:
+The baseline must reproduce only the owner's original EMA 9/55 swing rules:
 
 1. Daily candles only.
-2. EMA 9 has already crossed above EMA 55 and remains above at the latest
-   completed observation.
-3. A completed daily candle after the crossover closes above EMA 9.
-4. Entry is scheduled for the next verified trading session, not the
-   confirmation close. The next session's actual open/fill is not known yet.
-5. The market context must be sideways/range-bound and not near resistance.
-6. Price must be at a manually confirmed support reference or no more than
-   3.0% above it. The support reference is supplied by the reviewer; this
-   module does not invent support levels.
+2. Daily context is sideways/range-bound.
+3. EMA 9 crosses above EMA 55.
+4. The setup is at a manually confirmed support zone, not resistance, within the owner's stated approximately 2–3% support proximity. Broken support fails the setup. The module does not invent a support level or change the proximity rule.
+5. A completed daily candle closes above EMA 9 after the bullish crossover.
+6. Entry is the next verified trading session. The observed next-session open may be recorded when available; it is not a guaranteed fill.
+7. Exit triggers are the first resistance, a trailing stop-loss, or a completed daily close below EMA 9.
 
-The reference accepts explicit context attestations and a support reference
-price. It does not infer range boundaries, resistance proximity or support
-from OHLCV. The 3.0% ceiling is the owner's stated maximum; no extra lower
-bound is imposed.
+No additional filters may be added to this baseline. In particular, do not impose minimum-volume thresholds, liquidity screens, news-spike filters, corporate-action windows, opening-gap caps, minimum reward/risk ratios, extra stop/target rules, RSI/MACD, SMC, Wyckoff, Minervini, broker-flow or sector filters. Separate optional execution analysis must not change the baseline technical result.
 
-## Owner-provided strategy details and implementation boundary
+Support, first resistance and trailing-stop observations are manual/external inputs. This module does not invent support/resistance levels, trailing distances, stop adjustments or order actions.
 
-The exact original December 9 prompt file was not located in the accessible
-repository/library search. The earlier supplied research notebook and ZIP
-manifests were hash-checked in the owner comment on Issue #633; that review
-found no explicit EMA9/55 reference calculation in the notebook source. The
-following additional rules are retained from the owner's subsequent ChatGPT
-strategy specification, not inferred from external data:
+## Implementation boundary
 
-- Daily volume must be at least 10,000 shares.
-- Exclude illiquid conditions, news spikes and un-cleared earnings/AGM/bonus/
-  split/corporate-action windows.
-- Do not chase a next-session opening gap greater than 3% above the confirmation
-  close.
-- The manually selected stop must be below the owner-confirmed support level
-  or below EMA55; the selected basis is explicit.
-- The manually selected target must provide at least 1:2 reward/risk.
-- A trailing stop must be explicitly confirmed; this module does not invent a
-  trailing distance or auto-adjust a stop.
-- Exit review is triggered by a completed close below EMA55 or a separately
-  confirmed breakdown.
+1. `observe_daily` checks the daily EMA 9/55 crossover, completed close above EMA 9, manually attested sideways/range context, manually confirmed support proximity, and the next verified session. It does not use future bars.
+2. `qualify_next_session_entry` records the exact next-session date and observed open only. It does not apply volume, gap, liquidity, news, corporate-action, stop/target or reward/risk filters.
+3. `evaluate_exit_condition` reports first-resistance and trailing-stop triggers supplied by the caller, or a completed daily close below EMA 9. It never submits or places an order.
 
-The code now implements a two-stage research boundary:
-1. observe_daily checks crossover, completed confirmation, manual support,
-   range/resistance attestations, calendar completeness and next-session
-   scheduling. It does not use future bars.
-2. qualify_next_session_entry runs only after the scheduled session open is
-   observed. It checks the exact session date, <=3% opening gap, confirmation
-   confirmation-day volume >=10,000 bound to the exact completed candle date,
-   explicit liquidity/news/corporate-action clearances, a manually placed stop
-   below support or EMA55, a manual target >=2R, and explicit trailing-stop
-   confirmation.
-3. evaluate_exit_condition reports a completed close below EMA55 or a
-   confirmed breakdown. It never submits or places an order.
-
-Still not automated: support/resistance detection, liquidity classification,
-news-spike detection, event-calendar clearance, stop offset selection, target
-selection and trailing-stop mechanics. These must be supplied as explicit
-human/upstream evidence. Missing attestations fail closed. The original prompt
-file remains unavailable; this is a documented owner-chat specification, not
-proof that the missing source artifact was recovered.
-
-Accordingly:
-- `action` remains `NO TRADE` in every function.
-- No probability, fill assumption, auto-order, backtest performance claim or
-  production recommendation is emitted.
-- Next-session open is a reference price, not a guaranteed fill.
-- A completed setup or entry-filter match is not a trade authorization.
-
+The original prompt file itself remains unavailable; these are the user's recoverable chat-specified rules, not proof that the original source artifact was recovered. Point-in-time source qualification and historical validation remain separate gates.
 ## Calculation and input contract
 
 - EMA uses an SMA seed and alpha `2 / (period + 1)`; this is a documented
@@ -93,10 +47,11 @@ Accordingly:
 ## Synthetic tests
 
 The independent suite covers EMA seed/recursion, active crossover, completed
-confirmation, next-session scheduling, support distance (including the exact
-3.0% boundary), broken support, range/resistance attestations, incomplete
-candles, look-ahead exclusion, warm-up, duplicates, missing calendar sessions,
-and malformed values.
+confirmation, next-session scheduling without extra filters, support distance
+(including the exact 3.0% boundary), broken support, range/resistance
+attestations, first resistance, trailing-stop and completed close-below-EMA9
+exit triggers, incomplete candles, look-ahead exclusion, warm-up, duplicates,
+missing calendar sessions, and malformed values.
 
 Run from `backend/`:
 

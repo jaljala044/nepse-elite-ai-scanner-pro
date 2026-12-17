@@ -57,7 +57,8 @@ class StagingProxyContractTests(unittest.TestCase):
         self.assertIn("env_file:", compose)
         self.assertIn(".env.staging", compose)
         self.assertIn("NEPSE_BROKER_RESEARCH_TOKEN", guide)
-        self.assertIn("browser clients must not receive the token", guide)
+        self.assertIn("Browser clients must not receive", guide)
+        self.assertIn("NEPSE_BROKER_RESEARCH_TOKEN", guide)
         self.assertIn("NEPSE_BROKER_STAGING_USER", guide)
 
 

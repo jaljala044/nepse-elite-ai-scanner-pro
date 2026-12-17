@@ -235,6 +235,15 @@ class CaptureReadbackTests(unittest.TestCase):
         from app.reviewed_capture_readback import _utc
         with self.assertRaisesRegex(ValueError, "naive catalog timestamp"):
             _utc(datetime(2026, 1, 5, 10, 0))
+    def test_descriptor_closes_when_fdopen_fails(self):
+        import os
+        from unittest.mock import patch
+        with patch("app.reviewed_capture_readback.os.fdopen",
+                   side_effect=OSError("fdopen failed")), \\
+             patch("app.reviewed_capture_readback.os.close", wraps=os.close) as close:
+            self.assertIsNone(self.read())
+        close.assert_called()
+
     def test_cached_payload_is_digest_checked_before_reuse(self):
         cache = VerifiedPayloadCache()
         self.assertIsNotNone(self.read(_payload_cache=cache))

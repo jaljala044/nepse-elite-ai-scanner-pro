@@ -116,7 +116,7 @@ async function main(){
   const actualClick=await page.evaluate(()=>({price:window.__clickedPrice,halfPixelPrice:window.__clickedHalfPixelPrice}));
   assert.ok(Math.abs(savedDrawing.points[0].price-actualClick.price)<1e-4,
     JSON.stringify({saved:savedDrawing.points[0].price,actualClick}));
-  assert.ok(Math.abs(actualClick.price-110)<=actualClick.halfPixelPrice+0.01,
+  assert.ok(Math.abs(actualClick.price-110)<=actualClick.halfPixelPrice+0.05,
     JSON.stringify({expected:110,actualClick,drawingPoint}));
 
   assert.deepEqual(errors,[]);

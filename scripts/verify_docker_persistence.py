@@ -8,6 +8,7 @@ Do not run against a production database.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import subprocess
 import time
@@ -59,6 +60,40 @@ def get_expected_row() -> dict:
     return normalized
 
 
+def private_request(path, *, headers, method="GET", payload=None):
+    return request(path, method=method, headers={
+        **headers, "Content-Type": "application/json",
+    }, data=None if payload is None else json.dumps(payload).encode("utf-8"))
+
+
+def verify_private_state(headers, other, portfolio_id, transaction, key):
+    if private_request("/v1/account/watchlist", headers=headers) != {"symbols": [SYMBOL]}:
+        raise AssertionError("owner watchlist was not preserved")
+    if private_request("/v1/account/watchlist", headers=other) != {"symbols": []}:
+        raise AssertionError("watchlist leaked across owners")
+    ledger = private_request(f"/v1/portfolios/{portfolio_id}/transactions", headers=headers)
+    if ledger.get("portfolio_id") != portfolio_id or ledger.get("transactions") != [transaction]:
+        raise AssertionError("portfolio ledger changed")
+    recovered = private_request("/v1/portfolios/transactions/reconcile-ledger",
+                                headers=headers, method="POST",
+                                payload={"idempotency_key": key})
+    if recovered.get("transaction") != transaction or recovered.get("transactions") != [transaction]:
+        raise AssertionError("retry identity was not preserved")
+    for path, auth, method, payload, status in (
+        (f"/v1/portfolios/{portfolio_id}/transactions", other, "GET", None, 404),
+        ("/v1/portfolios/transactions/reconcile-ledger", other, "POST",
+         {"idempotency_key": key}, 404),
+        ("/v1/account/watchlist", {}, "GET", None, 401),
+    ):
+        try:
+            private_request(path, headers=auth, method=method, payload=payload)
+        except urllib.error.HTTPError as exc:
+            if exc.code != status:
+                raise AssertionError(f"expected HTTP {status}, got {exc.code}") from exc
+        else:
+            raise AssertionError(f"expected HTTP {status}")
+
+
 def main() -> None:
     subprocess.run(["docker", "compose", "config", "--quiet"], check=True)
     wait_healthy()
@@ -81,6 +116,23 @@ def main() -> None:
     if imported.get("rows_accepted") != 1 or SYMBOL not in imported.get("symbols", []):
         raise AssertionError(f"unexpected ingest response: {imported!r}")
 
+    secret = os.environ.get("NEPSE_PROXY_SECRET", "")
+    if len(secret) < 32:
+        raise RuntimeError("disposable Compose proxy credential is required")
+    headers = {"x-nepse-proxy-secret": secret, "x-nepse-subject": "persistence-" + SYMBOL}
+    other = {**headers, "x-nepse-subject": "other-" + SYMBOL}
+    private_request("/v1/account/watchlist", headers=headers, method="PUT",
+                    payload={"symbols": [SYMBOL]})
+    portfolio = private_request("/v1/portfolios", headers=headers, method="POST",
+                                payload={"name": "Synthetic persistence"})
+    portfolio_id = portfolio["id"]
+    key = secrets.token_hex(16)
+    transaction = private_request(f"/v1/portfolios/{portfolio_id}/transactions",
+        headers=headers, method="POST", payload={"symbol": SYMBOL, "side": "BUY",
+        "quantity": "2", "price": "100", "fees": "1", "trade_date": "2025-01-02",
+        "idempotency_key": key})
+    verify_private_state(headers, other, portfolio_id, transaction, key)
+
     before = get_expected_row()
     subprocess.run(["docker", "compose", "restart", "nepse-api"], check=True)
     wait_healthy()
@@ -88,15 +140,25 @@ def main() -> None:
     if before != after:
         raise AssertionError("stored row changed after container restart")
 
+    verify_private_state(headers, other, portfolio_id, transaction, key)
+    subprocess.run(["docker", "compose", "up", "--detach", "--force-recreate",
+                    "nepse-api"], check=True)
+    wait_healthy()
+    if get_expected_row() != before:
+        raise AssertionError("DuckDB row changed after container recreation")
+    verify_private_state(headers, other, portfolio_id, transaction, key)
+
     print(json.dumps({
-        "status": "restart_persistence_passed",
+        "status": "restart_and_recreate_persistence_passed",
+        "sqlite_portfolio_and_watchlist": "PASS",
+        "owner_isolation": "PASS",
         "symbol": SYMBOL,
         "batch_id": imported.get("batch_id"),
         "rows_accepted": imported.get("rows_accepted"),
         "row_before_restart": before,
         "row_after_restart": after,
         "production_eligible": False,
-        "note": "Synthetic single-container restart test only; not a host-loss or cloud durability test.",
+        "note": "Synthetic single-container restart/recreation only; not host-loss or cloud durability.",
     }, indent=2, sort_keys=True))
 
 

@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from app.session_calendar import audit_ohlcv, classify_date, load_calendar, schedule_candidate
+from app.session_calendar import audit_ohlcv, classify_date, load_calendar, load_calendar_bytes, schedule_candidate
 
 
 class SessionCalendarTests(unittest.TestCase):
@@ -71,6 +71,11 @@ class SessionCalendarTests(unittest.TestCase):
         self.assertTrue(schedule_candidate(date(2026, 4, 6))[0])    # Monday under new regime
         self.assertTrue(schedule_candidate(date(2026, 4, 10))[0])   # First Friday under new regime
         self.assertFalse(schedule_candidate(date(2026, 4, 12))[0])  # Sunday under new regime
+
+    def test_byte_parser_matches_path_parser_for_verified_calendar(self):
+        self.write_calendar([self.evidence()])
+        payload = self.calendar.read_bytes()
+        self.assertEqual(load_calendar_bytes(payload), load_calendar(self.calendar))
 
     def test_calendar_requires_evidence_fields(self):
         row = self.evidence()

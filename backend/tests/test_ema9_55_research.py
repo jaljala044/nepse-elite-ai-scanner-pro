@@ -279,6 +279,16 @@ class NextSessionEntryTests(unittest.TestCase):
         result = qualify_next_session_entry(**{**self.base, "stop_basis": "arbitrary"})
         self.assertEqual(result["reason"], "stop_basis_not_confirmed")
 
+    def test_ema55_can_be_the_explicit_stop_basis(self):
+        stop = self.observation["ema55"] - 1.0
+        target = 112.0 + 2.0 * (112.0 - stop)
+        result = qualify_next_session_entry(**{
+            **self.base, "stop_basis": "ema55", "stop_price": stop,
+            "target_price": target,
+        })
+        self.assertEqual(result["reason"], "entry_filters_passed_research_only")
+        self.assertEqual(result["stop_basis"], "ema55")
+
     def test_reward_risk_below_two_is_rejected(self):
         result = qualify_next_session_entry(**{**self.base, "target_price": 121.99})
         self.assertEqual(result["reason"], "reward_risk_below_1_to_2")

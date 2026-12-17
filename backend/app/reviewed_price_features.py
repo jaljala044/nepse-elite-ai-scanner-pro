@@ -15,7 +15,8 @@ from .source_trust_registry import _utc
 
 
 def reviewed_price_features(record, *, symbol, security_id, cutoff,
-                            latest_verified_session: str | None = None):
+                            latest_verified_session: str | None = None,
+                            verified_sessions: set[str] | None = None):
     """Reject mixed identity, incomplete candles and malformed histories."""
     rows = record.get("history")
     sessions = record.get("reviewed_sessions")
@@ -75,11 +76,22 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff,
                 latest_verified = latest_verified_session
         except ValueError:
             latest_verified = None
-    session_coverage_current = latest_verified is not None and days[-1] == latest_verified
+    calendar_rows_verified = (
+        verified_sessions is not None
+        and all(day in verified_sessions for day in days)
+    )
+    session_coverage_current = (
+        latest_verified is not None and days[-1] == latest_verified
+        and (verified_sessions is None or calendar_rows_verified)
+    )
     return {
         "history_sessions": len(days), "last_session": days[-1],
         "latest_verified_session": latest_verified,
         "session_coverage_status": "current" if session_coverage_current else "stale_or_unverified",
+        "unverified_history_sessions": (
+            [] if verified_sessions is None
+            else [day for day in days if day not in verified_sessions]
+        ),
         "trend": trend, "volume": volume, "structure": structure,
         "research_checks": {
             "data_quality": ("pass" if session_coverage_current else "unavailable"),

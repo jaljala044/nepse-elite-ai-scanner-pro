@@ -270,6 +270,9 @@ def transaction_reconciliation_by_idempotency_key(owner: str, idempotency_key: s
     if not key or len(key) > 200:
         raise ValueError("idempotency_key must contain 1 to 200 characters")
     with _connect() as con:
+        # Connection setup may have repaired legacy ledger sequences.
+        # Finish that migration before opening the read snapshot.
+        con.commit()
         # Keep the transaction, ledger, and archive flag on one SQLite snapshot.
         con.execute("BEGIN")
         row = con.execute(

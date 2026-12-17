@@ -520,7 +520,13 @@ def _refresh_news() -> dict[str, Any]:
         for item in rows:
             item["retrieved_at"] = retrieved_at
             items.append(item)
-        status["retrieved_at"] = retrieved_at
+        # A response-level refresh timestamp does not mean every publisher
+        # was contacted. Keep per-publisher retrieval provenance unset for
+        # publishers deliberately held pending or deferred to a later batch.
+        if status.get("status") not in {"pending_approval", "deferred"}:
+            status["retrieved_at"] = retrieved_at
+        else:
+            status["retrieved_at"] = None
         statuses.append(status)
     # Sort real publication instants by UTC. Date-only and timezone-unknown
     # values retain a separate lower-confidence ordering tier.

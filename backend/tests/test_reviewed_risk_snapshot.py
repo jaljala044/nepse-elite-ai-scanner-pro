@@ -707,7 +707,8 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                                        "latest_verified_session",
                                        "price_history_coverage_status"})
 
-    def _physical_http(self, *, mutate=None, config=None, change=None):
+    def _physical_http(self, *, mutate=None, config=None, change=None,
+                       expected_reason="trusted_server_evidence_unavailable"):
         import os
         from unittest.mock import patch
         from fastapi.testclient import TestClient
@@ -745,7 +746,10 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(data["decision"], "NO_TRADE")
         self.assertFalse(data["buy_authorized"])
         self.assertFalse(data["production_eligible"])
-        self.assertEqual(data.get("evidence_count", 0), 0)
+        self.assertEqual(data["reason"], expected_reason)
+        self.assertEqual(data["evidence_count"], 0)
+        if expected_reason == "future_cutoff":
+            self.assertEqual(data["evidence"], [])
         return data
 
 
@@ -765,7 +769,10 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self._physical_http(change={"decision_cutoff": (datetime.fromisoformat(self.cutoff.replace("Z", "+00:00")) - timedelta(seconds=1)).isoformat()})
 
     def test_http_orchestrated_future_cutoff(self):
-        self._physical_http(change={"decision_cutoff": "9998-01-01T00:00:00Z"})
+        self._physical_http(
+            change={"decision_cutoff": "9998-01-01T00:00:00Z"},
+            expected_reason="future_cutoff",
+        )
 
     def test_http_orchestrated_stale_cutoff(self):
         self._physical_http(change={"decision_cutoff": "2020-01-01T00:00:00Z"})

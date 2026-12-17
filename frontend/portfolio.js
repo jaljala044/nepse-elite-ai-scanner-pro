@@ -410,7 +410,7 @@
       return;
     }
     if (state.pendingTransactionStorageInvalid) {
-      setFormStatus("Pending transaction key is unreadable; storage is unavailable or malformed. No transaction will be submitted until the original retry identity is recovered or cleared through authenticated reconciliation.", true);
+      setFormStatus("pending transaction key is unreadable; storage is unavailable or malformed. No transaction will be submitted until the original retry identity is recovered or cleared through authenticated reconciliation.", true);
       return;
     }
     if (state.pendingTransaction && state.pendingTransaction.portfolio_id !== targetPortfolioId) {

@@ -14,7 +14,7 @@ const endpoint="/v1/account/chart-preferences";
   let account="a", denied=false, writes=0, hold=null, started=false;
   const snapshots={a:{account_scope:"a".repeat(64),revision:null,settings:null,layouts:[]},b:{account_scope:"b".repeat(64),revision:null,settings:null,layouts:[]}};
   await page.addInitScript(()=>{window.confirm=()=>true;});
-  await context.route("http://terminal.test/**",async route=>{
+  await context.route("http://127.0.0.1:8765/**",async route=>{
    const url=new URL(route.request().url()), method=route.request().method();
    if(url.pathname===endpoint){
     const send=(status,data)=>route.fulfill({status,contentType:"application/json",headers:{"Cache-Control":"private, no-store"},body:JSON.stringify(data)});
@@ -37,10 +37,11 @@ const endpoint="/v1/account/chart-preferences";
    if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404});
    return route.fulfill({path:file});
   });
-  await page.goto("http://terminal.test/");
+  await page.goto("http://127.0.0.1:8765/");
   const click=id=>page.locator("#"+id).evaluate(e=>e.click());
   const waitStatus=pattern=>page.waitForFunction(p=>new RegExp(p).test(document.getElementById("chart-sync-status").textContent),pattern);
   const rsi=()=>page.locator("#chart-period-rsi").inputValue();
+  assert.equal(await page.evaluate(()=>Boolean(window.isSecureContext&&navigator.locks)),true,"Web Locks require a secure context");
   await click("chart-settings-reset");
   await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)||"null")?.periods.rsi===14,key);
   await click("chart-sync-pull");await waitStatus("No account snapshot");
@@ -65,6 +66,7 @@ const endpoint="/v1/account/chart-preferences";
   release();hold=null;await completed;
   await page.waitForFunction(()=>document.getElementById("chart-sync-status").textContent.includes("cleared"));
   assert.equal(await rsi(),"14");
+  await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,0)));
   denied=true;await click("chart-sync-pull");await waitStatus("Synchronization unavailable");
   assert.equal(await rsi(),"14");
   await context.close();

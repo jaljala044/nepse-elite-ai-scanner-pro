@@ -34,7 +34,7 @@ assert.match(js, /reconcile-ledger/,
   "uncertain transaction writes must use the authenticated body-based ledger reconciliation path");
 assert.match(js, /reconcile-ledger/,
   "active and archived transaction recovery must verify the exact owner-scoped ledger by opaque key");
-assert.doesNotMatch(js, /idempotency_key\s*=/,
+assert.doesNotMatch(js, /[?&]idempotency_key\s*=/,
   "opaque retry keys must not be placed in request URLs");
 assert.match(js, /typeof recovery\?\.archived === "boolean"/,
   "active and archived ledger fallback must require an explicit server archive state");

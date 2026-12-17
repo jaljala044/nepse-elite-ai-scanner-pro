@@ -390,7 +390,10 @@
         state.pendingTransaction = null;
         try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
       }
-      const statusMessage = error instanceof TypeError
+      // A lost response can surface as TypeError, AbortError, or TimeoutError
+      // depending on the browser/runtime. Treat every transport-level failure
+      // without an HTTP status as an uncertain write and preserve the same key.
+      const statusMessage = error.status === undefined
         ? "Could not record transaction. Retry with the same idempotency key if the write outcome is uncertain."
         : (error.message || "Could not record transaction. Retry with the same idempotency key if the write outcome is uncertain.");
       setFormStatus(statusMessage, true);

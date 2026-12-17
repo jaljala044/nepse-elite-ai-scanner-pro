@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 from types import MappingProxyType
 from dataclasses import dataclass
@@ -19,6 +21,41 @@ from .source_trust_registry import (
     _utc, build_promotion_event, verify_promotion_ledger_text,
     verify_reviewer_signature, verify_source_registry,
 )
+
+
+_MAX_LEDGER_SNAPSHOT_BYTES = 64 * 1024 * 1024
+_MAX_IDENTITY_MANIFEST_BYTES = 32 * 1024 * 1024
+
+
+def _read_bounded_regular_file(path: str | Path, *, limit: int) -> bytes:
+    """Read one bounded regular-file descriptor without following symlinks."""
+    if type(limit) is not int or limit <= 0:
+        raise ValueError("artifact_size_limit_invalid")
+    flags = (os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    descriptor = os.open(str(path), flags)
+    try:
+        before = os.fstat(descriptor)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
+            raise ValueError("artifact_file_type_or_size_invalid")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(descriptor, min(65536, limit + 1 - total))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise ValueError("artifact_size_limit_exceeded")
+            chunks.append(chunk)
+        after = os.fstat(descriptor)
+        if (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns,
+                before.st_ctime_ns) != (after.st_dev, after.st_ino, after.st_size,
+                                        after.st_mtime_ns, after.st_ctime_ns):
+            raise ValueError("artifact_changed_during_read")
+        return b"".join(chunks)
+    finally:
+        os.close(descriptor)
 
 
 def normalized_record_sha256(record: dict[str, Any]) -> str:
@@ -111,7 +148,7 @@ def load_verified_ledger_snapshot(
 ) -> _VerifiedLedgerSnapshot:
     """Read and verify exactly one pinned byte snapshot, then index latest events."""
     path = Path(ledger_path)
-    snapshot = path.read_bytes()
+    snapshot = _read_bounded_regular_file(path, limit=_MAX_LEDGER_SNAPSHOT_BYTES)
     if hashlib.sha256(snapshot).hexdigest() != trusted_ledger_sha256:
         raise ValueError("promotion_snapshot_digest_mismatch")
     audit = verify_promotion_ledger_text(snapshot.decode("utf-8"))

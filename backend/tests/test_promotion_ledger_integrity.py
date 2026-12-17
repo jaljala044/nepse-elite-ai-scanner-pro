@@ -8,6 +8,8 @@ from app.source_trust_registry import (
     _event_hash, verify_promotion_ledger_text, append_promotion_event,
     verify_promotion_ledger, active_promoted_record_ids,
 )
+from app.reviewed_capture_verification import load_verified_ledger_snapshot
+import hashlib
 
 
 def chain(ids):
@@ -87,13 +89,41 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             self.assertEqual(len(after["warnings"]), 2)
             self.assertEqual(active_promoted_record_ids(path), set())
 
+    def test_recordless_refused_revocation_is_audit_only_for_pinned_provider_snapshot(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            append_promotion_event(path, {
+                "decision_id": "accepted-prior-promotion",
+                "action": "promote", "record_id": "RECORD-1",
+                "accepted": True,
+            })
+            append_promotion_event(path, {
+                "decision_id": "refused-revocation-without-target",
+                "action": "revoke", "record_id": None,
+                "accepted": False,
+                "reasons": ["record_id_required_for_revocation"],
+            })
+            audit_result = verify_promotion_ledger(path)
+            self.assertTrue(audit_result["valid"])
+            self.assertEqual(active_promoted_record_ids(path), {"RECORD-1"})
+            raw = path.read_bytes()
+            snapshot = load_verified_ledger_snapshot(
+                path, trusted_ledger_sha256=hashlib.sha256(raw).hexdigest(),
+                trusted_ledger_head=audit_result["last_event_sha256"],
+            )
+            self.assertIn("RECORD-1", snapshot.latest_by_record)
+            self.assertEqual(
+                json.loads(snapshot.latest_by_record["RECORD-1"])["decision_id"],
+                "accepted-prior-promotion",
+            )
+
     def test_valid_append_after_legacy_event_without_decision_id(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"
             legacy = {"action": "reject", "record_id": None, "accepted": False,
                       "previous_event_sha256": None}
             legacy["event_sha256"] = _event_hash(legacy)
-            path.write_text(json.dumps(legacy) + "\\n")
+            path.write_text(json.dumps(legacy) + "\n")
             appended = append_promotion_event(path, {
                 "decision_id": "valid-after-legacy", "action": "reject",
                 "record_id": None, "accepted": False,

@@ -10,6 +10,8 @@ class SecurityTests(unittest.TestCase):
         app=FastAPI()
         @app.post("/v1/research/broker-context")
         def echo(body:dict): return body
+        @app.post("/v1/research/horizon-screen")
+        def horizon_echo(body:dict): return body
         app.add_middleware(BrokerResearchSecurity)
         self.client=TestClient(app)
         self.path="/v1/research/broker-context"
@@ -44,3 +46,17 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(limited.status_code,429)
             self.assertEqual(limited.headers.get("cache-control"),"private, no-store, max-age=0")
             self.assertEqual(limited.headers.get("retry-after"),"60")
+
+    def test_horizon_screen_uses_preparse_body_limit_and_request_budget(self):
+        with patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": "test-only-secret"}), \
+             patch("app.broker_research_security.MAX_BYTES", 64):
+            self.path = "/v1/research/horizon-screen"
+            oversized = self.client.post(self.path, content=b"x" * 65, headers=self.auth)
+            self.assertEqual(oversized.status_code, 413)
+            self.assertEqual(oversized.headers.get("cache-control"),
+                             "private, no-store, max-age=0")
+            success = self.client.post(self.path, json={"symbol": "NABIL"},
+                                       headers=self.auth)
+            self.assertEqual(success.status_code, 200)
+            self.assertEqual(success.json(), {"symbol": "NABIL"})
+            self.assertEqual(success.headers.get("pragma"), "no-cache")

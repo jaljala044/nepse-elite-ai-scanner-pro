@@ -21,8 +21,13 @@ Phase-1 verification. Research-only posture; no production claims.
   (`x-nepse-proxy-secret` ≥32 chars + `x-nepse-subject`, see
   `backend/app/private_accounts.py`). Research POST routes additionally require
   `Authorization: Bearer ...` from `NEPSE_BROKER_RESEARCH_TOKEN`.
-  `deploy/staging/Caddyfile.example` injects both identity and Bearer headers
-  server-side after Basic auth; browser clients must not receive the token.
+  Caddy injects that token server-side, but the grants are route-scoped:
+  `/v1/research/horizon-screen` uses the general staging reviewer credential;
+  existing broker analytics and `/v1/research/scoped-history` require the
+  separate `NEPSE_BROKER_STAGING_USER` / `NEPSE_BROKER_STAGING_PASSWORD_HASH`
+  credential and broker subject. A general staging user cannot inherit the
+  broker/history grant. Browser clients must not receive the Bearer token.
+  The catch-all proxy handler injects identity only, never a research Bearer.
   `NEPSE_DEPLOYMENT_MODE=private` extends proxy identity checks to all
   non-`/health` routes; ingest/import routes additionally require subject ∈
   `NEPSE_ADMIN_SUBJECTS`.
@@ -77,8 +82,11 @@ curl -s http://127.0.0.1:8000/health   # {"status":"ok",...}
 #    copy deploy/staging/Caddyfile.example -> /etc/caddy/Caddyfile
 #    set env: NEPSE_STAGING_DOMAIN, NEPSE_STAGING_USER,
 #             NEPSE_STAGING_PASSWORD_HASH (caddy hash-password),
-#             NEPSE_PROXY_SECRET (same as .env.staging),
-#             NEPSE_STAGING_SUBJECT
+#             NEPSE_STAGING_SUBJECT,
+#             NEPSE_BROKER_STAGING_USER,
+#             NEPSE_BROKER_STAGING_PASSWORD_HASH (a DISTINCT hash),
+#             NEPSE_BROKER_STAGING_SUBJECT,
+#             NEPSE_PROXY_SECRET (same as .env.staging)
 systemctl reload caddy   # or: caddy run --config /etc/caddy/Caddyfile
 ```
 
@@ -87,8 +95,8 @@ systemctl reload caddy   # or: caddy run --config /etc/caddy/Caddyfile
 - **Domain + TLS**: staging needs a real domain (or `tls internal` for a
   private domain) — owner must supply.
 - **Secrets**: `NEPSE_PROXY_SECRET`, `NEPSE_BROKER_RESEARCH_TOKEN`, admin
-  subjects and proxy credentials — owner-generated; templates contain only
-  placeholders.
+  subjects, general staging credentials and the distinct broker-staging
+  credentials — owner-generated; templates contain only placeholders.
 - **Host**: provisioning the VM/container service is owner infrastructure.
 - **PR merge**: this branch must be reviewed/merged before deploy.
 - **Data freshness**: market-data feeds are captured by scheduled GitHub

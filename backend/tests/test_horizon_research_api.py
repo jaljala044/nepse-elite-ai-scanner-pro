@@ -199,6 +199,18 @@ class HorizonResearchApiTests(unittest.TestCase):
                                  "trusted_server_evidence_unavailable")
                 self.assertFalse(response.json()["buy_authorized"])
 
+    def test_provider_signed_session_denials_preserve_specific_reason(self):
+        for reason in ("signed_session_date_after_cutoff", "invalid_signed_session_date"):
+            with self.subTest(reason=reason):
+                response, count = self.post_with_provider(
+                    result=self.provider_response(reason=reason)
+                )
+                self.assertEqual(count, 1)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["reason"], reason)
+                self.assertEqual(response.json()["decision"], "NO_TRADE")
+                self.assertFalse(response.json()["buy_authorized"])
+
     def test_provider_unknown_reason_denied(self):
         self.assert_provider_denied(self.provider_response(reason="/private/synthetic-key"))
 

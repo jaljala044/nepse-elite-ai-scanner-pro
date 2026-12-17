@@ -24,11 +24,16 @@
     const end=Date.parse(latest.date+"T00:00:00Z"),start=end-363*86400000;
     const startDate=new Date(start).toISOString().slice(0,10);
     const windowRows=rows.filter(row=>row.date>=startDate);
-    // The inclusive 364-calendar-day window is covered when the observed
-    // history reaches its first date and includes the latest session. Do not
-    // impose an arbitrary session-count threshold: valid sparse histories are
-    // reported as observed ranges, not as complete market-session coverage.
-    if(!covered)return {status:"insufficient_history",latest:{...latest},range:null,required_start:startDate,available_start:rows[0].date,window_session_count:windowRows.length};
+    // Trading sessions do not occur every calendar day. Require an observed
+    // session near the start of the requested 364-day window; a lone old row
+    // plus today's row must not masquerade as full-window coverage.
+    const firstWindowDate=windowRows[0]?.date;
+    const firstWindowTime=firstWindowDate?Date.parse(firstWindowDate+"T00:00:00Z"):NaN;
+    const covered=Number.isFinite(firstWindowTime)
+      && firstWindowTime>=start
+      && firstWindowTime-start<=14*86400000
+      && windowRows.length>=2;
+    if(!covered)return {status:"insufficient_history",latest:{...latest},range:null,required_start:startDate,available_start:rows[0].date,window_start_observed:firstWindowDate||null,window_session_count:windowRows.length};
     const high=Math.max(...windowRows.map(row=>row.high)),low=Math.min(...windowRows.map(row=>row.low));
     const position=high===low?50:Math.max(0,Math.min(100,(latest.close-low)/(high-low)*100));
     return {status:"available",latest:{...latest},range:{start:startDate,end:latest.date,high,low,position},required_start:startDate,available_start:rows[0].date};

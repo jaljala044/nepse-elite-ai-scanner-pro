@@ -1,5 +1,6 @@
 """Authenticated HTTP routes for private portfolio accounting."""
 from decimal import Decimal
+import hashlib
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
@@ -33,7 +34,12 @@ def _owner(request: Request) -> str:
 
 @router.get("")
 def portfolios(request: Request):
-    return {"portfolios": service.list_portfolios(_owner(request))}
+    owner = _owner(request)
+    # Opaque stable account scope lets the browser isolate pending retry keys
+    # across account switches without exposing the authenticated subject.
+    account_scope = hashlib.sha256(owner.encode("utf-8")).hexdigest()
+    return {"account_scope": account_scope,
+            "portfolios": service.list_portfolios(owner)}
 
 
 @router.post("", status_code=201)

@@ -339,7 +339,7 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
     if not existing["valid"]:
         raise ValueError("cannot append to an invalid promotion ledger")
     for prior in existing["events"]:
-        if prior["decision_id"] == event.get("decision_id"):
+        if prior.get("decision_id") == event.get("decision_id"):
             comparable = {k: v for k, v in prior.items() if k not in {"previous_event_sha256", "event_sha256"}}
             if comparable == event:
                 return {"idempotent": True, "event": prior}

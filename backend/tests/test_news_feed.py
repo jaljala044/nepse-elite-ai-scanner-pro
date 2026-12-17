@@ -317,6 +317,7 @@ class NewsPublisherParserTests(unittest.TestCase):
         with (
             patch.dict("app.news_feed.PUBLISHER_ACCESS_APPROVALS",
                        {source["id"]: True for source in SOURCES}),
+            patch("app.news_feed._publisher_cursor", 0),
             patch("app.news_feed._fetch_source", side_effect=fake_fetch),
             patch("app.news_feed.PUBLISHER_FETCH_DEADLINE_SECONDS", 0.05),
             patch("app.news_feed.PUBLISHER_COLLECTION_GRACE_SECONDS", 0.05),
@@ -351,6 +352,7 @@ class NewsPublisherParserTests(unittest.TestCase):
             with (
                 patch.dict("app.news_feed.PUBLISHER_ACCESS_APPROVALS",
                            {source["id"]: True for source in SOURCES}),
+                patch("app.news_feed._publisher_cursor", 0),
                 patch("app.news_feed._fetch_source", side_effect=fake_fetch),
             ):
                 with ThreadPoolExecutor(max_workers=5) as pool:

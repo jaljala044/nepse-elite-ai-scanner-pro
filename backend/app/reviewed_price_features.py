@@ -5,6 +5,7 @@ capture against the review ledger. This module does not certify sessions,
 adjustments, or finality and never authorizes trading.
 """
 from datetime import date, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from math import isfinite
 
 from .market_structure import detect_structure
@@ -47,16 +48,28 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff,
             raise ValueError("history_row_after_capture")
         if row.get("completed") is not True:
             raise ValueError("incomplete_candle")
+        decimal_values = {}
         values = {}
         for name in ("open", "high", "low", "close", "volume"):
-            value = row[name]
-            if isinstance(value, bool):
+            raw_value = row[name]
+            if isinstance(raw_value, bool):
                 raise ValueError("invalid_numeric_field")
-            value = float(value)
-            if not isfinite(value) or (value < 0 if name == "volume" else value <= 0):
+            try:
+                exact_value = Decimal(str(raw_value).strip())
+            except (InvalidOperation, TypeError, ValueError):
+                raise ValueError("invalid_numeric_field") from None
+            if (not exact_value.is_finite()
+                    or (exact_value < 0 if name == "volume" else exact_value <= 0)
+                    or (name == "volume" and exact_value != exact_value.to_integral_value())):
                 raise ValueError("invalid_numeric_field")
+            value = float(exact_value)
+            if not isfinite(value):
+                raise ValueError("invalid_numeric_field")
+            decimal_values[name] = exact_value
             values[name] = value
-        if values["high"] < max(values["open"], values["close"], values["low"]) or values["low"] > min(values["open"], values["close"]):
+        if (decimal_values["high"] < max(decimal_values["open"], decimal_values["close"],
+                                         decimal_values["low"])
+                or decimal_values["low"] > min(decimal_values["open"], decimal_values["close"])):
             raise ValueError("invalid_ohlc")
         normalized.append({"session_date": day.isoformat(), "date": day.isoformat(), **values})
     normalized.sort(key=lambda row: row["session_date"])

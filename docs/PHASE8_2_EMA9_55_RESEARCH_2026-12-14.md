@@ -53,9 +53,10 @@ The code now implements a two-stage research boundary:
    scheduling. It does not use future bars.
 2. qualify_next_session_entry runs only after the scheduled session open is
    observed. It checks the exact session date, <=3% opening gap, confirmation
-   volume >=10,000, explicit liquidity/news/corporate-action clearances, a
-   manually placed stop below support or EMA55, a manual target >=2R, and
-   explicit trailing-stop confirmation.
+   confirmation-day volume >=10,000 bound to the exact completed candle date,
+   explicit liquidity/news/corporate-action clearances, a manually placed stop
+   below support or EMA55, a manual target >=2R, and explicit trailing-stop
+   confirmation.
 3. evaluate_exit_condition reports a completed close below EMA55 or a
    confirmed breakdown. It never submits or places an order.
 

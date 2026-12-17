@@ -13,10 +13,11 @@ This notebook is an execution wrapper for the existing, pinned implementation an
 
 ## Reproducibility and safety
 
-- Pinned source: PR #624, branch chatgpt/phase8-ema9-55-research, commit d7c8c8e2069e291c1f7fe57b085230a75d913abe.
+- Pinned source: PR #624, branch chatgpt/phase8-ema9-55-research, commit b1485d6ba0b8929f61523db729dffbfffaaae506.
 - Only Python's standard library and the repository's existing tests are used; no market-data downloads, paid API, credentials or historical collection.
 - The manifest records the actual checked-out commit, source branch tip, actual execution environment, UTC timestamps, per-suite test counts/results, and SHA-256 plus byte counts for every saved log/report output.
 - A run outside Google Colab is explicitly marked NOT_EXECUTED_IN_COLAB; a local run is not accepted as the required Colab execution evidence.
+- The user's recoverable chat-specified EMA 9/55 rules are documented in `docs/PHASE8_2_EMA9_55_RESEARCH_2026-12-14.md`; the original prompt artifact itself remains missing. The manifest therefore records `CHAT_SPECIFICATION_RECONCILED_ORIGINAL_ARTIFACT_MISSING`, not source-artifact recovery.
 - Real-data qualification remains BLOCKED_REAL_DATA (zero reviewed rows and zero admitted symbols).
 - The original full strategy prompt was not recovered. PR #624 deliberately keeps exit/stop/target rules blocked and always returns NO TRADE. Synthetic tests are not a backtest, performance result or evidence of profitability.
 - A failed suite still writes the manifest, report and logs before the notebook raises an error.

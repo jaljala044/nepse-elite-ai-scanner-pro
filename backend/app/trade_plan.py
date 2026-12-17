@@ -16,9 +16,11 @@ from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 from datetime import date, datetime, timedelta, timezone
 from fractions import Fraction
 from typing import Any
+import re
 
 HORIZONS = ("t_plus_2", "swing", "positional", "investment")
 MIN_GROSS_RR = Decimal("2")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_COST_PCT = Decimal("10")  # per-component cap, percent units
 
 
@@ -72,6 +74,39 @@ def _percent_cap(value: Any, field: str) -> Decimal:
     if percent < 0 or percent > 100:
         raise ValueError(f"{field}_out_of_range")
     return percent
+
+
+def _floor_ratio(numerator: Decimal, denominator: Decimal) -> int:
+    """Floor an exact Decimal ratio without context-rounded division."""
+    if numerator < 0 or denominator <= 0:
+        raise ValueError("invalid_quantity_ratio")
+    return Fraction(numerator) // Fraction(denominator)
+
+
+def _evidence_records_valid(value: Any, *, cutoff: datetime,
+                            cutoff_day: date) -> bool:
+    if not isinstance(value, list) or not value:
+        return False
+    for item in value:
+        if not isinstance(item, dict):
+            return False
+        if any(not isinstance(item.get(key), str) or not item[key].strip()
+               for key in ("record_id", "source_id", "schema_version",
+                           "record_type", "available_at", "session_date")):
+            return False
+        if not isinstance(item.get("payload_sha256"), str) or not _SHA256.fullmatch(item["payload_sha256"]):
+            return False
+        try:
+            available = datetime.fromisoformat(item["available_at"].replace("Z", "+00:00"))
+            session = date.fromisoformat(item["session_date"])
+            if (available.tzinfo is None or available.utcoffset() is None
+                    or available.astimezone(timezone.utc) > cutoff.astimezone(timezone.utc)
+                    or session.isoformat() != item["session_date"]
+                    or session > cutoff_day):
+                return False
+        except (TypeError, ValueError, OverflowError):
+            return False
+    return True
 
 
 def _meets_minimum_gross_rr(target: Decimal, entry: Decimal,
@@ -210,16 +245,34 @@ def build_trade_plan(plan: dict, *, horizon: str,
     if not eligible:
         return {**base, "status": "eligibility_unverified",
                 "reasons": ["upstream_horizon_eligibility_not_verified"]}
+    if not isinstance(as_of, str) or not as_of.strip():
+        return {**base, "reasons": ["decision_cutoff_required"]}
+    try:
+        cutoff_instant = datetime.fromisoformat(as_of.replace("Z", "+00:00"))
+        if cutoff_instant.tzinfo is None or cutoff_instant.utcoffset() is None:
+            raise ValueError
+        cutoff_instant = cutoff_instant.astimezone(timezone.utc)
+        cutoff_day = cutoff_instant.astimezone(
+            timezone(timedelta(hours=5, minutes=45))).date()
+    except (TypeError, ValueError, OverflowError):
+        return {**base, "reasons": ["invalid_as_of"]}
 
-    # Investment-horizon plans additionally require verified fundamental
-    # and valuation evidence plus explicit risk evidence.
+    # Investment plans require source-bound, point-in-time fundamental,
+    # valuation and risk records; a status label alone is insufficient.
     if horizon == "investment":
         fund = plan.get("fundamental_valuation_evidence")
-        fund_ok = isinstance(fund, dict) and fund.get("status") == "verified" \
-            and isinstance(fund.get("metrics"), dict) and fund["metrics"]
-        risk_ok = isinstance(plan.get("risk_evidence"), dict) \
-            and plan["risk_evidence"].get("status") in {"verified",
-                                                        "observed"}
+        risk = plan.get("risk_evidence")
+        fund_ok = (isinstance(fund, dict) and fund.get("status") == "verified"
+                   and isinstance(fund.get("metrics"), dict) and bool(fund["metrics"])
+                   and _evidence_records_valid(fund.get("evidence_records"),
+                                               cutoff=cutoff_instant,
+                                               cutoff_day=cutoff_day))
+        risk_status = risk.get("status") if isinstance(risk, dict) else None
+        risk_ok = (isinstance(risk, dict) and isinstance(risk_status, str)
+                   and risk_status in {"verified", "observed"}
+                   and _evidence_records_valid(risk.get("evidence_records"),
+                                               cutoff=cutoff_instant,
+                                               cutoff_day=cutoff_day))
         if not (fund_ok and risk_ok):
             return {**base,
                     "reasons": ["investment_requires_verified_"
@@ -286,7 +339,10 @@ def build_trade_plan(plan: dict, *, horizon: str,
         if (not isinstance(evidence, dict)
                 or evidence.get("level_status") != "inferred_chart_level"
                 or not isinstance(raw_evidence_dates, list)
-                or not raw_evidence_dates):
+                or not raw_evidence_dates
+                or not _evidence_records_valid(evidence.get("evidence_records"),
+                                               cutoff=cutoff_instant,
+                                               cutoff_day=cutoff_day)):
             raise ValueError("level_provenance_missing")
         validated_evidence_dates = []
         for raw_date in raw_evidence_dates:
@@ -371,17 +427,20 @@ def build_trade_plan(plan: dict, *, horizon: str,
                               positive=True)
             risk_pct = _percent_cap(
                 sizing.get("risk_pct"), "sizing_risk_pct") / 100
-            pos_cap = (
+            requested_pos_cap = (
                 _percent_cap(sizing.get("max_position_pct"), "max_position_pct")
                 if sizing.get("max_position_pct") is not None
                 else max_position_pct
-            ) / 100
-            exp_cap = (
+            )
+            requested_exp_cap = (
                 _percent_cap(sizing.get("max_total_exposure_pct"),
                              "max_total_exposure_pct")
                 if sizing.get("max_total_exposure_pct") is not None
                 else max_exposure_pct
-            ) / 100
+            )
+            # Request-level sizing cannot loosen the outer caller/server caps.
+            pos_cap = min(max_position_pct, requested_pos_cap) / 100
+            exp_cap = min(max_total_exposure_pct_of_equity, requested_exp_cap) / 100
             risk_budget = equity * risk_pct
             risk_per_unit = (worst_entry * (1 + (buy_frac if cost_status ==
                                                  "applied" else 0))
@@ -389,12 +448,10 @@ def build_trade_plan(plan: dict, *, horizon: str,
                                             "applied" else 0)))
             if risk_per_unit <= 0:
                 raise ValueError("nonpositive_risk_per_unit")
-            qty = int((risk_budget / risk_per_unit).to_integral_value(
-                rounding=ROUND_FLOOR))
+            qty = _floor_ratio(risk_budget, risk_per_unit)
             # Per-position concentration cap on worst-case notional.
             pos_notional_cap = equity * pos_cap / worst_entry
-            qty = min(qty, int(pos_notional_cap.to_integral_value(
-                rounding=ROUND_FLOOR)))
+            qty = min(qty, _floor_ratio(equity * pos_cap, worst_entry))
             addon_qty = 0
             addon_risk = Decimal(0)
             if add_on is not None:
@@ -418,18 +475,14 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 # risk budget; they can never increase total stop risk.
                 addon_budget = min(requested_addon_budget,
                                    remaining_risk_budget)
-                addon_qty = int(max(Decimal(0), min(
-                    qty,
-                    (addon_budget / addon_risk_per_unit).to_integral_value(
-                        rounding=ROUND_FLOOR))))
+                addon_qty = max(0, min(
+                    qty, _floor_ratio(addon_budget, addon_risk_per_unit)))
                 addon_risk = Decimal(addon_qty) * addon_risk_per_unit
             total_qty = qty + addon_qty
             # Apply both combined exposure and concentration caps before
             # allocating the final base/add-on legs.
-            exp_cap_qty = int((equity * exp_cap / worst_entry
-                               ).to_integral_value(rounding=ROUND_FLOOR))
-            position_cap_qty = int((equity * pos_cap / worst_entry
-                                    ).to_integral_value(rounding=ROUND_FLOOR))
+            exp_cap_qty = _floor_ratio(equity * exp_cap, worst_entry)
+            position_cap_qty = _floor_ratio(equity * pos_cap, worst_entry)
             total_qty = min(total_qty, exp_cap_qty, position_cap_qty)
             capped_by = []
             if total_qty < qty + addon_qty:
@@ -441,9 +494,8 @@ def build_trade_plan(plan: dict, *, horizon: str,
                     raise ValueError("median_turnover_required_for_liquidity_cap")
                 turnover = _decimal(plan.get("median_turnover"),
                                     "median_turnover", positive=True)
-                liq_qty = int((turnover * liquidity_cap_pct
-                               / 100 / worst_entry).to_integral_value(
-                                   rounding=ROUND_FLOOR))
+                liq_qty = _floor_ratio(
+                    turnover * liquidity_cap_pct / 100, worst_entry)
                 if total_qty > liq_qty:
                     total_qty = liq_qty
                     capped_by.append("liquidity_participation")

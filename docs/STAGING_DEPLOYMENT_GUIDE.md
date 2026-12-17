@@ -17,11 +17,15 @@ Phase-1 verification. Research-only posture; no production claims.
   PR #536 — not duplicated here). `/v1/research/readiness` reports module
   readiness honestly; `/v1/market-health` returns `insufficient_evidence`
   by design (no fabricated scores).
-- **Auth**: private account/portfolio routes always require proxy identity
-  headers (`x-nepse-proxy-secret` ≥32 chars + `x-nepse-subject`, see
-  `backend/app/private_accounts.py`). `NEPSE_DEPLOYMENT_MODE=private`
-  extends auth to **all** non-`/health` routes; ingest/import routes
-  additionally require subject ∈ `NEPSE_ADMIN_SUBJECTS`.
+- **Auth**: private account/portfolio routes require proxy identity headers
+  (`x-nepse-proxy-secret` ≥32 chars + `x-nepse-subject`, see
+  `backend/app/private_accounts.py`). Research POST routes additionally require
+  `Authorization: Bearer ...` from `NEPSE_BROKER_RESEARCH_TOKEN`.
+  `deploy/staging/Caddyfile.example` injects both identity and Bearer headers
+  server-side after Basic auth; browser clients must not receive the token.
+  `NEPSE_DEPLOYMENT_MODE=private` extends proxy identity checks to all
+  non-`/health` routes; ingest/import routes additionally require subject ∈
+  `NEPSE_ADMIN_SUBJECTS`.
 - **Images**: `Dockerfile` = API-only; `Dockerfile.research` = full-stack
   (recommended for staging — one container serves UI + API).
 
@@ -55,8 +59,11 @@ git checkout deploy/staging-phase1
 
 # 1. Secrets (never commit)
 cp deploy/staging/env.staging.example deploy/staging/.env.staging
-#    fill NEPSE_PROXY_SECRET: openssl rand -hex 32
+#    generate NEPSE_PROXY_SECRET and NEPSE_BROKER_RESEARCH_TOKEN separately:
+#      openssl rand -hex 32
 #    set NEPSE_ADMIN_SUBJECTS to the reviewer subject(s)
+#    make both secret variables available to Caddy; compose env_file passes
+#    NEPSE_BROKER_RESEARCH_TOKEN to the API container.
 
 # 2. Build + start (first build compiles the frontend; ~5-10 min)
 docker compose -f deploy/staging/compose.staging.yaml \
@@ -79,8 +86,9 @@ systemctl reload caddy   # or: caddy run --config /etc/caddy/Caddyfile
 
 - **Domain + TLS**: staging needs a real domain (or `tls internal` for a
   private domain) — owner must supply.
-- **Secrets**: `NEPSE_PROXY_SECRET`, admin subjects, proxy credentials —
-  owner-generated; none are in the repo.
+- **Secrets**: `NEPSE_PROXY_SECRET`, `NEPSE_BROKER_RESEARCH_TOKEN`, admin
+  subjects and proxy credentials — owner-generated; templates contain only
+  placeholders.
 - **Host**: provisioning the VM/container service is owner infrastructure.
 - **PR merge**: this branch must be reviewed/merged before deploy.
 - **Data freshness**: market-data feeds are captured by scheduled GitHub

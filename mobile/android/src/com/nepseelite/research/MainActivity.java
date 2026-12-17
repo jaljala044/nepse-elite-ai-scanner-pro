@@ -59,7 +59,7 @@ public final class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("NEPSE ELITE"); title.setTextSize(30); root.addView(title);
         TextView description = new TextView(this);
-        description.setText("Research terminal • Android beta\n\nEnter your authorized HTTPS staging server. No market data is bundled. AI/BUY remains disabled on the qualified research deployment.");
+        description.setText("Research terminal • Android beta\n\nEnter your authorized HTTPS staging server. Read-only preview; transaction writes are not supported. No market data is bundled. AI/BUY remains disabled on the qualified research deployment.");
         description.setTextSize(16); root.addView(description);
         EditText address = new EditText(this);
         address.setSingleLine(true);
@@ -100,6 +100,14 @@ public final class MainActivity extends Activity {
         s.setSaveFormData(false); s.setGeolocationEnabled(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
         web.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
+                // Preview only: deny mutation requests, including portfolio writes.
+                // Server-side read-only authorization is still mandatory for qualification.
+                if (!sameOrigin(req.getUrl().toString()) || !("GET".equals(req.getMethod()) || "HEAD".equals(req.getMethod()))) {
+                    return new WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", java.util.Collections.emptyMap(), new java.io.ByteArrayInputStream(new byte[0]));
+                }
+                return null;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
                 if (!sameOrigin(request.getUrl().toString())) {
                     if (request.isForMainFrame()) status.setText("External navigation blocked. Open publisher links separately in your browser.");
@@ -118,10 +126,10 @@ public final class MainActivity extends Activity {
             }
             @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon) {
                 if (!sameOrigin(url)) { v.stopLoading(); status.setText("Untrusted navigation blocked."); }
-                else status.setText("Connected server: " + origin.getHost());
+                else status.setText("Connecting to " + origin.getHost());
             }
             @Override public void onReceivedHttpAuthRequest(WebView v,HttpAuthHandler handler,String host,String realm) {
-                if (origin == null || !origin.getHost().equalsIgnoreCase(host) || !sameOrigin(v.getUrl())
+                if (origin == null || !origin.getHost().equalsIgnoreCase(host) || web != v
                     || ++authChallenges > 3 || authDialog != null) { handler.cancel(); return; }
                 LinearLayout fields = new LinearLayout(MainActivity.this); fields.setOrientation(LinearLayout.VERTICAL);
                 EditText user = new EditText(MainActivity.this); user.setHint("Username"); user.setSingleLine(true);

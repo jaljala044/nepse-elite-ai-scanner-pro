@@ -27,3 +27,6 @@
 .portfolio-form button:disabled{opacity:.6;cursor:wait}
 @media(max-width:700px){.portfolio-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.portfolio-form-row{align-items:stretch;flex-direction:column}.portfolio-form-row button{width:100%}}
 @media(max-width:420px){.portfolio-form-grid{grid-template-columns:1fr}.portfolio-form{padding:12px}}
+
+/* Keep the crosshair readout from shifting the chart between pointermove and click. */
+#chart-readout{height:1.5em;min-height:1.5em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

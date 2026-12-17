@@ -112,7 +112,7 @@ class ReviewedCaptureTests(unittest.TestCase):
 
     def test_ledger_snapshot_size_limit_is_enforced_on_read(self):
         from unittest.mock import patch
-        with patch("app.reviewed_capture_verification._MAX_LEDGER_SNAPSHOT_BYTES", 1):
+        with patch("app.reviewed_capture_verification.MAX_PROMOTION_LEDGER_BYTES", 1):
             with self.assertRaisesRegex(ValueError, "artifact_file_type_or_size_invalid|artifact_size_limit_exceeded"):
                 load_verified_ledger_snapshot(
                     self.path, trusted_ledger_sha256=self.snapshot_sha,

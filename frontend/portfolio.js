@@ -86,8 +86,8 @@
     byId("portfolio-form-status").dataset.state = error ? "error" : "normal";
   }
   function setBusy(form, busy) {
-    for (const button of form.querySelectorAll('button[type="submit"]')) {
-      button.disabled = busy;
+    for (const control of form.querySelectorAll("button, input, select, textarea")) {
+      control.disabled = busy;
     }
     form.setAttribute("aria-busy", busy ? "true" : "false");
   }
@@ -434,7 +434,12 @@
     }
   });
 
-  byId("portfolio-transaction-form").addEventListener("reset", () => {
+  byId("portfolio-transaction-form").addEventListener("reset", event => {
+    if (state.pendingTransaction) {
+      event.preventDefault();
+      setFormStatus("The transaction draft cannot be discarded while its original write is unresolved. Reconcile it first so the same transaction details and retry key remain available.", true);
+      return;
+    }
     state.transactionDraftPortfolioId = "";
   });
   byId("portfolio-preference-form").addEventListener("reset", () => {

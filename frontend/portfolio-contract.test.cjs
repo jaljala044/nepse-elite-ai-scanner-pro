@@ -22,8 +22,10 @@ for (const contract of [
 ]) assert.ok(js.includes(contract), "missing portfolio workflow contract: " + contract);
 assert.doesNotMatch(js, /localStorage/,
   "private portfolio contents must not be persisted in durable browser storage");
-assert.match(js, /sessionStorage\.setItem\(PENDING_TRANSACTION_STORAGE_KEY, JSON\.stringify\(state\.pendingTransaction\)\)/,
+assert.match(js, /sessionStorage\.setItem\(PENDING_TRANSACTION_STORAGE_KEY, JSON\.stringify\(pending\)\)/,
   "only the opaque pending idempotency key and portfolio target may survive a reload");
+assert.match(js, /const pending = state\.pendingTransaction \|\| \{ key: idempotencyKey\(\), portfolio_id: targetPortfolioId \};/,
+  "new retry envelopes must contain only the opaque key and portfolio target");
 assert.match(js, /transactionDraftPortfolioId/,
   "transaction draft must remain bound to the portfolio selected when editing began");
 assert.match(js, /preferenceDraftPortfolioId/,

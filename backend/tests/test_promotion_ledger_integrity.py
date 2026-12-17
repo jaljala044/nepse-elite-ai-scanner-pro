@@ -123,7 +123,7 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             legacy = {"action": "reject", "record_id": None, "accepted": False,
                       "previous_event_sha256": None}
             legacy["event_sha256"] = _event_hash(legacy)
-            path.write_text(json.dumps(legacy) + "\n")
+            path.write_text(json.dumps(legacy))  # Legacy final record has no newline.
             appended = append_promotion_event(path, {
                 "decision_id": "valid-after-legacy", "action": "reject",
                 "record_id": None, "accepted": False,
@@ -131,6 +131,45 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             self.assertFalse(appended["idempotent"])
             self.assertTrue(verify_promotion_ledger(path)["valid"])
             self.assertEqual(len(verify_promotion_ledger(path)["events"]), 2)
+
+
+    def test_append_enforces_exact_reader_size_limit(self):
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            first = append_promotion_event(path, {
+                "decision_id": "first", "action": "reject",
+                "record_id": None, "accepted": False,
+            })["event"]
+            original = path.read_bytes()
+            second = {
+                "decision_id": "second", "action": "reject",
+                "record_id": None, "accepted": False,
+                "previous_event_sha256": first["event_sha256"],
+            }
+            second["event_sha256"] = _event_hash(second)
+            next_line = (json.dumps(second, sort_keys=True,
+                                    separators=(",", ":")) + "\\n").encode()
+            exact_size = len(original) + len(next_line)
+
+            with patch("app.source_trust_registry.MAX_PROMOTION_LEDGER_BYTES",
+                       exact_size - 1):
+                with self.assertRaisesRegex(ValueError, "size limit exceeded"):
+                    append_promotion_event(path, {
+                        "decision_id": "second", "action": "reject",
+                        "record_id": None, "accepted": False,
+                    })
+            self.assertEqual(path.read_bytes(), original)
+
+            with patch("app.source_trust_registry.MAX_PROMOTION_LEDGER_BYTES",
+                       exact_size):
+                append_promotion_event(path, {
+                    "decision_id": "second", "action": "reject",
+                    "record_id": None, "accepted": False,
+                })
+            self.assertEqual(path.stat().st_size, exact_size)
+            self.assertTrue(verify_promotion_ledger(path)["valid"])
 
     def test_payload_tampering(self):
         events = chain(["a", "b"])

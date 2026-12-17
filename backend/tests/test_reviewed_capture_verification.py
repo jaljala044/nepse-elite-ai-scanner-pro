@@ -193,6 +193,22 @@ class ReviewedCaptureTests(unittest.TestCase):
             trusted_ledger_head=appended["event_sha256"])
         self.assertIn(self.record["record_id"], snapshot.latest_by_record)
 
+    def test_recordless_refused_revocation_is_audit_only(self):
+        event = build_promotion_event(
+            decision_id="recordless-revoke", action="revoke", record={},
+            registry=self.registry, raw_payload_sha256="0" * 64,
+            validation={}, decision_time=self.cutoff,
+            trusted_registry_sha256=self.pin,
+            reviewer_keys={"test-reviewer": self.key},
+        )
+        self.assertIsNone(event["record_id"])
+        self.assertFalse(event["accepted"])
+        appended = append_promotion_event(self.path, event)["event"]
+        snapshot = load_verified_ledger_snapshot(
+            self.path, trusted_ledger_sha256=hashlib.sha256(self.path.read_bytes()).hexdigest(),
+            trusted_ledger_head=appended["event_sha256"])
+        self.assertIn(self.record["record_id"], snapshot.latest_by_record)
+
     def test_accepted_event_without_record_id_rejected_from_snapshot(self):
         event = append_promotion_event(self.path, {
             "decision_id": "bad-missing-record", "action": "promote",

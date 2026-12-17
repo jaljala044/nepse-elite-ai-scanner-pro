@@ -11,7 +11,7 @@ for (const id of [
   "portfolio-transaction-form", "portfolio-tx-symbol", "portfolio-tx-side",
   "portfolio-tx-quantity", "portfolio-tx-price", "portfolio-tx-fees",
   "portfolio-tx-date", "portfolio-preference-form", "portfolio-pref-horizon",
-  "portfolio-pref-risk", "portfolio-form-status"
+  "portfolio-pref-risk", "portfolio-form-status", "portfolio-breakeven-symbol", "portfolio-sell-fee-bps", "portfolio-sell-tax-bps", "portfolio-fixed-sell-fee", "portfolio-breakeven-result"
 ]) {
   assert.match(html, new RegExp('id="' + id + '"'), "missing portfolio control #" + id);
 }

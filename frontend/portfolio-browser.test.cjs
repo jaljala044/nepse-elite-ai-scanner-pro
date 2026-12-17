@@ -721,7 +721,7 @@ async function main() {
     await malformedPage.locator("#portfolio-tx-fees").fill("0");
     await malformedPage.locator("#portfolio-tx-date").fill("2026-12-15");
     await malformedPage.locator("#portfolio-transaction-form button[type=submit]").click();
-    await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("No new transaction can be submitted"));
+    await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("No transaction will be submitted"));
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,beforeMalformedRetry);
     await malformedContext.close();
 

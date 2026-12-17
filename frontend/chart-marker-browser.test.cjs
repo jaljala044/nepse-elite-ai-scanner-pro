@@ -95,15 +95,19 @@ async function main(){
   await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));
   const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));
-  const pointerDebug=JSON.parse(await page.locator('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]').getAttribute("data-last-point-debug"));
+  const actualClickPrice=await page.locator("#price-chart").evaluate((svg,point)=>{
+    const min=Number(svg.getAttribute("data-price-scale-min")),max=Number(svg.getAttribute("data-price-scale-max"));
+    const q=new DOMPoint(Math.round(point.clientX),Math.round(point.clientY)).matrixTransform(svg.getScreenCTM().inverse());
+    return min+(310-q.y)/290*(max-min);
+  },drawingPoint);
   const halfPixelPrice=await page.locator("#price-chart").evaluate(svg=>{
     const min=Number(svg.getAttribute("data-price-scale-min")),max=Number(svg.getAttribute("data-price-scale-max"));
     return (max-min)/(290*Math.abs(svg.getScreenCTM().d))/2;
   });
-  assert.ok(Math.abs(savedDrawing.points[0].price-pointerDebug.price)<1e-9,
-    JSON.stringify({saved:savedDrawing.points[0].price,pointerDebug}));
-  assert.ok(Math.abs(pointerDebug.price-110)<=halfPixelPrice+0.01,
-    JSON.stringify({expected:110,actual:pointerDebug.price,halfPixelPrice,drawingPoint,pointerDebug}));
+  assert.ok(Math.abs(savedDrawing.points[0].price-actualClickPrice)<1e-9,
+    JSON.stringify({saved:savedDrawing.points[0].price,actualClickPrice}));
+  assert.ok(Math.abs(actualClickPrice-110)<=halfPixelPrice+0.01,
+    JSON.stringify({expected:110,actualClickPrice,halfPixelPrice,drawingPoint}));
   assert.deepEqual(errors,[]);
   await context.close();
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});

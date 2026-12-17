@@ -61,8 +61,8 @@ const globalLabels=I.priceMarkerDisplay([
  {price:100,text:"Visible low",color:"#fff",dash:"none"},
  {price:390,text:"Visible high",color:"#fff",dash:"none"}
 ],{min:100,max:390,height:290,threshold:12});
-const labelY=globalLabels.map(m=>290-(m.price-100)/(390-100)*290-3+m.labelOffsetY);
-for(let n=1;n<labelY.length;n++)assert.ok(Math.abs(labelY[n]-labelY[n-1])>=12.9,"labels across distinct groups must not overlap");
+const labelY=globalLabels.map(m=>290-(m.price-100)/(390-100)*290-3+m.labelOffsetY).sort((a,b)=>a-b);
+for(let n=1;n<labelY.length;n++)assert.ok(labelY[n]-labelY[n-1]>=12.9,"labels across distinct groups must not overlap");
 assert.ok(labelY.every(y=>y>=12&&y<=288),"marker labels must remain inside the SVG viewport");
 
 assert.throws(()=>I.priceMarkerDisplay(null),TypeError);

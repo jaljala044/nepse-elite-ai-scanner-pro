@@ -518,11 +518,12 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         )
         secret = "synthetic-http-test-" + "a" * 32
         headers = {"x-nepse-proxy-secret": secret,
-                   "x-nepse-subject": "synthetic-user"}
+                   "x-nepse-subject": "synthetic-user", "Authorization": "Bearer synthetic-broker-test-" + "b"*32}
         payload = {"symbol": "SYM1", "horizon": "swing",
                    "decision_cutoff": self.cutoff,
                    "evidence_record_ids": list(self.ids)}
         with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": secret,
+                                     "NEPSE_BROKER_RESEARCH_TOKEN": "synthetic-broker-test-" + "b"*32,
                                      "NEPSE_DEPLOYMENT_MODE": "development"}):
             with patch.object(app.state, "reviewed_risk_provider", provider, create=True):
                 with TestClient(app) as client:
@@ -593,11 +594,12 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         secret = "synthetic-test-secret-" + "a"*32
         payload = {"symbol": "SYM1", "horizon": "swing", "decision_cutoff": self.cutoff,
                    "evidence_record_ids": [*self.ids, self.history_id]}
-        with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": secret, "NEPSE_DEPLOYMENT_MODE": "development"}):
+        with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": secret,
+                                     "NEPSE_BROKER_RESEARCH_TOKEN": "synthetic-broker-test-" + "b"*32, "NEPSE_DEPLOYMENT_MODE": "development"}):
             with patch.object(app.state, "reviewed_risk_provider", provider, create=True):
                 with TestClient(app) as client:
                     response = client.post("/v1/research/horizon-screen", json=payload,
-                        headers={"x-nepse-proxy-secret": secret, "x-nepse-subject": "synthetic-user"})
+                        headers={"x-nepse-proxy-secret": secret, "x-nepse-subject": "synthetic-user", "Authorization": "Bearer synthetic-broker-test-" + "b"*32})
                 self.assertEqual(response.status_code, 200, response.text)
                 data = response.json()
                 self.assertEqual(data["evidence_count"], 16)
@@ -679,6 +681,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                    "evidence_record_ids": [*self.ids, self.history_id]}
         payload.update(change or {})
         with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": secret,
+                                     "NEPSE_BROKER_RESEARCH_TOKEN": "synthetic-broker-test-" + "b"*32,
                                      "NEPSE_DEPLOYMENT_MODE": "development"}):
             with patch.object(app.state, "reviewed_risk_provider", provider, create=True):
                 with TestClient(app) as client:
@@ -686,7 +689,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                         mutate()
                     response = client.post("/v1/research/horizon-screen", json=payload,
                         headers={"x-nepse-proxy-secret": secret,
-                                 "x-nepse-subject": "synthetic-user"})
+                                 "x-nepse-subject": "synthetic-user", "Authorization": "Bearer synthetic-broker-test-" + "b"*32})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("no-store", response.headers["cache-control"])
         data = response.json()

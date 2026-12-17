@@ -15,7 +15,7 @@ import time
 import urllib.error
 import urllib.request
 
-BASE = "http://127.0.0.1:8000"
+BASE = "http://127.0.0.1:" + os.environ.get("NEPSE_API_PORT", "8000")
 SYMBOL = "P4" + secrets.token_hex(4).upper()
 CSV = (
     "symbol,date,open,high,low,close,volume\n"
@@ -94,7 +94,37 @@ def verify_private_state(headers, other, portfolio_id, transaction, key):
             raise AssertionError(f"expected HTTP {status}")
 
 
+def verify_disposable_volume():
+    project = os.environ.get("COMPOSE_PROJECT_NAME", "")
+    volume = os.environ.get("NEPSE_DATA_VOLUME", "")
+    if not project.startswith("nepse-drill-") or volume != project:
+        raise RuntimeError("explicit isolated drill project and volume required")
+    if os.environ.get("NEPSE_DRILL_FRESH") != "1":
+        raise RuntimeError("fresh-volume preflight required")
+    config = json.loads(subprocess.check_output(
+        ["docker", "compose", "config", "--format", "json"], text=True))
+    if config["volumes"]["nepse-data"]["name"] != volume:
+        raise RuntimeError("unexpected configured volume")
+    container = subprocess.check_output(
+        ["docker", "compose", "ps", "-q", "nepse-api"], text=True).strip()
+    if not container:
+        raise RuntimeError("drill container not running")
+    details = json.loads(subprocess.check_output(
+        ["docker", "inspect", container], text=True))[0]
+    mounts = [m for m in details["Mounts"] if m["Destination"] == "/var/lib/nepse"]
+    if len(mounts) != 1 or mounts[0].get("Name") != volume:
+        raise RuntimeError("unexpected actual database volume")
+    labels = json.loads(subprocess.check_output(
+        ["docker", "volume", "inspect", volume], text=True))[0].get("Labels") or {}
+    if labels.get("com.docker.compose.project") != project:
+        raise RuntimeError("volume is not owned by drill project")
+
+
 def main() -> None:
+    verify_disposable_volume()
+    secret = os.environ.get("NEPSE_PROXY_SECRET", "")
+    if len(secret) < 32:
+        raise RuntimeError("disposable Compose proxy credential is required")
     subprocess.run(["docker", "compose", "config", "--quiet"], check=True)
     wait_healthy()
 
@@ -116,9 +146,6 @@ def main() -> None:
     if imported.get("rows_accepted") != 1 or SYMBOL not in imported.get("symbols", []):
         raise AssertionError(f"unexpected ingest response: {imported!r}")
 
-    secret = os.environ.get("NEPSE_PROXY_SECRET", "")
-    if len(secret) < 32:
-        raise RuntimeError("disposable Compose proxy credential is required")
     headers = {"x-nepse-proxy-secret": secret, "x-nepse-subject": "persistence-" + SYMBOL}
     other = {**headers, "x-nepse-subject": "other-" + SYMBOL}
     private_request("/v1/account/watchlist", headers=headers, method="PUT",

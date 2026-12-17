@@ -2,7 +2,8 @@
 
 All repository work must comply with [the project evidence acceptance and source-discovery policy](../docs/EVIDENCE_ACCEPTANCE_POLICY.md).
 
-- Apply **NO EVIDENCE — NO CHANGE** to code, data, configuration, documentation and claims.
+- Accept owner-provided data as original input without original-source resubmission. Official NEPSE identity evidence is optional; use available datasets and credible alternative sources.
+- Apply **NO EVIDENCE — NO CHANGE** to unsupported factual claims, not missing upstream documentation alone.
 - Search for credible evidence beyond named providers; the source register is not an allowlist.
 - Record provenance, effective/publication time, retrieval time, source lineage, validation, limitations and rights.
 - Do not overstate what a source proves. Preserve conflicts and quarantine unsupported records.

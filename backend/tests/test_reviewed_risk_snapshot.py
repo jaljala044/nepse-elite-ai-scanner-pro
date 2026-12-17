@@ -252,6 +252,43 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"],
                          "stale_or_unverified")
 
+    def test_unresolved_open_session_inside_history_window_blocks_current_coverage(self):
+        from unittest.mock import patch
+        record_ids = [*self.ids, self.history_id]
+        original = read_reviewed_capture
+        missing_day = self.latest_verified_session
+        def history_with_gap(record_id, **kwargs):
+            record, payload = original(record_id, **kwargs)
+            if record_id == self.history_id:
+                history = list(record["history"])
+                missing_day = history[100]["session_date"]
+                history = history[:100] + history[101:]
+                record = {
+                    **record, "history": history,
+                    "reviewed_sessions": [row["session_date"] for row in history],
+                }
+                history_with_gap.missing_day = missing_day
+            return record, payload
+        calendar = copy.deepcopy(self.session_calendar)
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture",
+                   side_effect=history_with_gap):
+            # The calendar knows this was an open session, but its verification
+            # happened after the decision cutoff, so it was unresolved then.
+            result = self.evaluate(record_ids=record_ids, session_calendar=calendar)
+        unresolved_day = history_with_gap.missing_day
+        calendar[date.fromisoformat(unresolved_day)]["verified_at_utc"] = "2099-01-01T00:00:00Z"
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture",
+                   side_effect=history_with_gap):
+            result = self.evaluate(record_ids=record_ids, session_calendar=calendar)
+        features = result["reviewed_price_features"]
+        self.assertEqual(features["last_session"], self.latest_verified_session)
+        self.assertEqual(features["latest_verified_session"], self.latest_verified_session)
+        self.assertEqual(features["missing_history_sessions"], [])
+        self.assertEqual(features["unresolved_open_sessions"], [unresolved_day])
+        self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
+        self.assertEqual(result["named_gate_research"]["data_quality"]["research_status"],
+                         "unavailable")
+
     def test_stale_history_cannot_pass_price_derived_research_gates(self):
         from unittest.mock import patch
         record_ids = [*self.ids, self.history_id]

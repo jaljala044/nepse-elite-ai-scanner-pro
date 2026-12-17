@@ -110,11 +110,13 @@
   }
   function sourceStatus(data) {
     const publishers = Array.isArray(data.publishers) ? data.publishers : [];
-    const ready = publishers.filter(item => item.status === "available").length;
-    const failed = publishers.filter(item => item.status !== "available");
+    const ready = publishers.filter(item => item.status === "available" || item.status === "empty").length;
+    const failed = publishers.filter(item => item.status === "unavailable");
+    const empty = publishers.filter(item => item.status === "empty");
     return ready + "/7 publishers available · " + (data.count ?? data.items.length) +
       " headlines · checked " + (data.retrieved_at || "unknown") +
-      (failed.length ? " · unavailable/empty: " + failed.map(item => item.publisher).join(", ") : "");
+      (empty.length ? " · no headlines: " + empty.map(item => item.publisher).join(", ") : "") +
+      (failed.length ? " · unavailable: " + failed.map(item => item.publisher).join(", ") : "");
   }
   async function loadMarket() {
     const q = queryFilters();
@@ -126,7 +128,7 @@
       renderItems(panel, data.items, "No headlines match these filters.");
     } catch (error) {
       if (error.name === "AbortError") return;
-      status.textContent = "UNAVAILABLE — " + error.message;
+      status.textContent = (error.name === "TimeoutError" ? "TIMED OUT — " : "UNAVAILABLE — ") + error.message;
       renderItems(panel, [], "No headlines are displayed because the news service could not be reached.");
     }
   }
@@ -151,7 +153,7 @@
       renderItems(host, data.items, emptyMessage);
     } catch (error) {
       if (error.name === "AbortError" || activeSymbol !== requestedSymbol) return;
-      stockStatus.textContent = "UNAVAILABLE — " + error.message;
+      stockStatus.textContent = (error.name === "TimeoutError" ? "TIMED OUT — " : "UNAVAILABLE — ") + error.message;
       renderItems(host, [], "Company headlines are unavailable.");
     }
   }

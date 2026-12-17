@@ -57,6 +57,25 @@ class RiskGateTests(unittest.TestCase):
         self.assertEqual(result["hard_blocks"], [])
         self.assertTrue(result["research_only"])
 
+    def test_zero_spread_is_a_valid_nonnegative_observation(self):
+        evidence = self._clear_evidence(
+            liquidity=_Ev.item(value={"turnover": "5000000", "spread_pct": "0"})
+        )
+        result = self._eval(evidence)
+        self.assertEqual(result["gates"]["illiquidity"]["status"], "pass")
+        self.assertTrue(result["eligible"])
+
+    def test_negative_spread_and_zero_turnover_remain_invalid(self):
+        for liquidity in (
+            {"turnover": "5000000", "spread_pct": "-0.01"},
+            {"turnover": "0", "spread_pct": "0"},
+        ):
+            with self.subTest(liquidity=liquidity):
+                result = self._eval(self._clear_evidence(
+                    liquidity=_Ev.item(value=liquidity)
+                ))
+                self.assertEqual(result["gates"]["illiquidity"]["status"], "unavailable")
+
     def test_authenticated_tier_enables_trusted_eligible(self):
         evidence = self._clear_evidence(
             **{k: _Ev.item(trust="authenticated_store",

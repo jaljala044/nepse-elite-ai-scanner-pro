@@ -39,7 +39,7 @@ class PortfolioRouteTests(unittest.TestCase):
         scope = response.json().get("account_scope")
         self.assertRegex(scope, r"^[0-9a-f]{64}$")
         other = self.client.get("/v1/portfolios", headers={
-            **self.headers, "X-Forwarded-User": "user-b",
+            **self.headers, "x-nepse-subject": "investor-2",
         })
         if other.status_code == 200:
             self.assertNotEqual(other.json()["account_scope"], scope)

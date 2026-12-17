@@ -132,3 +132,9 @@ identity master absent (92 codes, no master), market-index coverage
   fixes) → on delivery to the integration branch, rerun all hosted
   workflows on the new exact head.
 - CodeRabbit incremental review of the fix commit.
+
+## Follow-up: completed-trade metric isolation (2026-12-17)
+
+A subsequent independent review found that unresolved/censored records with finite return fields could enter segment metrics. The segmentation layer now uses an explicit accepted status vocabulary: only `COMPLETED` enters completed-trade metrics; `UNRESOLVED` and `CENSORED` are counted separately; missing and unknown statuses are withheld. Each segment reports raw trade count, completed trade count, valid return samples and withheld-status counts. Sample sufficiency is based on completed valid returns. Regression tests inject positive and negative finite returns on unresolved/censored records plus an unknown status and verify that completed win rate, expectancy, profit factor, reward/risk, exit hit rates and cost sensitivity remain unchanged.
+
+This is synthetic code qualification only. The new regression tests have been committed, but exact-head hosted CI and fresh independent review are pending. The earlier 24/24 result applies only to its earlier head and does not qualify this change. Canonical admitted records remain zero; production HOLD and AI/BUY disabled.

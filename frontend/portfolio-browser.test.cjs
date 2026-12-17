@@ -172,6 +172,14 @@ async function main() {
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
     await page.evaluate(()=>{window.__failPendingTransactionStorage=false;});
+    state.forceValidationReject = true;
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("sell quantity exceeds available shares"));
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null,
+      "a definitively rejected first attempt must not strand a new retry identity");
+    assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"NLICP",
+      "a rejected first attempt must preserve editable transaction details");
+    state.forceValidationReject = false;
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NLICP"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NLICP").length,1);
@@ -262,6 +270,24 @@ async function main() {
     await page.locator("#portfolio-refresh").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
+
+    // A recovered unchanged draft must be cleared before a fresh key can be
+    // generated; otherwise the same BUY could be appended a second time.
+    await page.locator("#portfolio-tx-symbol").fill("RECOV");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("4");
+    await page.locator("#portfolio-tx-price").fill("250");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    await page.evaluate(()=>{window.__loseNextPortfolioResponse=true;});
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
+    assert.equal(state.transactions.filter(x=>x.symbol==="RECOV").length,1);
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
+    assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"");
+    assert.equal(await page.locator("#portfolio-tx-quantity").inputValue(),"");
+    assert.equal(state.transactions.filter(x=>x.symbol==="RECOV").length,1);
 
     // A response carrying the wrong portfolio identity must not satisfy readback.
     await page.locator("#portfolio-tx-symbol").fill("NLIC");

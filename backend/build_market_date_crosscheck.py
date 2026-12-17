@@ -118,6 +118,17 @@ def load_floorsheet_dates(paths: list[str | Path]) -> dict[str, dict[str, int]]:
     return result
 
 
+def ohlcv_audit_scope_status(audit: dict[str, Any], day: str) -> str:
+    """Return whether a market date is covered by the supplied OHLCV audit."""
+    if "start_date" not in audit:
+        return "scope_not_recorded"
+    start_value = audit.get("start_date")
+    if not start_value:
+        return "within_audit_scope"
+    cutoff = date.fromisoformat(str(start_value))
+    return "before_audit_start_date" if date.fromisoformat(day) < cutoff else "within_audit_scope"
+
+
 def build_crosscheck(
     audit: dict[str, Any],
     *,
@@ -167,16 +178,9 @@ def build_crosscheck(
             for row in result.get("date_coverage", [])
         }
     floorsheet = load_floorsheet_dates(floorsheet_manifests or [])
-    audit_start_recorded = "start_date" in audit
-    audit_start = date.fromisoformat(audit["start_date"]) if audit.get("start_date") else None
     rows = []
     for day in selected_dates:
-        day_date = date.fromisoformat(day)
-        audit_scope_status = (
-            "scope_not_recorded" if not audit_start_recorded
-            else "before_audit_start_date" if audit_start and day_date < audit_start
-            else "within_audit_scope"
-        )
+        audit_scope_status = ohlcv_audit_scope_status(audit, day)
         per_repo = (
             {source: dates[day] for source, dates in ohlcv_by_repo.items() if day in dates}
             if audit_scope_status == "within_audit_scope" else None
@@ -212,8 +216,8 @@ def build_crosscheck(
             for day, row in sorted(index_rows.items()) if not row["nepse_index_row_valid"]
         ],
         "index_download_errors": errors,
-        "ohlcv_audit_start_date": audit.get("start_date") if audit_start_recorded else None,
-        "ohlcv_audit_scope_status": "recorded" if audit_start_recorded else "not_recorded",
+        "ohlcv_audit_start_date": audit.get("start_date") if "start_date" in audit else None,
+        "ohlcv_audit_scope_status": "recorded" if "start_date" in audit else "not_recorded",
         "ohlcv_source_commits": {
             source: result.get("commit_sha") for source, result in audit.get("repositories", {}).items()
         },

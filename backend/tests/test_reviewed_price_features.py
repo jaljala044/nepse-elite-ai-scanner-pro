@@ -163,13 +163,7 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
         self.assertEqual(result["research_checks"]["volume_confirmation"], "unavailable")
 
     def test_unresolved_open_session_after_last_candle_withholds_current_coverage(self):
-        with patch("app.reviewed_price_features.quality_errors", return_value=[]), \\
-             patch("app.reviewed_price_features.minervini_trend_template",
-                   return_value={"status": "observed", "checks": {"trend": True}}), \\
-             patch("app.reviewed_price_features.volume_vsa_features",
-                   return_value={"status": "observed", "interpretation": "demand_response_observed"}), \\
-             patch("app.reviewed_price_features.detect_structure",
-                   return_value={"status": "screened", "bias": "bullish"}):
+        with patch("app.reviewed_price_features.quality_errors", return_value=[]), patch("app.reviewed_price_features.minervini_trend_template", return_value={"status": "observed", "checks": {"trend": True}}), patch("app.reviewed_price_features.volume_vsa_features", return_value={"status": "observed", "interpretation": "demand_response_observed"}), patch("app.reviewed_price_features.detect_structure", return_value={"status": "screened", "bias": "bullish"}):
             result = self.evaluate(
                 latest_verified_session="2026-12-13",
                 verified_sessions={"2026-12-13"},

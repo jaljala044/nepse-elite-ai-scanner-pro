@@ -203,6 +203,28 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertEqual(ledger.json()["transactions"][0]["id"], committed.json()["id"])
         self.assertEqual(ledger.json()["transactions"][0]["symbol"], "NABIL")
 
+        # Body-based recovery supports every accepted opaque key without
+        # exposing it in URL/access-log query strings.
+        opaque_key = "archive/race?token=1"
+        opaque_payload = {**payload, "idempotency_key": opaque_key}
+        opaque_tx = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/transactions",
+            headers=self.headers, json=opaque_payload,
+        )
+        self.assertEqual(opaque_tx.status_code, 201)
+        body_lookup = self.client.post(
+            "/v1/portfolios/transactions/reconcile",
+            headers=self.headers, json={"idempotency_key": opaque_key},
+        )
+        self.assertEqual(body_lookup.status_code, 200)
+        self.assertEqual(body_lookup.json()["id"], opaque_tx.json()["id"])
+        body_ledger = self.client.post(
+            "/v1/portfolios/transactions/reconcile-ledger",
+            headers=self.headers, json={"idempotency_key": opaque_key},
+        )
+        self.assertEqual(body_ledger.status_code, 200)
+        self.assertIs(body_ledger.json()["archived"], True)
+        self.assertEqual(body_ledger.json()["transactions"][-1]["id"], opaque_tx.json()["id"])
         other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
         self.assertEqual(
             self.client.get(

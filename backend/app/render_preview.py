@@ -61,7 +61,8 @@ class PrivatePreview:
             return await reply(401, "Authentication required", True)
 
         # Free hosting is ephemeral: do not allow account, import or portfolio mutations.
-        if scope["method"] not in {"GET", "HEAD"}:
+        if scope["method"] not in {"GET", "HEAD"} and not (
+                scope["method"] == "POST" and scope["path"] == "/v1/scan"):
             return await reply(405, "Read-only staging preview")
         if scope["path"] == "/":
             return await RedirectResponse("/terminal/", headers={"Cache-Control": "no-store"})(scope, receive, send)

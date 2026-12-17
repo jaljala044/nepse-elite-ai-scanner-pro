@@ -25,29 +25,53 @@ price. It does not infer range boundaries, resistance proximity or support
 from OHLCV. The 3.0% ceiling is the owner's stated maximum; no extra lower
 bound is imposed.
 
-## Explicitly blocked strategy details
+## Owner-provided strategy details and implementation boundary
 
-The exact full December 9 prompt file was not located in the accessible
+The exact original December 9 prompt file was not located in the accessible
 repository/library search. The earlier supplied research notebook and ZIP
-manifests were already hash-checked in the owner comment on Issue #633; that
-review found no explicit EMA9/55 reference calculation in the notebook source.
-Those prior artifacts are not rerun or replaced here.
+manifests were hash-checked in the owner comment on Issue #633; that review
+found no explicit EMA9/55 reference calculation in the notebook source. The
+following additional rules are retained from the owner's subsequent ChatGPT
+strategy specification, not inferred from external data:
 
-Exit descriptions in retained project context conflict: one version describes
-first meaningful resistance / trailing stop / completed close below EMA 9;
-another later strategy note describes close below EMA 55 or breakdown. The
-exact authoritative exit rule is therefore blocked. Stop placement, target
-calculation and the exact reward/risk threshold also lack a single
-source-verified specification. Later notes mention volume, gap-up and
-corporate-action/news exclusions, but the exact original numbered prompt was
-not recovered. This reference does not silently add those rules.
+- Daily volume must be at least 10,000 shares.
+- Exclude illiquid conditions, news spikes and un-cleared earnings/AGM/bonus/
+  split/corporate-action windows.
+- Do not chase a next-session opening gap greater than 3% above the confirmation
+  close.
+- The manually selected stop must be below the owner-confirmed support level
+  or below EMA55; the selected basis is explicit.
+- The manually selected target must provide at least 1:2 reward/risk.
+- A trailing stop must be explicitly confirmed; this module does not invent a
+  trailing distance or auto-adjust a stop.
+- Exit review is triggered by a completed close below EMA55 or a separately
+  confirmed breakdown.
+
+The code now implements a two-stage research boundary:
+1. observe_daily checks crossover, completed confirmation, manual support,
+   range/resistance attestations, calendar completeness and next-session
+   scheduling. It does not use future bars.
+2. qualify_next_session_entry runs only after the scheduled session open is
+   observed. It checks the exact session date, <=3% opening gap, confirmation
+   volume >=10,000, explicit liquidity/news/corporate-action clearances, a
+   manually placed stop below support or EMA55, a manual target >=2R, and
+   explicit trailing-stop confirmation.
+3. evaluate_exit_condition reports a completed close below EMA55 or a
+   confirmed breakdown. It never submits or places an order.
+
+Still not automated: support/resistance detection, liquidity classification,
+news-spike detection, event-calendar clearance, stop offset selection, target
+selection and trailing-stop mechanics. These must be supplied as explicit
+human/upstream evidence. Missing attestations fail closed. The original prompt
+file remains unavailable; this is a documented owner-chat specification, not
+proof that the missing source artifact was recovered.
 
 Accordingly:
-- `action` is always `NO TRADE`.
-- No probability, stop, target, exit order or performance claim is emitted.
-- `exit_rules_status` is `BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT`.
-- `stop_target_status` remains blocked.
-- A completed setup-condition match is not a trade authorization.
+- `action` remains `NO TRADE` in every function.
+- No probability, fill assumption, auto-order, backtest performance claim or
+  production recommendation is emitted.
+- Next-session open is a reference price, not a guaranteed fill.
+- A completed setup or entry-filter match is not a trade authorization.
 
 ## Calculation and input contract
 

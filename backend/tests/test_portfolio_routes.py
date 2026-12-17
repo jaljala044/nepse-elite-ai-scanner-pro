@@ -108,7 +108,7 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertEqual(slash_recovered.status_code, 200)
         self.assertEqual(slash_recovered.json()["id"], slash_commit.json()["id"])
         slash_ledger = self.client.get(
-            "/v1/portfolios/transactions/idempotency/ledger?idempotency_key=recover%2Fa",
+            "/v1/portfolios/transactions/idempotency-ledger?idempotency_key=recover%2Fa",
             headers=self.headers,
         )
         self.assertEqual(slash_ledger.status_code, 200)

@@ -581,6 +581,10 @@ async function main() {
     await page.reload();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("archived portfolio ledger"));
     assert.equal(state.transactions.filter(x=>x.idempotency_key===archiveRaceKey).length,1);
+    assert.ok(state.requests.some(x=>x.method==="POST"&&x.path==="/v1/portfolios/transactions/reconcile-ledger"),
+      "archived recovery must use the owner-scoped body-based ledger endpoint");
+    assert.equal(state.requests.some(x=>x.path.includes("idempotency_key=")),false,
+      "opaque retry keys must not be placed in request URLs");
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
     assert.deepEqual(state.portfolios,[]);
     assert.deepEqual(errors,[]);

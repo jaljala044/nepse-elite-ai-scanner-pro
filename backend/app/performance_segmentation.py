@@ -21,6 +21,8 @@ from . import performance_analytics as pa
 METHODOLOGY_VERSION = "p3-performance-segmentation-1.0.0"
 DIMENSIONS = ("horizon", "sector", "market_regime")
 UNCLASSIFIED = "unclassified"
+COMPLETED_STATUSES = frozenset({"COMPLETED"})
+UNRESOLVED_STATUSES = frozenset({"UNRESOLVED", "CENSORED"})
 
 
 def _label(trade: dict, dimension: str) -> str:
@@ -100,18 +102,29 @@ def segment_performance(trades: list[dict], *,
         segments = _segment_trades(trades, dimension)
         dim_report = {}
         for label, subset in segments.items():
-            unresolved = sum(
-                1 for t in subset
-                if str(t.get("status", "COMPLETED")).upper()
-                in ("UNRESOLVED", "CENSORED"))
+            statuses = [
+                str(t.get("status", "")).strip().upper()
+                for t in subset
+            ]
+            completed = [
+                trade for trade, status in zip(subset, statuses)
+                if status in COMPLETED_STATUSES
+            ]
+            unresolved = sum(status in UNRESOLVED_STATUSES
+                             for status in statuses)
+            withheld_status = len(subset) - len(completed) - unresolved
+            metrics = pa.evaluate_trades(
+                completed,
+                minimum_sample=minimum_sample,
+                cost_grid_pct=cost_grid_pct,
+                **context.get(f"{dimension}:{label}", {}))
             dim_report[label] = {
                 "trade_count": len(subset),
+                "completed_trade_count": len(completed),
+                "valid_return_samples": metrics["valid_return_samples"],
                 "unresolved_or_censored": unresolved,
-                "metrics": pa.evaluate_trades(
-                    subset,
-                    minimum_sample=minimum_sample,
-                    cost_grid_pct=cost_grid_pct,
-                    **context.get(f"{dimension}:{label}", {})),
+                "withheld_status_count": withheld_status,
+                "metrics": metrics,
             }
         report["dimensions"][dimension] = {
             "segment_count": len(dim_report),

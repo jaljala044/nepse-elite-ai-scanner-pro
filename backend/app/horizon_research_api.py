@@ -39,6 +39,7 @@ _PROVIDER_REASONS = frozenset({
     "future_cutoff",
     "gate_slot_not_uniquely_reviewed",
     "identity_snapshot_changed",
+    "invalid_signed_session_date",
     "incomplete_gate_inputs",
     "invalid_gate_input_schema",
     "invalid_or_duplicate_record_ids",
@@ -51,6 +52,7 @@ _PROVIDER_REASONS = frozenset({
     "review_attestation_missing",
     "reviewed_capture_unavailable",
     "signed_slot_mismatch",
+    "signed_session_date_after_cutoff",
     "stale_or_future_gate_input",
     "unsupported_horizon",
 })

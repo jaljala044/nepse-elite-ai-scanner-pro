@@ -152,6 +152,13 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
         self.assertFalse(result["valid"])
         self.assertIn("line_1:invalid_json_event", result["errors"])
 
+    def test_oversized_json_integer_is_reported_as_invalid_event(self):
+        result = verify_promotion_ledger_text(
+            '{"decision_id":"oversized","large":' + ("9" * 5000) + '}'
+        )
+        self.assertFalse(result["valid"])
+        self.assertIn("line_1:invalid_json_event", result["errors"])
+
     def test_deeply_nested_event_is_denied_without_raising(self):
         from unittest.mock import patch
 

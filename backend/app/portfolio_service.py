@@ -270,6 +270,8 @@ def transaction_reconciliation_by_idempotency_key(owner: str, idempotency_key: s
     if not key or len(key) > 200:
         raise ValueError("idempotency_key must contain 1 to 200 characters")
     with _connect() as con:
+        # Keep the transaction, ledger, and archive flag on one SQLite snapshot.
+        con.execute("BEGIN")
         row = con.execute(
             """SELECT tx.* FROM portfolio_transactions AS tx
                JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner

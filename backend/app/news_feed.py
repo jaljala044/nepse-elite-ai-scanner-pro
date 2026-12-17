@@ -25,6 +25,9 @@ from fastapi import APIRouter, HTTPException, Query
 CACHE_TTL_SECONDS = 180
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 MAX_ITEMS_PER_SOURCE = 40
+MAX_HTML_NESTING = 128
+MAX_HTML_NODES = 100000
+PUBLISHER_FETCH_DEADLINE_SECONDS = 12.0
 USER_AGENT = "NEPSE-Elite-News-Headlines/1.0 (publisher-linked headline index)"
 SOURCES: tuple[dict[str, str], ...] = (
     {"id": "artha_kendra", "name": "Artha Kendra", "kind": "html",
@@ -59,7 +62,7 @@ DATE_PATTERNS = (
 CATEGORY_RULES = (
     ("Dividend / bonus", re.compile(r"dividend|लाभांश|बोनस", re.I)),
     ("AGM / SGM", re.compile(r"\bAGM\b|\bSGM\b|साधारण सभा", re.I)),
-    ("Rights shares", re.compile(r"right share|हकप्रद", re.I)),
+    ("Rights shares", re.compile(r"rights?\s+shares?|हकप्रद", re.I)),
     ("IPO / FPO", re.compile(r"\bIPO\b|\bFPO\b|आइपीओ|आईपीओ", re.I)),
     ("Financial results", re.compile(r"financial result|quarterly|वित्तीय विवरण|नाफा|घाटा", re.I)),
     ("Insurance", re.compile(r"insurance|बीमा|बिमक", re.I)),
@@ -69,6 +72,7 @@ CATEGORY_RULES = (
 
 router = APIRouter()
 _cache_lock = Lock()
+_refresh_lock = Lock()
 _cache: dict[str, Any] = {"expires": 0.0}
 
 
@@ -88,11 +92,23 @@ class _TreeParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.root = _Node("document", {}, None)
         self.stack = [self.root]
+        self.node_count = 0
+        self.overflow_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]):
-        node = _Node(tag.lower(), {k.lower(): (v or "") for k, v in attrs}, self.stack[-1])
+        tag = tag.lower()
+        if self.overflow_depth:
+            if tag not in self.VOID:
+                self.overflow_depth += 1
+            return
+        if len(self.stack) >= MAX_HTML_NESTING or self.node_count >= MAX_HTML_NODES:
+            if tag not in self.VOID:
+                self.overflow_depth = 1
+            return
+        node = _Node(tag, {k.lower(): (v or "") for k, v in attrs}, self.stack[-1])
         self.stack[-1].children.append(node)
-        if tag.lower() not in self.VOID:
+        self.node_count += 1
+        if tag not in self.VOID:
             self.stack.append(node)
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]):
@@ -102,6 +118,9 @@ class _TreeParser(HTMLParser):
 
     def handle_endtag(self, tag: str):
         tag = tag.lower()
+        if self.overflow_depth:
+            self.overflow_depth -= 1
+            return
         for index in range(len(self.stack) - 1, 0, -1):
             if self.stack[index].tag == tag:
                 del self.stack[index:]
@@ -146,6 +165,11 @@ def _parse_date(value: str | None) -> tuple[str | None, str | None]:
     if not value:
         return None, None
     raw = value.strip()
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        try:
+            return None, date.fromisoformat(raw).isoformat()
+        except ValueError:
+            return None, None
     try:
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         return parsed.isoformat(), parsed.date().isoformat()
@@ -218,17 +242,38 @@ def parse_rss_feed(source: dict[str, str], payload: bytes, source_index: int = 0
         link = ""
         if link_node is not None:
             link = link_node.attrib.get("href", "") or (link_node.text or "").strip()
+        # A missing RSS article link must not resolve to the publisher feed URL.
+        if not link:
+            continue
         link = urljoin(source["url"], link)
         published_node = fields.get("pubdate")
         if published_node is None:
             published_node = fields.get("published")
-        if published_node is None:
-            published_node = fields.get("updated")
         published = "".join(published_node.itertext()).strip() if published_node is not None else None
         item = _item(source, title, link, published, source_index, index)
         if item:
             rows.append(item)
     return rows
+
+
+def _html_publication_label(node: _Node, article_url: str) -> str | None:
+    # Only explicit publisher publication metadata is trusted. Arbitrary card
+    # text/headlines may mention event dates unrelated to publication.
+    current: _Node | None = node
+    for _ in range(5):
+        if current is None:
+            break
+        for key in ("data-published", "data-published-at", "data-publish-date"):
+            value = current.attrs.get(key)
+            if value:
+                return value
+        for child in _walk(current):
+            if child.tag == "time":
+                value = child.attrs.get("datetime") or child.text()
+                if value.strip():
+                    return _clean(value)
+        current = current.parent
+    return _date_label("", article_url)
 
 
 def parse_html_feed(source: dict[str, str], payload: bytes, source_index: int = 0) -> list[dict[str, Any]]:
@@ -263,7 +308,7 @@ def parse_html_feed(source: dict[str, str], payload: bytes, source_index: int = 
             title = context
         # Trim common card metadata after a useful title; article bodies are never retained.
         title = re.split(r"\b(?:Published On|Read More|Continue Reading)\b", title, maxsplit=1, flags=re.I)[0]
-        published = _date_label(context, safe_url) or _date_label(title, safe_url)
+        published = _html_publication_label(node, safe_url)
         item = _item(source, title, safe_url, published, source_index, len(rows))
         if item:
             rows.append(item)
@@ -277,12 +322,15 @@ MAX_REDIRECTS = 3
 
 def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     try:
+        deadline = monotonic() + PUBLISHER_FETCH_DEADLINE_SECONDS
         content = b""
         current_url = source["url"]
-        with httpx.Client(timeout=httpx.Timeout(10.0, connect=4.0),
+        with httpx.Client(timeout=httpx.Timeout(PUBLISHER_FETCH_DEADLINE_SECONDS, connect=4.0),
                           headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/rss+xml,application/atom+xml,*/*"},
                           follow_redirects=False) as client:
             for redirect_count in range(MAX_REDIRECTS + 1):
+                if monotonic() >= deadline:
+                    raise TimeoutError("publisher_deadline_exceeded")
                 request_url = _canonical_url(current_url, source)
                 if request_url is None:
                     raise ValueError("unexpected_request_host")
@@ -314,6 +362,8 @@ def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[
                     chunks: list[bytes] = []
                     total_bytes = 0
                     for chunk in response.iter_bytes():
+                        if monotonic() >= deadline:
+                            raise TimeoutError("publisher_deadline_exceeded")
                         total_bytes += len(chunk)
                         if total_bytes > MAX_RESPONSE_BYTES:
                             raise ValueError("response_too_large")
@@ -340,6 +390,17 @@ def get_news(*, force_refresh: bool = False) -> dict[str, Any]:
     with _cache_lock:
         if not force_refresh and _cache.get("expires", 0) > now:
             return {key: value for key, value in _cache.items() if key != "expires"}
+    # One in-process refresh at a time. Recheck after acquiring the lock so
+    # concurrent requests share the first refresh instead of spawning more pools.
+    with _refresh_lock:
+        now = monotonic()
+        with _cache_lock:
+            if not force_refresh and _cache.get("expires", 0) > now:
+                return {key: value for key, value in _cache.items() if key != "expires"}
+        return _refresh_news()
+
+
+def _refresh_news() -> dict[str, Any]:
     retrieved_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     gathered: dict[int, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:

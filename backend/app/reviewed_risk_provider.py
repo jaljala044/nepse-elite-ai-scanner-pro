@@ -239,11 +239,10 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
             or not _SHA256.fullmatch(config["session_calendar_sha256"])
             or hashlib.sha256(calendar_bytes).hexdigest() != config["session_calendar_sha256"]):
         raise ValueError("provider_session_calendar_digest_mismatch")
-    from .session_calendar import load_calendar
-    session_calendar = load_calendar(session_calendar_path)
-    if hashlib.sha256(_read_regular_file(
-            str(session_calendar_path), limit=_MAX_SESSION_CALENDAR_BYTES)).hexdigest() != config["session_calendar_sha256"]:
-        raise ValueError("provider_session_calendar_changed_during_read")
+    from .session_calendar import load_calendar_bytes
+    # Parse the exact immutable byte buffer whose digest was just verified;
+    # never reopen the path and accidentally consume a replacement file.
+    session_calendar = load_calendar_bytes(calendar_bytes)
     if not attestations or any(not _SHA256.fullmatch(record_id) or not isinstance(item, dict)
            or not isinstance(item.get("decision_id"), str)
            or not item["decision_id"].strip()

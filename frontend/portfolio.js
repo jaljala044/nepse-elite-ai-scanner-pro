@@ -492,7 +492,12 @@
         setFormStatus("Transaction was acknowledged, but exact ledger readback is not verified. Keep the same draft and retry reconciliation; do not submit a new transaction.", true);
         return;
       }
-      if (!clearPendingTransactionIfCurrent(pending)) return;
+      const cleanup = clearPendingTransactionIfCurrent(pending);
+      if (cleanup === "storage") {
+        setFormStatus("Transaction is verified in the selected portfolio ledger, but the retry key could not be cleared from browser storage. Keep the same identity and refresh reconciliation before another transaction.", true);
+        return;
+      }
+      if (cleanup !== true) return;
       form.reset();
       byId("portfolio-tx-fees").value = "0";
       state.transactionDraftPortfolioId = "";
@@ -507,7 +512,11 @@
       // A first-attempt 422 is definitive: this new identity has no earlier
       // request that could still commit. Preserve the draft for correction.
       if (createdPendingIdentity && error.status === 422 && pending) {
-        clearPendingTransactionIfCurrent(pending);
+        const cleanup = clearPendingTransactionIfCurrent(pending);
+        if (cleanup === "storage") {
+          setFormStatus("The server rejected this new transaction, but the browser could not clear its retry identity. Keep the draft and refresh reconciliation before submitting again.", true);
+          return;
+        }
       }
       // A rejected retry cannot rule out a delayed original request. Retain its identity.
       // A lost response can surface as TypeError, AbortError, or TimeoutError
@@ -634,7 +643,7 @@
       }
       state.pendingTransactions = persistPendingTransactions(nextEntries);
       if (pending.legacy || !nextEntries.__legacy_pending) state.legacyPendingIgnoredForScope = "";
-    } catch (_) { return false; }
+    } catch (_) { return "storage"; }
     state.pendingTransaction = null;
     return true;
   }
@@ -693,7 +702,12 @@
         setFormStatus("A prior transaction exists, but its exact owner-scoped ledger readback is not verified. Keep the original retry key.", true);
         return;
       }
-      if (!clearPendingTransactionIfCurrent(pending)) return;
+      const cleanup = clearPendingTransactionIfCurrent(pending);
+      if (cleanup === "storage") {
+        setFormStatus("The transaction is verified in the owner ledger, but its retry key could not be cleared from browser storage. Keep the key and retry reconciliation.", true);
+        return;
+      }
+      if (cleanup !== true) return;
       clearRecoveredDraftIfMatches(pending.portfolio_id, recovered);
       if (recovery.archived === true) {
         setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
@@ -761,14 +775,24 @@
                 && ledgerRow.quantity === row.quantity && ledgerRow.price === row.price
                 && ledgerRow.fees === row.fees && ledgerRow.trade_date === row.trade_date;
               if (!exactSecond) throw new Error("Archived ledger readback is not exact.");
-              if (!clearPendingTransactionIfCurrent(pending)) return;
+              const cleanup = clearPendingTransactionIfCurrent(pending);
+              if (cleanup === "storage") {
+                setFormStatus("The archived transaction is verified, but its retry key could not be cleared from browser storage. Keep the key and retry reconciliation.", true);
+                return;
+              }
+              if (cleanup !== true) return;
               clearRecoveredDraftIfMatches(pending.portfolio_id, row);
               setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
               return;
             } catch (secondError) {
               if (secondError.status !== 404) throw secondError;
             }
-            if (!clearPendingTransactionIfCurrent(pending)) return;
+            const cleanup = clearPendingTransactionIfCurrent(pending);
+            if (cleanup === "storage") {
+              setFormStatus("The archived ledger returned a confirmed miss, but the retry key could not be cleared from browser storage. Keep the key and retry reconciliation.", true);
+              return;
+            }
+            if (cleanup !== true) return;
             await refresh();
             setFormStatus("No committed transaction exists for this account and the target portfolio is confirmed unavailable. The retry identity was safely retired; no replacement transaction was submitted.", true);
           }

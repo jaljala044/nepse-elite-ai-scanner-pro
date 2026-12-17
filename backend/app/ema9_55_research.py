@@ -94,7 +94,8 @@ def observe_daily(
         entry_price=None,
         entry_price_status="AWAITING_NEXT_SESSION_OPEN",
         exit_rules_status=EXIT_RULES_STATUS,
-        stop_target_status="BLOCKED_UNVERIFIED_ORIGINAL_STOP_TARGET_RULES",
+        stop_target_status="AWAITING_NEXT_SESSION_MANUAL_STOP_TARGET",
+        trailing_stop_status="AWAITING_MANUAL_CONFIRMATION",
         reason="unavailable",
     )
     try:
@@ -306,7 +307,8 @@ def qualify_next_session_entry(
         trailing_stop_status="OWNER_CONFIRMED_MANUAL_TRAIL",
         stop_price=float(stop_price), target_price=float(target_price),
         gap_pct=gap_pct, volume=confirmation_volume, reward_risk=reward_risk,
-        stop_basis=stop_basis, reason="entry_filters_passed_research_only",
+        stop_basis=stop_basis, stop_target_status="MANUAL_STOP_TARGET_PASSED_2R",
+        reason="entry_filters_passed_research_only",
     )
 
 

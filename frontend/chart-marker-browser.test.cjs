@@ -78,7 +78,7 @@ async function main(){
   // expanded scale, not the candle-only min/max.
   await page.locator("#chart-frame").selectOption("monthly");
   await page.locator("#chart-count").evaluate(el=>{el.value="20";el.dispatchEvent(new Event("input",{bubbles:true}));});
-  await page.locator("#chart-drawing-stage select[aria-label='Drawing tool']").selectOption("horizontal");
+  await page.locator("#chart-panel select[aria-label='Drawing tool']").selectOption("horizontal");
   const drawingPoint=await page.locator("#price-chart").evaluate(svg=>{
     const ticks=Array.from(svg.querySelectorAll("text")).filter(n=>Number(n.getAttribute("x"))===935).map(n=>({price:Number(n.textContent),y:Number(n.getAttribute("y"))-4})).sort((a,b)=>a.price-b.price);
     const price=110,lower=ticks.filter(t=>t.price<=price).at(-1),upper=ticks.find(t=>t.price>=price);

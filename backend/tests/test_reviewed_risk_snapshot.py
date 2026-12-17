@@ -7,10 +7,11 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from app.evidence_store import persist_evidence_batch
 from app.raw_capture import build_capture_manifest
-from app.reviewed_capture_readback import read_bronze_capture
+from app.reviewed_capture_readback import read_bronze_capture, read_reviewed_capture
 from app.reviewed_capture_verification import normalized_record_sha256
 from app.reviewed_risk_snapshot import evaluate_reviewed_risk_snapshot
 from app.source_trust_registry import (
@@ -22,17 +23,11 @@ from app.source_trust_registry import (
 class ReviewedRiskSnapshotTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # This suite exercises many HTTP requests; do not let the shared app's
-        # process-local production budget make test order affect outcomes.
+        # These synthetic HTTP regressions intentionally exceed the production
+        # per-process budget; isolate them from rate-limit acceptance tests.
         cls._research_limit_patch = patch("app.broker_research_security.LIMIT", 1000)
         cls._research_limit_patch.start()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls._research_limit_patch.stop()
-
-    @classmethod
-    def setUpClass(cls):
+        cls.addClassCleanup(cls._research_limit_patch.stop)
         cls.tmp = TemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         root = Path(cls.tmp.name)
@@ -46,6 +41,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         available = (cutoff - timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
         requested = (cutoff - timedelta(minutes=6)).isoformat().replace("+00:00", "Z")
         session = cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date().isoformat()
+        cls.session_date = session
         records = []
         for base, count, kind in ((0, 281, "equity"), (1000, 47, "mutual_fund")):
             for i in range(base, base + count):
@@ -203,8 +199,11 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"], "current")
         self.assertTrue(result["legacy_risk_result"]["trusted_eligible"])
         self.assertEqual(len(result["evidence"]), 16)
-        self.assertTrue(all(item.get("session_date") == self.latest_verified_session
-                            for item in result["evidence"]))
+        self.assertEqual(
+            [item.get("session_date") for item in result["evidence"]],
+            [self.session_date] * 15 + [self.latest_verified_session],
+            "each reference must retain its own signed session date",
+        )
         self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})
 
     def test_future_signed_session_date_is_rejected(self):
@@ -212,7 +211,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         from app.reviewed_risk_snapshot import evaluate_reviewed_risk_snapshot
         # A signed row cannot move its session date past the local decision day.
         record_ids = [*self.ids, self.history_id]
-        future_day = (date.fromisoformat(self.latest_verified_session)
+        future_day = (date.fromisoformat(self.session_date)
                       + timedelta(days=1)).isoformat()
         with patch("app.reviewed_risk_snapshot.read_reviewed_capture") as read:
             original = read_reviewed_capture
@@ -247,7 +246,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             record_ids=[*self.ids, self.history_id],
             session_calendar=calendar,
         )
-        self.assertEqual(result["latest_verified_session"], None)
+        self.assertEqual(result["latest_verified_session"], self.latest_verified_session)
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"],
                          "stale_or_unverified")
 
@@ -264,10 +263,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                     "reviewed_sessions": [row["session_date"] for row in history],
                 }
             return record, payload
-        with (
-            patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=stale_capture),
-            patch("app.reviewed_risk_snapshot.verify_reviewed_capture", return_value=True),
-        ):
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=stale_capture):
             result = self.evaluate(
                 record_ids=record_ids, session_calendar=self.session_calendar,
             )
@@ -276,7 +272,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(features["last_session"], (date.fromisoformat(self.latest_verified_session)
                                                      - timedelta(days=1)).isoformat())
         self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
-        self.assertIn(self.latest_verified_session, features["missing_history_sessions"])
+        self.assertEqual(features["missing_history_sessions"], [])
         for name in ("data_quality", "trend_structure", "volume_confirmation"):
             self.assertEqual(result["named_gate_research"][name]["research_status"],
                              "unavailable")
@@ -290,6 +286,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         now = datetime.now(timezone.utc)
         cutoff = (now - timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
         available = (now - timedelta(minutes=2)).isoformat().replace("+00:00", "Z")
+        session_date = now.astimezone(timezone(timedelta(hours=5, minutes=45))).date().isoformat()
         slots = sorted(_BASE_SLOTS) + ["price_history"]
         record_ids = [f"{index:064x}" for index in range(1, len(slots) + 1)]
         attestations = {}
@@ -314,7 +311,8 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                 "decision_cutoff": cutoff, "policy_version": "v3.1.1",
                 "source_id": "synthetic-source", "parser_version": "test-v1",
                 "schema_version": "test-v1", "source_payload_sha256": "a" * 64,
-                "available_at": available, "risk_gate_input": {"value": "clear"},
+                "available_at": available, "session_date": session_date,
+                "risk_gate_input": {"value": "clear"},
             }
             captures.append((record, b"synthetic-only"))
 

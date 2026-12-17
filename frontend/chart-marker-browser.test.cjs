@@ -87,7 +87,7 @@ async function main(){
     const rect=svg.getBoundingClientRect();
     return {price,y,clientX:rect.left+500*rect.width/1000,clientY:rect.top+y*rect.height/440};
   });
-  await page.locator("#chart-drawing-stage svg").click({position:{x:Math.round(500),y:Math.round(drawingPoint.y)}});
+  await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));
   const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));
   assert.ok(Math.abs(savedDrawing.points[0].price-110)<.1,JSON.stringify({expected:110,saved:savedDrawing.points[0].price}));

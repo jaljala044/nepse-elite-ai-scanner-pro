@@ -192,7 +192,27 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"], "current")
         self.assertTrue(result["legacy_risk_result"]["trusted_eligible"])
         self.assertEqual(len(result["evidence"]), 16)
+        self.assertTrue(all(item.get("session_date") == self.latest_verified_session
+                            for item in result["evidence"]))
         self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})
+
+    def test_future_signed_session_date_is_rejected(self):
+        from unittest.mock import patch
+        from app.reviewed_risk_snapshot import evaluate_reviewed_risk_snapshot
+        # A signed row cannot move its session date past the local decision day.
+        record_ids = [*self.ids, self.history_id]
+        future_day = (date.fromisoformat(self.latest_verified_session)
+                      + timedelta(days=1)).isoformat()
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture") as read:
+            original = read_reviewed_capture
+            def capture(record_id, **kwargs):
+                record, payload = original(record_id, **kwargs)
+                if record_id == record_ids[0]:
+                    record = {**record, "session_date": future_day}
+                return record, payload
+            read.side_effect = capture
+            result = self.evaluate(record_ids=record_ids)
+        self.assertEqual(result["reason"], "signed_session_date_after_cutoff")
 
     def test_one_unverified_session_withholds_history_derived_gates(self):
         calendar = copy.deepcopy(self.session_calendar)

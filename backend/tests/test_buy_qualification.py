@@ -210,6 +210,12 @@ class BuyQualificationTests(unittest.TestCase):
                                "finality_status": "provisional",
                                "trust_tier": "authenticated_store"})
 
+    def test_rejects_final_but_not_independently_verified_store_record(self):
+        with self.assertRaisesRegex(QualificationError, "independently_verified_and_final"):
+            self.build(record={"source_validation_status": "review_required",
+                               "finality_status": "final",
+                               "trust_tier": "authenticated_store"})
+
     def test_rejects_untrusted_evidence(self):
         for trust_tier in ("caller_attested", [], {}, None, 1):
             with self.subTest(trust_tier=trust_tier):

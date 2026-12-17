@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -113,6 +114,32 @@ class PortfolioRouteTests(unittest.TestCase):
         )
         self.assertEqual(slash_ledger.status_code, 200)
         self.assertEqual(slash_ledger.json()["transaction"]["id"], slash_commit.json()["id"])
+
+    def test_recovery_first_request_repairs_missing_legacy_sequence(self):
+        portfolio = self.client.post("/v1/portfolios", headers=self.headers,
+                                     json={"name": "Legacy repair"}).json()
+        key = "legacy-sequence-recovery"
+        committed = self.client.post(
+            f"/v1/portfolios/{portfolio['id']}/transactions",
+            headers=self.headers, json={"symbol": "NABIL", "side": "BUY",
+                "quantity": "2", "price": "100", "fees": "0",
+                "trade_date": "2026-12-15", "idempotency_key": key},
+        )
+        self.assertEqual(committed.status_code, 201)
+        tx_id = committed.json()["id"]
+        with sqlite3.connect(os.environ["NEPSE_PORTFOLIO_DB"]) as con:
+            con.execute("UPDATE portfolio_transactions SET ledger_sequence=NULL WHERE id=?", (tx_id,))
+        recovered = self.client.get(
+            "/v1/portfolios/transactions/idempotency-ledger",
+            params={"idempotency_key": key}, headers=self.headers,
+        )
+        self.assertEqual(recovered.status_code, 200)
+        self.assertEqual(recovered.json()["transaction"], committed.json())
+        self.assertEqual(recovered.json()["transactions"], [committed.json()])
+        with sqlite3.connect(os.environ["NEPSE_PORTFOLIO_DB"]) as con:
+            self.assertIsNotNone(con.execute(
+                "SELECT ledger_sequence FROM portfolio_transactions WHERE id=?", (tx_id,)
+            ).fetchone()[0])
 
     def test_archived_portfolio_ledger_remains_owner_scoped_for_uncertain_write_recovery(self):
         created = self.client.post(

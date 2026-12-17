@@ -513,7 +513,7 @@ def _refresh_news() -> dict[str, Any]:
         item.pop("_sort_at", None)
     available = sum(1 for source in statuses if source["status"] in {"available", "empty"})
     result = {
-        "status": "available" if items and available == len(SOURCES) else ("partial" if items else "unavailable"),
+        "status": "available" if available == len(SOURCES) else ("partial" if available or items else "unavailable"),
         "publisher_count": len(SOURCES),
         "available_publishers": available,
         "retrieved_at": retrieved_at,

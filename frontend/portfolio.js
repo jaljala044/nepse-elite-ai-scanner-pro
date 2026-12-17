@@ -439,7 +439,8 @@
       try {
         // Reconfirm persistence on every attempt. Never send a write with an
         // idempotency key that cannot survive a reload or uncertain response.
-        const scopedPending = { ...pending, account_scope: state.accountScope };
+        const scopedPending = { key: pending.key, portfolio_id: pending.portfolio_id,
+          account_scope: state.accountScope };
         const nextEntries = { ...state.pendingTransactions, [state.accountScope]: scopedPending };
         state.pendingTransactions = persistPendingTransactions(nextEntries);
         pending = scopedPending;
@@ -653,6 +654,7 @@
         ? recovery.transactions.find(item => item.id === recovered?.id)
         : null;
       const exact = recovery?.portfolio_id === pending.portfolio_id
+        && typeof recovery?.archived === "boolean"
         && recovered?.id && recovered.portfolio_id === pending.portfolio_id
         && exactLedgerRow?.portfolio_id === pending.portfolio_id
         && exactLedgerRow.symbol === recovered.symbol

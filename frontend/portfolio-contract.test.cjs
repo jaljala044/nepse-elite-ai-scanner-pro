@@ -42,7 +42,7 @@ assert.match(js, /item\.horizon === expectedPreference\.horizon\s*&&\s*item\.ris
   "preference success must verify exact saved values, not only the symbol");
 assert.match(js, /if \(error\.status === 404\)/,
   "structured 404 reconciliation responses must permit a safe retry of the original pending identity");
-assert.match(js, /exact owner-ledger readback|exact archived-ledger readback/,
+assert.match(js, /exact owner-scoped ledger readback/,
   "write acknowledgement must not be reported as successful ledger readback");
 assert.match(js, /clearRecoveredDraftIfMatches/,
   "reconciliation must retire an unchanged submitted draft after verifying the committed transaction");

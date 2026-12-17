@@ -150,7 +150,7 @@ def load_verified_ledger_snapshot(
     path = Path(ledger_path)
     if snapshot_bytes is None:
         snapshot = _read_bounded_regular_file(path, limit=MAX_PROMOTION_LEDGER_BYTES)
-    elif type(snapshot_bytes) is bytes and len(snapshot_bytes) <= _MAX_LEDGER_SNAPSHOT_BYTES:
+    elif type(snapshot_bytes) is bytes and len(snapshot_bytes) <= MAX_PROMOTION_LEDGER_BYTES:
         snapshot = snapshot_bytes
     else:
         raise ValueError("promotion_snapshot_size_or_type_invalid")

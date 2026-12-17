@@ -106,7 +106,7 @@ async function main(){
   await page.evaluate(({x,y})=>{
     const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
     overlay.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:77,button:0,clientX:x,clientY:y}));
-    document.body.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:77,clientX:0,clientY:0}));
+    document.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:77,clientX:0,clientY:0}));
     overlay.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:78,button:0,clientX:x,clientY:y}));
     overlay.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:78,clientX:x,clientY:y}));
   },{x:drawingPoint.clientX,y:drawingPoint.clientY});

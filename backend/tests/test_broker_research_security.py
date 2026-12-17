@@ -48,20 +48,20 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(limited.headers.get("retry-after"),"60")
 
     def test_horizon_and_broker_routes_have_independent_rate_budgets(self):
-        with patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": "test-only-secret"}), \\
-             patch("app.broker_research_security.LIMIT", 1):
-            horizon = self.client.post(
-                "/v1/research/horizon-screen", json={}, headers=self.auth
-            )
-            broker = self.client.post(
-                "/v1/research/broker-context", json={}, headers=self.auth
-            )
-            broker_limited = self.client.post(
-                "/v1/research/broker-context", json={}, headers=self.auth
-            )
-            self.assertEqual(horizon.status_code, 200)
-            self.assertEqual(broker.status_code, 200)
-            self.assertEqual(broker_limited.status_code, 429)
+        with patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": "test-only-secret"}):
+            with patch("app.broker_research_security.LIMIT", 1):
+                horizon = self.client.post(
+                    "/v1/research/horizon-screen", json={}, headers=self.auth
+                )
+                broker = self.client.post(
+                    "/v1/research/broker-context", json={}, headers=self.auth
+                )
+                broker_limited = self.client.post(
+                    "/v1/research/broker-context", json={}, headers=self.auth
+                )
+                self.assertEqual(horizon.status_code, 200)
+                self.assertEqual(broker.status_code, 200)
+                self.assertEqual(broker_limited.status_code, 429)
 
     def test_horizon_screen_uses_preparse_body_limit_and_request_budget(self):
         with patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": "test-only-secret"}), \

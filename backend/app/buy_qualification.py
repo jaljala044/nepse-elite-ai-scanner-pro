@@ -78,6 +78,11 @@ def _finite_json_float(value: str) -> float:
 def _timestamp(value: Any, field: str) -> datetime:
     if not isinstance(value, str):
         raise QualificationError(field + "_invalid")
+    # datetime.fromisoformat truncates fractional precision beyond microseconds.
+    # Reject excess precision instead of allowing a post-cutoff instant to compare equal.
+    fraction = re.search(r"[Tt ]\d{2}:?\d{2}:?\d{2}[.,](\d+)", value)
+    if fraction and len(fraction.group(1)) > 6:
+        raise QualificationError(field + "_precision_unsupported")
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
@@ -143,6 +148,7 @@ def _create_qualification_envelope(
                                   Mapping[str, Mapping[str, Any]]],
     policy_version: str,
     now: datetime,
+    now_provider: Callable[[], datetime] | None = None,
 ) -> QualificationEnvelope:
     """Private deterministic seam for tests; never expose through HTTP."""
     current = now
@@ -249,13 +255,17 @@ def _create_qualification_envelope(
         # Gate math must consume the exact digest-bound payload, not unsigned
         # convenience fields from the storage adapter. Keep authoritative trust
         # metadata separate and override any conflicting raw labels.
-        records.append(_freeze({
-            **payload_record,
-            "source_payload_sha256": digest,
-            "source_validation_status": record["source_validation_status"],
-            "finality_status": record["finality_status"],
-            "trust_tier": record["trust_tier"],
-        }))
+        try:
+            frozen_record = _freeze({
+                **payload_record,
+                "source_payload_sha256": digest,
+                "source_validation_status": record["source_validation_status"],
+                "finality_status": record["finality_status"],
+                "trust_tier": record["trust_tier"],
+            })
+        except RecursionError as exc:
+            raise QualificationError("evidence_payload_nesting_invalid") from exc
+        records.append(frozen_record)
         evidence_refs.append(MappingProxyType({
             "record_id": record_id, "sha256": digest,
             "available_at": record["available_at"],
@@ -289,9 +299,27 @@ def _create_qualification_envelope(
             if actual != expected:
                 raise QualificationError("risk_gate_binding_mismatch:" + name + ":" + binding)
 
-    frozen_evidence = tuple(_freeze(ref) for ref in evidence_refs)
-    frozen_gates = _freeze(gates)
-    created = current.isoformat().replace("+00:00", "Z")
+    try:
+        issued_at = now_provider() if now_provider is not None else now
+        if issued_at.tzinfo is None or issued_at.utcoffset() is None:
+            raise QualificationError("server_clock_timezone_required")
+        issued_at = issued_at.astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
+        raise QualificationError("server_clock_invalid") from exc
+    # Gate resolution may be slow. Recheck every evidence timestamp at the
+    # moment the server registers the envelope, not only at request entry.
+    for evidence_ref in evidence_refs:
+        available_at = _timestamp(evidence_ref["available_at"], "evidence_available_at")
+        if available_at > issued_at:
+            raise QualificationError("future_evidence")
+        if issued_at - available_at > freshness:
+            raise QualificationError("stale_evidence")
+    try:
+        frozen_evidence = tuple(_freeze(ref) for ref in evidence_refs)
+        frozen_gates = _freeze(gates)
+    except RecursionError as exc:
+        raise QualificationError("envelope_nesting_invalid") from exc
+    created = issued_at.isoformat().replace("+00:00", "Z")
     material = _envelope_material(
         symbol=symbol, security_id=security_id, horizon=requested_horizon,
         decision_cutoff=decision_cutoff, policy_version=policy_version,
@@ -338,6 +366,7 @@ def create_qualification_envelope(
         resolve_named_gates=resolve_named_gates,
         policy_version=_ACTIVE_POLICY_VERSION,
         now=datetime.now(timezone.utc),
+        now_provider=lambda: datetime.now(timezone.utc),
     )
 
 

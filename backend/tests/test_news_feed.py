@@ -1,6 +1,6 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from time import sleep
+from time import sleep, monotonic
 from datetime import date
 from unittest.mock import patch
 
@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.news_feed import (
-    SOURCES, MAX_RESPONSE_BYTES, MAX_HTML_NESTING, MAX_HTML_NODES, _TreeParser, _fetch_source, _publication_sort_key, parse_rss_feed, parse_html_feed, get_news, router,
+    SOURCES, MAX_RESPONSE_BYTES, MAX_HTML_NESTING, MAX_HTML_NODES, _TreeParser, _fetch_source, _publication_sort_key, parse_rss_feed, parse_html_feed, get_news, _refresh_news, router,
 )
 
 
@@ -262,6 +262,32 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertLessEqual(len(parser.stack), MAX_HTML_NESTING)
         self.assertLessEqual(parser.node_count, MAX_HTML_NODES)
 
+
+    def test_refresh_returns_healthy_publishers_without_waiting_for_expired_fetch(self):
+        from app import news_feed as news_module
+        from threading import Event
+        slow_finished = Event()
+        def fake_fetch(source, index):
+            if index == 0:
+                sleep(0.4)
+                slow_finished.set()
+                return [], {"publisher_id": source["id"], "publisher": source["name"],
+                            "status": "empty", "headline_count": 0}
+            return [], {"publisher_id": source["id"], "publisher": source["name"],
+                        "status": "empty", "headline_count": 0}
+        started = monotonic()
+        with patch("app.news_feed._fetch_source", side_effect=fake_fetch), \\
+             patch("app.news_feed.PUBLISHER_FETCH_DEADLINE_SECONDS", 0.05), \\
+             patch("app.news_feed.PUBLISHER_COLLECTION_GRACE_SECONDS", 0.05):
+            result = _refresh_news()
+        elapsed = monotonic() - started
+        self.assertLess(elapsed, 0.3, "expired publisher work must not block healthy publisher results")
+        self.assertEqual(len(result["publishers"]), len(SOURCES))
+        timed_out = [row for row in result["publishers"] if row.get("error") == "TimeoutError"]
+        self.assertEqual(len(timed_out), 1)
+        self.assertEqual(timed_out[0]["publisher_id"], SOURCES[0]["id"])
+        sleep(0.4)
+        self.assertTrue(slow_finished.is_set())
 
     def test_concurrent_cache_misses_share_one_refresh(self):
         from app import news_feed as news_module

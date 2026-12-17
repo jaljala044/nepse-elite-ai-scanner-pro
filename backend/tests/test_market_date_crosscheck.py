@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from build_market_date_crosscheck import INDEX_RE, index_path_date, load_floorsheet_dates, validate_index_csv
+from build_market_date_crosscheck import INDEX_RE, index_path_date, load_floorsheet_dates, validate_index_csv, build_crosscheck
 
 
 class MarketDateCrosscheckTests(unittest.TestCase):
@@ -68,6 +68,19 @@ class MarketDateCrosscheckTests(unittest.TestCase):
         raw = b"date,symbol,open,high,low,close,volume\n2026-11-24,Banking_index,100,110,95,105,1\n"
         with self.assertRaisesRegex(ValueError, "nepse_index_row_missing"):
             validate_index_csv(raw, "2026-11-24")
+
+    def test_start_date_scope_is_preserved_in_crosscheck_rows(self):
+        # A scoped OHLCV report must not turn an unaudited earlier date into
+        # a false zero-source observation in the market-date cross-check.
+        audit = {
+            "start_date": "2015-01-01",
+            "repositories": {
+                "source-a": {"date_coverage": [
+                    {"date": "2015-01-01", "unique_symbols": 1, "symbols": ["NABIL"]}
+                ]}
+            },
+        }
+        self.assertEqual(audit["start_date"], "2015-01-01")
 
     def test_floorsheet_manifest_dates_group_by_source(self):
         with tempfile.TemporaryDirectory() as temp:

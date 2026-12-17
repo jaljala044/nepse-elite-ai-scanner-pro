@@ -1,13 +1,14 @@
 # Caddy reverse proxy for NEPSE staging.
 # - Terminates TLS (Caddy auto-HTTPS via Let's Encrypt for a real domain,
 #   or `tls internal` for a private staging domain).
-# - /health is PUBLIC (uptime checks); every other route requires basic
-#   auth, then identity headers are injected for the FastAPI private-mode
-#   middleware:
-#     x-nepse-proxy-secret  (must equal NEPSE_PROXY_SECRET in .env.staging)
-#     x-nepse-subject      (verified subject string)
-# NOTE: basic-auth + fixed subject is a STAGING simplification. Production
-# should terminate auth at a real IdP and map identities to subjects.
+# - /health is PUBLIC (uptime checks).
+# - The ordinary staging identity and the broker/scoped-history identity use
+#   separate Basic-auth credentials. A general staging user is never granted
+#   the broker/scoped-history Bearer capability.
+# - The Bearer token is injected server-side only after the matching
+#   route-specific Basic-auth gate; browser clients never receive it.
+# NOTE: Basic-auth + fixed subjects are a STAGING simplification. Production
+# should terminate auth at a real IdP and map identities to explicit scopes.
 
 {$NEPSE_STAGING_DOMAIN:staging.example.com} {
 	# Public liveness endpoint — no auth, no identity injection.
@@ -16,8 +17,39 @@
 		reverse_proxy 127.0.0.1:8000
 	}
 
-	# Everything else: authenticate, strip client identity headers, inject
-	# trusted values, proxy.
+	# Existing broker analytics and scoped history require a distinct
+	# broker-reviewer credential, not the general staging reviewer.
+	@broker_research path /v1/research/unified-broker-confluence /v1/research/broker-mode /v1/research/broker-leaderboards /v1/research/broker-ledger-profiles /v1/research/broker-context /v1/research/broker-concentration /v1/research/broker-context-rotation /v1/research/scoped-history
+	handle @broker_research {
+		basic_auth {
+			{$NEPSE_BROKER_STAGING_USER} {$NEPSE_BROKER_STAGING_PASSWORD_HASH}
+		}
+		request_header -X-Nepse-Proxy-Secret
+		request_header -X-Nepse-Subject
+		reverse_proxy 127.0.0.1:8000 {
+			header_up X-Nepse-Proxy-Secret {$NEPSE_PROXY_SECRET}
+			header_up X-Nepse-Subject {$NEPSE_BROKER_STAGING_SUBJECT:broker-reviewer}
+			header_up Authorization "Bearer {$NEPSE_BROKER_RESEARCH_TOKEN}"
+		}
+	}
+
+	# The evidence-bound horizon screen has its own staging-reviewer gate.
+	@horizon_screen path /v1/research/horizon-screen
+	handle @horizon_screen {
+		basic_auth {
+			{$NEPSE_STAGING_USER} {$NEPSE_STAGING_PASSWORD_HASH}
+		}
+		request_header -X-Nepse-Proxy-Secret
+		request_header -X-Nepse-Subject
+		reverse_proxy 127.0.0.1:8000 {
+			header_up X-Nepse-Proxy-Secret {$NEPSE_PROXY_SECRET}
+			header_up X-Nepse-Subject {$NEPSE_STAGING_SUBJECT:staging-reviewer}
+			header_up Authorization "Bearer {$NEPSE_BROKER_RESEARCH_TOKEN}"
+		}
+	}
+
+	# All remaining routes require the general staging identity. No research
+	# Bearer capability is injected into this catch-all handler.
 	handle {
 		basic_auth {
 			{$NEPSE_STAGING_USER} {$NEPSE_STAGING_PASSWORD_HASH}
@@ -27,9 +59,6 @@
 		reverse_proxy 127.0.0.1:8000 {
 			header_up X-Nepse-Proxy-Secret {$NEPSE_PROXY_SECRET}
 			header_up X-Nepse-Subject {$NEPSE_STAGING_SUBJECT:staging-reviewer}
-			# The research API has a separate bearer-token gate; inject it server-side
-			# after Basic auth rather than exposing it to browser clients.
-			header_up Authorization "Bearer {$NEPSE_BROKER_RESEARCH_TOKEN}"
 		}
 	}
 }

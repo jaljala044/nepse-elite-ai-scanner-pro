@@ -166,7 +166,16 @@ def read_bronze_capture(
             # the size of the same descriptor from which bytes are obtained.
             flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
             fd = os.open(path, flags)
-            with os.fdopen(fd, "rb") as stream:
+            try:
+                stream_context = os.fdopen(fd, "rb")
+            except BaseException:
+                # fdopen can fail before it assumes ownership of the raw fd.
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                raise
+            with stream_context as stream:
                 before = os.fstat(stream.fileno())
                 if not stat.S_ISREG(before.st_mode) or before.st_size != size:
                     return None

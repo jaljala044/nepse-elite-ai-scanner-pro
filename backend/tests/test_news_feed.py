@@ -123,6 +123,53 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertEqual(status["error"], "ValueError")
 
 
+    def test_rss_requires_explicit_article_link_and_does_not_use_atom_updated_as_published(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        xml = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><title>Headline without an article URL</title>
+            <updated>2026-12-17T09:30:00Z</updated></entry>
+          <entry><title>Linked headline with update only</title>
+            <link href="https://www.nepsebajar.com/story/1"/>
+            <updated>2026-12-17T09:30:00Z</updated></entry>
+        </feed>"""
+        rows = parse_rss_feed(source, xml)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["source_url"], "https://www.nepsebajar.com/story/1")
+        self.assertIsNone(rows[0]["published_at"])
+        self.assertIsNone(rows[0]["published_date"])
+
+    def test_date_only_publication_keeps_date_without_inventing_midnight(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        xml = b"""<rss><channel><item><title>Company announces annual results</title>
+        <link>https://www.nepsebajar.com/story/2</link>
+        <pubDate>2026-12-17</pubDate></item></channel></rss>"""
+        rows = parse_rss_feed(source, xml)
+        self.assertEqual(rows[0]["published_date"], "2026-12-17")
+        self.assertIsNone(rows[0]["published_at"])
+        self.assertEqual(rows[0]["timestamp_status"], "date_only")
+
+    def test_html_headline_event_date_is_not_publication_metadata(self):
+        source = next(x for x in SOURCES if x["id"] == "mero_lagani")
+        html = b"""<div><h3><a href="/NewsDetail.aspx?newsID=456">
+        AGM scheduled for 2026-12-20 at company headquarters</a></h3></div>"""
+        rows = parse_html_feed(source, html)
+        self.assertEqual(len(rows), 1)
+        self.assertIsNone(rows[0]["published_date"])
+
+    def test_rights_shares_plural_category_is_recognized(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        xml = b"""<rss><channel><item><title>Company announces rights shares issuance</title>
+        <link>https://www.nepsebajar.com/story/3</link></item></channel></rss>"""
+        rows = parse_rss_feed(source, xml)
+        self.assertEqual(rows[0]["category"], "Rights shares")
+
+    def test_html_parser_bounds_deeply_nested_input(self):
+        source = next(x for x in SOURCES if x["id"] == "mero_lagani")
+        html = ("<div>" * 300 + '<a href="/NewsDetail.aspx?newsID=789">Valid headline after nesting</a>' + "</div>" * 300).encode()
+        rows = parse_html_feed(source, html)
+        self.assertLessEqual(len(rows), 1)
+
+
 class NewsRouteTests(unittest.TestCase):
     def setUp(self):
         app = FastAPI()

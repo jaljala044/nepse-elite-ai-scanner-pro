@@ -45,10 +45,15 @@ const server = http.createServer((req,res) => {
   if (url.pathname === "/v1/symbols") return send(res,200,{symbols:["CFCL","NABIL"]});
   if (url.pathname === "/v1/portfolios" && method === "GET") return send(res,200,{portfolios:state.portfolios});
   const recoveryMatch = url.pathname.match(/^\/v1\/portfolios\/transactions\/idempotency\/([^/]+)(\/ledger)?$/);
-  if (recoveryMatch && method === "GET") {
-    const found = state.transactions.find(item => item.idempotency_key === decodeURIComponent(recoveryMatch[1]));
+  const queryRecovery = url.pathname === "/v1/portfolios/transactions/idempotency"
+    || url.pathname === "/v1/portfolios/transactions/idempotency-ledger";
+  if ((recoveryMatch || queryRecovery) && method === "GET") {
+    const key = recoveryMatch ? decodeURIComponent(recoveryMatch[1]) : url.searchParams.get("idempotency_key");
+    const isLedger = recoveryMatch?.[2] === "/ledger"
+      || url.pathname === "/v1/portfolios/transactions/idempotency-ledger";
+    const found = state.transactions.find(item => item.idempotency_key === key);
     if (!found) return send(res,404,{detail:"Transaction not found"});
-    if (recoveryMatch[2] === "/ledger") return send(res,200,{
+    if (isLedger) return send(res,200,{
       transaction:found, portfolio_id:found.portfolio_id,
       archived:state.archivedIds.includes(found.portfolio_id),
       transactions:state.transactions.filter(item=>item.portfolio_id===found.portfolio_id)

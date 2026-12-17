@@ -38,7 +38,9 @@ assert.doesNotMatch(js, /[?&]idempotency_key\s*=/,
   "opaque retry keys must not be placed in request URLs");
 assert.doesNotMatch(js, /\/v1\/portfolios\/transactions\/idempotency(?:\/|\?)/,
   "reconciliation must not expose opaque retry keys in GET path or query routes");
-assert.match(js, /request\("\/v1\/portfolios\/transactions\/reconcile-ledger",\s*\{\s*method:\s*"POST",\s*body:\s*\{\s*idempotency_key:\s*pending\.key/,
+assert.match(js, /const path = "\/v1\/portfolios\/transactions\/reconcile-ledger"/,
+  "reconciliation endpoint must be the body-only ledger route");
+assert.match(js, /request\(path,\s*\{method:"POST",body:\{idempotency_key:pending\.key\}\}\)/,
   "reconciliation must send the opaque key only in a same-origin POST body");
 assert.match(js, /typeof recovery\?\.archived === "boolean"/,
   "active and archived ledger fallback must require an explicit server archive state");

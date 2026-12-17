@@ -567,6 +567,25 @@ async function main() {
     assert.equal(await pendingStorageEmpty(notCommittedPage),true);
     await notCommittedContext.close();
 
+    // A 404 for an unknown key must not retire it when the account list still
+    // contains the target. A failed ledger/detail readback is not proof that
+    // the target portfolio was archived or removed.
+    state.wrongReadbackFor = "p1";
+    const activeButUnavailableContext = await browser.newContext({viewport:{width:1280,height:900}});
+    const activeButUnavailablePage = await activeButUnavailableContext.newPage();
+    await activeButUnavailablePage.addInitScript(() => {
+      sessionStorage.setItem("nepse.portfolio.pending-transaction.v1",
+        JSON.stringify({version:2,entries:{["a".repeat(64)]:{key:"active-target-unknown-key",portfolio_id:"p1",account_scope:"a".repeat(64)}}}));
+    });
+    await activeButUnavailablePage.goto(base+"/terminal");
+    await activeButUnavailablePage.waitForFunction(() =>
+      document.querySelector("#portfolio-form-status").textContent.includes("target portfolio is still active"));
+    assert.equal((await pendingEntry(activeButUnavailablePage)).key,"active-target-unknown-key");
+    assert.equal(state.transactions.some(x=>x.idempotency_key==="active-target-unknown-key"),false);
+    assert.equal(state.calls.some(x=>x.method==="POST"&&x.path.endsWith("/transactions")),true);
+    await activeButUnavailableContext.close();
+    state.wrongReadbackFor = "";
+
     // Archive the temporary second portfolio first; the final archive
     // assertion below verifies that the account is genuinely empty.
     await page.locator("#portfolio-select").selectOption(secondPortfolio.id);

@@ -330,6 +330,8 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertEqual(len(timed_out), 1)
         self.assertEqual(timed_out[0]["publisher_id"], SOURCES[0]["id"])
         self.assertEqual(sum(row["status"] == "deferred" for row in result["publishers"]), 4)
+        self.assertTrue(all(row["retrieved_at"] is None for row in result["publishers"]
+                            if row["status"] == "deferred"))
         self.assertEqual(result["status"], "partial")
         sleep(0.4)
         self.assertTrue(slow_finished.is_set())

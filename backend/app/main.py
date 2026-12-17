@@ -768,6 +768,8 @@ app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_route
 app.add_api_route("/v1/portfolios/transactions/idempotency/{idempotency_key}", _portfolio_routes.transaction_by_idempotency_key, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/transactions/idempotency/{idempotency_key}/ledger", _portfolio_routes.transaction_reconciliation_by_idempotency_key, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/transactions/idempotency", _portfolio_routes.transaction_by_idempotency_key_query, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/transactions/reconcile", _portfolio_routes.transaction_by_idempotency_key_body, methods=["POST"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/transactions/reconcile-ledger", _portfolio_routes.transaction_reconciliation_by_idempotency_key_body, methods=["POST"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/transactions/idempotency-ledger", _portfolio_routes.transaction_reconciliation_by_idempotency_key_query, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])

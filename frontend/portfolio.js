@@ -13,7 +13,7 @@
     } catch (_) { return { invalid: true }; }
   }
   const state = {
-    portfolios: [], activeId: "", generation: 0, keyCounter: 0,
+    portfolios: [], portfoliosLoaded: false, activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
     pendingTransaction: readPendingTransaction(),
     // Forced privacy cleanup must bypass the user-discard guard without
@@ -115,6 +115,7 @@
     // erase visible inputs even while retaining the pending retry identity.
     state.generation += 1;
     state.portfolios = [];
+    state.portfoliosLoaded = false;
     state.activeId = "";
     state.forcePrivateReset = true;
     try {
@@ -229,6 +230,7 @@
       if (generation !== state.generation) return;
       if (!Array.isArray(response.portfolios)) throw new Error("Portfolio list response is invalid.");
       state.portfolios = response.portfolios;
+      state.portfoliosLoaded = true;
       if (preferredPortfolioId) {
         if (!state.portfolios.some(p => p.id === preferredPortfolioId)) {
           // The requested target may have been archived in another tab while
@@ -256,6 +258,7 @@
     } catch (error) {
       if (generation !== state.generation) return;
       state.portfolios = [];
+      state.portfoliosLoaded = false;
       state.activeId = "";
       renderPortfolioOptions();
       clearPortfolioView();
@@ -572,11 +575,47 @@
       setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
     } catch (error) {
       if (error.status === 404) {
+        // A 404 from the active lookup can mean either "not committed" or
+        // "portfolio archived". Ask the owner-only immutable-ledger route
+        // before deciding whether the retry identity can be retired.
+        let archivedLookupMissing = false;
+        try {
+          const archived = await request("/v1/portfolios/transactions/idempotency-ledger?idempotency_key="
+            + encodeURIComponent(pending.key));
+          const recovered = archived?.transaction;
+          const exactArchivedWrite = archived?.portfolio_id === pending.portfolio_id
+            && recovered?.portfolio_id === pending.portfolio_id
+            && recovered?.idempotency_key === pending.key
+            && Array.isArray(archived.transactions)
+            && archived.transactions.some(item => item.id === recovered.id
+              && item.idempotency_key === pending.key
+              && item.portfolio_id === pending.portfolio_id
+              && item.symbol === recovered.symbol && item.side === recovered.side
+              && item.quantity === recovered.quantity && item.price === recovered.price
+              && item.fees === recovered.fees && item.trade_date === recovered.trade_date);
+          if (!exactArchivedWrite) {
+            setFormStatus("The archived-ledger lookup did not verify the exact pending transaction. Keep the original key.", true);
+            return;
+          }
+          if (!clearPendingTransactionIfCurrent(pending)) return;
+          setFormStatus("Recovered and verified the committed transaction through its owner-only immutable ledger. No duplicate was created.");
+          return;
+        } catch (ledgerError) {
+          if (ledgerError.status === 404) archivedLookupMissing = true;
+          else {
+            setFormStatus("Archived-ledger reconciliation is unavailable. Keep the original retry key.", true);
+            return;
+          }
+        }
         const targetLoaded = await refresh(pending.portfolio_id);
         if (targetLoaded) {
           setFormStatus("No committed transaction was found for the pending key. Re-enter the exact original details to safely retry.", true);
+        } else if (archivedLookupMissing && state.portfoliosLoaded
+                   && !state.portfolios.some(portfolio => portfolio.id === pending.portfolio_id)) {
+          if (!clearPendingTransactionIfCurrent(pending)) return;
+          setFormStatus("No committed transaction exists and the original portfolio is no longer active. The retry identity is safely retired; select an active portfolio to start a new draft.", true);
         } else {
-          setFormStatus("The original portfolio is unavailable. The pending key is retained; no replacement transaction was submitted.", true);
+          setFormStatus("The original portfolio or its ledger is unavailable. The pending key is retained; no replacement transaction was submitted.", true);
         }
       } else {
         setFormStatus("Pending transaction reconciliation is unavailable. Keep the same opaque retry key; do not start another transaction.", true);

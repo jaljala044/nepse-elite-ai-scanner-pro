@@ -133,6 +133,9 @@ class ReviewedCaptureTests(unittest.TestCase):
     def test_cross_record_replay(self):
         self.assertFalse(self.verify(record={**self.record, "record_id": "other"}))
 
+    def test_equivalent_cutoff_offset_matches_signed_instant(self):
+        self.assertTrue(self.verify(expected_cutoff="2026-01-05T17:45:00+05:45"))
+
     def test_context_replay(self):
         for field, value in (
             ("expected_symbol", "OTHER"), ("expected_security_id", "other-id"),

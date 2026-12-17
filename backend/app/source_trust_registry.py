@@ -384,7 +384,7 @@ def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:
                 seen_decisions.add(decision_id)
             previous = event.get("event_sha256")
             events.append(event)
-        except (json.JSONDecodeError, TypeError, AttributeError, RecursionError):
+        except (ValueError, TypeError, AttributeError, RecursionError):
             errors.append(f"line_{number}:invalid_json_event")
             break
     return {"valid": not errors, "events": events,

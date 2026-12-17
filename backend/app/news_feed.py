@@ -351,7 +351,8 @@ def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[
         content = b""
         current_url = source["url"]
         with httpx.Client(timeout=httpx.Timeout(2.0, connect=2.0),
-                          headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/rss+xml,application/atom+xml,*/*"},
+                          headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/rss+xml,application/atom+xml,*/*",
+                                   "Accept-Encoding": "identity"},
                           follow_redirects=False) as client:
             for redirect_count in range(MAX_REDIRECTS + 1):
                 if monotonic() >= deadline:
@@ -376,6 +377,9 @@ def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[
                     response.raise_for_status()
                     if _canonical_url(str(response.url), source) is None:
                         raise ValueError("unexpected_final_host")
+                    content_encoding = response.headers.get("content-encoding", "identity").strip().lower()
+                    if content_encoding not in {"", "identity"}:
+                        raise ValueError("compressed_response_not_supported")
                     declared_length = response.headers.get("content-length")
                     if declared_length:
                         try:
@@ -388,7 +392,7 @@ def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[
                     total_bytes = 0
                     # Bound each decoded chunk so a compressed response cannot inflate one
                     # publisher-controlled chunk into an unbounded allocation.
-                    for chunk in response.iter_bytes(chunk_size=64 * 1024):
+                    for chunk in response.iter_raw(chunk_size=64 * 1024):
                         if monotonic() >= deadline:
                             raise TimeoutError("publisher_deadline_exceeded")
                         total_bytes += len(chunk)

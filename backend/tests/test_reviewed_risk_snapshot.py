@@ -288,7 +288,8 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         now = datetime.now(timezone.utc)
         cutoff = (now - timedelta(minutes=1)).isoformat().replace("+00:00", "Z")
         available = (now - timedelta(minutes=2)).isoformat().replace("+00:00", "Z")
-        session_date = datetime.fromisoformat(cutoff.replace("Z", "+00:00")).astimezone(\n            timezone(timedelta(hours=5, minutes=45))).date().isoformat()
+        session_date = datetime.fromisoformat(cutoff.replace("Z", "+00:00")).astimezone(
+            timezone(timedelta(hours=5, minutes=45))).date().isoformat()
         slots = sorted(_BASE_SLOTS) + ["price_history"]
         record_ids = [f"{index:064x}" for index in range(1, len(slots) + 1)]
         attestations = {}

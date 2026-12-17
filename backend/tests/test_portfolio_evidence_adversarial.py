@@ -35,6 +35,9 @@ def _resolve(eid, symbol="NABIL", record=None, **kwargs):
     provider = lambda key: {eid: record if record is not None else _record()}.get(key)
     kwargs.setdefault("quarantine_keys", None)
     kwargs.setdefault("security_master", _master(str(symbol).strip().upper()))
+    # The synthetic record is pinned to 2026-11-28. Keep ordinary fixture
+    # assertions at that explicit decision date instead of wall-clock time.
+    kwargs.setdefault("as_of", "2026-11-28")
     return evidence.resolve_price_mark(eid, symbol, record_provider=provider, **kwargs)
 
 
@@ -45,6 +48,8 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
     def _prov(self, eid, symbol="NABIL", **kwargs):
         kwargs.setdefault("quarantine_keys", None)
         kwargs.setdefault("security_master", _master(symbol))
+        # Use the same explicit cutoff as the pinned synthetic record.
+        kwargs.setdefault("as_of", "2026-11-28")
         return evidence.resolve_price_mark(eid, symbol,
                                            record_provider=self.provider({eid: kwargs.pop("record")}),
                                            **kwargs)
@@ -82,10 +87,12 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
         old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
-        r = self._prov("e1", record=_record(session_date=old))
+        r = self._prov("e1", record=_record(session_date=old),
+                       as_of=datetime.now(timezone.utc).date().isoformat())
         self.assertEqual(r["reason"], "stale_record")
         future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
-        r = self._prov("e1", record=_record(session_date=future_day))
+        r = self._prov("e1", record=_record(session_date=future_day),
+                       as_of=datetime.now(timezone.utc).date().isoformat())
         self.assertEqual(r["reason"], "future_session")
 
     def test_invalid_price_and_missing_availability_rejected(self):

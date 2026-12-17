@@ -7,8 +7,10 @@ DISABLED, $0 expenditure, no merge/deploy.
 ## Exact head
 
 - Branch: `agent8/scanner-backtest-qualification`
-- Base: `origin/agent9/final-application-integration` @ `8f77d6fe`
-  (unchanged since branch cut — no integration drift to reconcile)
+- Historical branch point: `8f77d6fec5f85b62cf8d5b70a5dd9072ca36fd20`.
+- Current temporary PR base: PR #717 owner-lane branch
+  `chatgpt/agent3-portfolio-fixture-fix-20261217` @
+  `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4` (validation stack only; not merged).
 - Historical review head: `9048a5df42589c12e6c963bce1261e6dcd47698b`
 - Historical focused-test workflow: `48338176505`
 - This historical head is not the current PR #623 head and does not qualify later changes.
@@ -110,24 +112,33 @@ identity master absent (92 codes, no master), market-index coverage
   geometry violations, 0 duplicate keys — independently re-scanned in
   the gap audit).
 - Consumer: `canonical_data_admission.validate_and_admit_ohlcv_csv`
-  enforces manifest sha256, timestamp authentication and segment
-  eligibility; uncertified/incomplete datasets are rejected
-  (manifest-digest-mismatch and missing-gate-row tests exist in suite).
+  validates the raw SHA-256 and byte count, rights/source-validation/finality
+  fields, required source metadata, manifest and row availability timestamps
+  against an explicit decision cutoff, verified session calendar, expected
+  security identity, row schema, OHLC geometry, volume/turnover values,
+  duplicate keys and minimum coverage. It does not accept or enforce a
+  segment-eligibility gate or orphan blocker identities; those remain separate
+  and are not established by this validator.
 - Dataset hashes: overlay `4c5e84ec…09b9a`, certification sidecar
   `ff578749…`, audit registers `SHA256SUMS.txt` (27 artifacts).
-- PIT: `authenticate_timestamp` + `check_lookahead` +
-  `build_as_of_snapshot` enforce decision-cutoff isolation;
-  `point_in_time=UNVERIFIED` on all ledger rows means no record can
-  currently satisfy PIT-gated consumers.
+- PIT: this validator checks manifest/row `available_at` and source
+  `published_at` against its required explicit decision cutoff. Separate
+  `authenticate_timestamp`, `check_lookahead` and `build_as_of_snapshot`
+  helpers exist, but this report does not claim they form a single
+  end-to-end segment-eligibility gate. `point_in_time=UNVERIFIED` on all
+  ledger rows means no record can currently satisfy PIT-gated consumers.
 - CA certification: `ca_clearance=UNVERIFIED` on all rows →
   `adjusted_series_eligible=UNVERIFIED`; adjusted series cannot feed
   scoring/backtesting.
 
 ## Rejection guarantees (tested)
 
-- Incomplete/uncertified datasets: admission manifest sha256 mismatch,
-  missing eligibility gate rows, orphan blocker identities →
-  fail-closed (existing suite + audit).
+- `validate_and_admit_ohlcv_csv` fails closed for its implemented checks:
+  raw hash/byte-count mismatch, rights/source/finality failures, missing
+  source metadata, invalid or post-cutoff manifest/row timestamps, missing
+  or unverified session calendar, identity/date/duplicate/OHLC/volume/turnover
+  row failures, and coverage below threshold. It does not check segment
+  eligibility or orphan blocker identities; no such guarantee is claimed.
 - Research-only records: `score_scan` can emit BUY only with complete
   coverage + HIGH quality + confirmed structure + liquidity +
   tradeable market + ≥2R + no hard blocks; `freeze_signal` rejects

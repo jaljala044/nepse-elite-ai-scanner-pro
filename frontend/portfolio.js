@@ -378,8 +378,10 @@
     }
     setBusy(form, true);
     setFormStatus("Saving ledger transaction…");
+    let pending = null;
+    const createdPendingIdentity = !state.pendingTransaction;
     try {
-      const pending = state.pendingTransaction || { key: idempotencyKey(), portfolio_id: targetPortfolioId };
+      pending = state.pendingTransaction || { key: idempotencyKey(), portfolio_id: targetPortfolioId };
       try {
         // Reconfirm persistence on every attempt. Never send a write with an
         // idempotency key that cannot survive a reload or uncertain response.
@@ -427,6 +429,11 @@
       if (idempotencyConflict) {
         setFormStatus("This retry key already belongs to a committed transaction. Keep it unchanged and refresh to reconcile the original ledger entry.", true);
         return;
+      }
+      // A first-attempt 422 is definitive: this new identity has no earlier
+      // request that could still commit. Preserve the draft for correction.
+      if (createdPendingIdentity && error.status === 422 && pending) {
+        clearPendingTransactionIfCurrent(pending);
       }
       // A rejected retry cannot rule out a delayed original request. Retain its identity.
       // A lost response can surface as TypeError, AbortError, or TimeoutError
@@ -514,6 +521,22 @@
       }
     }
   });
+  function clearRecoveredDraftIfMatches(portfolioId, transaction) {
+    if (state.transactionDraftPortfolioId !== portfolioId) return false;
+    const matches = transaction?.portfolio_id === portfolioId
+      && byId("portfolio-tx-symbol").value.trim().toUpperCase() === transaction.symbol
+      && byId("portfolio-tx-side").value === transaction.side
+      && byId("portfolio-tx-quantity").value.trim() === String(transaction.quantity)
+      && canonicalDecimal(byId("portfolio-tx-price").value.trim()) === canonicalDecimal(transaction.price)
+      && canonicalDecimal(byId("portfolio-tx-fees").value.trim() || "0") === canonicalDecimal(transaction.fees)
+      && byId("portfolio-tx-date").value === transaction.trade_date;
+    if (!matches) return false;
+    byId("portfolio-transaction-form").reset();
+    byId("portfolio-tx-fees").value = "0";
+    state.transactionDraftPortfolioId = "";
+    return true;
+  }
+
   function clearPendingTransactionIfCurrent(pending) {
     const current = state.pendingTransaction;
     if (!current || current.invalid || current.key !== pending.key
@@ -543,7 +566,7 @@
       const verified = await refresh(pending.portfolio_id, found);
       if (verified) {
         if (!clearPendingTransactionIfCurrent(pending)) return;
-        // Keep editable drafts intact: recovery only retires the verified identity.
+        clearRecoveredDraftIfMatches(pending.portfolio_id, found);
         setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
         return;
       }
@@ -571,7 +594,7 @@
         return;
       }
       if (!clearPendingTransactionIfCurrent(pending)) return;
-      // Keep editable drafts intact: recovery only retires the verified identity.
+      clearRecoveredDraftIfMatches(pending.portfolio_id, found);
       setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
     } catch (error) {
       if (error.status === 404) {

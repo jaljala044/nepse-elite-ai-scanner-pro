@@ -56,6 +56,13 @@ class InstrumentManifestTests(unittest.TestCase):
         self.assertIn("active_rows_lack_primary_source_tier",
                       [e["error"] for e in result["errors"]])
 
+    def test_padded_source_record_locator_is_rejected(self):
+        r = row(1)
+        r["source_record_id"] = " R1 "
+        result = validate_instrument_manifest([r], as_of="2026-11-25")
+        self.assertIn("identity_evidence_locator_has_surrounding_whitespace",
+                      [e["error"] for e in result["errors"]])
+
     def test_missing_source_record_locator_is_rejected(self):
         r = row(1)
         del r["source_record_id"]

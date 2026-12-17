@@ -76,10 +76,15 @@ Re-verified by direct re-parse of `canonical_record_certification_
 | identity / lifecycle / session / source_provenance / admission_authority | VERIFIED | 211,311 |
 | raw_price_eligible / raw_price_authenticated | VERIFIED | 211,311 |
 
-Turnover-missing decomposition (Agent-3 overlay sha256 `4c5e84ec…`):
-34,362 AVAILABLE_NOT_IMPORTED (≥2-source exact) / 88,560
-single-source / 1,712 SOURCE_CONFLICT / 3,143 uncovered / 8
-ROUNDING_VARIANCE / 2 FLOORSHEET_CONFLICT.
+Primary missing-turnover population reconciles exactly to 127,777:
+34,362 AVAILABLE_NOT_IMPORTED (≥2-source exact) + 88,560 single-source
++ 1,712 SOURCE_CONFLICT + 3,143 uncovered = 127,777.
+The additional 8 ROUNDING_VARIANCE and 2 FLOORSHEET_CONFLICT counts are
+not added to that unique-row total. The earlier note cited Agent-3 overlay
+digest `4c5e84ec…09b9a`, but the artifact itself is not present in the
+accessible branch files; whether those exception annotations overlap the
+primary buckets cannot be verified. Treat them as unverified annotations,
+not separate rows, until the overlay is recovered.
 
 Non-ledger populations that cannot enter canonical scoring/backtesting:
 177,974 dedup research rows (159,442 nonuniverse HOLD-only), 636
@@ -119,8 +124,10 @@ identity master absent (92 codes, no master), market-index coverage
   duplicate keys and minimum coverage. It does not accept or enforce a
   segment-eligibility gate or orphan blocker identities; those remain separate
   and are not established by this validator.
-- Dataset hashes: overlay `4c5e84ec…09b9a`, certification sidecar
-  `ff578749…`, audit registers `SHA256SUMS.txt` (27 artifacts).
+- Dataset hashes: the previously cited overlay digest `4c5e84ec…09b9a`
+  is not verifiable from the accessible branch; certification sidecar
+  `ff578749…` and audit registers `SHA256SUMS.txt` (27 artifacts) remain
+  separately recorded.
 - PIT: this validator checks manifest/row `available_at` and source
   `published_at` against its required explicit decision cutoff. Separate
   `authenticate_timestamp`, `check_lookahead` and `build_as_of_snapshot`
@@ -139,10 +146,10 @@ identity master absent (92 codes, no master), market-index coverage
   or unverified session calendar, identity/date/duplicate/OHLC/volume/turnover
   row failures, and coverage below threshold. It does not check segment
   eligibility or orphan blocker identities; no such guarantee is claimed.
-- Research-only records: `score_scan` can emit BUY only with complete
-  coverage + HIGH quality + confirmed structure + liquidity +
-  tradeable market + ≥2R + no hard blocks; `freeze_signal` rejects
-  BUY/SELL actions outright; `build_trade_plan` requires
+- Research-only records: `score_scan` applies caller-supplied coverage,
+  quality, structure, liquidity, market-status, reward/risk-scalar and
+  hard-block fields; it does not independently authenticate those inputs.
+  `freeze_signal` rejects BUY/SELL actions outright; `build_trade_plan` requires
   `eligible=True` input plus geometry fields; it does not independently
   authenticate provenance, so `plan_ready` is not proof of verified source
   lineage. The `authenticate_timestamp` helper rejects a timestamp later than an

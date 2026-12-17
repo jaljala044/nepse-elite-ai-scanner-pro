@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const accountScope = "a".repeat(64);\nconst state = { accountScope, portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, forceValidationReject: false, nextId: 1 };
+const accountScope = "a".repeat(64);\nconst state = { accountScope, portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", failPreferenceReadback: false, forceIdempotencyConflict: false, forceValidationReject: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -82,7 +82,10 @@ const server = http.createServer((req,res) => {
     if (parts[3]==="transactions" && method==="POST") {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});if(state.forceValidationReject)return send(res,422,{detail:"sell quantity exceeds available shares"});if(state.forceIdempotencyConflict)return send(res,422,{detail:"idempotency_key already used for a different transaction"});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.holdNextTransactionResponse){state.holdNextTransactionResponse=false;state.pendingTransactionResponse=()=>{res.destroy();state.pendingTransactionResponse=null;};return;}send(res,201,tx);});return;
     }
-    if (parts[3]==="preferences" && parts.length===4 && method==="GET") return send(res,200,{portfolio_id:id,preferences:state.preferences.filter(x=>x.portfolio_id===id).map(x=>state.wrongPreferenceReadback===id?{...x,horizon:"short_term",risk_preference:"capital_protection"}:x)});
+    if (parts[3]==="preferences" && parts.length===4 && method==="GET") {
+      if (state.failPreferenceReadback) return send(res,503,{detail:"preferences temporarily unavailable"});
+      return send(res,200,{portfolio_id:id,preferences:state.preferences.filter(x=>x.portfolio_id===id).map(x=>state.wrongPreferenceReadback===id?{...x,horizon:"short_term",risk_preference:"capital_protection"}:x)});
+    }
     if (parts[3]==="preferences" && parts.length===5 && method==="PUT") {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});const item={symbol:parts[4],...data,portfolio_id:id,updated_at:"2026-12-16T10:00:00Z"};state.preferences=state.preferences.filter(x=>!(x.portfolio_id===id&&x.symbol===item.symbol)).concat(item);send(res,200,item);});return;
     }
@@ -288,6 +291,25 @@ async function main() {
     assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"");
     assert.equal(await page.locator("#portfolio-tx-quantity").inputValue(),"");
     assert.equal(state.transactions.filter(x=>x.symbol==="RECOV").length,1);
+
+    // A verified ledger write must release its retry identity even when an
+    // unrelated preferences read fails during subsequent view hydration.
+    await page.locator("#portfolio-tx-symbol").fill("NOHYDRATE");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("2");
+    await page.locator("#portfolio-tx-price").fill("300");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    await page.evaluate(()=>{window.__loseNextPortfolioResponse=true;});
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
+    state.failPreferenceReadback = true;
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Portfolio view hydration is unavailable"));
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
+    assert.equal(state.transactions.filter(x=>x.symbol==="NOHYDRATE").length,1);
+    state.failPreferenceReadback = false;
+    await page.locator("#portfolio-refresh").click();
 
     // A response carrying the wrong portfolio identity must not satisfy readback.
     await page.locator("#portfolio-tx-symbol").fill("NLIC");

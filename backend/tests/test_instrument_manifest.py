@@ -206,7 +206,8 @@ class PinnedIdentityLookupTests(unittest.TestCase):
         import hashlib
         import json
         from app.instrument_manifest import load_pinned_security_lookup
-        shallow_text = json.dumps(self.manifest, separators=(",", ":"))
+        manifest_with_unicode = {**self.manifest, "ignored_note": "Ģ"}
+        shallow_text = json.dumps(manifest_with_unicode, separators=(",", ":"), ensure_ascii=False)
         shallow = shallow_text.encode("utf-16")
         self.path.write_bytes(shallow)
         shallow_lookup = load_pinned_security_lookup(

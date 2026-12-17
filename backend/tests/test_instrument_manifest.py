@@ -35,11 +35,13 @@ class InstrumentManifestTests(unittest.TestCase):
                                               require_primary_evidence=False)
         self.assertTrue(result["duplicate_active_symbols"])
 
-    def test_non_primary_evidence_blocks_promotion(self):
-        r = row(1)
-        r["source_tier"] = "secondary"
-        result = validate_instrument_manifest([r], as_of="2026-11-25")
+    def test_explicit_primary_only_mode_blocks_secondary_evidence(self):
+        records = [row(i) for i in range(281)] + [row(1000+i, "mutual_fund") for i in range(47)]
+        records[0]["source_tier"] = "secondary"
+        result = validate_instrument_manifest(records, as_of="2026-11-25",
+                                              require_primary_evidence=True)
         self.assertFalse(result["promotion_allowed"])
+        self.assertIn("active_rows_lack_primary_source_tier", [e["error"] for e in result["errors"]])
 
     def test_promoter_share_is_retained_but_excluded_from_equity_targets(self):
         r = row(900, "promoter_share")
@@ -152,9 +154,28 @@ class PinnedIdentityLookupTests(unittest.TestCase):
     def test_empty_pin_denies_identity(self):
         self.assertIsNone(self.lookup(digest="")("SYM1"))
 
-    def test_secondary_evidence_denies_entire_snapshot(self):
-        self.manifest["records"][0]["source_tier"] = "secondary"
+    def test_owner_and_alternative_identity_sources_are_accepted(self):
+        for index, tier in enumerate(("owner_provided", "secondary", "tertiary", None)):
+            record = self.manifest["records"][index]
+            record["source_tier"] = tier
+            record["source_id"] = "owner-import" if index == 0 else "alternative-register"
+            record.pop("source_record_id", None)
+        lookup = self.lookup()
+        for index in range(4):
+            self.assertEqual(lookup(f"SYM{index}")["security_id"], f"SEC{index}")
+
+    def test_invalid_source_classification_denies_snapshot(self):
+        self.manifest["records"][0]["source_tier"] = "forged"
         self.assertIsNone(self.lookup()("SYM1"))
+
+    def test_owner_data_does_not_bypass_identity_conflicts(self):
+        self.manifest["records"][0]["source_tier"] = "owner_provided"
+        self.manifest["records"][1]["symbol"] = "SYM0"
+        self.assertIsNone(self.lookup()("SYM0"))
+
+    def test_owner_data_does_not_bypass_digest_pin(self):
+        self.manifest["records"][0]["source_tier"] = "owner_provided"
+        self.assertIsNone(self.lookup(digest="0"*64)("SYM0"))
 
     def test_wrong_decision_date_denies_identity(self):
         self.manifest["as_of"] = "2000-01-01"

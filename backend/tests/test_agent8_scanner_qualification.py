@@ -332,6 +332,43 @@ class TestPerformanceMetricsAndSegmentation(unittest.TestCase):
         self.assertIsNone(segment["metrics"]["win_rate_pct"])
         self.assertTrue(segment["metrics"]["insufficient_sample"])
 
+    def test_periodic_ratios_withheld_without_explicit_returns(self):
+        trades = [dict(t, horizon="swing") for t in _trades(40)]
+        report = segment_performance(
+            trades, dimensions=("horizon",), minimum_sample=5,
+            segment_context={"horizon:swing": {"periods_per_year": 252}})
+        metrics = report["dimensions"]["horizon"]["segments"]["swing"]["metrics"]
+        self.assertIsNone(metrics["sharpe"])
+        self.assertIsNone(metrics["sortino"])
+
+        # A curve can support drawdown/CAGR, but it does not make irregular
+        # trade outcomes periodic return observations.
+        curve_report = segment_performance(
+            trades, dimensions=("horizon",), minimum_sample=5,
+            segment_context={"horizon:swing": {
+                "equity_curve": [100, 110, 105, 120],
+                "periods_per_year": 252,
+                "start_date": "2026-01-01",
+                "end_date": "2026-01-04",
+            }})
+        curve_metrics = curve_report["dimensions"]["horizon"]["segments"]["swing"]["metrics"]
+        self.assertIsNotNone(curve_metrics["max_drawdown_pct"])
+        self.assertIsNone(curve_metrics["sharpe"])
+        self.assertIsNone(curve_metrics["sortino"])
+
+    def test_periodic_ratios_accept_explicit_segment_returns(self):
+        trades = [dict(t, horizon="swing") for t in _trades(40)]
+        periodic_returns = [0.01 if i % 2 == 0 else -0.005 for i in range(40)]
+        report = segment_performance(
+            trades, dimensions=("horizon",), minimum_sample=5,
+            segment_context={"horizon:swing": {
+                "returns": periodic_returns,
+                "periods_per_year": 252,
+            }})
+        metrics = report["dimensions"]["horizon"]["segments"]["swing"]["metrics"]
+        self.assertIsNotNone(metrics["sharpe"])
+        self.assertIsNotNone(metrics["sortino"])
+
     def test_segment_context_validated(self):
         with self.assertRaises(ValueError):
             segment_performance([], segment_context={"badkey": {}})

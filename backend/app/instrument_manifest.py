@@ -58,7 +58,8 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
     errors, active, lifecycle = [], [], []
     required = (
         "security_id", "symbol", "instrument_type", "status",
-        "valid_from", "evidence_id", "source_id",
+        "valid_from", "evidence_id", "source_id", "source_tier",
+        "source_record_id",
     )
     for index, row in enumerate(records):
         if not isinstance(row, dict):
@@ -76,6 +77,9 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
             continue
         if row["symbol"] != row["symbol"].strip() or row["symbol"] != row["symbol"].upper():
             errors.append({"row": index, "error": "symbol_must_be_trimmed_uppercase"})
+            continue
+        if row["source_tier"] not in IDENTITY_SOURCE_TIERS:
+            errors.append({"row": index, "error": "unsupported_identity_source_tier"})
             continue
         if row["instrument_type"] not in {
             "equity", "mutual_fund", "convertible_debenture",

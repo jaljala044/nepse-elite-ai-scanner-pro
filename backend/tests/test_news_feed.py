@@ -179,6 +179,25 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertIsNone(rows[0]["published_at"])
         self.assertEqual(rows[0]["timestamp_status"], "date_only")
 
+    def test_publication_timestamps_are_normalized_by_instant(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        xml = b"""<rss><channel><item><title>Published headline</title>
+        <link>https://www.nepsebajar.com/story/instant</link>
+        <pubDate>2026-12-17T09:00:00+05:45</pubDate></item></channel></rss>"""
+        rows = parse_rss_feed(source, xml)
+        self.assertEqual(rows[0]["published_at"], "2026-12-17T03:15:00Z")
+        self.assertEqual(rows[0]["published_date"], "2026-12-17")
+
+    def test_image_only_link_does_not_hide_text_headline_for_same_article(self):
+        source = next(x for x in SOURCES if x["id"] == "mero_lagani")
+        html = b"""<div>
+          <a href="/NewsDetail.aspx?newsID=456"><img src="/thumb.jpg" alt="thumbnail"/></a>
+          <a href="/NewsDetail.aspx?newsID=456">Company announces annual financial results</a>
+        </div>"""
+        rows = parse_html_feed(source, html)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["title"], "Company announces annual financial results")
+
     def test_html_headline_event_date_is_not_publication_metadata(self):
         source = next(x for x in SOURCES if x["id"] == "mero_lagani")
         html = b"""<div><h3><a href="/NewsDetail.aspx?newsID=456">

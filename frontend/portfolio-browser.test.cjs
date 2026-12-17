@@ -170,27 +170,30 @@ async function main() {
     await page.locator("#portfolio-tx-price").fill("500");
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
-    state.holdNextTransactionResponse = true;
-    await page.locator("#portfolio-transaction-form button[type=submit]").click();
-    await new Promise((resolve,reject)=>{
-      const started=Date.now();
-      const poll=()=>{
-        if(state.pendingTransactionResponse) return resolve();
-        if(Date.now()-started>8000) return reject(new Error("Mock transaction was not committed before response loss."));
-        setTimeout(poll,20);
+    // Commit the write on the mock server, then deliberately drop its
+    // acknowledgement in the browser so the client must recover by key.
+    await page.evaluate(() => {
+      const nativeFetch = window.fetch.bind(window);
+      window.__loseNextPortfolioResponse = true;
+      window.fetch = async (...args) => {
+        const response = await nativeFetch(...args);
+        if (window.__loseNextPortfolioResponse && args[1]?.method === "POST"
+            && String(args[0]).includes("/transactions")) {
+          window.__loseNextPortfolioResponse = false;
+          throw new TypeError("Failed to fetch");
+        }
+        return response;
       };
-      poll();
     });
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>!document.querySelector("#portfolio-transaction-form button[type=submit]").disabled
+      && document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
     const committedBeforeReload = state.transactions.filter(x=>x.symbol==="NABIL").length;
     assert.equal(committedBeforeReload,1);
     const pendingEnvelope = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
     assert.ok(pendingEnvelope && pendingEnvelope.key && pendingEnvelope.portfolio_id);
     assert.equal(Object.keys(pendingEnvelope).sort().join(","),"key,portfolio_id");
-    // Destroy the response only after the mock ledger has committed. Reload
-    // while the client has no write acknowledgement, then reconcile by key.
-    state.pendingTransactionResponse();
-    await page.waitForFunction(()=>!document.querySelector("#portfolio-transaction-form button[type=submit]").disabled && document.querySelector("#portfolio-form-status").textContent !== "Saving ledger transaction…");
-    assert.doesNotMatch(await page.locator("#portfolio-form-status").textContent(),/Transaction recorded and verified/i);
+    // The server committed but the browser received no acknowledgement.
     const retainedAfterLostResponse = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
     assert.equal(retainedAfterLostResponse.key,pendingEnvelope.key);
     assert.equal(retainedAfterLostResponse.portfolio_id,pendingEnvelope.portfolio_id);
@@ -222,7 +225,7 @@ async function main() {
     await page.locator("#portfolio-tx-price").fill("200");
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
-    state.hideTransactionId = "tx3";
+    state.hideTransactionId = "tx" + (state.transactions.length + 1);
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("exact ledger readback is not verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
@@ -344,6 +347,7 @@ async function main() {
     // closed before sending any transaction POST.
     await page.evaluate(() => {
       const original = Storage.prototype.setItem;
+      window.__nativeStorageSetItem = original;
       Storage.prototype.setItem = function(key, value) {
         if (key === "nepse.portfolio.pending-transaction.v1") {
           throw new DOMException("storage blocked for regression", "QuotaExceededError");
@@ -355,6 +359,7 @@ async function main() {
     await page.locator("#portfolio-tx-side").selectOption("BUY");
     await page.locator("#portfolio-tx-quantity").fill("1");
     await page.locator("#portfolio-tx-price").fill("100");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
     const transactionPostsBeforeStorageFailure = state.calls.filter(x =>
       x.method === "POST" && /\/transactions$/.test(x.path)
     ).length;
@@ -363,7 +368,7 @@ async function main() {
     assert.equal(state.calls.filter(x =>
       x.method === "POST" && /\/transactions$/.test(x.path)
     ).length, transactionPostsBeforeStorageFailure);
-    await page.evaluate(() => { delete Storage.prototype.setItem; });
+    await page.evaluate(() => { Storage.prototype.setItem = window.__nativeStorageSetItem; delete window.__nativeStorageSetItem; });
 
     // Corrupt pending metadata must not be treated as if no transaction were
     // pending; block new writes until the recovery state is explicitly cleared.
@@ -478,13 +483,15 @@ async function main() {
 
 
     // Malformed pending metadata is not silently treated as an empty retry state.
+    const malformedPortfolio = {id:"p"+state.nextId++,name:"Malformed recovery fixture"};
+    state.portfolios.push(malformedPortfolio);
     const malformedContext=await browser.newContext({viewport:{width:1280,height:900}});
     const malformedPage=await malformedContext.newPage();
     await malformedPage.addInitScript(()=>{
       sessionStorage.setItem("nepse.portfolio.pending-transaction.v1","{malformed");
     });
     await malformedPage.goto(base+"/terminal");
-    await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("malformed or inaccessible"));
+    await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("pending transaction key is unreadable"));
     const beforeMalformedRetry=state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length;
     await malformedPage.locator("#portfolio-tx-symbol").fill("NLIC");
     await malformedPage.locator("#portfolio-tx-side").selectOption("BUY");
@@ -493,7 +500,7 @@ async function main() {
     await malformedPage.locator("#portfolio-tx-fees").fill("0");
     await malformedPage.locator("#portfolio-tx-date").fill("2026-12-15");
     await malformedPage.locator("#portfolio-transaction-form button[type=submit]").click();
-    await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("No transaction will be submitted"));
+    await malformedPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("No new transaction can be submitted"));
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,beforeMalformedRetry);
     await malformedContext.close();
 

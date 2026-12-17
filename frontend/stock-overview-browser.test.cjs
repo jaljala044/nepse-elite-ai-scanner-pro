@@ -10,13 +10,14 @@ const day=n=>new Date(Date.UTC(2025,0,1+n)).toISOString().slice(0,10);
 const full=Array.from({length:400},(_,i)=>({date:day(i),open:100+i/10,high:110+i/10,low:90+i/10,close:105+i/10,volume:1000}));
 const short=full.slice(-100);
 const parts=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Kathmandu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),today=Object.fromEntries(parts.map(part=>[part.type,part.value])),nepalDate=today.year+"-"+today.month+"-"+today.day,futureDate=new Date(Date.parse(nepalDate+"T00:00:00Z")+86400000).toISOString().slice(0,10),futureRows=full.map(r=>({...r}));futureRows[futureRows.length-1]={...futureRows.at(-1),date:futureDate};
+const sparse=[full[0],full.at(-1)];
 let mode="full";
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
  if(url.pathname.startsWith("/v1/data/")){
   const symbol=decodeURIComponent(url.pathname.split("/").at(-1));
-  if(symbol==="NABIL"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:mode==="full"?full:mode==="short"?short:futureRows}));}
+  if(symbol==="NABIL"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:mode==="full"?full:mode==="short"?short:mode==="sparse"?sparse:futureRows}));}
   res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Symbol not found"}));
  }
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
@@ -61,6 +62,10 @@ async function main(){
   assert.match(await page.locator("#stock-range-note").textContent(),/full 364-day window/);
   assert.equal(await page.locator("#stock-range-marker").isHidden(),true);
   assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/52-week range position unavailable because history is shorter than 364 calendar days/);
+  mode="sparse";await page.locator("#chart-load").click();
+  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 2 raw"));
+  assert.equal(await page.locator("#stock-range-values").textContent(),"Insufficient history","one in-window session must not produce a 52-week range");
+  assert.match(await page.locator("#stock-range-note").textContent(),/at least 200 observed sessions/);
   mode="future";await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN — Future-dated daily history is ineligible"));
   assert.equal(await page.locator("#stock-overview-open").textContent(),"—");

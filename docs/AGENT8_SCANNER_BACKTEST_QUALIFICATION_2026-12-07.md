@@ -167,8 +167,11 @@ appropriate date alignment. Missing inputs remain unavailable.
 
 - To Agent 9: `performance_segmentation.segment_performance` is
   integration-ready for per-horizon/sector/regime reporting surfaces.
-- To Agent 11 (QA): last measured prior head `6d98861982ce66c86b8dde01b29fe58bed4b4985`
-  / workflow `50092856416` = 2,519 collected, 2,504 passed, 15 stale-fixture
-  failures. PR #593 fixture correction `ae65ebaa63c70497c6458be2b8f268a58c08c2d0`
-  must be incorporated before a new exact-head full-suite run. The current
-  Agent-8 branch changes are not yet hosted-qualified.
+- To Agent 11 (QA): exact PR #623 head `072afd665a95d5ee6df6026f68ebd8d45b4d4735`
+  / workflow `50105817089` = 2,521 collected, 2,506 passed, 15 portfolio
+  stale-fixture failures; the Agent 8 qualification module passed 28/28 on
+  that run. PR #717 fixture correction `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4`
+  passed backend tests (2,493 run), backend contracts, portfolio slice,
+  Docker persistence and integrated evidence audit; staging acceptance and
+  independent review remain pending. PR #623's latest docs-only head still
+  requires a fresh exact-head run after these corrections.

@@ -7,4 +7,5 @@ All repository work must comply with [the project evidence acceptance and source
 - Record provenance, effective/publication time, retrieval time, source lineage, validation, limitations and rights.
 - Do not overstate what a source proves. Preserve conflicts and quarantine unsupported records.
 - Never fabricate market data, signals, probabilities, tests, CI, reviews or approvals.
-- Stop and report when evidence is insufficient. Do not promote unverified data to production use.
+- Treat previously supplied owner data as OWNER_PROVIDED_ORIGINAL; never request duplicate originals because of system identification or access failures.
+- Recover existing inputs and continue technical remediation; withhold unsupported claims and do not promote unverified data to production use.

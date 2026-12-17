@@ -180,13 +180,32 @@ def _parse_date(value: str | None) -> tuple[str | None, str | None]:
         return parsed.isoformat(), parsed.date().isoformat()
     except (TypeError, ValueError, OverflowError):
         pass
-    for fmt in ("%b %d, %Y %I:%M %p", "%b %d %Y %I:%M %p", "%b %d, %Y", "%B %d, %Y"):
+    for fmt in ("%b %d, %Y %I:%M %p", "%b %d %Y %I:%M %p"):
         try:
             parsed = datetime.strptime(raw, fmt)
             return parsed.isoformat(), parsed.date().isoformat()
         except ValueError:
             continue
+    for fmt in ("%b %d, %Y", "%B %d, %Y"):
+        try:
+            parsed = datetime.strptime(raw, fmt)
+            return None, parsed.date().isoformat()
+        except ValueError:
+            continue
     return None, None
+
+
+def _publication_sort_key(published_at: str | None, published_date: str | None) -> str:
+    """Sort real instants in UTC; keep unknown-time/date-only values separate."""
+    if published_at:
+        try:
+            parsed = datetime.fromisoformat(published_at.replace("Z", "+00:00"))
+            if parsed.tzinfo is not None:
+                return "2|" + parsed.astimezone(timezone.utc).isoformat()
+            return "1|" + parsed.date().isoformat()
+        except ValueError:
+            pass
+    return "1|" + published_date if published_date else "0|"
 
 
 def _category(title: str) -> str:
@@ -223,7 +242,7 @@ def _item(source: dict[str, str], title: str, url: str, published_raw: str | Non
         "retrieved_at": None,
         "_source_index": source_index,
         "_item_index": item_index,
-        "_sort_at": published_at or published_date or "",
+        "_sort_at": _publication_sort_key(published_at, published_date),
     }
 
 
@@ -293,8 +312,10 @@ def parse_html_feed(source: dict[str, str], payload: bytes, source_index: int = 
         safe_url = _canonical_url(absolute, source)
         if not safe_url or safe_url in seen:
             continue
-        seen.add(safe_url)
         title = node.attrs.get("title") or _clean(node.text())
+        # Thumbnail/image anchors must not claim an article URL before its headline link.
+        if not title:
+            continue
         parent = node.parent
         context = ""
         for _ in range(4):
@@ -311,6 +332,7 @@ def parse_html_feed(source: dict[str, str], payload: bytes, source_index: int = 
         published = _html_publication_label(node, safe_url)
         item = _item(source, title, safe_url, published, source_index, len(rows))
         if item:
+            seen.add(safe_url)
             rows.append(item)
         if len(rows) >= MAX_ITEMS_PER_SOURCE:
             break

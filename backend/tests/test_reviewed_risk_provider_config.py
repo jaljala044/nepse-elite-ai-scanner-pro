@@ -160,15 +160,15 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         fifo = self.root / "provider-config.fifo"
         os.mkfifo(fifo)
         code = (
-            "import sys\\n"
-            "from app.reviewed_risk_provider import load_reviewed_risk_provider\\n"
-            "try:\\n"
-            "    load_reviewed_risk_provider(sys.argv[1])\\n"
-            "except ValueError as exc:\\n"
-            "    print(str(exc))\\n"
+            "import sys\n"
+            "from app.reviewed_risk_provider import load_reviewed_risk_provider\n"
+            "try:\n"
+            "    load_reviewed_risk_provider(sys.argv[1])\n"
+            "except ValueError as exc:\n"
+            "    print(str(exc))\n"
             "    raise SystemExit(0 if str(exc) == "
-            "'configuration_file_type_or_size_invalid' else 2)\\n"
-            "raise SystemExit(3)\\n"
+            "'configuration_file_type_or_size_invalid' else 2)\n"
+            "raise SystemExit(3)\n"
         )
         try:
             result = subprocess.run(

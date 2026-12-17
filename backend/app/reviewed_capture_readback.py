@@ -11,7 +11,7 @@ import math
 import os
 import stat
 import re
-from datetime import timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +42,20 @@ def _finite_float(value):
     if not math.isfinite(number):
         raise ValueError("nonfinite JSON number")
     return number
+
+
+def _same_instant(left, right):
+    """Compare manifest/catalog timestamps as aware instants, not spellings."""
+    def parse(value):
+        if isinstance(value, str):
+            try:
+                value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError("invalid manifest timestamp") from exc
+        if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("manifest timestamp must be timezone-aware")
+        return value.astimezone(timezone.utc)
+    return parse(left) == parse(right)
 
 
 def _parse_object(value):
@@ -132,8 +146,9 @@ def read_bronze_capture(
                 or type(manifest.get("payload_bytes")) is not int
                 or any(manifest.get(k) != v for k, v in {
             "fetch_id": fetch_id, "source_id": source, "payload_sha256": digest,
-            "payload_bytes": size, "received_at_utc": _utc(received),
+            "payload_bytes": size,
         }.items())
+                or not _same_instant(manifest.get("received_at_utc"), received)
                 or (manifest.get("parser_version") or "unassigned") != parser):
             return None
         if type(size) is not int or not 0 < size <= max_payload_bytes:

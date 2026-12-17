@@ -101,7 +101,15 @@ async function main(){
   await page.mouse.move(drawingPoint.clientX,drawingPoint.clientY);
   const chartTopAfter=await page.locator("#price-chart").evaluate(svg=>svg.getBoundingClientRect().top);
   assert.ok(Math.abs(chartTopAfter-chartTopBefore)<0.1,JSON.stringify({chartTopBefore,chartTopAfter}));
-  await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
+  // A pointer that begins on the overlay and ends outside it must not
+  // retain ownership and reject the next pointer's valid chart click.
+  await page.evaluate(({x,y})=>{
+    const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
+    overlay.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:77,button:0,clientX:x,clientY:y}));
+    document.body.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:77,clientX:0,clientY:0}));
+    overlay.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:78,button:0,clientX:x,clientY:y}));
+    overlay.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:78,clientX:x,clientY:y}));
+  },{x:drawingPoint.clientX,y:drawingPoint.clientY});
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));
   const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));
   const actualClick=await page.evaluate(()=>({price:window.__clickedPrice,halfPixelPrice:window.__clickedHalfPixelPrice}));

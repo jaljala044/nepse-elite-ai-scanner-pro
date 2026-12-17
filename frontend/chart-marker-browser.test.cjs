@@ -88,6 +88,15 @@ async function main(){
     const screen=new DOMPoint(500,y).matrixTransform(svg.getScreenCTM());
     return {price,y,clientX:screen.x,clientY:screen.y};
   });
+  await page.locator("#price-chart").evaluate(svg=>{
+    const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
+    overlay.addEventListener("click",event=>{
+      const min=Number(svg.getAttribute("data-price-scale-min")),max=Number(svg.getAttribute("data-price-scale-max"));
+      const matrix=svg.getScreenCTM(),q=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+      window.__clickedPrice=min+(310-q.y)/290*(max-min);
+      window.__clickedHalfPixelPrice=(max-min)/(290*Math.abs(matrix.d))/2;
+    },{capture:true,once:true});
+  });
   const chartTopBefore=await page.locator("#price-chart").evaluate(svg=>svg.getBoundingClientRect().top);
   await page.mouse.move(drawingPoint.clientX,drawingPoint.clientY);
   const chartTopAfter=await page.locator("#price-chart").evaluate(svg=>svg.getBoundingClientRect().top);
@@ -95,19 +104,11 @@ async function main(){
   await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));
   const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));
-  const actualClickPrice=await page.locator("#price-chart").evaluate((svg,point)=>{
-    const min=Number(svg.getAttribute("data-price-scale-min")),max=Number(svg.getAttribute("data-price-scale-max"));
-    const q=new DOMPoint(Math.round(point.clientX),Math.round(point.clientY)).matrixTransform(svg.getScreenCTM().inverse());
-    return min+(310-q.y)/290*(max-min);
-  },drawingPoint);
-  const halfPixelPrice=await page.locator("#price-chart").evaluate(svg=>{
-    const min=Number(svg.getAttribute("data-price-scale-min")),max=Number(svg.getAttribute("data-price-scale-max"));
-    return (max-min)/(290*Math.abs(svg.getScreenCTM().d))/2;
-  });
-  assert.ok(Math.abs(savedDrawing.points[0].price-actualClickPrice)<1e-9,
-    JSON.stringify({saved:savedDrawing.points[0].price,actualClickPrice}));
-  assert.ok(Math.abs(actualClickPrice-110)<=halfPixelPrice+0.01,
-    JSON.stringify({expected:110,actualClickPrice,halfPixelPrice,drawingPoint}));
+  const actualClick=await page.evaluate(()=>({price:window.__clickedPrice,halfPixelPrice:window.__clickedHalfPixelPrice}));
+  assert.ok(Math.abs(savedDrawing.points[0].price-actualClick.price)<1e-9,
+    JSON.stringify({saved:savedDrawing.points[0].price,actualClick}));
+  assert.ok(Math.abs(actualClick.price-110)<=actualClick.halfPixelPrice+0.01,
+    JSON.stringify({expected:110,actualClick,drawingPoint}));
   assert.deepEqual(errors,[]);
   await context.close();
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});

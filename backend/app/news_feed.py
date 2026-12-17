@@ -6,7 +6,7 @@ NEPSE APIs, official documents, or any mirror feed.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError as FuturesTimeoutError
 from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -28,6 +28,7 @@ MAX_ITEMS_PER_SOURCE = 40
 MAX_HTML_NESTING = 128
 MAX_HTML_NODES = 100000
 PUBLISHER_FETCH_DEADLINE_SECONDS = 12.0
+PUBLISHER_COLLECTION_GRACE_SECONDS = 0.5
 USER_AGENT = "NEPSE-Elite-News-Headlines/1.0 (publisher-linked headline index)"
 SOURCES: tuple[dict[str, str], ...] = (
     {"id": "artha_kendra", "name": "Artha Kendra", "kind": "html",
@@ -434,18 +435,37 @@ def get_news(*, force_refresh: bool = False) -> dict[str, Any]:
 def _refresh_news() -> dict[str, Any]:
     retrieved_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     gathered: dict[int, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
-    with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
-        futures = {pool.submit(_fetch_source, source, index): index
-                   for index, source in enumerate(SOURCES)}
-        for future in as_completed(futures):
-            index = futures[future]
-            try:
-                gathered[index] = future.result()
-            except Exception as exc:
+    pool = ThreadPoolExecutor(max_workers=len(SOURCES))
+    futures = {pool.submit(_fetch_source, source, index): index
+               for index, source in enumerate(SOURCES)}
+    try:
+        try:
+            for future in as_completed(
+                futures,
+                timeout=PUBLISHER_FETCH_DEADLINE_SECONDS + PUBLISHER_COLLECTION_GRACE_SECONDS,
+            ):
+                index = futures[future]
+                try:
+                    gathered[index] = future.result()
+                except Exception as exc:
+                    source = SOURCES[index]
+                    gathered[index] = ([], {"publisher_id": source["id"], "publisher": source["name"],
+                                            "status": "unavailable", "headline_count": 0,
+                                            "error": type(exc).__name__, "retrieved_at": None})
+        except FuturesTimeoutError:
+            # Do not wait for a publisher that exceeded the collection deadline.
+            # Its worker has its own bounded connect/read/deadline checks and will
+            # close its response; healthy publishers' completed results are kept.
+            pass
+    finally:
+        for future, index in futures.items():
+            if index not in gathered:
+                future.cancel()
                 source = SOURCES[index]
                 gathered[index] = ([], {"publisher_id": source["id"], "publisher": source["name"],
                                         "status": "unavailable", "headline_count": 0,
-                                        "error": type(exc).__name__, "retrieved_at": None})
+                                        "error": "TimeoutError", "retrieved_at": None})
+        pool.shutdown(wait=False, cancel_futures=True)
     items: list[dict[str, Any]] = []
     statuses: list[dict[str, Any]] = []
     for index in range(len(SOURCES)):
@@ -456,24 +476,17 @@ def _refresh_news() -> dict[str, Any]:
             items.append(item)
         status["retrieved_at"] = retrieved_at
         statuses.append(status)
-    # Sort known publisher timestamps newest-first. For undated records preserve
-    # publisher order and the publisher's own listing order.
-    items.sort(key=lambda item: (bool(item["_sort_at"]), item["_sort_at"],
+    # Sort real publication instants by UTC. Date-only and timezone-unknown
+    # values retain a separate lower-confidence ordering tier.
+    items.sort(key=lambda item: (item["_sort_at"],
                                  -item["_source_index"], -item["_item_index"]), reverse=True)
     for item in items:
         item.pop("_source_index", None)
         item.pop("_item_index", None)
         item.pop("_sort_at", None)
-    available = sum(1 for source in statuses if source["status"] in {"available", "empty"})
-    result_status = (
-        "available" if items and available == len(SOURCES)
-        else "partial" if available > 0 and items
-        else "empty" if available == len(SOURCES)
-        else "partial" if available > 0
-        else "unavailable"
-    )
+    available = sum(1 for source in statuses if source["status"] == "available")
     result = {
-        "status": result_status,
+        "status": "available" if items and available == len(SOURCES) else ("partial" if items else "unavailable"),
         "publisher_count": len(SOURCES),
         "available_publishers": available,
         "retrieved_at": retrieved_at,

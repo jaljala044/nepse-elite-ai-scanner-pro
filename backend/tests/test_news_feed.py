@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.news_feed import (
-    SOURCES, MAX_RESPONSE_BYTES, MAX_HTML_NESTING, MAX_HTML_NODES, _fetch_source, parse_rss_feed, parse_html_feed, get_news, router,
+    SOURCES, MAX_RESPONSE_BYTES, MAX_HTML_NESTING, MAX_HTML_NODES, _TreeParser, _fetch_source, parse_rss_feed, parse_html_feed, get_news, router,
 )
 
 
@@ -168,6 +168,8 @@ class NewsPublisherParserTests(unittest.TestCase):
     def test_html_parser_bounds_deeply_nested_input(self):
         source = next(x for x in SOURCES if x["id"] == "mero_lagani")
         html = ("<div>" * 300 + '<a href="/NewsDetail.aspx?newsID=789">Valid headline after nesting</a>' + "</div>" * 300).encode()
+        parser = _TreeParser()
+        parser.feed(html.decode("utf-8"))
         rows = parse_html_feed(source, html)
         self.assertLessEqual(len(rows), 1)
         self.assertLessEqual(len(parser.stack), MAX_HTML_NESTING)

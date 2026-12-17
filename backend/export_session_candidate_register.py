@@ -23,6 +23,7 @@ FIELDS = [
     "yonepse_comparison_status",
     "yonepse_finality",
     "yonepse_updated_at",
+    "ohlcv_audit_scope_status",
     "ohlcv_source_count",
     "ohlcv_sources",
     "ohlcv_symbol_counts",
@@ -94,7 +95,9 @@ def build_candidate_rows(
             classification = "observed_candidate_yonepse_row_missing"
         else:
             classification = "observed_session_candidate_unverified"
-        ohlcv = market.get("ohlcv_sources") or {}
+        ohlcv_scope = market.get("ohlcv_audit_scope_status", "scope_not_recorded")
+        ohlcv_in_scope = ohlcv_scope == "within_audit_scope"
+        ohlcv = (market.get("ohlcv_sources") or {}) if ohlcv_in_scope else {}
         floorsheet = market.get("floorsheet_sources_file_count") or {}
         symbol_counts = {
             source: int(details.get("unique_symbols", 0))
@@ -115,9 +118,10 @@ def build_candidate_rows(
             "yonepse_comparison_status": comparison.get("status", "missing"),
             "yonepse_finality": finality,
             "yonepse_updated_at": updated_at,
-            "ohlcv_source_count": len(ohlcv),
-            "ohlcv_sources": ";".join(sorted(ohlcv)),
-            "ohlcv_symbol_counts": json.dumps(symbol_counts, sort_keys=True),
+            "ohlcv_audit_scope_status": ohlcv_scope,
+            "ohlcv_source_count": len(ohlcv) if ohlcv_in_scope else "",
+            "ohlcv_sources": ";".join(sorted(ohlcv)) if ohlcv_in_scope else "",
+            "ohlcv_symbol_counts": json.dumps(symbol_counts, sort_keys=True) if ohlcv_in_scope else "",
             "floorsheet_source_count": len(floorsheet),
             "floorsheet_sources": ";".join(sorted(floorsheet)),
             "floorsheet_file_counts": json.dumps(floorsheet, sort_keys=True),

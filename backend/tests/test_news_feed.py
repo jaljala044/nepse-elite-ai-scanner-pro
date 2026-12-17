@@ -354,6 +354,8 @@ class NewsPublisherParserTests(unittest.TestCase):
                     results = list(pool.map(lambda _index: get_news(), range(5)))
             self.assertEqual(len(calls), len(SOURCES))
             self.assertEqual(len({result["retrieved_at"] for result in results}), 1)
+            self.assertEqual(results[0]["available_publishers"], len(SOURCES),
+                             "successful empty publisher checks count as available coverage")
         finally:
             with news_module._cache_lock:
                 news_module._cache.clear()

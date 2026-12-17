@@ -65,7 +65,7 @@ Each request still revalidates the decision-date identity snapshot, evidence row
 
 A production operator must supply and independently approve:
 
-- a complete effective-dated canonical-security manifest backed by primary source evidence;
+- a complete effective-dated canonical-security manifest supported by credible, independently assessed sources (official NEPSE/original upstream evidence is not mandatory under the owner decision in Issue #635); preserve ambiguity, point-in-time availability, source lineage, digests, trust and authorization checks;
 - a source trust registry with record-type-specific policy and rights evidence;
 - the immutable raw captures and normalized records referenced by the attestations;
 - an append-only promotion ledger with a pinned hash and head;

@@ -773,3 +773,15 @@ app.add_api_route("/v1/portfolios/transactions/reconcile-ledger", _portfolio_rou
 app.add_api_route("/v1/portfolios/transactions/idempotency-ledger", _portfolio_routes.transaction_reconciliation_by_idempotency_key_query, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
+
+
+# CH09 publisher-linked headline feed; public metadata only, no article-body storage.
+from .news_feed import router as news_router
+for _news_route in news_router.routes:
+    app.add_api_route(
+        _news_route.path, _news_route.endpoint,
+        methods=sorted(_news_route.methods),
+        status_code=_news_route.status_code,
+        tags=_news_route.tags,
+        name=_news_route.name,
+    )

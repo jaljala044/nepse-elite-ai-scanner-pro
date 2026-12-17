@@ -299,6 +299,7 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertEqual(len(result["publishers"]), len(SOURCES))
         self.assertEqual({row["status"] for row in result["publishers"]}, {"pending_approval"})
         self.assertEqual(result["items"], [])
+        self.assertEqual(result["status"], "unavailable")
 
     def test_refresh_returns_healthy_publishers_without_waiting_for_expired_fetch(self):
         from app import news_feed as news_module
@@ -327,6 +328,7 @@ class NewsPublisherParserTests(unittest.TestCase):
         timed_out = [row for row in result["publishers"] if row.get("error") == "TimeoutError"]
         self.assertEqual(len(timed_out), 1)
         self.assertEqual(timed_out[0]["publisher_id"], SOURCES[0]["id"])
+        self.assertEqual(result["status"], "partial")
         sleep(0.4)
         self.assertTrue(slow_finished.is_set())
 
@@ -356,6 +358,7 @@ class NewsPublisherParserTests(unittest.TestCase):
             self.assertEqual(len({result["retrieved_at"] for result in results}), 1)
             self.assertEqual(results[0]["available_publishers"], len(SOURCES),
                              "successful empty publisher checks count as available coverage")
+            self.assertEqual(results[0]["status"], "available")
         finally:
             with news_module._cache_lock:
                 news_module._cache.clear()

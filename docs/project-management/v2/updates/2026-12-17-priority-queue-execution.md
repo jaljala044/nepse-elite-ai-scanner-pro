@@ -10,7 +10,7 @@ Policy: preserve canonical historical data and source archives; no production ad
 
 | PR | Head | State | Current verified position |
 |---|---|---|---|
-| #511 | `f1628465fd93b8d534e295c1ac35241be0cffe7e` | Open | All exact-head technical checks and CodeRabbit review currently pass. Fixed report-level cutoff for closure-only dates and parsed ISO date comparison. Data-lineage/rights/hash review remains a separate acceptance gate; no records admitted. 841 anomalies, 80 residual contracts and three partial dates remain review-only. |
+| #511 | `f1628465fd93b8d534e295c1ac35241be0cffe7e` | Merged | Read-only historical OHLCV/floorsheet audit and evidence merged after exact-head technical checks passed and review threads were resolved. Merge commit: `c79029958de867fa23188be34e7b7f9dfc0a0f9b`. The data-lineage/rights/hash acceptance and historical certification remain open; 841 anomalies, 80 residual contracts and three partial dates remain review-only. |
 | #603 | `2da719f61f915183f83c509d8b0da4a5e4c34602` | Draft | Agent numbering v2 is additive. Full task-by-task reconciliation remains open; no production or admission changes. |
 | #624 | `1930d7e656d0129981e8ec9c6c8d1f49472df006` | Draft | EMA 9/55 research qualification. Production HOLD; requires source/time-point qualification and completed backtest acceptance. |
 | #695 | `3494fb92db811236c1618411d0e68930ff67ea80` | Merged | Portfolio break-even scenario UI merged after all reported checks passed and no unresolved review threads remained. Merge commit: `edf64cfe8b6d681d2c96e8fa386902137359f490`. |

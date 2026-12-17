@@ -1,7 +1,7 @@
 {
   "task": "issue-633",
   "source_pr": 624,
-  "source_commit": "d7c8c8e2069e291c1f7fe57b085230a75d913abe",
+  "source_commit": "b1485d6ba0b8929f61523db729dffbfffaaae506",
   "execution_environment": "Google Colab free CPU",
   "colab_execution_status": "NOT_EXECUTED",
   "real_data_status": "BLOCKED_REAL_DATA",
@@ -17,7 +17,9 @@
   "strategy_modified": false,
   "production_signals_enabled": false,
   "performance_claims": false,
-  "exit_rules_status": "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT",
+  "exit_rules_status": "CHAT_SPECIFICATION_RECONCILED_ORIGINAL_ARTIFACT_MISSING",
+  "original_prompt_artifact_status": "MISSING",
+  "rule_source": "USER_CHAT_SPECIFIED_RULES_DOCUMENTED_IN_PHASE8_2_RESEARCH",
   "outputs": [
     "run_manifest.json",
     "run_report.md",

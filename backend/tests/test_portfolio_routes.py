@@ -72,23 +72,25 @@ class PortfolioRouteTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 422)
 
-    def test_idempotency_reconciliation_is_owner_scoped_and_returns_only_committed_write(self):
+    def test_body_reconciliation_is_owner_scoped_and_never_puts_key_in_url(self):
         created = self.client.post("/v1/portfolios", headers=self.headers, json={"name": "Recovery"})
         portfolio_id = created.json()["id"]
         key = "recover-commit-1"
         payload = {"symbol": "CFCL", "side": "BUY", "quantity": "5",
                    "price": "100", "fees": "1", "trade_date": "2026-12-15",
                    "idempotency_key": key}
-        missing = self.client.get(
-            f"/v1/portfolios/transactions/idempotency/{key}", headers=self.headers
+        missing = self.client.post(
+            "/v1/portfolios/transactions/reconcile",
+            headers=self.headers, json={"idempotency_key": key},
         )
         self.assertEqual(missing.status_code, 404)
         committed = self.client.post(
             f"/v1/portfolios/{portfolio_id}/transactions", headers=self.headers, json=payload
         )
         self.assertEqual(committed.status_code, 201)
-        recovered = self.client.get(
-            f"/v1/portfolios/transactions/idempotency/{key}", headers=self.headers
+        recovered = self.client.post(
+            "/v1/portfolios/transactions/reconcile",
+            headers=self.headers, json={"idempotency_key": key},
         )
         self.assertEqual(recovered.status_code, 200)
         self.assertEqual(recovered.json()["id"], committed.json()["id"])
@@ -96,37 +98,46 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertNotIn("idempotency_key", recovered.json())
 
         other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
-        self.assertEqual(
-            self.client.get(f"/v1/portfolios/transactions/idempotency/{key}", headers=other).status_code,
-            404,
-        )
-        self.assertEqual(
-            self.client.get(f"/v1/portfolios/transactions/idempotency/{key}").status_code,
-            401,
-        )
+        self.assertEqual(self.client.post(
+            "/v1/portfolios/transactions/reconcile",
+            headers=other, json={"idempotency_key": key},
+        ).status_code, 404)
+        self.assertEqual(self.client.post(
+            "/v1/portfolios/transactions/reconcile",
+            json={"idempotency_key": key},
+        ).status_code, 401)
 
-        # Query-based routes preserve opaque keys containing reserved URL characters.
-        slash_key = "recover/a"
+        slash_key = "recover/a?token=1"
         slash_payload = {**payload, "symbol": "NABIL", "idempotency_key": slash_key}
         slash_commit = self.client.post(
             f"/v1/portfolios/{portfolio_id}/transactions",
             headers=self.headers, json=slash_payload,
         )
         self.assertEqual(slash_commit.status_code, 201)
-        slash_recovered = self.client.get(
-            "/v1/portfolios/transactions/idempotency?idempotency_key=recover%2Fa",
-            headers=self.headers,
+        slash_recovered = self.client.post(
+            "/v1/portfolios/transactions/reconcile",
+            headers=self.headers, json={"idempotency_key": slash_key},
         )
         self.assertEqual(slash_recovered.status_code, 200)
         self.assertEqual(slash_recovered.json()["id"], slash_commit.json()["id"])
-        slash_ledger = self.client.get(
-            "/v1/portfolios/transactions/idempotency-ledger?idempotency_key=recover%2Fa",
-            headers=self.headers,
+        slash_ledger = self.client.post(
+            "/v1/portfolios/transactions/reconcile-ledger",
+            headers=self.headers, json={"idempotency_key": slash_key},
         )
         self.assertEqual(slash_ledger.status_code, 200)
         self.assertEqual(slash_ledger.json()["transaction"]["id"], slash_commit.json()["id"])
 
-    def test_recovery_first_request_repairs_missing_legacy_sequence(self):
+        # No GET recovery route accepts opaque keys in paths or query strings.
+        for url in (
+            f"/v1/portfolios/transactions/idempotency/{key}",
+            f"/v1/portfolios/transactions/idempotency/{key}/ledger",
+            "/v1/portfolios/transactions/idempotency?idempotency_key=" + key,
+            "/v1/portfolios/transactions/idempotency-ledger?idempotency_key=" + key,
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url, headers=self.headers).status_code, 404)
+
+    def test_body_recovery_first_request_repairs_missing_legacy_sequence(self):
         portfolio = self.client.post("/v1/portfolios", headers=self.headers,
                                      json={"name": "Legacy repair"}).json()
         key = "legacy-sequence-recovery"
@@ -140,9 +151,9 @@ class PortfolioRouteTests(unittest.TestCase):
         tx_id = committed.json()["id"]
         with sqlite3.connect(os.environ["NEPSE_PORTFOLIO_DB"]) as con:
             con.execute("UPDATE portfolio_transactions SET ledger_sequence=NULL WHERE id=?", (tx_id,))
-        recovered = self.client.get(
-            "/v1/portfolios/transactions/idempotency-ledger",
-            params={"idempotency_key": key}, headers=self.headers,
+        recovered = self.client.post(
+            "/v1/portfolios/transactions/reconcile-ledger",
+            json={"idempotency_key": key}, headers=self.headers,
         )
         self.assertEqual(recovered.status_code, 200)
         self.assertEqual(recovered.json()["transaction"], committed.json())
@@ -168,9 +179,9 @@ class PortfolioRouteTests(unittest.TestCase):
             headers=self.headers, json=payload,
         )
         self.assertEqual(committed.status_code, 201)
-        active_ledger = self.client.get(
-            f"/v1/portfolios/transactions/idempotency/{key}/ledger",
-            headers=self.headers,
+        active_ledger = self.client.post(
+            "/v1/portfolios/transactions/reconcile-ledger",
+            headers=self.headers, json={"idempotency_key": key},
         )
         self.assertEqual(active_ledger.status_code, 200)
         self.assertIs(active_ledger.json()["archived"], False)
@@ -185,16 +196,17 @@ class PortfolioRouteTests(unittest.TestCase):
             404,
         )
 
-        recovered = self.client.get(
-            f"/v1/portfolios/transactions/idempotency/{key}", headers=self.headers
+        recovered = self.client.post(
+            "/v1/portfolios/transactions/reconcile",
+            headers=self.headers, json={"idempotency_key": key},
         )
         self.assertEqual(recovered.status_code, 200)
         self.assertEqual(recovered.json()["id"], committed.json()["id"])
         self.assertNotIn("idempotency_key", recovered.json())
 
-        ledger = self.client.get(
-            f"/v1/portfolios/transactions/idempotency/{key}/ledger",
-            headers=self.headers,
+        ledger = self.client.post(
+            "/v1/portfolios/transactions/reconcile-ledger",
+            headers=self.headers, json={"idempotency_key": key},
         )
         self.assertEqual(ledger.status_code, 200)
         self.assertIs(ledger.json()["archived"], True)
@@ -203,8 +215,6 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertEqual(ledger.json()["transactions"][0]["id"], committed.json()["id"])
         self.assertEqual(ledger.json()["transactions"][0]["symbol"], "NABIL")
 
-        # Body-based recovery supports every accepted opaque key without
-        # exposing it in URL/access-log query strings.
         opaque_key = "archive/race?token=1"
         body_portfolio = self.client.post(
             "/v1/portfolios", headers=self.headers, json={"name": "Body recovery"}
@@ -220,12 +230,6 @@ class PortfolioRouteTests(unittest.TestCase):
             self.client.delete(f"/v1/portfolios/{body_portfolio_id}", headers=self.headers).status_code,
             204,
         )
-        body_lookup = self.client.post(
-            "/v1/portfolios/transactions/reconcile",
-            headers=self.headers, json={"idempotency_key": opaque_key},
-        )
-        self.assertEqual(body_lookup.status_code, 200)
-        self.assertEqual(body_lookup.json()["id"], opaque_tx.json()["id"])
         body_ledger = self.client.post(
             "/v1/portfolios/transactions/reconcile-ledger",
             headers=self.headers, json={"idempotency_key": opaque_key},
@@ -242,20 +246,6 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertEqual(
             self.client.post("/v1/portfolios/transactions/reconcile-ledger",
                              json={"idempotency_key": opaque_key}).status_code,
-            401,
-        )
-        other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
-        self.assertEqual(
-            self.client.get(
-                f"/v1/portfolios/transactions/idempotency/{key}/ledger",
-                headers=other,
-            ).status_code,
-            404,
-        )
-        self.assertEqual(
-            self.client.get(
-                f"/v1/portfolios/transactions/idempotency/{key}/ledger"
-            ).status_code,
             401,
         )
 
@@ -471,8 +461,9 @@ class PortfolioRouteTests(unittest.TestCase):
                 self.assertEqual(response.headers.get("cache-control"), "private, no-store, max-age=0")
                 self.assertEqual(response.headers.get("pragma"), "no-cache")
 
-        unresolved = self.client.get(
-            "/v1/portfolios/transactions/idempotency/not-a-real-key", headers=self.headers
+        unresolved = self.client.post(
+            "/v1/portfolios/transactions/reconcile",
+            headers=self.headers, json={"idempotency_key": "not-a-real-key"},
         )
         self.assertEqual(unresolved.status_code, 404)
         self.assertEqual(unresolved.headers.get("cache-control"), "private, no-store, max-age=0")

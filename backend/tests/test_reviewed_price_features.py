@@ -48,6 +48,19 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     self.evaluate(record)
 
+    def test_decimal_ohlc_boundary_rejects_high_that_float_rounds_to_close(self):
+        record = deepcopy(self.record)
+        row = record["history"][0]
+        row.update({
+            "open": "99",
+            "high": "100",
+            "low": "98",
+            "close": "100.00000000000000001",
+        })
+        self.assertEqual(float(row["high"]), float(row["close"]))
+        with self.assertRaisesRegex(ValueError, "invalid_ohlc"):
+            self.evaluate(record)
+
     def test_rejects_duplicate_sessions(self):
         record = {"available_at": self.record["available_at"], "history": [self.row, self.row],
                   "reviewed_sessions": ["2026-12-13", "2026-12-13"]}

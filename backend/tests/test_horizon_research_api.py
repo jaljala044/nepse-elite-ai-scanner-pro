@@ -91,6 +91,8 @@ class HorizonResearchApiTests(unittest.TestCase):
         response = self.post({**self.payload, "decision_cutoff": "2099-01-01T00:00:00Z"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["reason"], "future_cutoff")
+        self.assertEqual(response.json()["evidence_count"], 0)
+        self.assertEqual(response.json()["evidence"], [])
         self.assertFalse(response.json()["buy_authorized"])
 
     def test_invalid_record_ids(self):
@@ -147,6 +149,7 @@ class HorizonResearchApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         data = response.json()
         self.assertEqual(data["reason"], "trusted_server_evidence_unavailable")
+        self.assertEqual(data["evidence_count"], 0)
         self.assertEqual(data["decision"], "NO_TRADE")
         self.assertFalse(data["buy_authorized"])
         self.assertFalse(data["production_eligible"])

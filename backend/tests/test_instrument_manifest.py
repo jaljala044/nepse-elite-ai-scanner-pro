@@ -202,5 +202,25 @@ class PinnedIdentityLookupTests(unittest.TestCase):
         self.assertIsNone(lookup("SYM1"))
 
 
+    def test_utf16_manifest_uses_decoded_text_for_nesting_scan(self):
+        import hashlib
+        import json
+        from app.instrument_manifest import load_pinned_security_lookup
+        shallow_text = json.dumps(self.manifest, separators=(",", ":"))
+        shallow = shallow_text.encode("utf-16")
+        self.path.write_bytes(shallow)
+        shallow_lookup = load_pinned_security_lookup(
+            self.path, trusted_sha256=hashlib.sha256(shallow).hexdigest(),
+            decision_cutoff=self.cutoff)
+        self.assertEqual(shallow_lookup("SYM1")["security_id"], "SEC1")
+
+        nested_text = shallow_text[:-1] + ',"nested":' + "[" * 2000 + "0" + "]" * 2000 + "}"
+        nested = nested_text.encode("utf-16")
+        self.path.write_bytes(nested)
+        nested_lookup = load_pinned_security_lookup(
+            self.path, trusted_sha256=hashlib.sha256(nested).hexdigest(),
+            decision_cutoff=self.cutoff)
+        self.assertIsNone(nested_lookup("SYM1"))
+
 if __name__ == "__main__":
     unittest.main()

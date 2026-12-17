@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from . import performance_analytics as pa
 
-METHODOLOGY_VERSION = "p3-performance-segmentation-1.0.0"
+METHODOLOGY_VERSION = "p3-performance-segmentation-1.1.0"
 DIMENSIONS = ("horizon", "sector", "market_regime")
 UNCLASSIFIED = "unclassified"
 COMPLETED_STATUSES = frozenset({"COMPLETED"})
@@ -62,9 +62,11 @@ def segment_performance(trades: list[dict], *,
     ``"horizon:swing"``) to keyword arguments forwarded to
     ``evaluate_trades`` for that segment — ``equity_curve``, ``returns``,
     ``benchmark_returns``, ``benchmark_dates``, ``strategy_dates``,
-    ``periods_per_year``, ``start_date``, ``end_date``. Curve-dependent
-    metrics (drawdown, CAGR, Sharpe, Sortino) are ``None`` for any
-    segment without a supplied curve; they are never fabricated.
+    ``periods_per_year``, ``start_date``, ``end_date``. Drawdown/CAGR require
+    an equity curve. Sharpe/Sortino require explicitly supplied periodic
+    ``returns``. Benchmark comparisons require strategy and benchmark return
+    series with matching per-series date arrays; missing dates suppress the
+    comparison rather than falling back to positional pairing.
 
     Returns a deterministic report: one entry per requested dimension,
     segments sorted by label, each with the BT09-BT13 metric set.
@@ -90,10 +92,22 @@ def segment_performance(trades: list[dict], *,
     for key, kwargs in context.items():
         if not isinstance(key, str) or ":" not in key:
             raise ValueError("segment_context keys must be 'dimension:label'")
-        if not isinstance(kwargs, dict) or \
-                set(kwargs) - allowed_ctx:
+        if not isinstance(kwargs, dict) or set(kwargs) - allowed_ctx:
             raise ValueError("segment_context values must map to "
                              "evaluate_trades keyword arguments")
+        for field in ("returns", "strategy_dates", "benchmark_returns",
+                      "benchmark_dates"):
+            value = kwargs.get(field)
+            if value is not None and not isinstance(value, (list, tuple)):
+                raise ValueError(field + "_must_be_a_sequence")
+        returns = kwargs.get("returns")
+        strategy_dates = kwargs.get("strategy_dates")
+        if returns is not None and strategy_dates is not None and len(returns) != len(strategy_dates):
+            raise ValueError("strategy_returns_dates_length_mismatch")
+        benchmark_returns = kwargs.get("benchmark_returns")
+        benchmark_dates = kwargs.get("benchmark_dates")
+        if benchmark_returns is not None and benchmark_dates is not None and len(benchmark_returns) != len(benchmark_dates):
+            raise ValueError("benchmark_returns_dates_length_mismatch")
 
     report = {
         "methodology_version": METHODOLOGY_VERSION,
@@ -125,8 +139,17 @@ def segment_performance(trades: list[dict], *,
             # periodic time series and must never be annualized using a caller
             # supplied frequency. An explicit empty series suppresses fallback;
             # callers must supply aligned periodic returns to qualify ratios.
+            # Benchmark comparisons are valid only when both return series
+            # carry their own date arrays. Suppress the evaluator's positional
+            # research fallback for segmented reporting.
+            if metric_context.get("benchmark_returns") is not None and (
+                    metric_context.get("returns") is None or
+                    metric_context.get("strategy_dates") is None or
+                    metric_context.get("benchmark_dates") is None):
+                metric_context.pop("benchmark_returns", None)
             if metric_context.get("returns") is None:
                 metric_context["returns"] = []
+                metric_context.pop("strategy_dates", None)
             metrics = pa.evaluate_trades(
                 completed,
                 minimum_sample=minimum_sample,

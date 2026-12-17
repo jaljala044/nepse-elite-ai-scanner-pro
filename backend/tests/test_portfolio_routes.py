@@ -206,12 +206,20 @@ class PortfolioRouteTests(unittest.TestCase):
         # Body-based recovery supports every accepted opaque key without
         # exposing it in URL/access-log query strings.
         opaque_key = "archive/race?token=1"
+        body_portfolio = self.client.post(
+            "/v1/portfolios", headers=self.headers, json={"name": "Body recovery"}
+        )
+        body_portfolio_id = body_portfolio.json()["id"]
         opaque_payload = {**payload, "idempotency_key": opaque_key}
         opaque_tx = self.client.post(
-            f"/v1/portfolios/{portfolio_id}/transactions",
+            f"/v1/portfolios/{body_portfolio_id}/transactions",
             headers=self.headers, json=opaque_payload,
         )
         self.assertEqual(opaque_tx.status_code, 201)
+        self.assertEqual(
+            self.client.delete(f"/v1/portfolios/{body_portfolio_id}", headers=self.headers).status_code,
+            204,
+        )
         body_lookup = self.client.post(
             "/v1/portfolios/transactions/reconcile",
             headers=self.headers, json={"idempotency_key": opaque_key},

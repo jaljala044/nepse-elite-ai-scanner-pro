@@ -38,3 +38,16 @@ Policy: preserve canonical historical data and source archives; no production ad
 7. #703 remains unmerged until CodeRabbit review, base synchronization, and exact-head checks are complete.
 
 No production deployment, canonical-data modification, or source-archive mutation was performed by this update.
+
+
+## 09:15 UTC exact-head refresh (append-only)
+
+| PR | Exact head | Verified state | Outstanding gate |
+|---|---|---|---|
+| #511 | `dc8ee7b3254018239adedc6c17090acfe8119a67` | 6/6 workflow groups SUCCESS at the observed head. | Evidence scope starts 2015-01-01; 2011–2014 remain uncovered by this audit. 841 anomaly keys remain quarantined; 80 September 2016 contracts remain unrecovered; 2016-04-05, 2017-03-06 and 2017-10-17 remain PARTIAL / NOT CERTIFIED. Turnover sidecar remains 83,534/211,311 present and 127,777 missing. No canonical promotion. |
+| #603 | `20507cf83e7d764eec976dca0b1ed6cca6ca7c53` | Draft; main comparison diverged, 60 ahead / 36 behind. | Original ordered 435-task source, B01–B50 and D01–D50 source definitions, and Agent 7's original 40-item acceptance reassessment remain outstanding. No blind rebase or merge. |
+| #697 | `01188831b7a3039a69ee74c47168ee6e42699f8b` | 4/4 workflow groups SUCCESS at the observed head. | Agent 7 independent CH06 acceptance remains unrecorded. |
+| #701 | `8be8a5528789946f40f96cd52278423af76573e7` | 6/7 workflow groups SUCCESS at the observed head; 0 unresolved inline review threads. | Agent 7 independent privacy/security acceptance remains missing. Keep Issue #696 open and PR unmerged until all exact-head checks and the independent verdict pass. |
+| #702 | `28a4bd757871afade9c49ae47b12d7502c191938` | 8/8 workflow groups SUCCESS at the observed head. | Research-only; independent release qualification remains separate; BUY and canonical admission remain disabled. |
+
+This is a hosted engineering-status snapshot only. No production deployment, canonical-data mutation, source-archive mutation, or additional expenditure is authorized. Production remains HOLD; AI/BUY remains DISABLED; additional expenditure remains USD 0.

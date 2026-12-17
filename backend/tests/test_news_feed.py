@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.news_feed import (
-    SOURCES, MAX_RESPONSE_BYTES, MAX_HTML_NESTING, MAX_HTML_NODES, _TreeParser, _fetch_source, parse_rss_feed, parse_html_feed, get_news, router,
+    SOURCES, MAX_RESPONSE_BYTES, MAX_HTML_NESTING, MAX_HTML_NODES, _TreeParser, _fetch_source, _publication_sort_key, parse_rss_feed, parse_html_feed, get_news, router,
 )
 
 
@@ -186,6 +186,23 @@ class NewsPublisherParserTests(unittest.TestCase):
         rows = parse_html_feed(source, html)
         self.assertEqual(len(rows), 1)
         self.assertIsNone(rows[0]["published_date"])
+
+    def test_html_image_anchor_does_not_claim_headline_url(self):
+        source = next(x for x in SOURCES if x["id"] == "mero_lagani")
+        html = b"""<div class="news-card">
+          <a href="/NewsDetail.aspx?newsID=789"><img src="/thumb.jpg" alt=""/></a>
+          <a href="/NewsDetail.aspx?newsID=789">Actual company announces dividend headline</a>
+          <p>Long descriptive excerpt must not replace the headline.</p>
+        </div>"""
+        rows = parse_html_feed(source, html)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["title"], "Actual company announces dividend headline")
+
+    def test_publication_sort_uses_utc_instants_not_offset_strings(self):
+        older = _publication_sort_key("2026-12-15T10:00:00+05:45", "2026-12-15")
+        newer = _publication_sort_key("2026-12-15T08:00:00+00:00", "2026-12-15")
+        self.assertLess(older, newer)
+        self.assertLess(_publication_sort_key(None, "2026-12-15"), newer)
 
     def test_rights_shares_plural_category_is_recognized(self):
         source = next(x for x in SOURCES if x["id"] == "nepse_bajar")

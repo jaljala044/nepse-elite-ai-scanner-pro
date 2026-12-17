@@ -18,6 +18,10 @@ class PortfolioUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+class PortfolioTransactionRecovery(BaseModel):
+    idempotency_key: str = Field(min_length=1, max_length=200)
+
+
 class PortfolioTransactionCreate(BaseModel):
     symbol: str = Field(min_length=1, max_length=20)
     side: str
@@ -67,6 +71,34 @@ def transaction_reconciliation_by_idempotency_key(idempotency_key: str, request:
     try:
         result = service.transaction_reconciliation_by_idempotency_key(
             _owner(request), idempotency_key
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Transaction not found")
+    return result
+
+
+@router.post("/transactions/reconcile")
+def transaction_by_idempotency_key_body(payload: PortfolioTransactionRecovery, request: Request):
+    """Resolve an uncertain write without placing its opaque key in access-log URLs."""
+    try:
+        result = service.transaction_by_idempotency_key(_owner(request), payload.idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Transaction not found")
+    return result
+
+
+@router.post("/transactions/reconcile-ledger")
+def transaction_reconciliation_by_idempotency_key_body(
+    payload: PortfolioTransactionRecovery, request: Request
+):
+    """Verify the owner's exact ledger snapshot without logging the retry key in a URL."""
+    try:
+        result = service.transaction_reconciliation_by_idempotency_key(
+            _owner(request), payload.idempotency_key
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

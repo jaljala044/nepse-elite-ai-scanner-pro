@@ -122,7 +122,7 @@ class TradePlanBuilderTests(unittest.TestCase):
         )
         result = self.build(
             plan, sizing={"equity": "10000", "risk_pct": "2",
-                          "addon_risk_pct": "2", "max_position_pct": "15"})
+                          "addon_risk_pct": "0.5", "max_position_pct": "15"})
         sizing = result["plan"]["position_sizing"]
         base = int(sizing["base_quantity"])
         addon = int(sizing["addon_quantity"])
@@ -140,8 +140,22 @@ class TradePlanBuilderTests(unittest.TestCase):
                           "addon_risk_pct": "5"},
         )
         sizing = result["plan"]["position_sizing"]
-        self.assertEqual(sizing["base_quantity"], "5")
-        self.assertEqual(sizing["addon_quantity"], "0")
+        self.assertEqual(sizing["status"], "unavailable",
+                         "an add-on reserve larger than the whole-plan budget must fail closed")
+
+    def test_nonzero_addon_reserves_part_of_the_single_plan_risk_budget(self):
+        plan = self.plan(
+            add_on_zone={"low": "110", "high": "110"},
+            targets=["150", "160", "170"],
+        )
+        result = self.build(
+            plan, sizing={"equity": "10000", "risk_pct": "2",
+                          "addon_risk_pct": "0.5"},
+        )
+        sizing = result["plan"]["position_sizing"]
+        self.assertEqual(sizing["base_quantity"], "7")
+        self.assertEqual(sizing["addon_quantity"], "2")
+        self.assertEqual(sizing["total_quantity"], "9")
         self.assertLessEqual(
             Decimal(sizing["total_risk_amount"]),
             Decimal(sizing["risk_budget"]),
@@ -154,7 +168,7 @@ class TradePlanBuilderTests(unittest.TestCase):
         )
         result = self.build(
             plan, sizing={"equity": "10000", "risk_pct": "2",
-                          "addon_risk_pct": "2"},
+                          "addon_risk_pct": "0.5"},
             max_total_exposure_pct_of_equity=Decimal("2.2"),
             liquidity_participation_cap_pct=Decimal("50"))
         sizing = result["plan"]["position_sizing"]
@@ -172,7 +186,7 @@ class TradePlanBuilderTests(unittest.TestCase):
         )
         result = self.build(
             plan, sizing={"equity": "10000", "risk_pct": "2",
-                          "addon_risk_pct": "2"},
+                          "addon_risk_pct": "0.5"},
             max_total_exposure_pct_of_equity=Decimal("50"),
             liquidity_participation_cap_pct=Decimal("5"))
         sizing = result["plan"]["position_sizing"]

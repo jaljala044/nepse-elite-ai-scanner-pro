@@ -585,10 +585,9 @@
           const recovered = archived?.transaction;
           const exactArchivedWrite = archived?.portfolio_id === pending.portfolio_id
             && recovered?.portfolio_id === pending.portfolio_id
-            && recovered?.idempotency_key === pending.key
+            && typeof recovered?.id === "string"
             && Array.isArray(archived.transactions)
             && archived.transactions.some(item => item.id === recovered.id
-              && item.idempotency_key === pending.key
               && item.portfolio_id === pending.portfolio_id
               && item.symbol === recovered.symbol && item.side === recovered.side
               && item.quantity === recovered.quantity && item.price === recovered.price

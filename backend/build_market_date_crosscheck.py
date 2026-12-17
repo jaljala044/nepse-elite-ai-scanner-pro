@@ -118,6 +118,17 @@ def load_floorsheet_dates(paths: list[str | Path]) -> dict[str, dict[str, int]]:
     return result
 
 
+def ohlcv_audit_scope_status(audit: dict[str, Any], day: str) -> str:
+    """Return whether a market date is covered by the supplied OHLCV audit."""
+    if "start_date" not in audit:
+        return "scope_not_recorded"
+    start_value = audit.get("start_date")
+    if not start_value:
+        return "within_audit_scope"
+    cutoff = date.fromisoformat(str(start_value))
+    return "before_audit_start_date" if date.fromisoformat(day) < cutoff else "within_audit_scope"
+
+
 def build_crosscheck(
     audit: dict[str, Any],
     *,
@@ -169,10 +180,15 @@ def build_crosscheck(
     floorsheet = load_floorsheet_dates(floorsheet_manifests or [])
     rows = []
     for day in selected_dates:
-        per_repo = {source: dates[day] for source, dates in ohlcv_by_repo.items() if day in dates}
+        audit_scope_status = ohlcv_audit_scope_status(audit, day)
+        per_repo = (
+            {source: dates[day] for source, dates in ohlcv_by_repo.items() if day in dates}
+            if audit_scope_status == "within_audit_scope" else None
+        )
         fs = dict(floorsheet.get(day, {}))
         rows.append({
             "date": day,
+            "ohlcv_audit_scope_status": audit_scope_status,
             "classification": (
                 "observed_index_session_candidate"
                 if day in index_rows and index_rows[day]["nepse_index_row_valid"]
@@ -183,7 +199,7 @@ def build_crosscheck(
             "index_row": index_rows.get(day),
             "ohlcv_sources": per_repo,
             "floorsheet_sources_file_count": fs,
-            "cross_source_ohlcv_presence": len(per_repo),
+            "cross_source_ohlcv_presence": len(per_repo) if per_repo is not None else None,
         })
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -200,6 +216,8 @@ def build_crosscheck(
             for day, row in sorted(index_rows.items()) if not row["nepse_index_row_valid"]
         ],
         "index_download_errors": errors,
+        "ohlcv_audit_start_date": audit.get("start_date") if "start_date" in audit else None,
+        "ohlcv_audit_scope_status": "recorded" if "start_date" in audit else "not_recorded",
         "ohlcv_source_commits": {
             source: result.get("commit_sha") for source, result in audit.get("repositories", {}).items()
         },

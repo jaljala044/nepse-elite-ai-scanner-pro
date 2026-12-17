@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from audit_ohlcv_archives import _repository_snapshot, audit_ohlcv_csv
 
@@ -38,6 +39,21 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         result = audit_ohlcv_csv(content, "TEST_OHLCV.csv")
         self.assertEqual(result["valid_rows"], 0)
         self.assertEqual(len(result["invalid_rows"]), 2)
+
+    def test_scoped_audit_rejects_nonpositive_prices_without_renumbering_rows(self):
+        content = (
+            "Date,Open,High,Low,Close,Volume\n"
+            "2014-12-31,10,11,9,10,200\n"
+            "2015-01-01,0,0,0,0,0\n"
+            "2015-01-04,10,11,-1,10,200\n"
+            "2015-01-05,10,11,9,10,0\n"
+        ).encode()
+        result = audit_ohlcv_csv(content, "TEST_OHLCV.csv", start_date=date(2015, 1, 1))
+        self.assertEqual(result["rows"], 3)
+        self.assertEqual(result["valid_rows"], 1)
+        self.assertEqual([row["line"] for row in result["invalid_rows"]], [3, 4])
+        self.assertTrue(all("must be positive" in row["error"] for row in result["invalid_rows"]))
+        self.assertEqual(result["observations"]["2015-01-05"][0]["source_csv_line"], 5)
 
     def test_missing_required_column_fails_closed(self):
         content = b"Date,Open,High,Low,Close\n2024-01-02,10,11,9,10\n"

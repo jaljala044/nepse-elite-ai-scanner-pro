@@ -1,24 +1,52 @@
 "use strict";
 (function(root,factory){const api=factory();if(typeof module==="object"&&module.exports)module.exports=api;root.NepsePortfolioBreakEven=api;})(typeof globalThis!=="undefined"?globalThis:this,function(){
   "use strict";
-  const DECIMAL=/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
-  function toPaisa(value,field){
-    if(typeof value!=="string"||!DECIMAL.test(value))throw new TypeError(field+" must be a non-negative decimal with at most two places");
+  const FEE_DECIMAL=/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
+  const LEDGER_DECIMAL=/^(?:0|[1-9]\d*)(?:\.\d{1,36})?$/;
+  function parseDecimal(value,field,pattern){
+    if(typeof value!=="string"||value.length>96||!pattern.test(value))throw new TypeError(field+" must be a non-negative decimal");
     const [whole,fraction=""]=value.split(".");
-    return BigInt(whole)*100n+BigInt((fraction+"00").slice(0,2));
+    return {units:BigInt(whole+fraction),scaleDigits:fraction.length};
+  }
+  function parseWholeQuantity(value){
+    if(typeof value!=="string"||!/^(?:0|[1-9]\d*)(?:\.0+)?$/.test(value))return null;
+    const whole=value.split(".")[0],shares=BigInt(whole);
+    return shares>0n?{shares,canonical:shares.toString()}:null;
+  }
+  function formatScaled(units,scaleDigits){
+    const displayScale=Math.max(2,scaleDigits);
+    const scaled=units*10n**BigInt(displayScale-scaleDigits);
+    const whole=scaled/10n**BigInt(displayScale);
+    const fraction=(scaled%10n**BigInt(displayScale)).toString().padStart(displayScale,"0");
+    const trimmed=fraction.replace(/0+$/,"");
+    return whole.toString()+"."+(trimmed.length<2?trimmed.padEnd(2,"0"):trimmed);
   }
   function calculate({quantity,costBasis,sellFeeBps=0,sellTaxBps=0,fixedSellFee="0"}){
-    if(typeof quantity!=="string"||!/^[1-9]\d*$/.test(quantity))return null;
+    const parsedQuantity=parseWholeQuantity(quantity);
+    if(!parsedQuantity)return null;
     if(!Number.isInteger(sellFeeBps)||!Number.isInteger(sellTaxBps)||sellFeeBps<0||sellTaxBps<0||sellFeeBps+sellTaxBps>=10000)return null;
     let cost,fee;
-    try{cost=toPaisa(costBasis,"costBasis");fee=toPaisa(fixedSellFee,"fixedSellFee");}catch{return null;}
-    if(cost<=0n)return null;
-    const shares=BigInt(quantity),retained=BigInt(10000-sellFeeBps-sellTaxBps);
-    const numerator=(cost+fee)*10000n,denominator=shares*retained;
+    try{
+      cost=parseDecimal(costBasis,"costBasis",LEDGER_DECIMAL);
+      fee=parseDecimal(fixedSellFee,"fixedSellFee",FEE_DECIMAL);
+    }catch{return null;}
+    if(cost.units<=0n)return null;
+    const scaleDigits=Math.max(cost.scaleDigits,2);
+    const scale=10n**BigInt(scaleDigits);
+    const costUnits=cost.units*10n**BigInt(scaleDigits-cost.scaleDigits);
+    const feeUnits=fee.units*10n**BigInt(scaleDigits-fee.scaleDigits);
+    const totalCostUnits=costUnits+feeUnits;
+    const retained=BigInt(10000-sellFeeBps-sellTaxBps);
+    // Convert exact NPR cost to paisa and apply the combined gross-proceeds
+    // retention factor. Only the final per-share price is rounded upward.
+    const numerator=totalCostUnits*10000n*100n;
+    const denominator=scale*parsedQuantity.shares*retained;
     const breakEvenPaisa=(numerator+denominator-1n)/denominator;
-    const format=p=>{const whole=p/100n,minor=(p%100n).toString().padStart(2,"0");return whole.toString()+"."+minor;};
-    return {breakEvenPrice:format(breakEvenPaisa),costBasis:format(cost),fixedSellFee:format(fee),
-      sellFeeBps,sellTaxBps,quantity,calculation:"ceil_to_paisa",
+    const formatPaisa=p=>(p/100n).toString()+"."+(p%100n).toString().padStart(2,"0");
+    return {breakEvenPrice:formatPaisa(breakEvenPaisa),
+      costBasis:formatScaled(cost.units,cost.scaleDigits),
+      fixedSellFee:formatScaled(fee.units,fee.scaleDigits),
+      sellFeeBps,sellTaxBps,quantity:parsedQuantity.canonical,calculation:"ceil_to_paisa",
       assumption:"Sell fee and tax percentages are both applied to gross sale proceeds; fixed sell fee is deducted once."};
   }
   return {calculate};

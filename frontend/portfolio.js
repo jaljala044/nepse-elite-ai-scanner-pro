@@ -81,13 +81,18 @@
   function updateBreakEven() {
     const output = byId("portfolio-breakeven-result");
     if (!output) return;
+    const calculator = window.NepsePortfolioBreakEven;
+    if (!calculator || typeof calculator.calculate !== "function") {
+      output.textContent = "Scenario calculator unavailable. Private portfolio ledger data remains available.";
+      return;
+    }
     const symbol = byId("portfolio-breakeven-symbol").value;
     const position = state.positions.find(p => p.symbol === symbol && Number(p.quantity) > 0);
     if (!position) { output.textContent = "No open ledger position to calculate."; return; }
     const fee = percentageToBps(byId("portfolio-sell-fee-bps").value);
     const tax = percentageToBps(byId("portfolio-sell-tax-bps").value);
     const fixed = byId("portfolio-fixed-sell-fee").value.trim() || "0";
-    const result = window.NepsePortfolioBreakEven.calculate({
+    const result = calculator.calculate({
       quantity: String(position.quantity), costBasis: String(position.cost_basis),
       sellFeeBps: fee, sellTaxBps: tax, fixedSellFee: fixed
     });
@@ -128,9 +133,13 @@
       "portfolio-transaction-form", "portfolio-preference-form"
     ]) byId(id).reset();
     byId("portfolio-tx-fees").value = "0";
+    for (const id of ["portfolio-sell-fee-bps", "portfolio-sell-tax-bps", "portfolio-fixed-sell-fee"]) {
+      if (byId(id)) byId(id).value = "0";
+    }
     state.transactionKey = idempotencyKey();
     renderPortfolioOptions();
     clearPortfolioView();
+    updateBreakEven();
     setStatus(message, true);
   }
   function renderPortfolioOptions() {

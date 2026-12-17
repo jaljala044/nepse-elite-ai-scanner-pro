@@ -17,6 +17,7 @@ import re
 import stat
 
 from .v31_orchestrator import evaluate_reviewed_candidate
+from .source_trust_registry import MAX_PROMOTION_LEDGER_BYTES
 
 
 class ReviewedRiskProvider:
@@ -73,7 +74,7 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_CONFIG_BYTES = 1024 * 1024
 _MAX_REGISTRY_BYTES = 4 * 1024 * 1024
 _MAX_MANIFEST_BYTES = 32 * 1024 * 1024
-_MAX_LEDGER_BYTES = 64 * 1024 * 1024
+_MAX_LEDGER_BYTES = MAX_PROMOTION_LEDGER_BYTES
 _MAX_ATTESTATIONS_BYTES = 32 * 1024 * 1024
 _MAX_SESSION_CALENDAR_BYTES = 16 * 1024 * 1024
 

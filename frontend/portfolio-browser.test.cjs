@@ -122,6 +122,26 @@ async function main() {
     assert.equal(tx.data.symbol,"CFCL");assert.ok(tx.data.idempotency_key);
     assert.match(await page.locator("#portfolio-positions").textContent(),/CFCL/);
     assert.match(await page.locator("#portfolio-positions").textContent(),/UNKNOWN/);
+    await page.locator("#portfolio-breakeven-symbol").selectOption("CFCL");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 593.00"));
+    await page.locator("#portfolio-sell-fee-bps").fill("1");
+    await page.locator("#portfolio-sell-tax-bps").fill("5");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 630.86"));
+    await page.locator("#portfolio-sell-fee-bps").fill("100");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("Scenario unavailable"));
+    await page.locator("#portfolio-sell-fee-bps").fill("0");
+    await page.locator("#portfolio-sell-tax-bps").fill("0");
+
+    // Server ledger precision after a partial sale must remain usable.
+    state.transactions.push(
+      {id:"tx-partial-buy",portfolio_id:"p1",symbol:"PARTIAL",side:"BUY",quantity:"2",price:"10",fees:"0.01",trade_date:"2026-12-15"},
+      {id:"tx-partial-sell",portfolio_id:"p1",symbol:"PARTIAL",side:"SELL",quantity:"1",price:"9",fees:"0",trade_date:"2026-12-16"}
+    );
+    await page.locator("#portfolio-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-symbol").textContent.includes("PARTIAL"));
+    await page.locator("#portfolio-breakeven-symbol").selectOption("PARTIAL");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 10.01"));
+    assert.match(await page.locator("#portfolio-breakeven-result").textContent(),/Ledger cost basis: NPR 10\.005/);
 
     await page.locator("#portfolio-pref-symbol").fill("CFCL");
     await page.locator("#portfolio-pref-horizon").selectOption("one_to_three_months");
@@ -135,6 +155,10 @@ async function main() {
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Check the symbol"));
     assert.equal(state.transactions.length,beforeInvalid);
+
+    await page.locator("#portfolio-sell-fee-bps").fill("10");
+    await page.locator("#portfolio-sell-tax-bps").fill("5");
+    await page.locator("#portfolio-fixed-sell-fee").fill("1.25");
 
     // A mutation denial must clear previously rendered private data too;
     // protecting only GET refreshes leaves stale holdings visible after expiry.
@@ -150,6 +174,9 @@ async function main() {
     assert.equal(await page.locator("#portfolio-transaction-form").isHidden(),true);
     assert.equal(await page.locator("#portfolio-rename-name").inputValue(),"");
     assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"");
+    assert.equal(await page.locator("#portfolio-sell-fee-bps").inputValue(),"0");
+    assert.equal(await page.locator("#portfolio-sell-tax-bps").inputValue(),"0");
+    assert.equal(await page.locator("#portfolio-fixed-sell-fee").inputValue(),"0");
 
     state.authDenied=false;
     await page.locator("#portfolio-refresh").click();
@@ -179,7 +206,24 @@ async function main() {
     assert.equal(overflow,false,"portfolio screen must not introduce horizontal page overflow on mobile");
     assert.deepEqual(errors,[]);
     await mobile.close();
-    console.log("Portfolio browser workflows passed: create, rename, BUY ledger entry, holding preferences, validation, UNKNOWN valuation, auth failure clearing, archive and mobile layout.");
+
+    // The optional scenario calculator may fail to load without blocking the
+    // portfolio positions and transaction ledger.
+    state.portfolios.push({id:"p-calculator",name:"Calculator fallback"});
+    state.transactions.push({id:"tx-calculator",portfolio_id:"p-calculator",symbol:"CALC",side:"BUY",
+      quantity:"2",price:"10",fees:"0.01",trade_date:"2026-12-15"});
+    const calculatorContext=await browser.newContext({viewport:{width:1280,height:900}});
+    const calculatorPage=await calculatorContext.newPage(),calculatorErrors=[];
+    calculatorPage.on("pageerror",e=>calculatorErrors.push(e.message));
+    await calculatorPage.route("**/portfolio-break-even.js",route=>route.abort());
+    await calculatorPage.goto(base+"/terminal");
+    await calculatorPage.waitForFunction(()=>document.querySelector("#portfolio-positions").textContent.includes("CALC"));
+    await calculatorPage.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("CALC"));
+    assert.match(await calculatorPage.locator("#portfolio-breakeven-result").textContent(),/Scenario calculator unavailable/);
+    assert.deepEqual(calculatorErrors,[]);
+    await calculatorContext.close();
+
+    console.log("Portfolio browser workflows passed: ledger CRUD, break-even precision, private cleanup, optional calculator failure and mobile layout.");
   } finally { await browser.close(); }
 }
 main().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());

@@ -44,6 +44,27 @@ assert.equal(nearby.length,2);
 assert.deepEqual(nearby.map(({x1,x2})=>({x1,x2})),[{x1:10,x2:470},{x1:470,x2:930}]);
 assert.deepEqual(nearby.map(m=>m.price),[109.99,110],"nearby marker lanes must preserve exact prices");
 assert.notEqual(nearby[0].labelOffsetY,nearby[1].labelOffsetY,"nearby marker labels must use distinct rows");
+const transitive=I.priceMarkerDisplay([
+ {price:110,text:"A",color:"#fff",dash:"none"},
+ {price:109.3,text:"B",color:"#fff",dash:"none"},
+ {price:110.7,text:"C",color:"#fff",dash:"none"},
+ {price:111.4,text:"D",color:"#fff",dash:"none"},
+ {price:90,text:"Visible low",color:"#fff",dash:"none"}
+],{min:90,max:111.4,height:290,threshold:12});
+assert.deepEqual(transitive.slice(0,4).map(m=>({x1:m.x1,x2:m.x2})),[
+ {x1:10,x2:240},{x1:240,x2:470},{x1:470,x2:700},{x1:700,x2:930}
+],"transitive near-price markers must share one connected lane group");
+const globalLabels=I.priceMarkerDisplay([
+ {price:113,text:"High",color:"#fff",dash:"none"},
+ {price:100,text:"Session low",color:"#fff",dash:"none"},
+ {price:100,text:"Previous close",color:"#fff",dash:"none"},
+ {price:100,text:"Visible low",color:"#fff",dash:"none"},
+ {price:390,text:"Visible high",color:"#fff",dash:"none"}
+],{min:100,max:390,height:290,threshold:12});
+const labelY=globalLabels.map(m=>290-(m.price-100)/(390-100)*290-3+m.labelOffsetY);
+for(let n=1;n<labelY.length;n++)assert.ok(Math.abs(labelY[n]-labelY[n-1])>=12.9,"labels across distinct groups must not overlap");
+assert.ok(labelY.every(y=>y>=12&&y<=288),"marker labels must remain inside the SVG viewport");
+
 assert.throws(()=>I.priceMarkerDisplay(null),TypeError);
 
 assert.equal(I.supertrend(series).line[8],null);

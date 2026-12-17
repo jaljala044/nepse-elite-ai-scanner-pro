@@ -371,8 +371,8 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         stored = dict(event)
         stored["previous_event_sha256"] = existing["last_event_sha256"]
         stored["event_sha256"] = _event_hash(stored)
-        line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\\n").encode()
-        separator = b"\\n" if size and not raw.endswith(b"\\n") else b""
+        line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        separator = b"\n" if size and not raw.endswith(b"\n") else b""
         if size + len(separator) + len(line) > MAX_PROMOTION_LEDGER_BYTES:
             raise ValueError("promotion ledger size limit exceeded")
         payload = separator + line

@@ -52,7 +52,7 @@ class EMAResearchTests(unittest.TestCase):
         self.assertEqual(result["action"], "NO TRADE")
         self.assertIsNone(result["probability"])
         self.assertIsNone(result["entry_price"])
-        self.assertEqual(result["exit_rules_status"], "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT")
+        self.assertEqual(result["exit_rules_status"], "COMPLETED_CLOSE_BELOW_EMA55_OR_CONFIRMED_BREAKDOWN")
 
     def test_support_distance_exactly_three_percent_is_included(self):
         rows = fixture([100] * 55 + [103, 103])

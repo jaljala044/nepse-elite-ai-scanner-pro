@@ -1,7 +1,7 @@
 # CH09 — Multi-publisher News headlines
 Date: 2026-12-15
 
-## Approved source scope
+## Proposed source scope — rights review pending
 The News section uses only the following seven public publisher sites:
 - Artha Kendra — https://arthakendra.com/category/nepse
 - Mero Lagani — https://merolagani.com/NewsList.aspx?id=0&popular=false

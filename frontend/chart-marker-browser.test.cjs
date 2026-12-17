@@ -85,8 +85,8 @@ async function main(){
     const price=110,lower=ticks.filter(t=>t.price<=price).at(-1),upper=ticks.find(t=>t.price>=price);
     if(!lower||!upper)throw new Error("110 is outside the expanded chart scale");
     const y=lower.price===upper.price?lower.y:lower.y+(price-lower.price)*(upper.y-lower.y)/(upper.price-lower.price);
-    const rect=svg.getBoundingClientRect();
-    return {price,y,clientX:rect.left+500*rect.width/1000,clientY:rect.top+y*rect.height/440};
+    const screen=new DOMPoint(500,y).matrixTransform(svg.getScreenCTM());
+    return {price,y,clientX:screen.x,clientY:screen.y};
   });
   await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));

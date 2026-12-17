@@ -101,6 +101,34 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertEqual(status["status"], "unavailable")
         self.assertEqual(status["error"], "ValueError")
 
+    def test_fetch_uses_short_per_read_timeout_and_bounded_decoded_chunks(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        class Response:
+            is_redirect = False
+            headers = {}
+            url = source["url"]
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def raise_for_status(self): return None
+            def iter_bytes(self, chunk_size=None):
+                self.chunk_size = chunk_size
+                yield b"<rss><channel></channel></rss>"
+        response = Response()
+        class FakeClient:
+            def __init__(self, **kwargs): self.timeout = kwargs["timeout"]
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def stream(self, method, url): return response
+        fake = FakeClient(timeout=None)
+        with patch("app.news_feed.httpx.Client", return_value=fake) as client:
+            rows, status = _fetch_source(source, 0)
+        timeout = client.call_args.kwargs["timeout"]
+        self.assertLessEqual(timeout.read, 2.0)
+        self.assertLessEqual(timeout.connect, 2.0)
+        self.assertEqual(response.chunk_size, 64 * 1024)
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "empty")
+
     def test_fetch_caps_stream_when_content_length_is_missing(self):
         source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
         class StreamingResponse:

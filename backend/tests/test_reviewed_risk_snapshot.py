@@ -253,8 +253,10 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                     "reviewed_sessions": [row["session_date"] for row in history],
                 }
             return record, payload
-        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=stale_capture), \\
-             patch("app.reviewed_risk_snapshot.verify_reviewed_capture", return_value=True):
+        with (
+            patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=stale_capture),
+            patch("app.reviewed_risk_snapshot.verify_reviewed_capture", return_value=True),
+        ):
             result = self.evaluate(
                 record_ids=record_ids, session_calendar=self.session_calendar,
             )

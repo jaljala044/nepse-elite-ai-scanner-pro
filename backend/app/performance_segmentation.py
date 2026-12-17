@@ -3,7 +3,9 @@
 Wraps ``performance_analytics.evaluate_trades`` per segment so results are
 never aggregated across horizons, sectors or regimes. Segment labels are
 caller-supplied metadata on each trade record; missing or blank labels are
-reported as ``unclassified`` — never dropped and never imputed.
+reported as ``unclassified`` — never dropped and never imputed. Only
+explicit ``status=COMPLETED`` rows enter completed-trade metrics;
+unresolved, censored, missing-status and unknown-status rows are withheld.
 
 Each segment report carries the BT09-BT13 trade-level metric set plus
 caller-supplied curve context where provided; curve-dependent metrics
@@ -51,6 +53,10 @@ def segment_performance(trades: list[dict], *,
     ``performance_analytics.evaluate_trades`` (``net_return_pct``,
     ``gross_return_pct``, ``exit_reason``, ``side``, ``outcome`` ...)
     plus optional ``horizon``, ``sector`` and ``market_regime`` labels.
+    Only explicit ``status=COMPLETED`` rows are eligible for metrics;
+    ``UNRESOLVED``/``CENSORED`` are counted separately, and missing or
+    unknown statuses are withheld. Context return/benchmark arrays must
+    describe the completed-trade population for the segment.
 
     ``segment_context`` optionally maps ``"<dimension>:<label>"`` (e.g.
     ``"horizon:swing"``) to keyword arguments forwarded to

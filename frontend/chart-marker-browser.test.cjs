@@ -109,6 +109,17 @@ async function main(){
     JSON.stringify({saved:savedDrawing.points[0].price,actualClick}));
   assert.ok(Math.abs(actualClick.price-110)<=actualClick.halfPixelPrice+0.01,
     JSON.stringify({expected:110,actualClick,drawingPoint}));
+  // An uncaptured mouse gesture released outside the SVG must relinquish its
+  // pointer owner, otherwise the next touch/mouse click is silently ignored.
+  const drawingOverlay=page.locator('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
+  const overlayBox=await drawingOverlay.boundingBox();
+  const beforeOutsideRelease=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").length);
+  await page.mouse.move(overlayBox.x+5,overlayBox.y+5);
+  await page.mouse.down();
+  await page.mouse.move(5,5);
+  await page.mouse.up();
+  await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
+  await page.waitForFunction(count=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").length===count+1,beforeOutsideRelease);
   assert.deepEqual(errors,[]);
   await context.close();
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});

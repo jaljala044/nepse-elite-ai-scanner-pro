@@ -70,28 +70,26 @@
         groups.push({items:[marker]});
       }else group.items.push(marker);
     }
-    // Assign label rows globally, not independently per group. Nearby groups
-    // can otherwise collide after each group applies its own local offsets.
-    const occupied=[];
     const output=[];
     for(const group of groups){
       const count=group.items.length,width=920/count;
-      const centered=group.items.map((_,index)=>(index-(count-1)/2)*13);
-      const candidates=[0,13,-13,26,-26,39,-39,52,-52];
-      let baseOffset=0;
-      for(const candidate of candidates){
-        const proposed=centered.map((offset,index)=>height-group.items[index]._pixel-3+offset+candidate);
-        const inViewport=!usePixels||proposed.every(y=>y>=12&&y<=height-2);
-        if(inViewport&&proposed.every(y=>occupied.every(existing=>Math.abs(existing-y)>=13))){
-          baseOffset=candidate;
-          break;
-        }
-      }
       group.items.forEach((marker,index)=>{
         const x1=10+index*width,x2=index===count-1?930:10+(index+1)*width;
-        output.push({...marker,x1,x2,labelX:Math.max(15,Math.min(790,x1+5)),
-          labelOffsetY:centered[index]+baseOffset});
-        occupied.push(height-marker._pixel-3+centered[index]+baseOffset);
+        output.push({...marker,x1,x2,labelX:Math.max(15,Math.min(790,x1+5)),labelOffsetY:(index-(count-1)/2)*13});
+      });
+    }
+    // Place every baseline in screen order, with a global minimum gap.
+    // Reserve room for subsequent labels before clamping each row.
+    if(usePixels){
+      const ordered=output.slice().sort((a,b)=>(height-a._pixel-3+a.labelOffsetY)-(height-b._pixel-3+b.labelOffsetY)||a._index-b._index);
+      const gap=Math.min(13,(height-14)/Math.max(1,ordered.length-1));
+      let previous=12-gap;
+      ordered.forEach((marker,index)=>{
+        const natural=height-marker._pixel-3;
+        const desired=natural+marker.labelOffsetY;
+        const baseline=Math.max(previous+gap,Math.min(height-2-(ordered.length-1-index)*gap,desired));
+        marker.labelOffsetY=baseline-natural;
+        previous=baseline;
       });
     }
     return output.sort((a,b)=>a._index-b._index).map(({_index,_pixel,...marker})=>marker);

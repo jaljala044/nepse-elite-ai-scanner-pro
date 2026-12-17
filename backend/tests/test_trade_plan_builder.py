@@ -97,6 +97,23 @@ class TradePlanBuilderTests(unittest.TestCase):
         self.assertEqual(base + addon, total)
         self.assertLessEqual(Decimal(sizing["total_notional_at_worst_entry"]), Decimal("1500"))
 
+    def test_explicit_addon_budget_cannot_exceed_remaining_plan_risk(self):
+        plan = self.plan(
+            add_on_zone={"low": "110", "high": "110"},
+            targets=["150", "160", "170"],
+        )
+        result = self.build(
+            plan, sizing={"equity": "10000", "risk_pct": "1",
+                          "addon_risk_pct": "5"},
+        )
+        sizing = result["plan"]["position_sizing"]
+        self.assertEqual(sizing["base_quantity"], "5")
+        self.assertEqual(sizing["addon_quantity"], "0")
+        self.assertLessEqual(
+            Decimal(sizing["total_risk_amount"]),
+            Decimal(sizing["risk_budget"]),
+        )
+
     def test_exposure_cap_is_stricter_than_liquidity_cap(self):
         plan = self.plan(
             add_on_zone={"low": "110", "high": "110"},

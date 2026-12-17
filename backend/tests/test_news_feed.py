@@ -90,7 +90,7 @@ class NewsPublisherParserTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_args): return False
             def raise_for_status(self): return None
-            def iter_bytes(self): yield b"x" * (MAX_RESPONSE_BYTES + 1)
+            def iter_bytes(self, chunk_size=None): yield b"x" * (MAX_RESPONSE_BYTES + 1)
         class FakeClient:
             def __enter__(self): return self
             def __exit__(self, *_args): return False
@@ -110,7 +110,8 @@ class NewsPublisherParserTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_args): return False
             def raise_for_status(self): return None
-            def iter_bytes(self):
+            def iter_bytes(self, chunk_size=None):
+                self.chunk_size = chunk_size
                 yield b"x" * (MAX_RESPONSE_BYTES // 2)
                 yield b"y" * (MAX_RESPONSE_BYTES // 2)
                 yield b"z" * 1

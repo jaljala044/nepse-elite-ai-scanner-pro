@@ -235,6 +235,17 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertEqual(body_ledger.json()["transactions"][-1]["id"], opaque_tx.json()["id"])
         other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
         self.assertEqual(
+            self.client.post("/v1/portfolios/transactions/reconcile-ledger",
+                             headers=other, json={"idempotency_key": opaque_key}).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.post("/v1/portfolios/transactions/reconcile-ledger",
+                             json={"idempotency_key": opaque_key}).status_code,
+            401,
+        )
+        other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
+        self.assertEqual(
             self.client.get(
                 f"/v1/portfolios/transactions/idempotency/{key}/ledger",
                 headers=other,

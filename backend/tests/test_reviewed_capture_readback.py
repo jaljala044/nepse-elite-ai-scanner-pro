@@ -105,7 +105,7 @@ class CaptureReadbackTests(unittest.TestCase):
 
     def test_equivalent_receipt_timestamp_offsets_match_by_instant(self):
         self.change("UPDATE source_captures SET received_at=?",
-                    ["2026-01-05T05:01:00+00:00"])
+                    ["2026-01-05T15:46:00+05:45"])
         record, payload = self.read()
         self.assertEqual(payload, self.payload)
         self.assertEqual(record["record_id"], self.record_id)
@@ -268,7 +268,7 @@ class CaptureReadbackTests(unittest.TestCase):
         import os
         from unittest.mock import patch
         with patch("app.reviewed_capture_readback.os.fdopen",
-                   side_effect=OSError("fdopen failed")), \\
+                   side_effect=OSError("fdopen failed")), \
              patch("app.reviewed_capture_readback.os.close", wraps=os.close) as close:
             self.assertIsNone(self.read())
         close.assert_called()

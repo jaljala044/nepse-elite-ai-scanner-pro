@@ -138,5 +138,5 @@ def horizon_screen(payload: HorizonResearchRequest, request: Request, response: 
         "decision_cutoff": payload.decision_cutoff,
         "decision": "NO_TRADE", "research_only": True,
         "production_eligible": False, "buy_authorized": False,
-        "reason": reason, "evidence": [],
+        "reason": reason, "evidence": [], "evidence_count": 0,
     }

@@ -8,6 +8,8 @@ const root=path.join(__dirname,"public-build");
 const mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".mjs":"application/javascript",".svg":"image/svg+xml"};
 const rows=Array.from({length:6400},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:100+(i%5),high:110+(i%17),low:90-(i%11),close:101+(i%7),volume:1000+(i%13)}));
 const collisionRows=Array.from({length:6400},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:100,high:110,low:90,close:100,volume:1000}));
+const nearRows=Array.from({length:6400},(_,i)=>({date:new Date(Date.UTC(2025,0,1+i)).toISOString().slice(0,10),open:100,high:111.4,low:90,close:110.7,volume:1000}));
+nearRows[6399]={...nearRows[6399],open:100,high:110,low:90,close:105};
 rows[6398]={...rows[6398],open:250,high:260,low:240,close:250};
 rows[6399]={...rows[6399],open:100,high:110,low:90,close:100};
 function fixtureBucket(day,frame){if(frame==="monthly")return day.slice(0,7);const d=new Date(day+"T00:00:00Z"),shift=day<"2026-04-06"?d.getUTCDay():(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-shift);return d.toISOString().slice(0,10);}
@@ -15,7 +17,7 @@ function fixtureVisible(frame,count){if(frame==="daily")return rows.slice(-count
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
- if(url.pathname==="/v1/data/NABIL"||url.pathname==="/v1/data/COLLISION"){const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:payloadRows}));}
+ if(["NABIL","COLLISION","NEAR"].includes(url.pathname.split("/").at(-1))){const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:symbol==="NEAR"?nearRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:payloadRows}));}
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
  const relative=url.pathname==="/terminal/"?"index.html":decodeURIComponent(url.pathname.replace(/^\/terminal\//,""));
  const file=path.resolve(root,relative);
@@ -99,6 +101,26 @@ async function main(){
    assert.ok(Math.abs(sessionLabel.y-(y-6.5))<.15,JSON.stringify({sessionLabel,y}));
    assert.ok(Math.abs(visibleLabel.y-(y+6.5))<.15,JSON.stringify({visibleLabel,y}));
   }
+  // Unequal but transitively connected marker prices must share lanes,
+  // while all line coordinates stay anchored to their exact price values.
+  await pageMobile.locator("#chart-symbol").fill("NEAR");await pageMobile.locator("#chart-load").click();
+  await pageMobile.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NEAR · 6400 raw"));
+  await pageMobile.locator("#chart-frame").selectOption("daily");
+  await pageMobile.locator("#chart-count").evaluate(el=>{el.value="80";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  const near=await pageMobile.locator("#price-chart").evaluate(svg=>{
+   const line=stroke=>Array.from(svg.querySelectorAll("line[stroke]")).filter(n=>n.getAttribute("stroke")===stroke).map(n=>({x1:Number(n.getAttribute("x1")),x2:Number(n.getAttribute("x2")),y:Number(n.getAttribute("y1")),y2:Number(n.getAttribute("y2"))}));
+   const labels=Array.from(svg.querySelectorAll("text")).map(n=>({text:n.textContent,y:Number(n.getAttribute("y"))+3})).filter(n=>["Latest session high","Previous close","Visible high"].includes(n.text));
+   const axis=Array.from(svg.querySelectorAll("text")).filter(n=>Number(n.getAttribute("x"))===935).map(n=>({price:Number(n.textContent),y:Number(n.getAttribute("y"))-4}));
+   return {session:line("#eab308"),previous:line("#94a3b8"),visible:line("#60a5fa"),labels,axis};
+  });
+  const nearY=price=>{const ticks=[...near.axis].sort((a,b)=>a.price-b.price),lower=ticks.filter(x=>x.price<=price).at(-1),upper=ticks.find(x=>x.price>=price);assert.ok(lower&&upper);return lower.price===upper.price?lower.y:lower.y+(price-lower.price)*(upper.y-lower.y)/(upper.price-lower.price);};
+  const upperMarkers=[near.session[0],near.previous[0],near.visible[0]];
+  assert.deepEqual(upperMarkers.map(x=>({x1:x.x1,x2:x.x2})),[{x1:10,x2:316.6666666666667},{x1:316.6666666666667,x2:623.3333333333334},{x1:623.3333333333334,x2:930}]);
+  for(const [marker,price] of [[near.session[0],110],[near.previous[0],110.7],[near.visible[0],111.4]])assert.ok(Math.abs(marker.y-nearY(price))<.15&&marker.y===marker.y2,"near-price marker lines must retain exact price y");
+  const nearLabels=near.labels.map(x=>x.y).sort((a,b)=>a-b);
+  assert.equal(nearLabels.length,3);
+  for(let i=1;i<nearLabels.length;i++)assert.ok(nearLabels[i]-nearLabels[i-1]>=12.9,"transitively connected marker labels must occupy separate rows");
+  assert.ok(nearLabels.every(y=>y>=12&&y<=288),"near-price labels must remain inside the SVG viewport");
   assert.deepEqual(errors,[]);
   await mobile.close();
   console.log("Chromium price markers: near-price lane separation, exact price alignment, previous-close out-of-range scaling, daily/weekly/monthly and 20/80/200 visible bars passed.");

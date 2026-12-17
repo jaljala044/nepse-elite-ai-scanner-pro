@@ -276,9 +276,11 @@ class NewsPublisherParserTests(unittest.TestCase):
             return [], {"publisher_id": source["id"], "publisher": source["name"],
                         "status": "empty", "headline_count": 0}
         started = monotonic()
-        with patch("app.news_feed._fetch_source", side_effect=fake_fetch), \\
-             patch("app.news_feed.PUBLISHER_FETCH_DEADLINE_SECONDS", 0.05), \\
-             patch("app.news_feed.PUBLISHER_COLLECTION_GRACE_SECONDS", 0.05):
+        with (
+            patch("app.news_feed._fetch_source", side_effect=fake_fetch),
+            patch("app.news_feed.PUBLISHER_FETCH_DEADLINE_SECONDS", 0.05),
+            patch("app.news_feed.PUBLISHER_COLLECTION_GRACE_SECONDS", 0.05),
+        ):
             result = _refresh_news()
         elapsed = monotonic() - started
         self.assertLess(elapsed, 0.3, "expired publisher work must not block healthy publisher results")

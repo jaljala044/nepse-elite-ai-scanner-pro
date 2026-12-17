@@ -222,6 +222,7 @@ class NextSessionEntryTests(unittest.TestCase):
             next_session_date=self.next_session,
             next_session_open=112.0,
             confirmation_volume=10_000,
+            confirmation_volume_date=self.observation["last_observed_date"],
             liquidity_ok=True,
             news_spike_clear=True,
             corporate_action_clear=True,
@@ -259,6 +260,12 @@ class NextSessionEntryTests(unittest.TestCase):
         })
         self.assertEqual(result["reason"], "entry_filters_passed_research_only")
         self.assertAlmostEqual(result["gap_pct"], 3.0)
+
+    def test_confirmation_volume_must_match_completed_candle_date(self):
+        result = qualify_next_session_entry(**{
+            **self.base, "confirmation_volume_date": "2026-12-17",
+        })
+        self.assertEqual(result["reason"], "confirmation_volume_session_mismatch")
 
     def test_volume_below_ten_thousand_is_rejected(self):
         result = qualify_next_session_entry(**{**self.base, "confirmation_volume": 9_999})

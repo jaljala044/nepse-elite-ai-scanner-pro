@@ -255,7 +255,7 @@ def qualify_next_session_entry(
         "production_eligible": False, "signals_enabled": False,
         "entry_price": None, "stop_price": None, "target_price": None,
         "gap_pct": None, "volume": None, "reward_risk": None,
-        "trailing_stop_status": "OWNER_CONFIRMED_MANUAL_TRAIL",
+        "trailing_stop_status": "TRAILING_STOP_NOT_CONFIRMED",
         "exit_rule": EXIT_RULES_STATUS, "reason": "unavailable",
     }
     if not isinstance(observation, dict) or observation.get("known_conditions_met") is not True:
@@ -302,6 +302,7 @@ def qualify_next_session_entry(
         return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="reward_risk_below_1_to_2")
     return dict(
         result, status="research_only", entry_price=float(next_session_open),
+        trailing_stop_status="OWNER_CONFIRMED_MANUAL_TRAIL",
         stop_price=float(stop_price), target_price=float(target_price),
         gap_pct=gap_pct, volume=confirmation_volume, reward_risk=reward_risk,
         stop_basis=stop_basis, reason="entry_filters_passed_research_only",

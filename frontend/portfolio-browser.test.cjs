@@ -226,6 +226,15 @@ async function main() {
     state.forceValidationReject = false;
     state.authDenied = true;
     state.authStatus = 401;
+    // A forced privacy reset must clear private form contents even though the
+    // opaque retry identity remains stored for a later authenticated recovery.
+    await page.locator("#portfolio-rename-name").fill("Private draft must be cleared");
+    await page.locator("#portfolio-rename-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
+    assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"");
+    assert.equal(await page.locator("#portfolio-tx-quantity").inputValue(),"");
+    const retainedAfterMutation401 = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    assert.equal(retainedAfterMutation401.key,pendingEnvelope.key);
     await page.reload();
     await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
     const retainedAfter401 = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));

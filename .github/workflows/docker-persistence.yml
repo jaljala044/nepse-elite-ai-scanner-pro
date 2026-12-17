@@ -7,6 +7,7 @@ on:
       - "compose.yaml"
       - "backend/**"
       - "scripts/verify_docker_persistence.py"
+      - "scripts/benchmark_synthetic_storage.py"
       - ".github/workflows/docker-persistence.yml"
 
 permissions:
@@ -37,6 +38,8 @@ jobs:
         run: docker compose up --build --detach
       - name: Verify DuckDB and private SQLite state survive restart and recreation
         run: python scripts/verify_docker_persistence.py
+      - name: Benchmark both engines in the same disposable container
+        run: docker compose exec -T nepse-api python - < scripts/benchmark_synthetic_storage.py
       - name: Collect service logs on failure
         if: failure()
         run: docker compose logs --no-color

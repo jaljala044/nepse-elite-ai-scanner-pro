@@ -167,12 +167,24 @@ def build_crosscheck(
             for row in result.get("date_coverage", [])
         }
     floorsheet = load_floorsheet_dates(floorsheet_manifests or [])
+    audit_start_recorded = "start_date" in audit
+    audit_start = date.fromisoformat(audit["start_date"]) if audit.get("start_date") else None
     rows = []
     for day in selected_dates:
-        per_repo = {source: dates[day] for source, dates in ohlcv_by_repo.items() if day in dates}
+        day_date = date.fromisoformat(day)
+        audit_scope_status = (
+            "scope_not_recorded" if not audit_start_recorded
+            else "before_audit_start_date" if audit_start and day_date < audit_start
+            else "within_audit_scope"
+        )
+        per_repo = (
+            {source: dates[day] for source, dates in ohlcv_by_repo.items() if day in dates}
+            if audit_scope_status == "within_audit_scope" else None
+        )
         fs = dict(floorsheet.get(day, {}))
         rows.append({
             "date": day,
+            "ohlcv_audit_scope_status": audit_scope_status,
             "classification": (
                 "observed_index_session_candidate"
                 if day in index_rows and index_rows[day]["nepse_index_row_valid"]
@@ -183,7 +195,7 @@ def build_crosscheck(
             "index_row": index_rows.get(day),
             "ohlcv_sources": per_repo,
             "floorsheet_sources_file_count": fs,
-            "cross_source_ohlcv_presence": len(per_repo),
+            "cross_source_ohlcv_presence": len(per_repo) if per_repo is not None else None,
         })
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -200,6 +212,8 @@ def build_crosscheck(
             for day, row in sorted(index_rows.items()) if not row["nepse_index_row_valid"]
         ],
         "index_download_errors": errors,
+        "ohlcv_audit_start_date": audit.get("start_date") if audit_start_recorded else None,
+        "ohlcv_audit_scope_status": "recorded" if audit_start_recorded else "not_recorded",
         "ohlcv_source_commits": {
             source: result.get("commit_sha") for source, result in audit.get("repositories", {}).items()
         },

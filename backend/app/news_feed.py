@@ -78,6 +78,8 @@ CATEGORY_RULES = (
 router = APIRouter()
 _cache_lock = Lock()
 _refresh_lock = Lock()
+_publisher_cursor_lock = Lock()
+_publisher_cursor = 0
 _cache: dict[str, Any] = {"expires": 0.0}
 
 
@@ -452,18 +454,35 @@ def get_news(*, force_refresh: bool = False) -> dict[str, Any]:
 
 
 def _refresh_news() -> dict[str, Any]:
+    global _publisher_cursor
     retrieved_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     gathered: dict[int, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
     approved = [(source, index) for index, source in enumerate(SOURCES)
                 if PUBLISHER_ACCESS_APPROVALS.get(source["id"]) is True]
+    selected: list[tuple[dict[str, Any], int]] = []
+    if approved:
+        # Never queue more work than can start immediately. Rotate bounded
+        # batches so slow publishers cannot starve later approved publishers.
+        with _publisher_cursor_lock:
+            start = _publisher_cursor % len(approved)
+            batch_size = min(MAX_CONCURRENT_PUBLISHERS, len(approved))
+            selected = [approved[(start + offset) % len(approved)]
+                        for offset in range(batch_size)]
+            _publisher_cursor = (start + batch_size) % len(approved)
+    selected_indices = {index for _, index in selected}
     for index, source in enumerate(SOURCES):
         if not PUBLISHER_ACCESS_APPROVALS.get(source["id"], False):
-            gathered[index] = ([], {"publisher_id": source["id"], "publisher": source["name"],
-                                    "status": "pending_approval", "headline_count": 0,
-                                    "retrieved_at": None})
-    pool = ThreadPoolExecutor(max_workers=min(MAX_CONCURRENT_PUBLISHERS, len(approved))) if approved else None
+            state = "pending_approval"
+        elif index not in selected_indices:
+            state = "deferred"
+        else:
+            continue
+        gathered[index] = ([], {"publisher_id": source["id"], "publisher": source["name"],
+                                "status": state, "headline_count": 0,
+                                "retrieved_at": None})
+    pool = ThreadPoolExecutor(max_workers=len(selected)) if selected else None
     futures = {pool.submit(_fetch_source, source, index): index
-               for source, index in approved} if pool else {}
+               for source, index in selected} if pool else {}
     try:
         try:
             for future in as_completed(

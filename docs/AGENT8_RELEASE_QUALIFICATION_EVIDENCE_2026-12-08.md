@@ -53,6 +53,10 @@ Three findings, all addressed within the three modified files:
 - The owner-lane test-only correction is draft PR #717 at `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4`. Its backend suite (2,493 tests) passed; backend contract tests, portfolio-slice tests, Docker persistence and integrated evidence audit passed. Staging deployment acceptance remains in progress. The PR is not merged and independent review is outstanding.
 - PR #623's subsequent documentation-only changes require a fresh exact-head CI run. Do not combine the historical `9048a5df` result with current-head evidence or claim full-suite success until the owner correction is incorporated and the resulting exact PR #623 head passes.
 
+## Temporary validation stack (2026-12-17)
+
+PR #623 is temporarily based on PR #717 head `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4` so its combined merge tree includes the Agent 3 portfolio fixture correction without copying those test changes into the Agent 8 branch. This is a validation dependency only: neither PR is merged. Once PR #717 is accepted and merged into `agent9/final-application-integration`, retarget PR #623 back to that integration branch and rerun exact-head CI. Do not treat the pre-retarget 15-failure runs as results for the stacked tree.
+
 ## Record-level admission blockers (canonical ledger rel-2026-12-05a)
 
 Re-verified by direct re-parse of `canonical_record_certification_

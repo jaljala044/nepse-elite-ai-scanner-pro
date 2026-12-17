@@ -590,92 +590,54 @@
       return;
     }
     try {
-      const found = await request("/v1/portfolios/transactions/idempotency?idempotency_key=" + encodeURIComponent(pending.key));
-      if (!found || found.portfolio_id !== pending.portfolio_id || typeof found.id !== "string") {
-        setFormStatus("A prior transaction retry could not be reconciled. Keep the original target and key; no new transaction has been submitted.", true);
-        return;
-      }
-      const verified = await refresh(pending.portfolio_id, found);
-      if (verified) {
-        if (!clearPendingTransactionIfCurrent(pending)) return;
-        clearRecoveredDraftIfMatches(pending.portfolio_id, found);
-        setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
-        return;
-      }
-      // An archived portfolio is intentionally absent from normal portfolio
-      // listings. Verify its immutable ledger through the owner's opaque-key
-      // recovery endpoint before clearing the only retry identity.
+      // The opaque-key endpoint returns the exact owner-scoped ledger snapshot
+      // for active and archived portfolios. Do not make preferences/valuation
+      // hydration a prerequisite for releasing an already verified write.
       const recovery = await request("/v1/portfolios/transactions/idempotency-ledger?idempotency_key="
         + encodeURIComponent(pending.key));
       const recovered = recovery?.transaction;
-      const ledgerContainsExactWrite = recovery?.portfolio_id === pending.portfolio_id
-        && recovery?.archived === true
-        && recovered?.id === found.id
-        && recovered?.portfolio_id === pending.portfolio_id
-        && Array.isArray(recovery.transactions)
-        && recovery.transactions.some(item => item.id === found.id
-          && item.portfolio_id === pending.portfolio_id
-          && item.symbol === found.symbol
-          && item.side === found.side
-          && item.quantity === found.quantity
-          && item.price === found.price
-          && item.fees === found.fees
-          && item.trade_date === found.trade_date);
-      if (!ledgerContainsExactWrite) {
-        setFormStatus("A prior transaction exists, but its exact archived-ledger readback is not yet verified. Keep the original retry key.", true);
+      const exactLedgerRow = Array.isArray(recovery?.transactions)
+        ? recovery.transactions.find(item => item.id === recovered?.id)
+        : null;
+      const exact = recovery?.portfolio_id === pending.portfolio_id
+        && recovered?.id && recovered.portfolio_id === pending.portfolio_id
+        && exactLedgerRow?.portfolio_id === pending.portfolio_id
+        && exactLedgerRow.symbol === recovered.symbol
+        && exactLedgerRow.side === recovered.side
+        && exactLedgerRow.quantity === recovered.quantity
+        && exactLedgerRow.price === recovered.price
+        && exactLedgerRow.fees === recovered.fees
+        && exactLedgerRow.trade_date === recovered.trade_date;
+      if (!exact) {
+        setFormStatus("A prior transaction exists, but its exact owner-scoped ledger readback is not verified. Keep the original retry key.", true);
         return;
       }
       if (!clearPendingTransactionIfCurrent(pending)) return;
-      clearRecoveredDraftIfMatches(pending.portfolio_id, found);
-      setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
+      clearRecoveredDraftIfMatches(pending.portfolio_id, recovered);
+      if (recovery.archived === true) {
+        setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
+        return;
+      }
+      // Refresh the view only after the write is independently verified.
+      // A preferences/valuation failure must not block transaction recovery.
+      const hydrated = await refresh(pending.portfolio_id);
+      setFormStatus(hydrated
+        ? "Recovered and verified a previously submitted transaction. No duplicate was created."
+        : "Transaction recovery is verified in the owner ledger. Portfolio view hydration is unavailable; retry refresh separately.");
     } catch (error) {
       if (error.status === 404) {
-        // A 404 from the active lookup can mean either "not committed" or
-        // "portfolio archived". Ask the owner-only immutable-ledger route
-        // before deciding whether the retry identity can be retired.
-        let archivedLookupMissing = false;
-        try {
-          const archived = await request("/v1/portfolios/transactions/idempotency-ledger?idempotency_key="
-            + encodeURIComponent(pending.key));
-          const recovered = archived?.transaction;
-          const exactArchivedWrite = archived?.portfolio_id === pending.portfolio_id
-            && recovered?.portfolio_id === pending.portfolio_id
-            && typeof recovered?.id === "string"
-            && Array.isArray(archived.transactions)
-            && archived.transactions.some(item => item.id === recovered.id
-              && item.portfolio_id === pending.portfolio_id
-              && item.symbol === recovered.symbol && item.side === recovered.side
-              && item.quantity === recovered.quantity && item.price === recovered.price
-              && item.fees === recovered.fees && item.trade_date === recovered.trade_date);
-          if (!exactArchivedWrite) {
-            setFormStatus("The archived-ledger lookup did not verify the exact pending transaction. Keep the original key.", true);
-            return;
-          }
-          if (!clearPendingTransactionIfCurrent(pending)) return;
-          setFormStatus("Recovered and verified the committed transaction through its owner-only immutable ledger. No duplicate was created.");
-          return;
-        } catch (ledgerError) {
-          if (ledgerError.status === 404) archivedLookupMissing = true;
-          else {
-            setFormStatus("Archived-ledger reconciliation is unavailable. Keep the original retry key.", true);
-            return;
-          }
-        }
         const targetLoaded = await refresh(pending.portfolio_id);
         if (targetLoaded) {
-          setFormStatus("No committed transaction was found for the pending key. Re-enter the exact original details to safely retry.", true);
-        } else if (archivedLookupMissing && state.portfoliosLoaded
-                   && !state.portfolios.some(portfolio => portfolio.id === pending.portfolio_id)) {
-          if (!clearPendingTransactionIfCurrent(pending)) return;
-          setFormStatus("No committed transaction exists and the original portfolio is no longer active. The retry identity is safely retired; select an active portfolio to start a new draft.", true);
+          setFormStatus("No committed transaction was found for the pending key. Keep the same identity and retry the exact original details.", true);
         } else {
-          setFormStatus("The original portfolio or its ledger is unavailable. The pending key is retained; no replacement transaction was submitted.", true);
+          setFormStatus("The original portfolio is unavailable. The pending key is retained; no replacement transaction was submitted.", true);
         }
       } else {
         setFormStatus("Pending transaction reconciliation is unavailable. Keep the same opaque retry key; do not start another transaction.", true);
       }
     }
   }
+
   refresh().then(() => {
     if (state.pendingTransaction) reconcilePendingTransaction();
     else if (state.pendingTransactionStorageInvalid) {

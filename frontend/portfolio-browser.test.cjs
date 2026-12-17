@@ -633,8 +633,8 @@ async function main() {
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
     assert.deepEqual(state.portfolios,[]);
     assert.deepEqual(errors,[]);
-    await context.close();
-
+    // Keep the primary browser context alive for the following archive-before-commit
+    // and malformed-metadata recovery scenarios; it is closed by browser.close().
 
     // A key with no committed row can be safely retired after its target
     // is archived: the active lookup and owner-only archived ledger both

@@ -10,7 +10,10 @@ from numbers import Real
 
 METHOD = "ema9_55_daily_research_v2"
 MAX_SUPPORT_DISTANCE_PCT = 3.0
-EXIT_RULES_STATUS = "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT"
+MAX_NEXT_SESSION_GAP_PCT = 3.0
+MIN_DAILY_VOLUME = 10_000
+MIN_REWARD_RISK = 2.0
+EXIT_RULES_STATUS = "COMPLETED_CLOSE_BELOW_EMA55_OR_CONFIRMED_BREAKDOWN"
 
 
 def _positive_real(value):
@@ -212,6 +215,7 @@ def observe_daily(
         next_entry_session=next_entry.isoformat() if next_entry else None,
         ema9=fast[-1],
         ema55=slow[-1],
+        last_close=latest_close,
         above=above,
         support_reference_price=(
             float(support_reference_price)
@@ -223,3 +227,93 @@ def observe_daily(
         known_conditions_met=conditions_met,
         reason=reason,
     )
+
+
+def qualify_next_session_entry(
+    observation,
+    *,
+    next_session_open,
+    volume,
+    liquidity_ok,
+    news_spike_clear,
+    corporate_action_clear,
+    stop_price,
+    stop_basis,
+    target_price,
+):
+    """Check the owner's next-session execution filters without placing a trade.
+
+    The next-session open is checked only after it is observed. The stop must
+    be manually placed below the confirmed support reference or EMA55; the
+    target must deliver at least 2R. Liquidity, news and corporate-action
+    exclusions are explicit upstream attestations, never inferred here.
+    """
+    result = {
+        "status": "unavailable", "action": "NO TRADE", "research_only": True,
+        "production_eligible": False, "signals_enabled": False,
+        "entry_price": None, "stop_price": None, "target_price": None,
+        "gap_pct": None, "volume": None, "reward_risk": None,
+        "trailing_stop_status": "MANUAL_TRAILING_STOP_REQUIRED",
+        "exit_rule": EXIT_RULES_STATUS, "reason": "unavailable",
+    }
+    if not isinstance(observation, dict) or observation.get("known_conditions_met") is not True:
+        return dict(result, reason="daily_setup_conditions_not_met")
+    if not _positive_real(next_session_open):
+        return dict(result, reason="next_session_open_unavailable")
+    last_close = observation.get("last_close")
+    if not _positive_real(last_close):
+        return dict(result, reason="confirmation_close_unavailable")
+    gap_pct = 100 * (next_session_open / last_close - 1)
+    if not isfinite(gap_pct):
+        return dict(result, reason="nonfinite_entry_gap")
+    if gap_pct > MAX_NEXT_SESSION_GAP_PCT and not isclose(
+        gap_pct, MAX_NEXT_SESSION_GAP_PCT, rel_tol=0.0, abs_tol=1e-9
+    ):
+        return dict(result, gap_pct=gap_pct, reason="next_session_gap_exceeds_3_percent")
+    if (isinstance(volume, bool) or not isinstance(volume, Real)
+            or not isfinite(volume) or volume < MIN_DAILY_VOLUME):
+        return dict(result, gap_pct=gap_pct, reason="volume_below_10000_or_unavailable")
+    if liquidity_ok is not True:
+        return dict(result, gap_pct=gap_pct, volume=volume, reason="liquidity_not_confirmed")
+    if news_spike_clear is not True:
+        return dict(result, gap_pct=gap_pct, volume=volume, reason="news_spike_not_cleared")
+    if corporate_action_clear is not True:
+        return dict(result, gap_pct=gap_pct, volume=volume, reason="corporate_action_window_not_cleared")
+    if stop_basis == "support":
+        basis_price = observation.get("support_reference_price")
+    elif stop_basis == "ema55":
+        basis_price = observation.get("ema55")
+    else:
+        return dict(result, gap_pct=gap_pct, volume=volume, reason="stop_basis_not_confirmed")
+    if (not _positive_real(basis_price) or not _positive_real(stop_price)
+            or stop_price >= basis_price or stop_price >= next_session_open):
+        return dict(result, gap_pct=gap_pct, volume=volume, reason="stop_not_below_support_or_ema55")
+    if not _positive_real(target_price) or target_price <= next_session_open:
+        return dict(result, gap_pct=gap_pct, volume=volume, reason="target_not_above_entry")
+    risk = next_session_open - stop_price
+    reward = target_price - next_session_open
+    reward_risk = reward / risk
+    if not isfinite(reward_risk) or reward_risk < MIN_REWARD_RISK:
+        return dict(result, gap_pct=gap_pct, volume=volume, reason="reward_risk_below_1_to_2")
+    return dict(
+        result, status="research_only", entry_price=float(next_session_open),
+        stop_price=float(stop_price), target_price=float(target_price),
+        gap_pct=gap_pct, volume=volume, reward_risk=reward_risk,
+        stop_basis=stop_basis, reason="entry_filters_passed_research_only",
+    )
+
+
+def evaluate_exit_condition(observation, *, breakdown_confirmed=False):
+    """Report the specified EMA55/breakdown exit condition, never place an exit."""
+    if not isinstance(observation, dict):
+        return {"status": "unavailable", "action": "NO TRADE", "exit_triggered": False}
+    close, ema55 = observation.get("last_close"), observation.get("ema55")
+    if not _positive_real(close) or not _positive_real(ema55):
+        return {"status": "unavailable", "action": "NO TRADE", "exit_triggered": False}
+    triggered = close < ema55 or breakdown_confirmed is True
+    return {
+        "status": "research_only", "action": "NO TRADE",
+        "exit_triggered": triggered,
+        "reason": "completed_close_below_ema55_or_breakdown" if triggered else "exit_condition_not_met",
+        "production_eligible": False, "signals_enabled": False,
+    }

@@ -368,7 +368,20 @@
       });
       setFormStatus("Server acknowledged the transaction. Verifying the exact portfolio ledger…");
       if (!committed || typeof committed.id !== "string") throw new Error("Transaction acknowledgement did not include a verifiable transaction identity.");
-      const readback = await refresh(targetPortfolioId, committed);
+      const acknowledgementMatchesIntent = committed.portfolio_id === targetPortfolioId
+        && committed.symbol === symbol
+        && committed.side === side
+        && String(committed.quantity) === quantity
+        && String(committed.price) === price
+        && String(committed.fees) === fees
+        && committed.trade_date === trade_date;
+      if (!acknowledgementMatchesIntent) {
+        throw new Error("Transaction acknowledgement does not match the submitted portfolio and transaction details. Keep the same retry key and reconcile before submitting again.");
+      }
+      const readback = await refresh(targetPortfolioId, {
+        ...committed, portfolio_id: targetPortfolioId, symbol, side,
+        quantity, price, fees, trade_date
+      });
       if (!readback) {
         setFormStatus("Transaction was acknowledged, but exact ledger readback is not verified. Keep the same draft and retry reconciliation; do not submit a new transaction.", true);
         return;

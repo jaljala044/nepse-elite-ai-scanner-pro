@@ -9,3 +9,5 @@ namespace,owner,original_task_scope,status,evidence
 "v2","agent-8","D01–D50 cross-repository data gap audit","OPEN_OR_PARTIAL_RECONCILIATION","User reports active; branch and progress unverified"
 "v2","agent-9","Central register and dependency coordination","OPEN_OR_PARTIAL_RECONCILIATION","This additive register; no independent release approval"
 "v2","agent-10","Phase 7 security closure","OPEN_OR_PARTIAL_RECONCILIATION","Reported local 07869401; publication blocked; not independently reproduced"
+"p126-2026-12-17","devin; agent-9 operational qualification","P126_31_FLOORSHEETS from 2015 onward","PARTIAL_EVIDENCE","Master Data #146 and #147 at c63fc07ab972d12288ee6c2c0f87f7c7bb08602f; 27 partial dates, 4 tapes missing, 909 pre-2015 dates outside requirements"
+"p126-2026-12-17","agent-9; independent acceptance pending","P126_JULY24 restricted integration","RESTRICTED_STAGING_VERIFIED","Master Data #147 at c63fc07ab972d12288ee6c2c0f87f7c7bb08602f; 70158 contracts; matching replay; rollback verified; missing external security IDs for 190 rows; admitted=0"

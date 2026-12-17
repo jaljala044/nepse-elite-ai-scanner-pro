@@ -1,8 +1,8 @@
 """Independent daily EMA 9/55 research reference; never authorize trades.
 
-Only the explicitly recoverable setup conditions are evaluated. Support is
-an owner-confirmed reference price, not an automatically detected level.
-The full original stop/target/exit specification is not source-verified.
+Only the owner's original baseline rules are evaluated. Support, first
+resistance and trailing-stop observations are manual inputs; no extra filters
+or automatic levels are introduced.
 """
 from datetime import date
 from math import fsum, isfinite, isclose

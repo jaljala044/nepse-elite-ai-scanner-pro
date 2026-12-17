@@ -1,5 +1,5 @@
 {
-  "started": "2026-12-08T10:42:12.721Z",
+  "started": "2026-12-17T16:15:37.330Z",
   "head": null,
   "scenarios": [
     {
@@ -124,6 +124,28 @@
         "steps": 25,
         "stuckOnBody": 0,
         "withoutVisibleIndicator": 0,
+        "changedControls": {
+          "select": {
+            "present": 10,
+            "checked": 3,
+            "missingIndicator": 0,
+            "missingIndicatorWhileFocused": 0
+          },
+          "textarea": {
+            "present": 0,
+            "checked": 0,
+            "missingIndicator": 0,
+            "missingIndicatorWhileFocused": 0
+          },
+          "summary": {
+            "present": 2,
+            "checked": 2,
+            "missingIndicator": 0,
+            "missingIndicatorWhileFocused": 0
+          }
+        },
+        "changedControlsChecked": 5,
+        "changedControlsMissingIndicator": 0,
         "sequence": [
           "INPUT#phase1-symbol-search||focusVisible:true",
           "BUTTON|Open symbol|focusVisible:true",
@@ -152,7 +174,7 @@
           "BUTTON#live-refresh|Refresh live data|focusVisible:true"
         ]
       },
-      "notes": "Tab traversal order + focus visibility"
+      "notes": "Tab traversal order + focus visibility (incl. select/textarea/summary)"
     },
     {
       "name": "touch-mobile-nav",
@@ -280,7 +302,7 @@
       "metrics": {
         "health": "UNKNOWN",
         "freshness": "UNKNOWN",
-        "elapsedMs": 12326
+        "elapsedMs": 12636
       },
       "notes": "hung endpoint must hit client timeout and report UNKNOWN"
     },
@@ -289,7 +311,7 @@
       "pass": true,
       "metrics": {
         "indices": "NEPSE Index +12.44 (+0.51%)Banking Index -4.21 (-0",
-        "elapsedMs": 3955
+        "elapsedMs": 2992
       },
       "notes": "slow responses still render"
     },
@@ -320,7 +342,8 @@
       "name": "resilience-rapid-navigation",
       "pass": true,
       "metrics": {
-        "pageErrors": []
+        "pageErrors": [],
+        "priorPageErrors": 86
       },
       "notes": "5 rapid reloads, no uncaught errors"
     },
@@ -328,78 +351,79 @@
       "name": "perf-initial-load",
       "pass": true,
       "metrics": {
-        "dcl": 560,
-        "load": 1054,
+        "dcl": 455,
+        "load": 1045,
         "transfer": 29602,
         "encoded": 29302,
         "decoded": 29302,
         "jsHeapMB": 3,
         "domNodes": 23583,
         "longtasks": [
-          505
+          616,
+          159
         ],
         "topResources": [
           {
             "name": "stock-details.js",
-            "dur": 292,
+            "dur": 239,
             "size": 0
           },
           {
             "name": "live.js",
-            "dur": 277,
+            "dur": 230,
             "size": 0
           },
           {
             "name": "financial-dashboard.js",
-            "dur": 275,
+            "dur": 123,
             "size": 0
           },
           {
             "name": "release-status.js",
-            "dur": 274,
+            "dur": 121,
             "size": 0
           },
           {
             "name": "agent6-market.js",
-            "dur": 235,
-            "size": 0
-          },
-          {
-            "name": "portfolio.js",
-            "dur": 229,
+            "dur": 120,
             "size": 0
           },
           {
             "name": "v31-research.js",
-            "dur": 222,
+            "dur": 107,
             "size": 0
           },
           {
             "name": "portfolio-allocation.js",
-            "dur": 197,
+            "dur": 102,
+            "size": 0
+          },
+          {
+            "name": "portfolio.js",
+            "dur": 92,
             "size": 0
           }
         ],
         "apiCalls": null,
         "apiRequests": {
-          "/health": 24,
-          "/v1/research/readiness": 24,
-          "/v1/market-health": 24,
-          "/v1/symbols": 40,
-          "/v1/live/market": 47,
-          "/v1/universe/symbols": 23,
+          "/health": 23,
+          "/v1/research/readiness": 23,
+          "/v1/market-health": 23,
+          "/v1/symbols": 39,
+          "/v1/live/market": 46,
           "/v1/research/strategy-modes": 23,
-          "/v1/research/reliability": 23,
+          "/v1/universe/symbols": 23,
           "/v1/research/unified-coverage": 23,
+          "/v1/research/reliability": 23,
+          "/v1/research/agent6-market-intelligence": 23,
           "/v1/portfolios": 23,
           "/v1/release-status": 23,
-          "/v1/live/status": 23,
-          "/v1/research/financial-symbols": 23,
-          "/v1/research/agent6-market-intelligence": 23,
           "/v1/research/agent6-market-intelligence/snapshot": 23,
+          "/v1/research/financial-symbols": 23,
+          "/v1/live/status": 23,
           "/v1/research/financial-overview": 2
         },
-        "apiTotal": 391
+        "apiTotal": 386
       },
       "notes": "navigation timing + heap + longtasks + request inventory"
     },
@@ -408,16 +432,16 @@
       "pass": true,
       "metrics": {
         "loadMs": [
-          952,
-          1042,
-          1687,
-          309,
-          951,
-          1799,
-          210,
-          1239,
-          1766,
-          2736
+          991,
+          993,
+          2350,
+          650,
+          1001,
+          1215,
+          785,
+          1000,
+          1000,
+          1000
         ],
         "svgNodes": 258,
         "heapAfterMB": 2
@@ -437,6 +461,27 @@
       "notes": "service-worker caches must not store API responses"
     }
   ],
-  "finished": "2026-12-08T10:43:53.884Z",
-  "pageErrors": []
+  "finished": "2026-12-17T16:17:24.172Z",
+  "pageErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Failed to load resource: the server responded with a status of 502 (Bad Gateway)",
+    "Failed to load resource: the server responded with a status of 502 (Bad Gateway)"
+  ]
 }

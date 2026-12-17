@@ -33,8 +33,9 @@ development; keep for reproduction.
   (superseded financial-overview request), 12 concurrent requests, 5 rapid
   reloads with page-error capture.
 - **Performance**: navigation timing, JS heap, DOM nodes, longtasks, resource
-  timings, API request inventory, 10 chart loads (228–400 synthetic candles)
-  with heap check, 2000-row table render.
+  timings, API request inventory, 10 chart loads (exactly 400 synthetic
+  candles) with one post-load heap sample (leak growth not measured),
+  2000-row table render.
 - **PWA**: `caches` inspection — API responses must never be cached.
 
 ## Known environment limits

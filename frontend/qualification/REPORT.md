@@ -1,12 +1,14 @@
 # Frontend quality & resilience qualification — report
 
-Date: 2026-12-08 · Branch: `agent3/frontend-quality-qualification` ·
+Date: 2026-12-08 (harness review fixes 2026-12-17) · Branch: `agent3/frontend-quality-qualification` ·
 Base: PR #608 head `05bd8932` · Harness: `frontend/qualification/qualify.cjs`
 (Chromium via CDP, synthetic `/v1` fixtures) + headless Firefox screenshots.
 
-**Result: 24/24 scenarios PASS, 0 page errors.** Full machine-readable output:
-`results/qualification-results.json`; screenshots in `results/` and
-`results/firefox/`.
+**Result: 24/24 scenarios PASS, 0 uncaught runtime exceptions.** The
+`pageErrors` array in the results JSON holds expected console network-error
+entries from the injected synthetic HTTP 404/500/502 failures, not app
+exceptions. Full machine-readable output: `results/qualification-results.json`;
+screenshots in `results/` and `results/firefox/`.
 
 ## 1. Cross-browser / layout
 
@@ -38,7 +40,10 @@ Base: PR #608 head `05bd8932` · Harness: `frontend/qualification/qualify.cjs`
   (3:1 large-text) against effective backgrounds.
 - **Keyboard (2.1.1/2.4.7)**: 25-step Tab traversal — focus never stuck on
   `body`, reaches search → symbol button → nav in order. Focus indicators
-  verified on every stop.
+  verified on every stop (0 stops without an indicator; the scenario now
+  fails if any stop lacks one). Changed control types are checked separately:
+  10 visible `select` (3 sampled), 2 `summary`, 0 `textarea` on the page —
+  0 missing focus indicators.
 - **DEFECT FOUND + FIXED**: `select`, `textarea` and `summary` elements had no
   `:focus-visible` rule (only `button/input/a` did) — keyboard users got no
   visible indicator on every dropdown and `<details>` disclosure.
@@ -64,16 +69,21 @@ Base: PR #608 head `05bd8932` · Harness: `frontend/qualification/qualify.cjs`
 | Offline → online (CDP network emulation) | PASS — honest `Unavailable` offline, full recovery on reconnect |
 | Stale response (slow OLD vs fast NEW financial-overview) | PASS — superseded request discarded, `Loaded NEW` retained |
 | 12 concurrent `/v1/symbols` requests | PASS — all resolve |
-| 5 rapid reloads | PASS — no uncaught page errors |
+| 5 rapid reloads | PASS — no new uncaught page errors (errors from earlier scenarios preserved) |
 
 ## 4. Performance (measured, synthetic fixtures)
 
-- Initial load @1440 px: DCL ≈0.1–1.1 s, load event ≈1.0–1.7 s,
-  transfer ≈29 KB (brotli-less local), JS heap ≈3 MB, DOM ≈23.6 k nodes
-  (dominated by a deliberate 2000-row synthetic coverage table ≈20 k nodes).
-- Longtasks on load: one ≈206 ms + one ≈62 ms (initial paint/parse).
-- Chart: 10 consecutive loads of ~228–400 synthetic candles —
-  0.2–2.7 s per render (SVG), heap stable 2–3 MB → **no leak detected**.
+- Initial load @1440 px (committed run in `results/qualification-results.json`):
+  DCL 455 ms, load event 1045 ms, transfer ≈29 KB (brotli-less local),
+  JS heap ≈3 MB, DOM ≈23.6 k nodes (dominated by a deliberate 2000-row
+  synthetic coverage table ≈20 k nodes).
+- Longtasks on load (committed run): `[616, 159]` ms. Earlier runs recorded
+  one 505 ms task or one 208 ms task; values vary per run, so only the
+  recorded run is claimed.
+- Chart: 10 consecutive loads of exactly 400 synthetic candles —
+  650–2350 ms per render (SVG, 258 nodes); one post-load heap sample (2 MB).
+  **Leak qualification is unmeasured**: the harness captures only one heap
+  sample after the load cycles, so it does not measure heap growth.
 - API inventory: ~16 distinct endpoints per load; `/v1/symbols` fetched by both
   `app.js` and `phase1-shell.js` (duplicate call per load — observation only;
   phase1-shell is Agent-1 lane, not modified).
@@ -87,6 +97,13 @@ Base: PR #608 head `05bd8932` · Harness: `frontend/qualification/qualify.cjs`
   (WCAG 2.4.7 focus-visible defect).
 - `frontend/qualification/` (new, test tooling — not shipped in public-build):
   `qualify.cjs` harness, `probe-focus.cjs`, `README.md`, `results/` evidence.
+- 2026-12-17 harness review fixes (CodeRabbit findings):
+  - `ohlcv()` advances calendar days until exactly `n` (400) trading-day rows
+    exist; it no longer returns 286 rows for `n=400`.
+  - Keyboard scenario exercises `select`, `textarea` and `summary` focus
+    indicators and fails when any stop lacks an indicator.
+  - Rapid-navigation scenario no longer clears earlier `pageErrors`.
+  - Performance claims above limited to the recorded evidence.
 - No backend, scoring, historical-data or admission logic touched.
   `admitted_records=0` fixtures only. Agent 1 FE16–FE25 files untouched.
 

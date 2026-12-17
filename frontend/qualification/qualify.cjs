@@ -83,15 +83,16 @@ function ohlcv(symbol, n = 400) {
   const rows = [];
   let price = 100;
   const start = Date.UTC(2024, 0, 1);
-  for (let i = 0; i < n; i++) {
-    const d = new Date(start + i * 86400000);
-    if (d.getUTCDay() === 5 || d.getUTCDay() === 6) continue; // skip Fri/Sat? NEPSE Sun-Thu; keep simple weekday filter below
+  // Advance calendar days until exactly n trading-day rows are produced.
+  for (let day = 0; rows.length < n && day < n * 4 + 30; day++) {
+    const d = new Date(start + day * 86400000);
+    if (d.getUTCDay() === 5 || d.getUTCDay() === 6) continue; // skip Fri/Sat; NEPSE trades Sun-Thu
+    const i = rows.length;
     price *= 1 + (Math.sin(i / 17) * 0.02 + (i % 7 - 3) * 0.004);
     const o = price, c = price * (1 + Math.sin(i / 9) * 0.008);
     const h = Math.max(o, c) * 1.01, l = Math.min(o, c) * 0.99;
     rows.push({ date: d.toISOString().slice(0, 10), open: +o.toFixed(2), high: +h.toFixed(2),
       low: +l.toFixed(2), close: +c.toFixed(2), volume: 50000 + (i * 137) % 90000 });
-    if (rows.length >= n) break;
   }
   return { symbol, rows };
 }
@@ -398,9 +399,40 @@ async function main() {
   }
   const stuckBody = focusSeq.filter(f => f === "BODY").length;
   const noFocusStyle = focusSeq.filter(f => f.includes("focusVisible:false")).length;
-  rec("a11y-keyboard-tab", stuckBody <= 2 && focusSeq.some(f => f !== "BODY"),
+  // The 25-step Tab sequence above does not reach every changed control type
+  // (select / textarea / summary). Focus each visible one explicitly and
+  // inspect its focus indicator while keyboard modality is active.
+  const changedControls = await evaluate(ws, `(async () => {
+    const out = {};
+    for (const tag of ['select', 'textarea', 'summary']) {
+      const els = [...document.querySelectorAll(tag)].filter(e => {
+        const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
+        return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+      });
+      let checked = 0, missing = 0, missingFocusVisible = 0;
+      for (const e of els.slice(0, 3)) {
+        e.focus();
+        await new Promise(r => requestAnimationFrame(r));
+        const s = getComputedStyle(e);
+        const outlined = (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none';
+        checked++;
+        if (!outlined) missing++;
+        if (e.matches(':focus') || e.matches(':focus-visible')) {
+          if (!outlined) missingFocusVisible++;
+        }
+      }
+      out[tag] = { present: els.length, checked, missingIndicator: missing,
+        missingIndicatorWhileFocused: missingFocusVisible };
+    }
+    return out;
+  })()`);
+  const changedChecked = Object.values(changedControls).reduce((a, c) => a + c.checked, 0);
+  const changedMissing = Object.values(changedControls).reduce((a, c) => a + c.missingIndicator, 0);
+  rec("a11y-keyboard-tab", stuckBody <= 2 && focusSeq.some(f => f !== "BODY") &&
+    noFocusStyle === 0 && changedMissing === 0 && changedChecked > 0,
     { steps: focusSeq.length, stuckOnBody: stuckBody, withoutVisibleIndicator: noFocusStyle,
-      sequence: focusSeq }, "Tab traversal order + focus visibility");
+      changedControls, changedControlsChecked: changedChecked, changedControlsMissingIndicator: changedMissing,
+      sequence: focusSeq }, "Tab traversal order + focus visibility (incl. select/textarea/summary)");
 
   // touch / mobile-nav interaction at 390px
   await goto(390, 844);
@@ -503,12 +535,13 @@ async function main() {
   })()`);
   rec("resilience-concurrent-requests", conc === true, {}, "12 parallel API calls all resolve");
 
-  // rapid navigation
-  pageErrors.length = 0;
+  // rapid navigation — keep errors from earlier scenarios; only inspect new ones
+  const navErrStart = pageErrors.length;
   for (let i = 0; i < 5; i++) { await send(ws, "Page.navigate", { url: base + "/index.html" }); await settle(ws, 120); }
   await waitLoad(ws); await settle(ws, 2500);
-  rec("resilience-rapid-navigation", pageErrors.length === 0,
-    { pageErrors: pageErrors.slice(0, 5) }, "5 rapid reloads, no uncaught errors");
+  const navErrors = pageErrors.slice(navErrStart);
+  rec("resilience-rapid-navigation", navErrors.length === 0,
+    { pageErrors: navErrors.slice(0, 5), priorPageErrors: navErrStart }, "5 rapid reloads, no uncaught errors");
 
   /* ===== 4. performance ===== */
   await send(ws, "Page.addScriptToEvaluateOnNewDocument", { source: `

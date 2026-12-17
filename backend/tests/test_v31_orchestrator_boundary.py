@@ -170,7 +170,15 @@ class TestV31Boundary(unittest.TestCase):
 
     def test_malformed_candidate_keeps_other_symbols_independent(self):
         result = build_horizon_screen({"NABIL": [], "NICA": {}}, decision_time=CUTOFF)
+        nica_alone = build_horizon_screen({"NICA": {}}, decision_time=CUTOFF)
         self.assertEqual(result["symbols_withheld"], 2)
+        self.assertEqual(
+            result["per_symbol"]["NICA"]["horizons"],
+            nica_alone["per_symbol"]["NICA"]["horizons"],
+            "a malformed candidate must not replace a valid symbol's own evaluation",
+        )
+        self.assertEqual(result["per_symbol"]["NABIL"]["evaluation_error"],
+                         "candidate_not_object")
         for row in result["per_symbol"].values():
             for horizon in HORIZONS:
                 self.assertEqual(row["horizons"][horizon]["horizon_action"], "NO_TRADE")

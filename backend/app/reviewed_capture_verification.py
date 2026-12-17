@@ -215,13 +215,19 @@ def verify_reviewed_capture(
             return False
         context = {
             "symbol": expected_symbol, "security_id": expected_security_id,
-            "horizon": expected_horizon, "decision_cutoff": expected_cutoff,
-            "policy_version": expected_policy_version,
+            "horizon": expected_horizon, "policy_version": expected_policy_version,
         }
         if any(not isinstance(v, str) or not v.strip() for v in context.values()):
             return False
         if any(record.get(k) != v for k, v in context.items()):
             return False
+        stored_cutoff = record.get("decision_cutoff")
+        if (not isinstance(stored_cutoff, str) or not stored_cutoff.strip()
+                or _utc(stored_cutoff, "record_decision_cutoff")
+                != _utc(expected_cutoff, "expected_cutoff")):
+            return False
+        # Signature and normalized-record checks retain the exact stored
+        # spelling; the request is compared by instant only.
         if not all(isinstance(record.get(k), str) and record[k].strip()
                    for k in ("record_id", "source_id", "parser_version", "schema_version")):
             return False
@@ -229,6 +235,7 @@ def verify_reviewed_capture(
             return False
         binding = {
             **context,
+            "decision_cutoff": stored_cutoff,
             "record_id": record["record_id"],
             "source_id": record["source_id"],
             "record_type": record.get("record_type"),
@@ -267,7 +274,7 @@ def verify_reviewed_capture(
         expected = build_promotion_event(
             decision_id=decision_id, action="promote", record=record,
             registry=registry, raw_payload_sha256=raw_digest,
-            validation=validation, decision_time=expected_cutoff,
+            validation=validation, decision_time=stored_cutoff,
             trusted_registry_sha256=trusted_registry_sha256,
             reviewer_keys=reviewer_keys,
         )

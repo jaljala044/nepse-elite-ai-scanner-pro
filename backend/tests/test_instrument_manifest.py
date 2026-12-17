@@ -193,7 +193,7 @@ class PinnedIdentityLookupTests(unittest.TestCase):
         shallow_lookup = load_pinned_security_lookup(
             self.path, trusted_sha256=hashlib.sha256(shallow).hexdigest(),
             decision_cutoff=self.cutoff)
-        self.assertEqual(shallow_lookup("SYM1"), "SEC0")
+        self.assertEqual(shallow_lookup("SYM1")["security_id"], "SEC1")
         raw = shallow[:-1] + b',"nested":' + b'[' * 2000 + b'0' + b']' * 2000 + b'}'
         self.path.write_bytes(raw)
         lookup = load_pinned_security_lookup(

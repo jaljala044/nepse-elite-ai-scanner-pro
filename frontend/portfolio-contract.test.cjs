@@ -36,6 +36,10 @@ assert.match(js, /reconcile-ledger/,
   "active and archived transaction recovery must verify the exact owner-scoped ledger by opaque key");
 assert.doesNotMatch(js, /[?&]idempotency_key\s*=/,
   "opaque retry keys must not be placed in request URLs");
+assert.doesNotMatch(js, /\/v1\/portfolios\/transactions\/idempotency(?:\/|\?)/,
+  "reconciliation must not expose opaque retry keys in GET path or query routes");
+assert.match(js, /request\("\/v1\/portfolios\/transactions\/reconcile-ledger",\s*\{\s*method:\s*"POST",\s*body:\s*\{\s*idempotency_key:\s*pending\.key/,
+  "reconciliation must send the opaque key only in a same-origin POST body");
 assert.match(js, /typeof recovery\?\.archived === "boolean"/,
   "active and archived ledger fallback must require an explicit server archive state");
 assert.match(js, /item\.horizon === expectedPreference\.horizon\s*&&\s*item\.risk_preference === expectedPreference\.risk_preference/,

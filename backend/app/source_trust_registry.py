@@ -452,6 +452,8 @@ def active_promoted_record_ids(path: str | Path) -> set[str]:
             state[record_id] = False
         elif event.get("action") == "promote" and event.get("accepted") is True:
             state[record_id] = True
-        elif event.get("action") == "revoke":
+        elif event.get("action") in {"reject", "revoke"}:
+            # A record-targeted negative decision supersedes any earlier
+            # promotion. Recordless refused events remain audit-only above.
             state[record_id] = False
     return {record_id for record_id, active in state.items() if active and record_id}

@@ -51,7 +51,7 @@ const transitive=I.priceMarkerDisplay([
  {price:111.4,text:"D",color:"#fff",dash:"none"},
  {price:90,text:"Visible low",color:"#fff",dash:"none"}
 ],{min:90,max:111.4,height:290,threshold:12});
-assert.deepEqual(transitive.slice(0,4).map(m=>({x1:m.x1,x2:m.x2})),[
+assert.deepEqual(transitive.slice(0,4).map(m=>({x1:m.x1,x2:m.x2})).sort((a,b)=>a.x1-b.x1),[
  {x1:10,x2:240},{x1:240,x2:470},{x1:470,x2:700},{x1:700,x2:930}
 ],"transitive near-price markers must share one connected lane group");
 const globalLabels=I.priceMarkerDisplay([

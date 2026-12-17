@@ -4,6 +4,8 @@ import csv
 import hashlib
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -157,8 +159,27 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
     def test_fifo_config_is_rejected_without_blocking(self):
         fifo = self.root / "provider-config.fifo"
         os.mkfifo(fifo)
-        with self.assertRaisesRegex(ValueError, "configuration_file_type_or_size_invalid"):
-            load_reviewed_risk_provider(fifo)
+        code = (
+            "import sys\\n"
+            "from app.reviewed_risk_provider import load_reviewed_risk_provider\\n"
+            "try:\\n"
+            "    load_reviewed_risk_provider(sys.argv[1])\\n"
+            "except ValueError as exc:\\n"
+            "    print(str(exc))\\n"
+            "    raise SystemExit(0 if str(exc) == "
+            "'configuration_file_type_or_size_invalid' else 2)\\n"
+            "raise SystemExit(3)\\n"
+        )
+        try:
+            result = subprocess.run(
+                [sys.executable, "-c", code, str(fifo)],
+                cwd=Path(__file__).resolve().parents[1],
+                capture_output=True, text=True, timeout=3,
+            )
+        except subprocess.TimeoutExpired:
+            self.fail("FIFO loader blocked; child process exceeded 3-second deadline")
+        self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+        self.assertIn("configuration_file_type_or_size_invalid", result.stdout)
 
     def test_duplicate_config_keys_are_rejected(self):
         self.write_config(raw='{"schema_version":1,"schema_version":1}', mode=0o600)

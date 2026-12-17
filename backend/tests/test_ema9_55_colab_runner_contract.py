@@ -9,7 +9,7 @@ NOTEBOOK_PATH = ROOT / "research" / "colab" / "ema_9_55_independent_qualificatio
 MANIFEST_PATH = ROOT / "research" / "colab" / "run_manifest.template.json"
 README_PATH = ROOT / "research" / "colab" / "README.md"
 SOURCE_BRANCH = "chatgpt/phase8-ema9-55-research"
-PINNED_COMMIT = "d7c8c8e2069e291c1f7fe57b085230a75d913abe"
+PINNED_COMMIT = "b1485d6ba0b8929f61523db729dffbfffaaae506"
 
 
 class EMA955ColabRunnerContractTests(unittest.TestCase):
@@ -35,6 +35,8 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
         self.assertEqual(manifest["real_data_status"], "BLOCKED_REAL_DATA")
         self.assertEqual(manifest["real_data_reviewed_rows"], 0)
         self.assertEqual(manifest["real_data_admitted_symbols"], 0)
+        self.assertEqual(manifest["exit_rules_status"], "CHAT_SPECIFICATION_RECONCILED_ORIGINAL_ARTIFACT_MISSING")
+        self.assertEqual(manifest["original_prompt_artifact_status"], "MISSING")
         self.assertTrue(manifest["synthetic_fixtures_only"])
         self.assertFalse(manifest["historical_collection_performed"])
         self.assertFalse(manifest["production_signals_enabled"])

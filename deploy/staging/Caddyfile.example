@@ -19,7 +19,7 @@
 
 	# Existing broker analytics and scoped history require a distinct
 	# broker-reviewer credential, not the general staging reviewer.
-	@broker_research path /v1/research/unified-broker-confluence /v1/research/broker-mode /v1/research/broker-leaderboards /v1/research/broker-ledger-profiles /v1/research/broker-context /v1/research/broker-concentration /v1/research/broker-context-rotation /v1/research/scoped-history
+	@broker_research path /v1/research/unified-broker-confluence /v1/research/broker-mode /v1/research/broker-leaderboards /v1/research/broker-ledger-profiles /v1/research/broker-context /v1/research/broker-concentration /v1/research/broker-context-rotation /v1/research/broker-dashboard /v1/research/broker-patterns /v1/research/sector-confluence /v1/research/scoped-history /v1/broker/summary/*
 	handle @broker_research {
 		basic_auth {
 			{$NEPSE_BROKER_STAGING_USER} {$NEPSE_BROKER_STAGING_PASSWORD_HASH}

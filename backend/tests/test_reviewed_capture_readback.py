@@ -53,6 +53,28 @@ class CaptureReadbackTests(unittest.TestCase):
         finally:
             con.close()
 
+    def test_missing_manifest_parser_version_uses_writer_fallback(self):
+        fetch_id = "test-fetch-unassigned"
+        manifest = build_capture_manifest(
+            self.payload, source_id="test-source", source_url="https://example.invalid",
+            request_method="GET", request_metadata={},
+            requested_at="2026-01-05T10:00:00Z", received_at="2026-01-05T10:01:00Z",
+            claimed_session_date="2026-01-05", fetch_id=fetch_id,
+            parser_version="",
+        )
+        result = persist_evidence_batch(
+            self.payload, manifest, [self.row],
+            storage_root=self.root, database_path=self.db,
+        )
+        record_id = hashlib.sha256(
+            f'{fetch_id}:test-source:{manifest["payload_sha256"]}:1:unassigned'.encode()
+        ).hexdigest()
+        record, payload = read_bronze_capture(
+            record_id, database_path=self.db, capture_root=self.root
+        )
+        self.assertEqual(payload, self.payload)
+        self.assertEqual(record["parser_version"], "unassigned")
+
     def test_exact_raw_batch_and_bronze_status(self):
         before = hashlib.sha256(self.db.read_bytes()).hexdigest()
         record, payload = self.read()

@@ -36,11 +36,11 @@ Three findings, all addressed within the three modified files:
 
 ## Historical test evidence — exact revision identified
 
-- Focused `tests/test_agent8_scanner_qualification.py`: **24/24 passed**
+- Focused `tests/test_agent8_scanner_qualification.py`: **22/22 passed**
   on `9048a5df42589c12e6c963bce1261e6dcd47698b`, hosted workflow
   `48338176505`.
-- Full suite on that same historical revision: 2,517 collected;
-  2,502 passed and 15 failed in the portfolio evidence/analytics test
+- Full suite on that same historical revision: 2,515 collected;
+  2,500 passed and 15 failed in the portfolio evidence/analytics test
   modules. These were stale-record wall-clock fixture failures; this is
   not a green full-suite result.
 - Hosted CI on that historical revision had backend unit/contract and
@@ -124,8 +124,10 @@ identity master absent (92 codes, no master), market-index coverage
   BUY/SELL actions outright; `build_trade_plan` requires
   `eligible=True` input plus geometry fields; it does not independently
   authenticate provenance, so `plan_ready` is not proof of verified source
-  lineage. The backtesting timestamp helpers reject future/post-cutoff
-  timestamps, but this test set does not establish end-to-end rejection of
+  lineage. The `authenticate_timestamp` helper rejects a timestamp later than an
+  explicitly supplied `decision_cutoff`; when no cutoff is supplied, it
+  accepts timezone-aware future timestamps. This test set does not establish
+  end-to-end rejection of
   unauthorized datasets at the dataset stage; no real dataset records were
   supplied to that path, so no such guarantee is claimed.
 
@@ -141,11 +143,11 @@ identity master absent (92 codes, no master), market-index coverage
 
 A subsequent independent review found that unresolved/censored records with finite return fields could enter segment metrics. The segmentation layer now uses an explicit accepted status vocabulary: only `COMPLETED` enters completed-trade metrics; `UNRESOLVED` and `CENSORED` are counted separately; missing and unknown statuses are withheld. Each segment reports raw trade count, completed trade count, valid return samples and withheld-status counts. Sample sufficiency is based on completed valid returns. Regression tests inject positive and negative finite returns on unresolved/censored records plus an unknown status and verify that completed win rate, expectancy, profit factor, reward/risk, exit hit rates and cost sensitivity remain unchanged.
 
-This is synthetic code qualification only. The earlier 24/24 result applies only to `9048a5df42589c12e6c963bce1261e6dcd47698b` / workflow `48338176505` and does not qualify the current head. The 15 portfolio fixture failures were traced to fixed 2026-11-28 evidence being evaluated against the 10-day production freshness limit on 2026-12-17. The owner-lane test correction is committed to PR #593 at `ae65ebaa63c70497c6458be2b8f268a58c08c2d0`; CI is pending. Canonical admitted records remain zero; production HOLD and AI/BUY disabled.
+This is synthetic code qualification only. The earlier 22/22 result applies only to `9048a5df42589c12e6c963bce1261e6dcd47698b` / workflow `48338176505` and does not qualify the current head. The 15 portfolio fixture failures were traced to fixed 2026-11-28 evidence being evaluated against the 10-day production freshness limit on 2026-12-17. The owner-lane test correction is in draft PR #717 at `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4`; backend tests (2,493 run), contract tests, portfolio-slice tests, Docker persistence and integrated evidence audit pass; staging acceptance remains in progress. Canonical admitted records remain zero; production HOLD and AI/BUY disabled.
 
 
 ## Follow-up: periodic-ratio evidence boundary (2026-12-17)
 
 The segment evaluator now supplies an explicit empty periodic-return series when a segment context omits `returns`, preventing `evaluate_trades` from falling back to irregular per-trade outcomes for annualized Sharpe/Sortino. An equity curve may support drawdown/CAGR, but does not by itself establish a periodic return series. Explicit periodic returns plus `periods_per_year` remain supported. Two regression tests cover withholding ratios without periodic returns and allowing them when explicit observations are supplied.
 
-This code and its tests are committed on the working follow-up branch; exact-head hosted CI, incremental CodeRabbit review, and independent Agent 8/11 acceptance remain pending. The prior 24/24 and 2,517-suite results above are historical only.
+This code and its tests are committed on the working follow-up branch; exact-head hosted CI, incremental CodeRabbit review, and independent Agent 8/11 acceptance remain pending. The prior 22/22 and 2,515-suite results above are historical only.

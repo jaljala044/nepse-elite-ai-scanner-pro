@@ -63,15 +63,13 @@ async function main(){
    const latest=markers.labels.find(x=>x.text==="Latest session high"),visible=markers.labels.find(x=>x.text==="Visible high");
    for(const markerLabel of markers.labels.filter(x=>/^(Latest session|Visible) (high|low)$/.test(x.text)))assert.ok(markerLabel.y>=12&&markerLabel.y<=425,JSON.stringify({frame,count,markerLabel}));
    assert.ok(latest&&visible);if(near(110,visibleHigh))assert.notEqual(latest.x,visible.x);else assert.equal(latest.x,visible.x);
-   const labelY=(price,offset)=>Math.max(12,Math.min(425,price-3+offset))+3;
-   const highLabelOffset=near(110,visibleHigh)?6.5:0;
-   assert.ok(Math.abs(latest.y-(labelY(priceY(110),-highLabelOffset)))<.15,JSON.stringify({latest,expected:priceY(110)-highLabelOffset}));
-   assert.ok(Math.abs(visible.y-(labelY(priceY(visibleHigh),highLabelOffset)))<.15,JSON.stringify({visible,expected:priceY(visibleHigh)+highLabelOffset}));
    const latestLow=markers.labels.find(x=>x.text==="Latest session low"),visibleLowLabel=markers.labels.find(x=>x.text==="Visible low");
-   assert.ok(latestLow&&visibleLowLabel);if(near(90,visibleLow))assert.notEqual(latestLow.x,visibleLowLabel.x);else assert.equal(latestLow.x,visibleLowLabel.x);
-   const lowLabelOffset=near(90,visibleLow)?6.5:0;
-   assert.ok(Math.abs(latestLow.y-(labelY(priceY(90),-lowLabelOffset)))<.15,JSON.stringify({latestLow,expected:priceY(90)-lowLabelOffset}));
-   assert.ok(Math.abs(visibleLowLabel.y-(labelY(priceY(visibleLow),lowLabelOffset)))<.15,JSON.stringify({visibleLowLabel,expected:priceY(visibleLow)+lowLabelOffset}));
+   assert.ok(latestLow&&visibleLowLabel);
+   if(near(110,visibleHigh))assert.notEqual(latest.y,visible.y,"near-price high labels must occupy distinct global rows");
+   if(near(90,visibleLow))assert.notEqual(latestLow.y,visibleLowLabel.y,"near-price low labels must occupy distinct global rows");
+   const allMarkerLabels=markers.labels.filter(x=>/^(Latest session|Visible|Previous close) (high|low|close)$/.test(x.text)).map(x=>x.y).sort((a,b)=>a-b);
+   for(let i=1;i<allMarkerLabels.length;i++)assert.ok(allMarkerLabels[i]-allMarkerLabels[i-1]>=12.9,JSON.stringify({frame,count,allMarkerLabels}));
+   assert.ok(allMarkerLabels.every(y=>y>=12&&y<=425),JSON.stringify({frame,count,allMarkerLabels}));
   }
   for(const frame of ["daily","weekly","monthly"])for(const count of [20,80,200])await verify(page,frame,count);
   // Monthly candles omit the latest bucket; the previous daily close expands

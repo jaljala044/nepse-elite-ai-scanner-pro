@@ -48,6 +48,7 @@ jobs:
           NEPSE_STAGING_PASSWORD_HASH: "$2a$14$invalidhashforcivalidationonly0000000000000000"
           NEPSE_STAGING_SUBJECT: ci-reviewer
           NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
+          NEPSE_BROKER_RESEARCH_TOKEN: ci-research-token-not-a-real-credential-0123456789abcdef
         run: |
           cp deploy/staging/Caddyfile.example /tmp/Caddyfile.ci
           caddy validate --config /tmp/Caddyfile.ci --adapter caddyfile
@@ -64,6 +65,7 @@ jobs:
           docker run -d --name nepse-staging -p 127.0.0.1:18000:8000 \
             -e NEPSE_DEPLOYMENT_MODE=private \
             -e NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+            -e NEPSE_BROKER_RESEARCH_TOKEN=ci-research-token-not-a-real-credential-0123456789abcdef \
             -e NEPSE_ADMIN_SUBJECTS=ci-admin \
             -e NEPSE_API_DATABASE=/tmp/ci-market.duckdb \
             -e NEPSE_PORTFOLIO_DB=/tmp/ci-portfolios.sqlite3 \
@@ -173,6 +175,7 @@ jobs:
           docker run -d --name nepse-app -p 127.0.0.1:8000:8000 \
             -e NEPSE_DEPLOYMENT_MODE=private \
             -e NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+            -e NEPSE_BROKER_RESEARCH_TOKEN=ci-research-token-not-a-real-credential-0123456789abcdef \
             -e NEPSE_ADMIN_SUBJECTS=ci-admin \
             nepse-staging:ci
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
@@ -190,6 +193,7 @@ jobs:
               NEPSE_STAGING_PASSWORD_HASH="$HASH" \
               NEPSE_STAGING_SUBJECT=ci-reviewer \
               NEPSE_PROXY_SECRET=ci-secret-not-a-real-credential-0123456789abcdef \
+              NEPSE_BROKER_RESEARCH_TOKEN=ci-research-token-not-a-real-credential-0123456789abcdef \
               caddy run --config /tmp/Caddyfile.ci --adapter caddyfile &
           sleep 3
       - name: Public health reachable without auth
@@ -203,6 +207,29 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 \
             -u reviewer:ci-password http://staging.ci.test:8080/v1/research/readiness)
           test "$code" = "200" || { echo "expected 200, got $code"; exit 1; }
+      - name: Research route receives both proxy identity and server-side Bearer token
+        run: |
+          code=$(curl -s -o /tmp/horizon.json -w '%{http_code}' --resolve staging.ci.test:8080:127.0.0.1 \
+            -u reviewer:ci-password -H 'content-type: application/json' \
+            -X POST -d '{"symbol":"NABIL","horizon":"swing","decision_cutoff":"2026-01-01T00:00:00Z","evidence_record_ids":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}' \
+            http://staging.ci.test:8080/v1/research/horizon-screen)
+          test "$code" = "200" || { cat /tmp/horizon.json; echo "expected 200, got $code"; exit 1; }
+          grep -q '"decision":"NO_TRADE"' /tmp/horizon.json
+      - name: Research route rejects proxy identity without Bearer token
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
+            -H 'x-nepse-subject: ci-reviewer' -H 'content-type: application/json' \
+            -X POST -d '{"symbol":"NABIL","horizon":"swing","decision_cutoff":"2026-01-01T00:00:00Z","evidence_record_ids":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}' \
+            http://127.0.0.1:8000/v1/research/horizon-screen)
+          test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
+      - name: Research route rejects Bearer token without proxy identity
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H 'Authorization: Bearer ci-research-token-not-a-real-credential-0123456789abcdef' -H 'content-type: application/json' \
+            -X POST -d '{"symbol":"NABIL","horizon":"swing","decision_cutoff":"2026-01-01T00:00:00Z","evidence_record_ids":["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}' \
+            http://127.0.0.1:8000/v1/research/horizon-screen)
+          test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
       - name: Forged identity headers stripped (attacker subject cannot reach app as admin)
         run: |
           # Send forged headers + valid basic auth; Caddy must strip them and

@@ -26,7 +26,12 @@ const server=http.createServer((req,res)=>{
       status:"partial",publisher_count:7,available_publishers:1,count:rows.length,
       retrieved_at:"2026-12-16T18:00:00Z",cache_ttl_seconds:180,
       freshness:"publisher_listing_checked_at_retrieval",
-      publishers:[{publisher_id:"artha_kendra",publisher:"Artha Kendra",status:"available"}],
+      publishers:[
+        {publisher_id:"artha_kendra",publisher:"Artha Kendra",status:"available"},
+        ...["Mero Lagani","ShareSansar","Nepali Paisa","Insurance Khabar","Bajarko Chirfar","Nepse Bajar"].map((publisher,index)=>({
+          publisher_id:"deferred-"+index,publisher,status:"deferred"
+        }))
+      ],
       items:rows
     };
     res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});
@@ -58,6 +63,7 @@ async function main(){
     assert.equal(await title.getAttribute("href"),item.source_url);
     assert.equal(await title.getAttribute("rel"),"noopener noreferrer");
     assert.match(await page.locator("#news-status").textContent(),/1 headlines/);
+    assert.match(await page.locator("#news-status").textContent(),/next bounded refresh/);
 
     await page.locator("#news-symbol").fill("NABIL");
     await page.locator("#news-publisher").selectOption("artha_kendra");
@@ -91,7 +97,7 @@ async function main(){
     assert.equal(await page.locator("#sd-news-items article").count(),0);
     await page.locator("#sd-button-news").click();
     await page.waitForFunction(()=>document.querySelector("#sd-news-items .news-empty"));
-    assert.match(await page.locator("#sd-news-items").textContent(),/some publishers are unavailable or empty/);
+    assert.match(await page.locator("#sd-news-items").textContent(),/remaining approved publishers are deferred to the next bounded refresh/);
     assert.equal(calls.at(-1).symbol,"CFCL");
 
     await page.evaluate(()=>document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{symbol:""}})));

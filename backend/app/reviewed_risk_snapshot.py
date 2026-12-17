@@ -135,6 +135,45 @@ def _verified_open_session_days(session_calendar: Mapping | None,
     return eligible
 
 
+
+def _unresolved_open_session_days(session_calendar: Mapping | None,
+                                  cutoff: datetime) -> set[str]:
+    """Keep an open date unresolved when its evidence was not verified by cutoff."""
+    if not isinstance(session_calendar, Mapping):
+        return set()
+    nepal_day = cutoff.astimezone(
+        timezone(timedelta(hours=5, minutes=45))).date()
+    unresolved: set[str] = set()
+    open_statuses = {
+        "verified_open", "verified_exceptional_open", "project_accepted_open",
+    }
+    for raw_day, evidence in session_calendar.items():
+        if not isinstance(evidence, Mapping) or evidence.get("status") not in open_statuses:
+            continue
+        try:
+            if isinstance(raw_day, datetime):
+                day = raw_day.date()
+            elif isinstance(raw_day, date):
+                day = raw_day
+            elif isinstance(raw_day, str):
+                day = date.fromisoformat(raw_day)
+                if day.isoformat() != raw_day:
+                    continue
+            else:
+                continue
+            if day >= nepal_day:
+                continue
+            if evidence.get("status") == "project_accepted_open":
+                unresolved.add(day.isoformat())
+                continue
+            verified_at = _utc(evidence.get("verified_at_utc"), "verified_at_utc")
+            if verified_at > cutoff:
+                unresolved.add(day.isoformat())
+        except (TypeError, ValueError, OverflowError):
+            unresolved.add(day.isoformat() if "day" in locals() else str(raw_day))
+    return unresolved
+
+
 def _latest_verified_open_session(session_calendar: Mapping | None,
                                    cutoff: datetime) -> str | None:
     eligible = _verified_open_session_days(session_calendar, cutoff)
@@ -259,6 +298,8 @@ def evaluate_reviewed_risk_snapshot(
                     cutoff=decision_cutoff,
                     latest_verified_session=latest_verified_session,
                     verified_sessions=_verified_open_session_days(
+                        session_calendar, cutoff),
+                    unresolved_open_sessions=_unresolved_open_session_days(
                         session_calendar, cutoff),
                 )
             data = record.get("risk_gate_input")

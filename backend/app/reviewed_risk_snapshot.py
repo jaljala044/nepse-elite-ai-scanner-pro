@@ -238,6 +238,17 @@ def evaluate_reviewed_risk_snapshot(
             if slot == "price_history" and record.get("record_type") != "ohlcv":
                 return _denied("price_history_requires_ohlcv_record")
             available = _utc(record["available_at"], "available_at")
+            raw_session_date = record.get("session_date")
+            try:
+                signed_session_date = date.fromisoformat(raw_session_date)
+                if signed_session_date.isoformat() != raw_session_date:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                return _denied("invalid_signed_session_date")
+            cutoff_local_day = cutoff.astimezone(
+                timezone(timedelta(hours=5, minutes=45))).date()
+            if signed_session_date > cutoff_local_day:
+                return _denied("signed_session_date_after_cutoff")
             if (available > cutoff or available > now
                     or now - available > _POLICY_FRESHNESS[_ACTIVE_POLICY_VERSION]):
                 return _denied("stale_or_future_gate_input")
@@ -260,9 +271,11 @@ def evaluate_reviewed_risk_snapshot(
                     **deepcopy(data), "status": "verified",
                     "trust_tier": "authenticated_store",
                     "available_at": record["available_at"],
+                    "session_date": signed_session_date.isoformat(),
                 }
             refs.append({
                 "slot": slot, "record_id": rid,
+                "session_date": signed_session_date.isoformat(),
                 "raw_sha256": record["source_payload_sha256"],
                 "normalized_sha256": normalized_record_sha256(record),
                 "promotion_decision_id": validation["decision_id"],

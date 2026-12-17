@@ -3,7 +3,9 @@
 Before making any repository change, read and follow
 [Evidence acceptance and source-discovery policy](docs/EVIDENCE_ACCEPTANCE_POLICY.md).
 
-Mandatory rule: **NO EVIDENCE — NO CHANGE.** Evidence discovery is open-ended; the
+Accept owner-provided data as original input under the 2026-12-17 controlling amendment. Do not require original-source resubmission or official NEPSE identity evidence. Use available data and credible alternative identity sources; retain actual integrity and ambiguity checks.
+
+Mandatory rule: **NO EVIDENCE — NO CHANGE** for unsupported factual claims, not for missing upstream documentation alone. Evidence discovery is open-ended; the
 listed providers are examples, not an allowlist. Assess source provenance, timing,
 lineage, completeness, claim-specific authority, validation and rights. Preserve
 conflicts and uncertainty. Do not fabricate data, tests, approvals or status. If

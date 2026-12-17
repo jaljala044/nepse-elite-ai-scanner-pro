@@ -288,6 +288,79 @@ const cross=node("line",{x1:0,x2:0,y1:10,y2:410,stroke:"#98a8bc","stroke-dasharr
 async function load(){const id=++generation;++structureGeneration;rows=[];events=[];symbol="";reviewed=false;drawings=[];anchor=null;draw();status("structure-status","Structural evidence not loaded.");const s=el("chart-symbol").value.trim().toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}status("chart-status","Loading historical observations…");try{const response=await fetch("/v1/data/"+encodeURIComponent(s),{cache:"no-store",signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("History unavailable");const d=await response.json();if(id!==generation)return;if(!Array.isArray(d.rows))throw Error("Invalid history");const seen=new Set();const normalized=d.rows.map(r=>{const a={date:String(r.date)};for(const k of ["open","high","low","close","volume"])a[k]=r[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(a.date)||seen.has(a.date)||!["open","high","low","close","volume"].every(k=>Number.isFinite(a[k]))||a.low<=0||a.volume<0||a.high<Math.max(a.open,a.close,a.low)||a.low>Math.min(a.open,a.close))throw Error("Invalid or duplicate OHLCV");seen.add(a.date);return a;}).sort((a,b)=>a.date.localeCompare(b.date));if(!normalized.length)throw Error("No historical data");rows=normalized;symbol=s;status("chart-status",s+" · "+rows.length+" raw observed candles · not independently certified");draw();}catch(e){if(id===generation){status("chart-status",e.message);document.dispatchEvent(new CustomEvent("nepse-chart-data-error",{detail:{symbol:s,message:e.message}}));}}}
 async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
+
+// Remote snapshots are opt-in and kept in memory, never copied to shared localStorage.
+let remoteScope=null, remoteRevision=null, remoteReady=false, remoteBusy=false, remoteGeneration=0;
+let remoteLayouts=null;
+function clearRemote(){
+ ++remoteGeneration;remoteScope=null;remoteRevision=null;remoteReady=false;remoteLayouts=null;
+ const list=el("chart-remote-layouts");if(list)list.replaceChildren();
+}
+function remoteStatus(message){status("chart-sync-status",message);}
+function renderRemoteLayouts(){
+ const list=el("chart-remote-layouts");if(!list)return;
+ list.replaceChildren();for(const entry of remoteLayouts||[]){const option=document.createElement("option");option.value=entry.id;option.textContent=entry.name;list.append(option);}
+}
+async function remoteRequest(method,body){
+ const res=await fetch("/v1/account/chart-preferences",{method,credentials:"same-origin",cache:"no-store",redirect:"error",headers:body?{"Content-Type":"application/json"}:{},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
+ if(!res.ok){const error=Error("Synchronization unavailable ("+res.status+").");error.status=res.status;throw error;}
+ const d=await res.json();
+ if(!d||typeof d.account_scope!=="string"||!/^[0-9a-f]{64}$/.test(d.account_scope)||!(d.revision===null||typeof d.revision==="string"&&/^[0-9a-f]{32}$/.test(d.revision))||!Array.isArray(d.layouts)||d.layouts.length>20||!d.layouts.every(e=>e&&typeof e.id==="string"&&typeof e.name==="string"&&validLayout(e.layout))||!(d.settings===null||validSettings(d.settings))||(d.revision===null)!==(d.settings===null))throw Error("Invalid account snapshot.");
+ return d;
+}
+async function remoteAction(action){
+ if(remoteBusy)return;
+ remoteBusy=true;const generation=remoteGeneration;
+ try{
+  const d=await remoteRequest("GET");
+  if(generation!==remoteGeneration)return;
+  if(remoteReady&&remoteScope!==d.account_scope){clearRemote();restoreIndicatorSettings();draw();remoteStatus("Account changed. Retrieve again before synchronizing.");return;}
+  if(action==="pull"){
+   remoteScope=d.account_scope;remoteRevision=d.revision;remoteReady=true;remoteLayouts=d.layouts;renderRemoteLayouts();
+   if(d.settings){settingsDraftVersions.clear();syncSettings(cloneSettings(d.settings),true);draw();}
+   remoteStatus(d.settings?"Account snapshot retrieved in memory. Browser-local storage unchanged.":"No account snapshot. You may explicitly upload browser settings.");return;
+  }
+  if(!remoteReady||remoteRevision!==d.revision){remoteStatus("Retrieve current account snapshot first; no write performed.");return;}
+  const body={account_scope:remoteScope,revision:remoteRevision};
+  if(action==="push"){
+   if(!globalThis.confirm("Upload current chart display settings and browser-local layout names to this account?"))return;
+   body.settings=cloneSettings(savedSettings);body.layouts=readLayouts().map(e=>({id:e.id,name:e.name,layout:e.layout}));
+  }else if(!globalThis.confirm("Delete the saved account chart snapshot?"))return;
+  const result=await remoteRequest(action==="push"?"PUT":"DELETE",body);
+  if(generation!==remoteGeneration)return;
+  if(result.account_scope!==remoteScope)throw Error("Account changed.");
+  remoteRevision=result.revision;remoteLayouts=result.layouts;renderRemoteLayouts();
+  remoteStatus(action==="push"?"Account snapshot saved.":"Account snapshot deleted.");
+ }catch(e){
+  if(generation!==remoteGeneration)return;
+  clearRemote();restoreIndicatorSettings();draw();
+  remoteStatus(e.status===409?"Conflict or account changed. Retrieve again; no automatic retry.":"Synchronization unavailable. Retrieve again to verify state.");
+ }finally{remoteBusy=false;}
+}
+function leaveRemote(){clearRemote();restoreIndicatorSettings();draw();remoteStatus("Account snapshot cleared from this view.");}
+for(const action of ["pull","push","delete"])el("chart-sync-"+action)?.addEventListener("click",()=>remoteAction(action));
+el("chart-sync-clear")?.addEventListener("click",leaveRemote);
+el("chart-remote-layout-load")?.addEventListener("click",async()=>{
+ if(remoteBusy||!remoteReady)return;
+ const generation=remoteGeneration;
+ try{
+  const d=await remoteRequest("GET");
+  if(generation!==remoteGeneration)return;
+  if(d.account_scope!==remoteScope||d.revision!==remoteRevision){leaveRemote();return;}
+  const e=d.layouts.find(x=>x.id===el("chart-remote-layouts").value);
+  if(!e)return;
+  const x=e.layout;
+  const next={version:1,periods:x.periods,colors:x.colors,visibility:Object.fromEntries(Object.entries(x.checks).map(([k,v])=>["chart-"+k,v])),bandMultiplier:x.multiplier,rsiSmoothing:x.smoothing,psarStep:x.step,psarMax:x.max,lineWidth:x.width,lineStyle:x.style,lineOpacity:x.opacity,panelHeight:x.height};
+  if(!validSettings(next))throw Error("Invalid layout.");
+  settingsDraftVersions.clear();syncSettings(cloneSettings(next),true);el("chart-frame").value=x.frame;el("chart-count").value=x.count;draw();remoteStatus("Account layout loaded in memory.");
+ }catch{if(generation===remoteGeneration)leaveRemote();}
+});
+if(typeof globalThis.addEventListener==="function"){
+ globalThis.addEventListener("pagehide",()=>{clearRemote();restoreIndicatorSettings();});
+ globalThis.addEventListener("pageshow",event=>{if(event.persisted)leaveRemote();});
+ globalThis.addEventListener("nepse-account-changed",leaveRemote);
+}
+
 restoreIndicatorSettings();
 const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
 for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}

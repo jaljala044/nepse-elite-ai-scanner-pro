@@ -369,6 +369,60 @@ class TestPerformanceMetricsAndSegmentation(unittest.TestCase):
         self.assertIsNotNone(metrics["sharpe"])
         self.assertIsNotNone(metrics["sortino"])
 
+    def test_strategy_returns_require_matching_strategy_dates(self):
+        trades = [dict(t, horizon="swing") for t in _trades(40)]
+        with self.assertRaisesRegex(ValueError, "strategy_returns_dates_length_mismatch"):
+            segment_performance(
+                trades, dimensions=("horizon",), minimum_sample=5,
+                segment_context={"horizon:swing": {
+                    "returns": [0.01, 0.02, 0.03],
+                    "strategy_dates": ["2026-01-01", "2026-01-02"],
+                    "periods_per_year": 252,
+                }})
+
+    def test_benchmark_returns_require_matching_benchmark_dates(self):
+        trades = [dict(t, horizon="swing") for t in _trades(40)]
+        with self.assertRaisesRegex(ValueError, "benchmark_returns_dates_length_mismatch"):
+            segment_performance(
+                trades, dimensions=("horizon",), minimum_sample=5,
+                segment_context={"horizon:swing": {
+                    "returns": [0.01, 0.02, 0.03],
+                    "strategy_dates": ["2026-01-01", "2026-01-02", "2026-01-03"],
+                    "benchmark_returns": [0.005, 0.01, 0.015],
+                    "benchmark_dates": ["2026-01-02", "2026-01-03"],
+                    "periods_per_year": 252,
+                }})
+
+    def test_benchmark_alignment_uses_common_dates_across_different_calendars(self):
+        trades = [dict(t, horizon="swing") for t in _trades(40)]
+        report = segment_performance(
+            trades, dimensions=("horizon",), minimum_sample=5,
+            segment_context={"horizon:swing": {
+                "returns": [0.01, 0.02, 0.03],
+                "strategy_dates": ["2026-01-01", "2026-01-02", "2026-01-03"],
+                "benchmark_returns": [0.004, 0.006],
+                "benchmark_dates": ["2026-01-02", "2026-01-03"],
+                "periods_per_year": 252,
+            }})
+        benchmark = report["dimensions"]["horizon"]["segments"]["swing"]["metrics"]["benchmark_relative"]
+        self.assertEqual(benchmark["sample_size"], 2)
+        self.assertEqual(benchmark["alignment_basis"], "verified_date_alignment")
+
+    def test_benchmark_is_withheld_without_both_date_arrays(self):
+        trades = [dict(t, horizon="swing") for t in _trades(40)]
+        periodic_returns = [0.01 if i % 2 == 0 else -0.005 for i in range(40)]
+        benchmark_returns = [0.005 if i % 2 == 0 else -0.002 for i in range(40)]
+        report = segment_performance(
+            trades, dimensions=("horizon",), minimum_sample=5,
+            segment_context={"horizon:swing": {
+                "returns": periodic_returns,
+                "benchmark_returns": benchmark_returns,
+                "periods_per_year": 252,
+            }})
+        benchmark = report["dimensions"]["horizon"]["segments"]["swing"]["metrics"]["benchmark_relative"]
+        self.assertEqual(benchmark["sample_size"], 0)
+        self.assertIsNone(benchmark["alpha"])
+        self.assertIsNone(benchmark["beta"])
     def test_segment_context_validated(self):
         with self.assertRaises(ValueError):
             segment_performance([], segment_context={"badkey": {}})

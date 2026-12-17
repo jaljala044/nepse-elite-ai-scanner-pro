@@ -82,7 +82,7 @@
     const today=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kathmandu",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
     const date=Object.fromEntries(today.map(p=>[p.type,p.value]));
     const current=date.year+"-"+date.month+"-"+date.day;
-    sessionStatus.textContent=(last.date===current?"Today's observed candle":"Latest observed candle (not today)")+" · "+last.date+" · uncertified · O "+last.open+" H "+last.high+" L "+last.low+" C "+last.close;
+    sessionStatus.textContent="Latest observed candle · "+last.date+" · uncertified · O "+last.open+" H "+last.high+" L "+last.low+" C "+last.close;
     render([last],"sd-session-candle","latest observed daily candle");
     const start=new Date(last.date+"T00:00:00Z");start.setUTCDate(start.getUTCDate()-364);
     const cutoff=start.toISOString().slice(0,10), sample=rows.filter(r=>r.date>=cutoff);

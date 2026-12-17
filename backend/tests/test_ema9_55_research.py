@@ -52,7 +52,7 @@ class EMAResearchTests(unittest.TestCase):
         self.assertEqual(result["action"], "NO TRADE")
         self.assertIsNone(result["probability"])
         self.assertIsNone(result["entry_price"])
-        self.assertEqual(result["exit_rules_status"], "COMPLETED_CLOSE_BELOW_EMA55_OR_CONFIRMED_BREAKDOWN")
+        self.assertEqual(result["exit_rules_status"], "FIRST_RESISTANCE_OR_TRAILING_STOP_OR_COMPLETED_CLOSE_BELOW_EMA9")
 
     def test_support_distance_exactly_three_percent_is_included(self):
         rows = fixture([100] * 55 + [103, 103])
@@ -217,104 +217,112 @@ class NextSessionEntryTests(unittest.TestCase):
         self.rows = fixture([100] * 55 + [110, 111])
         self.observation = observe(self.rows)
         self.next_session = sessions(self.rows)[-1]
-        self.base = dict(
+
+    def test_entry_records_next_session_open_without_extra_filters(self):
+        result = qualify_next_session_entry(
             observation=self.observation,
             next_session_date=self.next_session,
             next_session_open=112.0,
-            confirmation_volume=10_000,
-            confirmation_volume_date=self.observation["last_observed_date"],
-            liquidity_ok=True,
-            news_spike_clear=True,
-            corporate_action_clear=True,
-            trailing_stop_confirmed=True,
-            stop_price=107.0,
-            stop_basis="support",
-            target_price=122.0,
         )
-
-    def test_next_session_entry_requires_exact_open_and_two_risk_reward(self):
-        result = qualify_next_session_entry(**self.base)
-        self.assertEqual(result["reason"], "entry_filters_passed_research_only")
+        self.assertEqual(result["reason"], "next_session_open_recorded_research_only")
         self.assertEqual(result["entry_session"], self.next_session)
         self.assertEqual(result["entry_price"], 112.0)
-        self.assertEqual(result["stop_price"], 107.0)
-        self.assertEqual(result["target_price"], 122.0)
-        self.assertAlmostEqual(result["reward_risk"], 2.0)
+        self.assertEqual(result["entry_price_status"], "OBSERVED_NEXT_SESSION_OPEN")
         self.assertEqual(result["action"], "NO TRADE")
         self.assertFalse(result["production_eligible"])
-        self.assertEqual(result["trailing_stop_status"], "OWNER_CONFIRMED_MANUAL_TRAIL")
+        self.assertFalse(result["signals_enabled"])
 
-    def test_missing_entry_evidence_fails_closed_without_exception(self):
-        result = qualify_next_session_entry()
+    def test_missing_open_does_not_invent_an_entry_price(self):
+        result = qualify_next_session_entry(
+            observation=self.observation, next_session_date=self.next_session,
+        )
+        self.assertIsNone(result["entry_price"])
+        self.assertEqual(result["reason"], "next_session_open_unavailable")
         self.assertEqual(result["action"], "NO TRADE")
-        self.assertFalse(result["production_eligible"])
-        self.assertEqual(result["reason"], "daily_setup_conditions_not_met")
 
-    def test_gap_up_above_three_percent_is_rejected(self):
-        result = qualify_next_session_entry(**{**self.base, "next_session_open": 114.34})
-        self.assertEqual(result["reason"], "next_session_gap_exceeds_3_percent")
-
-    def test_exact_three_percent_gap_is_allowed(self):
-        result = qualify_next_session_entry(**{
-            **self.base, "next_session_open": 114.33, "target_price": 129.0,
-        })
-        self.assertEqual(result["reason"], "entry_filters_passed_research_only")
-        self.assertAlmostEqual(result["gap_pct"], 3.0)
-
-    def test_confirmation_volume_must_match_completed_candle_date(self):
-        result = qualify_next_session_entry(**{
-            **self.base, "confirmation_volume_date": "2026-12-17",
-        })
-        self.assertEqual(result["reason"], "confirmation_volume_session_mismatch")
-
-    def test_volume_below_ten_thousand_is_rejected(self):
-        result = qualify_next_session_entry(**{**self.base, "confirmation_volume": 9_999})
-        self.assertEqual(result["reason"], "volume_below_10000_or_unavailable")
-        result = qualify_next_session_entry(**{**self.base, "confirmation_volume": 10**400})
-        self.assertEqual(result["reason"], "volume_below_10000_or_unavailable")
-
-    def test_liquidity_news_and_corporate_action_exclusions_fail_closed(self):
-        for key in ("liquidity_ok", "news_spike_clear", "corporate_action_clear"):
-            with self.subTest(key=key):
-                result = qualify_next_session_entry(**{**self.base, key: False})
-                self.assertNotEqual(result["reason"], "entry_filters_passed_research_only")
-                self.assertEqual(result["action"], "NO TRADE")
-
-    def test_stop_must_be_below_selected_support_or_ema55_basis(self):
-        result = qualify_next_session_entry(**{**self.base, "stop_price": 108.0})
-        self.assertEqual(result["reason"], "stop_not_below_support_or_ema55")
-        result = qualify_next_session_entry(**{**self.base, "stop_basis": "arbitrary"})
-        self.assertEqual(result["reason"], "stop_basis_not_confirmed")
-
-    def test_ema55_can_be_the_explicit_stop_basis(self):
-        stop = self.observation["ema55"] - 1.0
-        target = 112.0 + 2.0 * (112.0 - stop)
-        result = qualify_next_session_entry(**{
-            **self.base, "stop_basis": "ema55", "stop_price": stop,
-            "target_price": target,
-        })
-        self.assertEqual(result["reason"], "entry_filters_passed_research_only")
-        self.assertEqual(result["stop_basis"], "ema55")
-
-    def test_reward_risk_below_two_is_rejected(self):
-        result = qualify_next_session_entry(**{**self.base, "target_price": 121.99})
-        self.assertEqual(result["reason"], "reward_risk_below_1_to_2")
-
-    def test_trailing_stop_and_exact_next_session_are_required(self):
-        result = qualify_next_session_entry(**{**self.base, "trailing_stop_confirmed": False})
-        self.assertEqual(result["reason"], "trailing_stop_not_confirmed")
-        result = qualify_next_session_entry(**{**self.base, "next_session_date": "2099-01-01"})
+    def test_next_session_date_must_match_verified_calendar(self):
+        result = qualify_next_session_entry(
+            observation=self.observation,
+            next_session_date="2099-01-01",
+            next_session_open=112.0,
+        )
         self.assertEqual(result["reason"], "next_session_date_mismatch")
+        self.assertIsNone(result["entry_price"])
 
-    def test_exit_rule_is_close_below_ema55_or_confirmed_breakdown(self):
-        below = observe(fixture([100] * 55 + [110, 50]))
-        result = evaluate_exit_condition(below)
+    def test_core_setup_must_be_met_before_recording_next_open(self):
+        incomplete = {**self.observation, "known_conditions_met": False}
+        result = qualify_next_session_entry(
+            observation=incomplete,
+            next_session_date=self.next_session,
+            next_session_open=112.0,
+        )
+        self.assertEqual(result["reason"], "daily_setup_conditions_not_met")
+        self.assertIsNone(result["entry_price"])
+
+
+class OriginalExitRuleTests(unittest.TestCase):
+    def test_first_resistance_is_an_exit_trigger_without_daily_close(self):
+        incomplete = {"latest_candle_complete": False}
+        result = evaluate_exit_condition(incomplete, first_resistance_reached=True)
         self.assertTrue(result["exit_triggered"])
+        self.assertEqual(result["exit_triggers"], ["first_resistance_reached"])
         self.assertEqual(result["action"], "NO TRADE")
-        self.assertTrue(evaluate_exit_condition(self.observation, breakdown_confirmed=True)["exit_triggered"])
-        self.assertFalse(evaluate_exit_condition(self.observation)["exit_triggered"])
-        incomplete = {**self.observation, "latest_candle_complete": False}
-        self.assertEqual(evaluate_exit_condition(incomplete)["reason"], "latest_candle_not_complete")
+
+    def test_trailing_stop_hit_is_an_exit_trigger(self):
+        incomplete = {"latest_candle_complete": False}
+        result = evaluate_exit_condition(incomplete, trailing_stop_hit=True)
+        self.assertTrue(result["exit_triggered"])
+        self.assertEqual(result["exit_triggers"], ["trailing_stop_hit"])
+
+    def test_completed_close_below_ema9_is_an_exit_trigger(self):
+        observation = {
+            "latest_candle_complete": True,
+            "last_close": 105.0,
+            "ema9": 106.0,
+            "ema55": 100.0,
+        }
+        result = evaluate_exit_condition(observation)
+        self.assertTrue(result["exit_triggered"])
+        self.assertTrue(result["close_below_ema9"])
+        self.assertEqual(result["exit_triggers"], ["completed_close_below_ema9"])
+
+    def test_no_exit_when_close_above_ema9_and_no_manual_exit_trigger(self):
+        observation = {
+            "latest_candle_complete": True,
+            "last_close": 107.0,
+            "ema9": 106.0,
+            "ema55": 100.0,
+        }
+        result = evaluate_exit_condition(observation)
+        self.assertFalse(result["exit_triggered"])
+        self.assertEqual(result["reason"], "exit_condition_not_met")
+
+    def test_incomplete_daily_close_does_not_trigger_ema9_exit(self):
+        observation = {
+            "latest_candle_complete": False,
+            "last_close": 100.0,
+            "ema9": 106.0,
+            "ema55": 95.0,
+        }
+        result = evaluate_exit_condition(observation)
+        self.assertFalse(result["exit_triggered"])
+        self.assertEqual(result["reason"], "daily_close_not_complete")
+
+    def test_all_original_exit_triggers_are_reported_together(self):
+        observation = {
+            "latest_candle_complete": True,
+            "last_close": 105.0,
+            "ema9": 106.0,
+            "ema55": 100.0,
+        }
+        result = evaluate_exit_condition(
+            observation, first_resistance_reached=True, trailing_stop_hit=True,
+        )
+        self.assertEqual(
+            result["exit_triggers"],
+            ["first_resistance_reached", "trailing_stop_hit", "completed_close_below_ema9"],
+        )
+        self.assertTrue(result["exit_triggered"])
 
 
 if __name__ == "__main__":

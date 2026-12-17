@@ -80,9 +80,22 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff,
         verified_sessions is not None
         and all(day in verified_sessions for day in days)
     )
+    expected_calendar_window = (
+        sorted(day for day in verified_sessions if days[0] <= day <= days[-1])
+        if verified_sessions is not None else []
+    )
+    missing_history_sessions = (
+        [day for day in expected_calendar_window if day not in set(days)]
+        if verified_sessions is not None else []
+    )
+    complete_calendar_coverage = (
+        verified_sessions is not None
+        and calendar_rows_verified
+        and expected_calendar_window == days
+    )
     session_coverage_current = (
         latest_verified is not None and days[-1] == latest_verified
-        and (verified_sessions is None or calendar_rows_verified)
+        and complete_calendar_coverage
     )
     return {
         "history_sessions": len(days), "last_session": days[-1],
@@ -92,6 +105,7 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff,
             [] if verified_sessions is None
             else [day for day in days if day not in verified_sessions]
         ),
+        "missing_history_sessions": missing_history_sessions,
         "trend": trend, "volume": volume, "structure": structure,
         "research_checks": {
             "data_quality": ("pass" if session_coverage_current else "unavailable"),

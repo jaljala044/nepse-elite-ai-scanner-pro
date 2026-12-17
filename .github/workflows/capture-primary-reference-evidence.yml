@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: primary-reference-evidence-${{ github.ref }}
+  group: primary-reference-evidence
   cancel-in-progress: false
 
 jobs:
@@ -137,47 +137,74 @@ jobs:
           echo "Historical holiday API captures with nonzero status: $failures"
           printf '%s\n' "$failures" > evidence/nepse-api-authenticated/failure-count.txt
           exit 0
-      - name: Commit captured primary source evidence
+      - name: Commit captured primary source evidence without overwriting prior captures
         shell: bash
         run: |
           set -euo pipefail
-          target="data/evidence/raw/cdsc/2026-11-25"
-          mkdir -p "$target"
+          capture_id="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          copy_no_clobber() {
+            source="$1"
+            destination="$2"
+            mkdir -p "$(dirname "$destination")"
+            if [ -e "$destination" ]; then
+              if cmp -s "$source" "$destination"; then
+                echo "Preserved identical existing bytes: $destination"
+              else
+                echo "Refusing to overwrite existing evidence: $destination" >&2
+                return 1
+              fi
+            else
+              cp -- "$source" "$destination"
+            fi
+          }
+
           if [ -f evidence/cdsc/clearing-members.csv ]; then
-            cp evidence/cdsc/clearing-members.csv "$target/clearing-members.csv"
-            cp evidence/cdsc/response-headers.txt "$target/response-headers.txt"
-            cp evidence/cdsc/source-url.txt "$target/source-url.txt"
-            sha256sum "$target/clearing-members.csv" > "$target/SHA256SUMS"
-            cp evidence/cdsc/capture-report.json "$target/capture-report.json"
+            target="data/evidence/raw/cdsc/captures/$capture_id"
+            for name in clearing-members.csv response-headers.txt source-url.txt SHA256SUMS capture-report.json; do
+              copy_no_clobber "evidence/cdsc/$name" "$target/$name"
+            done
           fi
-          if [ -f evidence/nepse/holiday-listing.html ] || [ -f evidence/nepse/CAPTURE_FAILED.txt ]; then
-            mkdir -p data/evidence/raw/nepse/holiday-listing/2026-11-25
-            cp evidence/nepse/* data/evidence/raw/nepse/holiday-listing/2026-11-25/ || true
+
+          if [ -d evidence/nepse ]; then
+            target="data/evidence/raw/nepse/holiday-listing/captures/$capture_id"
+            for source in evidence/nepse/*; do
+              [ -f "$source" ] || continue
+              copy_no_clobber "$source" "$target/$(basename "$source")"
+            done
           fi
+
           if [ -d evidence/nepse-api ]; then
-            mkdir -p data/evidence/raw/nepse/holiday-api/2026-11-25
-            cp evidence/nepse-api/* data/evidence/raw/nepse/holiday-api/2026-11-25/ || true
+            target="data/evidence/raw/nepse/holiday-api/captures/$capture_id"
+            for source in evidence/nepse-api/*; do
+              [ -f "$source" ] || continue
+              copy_no_clobber "$source" "$target/$(basename "$source")"
+            done
           fi
+
           if [ -d evidence/nepse-api-authenticated ]; then
             for year_dir in evidence/nepse-api-authenticated/[0-9][0-9][0-9][0-9]; do
               [ -d "$year_dir" ] || continue
               year="$(basename "$year_dir")"
-              target="data/evidence/raw/nepse/holiday-api-authenticated/$year-11-25"
-              mkdir -p "$target"
-              cp "$year_dir"/* "$target"/
+              target="data/evidence/raw/nepse/holiday-api-authenticated/$year/captures/$capture_id"
+              for source in "$year_dir"/*; do
+                [ -f "$source" ] || continue
+                copy_no_clobber "$source" "$target/$(basename "$source")"
+              done
             done
           fi
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/evidence/raw/
           if ! git diff --cached --quiet; then
-            git commit -m "data: archive captured primary reference evidence"
+            git commit -m "data: archive primary reference evidence capture $capture_id"
             git pull --rebase origin main
             git push
           else
             echo "No new raw evidence bytes to commit."
           fi
       - name: Upload immutable capture artifact
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: primary-reference-evidence-${{ github.run_id }}

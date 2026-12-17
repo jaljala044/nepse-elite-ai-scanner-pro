@@ -213,7 +213,18 @@
       if (!Array.isArray(response.portfolios)) throw new Error("Portfolio list response is invalid.");
       state.portfolios = response.portfolios;
       if (preferredPortfolioId) {
-        if (!state.portfolios.some(p => p.id === preferredPortfolioId)) return false;
+        if (!state.portfolios.some(p => p.id === preferredPortfolioId)) {
+          // The requested target may have been archived in another tab while
+          // a mutation was awaiting readback. Do not let another portfolio
+          // satisfy that readback, but reconcile the visible selection and
+          // finish the loading state against the current account list.
+          state.activeId = state.portfolios.some(p => p.id === state.activeId)
+            ? state.activeId : (state.portfolios[0]?.id || "");
+          renderPortfolioOptions();
+          clearPortfolioView();
+          setStatus("The requested portfolio is no longer active. Select an available portfolio and retry the readback.", true);
+          return false;
+        }
         state.activeId = preferredPortfolioId;
       } else if (!state.portfolios.some(p => p.id === state.activeId)) {
         state.activeId = state.portfolios[0]?.id || "";

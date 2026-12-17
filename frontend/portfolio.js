@@ -71,11 +71,21 @@
 
   const money = value => window.NepsePortfolioFormat.money(value);
   function canonicalDecimal(value) {
-    const text = String(value);
-    if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text)) return null;
-    const [whole, fraction = ""] = text.split(".");
-    const normalizedFraction = fraction.replace(/0+$/, "");
-    return normalizedFraction ? whole + "." + normalizedFraction : whole;
+    const text = String(value).trim();
+    const match = /^(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(text);
+    if (!match) return null;
+    const whole = match[1];
+    const fraction = match[2] || "";
+    const exponent = Number(match[3] || 0);
+    if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 1000) return null;
+    let digits = (whole + fraction).replace(/^0+/, "");
+    if (!digits) return "0";
+    let decimalPosition = whole.length + exponent;
+    while (digits.endsWith("0")) digits = digits.slice(0, -1);
+    decimalPosition -= (whole + fraction).length - (whole + fraction).replace(/^0+/, "").length;
+    if (decimalPosition <= 0) return "0." + "0".repeat(-decimalPosition) + digits;
+    if (decimalPosition >= digits.length) return digits + "0".repeat(decimalPosition - digits.length);
+    return digits.slice(0, decimalPosition) + "." + digits.slice(decimalPosition);
   }
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -613,8 +623,16 @@
       if (!entry || entry.key !== pending.key || entry.portfolio_id !== pending.portfolio_id) return false;
       const nextEntries = { ...stored };
       delete nextEntries[storageSlot];
+      // A legacy key may have been copied into the authenticated account
+      // scope before retry. Once the exact ledger row is verified, retire
+      // only that matching legacy copy in the same storage update.
+      const legacy = nextEntries.__legacy_pending;
+      if (!pending.legacy && legacy && legacy.key === pending.key
+          && legacy.portfolio_id === pending.portfolio_id) {
+        delete nextEntries.__legacy_pending;
+      }
       state.pendingTransactions = persistPendingTransactions(nextEntries);
-      if (pending.legacy) state.legacyPendingIgnoredForScope = "";
+      if (pending.legacy || !nextEntries.__legacy_pending) state.legacyPendingIgnoredForScope = "";
     } catch (_) { return false; }
     state.pendingTransaction = null;
     return true;

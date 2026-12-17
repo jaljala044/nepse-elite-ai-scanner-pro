@@ -120,6 +120,37 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
                 "accepted-prior-promotion",
             )
 
+    def test_targeted_rejection_deactivates_prior_promotion(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            append_promotion_event(path, {
+                "decision_id": "accepted-promotion",
+                "action": "promote", "record_id": "RECORD-1",
+                "accepted": True,
+            })
+            append_promotion_event(path, {
+                "decision_id": "targeted-rejection",
+                "action": "reject", "record_id": "RECORD-1",
+                "accepted": False,
+            })
+            self.assertEqual(active_promoted_record_ids(path), set())
+            audit_result = verify_promotion_ledger(path)
+            raw = path.read_bytes()
+            snapshot = load_verified_ledger_snapshot(
+                path, trusted_ledger_sha256=hashlib.sha256(raw).hexdigest(),
+                trusted_ledger_head=audit_result["last_event_sha256"],
+            )
+            latest = json.loads(snapshot.latest_by_record["RECORD-1"])
+            self.assertEqual(latest["decision_id"], "targeted-rejection")
+            self.assertIs(latest["accepted"], False)
+
+            append_promotion_event(path, {
+                "decision_id": "reviewed-repromotion",
+                "action": "promote", "record_id": "RECORD-1",
+                "accepted": True,
+            })
+            self.assertEqual(active_promoted_record_ids(path), {"RECORD-1"})
+
     def test_valid_append_after_legacy_event_without_decision_id(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"

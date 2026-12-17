@@ -32,11 +32,11 @@
     const covered=Number.isFinite(firstWindowTime)
       && firstWindowTime>=start
       && firstWindowTime-start<=14*86400000
-      && windowRows.length>=2;
+      && windowRows.length>=200;
     if(!covered)return {status:"insufficient_history",latest:{...latest},range:null,required_start:startDate,available_start:rows[0].date,window_start_observed:firstWindowDate||null,window_session_count:windowRows.length};
     const high=Math.max(...windowRows.map(row=>row.high)),low=Math.min(...windowRows.map(row=>row.low));
     const position=high===low?50:Math.max(0,Math.min(100,(latest.close-low)/(high-low)*100));
-    return {status:"available",latest:{...latest},range:{start:startDate,end:latest.date,high,low,position},required_start:startDate,available_start:rows[0].date};
+    return {status:"available",latest:{...latest},range:{start:startDate,end:latest.date,high,low,position},required_start:startDate,available_start:rows[0].date,window_session_count:windowRows.length};
   }
   function render(result,symbol){
     const byId=id=>root.document.getElementById(id);
@@ -57,7 +57,7 @@
       set("stock-overview-status",symbol+" · latest available daily session; 52-week range unavailable.");
       set("stock-range-values","Insufficient history");
       set("stock-range-low","Low —");set("stock-range-high","High —");
-      set("stock-range-note","Available history begins "+result.available_start+"; the inclusive 364-calendar-day window from "+result.required_start+" is not covered by the loaded observations; received "+result.window_session_count+" in-window sessions. No range is inferred.");
+      set("stock-range-note","Available history begins "+result.available_start+"; the 364-day window requires an observed session within its first 14 days and at least 200 in-window sessions; received "+result.window_session_count+". No range is inferred.");
       const track=byId("stock-range-track");if(track)track.setAttribute("aria-label","52-week range position unavailable because history is shorter than 364 calendar days.");
       const marker=byId("stock-range-marker");if(marker)marker.hidden=true;
       return;
@@ -66,7 +66,7 @@
     set("stock-overview-status",symbol+" · observed daily OHLC; latest session "+result.latest.date+".");
     set("stock-range-values",fmt(range.low)+" – "+fmt(range.high));
     set("stock-range-low","Low "+fmt(range.low));set("stock-range-high","High "+fmt(range.high));
-    set("stock-range-note","Observed 364-day window "+range.start+" to "+range.end+". Source coverage and session completeness are not independently certified.");
+    set("stock-range-note","Observed 364-day window "+range.start+" to "+range.end+" with "+result.window_session_count+" sessions. Source provenance and independent session completeness are not certified.");
     const track=byId("stock-range-track");if(track)track.setAttribute("aria-label","52-week range position: latest close "+fmt(result.latest.close)+", "+range.position.toFixed(1)+" percent of observed range from "+fmt(range.low)+" to "+fmt(range.high)+".");
     const marker=byId("stock-range-marker");if(marker){marker.hidden=false;marker.style.left=range.position+"%";}
   }

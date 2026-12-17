@@ -121,12 +121,11 @@ def load_verified_ledger_snapshot(
     latest = {}
     for event in audit["events"]:
         record_id = event.get("record_id")
-        if (record_id is None and event.get("action") == "reject"
-                and event.get("accepted") is False):
-            # Recordless rejection is audit-only; it cannot revoke or replace
-            # any prior record decision and therefore has no per-record key.
-            continue
         if not isinstance(record_id, str) or not record_id.strip():
+            # Any explicitly refused event without a record is audit-only.
+            # It cannot authorize, revoke or replace a per-record decision.
+            if event.get("accepted") is False:
+                continue
             raise ValueError("promotion_snapshot_record_id_invalid")
         latest[record_id] = json.dumps(event, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return _VerifiedLedgerSnapshot(path, trusted_ledger_sha256, trusted_ledger_head,

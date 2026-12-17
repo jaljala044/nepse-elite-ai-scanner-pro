@@ -15,27 +15,27 @@ ACTIVE_STATUSES = {"active", "listed", "trading"}
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def _json_nesting_within_limit(raw: bytes, *, max_depth: int = 128) -> bool:
-    """Reject deeply nested JSON before the stdlib decoder can recurse."""
+def _json_nesting_within_limit(text: str, *, max_depth: int = 128) -> bool:
+    """Reject deeply nested decoded JSON before the stdlib decoder recurses."""
     depth = 0
     in_string = False
     escaped = False
-    for byte in raw:
+    for char in text:
         if in_string:
             if escaped:
                 escaped = False
-            elif byte == 0x5C:  # backslash
+            elif char == "\\":
                 escaped = True
-            elif byte == 0x22:  # quote
+            elif char == '"':
                 in_string = False
             continue
-        if byte == 0x22:
+        if char == '"':
             in_string = True
-        elif byte in (0x5B, 0x7B):  # [ or {
+        elif char in "[{":
             depth += 1
             if depth > max_depth:
                 return False
-        elif byte in (0x5D, 0x7D):  # ] or }
+        elif char in "]}":
             depth -= 1
             if depth < 0:
                 return False
@@ -203,10 +203,11 @@ def load_pinned_security_lookup(
             manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)
         if hashlib.sha256(snapshot).hexdigest() != trusted_sha256:
             return lambda symbol: None
-        if not _json_nesting_within_limit(snapshot):
+        manifest_text = snapshot.decode(json.detect_encoding(snapshot))
+        if not _json_nesting_within_limit(manifest_text):
             return lambda symbol: None
         manifest = json.loads(
-            snapshot, object_pairs_hook=reject_duplicates,
+            manifest_text, object_pairs_hook=reject_duplicates,
             parse_constant=lambda _value: (_ for _ in ()).throw(
                 ValueError("nonfinite_manifest_number")))
         if not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:

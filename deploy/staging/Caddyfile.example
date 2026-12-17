@@ -27,6 +27,9 @@
 		reverse_proxy 127.0.0.1:8000 {
 			header_up X-Nepse-Proxy-Secret {$NEPSE_PROXY_SECRET}
 			header_up X-Nepse-Subject {$NEPSE_STAGING_SUBJECT:staging-reviewer}
+			# The research API has a separate bearer-token gate; inject it server-side
+			# after Basic auth rather than exposing it to browser clients.
+			header_up Authorization "Bearer {$NEPSE_BROKER_RESEARCH_TOKEN}"
 		}
 	}
 }

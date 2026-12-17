@@ -22,6 +22,17 @@ from app.source_trust_registry import (
 class ReviewedRiskSnapshotTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # This suite exercises many HTTP requests; do not let the shared app's
+        # process-local production budget make test order affect outcomes.
+        cls._research_limit_patch = patch("app.broker_research_security.LIMIT", 1000)
+        cls._research_limit_patch.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._research_limit_patch.stop()
+
+    @classmethod
+    def setUpClass(cls):
         cls.tmp = TemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         root = Path(cls.tmp.name)

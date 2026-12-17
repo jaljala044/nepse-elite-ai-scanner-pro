@@ -456,14 +456,24 @@ async function main() {
     await page.locator("#portfolio-tx-price").fill("123");
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
-    state.holdNextTransactionResponse = true;
-    await page.locator("#portfolio-transaction-form button[type=submit]").click();
-    await new Promise((resolve,reject)=>{
-      const started=Date.now();
-      const poll=()=>state.pendingTransactionResponse?resolve():
-        Date.now()-started>8000?reject(new Error("Archive-race transaction was not committed.")):setTimeout(poll,20);
-      poll();
+    // Commit on the server but drop the browser acknowledgement, leaving
+    // an uncertain write for the cross-tab archive race.
+    await page.evaluate(() => {
+      const nativeFetch = window.fetch.bind(window);
+      window.__loseNextPortfolioResponse = true;
+      window.fetch = async (...args) => {
+        const response = await nativeFetch(...args);
+        if (window.__loseNextPortfolioResponse && args[1]?.method === "POST"
+            && String(args[0]).includes("/transactions")) {
+          window.__loseNextPortfolioResponse = false;
+          throw new TypeError("Failed to fetch");
+        }
+        return response;
+      };
     });
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>!document.querySelector("#portfolio-transaction-form button[type=submit]").disabled
+      && document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
     const archiveRaceKey = await page.evaluate(() =>
       JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).key);
     const archiveRequestsBeforeGuard = state.calls.filter(x=>x.method==="DELETE").length;
@@ -471,8 +481,6 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("awaiting reconciliation"));
     assert.equal(state.calls.filter(x=>x.method==="DELETE").length,archiveRequestsBeforeGuard,
       "same-tab archive must be blocked while a transaction identity is pending");
-    state.pendingTransactionResponse();
-    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
     const archiveResult = await page.evaluate(async id => {
       const response = await fetch("/v1/portfolios/"+encodeURIComponent(id),{method:"DELETE"});
       return response.status;

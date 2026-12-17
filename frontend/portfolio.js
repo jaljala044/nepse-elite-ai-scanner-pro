@@ -16,11 +16,21 @@
     portfolios: [], activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
     pendingTransaction: readPendingTransaction(),
+    // Forced privacy cleanup must bypass the user-discard guard without
+    // retiring the opaque key needed for authenticated reconciliation.
+    forcePrivateReset: false,
     // Malformed or inaccessible persisted state is represented by { invalid: true } above.
     pendingTransactionStorageInvalid: false
   };
   if (state.pendingTransaction && !state.pendingTransaction.invalid) state.activeId = state.pendingTransaction.portfolio_id;
   const money = value => window.NepsePortfolioFormat.money(value);
+  function canonicalDecimal(value) {
+    const text = String(value);
+    if (!/^(?:0|[1-9]\\d*)(?:\\.\\d+)?$/.test(text)) return null;
+    const [whole, fraction = ""] = text.split(".");
+    const normalizedFraction = fraction.replace(/0+$/, "");
+    return normalizedFraction ? whole + "." + normalizedFraction : whole;
+  }
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
     const el = document.createElement(tag);
@@ -101,13 +111,20 @@
   }
   function clearPrivateState(message) {
     // Invalidate every in-flight portfolio read before removing private data.
+    // Authentication loss is a forced privacy boundary, not a user discard:
+    // erase visible inputs even while retaining the pending retry identity.
     state.generation += 1;
     state.portfolios = [];
     state.activeId = "";
-    for (const id of [
-      "portfolio-create-form", "portfolio-rename-form",
-      "portfolio-transaction-form", "portfolio-preference-form"
-    ]) byId(id).reset();
+    state.forcePrivateReset = true;
+    try {
+      for (const id of [
+        "portfolio-create-form", "portfolio-rename-form",
+        "portfolio-transaction-form", "portfolio-preference-form"
+      ]) byId(id).reset();
+    } finally {
+      state.forcePrivateReset = false;
+    }
     byId("portfolio-tx-fees").value = "0";
     renderPortfolioOptions();
     clearPortfolioView();
@@ -382,16 +399,16 @@
         && committed.symbol === symbol
         && committed.side === side
         && String(committed.quantity) === quantity
-        && String(committed.price) === price
-        && String(committed.fees) === fees
+        && canonicalDecimal(committed.price) === canonicalDecimal(price)
+        && canonicalDecimal(committed.fees) === canonicalDecimal(fees)
         && committed.trade_date === trade_date;
       if (!acknowledgementMatchesIntent) {
         throw new Error("Transaction acknowledgement does not match the submitted portfolio and transaction details. Keep the same retry key and reconcile before submitting again.");
       }
-      const readback = await refresh(targetPortfolioId, {
-        ...committed, portfolio_id: targetPortfolioId, symbol, side,
-        quantity, price, fees, trade_date
-      });
+      // The acknowledgement has been checked against the submitted intent.
+      // Use its canonical server representation for strict ledger readback;
+      // equivalent decimal spellings (100 and 100.00) must not false-fail.
+      const readback = await refresh(targetPortfolioId, committed);
       if (!readback) {
         setFormStatus("Transaction was acknowledged, but exact ledger readback is not verified. Keep the same draft and retry reconciliation; do not submit a new transaction.", true);
         return;
@@ -454,6 +471,10 @@
   });
 
   byId("portfolio-transaction-form").addEventListener("reset", event => {
+    if (state.forcePrivateReset) {
+      state.transactionDraftPortfolioId = "";
+      return;
+    }
     if (state.pendingTransaction) {
       event.preventDefault();
       setFormStatus("The transaction draft cannot be discarded while its original write is unresolved. Reconcile it first so the same transaction details and retry key remain available.", true);

@@ -108,6 +108,7 @@ def _verified_open_session_days(session_calendar: Mapping | None,
             "verified_open", "verified_exceptional_open",
         }:
             continue
+        day = None
         try:
             if isinstance(raw_day, datetime):
                 day = raw_day.date()
@@ -170,7 +171,8 @@ def _unresolved_open_session_days(session_calendar: Mapping | None,
             if verified_at > cutoff:
                 unresolved.add(day.isoformat())
         except (TypeError, ValueError, OverflowError):
-            unresolved.add(day.isoformat() if "day" in locals() else str(raw_day))
+            if day is not None:
+                unresolved.add(day.isoformat())
     return unresolved
 
 

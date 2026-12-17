@@ -110,6 +110,20 @@ class CaptureReadbackTests(unittest.TestCase):
         self.assertEqual(payload, self.payload)
         self.assertEqual(record["record_id"], self.record_id)
 
+    def test_manifest_receipt_timestamp_offset_matches_catalog_instant(self):
+        manifest = dict(self.manifest)
+        manifest["received_at_utc"] = "2026-01-05T15:46:00+05:45"
+        self.change("UPDATE source_captures SET manifest_json=?", [json.dumps(manifest)])
+        record, payload = self.read()
+        self.assertEqual(payload, self.payload)
+        self.assertEqual(record["record_id"], self.record_id)
+
+    def test_manifest_receipt_timestamp_must_be_aware(self):
+        manifest = dict(self.manifest)
+        manifest["received_at_utc"] = "2026-01-05T10:01:00"
+        self.change("UPDATE source_captures SET manifest_json=?", [json.dumps(manifest)])
+        self.assertIsNone(self.read())
+
     def test_forged_catalog_status(self):
         self.change("UPDATE normalized_evidence_records SET finality_status='final'")
         self.assertIsNone(self.read())

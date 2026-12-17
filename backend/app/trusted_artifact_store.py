@@ -19,6 +19,23 @@ class TrustedArtifactError(ValueError):
     """Raised when a deployment-pinned artifact cannot be safely admitted."""
 
 
+def strict_json_loads(raw: bytes) -> Any:
+    """Reject ambiguous JSON rather than accepting the final duplicate key."""
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise TrustedArtifactError("duplicate_json_key")
+            result[key] = value
+        return result
+
+    def invalid_constant(value):
+        raise TrustedArtifactError("nonfinite_json_constant")
+
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs,
+                      parse_constant=invalid_constant)
+
+
 def _timestamp(value: Any, field: str) -> datetime:
     if not isinstance(value, str):
         raise TrustedArtifactError(f"{field}_must_be_timezone_aware")
@@ -109,7 +126,7 @@ class TrustedArtifactStore:
                         or actual_hash != expected_hash.lower()):
                     raise TrustedArtifactError("payload_sha256_mismatch")
 
-                data = json.loads(raw.decode("utf-8"))
+                data = strict_json_loads(raw)
                 if not isinstance(data, dict):
                     raise TrustedArtifactError("payload_must_be_json_object")
                 if entry.get("source_validation_status") != "verified":

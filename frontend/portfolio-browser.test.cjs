@@ -315,7 +315,22 @@ async function main() {
     await page.locator("#portfolio-tx-price").fill("250");
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
-    await page.evaluate(()=>{window.__loseNextPortfolioResponse=true;});
+    await page.evaluate(()=>{
+      if (!window.__portfolioLossHookInstalled) {
+        const nativeFetch = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+          const response = await nativeFetch(...args);
+          if (window.__loseNextPortfolioResponse && args[1]?.method === "POST"
+              && String(args[0]).includes("/transactions")) {
+            window.__loseNextPortfolioResponse = false;
+            throw new TypeError("Failed to fetch");
+          }
+          return response;
+        };
+        window.__portfolioLossHookInstalled = true;
+      }
+      window.__loseNextPortfolioResponse = true;
+    });
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
     assert.equal(state.transactions.filter(x=>x.symbol==="RECOV").length,1);
@@ -333,7 +348,22 @@ async function main() {
     await page.locator("#portfolio-tx-price").fill("300");
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
-    await page.evaluate(()=>{window.__loseNextPortfolioResponse=true;});
+    await page.evaluate(()=>{
+      if (!window.__portfolioLossHookInstalled) {
+        const nativeFetch = window.fetch.bind(window);
+        window.fetch = async (...args) => {
+          const response = await nativeFetch(...args);
+          if (window.__loseNextPortfolioResponse && args[1]?.method === "POST"
+              && String(args[0]).includes("/transactions")) {
+            window.__loseNextPortfolioResponse = false;
+            throw new TypeError("Failed to fetch");
+          }
+          return response;
+        };
+        window.__portfolioLossHookInstalled = true;
+      }
+      window.__loseNextPortfolioResponse = true;
+    });
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
     state.failPreferenceReadback = true;

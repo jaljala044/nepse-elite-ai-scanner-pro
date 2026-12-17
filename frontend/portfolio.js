@@ -574,8 +574,12 @@
       if (!entry || entry.key !== pending.key || entry.portfolio_id !== pending.portfolio_id) return false;
       const nextEntries = { ...stored };
       delete nextEntries[scope];
-      window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY,
-        JSON.stringify({ version: 2, entries: nextEntries }));
+      if (Object.keys(nextEntries).length) {
+        window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY,
+          JSON.stringify({ version: 2, entries: nextEntries }));
+      } else {
+        window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY);
+      }
       state.pendingTransactions = nextEntries;
     } catch (_) { return false; }
     state.pendingTransaction = null;

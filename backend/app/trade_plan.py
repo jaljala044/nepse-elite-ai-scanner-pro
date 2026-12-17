@@ -423,13 +423,23 @@ def build_trade_plan(plan: dict, *, horizon: str,
             pos_cap = min(max_position_pct, requested_pos_cap) / 100
             exp_cap = min(max_total_exposure_pct_of_equity, requested_exp_cap) / 100
             risk_budget = equity * risk_pct
+            addon_budget = Decimal(0)
+            if add_on is not None and sizing.get("addon_risk_pct") is not None:
+                addon_budget = equity * _percent_cap(
+                    sizing.get("addon_risk_pct"), "addon_risk_pct") / 100
+                if addon_budget > risk_budget:
+                    raise ValueError("addon_risk_exceeds_total_plan_budget")
+            # Reserve the add-on's share before sizing the base leg. Both legs
+            # consume one total stop-risk budget; neither can independently
+            # allocate the full equity risk percentage.
+            base_risk_budget = risk_budget - addon_budget
             risk_per_unit = (worst_entry * (1 + (buy_frac if cost_status ==
                                                  "applied" else 0))
                              - stop * (1 - (sell_frac if cost_status ==
                                             "applied" else 0)))
             if risk_per_unit <= 0:
                 raise ValueError("nonpositive_risk_per_unit")
-            qty = _floor_ratio(risk_budget, risk_per_unit)
+            qty = _floor_ratio(base_risk_budget, risk_per_unit)
             # Per-position concentration cap on worst-case notional.
             pos_notional_cap = equity * pos_cap / worst_entry
             qty = min(qty, _floor_ratio(equity * pos_cap, worst_entry))
@@ -444,18 +454,11 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 addon_risk_per_unit = addon_entry_cost - addon_stop_net
                 if addon_risk_per_unit <= 0:
                     raise ValueError("nonpositive_addon_risk_per_unit")
-                remaining_risk_budget = max(
-                    Decimal(0), risk_budget - qty * risk_per_unit)
-                requested_addon_budget = (
-                    equity * _percent_cap(
-                        sizing.get("addon_risk_pct"), "addon_risk_pct") / 100
-                    if sizing.get("addon_risk_pct") is not None
-                    else remaining_risk_budget
-                )
-                # Explicit add-on budgets are subordinate to the whole-plan
-                # risk budget; they can never increase total stop risk.
-                addon_budget = min(requested_addon_budget,
-                                   remaining_risk_budget)
+                if sizing.get("addon_risk_pct") is None:
+                    addon_budget = max(
+                        Decimal(0), risk_budget - qty * risk_per_unit)
+                # The explicit reserve was deducted before base sizing. If no
+                # reserve was requested, only unused base risk may fund an add-on.
                 addon_qty = max(0, min(
                     qty, _floor_ratio(addon_budget, addon_risk_per_unit)))
                 addon_risk = Decimal(addon_qty) * addon_risk_per_unit

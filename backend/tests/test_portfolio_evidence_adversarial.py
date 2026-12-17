@@ -4,6 +4,15 @@ import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
+
+FIXTURE_NOW = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+
+
+def setUpModule():
+    clock = patch('app.portfolio_evidence._now', return_value=FIXTURE_NOW)
+    clock.start()
+    unittest.addModuleCleanup(clock.stop)
 
 from app import portfolio_evidence as evidence
 from app import temporal_registry
@@ -78,13 +87,13 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         self.assertEqual(r["reason"], "quarantined_record")
 
     def test_future_dated_and_stale_rejected(self):
-        future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        future = (FIXTURE_NOW + timedelta(days=1)).isoformat()
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
-        old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
+        old = (FIXTURE_NOW - timedelta(days=30)).date().isoformat()
         r = self._prov("e1", record=_record(session_date=old))
         self.assertEqual(r["reason"], "stale_record")
-        future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
+        future_day = (FIXTURE_NOW + timedelta(days=2)).date().isoformat()
         r = self._prov("e1", record=_record(session_date=future_day))
         self.assertEqual(r["reason"], "future_session")
 
@@ -138,7 +147,7 @@ class PointInTimeCutoffTests(unittest.TestCase):
 
     def test_future_analysis_date_clamped_to_now(self):
         r = _resolve("e1", record=_record(
-            available_at=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()),
+            available_at=(FIXTURE_NOW + timedelta(hours=1)).isoformat()),
             as_of="2099-01-01")
         self.assertEqual(r["reason"], "future_dated_record")
 

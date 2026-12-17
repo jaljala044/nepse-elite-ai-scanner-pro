@@ -129,15 +129,24 @@
   async function loadStock() {
     const host = $("sd-news-items"), stockStatus = $("sd-news-status");
     if (!host || !stockStatus || !activeSymbol) return;
-    const q = new URLSearchParams({symbol:activeSymbol,limit:"300"});
-    stockStatus.textContent = "Searching publisher headlines for " + activeSymbol + "…";
+    const requestedSymbol = activeSymbol;
+    const q = new URLSearchParams({symbol:requestedSymbol,limit:"300"});
+    stockStatus.textContent = "Searching publisher headlines for " + requestedSymbol + "…";
     host.replaceChildren();
     try {
       const data = await requestFeed(q, "stock");
-      stockStatus.textContent = data.count + " matching headlines · checked " + data.retrieved_at + ".";
-      renderItems(host, data.items, "No publisher headline contains the exact symbol " + activeSymbol + ".");
+      if (activeSymbol !== requestedSymbol) return;
+      stockStatus.textContent = sourceStatus(data) + " · company symbol " + requestedSymbol + ".";
+      const available = Number(data.available_publishers || 0);
+      const total = Number(data.publisher_count || publishers.length);
+      const emptyMessage = available === 0
+        ? "No company headlines are shown because publisher coverage is unavailable."
+        : available < total
+          ? "No matching headline among available publishers; some publishers are unavailable or empty."
+          : "No publisher headline contains the exact symbol " + requestedSymbol + ".";
+      renderItems(host, data.items, emptyMessage);
     } catch (error) {
-      if (error.name === "AbortError") return;
+      if (error.name === "AbortError" || activeSymbol !== requestedSymbol) return;
       stockStatus.textContent = "UNAVAILABLE — " + error.message;
       renderItems(host, [], "Company headlines are unavailable.");
     }
@@ -150,7 +159,9 @@
   $("news-category")?.addEventListener("change", loadMarket);
   $("sd-button-news")?.addEventListener("click", loadStock);
   function selectStockSymbol(value) {
-    activeSymbol = String(value || "").trim().toUpperCase();
+    const nextSymbol = String(value || "").trim().toUpperCase();
+    if (nextSymbol === activeSymbol) return;
+    activeSymbol = nextSymbol;
     if (stockRequest) stockRequest.abort();
     stockRequest = null;
     const stockStatus = $("sd-news-status"), host = $("sd-news-items");
@@ -161,9 +172,6 @@
   }
   document.addEventListener("nepse:symbol-open", event => {
     selectStockSymbol(event.detail?.symbol);
-  });
-  $("chart-symbol")?.addEventListener("input", event => {
-    selectStockSymbol(event.currentTarget.value);
   });
   document.addEventListener("nepse-chart-data", event => {
     if (event.detail?.symbol) selectStockSymbol(event.detail.symbol);

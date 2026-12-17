@@ -20,7 +20,7 @@ from .buy_qualification import (
 from .instrument_manifest import load_pinned_security_lookup
 from .reviewed_capture_readback import read_reviewed_capture
 from .reviewed_capture_verification import (
-    VerifiedPayloadCache, normalized_record_sha256, load_verified_ledger_snapshot,
+    VerifiedPayloadCache, normalized_record_sha256, load_verified_ledger_snapshot,\n    _read_bounded_regular_file, _MAX_LEDGER_SNAPSHOT_BYTES, _MAX_IDENTITY_MANIFEST_BYTES,
 )
 from .risk_gates import evaluate_risk_gates
 from .reviewed_price_features import reviewed_price_features
@@ -278,9 +278,9 @@ def evaluate_reviewed_risk_snapshot(
         )
         # Recheck the pinned ledger after all reads; do not return a mixed
         # snapshot if a promotion/revocation arrived during evaluation.
-        if hashlib.sha256(Path(ledger_path).read_bytes()).hexdigest() != ledger_sha256:
+        if hashlib.sha256(_read_bounded_regular_file(ledger_path, limit=_MAX_LEDGER_SNAPSHOT_BYTES)).hexdigest() != ledger_sha256:
             return _denied("promotion_snapshot_changed")
-        if hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest() != manifest_sha256:
+        if hashlib.sha256(_read_bounded_regular_file(manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)).hexdigest() != manifest_sha256:
             return _denied("identity_snapshot_changed")
         # Bind calculated research results to the same reviewed evidence set.
         named = _describe_named_gates(legacy)

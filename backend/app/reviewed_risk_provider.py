@@ -143,7 +143,7 @@ def _read_pinned_json(path_value: str, expected_sha256: str, *,
         raise ValueError("configuration_digest_mismatch")
     try:
         value = json.loads(
-            raw.decode("utf-8"), object_pairs_hook=_unique_json_object,
+            raw.decode(json.detect_encoding(raw)), object_pairs_hook=_unique_json_object,
             parse_constant=_reject_json_constant, parse_float=_finite_json_float,
         )
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:

@@ -11,15 +11,20 @@ class HorizonResearchApiTests(unittest.TestCase):
     def setUp(self):
         self.env = patch.dict(os.environ, {
             "NEPSE_PROXY_SECRET": "synthetic-test-secret-" + "a" * 32,
+            "NEPSE_BROKER_RESEARCH_TOKEN": "synthetic-broker-test-" + "b" * 32,
             "NEPSE_DEPLOYMENT_MODE": "development",
         })
         self.env.start()
+        self.security_limit = patch("app.broker_research_security.LIMIT", 1000)
+        self.security_limit.start()
+        self.addCleanup(self.security_limit.stop)
         self.addCleanup(self.env.stop)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
         self.headers = {
             "x-nepse-proxy-secret": os.environ["NEPSE_PROXY_SECRET"],
             "x-nepse-subject": "synthetic-user",
+            "Authorization": "Bearer " + os.environ["NEPSE_BROKER_RESEARCH_TOKEN"],
         }
         self.payload = {
             "symbol": "NABIL", "horizon": "swing",
@@ -33,12 +38,12 @@ class HorizonResearchApiTests(unittest.TestCase):
                                 headers=self.headers if headers is None else headers)
 
     def test_missing_authentication(self):
-        response = self.post(headers={})
+        response = self.post(headers={"Authorization": "Bearer " + os.environ["NEPSE_BROKER_RESEARCH_TOKEN"]})
         self.assertEqual(response.status_code, 401)
         self.assertIn("no-store", response.headers["cache-control"])
 
     def test_forged_identity(self):
-        response = self.post(headers={"x-nepse-subject": "admin"})
+        response = self.post(headers={"x-nepse-subject": "admin", "Authorization": "Bearer " + os.environ["NEPSE_BROKER_RESEARCH_TOKEN"]})
         self.assertEqual(response.status_code, 401)
 
     def test_authenticated_default_denies_buy(self):

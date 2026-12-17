@@ -13,7 +13,7 @@ from math import floor
 
 def _day(value, name):
     try:
-        return date.fromisoformat(str(value)[:10])
+        return date.fromisoformat(str(value))
     except (TypeError, ValueError):
         raise ValueError("invalid_" + name) from None
 
@@ -120,7 +120,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         if days.index(settle_day) - days.index(trade_day) != 2:
             raise ValueError("trade_settlement_must_be_t_plus_two")
         trades_by_day[trade_day].append({**trade, "_qty": qty, "_price": price,
-                                         "_fees": fees, "_settle": settle_day})
+                                         "_fees": fees, "_trade_day": trade_day, "_settle": settle_day})
     actions_by_day = defaultdict(list)
     entitlement_by_action = {}
     for action in corporate_actions or []:
@@ -160,6 +160,10 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             raise ValueError("rights_listing_date_not_verified_session")
         if record_day not in days or effective < record_day or (kind == "rights" and listing <= effective):
             raise ValueError("corporate_action_dates_must_follow_verified_record_date")
+        for trade_records in trades_by_day.values():
+            for trade in trade_records:
+                if (trade["side"] == "SELL" and trade["_trade_day"] <= record_day <= trade["_settle"]):
+                    raise ValueError("record_date_unsettled_sale_requires_custody_evidence")
         actions_by_day[record_day].append(action)
         entitlement_by_action[aid] = {"symbol": symbol, "event": event,
                                       "source_id": action["source_id"], "action": action}
@@ -431,6 +435,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         "methodology_version": "p4.48_unified_portfolio_event_engine_v1",
         "as_of_date": as_of.isoformat(), "initial_cash": starting_cash,
         "ending_equity": curve[-1]["equity"], "equity_curve": curve,
+        "ending_cost_basis": {symbol: round(pos["cost_basis"], 8) for symbol, pos in positions.items()},
         "benchmark_comparison": benchmark,
         "sized_trades": sized_trades,
         "executed_trade_scenarios": executed_trades,

@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, forceValidationReject: false, nextId: 1 };
+const accountScope = "a".repeat(64);\nconst state = { accountScope, portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, forceValidationReject: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -43,7 +43,7 @@ const server = http.createServer((req,res) => {
   if (url.pathname === "/v1/research/readiness") return send(res,200,{mode:"research_only",candidate_equities:2,canonical_reviewed_rows:0,modules:{}});
   if (url.pathname === "/v1/market-health") return send(res,200,{status:"insufficient_evidence",market_health_score:null,regime:"unknown",decision_session:null,missing_components:["trend"]});
   if (url.pathname === "/v1/symbols") return send(res,200,{symbols:["CFCL","NABIL"]});
-  if (url.pathname === "/v1/portfolios" && method === "GET") return send(res,200,{portfolios:state.portfolios});
+  if (url.pathname === "/v1/portfolios" && method === "GET") return send(res,200,{account_scope:state.accountScope,portfolios:state.portfolios});
   const recoveryMatch = url.pathname.match(/^\/v1\/portfolios\/transactions\/idempotency\/([^/]+)(\/ledger)?$/);
   const queryRecovery = url.pathname === "/v1/portfolios/transactions/idempotency"
     || url.pathname === "/v1/portfolios/transactions/idempotency-ledger";
@@ -211,9 +211,9 @@ async function main() {
       && document.querySelector("#portfolio-form-status").textContent.includes("Could not record transaction"));
     const committedBeforeReload = state.transactions.filter(x=>x.symbol==="NABIL").length;
     assert.equal(committedBeforeReload,1);
-    const pendingEnvelope = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
+    const pendingEnvelope = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).entries["a".repeat(64)]);
     assert.ok(pendingEnvelope && pendingEnvelope.key && pendingEnvelope.portfolio_id);
-    assert.equal(Object.keys(pendingEnvelope).sort().join(","),"key,portfolio_id");
+    assert.equal(Object.keys(pendingEnvelope).sort().join(","),"account_scope,key,portfolio_id");
     // The server committed but the browser received no acknowledgement.
     const retainedAfterLostResponse = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
     assert.equal(retainedAfterLostResponse.key,pendingEnvelope.key);
@@ -230,7 +230,7 @@ async function main() {
     state.forceValidationReject = true;
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("sell quantity exceeds available shares"));
-    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).key),pendingEnvelope.key);
+    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).entries["a".repeat(64)].key),pendingEnvelope.key);
     state.forceValidationReject = false;
     state.authDenied = true;
     state.authStatus = 401;
@@ -457,7 +457,7 @@ async function main() {
     const notCommittedPage = await notCommittedContext.newPage();
     await notCommittedPage.addInitScript(() => {
       sessionStorage.setItem("nepse.portfolio.pending-transaction.v1",
-        JSON.stringify({key:"never-committed-key",portfolio_id:"p1"}));
+        JSON.stringify({version:2,entries:{"a".repeat(64):{key:"never-committed-key",portfolio_id:"p1",account_scope:"a".repeat(64)}}}));
     });
     await notCommittedPage.goto(base+"/terminal");
     await notCommittedPage.waitForFunction(() =>
@@ -565,7 +565,7 @@ async function main() {
     await page.locator("#portfolio-select").selectOption(archivedBeforeCommit.id);
     await page.evaluate(id => sessionStorage.setItem(
       "nepse.portfolio.pending-transaction.v1",
-      JSON.stringify({key:"never-committed-archived-key",portfolio_id:id})
+      JSON.stringify({version:2,entries:{"a".repeat(64):{key:"never-committed-archived-key",portfolio_id:id,account_scope:"a".repeat(64)}}})
     ), archivedBeforeCommit.id);
     const archivedBeforeCommitStatus = await page.evaluate(async id => {
       const response = await fetch("/v1/portfolios/"+encodeURIComponent(id),{method:"DELETE"});

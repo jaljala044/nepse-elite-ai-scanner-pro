@@ -23,8 +23,8 @@ NEPSE API, YONEPSE mirror feeds, and original NEPSE documents are not part of th
 - No news sentiment scoring, price-impact inference, scanner decisions, or corporate-action ledger writes.
 - News remains read-only and separate from canonical market data.
 
-## Source checks
-Public listings were inspected on 2026-12-15. Mero Lagani and ShareSansar expose dated headline links; Artha Kendra exposes a NEPSE category page; Nepali Paisa exposes a news listing and individual news-detail pages; Insurance Khabar, Bajarko Chirfar, and Nepse Bajar expose RSS feeds. Publisher publication labels are retained as supplied; parsing is only used for date filtering and ordering where unambiguous.
+## Source checks and rights status
+Public listings were inspected on 2026-12-15. Automated access, caching, headline display, linking, request-rate and publisher-terms/robots assessments have not been independently documented for all seven publishers. **Rights and automated-access scope remain PENDING for each publisher; the source list is an engineering allowlist, not legal permission or a claim of publisher approval.** Do not describe sources as approved for automated reuse until the per-publisher assessment is recorded and reviewed. Mero Lagani and ShareSansar expose dated headline links; Artha Kendra exposes a NEPSE category page; Nepali Paisa exposes a news listing and individual news-detail pages; Insurance Khabar, Bajarko Chirfar, and Nepse Bajar expose RSS feeds. Publisher publication labels are retained as supplied; parsing is only used for date filtering and ordering where unambiguous. Atom `updated` is not treated as publication time; date-only metadata remains date-only and does not acquire a fabricated midnight timestamp.
 
 ## Validation and limits
 The parser uses HTTPS and exact publisher-host allowlists, bounded response sizes, headline-only extraction, stable IDs derived from canonical article URLs, and per-source failure isolation. Hosted CI and browser acceptance remain required. Source robots/terms and request-rate policies must be respected; no high-frequency polling or article-body republication is introduced.
@@ -37,4 +37,5 @@ No historical NEPSE dataset, OHLCV record, broker/floorsheet evidence, scanner o
 - Automatic HTTP redirects are disabled. Each redirect target is resolved and checked against the exact configured HTTPS publisher host before any follow-up request; cross-host, non-HTTPS, credential-bearing and non-standard-port targets are rejected.
 - Redirect chains are limited to three hops.
 - Publisher responses are streamed and capped at 5 MiB after decompression; a declared oversized content length is rejected before reading.
+- Concurrent cache misses are coalesced behind one process-local refresh lock; each publisher fetch has a bounded elapsed-time deadline.
 - Publisher failures remain source-level `unavailable` states and do not create headlines or influence scanner scores, trading signals or BUY authorization.

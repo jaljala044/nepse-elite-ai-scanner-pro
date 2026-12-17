@@ -361,10 +361,10 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         existing = verify_promotion_ledger_text(snapshot)
         if not existing["valid"]:
             raise ValueError("cannot append to an invalid promotion ledger")
-        if existing["warnings"]:
-            # Legacy malformed decision IDs remain auditable, but a new head
-            # must not extend history that the rollback verifier cannot read.
-            raise ValueError("cannot append to promotion ledger with legacy invalid decision IDs")
+        # Legacy malformed decision IDs remain auditable and withheld by the
+        # active-record projection. They do not invalidate the hash chain and
+        # must not prevent an independently valid, uniquely identified
+        # revocation or later decision from being appended.
         for prior in existing["events"]:
             if prior.get("decision_id") == event.get("decision_id"):
                 comparable = {k: v for k, v in prior.items()

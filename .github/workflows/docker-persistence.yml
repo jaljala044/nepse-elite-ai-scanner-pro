@@ -17,12 +17,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: Generate disposable proxy credential
+        run: |
+          secret=$(python -c 'import secrets; print(secrets.token_hex(32))')
+          echo "::add-mask::$secret"
+          echo "NEPSE_PROXY_SECRET=$secret" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Validate Compose configuration
         run: docker compose config --quiet
       - name: Build and start disposable API
         run: docker compose up --build --detach
-      - name: Verify synthetic row survives container restart
+      - name: Verify DuckDB and private SQLite state survive restart and recreation
         run: python scripts/verify_docker_persistence.py
       - name: Collect service logs on failure
         if: failure()

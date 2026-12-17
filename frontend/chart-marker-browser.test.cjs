@@ -105,9 +105,9 @@ async function main(){
   // retain ownership and reject the next pointer's valid chart click.
   await page.evaluate(({x,y})=>{
     const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
-    overlay.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:77,button:0,clientX:x,clientY:y}));
+    overlay.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,isPrimary:true,pointerId:77,button:0,clientX:x,clientY:y}));
     document.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:77,clientX:0,clientY:0}));
-    overlay.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:78,button:0,clientX:x,clientY:y}));
+    overlay.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,isPrimary:true,pointerId:78,button:0,clientX:x,clientY:y}));
     overlay.dispatchEvent(new PointerEvent("click",{bubbles:true,pointerId:78,clientX:x,clientY:y}));
   },{x:drawingPoint.clientX,y:drawingPoint.clientY});
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));

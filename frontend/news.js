@@ -174,7 +174,8 @@
     selectStockSymbol(event.detail?.symbol);
   });
   document.addEventListener("nepse-chart-data", event => {
-    if (event.detail?.symbol) selectStockSymbol(event.detail.symbol);
+    // Empty symbol is an explicit chart reset and must clear the prior company.
+    selectStockSymbol(event.detail?.symbol);
   });
   loadMarket();
 })();

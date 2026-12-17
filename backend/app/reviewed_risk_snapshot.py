@@ -95,13 +95,13 @@ def _denied(reason: str) -> dict:
     }
 
 
-def _latest_verified_open_session(session_calendar: Mapping | None,
-                                   cutoff: datetime) -> str | None:
+def _verified_open_session_days(session_calendar: Mapping | None,
+                                  cutoff: datetime) -> set[str]:
     if not isinstance(session_calendar, Mapping):
-        return None
+        return set()
     nepal_day = cutoff.astimezone(
         timezone(timedelta(hours=5, minutes=45))).date()
-    eligible = []
+    eligible: set[str] = set()
     for raw_day, evidence in session_calendar.items():
         if not isinstance(evidence, Mapping) or evidence.get("status") not in {
             "verified_open", "verified_exceptional_open",
@@ -118,14 +118,26 @@ def _latest_verified_open_session(session_calendar: Mapping | None,
                     continue
             else:
                 continue
+            source_id = evidence.get("source_id")
+            raw_digest = evidence.get("raw_evidence_sha256")
+            verified_at = _utc(evidence.get("verified_at_utc"), "verified_at_utc")
+            if (not isinstance(source_id, str) or not source_id.strip()
+                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest)
+                    or verified_at > cutoff):
+                continue
         except (TypeError, ValueError, OverflowError):
             continue
         # Same-day sessions are not assumed complete without a trusted
-        # exchange close timestamp; use only a prior verified open date.
+        # exchange close timestamp; only prior verified sessions qualify.
         if day < nepal_day:
-            eligible.append(day)
-    return max(eligible).isoformat() if eligible else None
+            eligible.add(day.isoformat())
+    return eligible
 
+
+def _latest_verified_open_session(session_calendar: Mapping | None,
+                                   cutoff: datetime) -> str | None:
+    eligible = _verified_open_session_days(session_calendar, cutoff)
+    return max(eligible) if eligible else None
 
 def evaluate_reviewed_risk_snapshot(
     *, symbol: str, horizon: str, decision_cutoff: str, record_ids: list[str],
@@ -234,6 +246,8 @@ def evaluate_reviewed_risk_snapshot(
                     record, symbol=canonical_symbol, security_id=security_id,
                     cutoff=decision_cutoff,
                     latest_verified_session=latest_verified_session,
+                    verified_sessions=_verified_open_session_days(
+                        session_calendar, cutoff),
                 )
             data = record.get("risk_gate_input")
             if slot != "price_history" and (not isinstance(data, dict) or not data

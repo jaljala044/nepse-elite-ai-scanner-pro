@@ -75,14 +75,26 @@ def _finite_json_float(value: str) -> float:
     return parsed
 
 
+_RFC3339_TIMESTAMP = re.compile(
+    r"^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}"
+    r"(?:\\.(\\d{1,6}))?(?:Z|[+-]\\d{2}:\\d{2})$"
+)
+_EXCESS_TIMESTAMP_PRECISION = re.compile(
+    r"^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}"
+    r"\\.(\\d{7,})(?:Z|[+-]\\d{2}:\\d{2})$"
+)
+
+
 def _timestamp(value: Any, field: str) -> datetime:
     if not isinstance(value, str):
         raise QualificationError(field + "_invalid")
-    # datetime.fromisoformat truncates fractional precision beyond microseconds.
-    # Reject excess precision instead of allowing a post-cutoff instant to compare equal.
-    fraction = re.search(r"[Tt ]\d{2}:?\d{2}:?\d{2}[.,](\d+)", value)
-    if fraction and len(fraction.group(1)) > 6:
+    # Accept only the explicit RFC3339 subset below. fromisoformat also accepts
+    # arbitrary date/time separators and fractional timezone offsets, and
+    # truncates fractional seconds beyond microsecond precision.
+    if _EXCESS_TIMESTAMP_PRECISION.fullmatch(value):
         raise QualificationError(field + "_precision_unsupported")
+    if not _RFC3339_TIMESTAMP.fullmatch(value):
+        raise QualificationError(field + "_invalid")
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
@@ -306,8 +318,9 @@ def _create_qualification_envelope(
         issued_at = issued_at.astimezone(timezone.utc)
     except (ValueError, OverflowError) as exc:
         raise QualificationError("server_clock_invalid") from exc
-    # Gate resolution may be slow. Recheck every evidence timestamp at the
-    # moment the server registers the envelope, not only at request entry.
+    if cutoff > issued_at:
+        raise QualificationError("future_decision_cutoff")
+    # Gate resolution may be slow. Recheck evidence at the issuance clock.
     for evidence_ref in evidence_refs:
         available_at = _timestamp(evidence_ref["available_at"], "evidence_available_at")
         if available_at > issued_at:
@@ -330,6 +343,25 @@ def _create_qualification_envelope(
         envelope_id = sha256(_canonical_json(material)).hexdigest()
     except (ValueError, TypeError, OverflowError, RecursionError) as exc:
         raise QualificationError("envelope_serialization_invalid") from exc
+
+    # Hashing/freezing may cross an evidence-expiry or cutoff boundary. Sample
+    # the server clock again immediately before registering the issuance seal.
+    try:
+        sealed_at = now_provider() if now_provider is not None else now
+        if sealed_at.tzinfo is None or sealed_at.utcoffset() is None:
+            raise QualificationError("server_clock_timezone_required")
+        sealed_at = sealed_at.astimezone(timezone.utc)
+    except (ValueError, OverflowError) as exc:
+        raise QualificationError("server_clock_invalid") from exc
+    if cutoff > sealed_at:
+        raise QualificationError("future_decision_cutoff")
+    for evidence_ref in evidence_refs:
+        available_at = _timestamp(evidence_ref["available_at"], "evidence_available_at")
+        if available_at > sealed_at:
+            raise QualificationError("future_evidence")
+        if sealed_at - available_at > freshness:
+            raise QualificationError("stale_evidence")
+
     seal = _EnvelopeSeal()
     envelope = QualificationEnvelope(
         envelope_id=envelope_id, symbol=symbol, security_id=security_id,

@@ -5,7 +5,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 const root = path.join(__dirname, "public-build");
-const state = { portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, nextId: 1 };
+const state = { portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", forceIdempotencyConflict: false, forceValidationReject: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -80,7 +80,7 @@ const server = http.createServer((req,res) => {
     if (parts[3]==="positions" && method==="GET") return send(res,200,{portfolio_id:id,positions:positionRows(id),valuation_note:"Market value and unrealized P&L remain UNKNOWN until eligible timestamped prices are connected."});
     if (parts[3]==="transactions" && method==="GET") return send(res,200,{portfolio_id:state.wrongReadbackFor===id?"wrong-portfolio":id,transactions:state.transactions.filter(x=>x.portfolio_id===id && x.id!==state.hideTransactionId).map(x=>state.wrongTransactionPayloadFor===id?{...x,price:"999"}:x)});
     if (parts[3]==="transactions" && method==="POST") {
-      let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});if(state.forceIdempotencyConflict)return send(res,422,{detail:"idempotency_key already used for a different transaction"});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.holdNextTransactionResponse){state.holdNextTransactionResponse=false;state.pendingTransactionResponse=()=>{res.destroy();state.pendingTransactionResponse=null;};return;}send(res,201,tx);});return;
+      let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});if(state.forceValidationReject)return send(res,422,{detail:"sell quantity exceeds available shares"});if(state.forceIdempotencyConflict)return send(res,422,{detail:"idempotency_key already used for a different transaction"});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.holdNextTransactionResponse){state.holdNextTransactionResponse=false;state.pendingTransactionResponse=()=>{res.destroy();state.pendingTransactionResponse=null;};return;}send(res,201,tx);});return;
     }
     if (parts[3]==="preferences" && parts.length===4 && method==="GET") return send(res,200,{portfolio_id:id,preferences:state.preferences.filter(x=>x.portfolio_id===id).map(x=>state.wrongPreferenceReadback===id?{...x,horizon:"short_term",risk_preference:"capital_protection"}:x)});
     if (parts[3]==="preferences" && parts.length===5 && method==="PUT") {
@@ -163,6 +163,14 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("transaction was not sent"));
     assert.equal(state.calls.filter(x=>x.method==="POST"&&x.path.endsWith("/transactions")).length,postsBeforeStorageFailure);
     assert.equal(state.transactions.filter(x=>x.symbol==="NLICP").length,0);
+    await page.locator("#portfolio-transaction-form button[type=reset]").click();
+    assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"");
+    await page.locator("#portfolio-tx-symbol").fill("NLICP");
+    await page.locator("#portfolio-tx-side").selectOption("BUY");
+    await page.locator("#portfolio-tx-quantity").fill("1");
+    await page.locator("#portfolio-tx-price").fill("100");
+    await page.locator("#portfolio-tx-fees").fill("0");
+    await page.locator("#portfolio-tx-date").fill("2026-12-15");
     await page.evaluate(()=>{window.__failPendingTransactionStorage=false;});
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NLICP"));
@@ -211,6 +219,11 @@ async function main() {
     const retainedAfterConflict = await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")));
     assert.equal(retainedAfterConflict.key,pendingEnvelope.key);
     state.forceIdempotencyConflict = false;
+    state.forceValidationReject = true;
+    await page.locator("#portfolio-transaction-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("sell quantity exceeds available shares"));
+    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")).key),pendingEnvelope.key);
+    state.forceValidationReject = false;
     state.authDenied = true;
     state.authStatus = 401;
     await page.reload();

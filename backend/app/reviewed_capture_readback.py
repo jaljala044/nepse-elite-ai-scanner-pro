@@ -132,9 +132,9 @@ def read_bronze_capture(
                 or type(manifest.get("payload_bytes")) is not int
                 or any(manifest.get(k) != v for k, v in {
             "fetch_id": fetch_id, "source_id": source, "payload_sha256": digest,
-            "payload_bytes": size, "parser_version": parser,
-            "received_at_utc": _utc(received),
-        }.items())):
+            "payload_bytes": size, "received_at_utc": _utc(received),
+        }.items())
+                or (manifest.get("parser_version") or "unassigned") != parser):
             return None
         if type(size) is not int or not 0 < size <= max_payload_bytes:
             return None

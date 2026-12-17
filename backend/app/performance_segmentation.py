@@ -8,10 +8,10 @@ explicit ``status=COMPLETED`` rows enter completed-trade metrics;
 unresolved, censored, missing-status and unknown-status rows are withheld.
 
 Each segment report carries the BT09-BT13 trade-level metric set plus
-caller-supplied curve context where provided; curve-dependent metrics
-remain ``None`` without it. Segments below ``minimum_sample`` are
-flagged via ``insufficient_sample``; no metric is suppressed or
-fabricated.
+caller-supplied context where provided. Drawdown/CAGR require an equity
+curve; Sharpe/Sortino require periodic return observations. Benchmark
+comparisons require date-aligned strategy and benchmark series. Segments
+below ``minimum_sample`` are flagged via ``insufficient_sample``.
 
 Research-only: synthetic or uncertified trades must never be presented as
 real investment performance.
@@ -102,11 +102,13 @@ def segment_performance(trades: list[dict], *,
                 raise ValueError(field + "_must_be_a_sequence")
         returns = kwargs.get("returns")
         strategy_dates = kwargs.get("strategy_dates")
-        if returns is not None and strategy_dates is not None and len(returns) != len(strategy_dates):
+        if (returns is not None and strategy_dates is not None and
+                len(returns) != len(strategy_dates)):
             raise ValueError("strategy_returns_dates_length_mismatch")
         benchmark_returns = kwargs.get("benchmark_returns")
         benchmark_dates = kwargs.get("benchmark_dates")
-        if benchmark_returns is not None and benchmark_dates is not None and len(benchmark_returns) != len(benchmark_dates):
+        if (benchmark_returns is not None and benchmark_dates is not None and
+                len(benchmark_returns) != len(benchmark_dates)):
             raise ValueError("benchmark_returns_dates_length_mismatch")
 
     report = {

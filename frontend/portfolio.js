@@ -7,6 +7,16 @@
       const raw = window.sessionStorage.getItem(PENDING_TRANSACTION_STORAGE_KEY);
       if (raw === null) return {};
       const value = JSON.parse(raw);
+      const validLegacy = candidate => candidate && typeof candidate.key === "string"
+        && candidate.key.length >= 1 && candidate.key.length <= 200
+        && typeof candidate.portfolio_id === "string"
+        && candidate.portfolio_id.length >= 1 && candidate.portfolio_id.length <= 128;
+      // Keep a valid v1 key isolated until the authenticated owner lookup proves
+      // which account owns it; never bind it to whichever account logs in next.
+      if (value && value.version === undefined && validLegacy(value)
+          && Object.keys(value).sort().join(",") === "key,portfolio_id") {
+        return { __legacy_pending: { key: value.key, portfolio_id: value.portfolio_id, legacy: true } };
+      }
       if (!value || value.version !== 2 || !value.entries
           || typeof value.entries !== "object" || Array.isArray(value.entries)) {
         return { __legacy_or_invalid: { invalid: true } };
@@ -22,9 +32,31 @@
         }
         entries[scope] = pending;
       }
+      if (value.legacy !== undefined) {
+        if (!validLegacy(value.legacy)
+            || Object.keys(value.legacy).sort().join(",") !== "key,portfolio_id") {
+          return { __legacy_or_invalid: { invalid: true } };
+        }
+        entries.__legacy_pending = { key: value.legacy.key,
+          portfolio_id: value.legacy.portfolio_id, legacy: true };
+      }
       return entries;
     } catch (_) { return { __legacy_or_invalid: { invalid: true } }; }
   }
+  function persistPendingTransactions(entries) {
+    const nextEntries = { ...entries };
+    const legacy = nextEntries.__legacy_pending;
+    delete nextEntries.__legacy_pending;
+    if (!Object.keys(nextEntries).length && !legacy) {
+      window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY);
+      return {};
+    }
+    const stored = { version: 2, entries: nextEntries };
+    if (legacy) stored.legacy = { key: legacy.key, portfolio_id: legacy.portfolio_id };
+    window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY, JSON.stringify(stored));
+    return { ...nextEntries, ...(legacy ? { __legacy_pending: legacy } : {}) };
+  }
+
   const state = {
     portfolios: [], portfoliosLoaded: false, accountScope: "", activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
@@ -246,7 +278,9 @@
         throw new Error("Portfolio account scope is invalid; pending writes remain isolated.");
       }
       state.accountScope = response.account_scope;
-      state.pendingTransaction = state.pendingTransactions[state.accountScope] || null;
+      const legacyPending = state.pendingTransactions.__legacy_pending;
+      state.pendingTransaction = state.pendingTransactions[state.accountScope]
+        || (legacyPending ? { ...legacyPending, account_scope: state.accountScope, legacy: true } : null);
       state.pendingTransactionStorageInvalid = Boolean(state.pendingTransactions.__legacy_or_invalid);
       if (state.pendingTransaction) state.activeId = state.pendingTransaction.portfolio_id;
       state.portfolios = response.portfolios;
@@ -407,9 +441,7 @@
         // idempotency key that cannot survive a reload or uncertain response.
         const scopedPending = { ...pending, account_scope: state.accountScope };
         const nextEntries = { ...state.pendingTransactions, [state.accountScope]: scopedPending };
-        window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY,
-          JSON.stringify({ version: 2, entries: nextEntries }));
-        state.pendingTransactions = nextEntries;
+        state.pendingTransactions = persistPendingTransactions(nextEntries);
         pending = scopedPending;
         state.pendingTransaction = scopedPending;
       } catch (_) {
@@ -570,19 +602,35 @@
         || current.account_scope !== scope || !scope) return false;
     try {
       const stored = readPendingTransactions();
-      const entry = stored[scope];
+      const storageSlot = pending.legacy ? "__legacy_pending" : scope;
+      const entry = stored[storageSlot];
       if (!entry || entry.key !== pending.key || entry.portfolio_id !== pending.portfolio_id) return false;
       const nextEntries = { ...stored };
-      delete nextEntries[scope];
-      if (Object.keys(nextEntries).length) {
-        window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY,
-          JSON.stringify({ version: 2, entries: nextEntries }));
-      } else {
-        window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY);
-      }
-      state.pendingTransactions = nextEntries;
+      delete nextEntries[storageSlot];
+      state.pendingTransactions = persistPendingTransactions(nextEntries);
     } catch (_) { return false; }
     state.pendingTransaction = null;
+    return true;
+  }
+
+  function bindLegacyPendingToScope(pending) {
+    const stored = readPendingTransactions();
+    const legacy = stored.__legacy_pending;
+    if (!legacy || legacy.key !== pending.key || legacy.portfolio_id !== pending.portfolio_id
+        || !state.accountScope) return false;
+    const existing = stored[state.accountScope];
+    if (existing) {
+      if (existing.key !== pending.key || existing.portfolio_id !== pending.portfolio_id) return false;
+      state.pendingTransactions = stored;
+      state.pendingTransaction = existing;
+      return true;
+    }
+    const scoped = { key: pending.key, portfolio_id: pending.portfolio_id,
+      account_scope: state.accountScope };
+    state.pendingTransactions = persistPendingTransactions({
+      ...stored, [state.accountScope]: scoped
+    });
+    state.pendingTransaction = scoped;
     return true;
   }
 
@@ -634,8 +682,16 @@
         const targetLoaded = await refresh(pending.portfolio_id);
         if (targetLoaded) {
           setFormStatus("No committed transaction was found for the pending key. Keep the same identity and retry the exact original details.", true);
+        } else if (pending.legacy) {
+          const fallbackId = state.activeId;
+          if (fallbackId && state.portfolios.some(item => item.id === fallbackId)) {
+            await refresh(fallbackId);
+          }
+          state.pendingTransaction = null;
+          setFormStatus("A legacy retry key is preserved for its original account. It is not committed under this account; this account may continue.", true);
         } else {
-          setFormStatus("The original portfolio is unavailable. The pending key is retained; no replacement transaction was submitted.", true);
+          if (!clearPendingTransactionIfCurrent(pending)) return;
+          setFormStatus("No committed transaction exists for this account and the target portfolio is unavailable. The retry identity was safely retired; no replacement transaction was submitted.", true);
         }
       } else {
         setFormStatus("Pending transaction reconciliation is unavailable. Keep the same opaque retry key; do not start another transaction.", true);

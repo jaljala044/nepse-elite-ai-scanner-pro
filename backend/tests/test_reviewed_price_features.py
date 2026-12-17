@@ -17,11 +17,13 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
         }
         self.record = {"available_at": "2026-12-14T09:00:00Z", "history": [self.row], "reviewed_sessions": ["2026-12-13"]}
 
-    def evaluate(self, record=None, latest_verified_session="2026-12-13"):
+    def evaluate(self, record=None, latest_verified_session="2026-12-13",
+                 verified_sessions={"2026-12-13"}):
         return reviewed_price_features(
             self.record if record is None else record,
             symbol="NABIL", security_id="123", cutoff="2026-12-14T10:00:00Z",
             latest_verified_session=latest_verified_session,
+            verified_sessions=verified_sessions,
         )
 
     def test_rejects_invalid_rows_before_feature_computation(self):
@@ -77,6 +79,27 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
         self.assertEqual(stale["research_checks"]["volume_confirmation"], "unavailable")
         missing = self.evaluate(latest_verified_session=None)
         self.assertEqual(missing["research_checks"]["volume_confirmation"], "unavailable")
+        unverified_calendar = self.evaluate(verified_sessions=None)
+        self.assertEqual(unverified_calendar["session_coverage_status"], "stale_or_unverified")
+        self.assertEqual(unverified_calendar["research_checks"]["data_quality"], "unavailable")
+
+    def test_missing_middle_open_session_withholds_price_derived_gates(self):
+        first = {**self.row, "session_date": "2026-12-11"}
+        last = {**self.row, "session_date": "2026-12-13"}
+        record = {
+            "available_at": self.record["available_at"],
+            "history": [first, last],
+            "reviewed_sessions": ["2026-12-11", "2026-12-13"],
+        }
+        result = self.evaluate(
+            record, latest_verified_session="2026-12-13",
+            verified_sessions={"2026-12-11", "2026-12-12", "2026-12-13"},
+        )
+        self.assertEqual(result["session_coverage_status"], "stale_or_unverified")
+        self.assertEqual(result["missing_history_sessions"], ["2026-12-12"])
+        self.assertEqual(result["research_checks"]["data_quality"], "unavailable")
+        self.assertEqual(result["research_checks"]["trend_structure"], "unavailable")
+        self.assertEqual(result["research_checks"]["volume_confirmation"], "unavailable")
 
     def test_row_availability_cannot_postdate_capture(self):
         self.row["available_at"] = "2026-12-14T09:30:00Z"

@@ -3,6 +3,22 @@
   "use strict";
   const FEE_DECIMAL=/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
   const LEDGER_DECIMAL=/^(?:0|[1-9]\d*)(?:\.\d{1,36})?$/;
+  function normalizeLedgerDecimal(value){
+    if(typeof value!=="string"||value.length>96)return null;
+    const match=/^(0|[1-9]\d*)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(value);
+    if(!match)return null;
+    const fraction=match[2]||"",exponent=Number(match[3]||0);
+    if(!Number.isSafeInteger(exponent)||Math.abs(exponent)>96)return null;
+    let digits=(match[1]+fraction).replace(/^0+(?=\d)/,"");
+    let scaleDigits=fraction.length-exponent;
+    if(scaleDigits<0){digits+="0".repeat(-scaleDigits);scaleDigits=0;}
+    if(scaleDigits>36||digits.length>96)return null;
+    const point=digits.length-scaleDigits;
+    const plain=point<=0?"0."+"0".repeat(-point)+digits
+      :point>=digits.length?digits+"0".repeat(point-digits.length)
+      :digits.slice(0,point)+"."+digits.slice(point);
+    return LEDGER_DECIMAL.test(plain)&&plain.length<=96?plain:null;
+  }
   function parseDecimal(value,field,pattern){
     if(typeof value!=="string"||value.length>96||!pattern.test(value))throw new TypeError(field+" must be a non-negative decimal");
     const [whole,fraction=""]=value.split(".");
@@ -27,7 +43,9 @@
     if(!Number.isInteger(sellFeeBps)||!Number.isInteger(sellTaxBps)||sellFeeBps<0||sellTaxBps<0||sellFeeBps+sellTaxBps>=10000)return null;
     let cost,fee;
     try{
-      cost=parseDecimal(costBasis,"costBasis",LEDGER_DECIMAL);
+      const normalizedCostBasis=normalizeLedgerDecimal(costBasis);
+      if(normalizedCostBasis===null)return null;
+      cost=parseDecimal(normalizedCostBasis,"costBasis",LEDGER_DECIMAL);
       fee=parseDecimal(fixedSellFee,"fixedSellFee",FEE_DECIMAL);
     }catch{return null;}
     if(cost.units<=0n)return null;

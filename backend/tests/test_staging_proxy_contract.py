@@ -12,7 +12,14 @@ class StagingProxyContractTests(unittest.TestCase):
         self.assertIn("basic_auth {", caddy)
         self.assertIn("handle @broker_research {", caddy)
         self.assertIn("handle @horizon_screen {", caddy)
-        self.assertIn("/v1/research/scoped-history", caddy)
+        for route in (
+            "/v1/research/scoped-history",
+            "/v1/research/broker-dashboard",
+            "/v1/research/broker-patterns",
+            "/v1/research/sector-confluence",
+            "/v1/broker/summary/*",
+        ):
+            self.assertIn(route, caddy)
 
         broker_start = caddy.index("handle @broker_research {")
         horizon_start = caddy.index("handle @horizon_screen {")

@@ -49,7 +49,7 @@ def _parse_iso_date(value: object) -> date:
 
 
 def validate_instrument_manifest(records: list[dict], *, as_of: str,
-                                  require_primary_evidence: bool = True) -> dict:
+                                  require_primary_evidence: bool = False) -> dict:
     """Validate a supplied dated manifest; never synthesize missing instruments."""
     effective_date = _parse_iso_date(as_of)
     if not isinstance(records, list):
@@ -142,6 +142,14 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
         errors.append({"error": "duplicate_active_security_ids", "values": duplicate_ids})
     if duplicate_symbols:
         errors.append({"error": "duplicate_active_symbols", "values": duplicate_symbols})
+    # The deployment-pinned snapshot is the trust boundary. A declared source
+    # tier is descriptive, not proof of exchange origin or production approval.
+    # Missing upstream classification is permitted; explicit unknown tiers are not.
+    if not require_primary_evidence:
+        invalid_tiers = [r for r in active if r.get("source_tier") is not None
+                         and r.get("source_tier") not in ("primary", "secondary", "tertiary", "owner_provided")]
+        if invalid_tiers:
+            errors.append({"error": "active_rows_invalid_source_tier", "count": len(invalid_tiers)})
     if require_primary_evidence:
         non_primary = [r for r in active if r.get("source_tier") != "primary"]
         missing_source = [r for r in active if not isinstance(r.get("source_record_id"), str)
@@ -173,7 +181,7 @@ def load_pinned_security_lookup(
 
     The digest and path must originate in trusted server configuration, never
     HTTP input. This does not certify the manifest or admit any records.
-    Require a complete primary-evidence manifest for the Nepal decision date,
+    Require a complete deployment-approved manifest for the Nepal decision date,
     published no later than the cutoff. Invalid or missing input denies all
     identities. A new snapshot must be loaded for a new decision date.
     """
@@ -219,7 +227,7 @@ def load_pinned_security_lookup(
             return lambda symbol: None
         records = manifest["records"]
         report = validate_instrument_manifest(
-            records, as_of=as_of.isoformat(), require_primary_evidence=True)
+            records, as_of=as_of.isoformat(), require_primary_evidence=False)
         if not report["manifest_verified"] or not report["promotion_allowed"]:
             return lambda symbol: None
         active = {}

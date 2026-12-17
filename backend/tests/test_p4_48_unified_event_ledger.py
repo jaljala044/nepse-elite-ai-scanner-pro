@@ -28,16 +28,16 @@ class UnifiedPortfolioEventEngineTests(unittest.TestCase):
         return run_unified_portfolio_event_ledger(**args)
 
     def test_record_date_entitlement_uses_settled_historical_holdings(self):
-        buy = self.trade("buy-1", "BUY", self.days[1], self.days[3], 20, 10)
+        buy = self.trade("buy-1", "BUY", self.days[1], self.days[3], 100, 10)
         bonus = self.action("bonus-1", "bonus", record_date=self.days[3],
                             listing_date=self.days[4], ratio=0.1)
-        result = self.run_ledger(trades=[buy], corporate_actions=[bonus])
-        self.assertEqual(result["corporate_action_entitlements"][0]["entitlement_quantity"], 120)
-        self.assertEqual(result["equity_curve"][-1]["holdings"]["AAA"], 132)
+        result = self.run_ledger(trades=[buy], corporate_actions=[bonus], initial_holdings={}, initial_cash=2000)
+        self.assertEqual(result["corporate_action_entitlements"][0]["entitlement_quantity"], 100)
+        self.assertEqual(result["equity_curve"][-1]["holdings"]["AAA"], 110)
         self.assertTrue(any(x["type"] == "buy_shares_settled" for x in result["event_audit"]))
 
     def test_unsettled_buy_is_not_in_record_date_entitlement(self):
-        buy = self.trade("buy-1", "BUY", self.days[3], self.days[4], 20, 10)
+        buy = self.trade("buy-1", "BUY", self.days[3], self.days[5], 20, 10)
         bonus = self.action("bonus-1", "bonus", record_date=self.days[3],
                             listing_date=self.days[4], ratio=0.1)
         result = self.run_ledger(trades=[buy], corporate_actions=[bonus])
@@ -79,7 +79,7 @@ class UnifiedPortfolioEventEngineTests(unittest.TestCase):
     def test_rights_payment_and_listing_are_separate(self):
         rights = self.action("rights-1", "rights", record_date=self.days[0],
                              subscription_payment_date=self.days[1], listing_date=self.days[3],
-                             subscribed_quantity=20, subscription_price=5)
+                             subscribed_quantity=20, subscription_price=5, ratio=0.5)
         result = self.run_ledger(corporate_actions=[rights])
         self.assertEqual(result["equity_curve"][1]["cash"], 900)
         self.assertEqual(result["equity_curve"][2]["holdings"]["AAA"], 100)

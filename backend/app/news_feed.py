@@ -172,7 +172,10 @@ def _parse_date(value: str | None) -> tuple[str | None, str | None]:
             return None, None
     try:
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-        return parsed.isoformat(), parsed.date().isoformat()
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None, None
+        normalized = parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        return normalized, parsed.date().isoformat()
     except ValueError:
         pass
     try:
@@ -457,9 +460,16 @@ def _refresh_news() -> dict[str, Any]:
         item.pop("_source_index", None)
         item.pop("_item_index", None)
         item.pop("_sort_at", None)
-    available = sum(1 for source in statuses if source["status"] == "available")
+    available = sum(1 for source in statuses if source["status"] in {"available", "empty"})
+    result_status = (
+        "available" if items and available == len(SOURCES)
+        else "partial" if available > 0 and items
+        else "empty" if available == len(SOURCES)
+        else "partial" if available > 0
+        else "unavailable"
+    )
     result = {
-        "status": "available" if items and available == len(SOURCES) else ("partial" if items else "unavailable"),
+        "status": result_status,
         "publisher_count": len(SOURCES),
         "available_publishers": available,
         "retrieved_at": retrieved_at,

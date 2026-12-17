@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -102,10 +103,15 @@ def build_candidate_rows(
             ohlcv_scope = "within_audit_scope"
         elif market_report.get("ohlcv_audit_scope_status") == "recorded":
             cutoff = market_report.get("ohlcv_audit_start_date")
-            ohlcv_scope = (
-                "before_audit_start_date" if cutoff and day < str(cutoff)
-                else "within_audit_scope"
-            )
+            if cutoff:
+                try:
+                    before_cutoff = date.fromisoformat(day) < date.fromisoformat(str(cutoff))
+                except ValueError:
+                    ohlcv_scope = "scope_not_recorded"
+                else:
+                    ohlcv_scope = "before_audit_start_date" if before_cutoff else "within_audit_scope"
+            else:
+                ohlcv_scope = "within_audit_scope"
         else:
             # A closure or mirror-only date has no OHLCV row to inherit scope from.
             ohlcv_scope = "scope_not_recorded"

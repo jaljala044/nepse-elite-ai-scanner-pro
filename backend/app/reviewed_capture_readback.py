@@ -104,7 +104,7 @@ def read_bronze_capture(
             return None
         if not all(isinstance(v, str) and v.strip() for v in (fetch_id, source, parser, kind)):
             return None
-        if parser != capture_parser or _utc(available, "available_at") != _utc(received, "received_at"):
+        if parser != capture_parser or _utc(available) != _utc(received):
             return None
         expected_id = hashlib.sha256(
             f"{fetch_id}:{source}:{digest}:{row_number}:{parser}".encode()

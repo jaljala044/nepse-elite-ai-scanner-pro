@@ -279,8 +279,11 @@
       }
       state.accountScope = response.account_scope;
       const legacyPending = state.pendingTransactions.__legacy_pending;
+      if (!legacyPending) state.legacyPendingIgnoredForScope = "";
+      const useLegacyPending = legacyPending
+        && state.legacyPendingIgnoredForScope !== state.accountScope;
       state.pendingTransaction = state.pendingTransactions[state.accountScope]
-        || (legacyPending ? { ...legacyPending, account_scope: state.accountScope, legacy: true } : null);
+        || (useLegacyPending ? { ...legacyPending, account_scope: state.accountScope, legacy: true } : null);
       state.pendingTransactionStorageInvalid = Boolean(state.pendingTransactions.__legacy_or_invalid);
       if (state.pendingTransaction) state.activeId = state.pendingTransaction.portfolio_id;
       state.portfolios = response.portfolios;
@@ -439,6 +442,7 @@
       try {
         // Reconfirm persistence on every attempt. Never send a write with an
         // idempotency key that cannot survive a reload or uncertain response.
+        if (pending.legacy) state.legacyPendingIgnoredForScope = state.accountScope;
         const scopedPending = { key: pending.key, portfolio_id: pending.portfolio_id,
           account_scope: state.accountScope };
         const nextEntries = { ...state.pendingTransactions, [state.accountScope]: scopedPending };
@@ -631,6 +635,7 @@
     state.pendingTransactions = persistPendingTransactions({
       ...stored, [state.accountScope]: scoped
     });
+    state.legacyPendingIgnoredForScope = state.accountScope;
     state.pendingTransaction = scoped;
     return true;
   }
@@ -689,6 +694,7 @@
           if (fallbackId && state.portfolios.some(item => item.id === fallbackId)) {
             await refresh(fallbackId);
           }
+          state.legacyPendingIgnoredForScope = state.accountScope;
           state.pendingTransaction = null;
           setFormStatus("A legacy retry key is preserved for its original account. It is not committed under this account; this account may continue.", true);
         } else {

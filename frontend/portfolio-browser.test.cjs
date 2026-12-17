@@ -714,9 +714,12 @@ async function main() {
     await otherAccountPage.locator("#portfolio-tx-date").fill("2026-12-15");
     await otherAccountPage.locator("#portfolio-transaction-form button[type=submit]").click();
     await otherAccountPage.waitForFunction(()=>document.querySelector("#portfolio-transactions").textContent.includes("NICA"));
-    await otherAccountPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("preserved for its original account"));
     assert.equal((await legacyPending(otherAccountPage)).key,"legacy-other-account-key");
     assert.equal(await pendingEntry(otherAccountPage,"b".repeat(64)),null);
+    const otherAccountWrite=state.calls.find(x=>x.method==="POST"&&x.path.endsWith("/transactions")&&x.data.symbol==="NICA");
+    assert.ok(otherAccountWrite);
+    assert.notEqual(otherAccountWrite.data.idempotency_key,"legacy-other-account-key",
+      "a legacy key from another account must never be reused for this account's new transaction");
     assert.equal(state.transactions.filter(x=>x.symbol==="NICA"&&x.portfolio_id==="p-other").length,1);
     await otherAccountContext.close();
     state.accountScope=accountScope;

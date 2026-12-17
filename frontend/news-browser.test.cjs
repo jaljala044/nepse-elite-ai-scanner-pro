@@ -74,21 +74,29 @@ async function main(){
     assert.equal(filtered.date_to,"2026-12-16");
 
     await page.locator("#chart-symbol").fill("NABIL");
+    await page.evaluate(()=>document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{symbol:"NABIL"}})));
     await page.locator("#sd-button-news").click();
-    await page.waitForFunction(()=>document.querySelector("#sd-news-status").textContent.includes("1 matching headlines"));
+    await page.waitForFunction(()=>document.querySelector("#sd-news-status").textContent.includes("1 headlines"));
     assert.equal(await page.locator("#sd-news-items article").count(),1);
     const companyQuery=calls.at(-1);
     assert.equal(companyQuery.symbol,"NABIL");
     assert.equal(await page.locator("#sd-news-items h3 a").getAttribute("href"),item.source_url);
 
-    await page.locator("#chart-symbol").fill("CFCL");
+    const callsBeforeRedraw=calls.length;
+    await page.evaluate(()=>document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{symbol:"NABIL",frame:"weekly"}})));
+    assert.equal(calls.length,callsBeforeRedraw,"same-symbol chart redraw must not trigger or clear company news");
+    assert.equal(await page.locator("#sd-news-items article").count(),1);
+    await page.evaluate(()=>document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{symbol:"CFCL"}})));
     assert.match(await page.locator("#sd-news-status").textContent(),/CFCL/);
     assert.equal(await page.locator("#sd-news-items article").count(),0);
     await page.locator("#sd-button-news").click();
     await page.waitForFunction(()=>document.querySelector("#sd-news-items .news-empty"));
-    assert.match(await page.locator("#sd-news-items").textContent(),/exact symbol CFCL/);
+    assert.match(await page.locator("#sd-news-items").textContent(),/some publishers are unavailable or empty/);
     assert.equal(calls.at(-1).symbol,"CFCL");
 
+    await page.evaluate(()=>document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{symbol:""}})));
+    assert.match(await page.locator("#sd-news-status").textContent(),/Select a valid chart symbol/);
+    assert.equal(await page.locator("#sd-news-items article").count(),0);
     await page.evaluate(()=>document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{symbol:"NABIL"}})));
     assert.match(await page.locator("#sd-news-status").textContent(),/NABIL/);
     assert.deepEqual(errors,[]);

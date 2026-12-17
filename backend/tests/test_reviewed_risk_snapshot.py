@@ -241,17 +241,29 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                          "stale_or_unverified")
 
     def test_stale_history_cannot_pass_price_derived_research_gates(self):
-        next_day = (date.fromisoformat(self.latest_verified_session)
-                    + timedelta(days=1))
-        result = self.evaluate(
-            record_ids=[*self.ids, self.history_id],
-            session_calendar={
-                next_day: {"status": "verified_open", "source_id": "synthetic-source"},
-            },
-        )
+        from unittest.mock import patch
+        record_ids = [*self.ids, self.history_id]
+        original = read_reviewed_capture
+        def stale_capture(record_id, **kwargs):
+            record, payload = original(record_id, **kwargs)
+            if record_id == self.history_id:
+                history = record["history"][:-1]
+                record = {
+                    **record, "history": history,
+                    "reviewed_sessions": [row["session_date"] for row in history],
+                }
+            return record, payload
+        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=stale_capture), \\
+             patch("app.reviewed_risk_snapshot.verify_reviewed_capture", return_value=True):
+            result = self.evaluate(
+                record_ids=record_ids, session_calendar=self.session_calendar,
+            )
         features = result["reviewed_price_features"]
-        self.assertEqual(features["last_session"], self.latest_verified_session)
+        self.assertEqual(result["latest_verified_session"], self.latest_verified_session)
+        self.assertEqual(features["last_session"], (date.fromisoformat(self.latest_verified_session)
+                                                     - timedelta(days=1)).isoformat())
         self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
+        self.assertIn(self.latest_verified_session, features["missing_history_sessions"])
         for name in ("data_quality", "trend_structure", "volume_confirmation"):
             self.assertEqual(result["named_gate_research"][name]["research_status"],
                              "unavailable")

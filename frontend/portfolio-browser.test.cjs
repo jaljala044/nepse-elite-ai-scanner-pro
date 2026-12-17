@@ -305,6 +305,11 @@ async function main() {
     assert.equal(state.transactions.length,beforeCollisionTransactions);
     assert.equal(state.requests.slice(collisionRequestStart).some(x=>x.queryKeys.includes("idempotency_key")),false);
     state.forceIdempotencyConflict=false;
+    const collisionArchiveStatus=await page.evaluate(async id=>{
+      const response=await fetch("/v1/portfolios/"+encodeURIComponent(id),{method:"DELETE"});
+      return response.status;
+    },collisionPortfolio.id);
+    assert.equal(collisionArchiveStatus,204);
     await collisionPage.close();
     state.authDenied = true;
     state.authStatus = 401;

@@ -4,7 +4,7 @@ from app.unified_portfolio_event_engine import run_unified_portfolio_event_ledge
 
 class UnifiedPortfolioEventEngineTests(unittest.TestCase):
     def setUp(self):
-        self.days = ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-06", "2025-01-07"]
+        self.days = ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-06", "2025-01-07", "2025-01-08"]
         self.cutoff = "2025-01-08T15:00:00+05:45"
         self.base = {"status": "verified", "source_id": "source-1",
                      "available_at": "2025-01-01T09:00:00+05:45"}

@@ -95,7 +95,20 @@ def build_candidate_rows(
             classification = "observed_candidate_yonepse_row_missing"
         else:
             classification = "observed_session_candidate_unverified"
-        ohlcv_scope = market.get("ohlcv_audit_scope_status", "within_audit_scope")
+        if "ohlcv_audit_scope_status" in market:
+            ohlcv_scope = market["ohlcv_audit_scope_status"]
+        elif day in market_rows:
+            # Backward compatibility for explicit rows from older audit reports.
+            ohlcv_scope = "within_audit_scope"
+        elif market_report.get("ohlcv_audit_scope_status") == "recorded":
+            cutoff = market_report.get("ohlcv_audit_start_date")
+            ohlcv_scope = (
+                "before_audit_start_date" if cutoff and day < str(cutoff)
+                else "within_audit_scope"
+            )
+        else:
+            # A closure or mirror-only date has no OHLCV row to inherit scope from.
+            ohlcv_scope = "scope_not_recorded"
         ohlcv_in_scope = ohlcv_scope == "within_audit_scope"
         ohlcv = (market.get("ohlcv_sources") or {}) if ohlcv_in_scope else {}
         floorsheet = market.get("floorsheet_sources_file_count") or {}

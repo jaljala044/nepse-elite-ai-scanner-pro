@@ -74,17 +74,29 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
 
 
     def test_stale_or_missing_latest_verified_session_withholds_research_gates(self):
-        stale = self.evaluate(latest_verified_session="2026-12-14")
-        self.assertEqual(stale["last_session"], "2026-12-13")
-        self.assertEqual(stale["session_coverage_status"], "stale_or_unverified")
-        self.assertEqual(stale["research_checks"]["data_quality"], "unavailable")
-        self.assertEqual(stale["research_checks"]["trend_structure"], "unavailable")
-        self.assertEqual(stale["research_checks"]["volume_confirmation"], "unavailable")
-        missing = self.evaluate(latest_verified_session=None)
-        self.assertEqual(missing["research_checks"]["volume_confirmation"], "unavailable")
-        unverified_calendar = self.evaluate(verified_sessions=None)
-        self.assertEqual(unverified_calendar["session_coverage_status"], "stale_or_unverified")
-        self.assertEqual(unverified_calendar["research_checks"]["data_quality"], "unavailable")
+        with patch("app.reviewed_price_features.quality_errors", return_value=[]), \\
+             patch("app.reviewed_price_features.minervini_trend_template",
+                   return_value={"status": "observed", "checks": {"trend": True}}), \\
+             patch("app.reviewed_price_features.volume_vsa_features",
+                   return_value={"status": "observed", "interpretation": "demand_response_observed"}), \\
+             patch("app.reviewed_price_features.detect_structure",
+                   return_value={"status": "screened", "bias": "bullish"}):
+            complete = self.evaluate()
+            self.assertEqual(complete["research_checks"]["trend_structure"], "pass")
+            self.assertEqual(complete["research_checks"]["volume_confirmation"], "pass")
+
+            stale = self.evaluate(latest_verified_session="2026-12-14")
+            self.assertEqual(stale["last_session"], "2026-12-13")
+            self.assertEqual(stale["session_coverage_status"], "stale_or_unverified")
+            missing = self.evaluate(latest_verified_session=None)
+            unverified_calendar = self.evaluate(verified_sessions=None)
+
+        for result in (stale, missing, unverified_calendar):
+            self.assertEqual(result["research_checks"]["data_quality"], "unavailable")
+            self.assertEqual(result["research_checks"]["trend_structure"], "unavailable")
+            self.assertEqual(result["research_checks"]["volume_confirmation"], "unavailable")
+        self.assertEqual(unverified_calendar["session_coverage_status"],
+                         "stale_or_unverified")
 
     def test_missing_middle_open_session_withholds_price_derived_gates(self):
         first = {**self.row, "session_date": "2026-12-11"}
@@ -94,10 +106,23 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
             "history": [first, last],
             "reviewed_sessions": ["2026-12-11", "2026-12-13"],
         }
-        result = self.evaluate(
-            record, latest_verified_session="2026-12-13",
-            verified_sessions={"2026-12-11", "2026-12-12", "2026-12-13"},
-        )
+        with patch("app.reviewed_price_features.quality_errors", return_value=[]), \\
+             patch("app.reviewed_price_features.minervini_trend_template",
+                   return_value={"status": "observed", "checks": {"trend": True}}), \\
+             patch("app.reviewed_price_features.volume_vsa_features",
+                   return_value={"status": "observed", "interpretation": "demand_response_observed"}), \\
+             patch("app.reviewed_price_features.detect_structure",
+                   return_value={"status": "screened", "bias": "bullish"}):
+            complete = self.evaluate(
+                record, latest_verified_session="2026-12-13",
+                verified_sessions={"2026-12-11", "2026-12-13"},
+            )
+            self.assertEqual(complete["research_checks"]["trend_structure"], "pass")
+            self.assertEqual(complete["research_checks"]["volume_confirmation"], "pass")
+            result = self.evaluate(
+                record, latest_verified_session="2026-12-13",
+                verified_sessions={"2026-12-11", "2026-12-12", "2026-12-13"},
+            )
         self.assertEqual(result["session_coverage_status"], "stale_or_unverified")
         self.assertEqual(result["missing_history_sessions"], ["2026-12-12"])
         self.assertEqual(result["research_checks"]["data_quality"], "unavailable")
@@ -112,11 +137,24 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
             "history": [first, last],
             "reviewed_sessions": ["2026-12-11", "2026-12-13"],
         }
-        result = self.evaluate(
-            record, latest_verified_session="2026-12-13",
-            verified_sessions={"2026-12-11", "2026-12-13"},
-            unresolved_open_sessions={"2026-12-12"},
-        )
+        with patch("app.reviewed_price_features.quality_errors", return_value=[]), \\
+             patch("app.reviewed_price_features.minervini_trend_template",
+                   return_value={"status": "observed", "checks": {"trend": True}}), \\
+             patch("app.reviewed_price_features.volume_vsa_features",
+                   return_value={"status": "observed", "interpretation": "demand_response_observed"}), \\
+             patch("app.reviewed_price_features.detect_structure",
+                   return_value={"status": "screened", "bias": "bullish"}):
+            complete = self.evaluate(
+                record, latest_verified_session="2026-12-13",
+                verified_sessions={"2026-12-11", "2026-12-13"},
+            )
+            self.assertEqual(complete["research_checks"]["trend_structure"], "pass")
+            self.assertEqual(complete["research_checks"]["volume_confirmation"], "pass")
+            result = self.evaluate(
+                record, latest_verified_session="2026-12-13",
+                verified_sessions={"2026-12-11", "2026-12-13"},
+                unresolved_open_sessions={"2026-12-12"},
+            )
         self.assertEqual(result["session_coverage_status"], "stale_or_unverified")
         self.assertEqual(result["missing_history_sessions"], [])
         self.assertEqual(result["unresolved_open_sessions"], ["2026-12-12"])

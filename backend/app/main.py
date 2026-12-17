@@ -1,7 +1,10 @@
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 from .broker_context_server import server_context
 from .broker_mode_research import mode_research
@@ -31,6 +34,29 @@ import logging
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
+
+@app.middleware("http")
+async def horizon_private_response_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/v1/research/horizon-screen":
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def horizon_validation_errors(request: Request, exc: RequestValidationError):
+    if request.url.path != "/v1/research/horizon-screen":
+        return await request_validation_exception_handler(request, exc)
+    details = [{
+        "loc": [str(part) for part in error.get("loc", ())],
+        "msg": str(error.get("msg", "Invalid request")),
+        "type": str(error.get("type", "value_error")),
+    } for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": details},
+        headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"})
+
+
 app.add_middleware(BrokerResearchSecurity)
 app.include_router(horizon_research_router)
 

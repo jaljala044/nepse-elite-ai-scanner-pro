@@ -81,6 +81,13 @@ class CaptureReadbackTests(unittest.TestCase):
     def test_payload_limit(self):
         self.assertIsNone(self.read(max_payload_bytes=len(self.payload) - 1))
 
+    def test_equivalent_receipt_timestamp_offsets_match_by_instant(self):
+        self.change("UPDATE source_captures SET received_at=?",
+                    ["2026-01-05T05:01:00+00:00"])
+        record, payload = self.read()
+        self.assertEqual(payload, self.payload)
+        self.assertEqual(record["record_id"], self.record_id)
+
     def test_forged_catalog_status(self):
         self.change("UPDATE normalized_evidence_records SET finality_status='final'")
         self.assertIsNone(self.read())

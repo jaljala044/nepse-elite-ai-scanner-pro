@@ -30,6 +30,8 @@ function harness(initialValue){
   const elements=new Map();
   const get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id);};
   get("chart-frame").value="daily";get("chart-count").value="80";get("chart-ipda").value="0";get("chart-tool").value="none";
+  for(const [key,value] of Object.entries(colorDefaults))get("chart-color-"+key).value=value;
+  get("chart-band-multiplier").value="2";
   const documentListeners={};
   const document={getElementById:get,addEventListener(type,fn){(documentListeners[type]??=[]).push(fn);},dispatchEvent(){return true;}};
   const globalListeners={};
@@ -51,6 +53,17 @@ function testFailedResetSurvivesNextVisibilitySave(){
   const saved=JSON.parse(h.localStorage.value);
   assert.equal(saved.periods.rsi,14,"visibility save must carry forward the pending applied reset");
   assert.equal(saved.visibility["chart-ema9"],true);
+}
+function testFailedApplySurvivesNextVisibilitySave(){
+  const h=harness(JSON.stringify(record({rsi:11})));
+  h.get("chart-period-rsi").value="14";
+  h.localStorage.failWrites=true;
+  h.get("chart-settings-apply").fire("click");
+  assert.equal(JSON.parse(h.localStorage.value).periods.rsi,11,"failed Apply must not claim persistence");
+  h.localStorage.failWrites=false;
+  h.get("chart-ema9").checked=true;
+  h.get("chart-ema9").fire("change");
+  assert.equal(JSON.parse(h.localStorage.value).periods.rsi,14,"visibility save must retain failed applied settings");
 }
 function testUnsavedFormDraftIsNotPersistedByVisibilitySave(){
   const h=harness(JSON.stringify(record({rsi:11})));
@@ -86,6 +99,7 @@ function testDatedLatestCandleLabelCannotBecomeStale(){
   }
 }
 testFailedResetSurvivesNextVisibilitySave();
+testFailedApplySurvivesNextVisibilitySave();
 testUnsavedFormDraftIsNotPersistedByVisibilitySave();
 testStaleStorageNotificationReadsCurrentStoredRecord();
 testResetRepairsMalformedStoredJson();

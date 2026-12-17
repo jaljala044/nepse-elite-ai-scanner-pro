@@ -781,3 +781,7 @@ for _news_route in news_router.routes:
         tags=_news_route.tags,
         name=_news_route.name,
     )
+
+# CH07 private chart-display preferences; existing account middleware applies.
+from .chart_preferences import router as chart_preferences_router
+app.include_router(chart_preferences_router)

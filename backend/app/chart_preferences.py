@@ -1,5 +1,6 @@
 """Account-scoped, revision-checked chart display preferences."""
 import json
+import hashlib
 import math
 import re
 from contextlib import closing
@@ -13,7 +14,7 @@ PERIODS = set("ema9 ema21 ema200 ema55 ema20 ema50 sma50 bands rsi rsi-smoothing
 COLORS = set("ema9 ema21 ema200 ema55 ema20 ema50 sma50 bands".split())
 VISIBILITY = {"chart-" + x for x in "price-markers ema9 ema21 ema200 ema55 ema20 ema50 sma50 bands rsi macd atr rvol obv mfi adx supertrend psar swings levels profile".split()}
 SCALARS = {"version", "periods", "colors", "visibility", "bandMultiplier", "rsiSmoothing", "psarStep", "psarMax", "lineWidth", "lineStyle", "lineOpacity", "panelHeight"}
-MAX_BODY = 8192
+MAX_BODY = 65536
 
 
 def number(value, low, high):
@@ -42,6 +43,36 @@ def valid_settings(s):
     )
 
 
+def valid_layouts(entries):
+    if type(entries) is not list or len(entries) > 20:
+        return False
+    ids, names = set(), set()
+    for e in entries:
+        if type(e) is not dict or set(e) != {"id", "name", "layout"}:
+            return False
+        i, n, x = e["id"], e["name"], e["layout"]
+        if not isinstance(i, str) or not i.strip() or len(i) > 128 or not isinstance(n, str) or not n.strip() or len(n) > 40:
+            return False
+        if i in ids or n in names:
+            return False
+        ids.add(i)
+        names.add(n)
+        if type(x) is not dict or set(x) != {"version","frame","count","periods","colors","checks","smoothing","multiplier","step","max","width","opacity","height","style"}:
+            return False
+        if x["frame"] not in ("daily","weekly","monthly") or type(x["count"]) is not int or not 20 <= x["count"] <= 200 or type(x["checks"]) is not dict:
+            return False
+        if not valid_settings({"version":x["version"],"periods":x["periods"],"colors":x["colors"],
+            "visibility":{"chart-"+k:v for k,v in x["checks"].items()},"bandMultiplier":x["multiplier"],
+            "rsiSmoothing":x["smoothing"],"psarStep":x["step"],"psarMax":x["max"],"lineWidth":x["width"],
+            "lineOpacity":x["opacity"],"panelHeight":x["height"],"lineStyle":x["style"]}):
+            return False
+    return True
+
+
+def scope(owner):
+    return hashlib.sha256(("chart-preferences:" + owner).encode()).hexdigest()
+
+
 def connection():
     c = _connect()
     try:
@@ -55,10 +86,12 @@ def connection():
 
 def current(c, owner):
     row = c.execute("SELECT revision, settings FROM chart_preferences WHERE owner=?", (owner,)).fetchone()
-    return {"revision": row[0], "settings": json.loads(row[1])} if row else {"revision": None, "settings": None}
+    data = json.loads(row[1]) if row else None
+    return {"account_scope": scope(owner), "revision": row[0] if row else None,
+            "settings": data["settings"] if data else None, "layouts": data["layouts"] if data else []}
 
 
-def replace(owner, expected, settings):
+def replace(owner, expected, settings, layouts):
     with closing(connection()) as c, c:
         c.execute("BEGIN IMMEDIATE")
         prior = current(c, owner)
@@ -66,11 +99,11 @@ def replace(owner, expected, settings):
             raise HTTPException(409, "Chart preferences changed; retrieve latest before retrying")
         if settings is None:
             c.execute("DELETE FROM chart_preferences WHERE owner=?", (owner,))
-            return {"revision": None, "settings": None}
+            return {"account_scope": scope(owner), "revision": None, "settings": None, "layouts": []}
         revision = uuid4().hex
         c.execute("INSERT INTO chart_preferences VALUES (?, ?, ?) ON CONFLICT(owner) DO UPDATE SET revision=excluded.revision, settings=excluded.settings",
-                  (owner, revision, json.dumps(settings, allow_nan=False, separators=(",", ":"))))
-        return {"revision": revision, "settings": settings}
+                  (owner, revision, json.dumps({"settings": settings, "layouts": layouts}, allow_nan=False, separators=(",", ":"))))
+        return {"account_scope": scope(owner), "revision": revision, "settings": settings, "layouts": layouts}
 
 
 def unique_keys(pairs):
@@ -95,12 +128,12 @@ async def read_payload(request, *, delete=False):
         raw.extend(chunk)
     try:
         obj = json.loads(raw, object_pairs_hook=unique_keys)
-        if type(obj) is not dict or set(obj) != ({"revision"} if delete else {"revision", "settings"}):
+        if type(obj) is not dict or set(obj) != ({"revision", "account_scope"} if delete else {"revision", "account_scope", "settings", "layouts"}):
             raise ValueError()
         rev = obj["revision"]
         if rev is not None and (type(rev) is not str or not re.fullmatch(r"[0-9a-f]{32}", rev)):
             raise ValueError()
-        if not delete and not valid_settings(obj["settings"]):
+        if not delete and (not valid_settings(obj["settings"]) or not valid_layouts(obj["layouts"])):
             raise ValueError()
     except (ValueError, TypeError, RecursionError, OverflowError):
         raise HTTPException(422, "Invalid chart preference payload")
@@ -117,11 +150,15 @@ def get_preferences(owner: str = Depends(principal)):
 async def put_preferences(request: Request, owner: str = Depends(principal)):
     from starlette.concurrency import run_in_threadpool
     obj = await read_payload(request)
-    return await run_in_threadpool(replace, owner, obj["revision"], obj["settings"])
+    if obj["account_scope"] != scope(owner):
+        raise HTTPException(409, "Account changed")
+    return await run_in_threadpool(replace, owner, obj["revision"], obj["settings"], obj["layouts"])
 
 
 @router.delete("")
 async def delete_preferences(request: Request, owner: str = Depends(principal)):
     from starlette.concurrency import run_in_threadpool
     obj = await read_payload(request, delete=True)
-    return await run_in_threadpool(replace, owner, obj["revision"], None)
+    if obj["account_scope"] != scope(owner):
+        raise HTTPException(409, "Account changed")
+    return await run_in_threadpool(replace, owner, obj["revision"], None, [])

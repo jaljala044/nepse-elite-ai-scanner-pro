@@ -49,7 +49,10 @@ def load_calendar_bytes(payload: bytes) -> dict[date, dict[str, str]]:
         raise ValueError("calendar encoding invalid") from exc
     entries: dict[date, dict[str, str]] = {}
     reader = csv.DictReader(io.StringIO(text, newline=""))
-    missing = set(CALENDAR_FIELDS) - set(reader.fieldnames or [])
+    fieldnames = reader.fieldnames or []
+    if len(fieldnames) != len(set(fieldnames)):
+        raise ValueError("calendar duplicate column names")
+    missing = set(CALENDAR_FIELDS) - set(fieldnames)
     if missing:
         raise ValueError("calendar missing columns: " + ", ".join(sorted(missing)))
     for line, raw in enumerate(reader, 2):

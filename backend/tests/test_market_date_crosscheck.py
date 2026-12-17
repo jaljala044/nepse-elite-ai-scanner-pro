@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from build_market_date_crosscheck import INDEX_RE, index_path_date, load_floorsheet_dates, validate_index_csv, build_crosscheck
+from build_market_date_crosscheck import INDEX_RE, index_path_date, load_floorsheet_dates, validate_index_csv, ohlcv_audit_scope_status
 
 
 class MarketDateCrosscheckTests(unittest.TestCase):
@@ -80,7 +80,10 @@ class MarketDateCrosscheckTests(unittest.TestCase):
                 ]}
             },
         }
-        self.assertEqual(audit["start_date"], "2015-01-01")
+        self.assertEqual(ohlcv_audit_scope_status(audit, "2014-12-31"), "before_audit_start_date")
+        self.assertEqual(ohlcv_audit_scope_status(audit, "2015-01-01"), "within_audit_scope")
+        self.assertEqual(ohlcv_audit_scope_status({}, "2014-12-31"), "scope_not_recorded")
+        self.assertEqual(ohlcv_audit_scope_status({"start_date": None}, "2014-12-31"), "within_audit_scope")
 
     def test_floorsheet_manifest_dates_group_by_source(self):
         with tempfile.TemporaryDirectory() as temp:

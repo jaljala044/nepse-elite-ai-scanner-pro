@@ -282,9 +282,16 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("exact ledger readback is not verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NIBL").length,1);
     state.wrongTransactionPayloadFor = "";
+    // Recovery must preserve a newer editable draft, even on the same portfolio.
+    await page.locator("#portfolio-tx-symbol").fill("NEW DRAFT");
+    await page.locator("#portfolio-tx-quantity").fill("17");
     await page.locator("#portfolio-refresh").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Recovered and verified"));
     assert.equal(state.transactions.filter(x=>x.symbol==="NIBL").length,1);
+    assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"NEW DRAFT");
+    assert.equal(await page.locator("#portfolio-tx-quantity").inputValue(),"17");
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem("nepse.portfolio.pending-transaction.v1")),null);
+    await page.locator("#portfolio-transaction-form button[type=reset]").click();
 
     // Drafts remain bound to the portfolio selected when editing began.
     const secondPortfolio = await page.evaluate(async () => {

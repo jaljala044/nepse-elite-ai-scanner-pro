@@ -1,5 +1,6 @@
 """Authenticated HTTP routes for private portfolio accounting."""
 from decimal import Decimal
+import hashlib
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
@@ -15,6 +16,10 @@ class PortfolioCreate(BaseModel):
 
 class PortfolioUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
+
+
+class PortfolioTransactionRecovery(BaseModel):
+    idempotency_key: str = Field(min_length=1, max_length=200)
 
 
 class PortfolioTransactionCreate(BaseModel):
@@ -33,7 +38,12 @@ def _owner(request: Request) -> str:
 
 @router.get("")
 def portfolios(request: Request):
-    return {"portfolios": service.list_portfolios(_owner(request))}
+    owner = _owner(request)
+    # Opaque stable account scope lets the browser isolate pending retry keys
+    # across account switches without exposing the authenticated subject.
+    account_scope = hashlib.sha256(owner.encode("utf-8")).hexdigest()
+    return {"account_scope": account_scope,
+            "portfolios": service.list_portfolios(owner)}
 
 
 @router.post("", status_code=201)
@@ -42,6 +52,34 @@ def create_portfolio(payload: PortfolioCreate, request: Request):
         return service.create_portfolio(_owner(request), payload.name)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/transactions/reconcile")
+def transaction_by_idempotency_key_body(payload: PortfolioTransactionRecovery, request: Request):
+    """Resolve an uncertain write without placing its opaque key in access-log URLs."""
+    try:
+        result = service.transaction_by_idempotency_key(_owner(request), payload.idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Transaction not found")
+    return result
+
+
+@router.post("/transactions/reconcile-ledger")
+def transaction_reconciliation_by_idempotency_key_body(
+    payload: PortfolioTransactionRecovery, request: Request
+):
+    """Verify the owner's exact ledger snapshot without logging the retry key in a URL."""
+    try:
+        result = service.transaction_reconciliation_by_idempotency_key(
+            _owner(request), payload.idempotency_key
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Transaction not found")
+    return result
 
 
 @router.get("/{portfolio_id}")

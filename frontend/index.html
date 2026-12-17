@@ -33,12 +33,12 @@
 <label for="portfolio-tx-price">Price per share (NPR)<input id="portfolio-tx-price" inputmode="decimal" required placeholder="593.00"></label>
 <label for="portfolio-tx-fees">Fees (NPR)<input id="portfolio-tx-fees" inputmode="decimal" value="0" required placeholder="0"></label>
 <label for="portfolio-tx-date">Trade date<input id="portfolio-tx-date" type="date" required></label>
-</div><button type="submit">Save transaction</button></form>
+</div><button type="submit">Save transaction</button><button type="reset" class="secondary-button">Discard draft</button></form>
 <form id="portfolio-preference-form" class="portfolio-form" hidden novalidate><h3>Holding preferences</h3><p class="portfolio-help">Set preferences for a symbol already present in this portfolio's transaction ledger.</p><div class="portfolio-form-grid">
 <label for="portfolio-pref-symbol">Holding symbol<input id="portfolio-pref-symbol" maxlength="20" required placeholder="CFCL"></label>
 <label for="portfolio-pref-horizon">Investment horizon<select id="portfolio-pref-horizon"><option value="short_term">Short term</option><option value="one_to_three_months">1–3 months</option><option value="three_to_six_months">3–6 months</option><option value="long_term">Long term</option></select></label>
 <label for="portfolio-pref-risk">Risk preference<select id="portfolio-pref-risk"><option value="capital_protection">Capital protection</option><option value="balanced">Balanced</option><option value="aggressive_growth">Aggressive growth</option></select></label>
-</div><button type="submit">Save holding preferences</button></form>
+</div><button type="submit">Save holding preferences</button><button type="reset" class="secondary-button">Discard draft</button></form>
 <p id="portfolio-form-status" role="status" aria-live="polite"></p>
 <h3>Positions</h3><div id="portfolio-positions"></div><h3>Ledger cost-basis allocation</h3><p>Share of recorded acquisition cost only. This is not current market exposure, sector allocation or a risk score.</p><div id="portfolio-allocation"></div>
 <section class="portfolio-break-even" aria-labelledby="portfolio-break-even-title"><h3 id="portfolio-break-even-title">Break-even price scenario</h3><p class="portfolio-help">Estimate the minimum gross sale price needed to recover recorded ledger cost under assumptions you enter. Rates are scenario inputs, not current statutory tax or broker tariffs; they are not saved or applied to the ledger.</p>

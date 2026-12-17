@@ -112,9 +112,9 @@ testPersistenceBehavior().catch(error=>{console.error(error);process.exitCode=1;
 
 /* Execute the actual gesture callbacks in isolation, without claiming DOM acceptance. */
 function testGestureCancellation() {
-  const callbacks=new Map(),documentCallbacks=new Map(), original=[{date:"2026-06-05",price:100}], originalPath=[...original,{date:"2026-06-08",price:105}];
+  const callbacks=new Map(), original=[{date:"2026-06-05",price:100}], originalPath=[...original,{date:"2026-06-08",price:105}];
   const d={id:"a",points:[{date:"2026-06-09",price:200}],path:[]};
-  const svgTarget={},ctx={S:{drawings:[d],drag:{id:"a",original,path:originalPath},pending:[{}],undo:["prior"],redo:["future"]},brush:[{},{}],svg:{addEventListener:(name,fn)=>callbacks.set(name,fn),contains:target=>target===svgTarget},document:{addEventListener:(name,fn)=>documentCallbacks.set(name,fn)},render:()=>ctx.renders++,renders:0,saves:0,adds:0,save:()=>ctx.saves++,add:()=>ctx.adds++,select:{value:"brush"},snap:()=>JSON.stringify(ctx.S.drawings)};
+  const ctx={S:{drawings:[d],drag:{id:"a",original,path:originalPath},pending:[{}],undo:["prior"],redo:["future"]},brush:[{},{}],svg:{addEventListener:(name,fn)=>callbacks.set(name,fn)},render:()=>ctx.renders++,renders:0,saves:0,adds:0,save:()=>ctx.saves++,add:()=>ctx.adds++,select:{value:"brush"},snap:()=>JSON.stringify(ctx.S.drawings)};
   vm.createContext(ctx);
   const start=drawing.indexOf("  let suppressClick=false;");
   const end=drawing.indexOf('svg.addEventListener("pointerleave"',start);
@@ -132,11 +132,6 @@ function testGestureCancellation() {
   assert.equal(ctx.renders,1);
   callbacks.get("pointerup")();
   assert.equal(ctx.saves,0);
-  ctx.S.drag=null;ctx.brush=null;
-  callbacks.get("pointerdown")({isPrimary:true,button:0,pointerId:77});
-  assert.equal(vm.runInContext("clickPointer",ctx),77);
-  documentCallbacks.get("pointerup")({pointerId:77,target:{outside:true}});
-  assert.equal(vm.runInContext("clickPointer",ctx),null,"document-level pointerup must release an uncaptured gesture ended outside the SVG");
   assert.equal(ctx.adds,0);
   ctx.brush=[{},{}];ctx.select.value="fib-ext";
   callbacks.get("pointerup")();

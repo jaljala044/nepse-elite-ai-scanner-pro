@@ -406,11 +406,18 @@ def build_trade_plan(plan: dict, *, horizon: str,
                 addon_risk_per_unit = addon_entry_cost - addon_stop_net
                 if addon_risk_per_unit <= 0:
                     raise ValueError("nonpositive_addon_risk_per_unit")
-                addon_budget = equity * _percent_cap(
-                    sizing.get("addon_risk_pct", "0"),
-                    "addon_risk_pct") / 100 if sizing.get(
-                        "addon_risk_pct") is not None else risk_budget - \
-                    qty * risk_per_unit
+                remaining_risk_budget = max(
+                    Decimal(0), risk_budget - qty * risk_per_unit)
+                requested_addon_budget = (
+                    equity * _percent_cap(
+                        sizing.get("addon_risk_pct"), "addon_risk_pct") / 100
+                    if sizing.get("addon_risk_pct") is not None
+                    else remaining_risk_budget
+                )
+                # Explicit add-on budgets are subordinate to the whole-plan
+                # risk budget; they can never increase total stop risk.
+                addon_budget = min(requested_addon_budget,
+                                   remaining_risk_budget)
                 addon_qty = int(max(Decimal(0), min(
                     qty,
                     (addon_budget / addon_risk_per_unit).to_integral_value(

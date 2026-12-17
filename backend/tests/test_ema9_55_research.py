@@ -243,6 +243,12 @@ class NextSessionEntryTests(unittest.TestCase):
         self.assertFalse(result["production_eligible"])
         self.assertEqual(result["trailing_stop_status"], "OWNER_CONFIRMED_MANUAL_TRAIL")
 
+    def test_missing_entry_evidence_fails_closed_without_exception(self):
+        result = qualify_next_session_entry()
+        self.assertEqual(result["action"], "NO TRADE")
+        self.assertFalse(result["production_eligible"])
+        self.assertEqual(result["reason"], "daily_setup_conditions_not_met")
+
     def test_gap_up_above_three_percent_is_rejected(self):
         result = qualify_next_session_entry(**{**self.base, "next_session_open": 114.34})
         self.assertEqual(result["reason"], "next_session_gap_exceeds_3_percent")
@@ -256,6 +262,8 @@ class NextSessionEntryTests(unittest.TestCase):
 
     def test_volume_below_ten_thousand_is_rejected(self):
         result = qualify_next_session_entry(**{**self.base, "confirmation_volume": 9_999})
+        self.assertEqual(result["reason"], "volume_below_10000_or_unavailable")
+        result = qualify_next_session_entry(**{**self.base, "confirmation_volume": 10**400})
         self.assertEqual(result["reason"], "volume_below_10000_or_unavailable")
 
     def test_liquidity_news_and_corporate_action_exclusions_fail_closed(self):

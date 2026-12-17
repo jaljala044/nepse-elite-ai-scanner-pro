@@ -328,6 +328,7 @@ class NewsPublisherParserTests(unittest.TestCase):
         timed_out = [row for row in result["publishers"] if row.get("error") == "TimeoutError"]
         self.assertEqual(len(timed_out), 1)
         self.assertEqual(timed_out[0]["publisher_id"], SOURCES[0]["id"])
+        self.assertEqual(sum(row["status"] == "deferred" for row in result["publishers"]), 4)
         self.assertEqual(result["status"], "partial")
         sleep(0.4)
         self.assertTrue(slow_finished.is_set())
@@ -354,15 +355,36 @@ class NewsPublisherParserTests(unittest.TestCase):
             ):
                 with ThreadPoolExecutor(max_workers=5) as pool:
                     results = list(pool.map(lambda _index: get_news(), range(5)))
-            self.assertEqual(len(calls), len(SOURCES))
+            self.assertEqual(len(calls), 3, "only the immediately runnable bounded batch is submitted")
             self.assertEqual(len({result["retrieved_at"] for result in results}), 1)
-            self.assertEqual(results[0]["available_publishers"], len(SOURCES),
-                             "successful empty publisher checks count as available coverage")
-            self.assertEqual(results[0]["status"], "available")
+            self.assertEqual(results[0]["available_publishers"], 3)
+            self.assertEqual(sum(row["status"] == "deferred" for row in results[0]["publishers"]), 4)
+            self.assertEqual(results[0]["status"], "partial")
         finally:
             with news_module._cache_lock:
                 news_module._cache.clear()
                 news_module._cache["expires"] = 0.0
+
+
+    def test_approved_publishers_are_rotated_without_queued_starvation(self):
+        from app import news_feed as news_module
+        calls = []
+        def fake_fetch(source, index):
+            calls.append(index)
+            return [], {"publisher_id": source["id"], "publisher": source["name"],
+                        "status": "empty", "headline_count": 0}
+        with (
+            patch.dict("app.news_feed.PUBLISHER_ACCESS_APPROVALS",
+                       {source["id"]: True for source in SOURCES}),
+            patch.object(news_module, "_publisher_cursor", 0),
+            patch("app.news_feed._fetch_source", side_effect=fake_fetch),
+        ):
+            results = [_refresh_news() for _ in range(3)]
+        batches = [set(calls[i:i + 3]) for i in (0, 3, 6)]
+        self.assertTrue(all(len(batch) <= 3 for batch in batches))
+        self.assertEqual(set().union(*batches), set(range(len(SOURCES))))
+        self.assertTrue(all(sum(row["status"] == "deferred" for row in r["publishers"]) ==
+                            len(SOURCES) - min(3, len(SOURCES)) for r in results))
 
 
 class NewsRouteTests(unittest.TestCase):

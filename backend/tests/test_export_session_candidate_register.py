@@ -92,6 +92,24 @@ class SessionCandidateRegisterTests(unittest.TestCase):
         self.assertEqual(rows[0]["ohlcv_sources"], "")
         self.assertEqual(rows[0]["ohlcv_symbol_counts"], "")
 
+    def test_closure_only_basic_iso_date_uses_parsed_cutoff(self):
+        market = {
+            "index_commit_sha": "index-sha",
+            "ohlcv_audit_scope_status": "recorded",
+            "ohlcv_audit_start_date": "2015-06-01",
+            "dates": [],
+        }
+        lead = {
+            "date": "20150101", "event": "closure",
+            "lead_status": "unverified_closure_candidate",
+            "evidence_level": "secondary_report", "source_id": "news",
+            "evidence_uri": "https://example.test/closure", "notes": "basic ISO date",
+        }
+        rows = build_candidate_rows(market, {"yonepse_commit_sha": "yonepse-sha", "dates": []}, [lead])
+        self.assertEqual(rows[0]["ohlcv_audit_scope_status"], "before_audit_start_date")
+        self.assertEqual(rows[0]["ohlcv_source_count"], "")
+        self.assertEqual(rows[0]["ohlcv_sources"], "")
+
     def test_out_of_scope_dates_are_not_reported_as_zero_ohlcv_sources(self):
         market = {
             "index_commit_sha": "index-sha",

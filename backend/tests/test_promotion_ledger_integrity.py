@@ -69,7 +69,7 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
                 events.append(event)
             original_lines = [json.dumps(event, sort_keys=True, separators=(",", ":"))
                               for event in events]
-            path.write_text("\\n".join(original_lines) + "\\n")
+            path.write_text("\n".join(original_lines) + "\n")
 
             result = verify_promotion_ledger(path)
             self.assertTrue(result["valid"])
@@ -104,8 +104,8 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             }
             legacy["event_sha256"] = _event_hash(legacy)
             path.write_text(
-                json.dumps(promotion, sort_keys=True, separators=(",", ":")) + "\\n"
-                + json.dumps(legacy, sort_keys=True, separators=(",", ":")) + "\\n"
+                json.dumps(promotion, sort_keys=True, separators=(",", ":")) + "\n"
+                + json.dumps(legacy, sort_keys=True, separators=(",", ":")) + "\n"
             )
             self.assertEqual(active_promoted_record_ids(path), {"RECORD-A"})
 

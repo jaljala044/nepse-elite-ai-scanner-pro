@@ -64,3 +64,20 @@ This is a hosted engineering-status snapshot only. No production deployment, can
 | #603 | `985135dc0d70dc5c4cbc12603f3d1e61247c04b4` | Draft; current main comparison remains DIVERGED (61 ahead / 36 behind; 68 changed files in the comparison before this append). | Original 435-task ordered source, B01–B50 and D01–D50 authoritative definitions, and independent reassessment of the original 40-item denominator remain missing. No blind rebase/merge. |
 
 This continuation supersedes only the status values above; all earlier dated evidence and original task/agent identities remain preserved. No canonical admission, archive mutation, production deployment or additional expenditure is authorized. Production HOLD; AI/BUY DISABLED; USD 0 additional expenditure.
+
+
+## 15:23 +04 exact-head continuation (append-only)
+
+Observed directly from GitHub on 2026-12-17:
+- Repository main head: `3b5a2e2d740fc076996093f7df30812d399b6dba`.
+- PR #603 head: `6b98fdd61d410f7307bf87632e0dcb031f5a47ed`; comparison `main...agent9/central-register-v2-2026-12-07` is **DIVERGED**, 70 commits ahead / 41 behind, merge base `d4e7f46a289d7af422586b2b50b6944f8f9f23c4`. Only the governance `unit-tests` check is present at this head and it passed. Do not treat mergeable=true as complete integration or blindly rebase this additive historical register.
+- PR #624 head: `36921519767474a638421b2e3c34d732f44d53b2`; all 14 reported hosted check runs completed SUCCESS. It remains a draft child of open/draft PR #623 (`7710cf731e53fb9c1619aba2df5c15e7c8ca198f`). The EMA module and synthetic tests implement the recovered owner rules, but the original prompt artifact remains unrecovered and no qualified point-in-time historical dataset/backtest has been supplied. Green checks do not establish historical performance or release acceptance.
+- PR #511, #695, #697, #698, #701 and #703 are confirmed merged; their merge receipts remain as recorded above. PR #696 remains open pending the specifically designated independent Agent 7/11 privacy/security acceptance.
+
+### Remaining blockers, not safe to fabricate
+1. Authoritative ordered 435-task register (original source/export or immutable location).
+2. Original B01–B50 and D01–D50 task-definition sources, or an explicit owner decision that those namespaces were never separately specified and may be retired.
+3. Agent 7's independent disposition of the original 40-item release denominator (retain 14/40 until verified; the expanded 144-row matrix is not a substitute).
+4. Original EMA prompt file and qualified point-in-time market data with source/calendar/corporate-action lineage for a real historical validation.
+
+No guessed task definitions, invented backtest results, independent-review substitution, blind rebase, merge, deployment, data admission or archive mutation. Production HOLD; AI/BUY disabled; additional expenditure $0.

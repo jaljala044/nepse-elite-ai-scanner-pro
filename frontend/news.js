@@ -113,10 +113,12 @@
     const ready = publishers.filter(item => item.status === "available" || item.status === "empty").length;
     const failed = publishers.filter(item => item.status === "unavailable");
     const empty = publishers.filter(item => item.status === "empty");
+    const pending = publishers.filter(item => item.status === "pending_approval");
     return ready + "/7 publishers available · " + (data.count ?? data.items.length) +
       " headlines · checked " + (data.retrieved_at || "unknown") +
       (empty.length ? " · no headlines: " + empty.map(item => item.publisher).join(", ") : "") +
-      (failed.length ? " · unavailable: " + failed.map(item => item.publisher).join(", ") : "");
+      (failed.length ? " · unavailable: " + failed.map(item => item.publisher).join(", ") : "") +
+      (pending.length ? " · access review pending: " + pending.map(item => item.publisher).join(", ") : "");
   }
   async function loadMarket() {
     const q = queryFilters();
@@ -145,11 +147,18 @@
       stockStatus.textContent = sourceStatus(data) + " · company symbol " + requestedSymbol + ".";
       const available = Number(data.available_publishers || 0);
       const total = Number(data.publisher_count || publishers.length);
-      const emptyMessage = available === 0
-        ? "No company headlines are shown because publisher coverage is unavailable."
-        : available < total
-          ? "No matching headline among available publishers; some publishers are unavailable or empty."
-          : "No publisher headline contains the exact symbol " + requestedSymbol + ".";
+      const sourceRows = Array.isArray(data.publishers) ? data.publishers : [];
+      const successful = sourceRows.length
+        ? sourceRows.filter(item => item.status === "available" || item.status === "empty").length
+        : available;
+      const pending = sourceRows.filter(item => item.status === "pending_approval").length;
+      const emptyMessage = successful === 0 && pending > 0
+        ? "Company headlines are disabled until each publisher's access, reuse and request-rate review is accepted."
+        : successful === 0
+          ? "No company headlines are shown because publisher coverage is unavailable."
+          : successful < total
+            ? "No matching headline among successfully checked publishers; some publishers are unavailable or empty."
+            : "No publisher headline contains the exact symbol " + requestedSymbol + ".";
       renderItems(host, data.items, emptyMessage);
     } catch (error) {
       if (error.name === "AbortError" || activeSymbol !== requestedSymbol) return;

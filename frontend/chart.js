@@ -63,6 +63,7 @@ function applySettingsPatch(record,patch){
  return merged;
 }
 async function persistSettingsPatch(patch){
+ if(remoteReady){const next=applySettingsPatch(savedSettings,patch);if(!validSettings(next))return false;syncSettings(next,true);return true;}
  unsavedSettingsPatch=mergeSettingsPatch(unsavedSettingsPatch,patch);
  try{
   const locks=globalThis.navigator?.locks;
@@ -81,6 +82,7 @@ async function persistSettingsPatch(patch){
  }catch{return false;}
 }
 async function reconcileSettingsFromStorage(){
+ if(remoteReady)return;
  try{
   const raw=localStorage.getItem(settingsKey),record=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
   if(!record)return;
@@ -207,6 +209,7 @@ async function withLayoutLock(task){
  return locks.request(layoutKey,{mode:"exclusive"},task);
 }
 async function layoutAction(action){
+ if(remoteReady){status("chart-layout-status","Clear the account view before editing browser-local layouts.");return;}
  try{
   await withLayoutLock(async()=>{
    const entries=readLayouts(),list=el("chart-layout-list"),selected=list.value;
@@ -293,7 +296,7 @@ el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed
 let remoteScope=null, remoteRevision=null, remoteReady=false, remoteBusy=false, remoteGeneration=0;
 let remoteLayouts=null;
 function clearRemote(){
- ++remoteGeneration;remoteScope=null;remoteRevision=null;remoteReady=false;remoteLayouts=null;
+ ++remoteGeneration;settingsDraftVersions.clear();unsavedSettingsPatch={};remoteScope=null;remoteRevision=null;remoteReady=false;remoteLayouts=null;
  const list=el("chart-remote-layouts");if(list)list.replaceChildren();
 }
 function remoteStatus(message){status("chart-sync-status",message);}
@@ -317,19 +320,21 @@ async function remoteAction(action){
   if(remoteReady&&remoteScope!==d.account_scope){clearRemote();restoreIndicatorSettings();draw();remoteStatus("Account changed. Retrieve again before synchronizing.");return;}
   if(action==="pull"){
    remoteScope=d.account_scope;remoteRevision=d.revision;remoteReady=true;remoteLayouts=d.layouts;renderRemoteLayouts();
-   if(d.settings){settingsDraftVersions.clear();syncSettings(cloneSettings(d.settings),true);draw();}
+   settingsDraftVersions.clear();unsavedSettingsPatch={};
+   if(d.settings){syncSettings(cloneSettings(d.settings),true);draw();}else{restoreIndicatorSettings();draw();}
    remoteStatus(d.settings?"Account snapshot retrieved in memory. Browser-local storage unchanged.":"No account snapshot. You may explicitly upload browser settings.");return;
   }
   if(!remoteReady||remoteRevision!==d.revision){remoteStatus("Retrieve current account snapshot first; no write performed.");return;}
   const body={account_scope:remoteScope,revision:remoteRevision};
   if(action==="push"){
    if(!globalThis.confirm("Upload current chart display settings and browser-local layout names to this account?"))return;
-   body.settings=cloneSettings(savedSettings);body.layouts=readLayouts().map(e=>({id:e.id,name:e.name,layout:e.layout}));
+   body.settings=cloneSettings(savedSettings);body.layouts=(remoteRevision===null?readLayouts():remoteLayouts).map(e=>({id:e.id,name:e.name,layout:e.layout}));
   }else if(!globalThis.confirm("Delete the saved account chart snapshot?"))return;
   const result=await remoteRequest(action==="push"?"PUT":"DELETE",body);
   if(generation!==remoteGeneration)return;
   if(result.account_scope!==remoteScope)throw Error("Account changed.");
   remoteRevision=result.revision;remoteLayouts=result.layouts;renderRemoteLayouts();
+  if(action==="delete"){clearRemote();restoreIndicatorSettings();draw();}
   remoteStatus(action==="push"?"Account snapshot saved.":"Account snapshot deleted.");
  }catch(e){
   if(generation!==remoteGeneration)return;
@@ -342,7 +347,7 @@ for(const action of ["pull","push","delete"])el("chart-sync-"+action)?.addEventL
 el("chart-sync-clear")?.addEventListener("click",leaveRemote);
 el("chart-remote-layout-load")?.addEventListener("click",async()=>{
  if(remoteBusy||!remoteReady)return;
- const generation=remoteGeneration;
+ remoteBusy=true;const generation=remoteGeneration;
  try{
   const d=await remoteRequest("GET");
   if(generation!==remoteGeneration)return;
@@ -353,12 +358,13 @@ el("chart-remote-layout-load")?.addEventListener("click",async()=>{
   const next={version:1,periods:x.periods,colors:x.colors,visibility:Object.fromEntries(Object.entries(x.checks).map(([k,v])=>["chart-"+k,v])),bandMultiplier:x.multiplier,rsiSmoothing:x.smoothing,psarStep:x.step,psarMax:x.max,lineWidth:x.width,lineStyle:x.style,lineOpacity:x.opacity,panelHeight:x.height};
   if(!validSettings(next))throw Error("Invalid layout.");
   settingsDraftVersions.clear();syncSettings(cloneSettings(next),true);el("chart-frame").value=x.frame;el("chart-count").value=x.count;draw();remoteStatus("Account layout loaded in memory.");
- }catch{if(generation===remoteGeneration)leaveRemote();}
+ }catch{if(generation===remoteGeneration)leaveRemote();}finally{remoteBusy=false;}
 });
 if(typeof globalThis.addEventListener==="function"){
  globalThis.addEventListener("pagehide",()=>{clearRemote();restoreIndicatorSettings();});
  globalThis.addEventListener("pageshow",event=>{if(event.persisted)leaveRemote();});
  globalThis.addEventListener("nepse-account-changed",leaveRemote);
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&(remoteReady||remoteBusy))leaveRemote();});
 }
 
 restoreIndicatorSettings();

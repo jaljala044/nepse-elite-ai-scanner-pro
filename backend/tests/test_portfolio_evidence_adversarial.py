@@ -35,9 +35,6 @@ def _resolve(eid, symbol="NABIL", record=None, **kwargs):
     provider = lambda key: {eid: record if record is not None else _record()}.get(key)
     kwargs.setdefault("quarantine_keys", None)
     kwargs.setdefault("security_master", _master(str(symbol).strip().upper()))
-    # The synthetic record is pinned to 2026-11-28. Keep ordinary fixture
-    # assertions at that explicit decision date instead of wall-clock time.
-    kwargs.setdefault("as_of", "2026-11-28")
     return evidence.resolve_price_mark(eid, symbol, record_provider=provider, **kwargs)
 
 
@@ -48,8 +45,6 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
     def _prov(self, eid, symbol="NABIL", **kwargs):
         kwargs.setdefault("quarantine_keys", None)
         kwargs.setdefault("security_master", _master(symbol))
-        # Use the same explicit cutoff as the pinned synthetic record.
-        kwargs.setdefault("as_of", "2026-11-28")
         return evidence.resolve_price_mark(eid, symbol,
                                            record_provider=self.provider({eid: kwargs.pop("record")}),
                                            **kwargs)
@@ -87,12 +82,10 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
         old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
-        r = self._prov("e1", record=_record(session_date=old),
-                       as_of=datetime.now(timezone.utc).date().isoformat())
+        r = self._prov("e1", record=_record(session_date=old))
         self.assertEqual(r["reason"], "stale_record")
         future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
-        r = self._prov("e1", record=_record(session_date=future_day),
-                       as_of=datetime.now(timezone.utc).date().isoformat())
+        r = self._prov("e1", record=_record(session_date=future_day))
         self.assertEqual(r["reason"], "future_session")
 
     def test_invalid_price_and_missing_availability_rejected(self):
@@ -180,7 +173,7 @@ class QuarantineFailClosedTests(unittest.TestCase):
         with patch.dict(os.environ, scrub, clear=True):
             r = evidence.resolve_price_mark(
                 "e1", "NABIL", record_provider=provider,
-                security_master=_master(), as_of="2026-11-28")
+                security_master=_master())
         self.assertEqual(r["status"], "unavailable")
         self.assertEqual(r["reason"], "quarantine_registry_unavailable")
 
@@ -212,8 +205,7 @@ class IdentityVerificationTests(unittest.TestCase):
         # identities differ; construct via provider path.
         provider = lambda eid: {"e1": _record()}.get(eid)
         r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
-                                        quarantine_keys=None, security_master=master,
-                                        as_of="2026-11-28")
+                                        quarantine_keys=None, security_master=master)
         self.assertIn(r["reason"], {"ambiguous_security_identity",
                                     "security_identity_mismatch",
                                     "security_identity_unverified"})

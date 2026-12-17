@@ -203,10 +203,10 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
         # race past the pre-insert check. SQLite grants the write reservation
         # before either request reads the idempotency key.
         con.execute("BEGIN IMMEDIATE")
-        portfolio = con.execute("SELECT id FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
-                                (portfolio_id, owner)).fetchone()
-        if portfolio is None:
-            raise LookupError("portfolio not found")
+        # Resolve an idempotency replay before checking whether its portfolio
+        # is still active. A prior committed write remains recoverable after a
+        # cross-tab archive; an unknown key still cannot write to an archived
+        # target.
         if idempotency_key:
             prior = con.execute(
                 "SELECT * FROM portfolio_transactions WHERE owner=? AND idempotency_key=?",
@@ -217,6 +217,10 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
                     portfolio_id, symbol, side, qty, unit_price, fee, normalized_date):
                     raise ValueError("idempotency_key already used for a different transaction")
                 return _transaction(prior)
+        portfolio = con.execute("SELECT id FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
+                                (portfolio_id, owner)).fetchone()
+        if portfolio is None:
+            raise LookupError("portfolio not found")
         if side == "SELL":
             position = _calculate_positions(con, owner, portfolio_id).get(symbol)
             available = Decimal(position["quantity"]) if position else Decimal(0)

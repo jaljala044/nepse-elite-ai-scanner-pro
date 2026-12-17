@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from datetime import date
-
+\nfrom .reviewed_capture_verification import (\n    _read_bounded_regular_file, _MAX_IDENTITY_MANIFEST_BYTES,\n)\n
 
 TARGET_COUNTS = {"equity": 281, "mutual_fund": 47}
 ACTIVE_STATUSES = {"active", "listed", "trading"}
@@ -168,10 +168,10 @@ def load_pinned_security_lookup(
         cutoff = _utc(decision_cutoff, "decision_cutoff")
         if cutoff > datetime.now(timezone.utc):
             return lambda symbol: None
-        snapshot = Path(manifest_path).read_bytes()
+        snapshot = _read_bounded_regular_file(\n            manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)
         if hashlib.sha256(snapshot).hexdigest() != trusted_sha256:
             return lambda symbol: None
-        manifest = json.loads(snapshot, object_pairs_hook=reject_duplicates)
+        manifest = json.loads(\n            snapshot, object_pairs_hook=reject_duplicates,\n            parse_constant=lambda _value: (_ for _ in ()).throw(\n                ValueError("nonfinite_manifest_number")))
         if not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
             return lambda symbol: None
         as_of = cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date()

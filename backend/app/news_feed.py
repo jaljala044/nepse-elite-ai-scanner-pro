@@ -29,6 +29,7 @@ MAX_HTML_NESTING = 128
 MAX_HTML_NODES = 100000
 PUBLISHER_FETCH_DEADLINE_SECONDS = 12.0
 PUBLISHER_COLLECTION_GRACE_SECONDS = 0.5
+MAX_CONCURRENT_PUBLISHERS = 3
 USER_AGENT = "NEPSE-Elite-News-Headlines/1.0 (publisher-linked headline index)"
 SOURCES: tuple[dict[str, str], ...] = (
     {"id": "artha_kendra", "name": "Artha Kendra", "kind": "html",
@@ -54,6 +55,9 @@ SOURCES: tuple[dict[str, str], ...] = (
      "article": r"/"},
 )
 SOURCE_BY_ID = {source["id"]: source for source in SOURCES}
+# External source-use review is not present yet. Keep every publisher disabled
+# until its automated-access, cache/display-rights and rate-limit evidence is accepted.
+PUBLISHER_ACCESS_APPROVALS = {source["id"]: False for source in SOURCES}
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,12}$")
 DATE_PATTERNS = (
     re.compile(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2},?\s+\d{4}(?:[,\s]+\d{1,2}:\d{2}\s*(?:AM|PM))?", re.I),
@@ -174,7 +178,8 @@ def _parse_date(value: str | None) -> tuple[str | None, str | None]:
     try:
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         if parsed.tzinfo is None or parsed.utcoffset() is None:
-            return None, None
+            # Preserve a publisher-local date without inventing a timezone or instant.
+            return None, parsed.date().isoformat()
         normalized = parsed.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         return normalized, parsed.date().isoformat()
     except ValueError:
@@ -280,13 +285,26 @@ def parse_rss_feed(source: dict[str, str], payload: bytes, source_index: int = 0
     return rows
 
 
-def _html_publication_label(node: _Node, article_url: str) -> str | None:
-    # Only explicit publisher publication metadata is trusted. Arbitrary card
-    # text/headlines may mention event dates unrelated to publication.
+def _html_publication_label(
+    node: _Node, article_url: str, source: dict[str, str] | None = None,
+) -> str | None:
+    # Only explicit publisher publication metadata inside this article's card
+    # is trusted. Never climb into a listing container shared by other cards.
     current: _Node | None = node
+    article_pattern = re.compile(source["article"], re.I) if source else None
     for _ in range(5):
         if current is None:
             break
+        if source and article_pattern:
+            for child in _walk(current):
+                if child is node or child.tag != "a":
+                    continue
+                candidate = urljoin(source["url"], child.attrs.get("href", ""))
+                parsed = urlparse(candidate)
+                if (_canonical_url(candidate, source)
+                        and article_pattern.search(parsed.path + ("?" + parsed.query if parsed.query else ""))
+                        and candidate.split("#", 1)[0] != article_url):
+                    return _date_label("", article_url)
         for key in ("data-published", "data-published-at", "data-publish-date"):
             value = current.attrs.get(key)
             if value:
@@ -334,7 +352,7 @@ def parse_html_feed(source: dict[str, str], payload: bytes, source_index: int = 
             title = context
         # Trim common card metadata after a useful title; article bodies are never retained.
         title = re.split(r"\b(?:Published On|Read More|Continue Reading)\b", title, maxsplit=1, flags=re.I)[0]
-        published = _html_publication_label(node, safe_url)
+        published = _html_publication_label(node, safe_url, source)
         item = _item(source, title, safe_url, published, source_index, len(rows))
         if item:
             seen.add(safe_url)
@@ -436,9 +454,16 @@ def get_news(*, force_refresh: bool = False) -> dict[str, Any]:
 def _refresh_news() -> dict[str, Any]:
     retrieved_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     gathered: dict[int, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
-    pool = ThreadPoolExecutor(max_workers=len(SOURCES))
+    approved = [(source, index) for index, source in enumerate(SOURCES)
+                if PUBLISHER_ACCESS_APPROVALS.get(source["id"]) is True]
+    for index, source in enumerate(SOURCES):
+        if not PUBLISHER_ACCESS_APPROVALS.get(source["id"], False):
+            gathered[index] = ([], {"publisher_id": source["id"], "publisher": source["name"],
+                                    "status": "pending_approval", "headline_count": 0,
+                                    "retrieved_at": None})
+    pool = ThreadPoolExecutor(max_workers=min(MAX_CONCURRENT_PUBLISHERS, len(approved))) if approved else None
     futures = {pool.submit(_fetch_source, source, index): index
-               for index, source in enumerate(SOURCES)}
+               for source, index in approved} if pool else {}
     try:
         try:
             for future in as_completed(
@@ -466,7 +491,8 @@ def _refresh_news() -> dict[str, Any]:
                 gathered[index] = ([], {"publisher_id": source["id"], "publisher": source["name"],
                                         "status": "unavailable", "headline_count": 0,
                                         "error": "TimeoutError", "retrieved_at": None})
-        pool.shutdown(wait=False, cancel_futures=True)
+        if pool:
+            pool.shutdown(wait=False, cancel_futures=True)
     items: list[dict[str, Any]] = []
     statuses: list[dict[str, Any]] = []
     for index in range(len(SOURCES)):
@@ -485,7 +511,7 @@ def _refresh_news() -> dict[str, Any]:
         item.pop("_source_index", None)
         item.pop("_item_index", None)
         item.pop("_sort_at", None)
-    available = sum(1 for source in statuses if source["status"] == "available")
+    available = sum(1 for source in statuses if source["status"] in {"available", "empty"})
     result = {
         "status": "available" if items and available == len(SOURCES) else ("partial" if items else "unavailable"),
         "publisher_count": len(SOURCES),

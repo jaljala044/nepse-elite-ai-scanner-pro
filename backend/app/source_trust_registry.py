@@ -12,8 +12,12 @@ import hashlib
 import hmac
 import json
 import os
+import fcntl
 from pathlib import Path
 from typing import Any, Iterable
+
+
+MAX_PROMOTION_LEDGER_BYTES = 64 * 1024 * 1024
 
 
 RECORD_TYPES = {
@@ -327,7 +331,7 @@ def _event_hash(event: dict[str, Any]) -> str:
 
 
 def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str, Any]:
-    """Append an immutable hash-chained event; never rewrite earlier decisions."""
+    """Append an immutable hash-chained event within the provider's read limit."""
     if not isinstance(event, dict):
         raise ValueError("invalid_promotion_event")
     decision_id = event.get("decision_id")
@@ -335,28 +339,56 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         raise ValueError("invalid_decision_id")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    existing = verify_promotion_ledger(target)
-    if not existing["valid"]:
-        raise ValueError("cannot append to an invalid promotion ledger")
-    for prior in existing["events"]:
-        if prior.get("decision_id") == event.get("decision_id"):
-            comparable = {k: v for k, v in prior.items() if k not in {"previous_event_sha256", "event_sha256"}}
-            if comparable == event:
-                return {"idempotent": True, "event": prior}
-            raise ValueError("decision_id already exists with conflicting event")
-    stored = dict(event)
-    stored["previous_event_sha256"] = existing["last_event_sha256"]
-    stored["event_sha256"] = _event_hash(stored)
-    line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\n").encode()
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    fd = os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        with os.fdopen(fd, "ab", closefd=False) as stream:
-            stream.write(line)
-            stream.flush()
-            os.fsync(stream.fileno())
+        # Serialize writers so the size check, predecessor selection and append
+        # operate on one stable ledger snapshot.
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        size = os.fstat(fd).st_size
+        if size > MAX_PROMOTION_LEDGER_BYTES:
+            raise ValueError("promotion ledger exceeds maximum size")
+        os.lseek(fd, 0, os.SEEK_SET)
+        raw = bytearray()
+        while len(raw) < size:
+            chunk = os.read(fd, min(1024 * 1024, size - len(raw)))
+            if not chunk:
+                raise ValueError("promotion ledger read was incomplete")
+            raw.extend(chunk)
+        try:
+            snapshot = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("cannot append to an invalid promotion ledger") from exc
+        existing = verify_promotion_ledger_text(snapshot)
+        if not existing["valid"]:
+            raise ValueError("cannot append to an invalid promotion ledger")
+        for prior in existing["events"]:
+            if prior.get("decision_id") == event.get("decision_id"):
+                comparable = {k: v for k, v in prior.items()
+                              if k not in {"previous_event_sha256", "event_sha256"}}
+                if comparable == event:
+                    return {"idempotent": True, "event": prior}
+                raise ValueError("decision_id already exists with conflicting event")
+        stored = dict(event)
+        stored["previous_event_sha256"] = existing["last_event_sha256"]
+        stored["event_sha256"] = _event_hash(stored)
+        line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\\n").encode()
+        separator = b"\\n" if size and not raw.endswith(b"\\n") else b""
+        if size + len(separator) + len(line) > MAX_PROMOTION_LEDGER_BYTES:
+            raise ValueError("promotion ledger size limit exceeded")
+        payload = separator + line
+        written = 0
+        while written < len(payload):
+            count = os.write(fd, payload[written:])
+            if count <= 0:
+                raise OSError("promotion ledger append made no progress")
+            written += count
+        os.fsync(fd)
+        return {"idempotent": False, "event": stored}
     finally:
-        os.close(fd)
-    return {"idempotent": False, "event": stored}
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
 
 def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:

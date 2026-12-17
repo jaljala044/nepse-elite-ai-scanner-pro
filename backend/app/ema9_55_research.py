@@ -253,7 +253,7 @@ def qualify_next_session_entry(
     result = {
         "status": "unavailable", "action": "NO TRADE", "research_only": True,
         "production_eligible": False, "signals_enabled": False,
-        "entry_price": None, "stop_price": None, "target_price": None,
+        "entry_session": None, "entry_price": None, "stop_price": None, "target_price": None,
         "gap_pct": None, "volume": None, "reward_risk": None,
         "trailing_stop_status": "TRAILING_STOP_NOT_CONFIRMED",
         "exit_rule": EXIT_RULES_STATUS, "reason": "unavailable",
@@ -301,7 +301,8 @@ def qualify_next_session_entry(
     if not isfinite(reward_risk) or reward_risk < MIN_REWARD_RISK:
         return dict(result, gap_pct=gap_pct, volume=confirmation_volume, reason="reward_risk_below_1_to_2")
     return dict(
-        result, status="research_only", entry_price=float(next_session_open),
+        result, status="research_only", entry_session=next_session_date,
+        entry_price=float(next_session_open),
         trailing_stop_status="OWNER_CONFIRMED_MANUAL_TRAIL",
         stop_price=float(stop_price), target_price=float(target_price),
         gap_pct=gap_pct, volume=confirmation_volume, reward_risk=reward_risk,
@@ -313,6 +314,9 @@ def evaluate_exit_condition(observation, *, breakdown_confirmed=False):
     """Report the specified EMA55/breakdown exit condition, never place an exit."""
     if not isinstance(observation, dict):
         return {"status": "unavailable", "action": "NO TRADE", "exit_triggered": False}
+    if observation.get("latest_candle_complete") is not True:
+        return {"status": "unavailable", "action": "NO TRADE", "exit_triggered": False,
+                "reason": "latest_candle_not_complete"}
     close, ema55 = observation.get("last_close"), observation.get("ema55")
     if not _positive_real(close) or not _positive_real(ema55):
         return {"status": "unavailable", "action": "NO TRADE", "exit_triggered": False}

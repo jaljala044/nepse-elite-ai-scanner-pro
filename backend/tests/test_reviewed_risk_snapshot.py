@@ -255,7 +255,9 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                          "stale_or_unverified")
 
     def test_unresolved_open_session_inside_history_window_blocks_current_coverage(self):
+        import importlib
         from unittest.mock import patch
+        snapshot_module = importlib.import_module("app.reviewed_risk_snapshot")
         record_ids = [*self.ids, self.history_id]
         original = read_reviewed_capture
         missing_day = self.latest_verified_session
@@ -272,15 +274,15 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                 history_with_gap.missing_day = missing_day
             return record, payload
         calendar = copy.deepcopy(self.session_calendar)
-        with patch("app.reviewed_risk_snapshot.read_reviewed_capture",
-                   side_effect=history_with_gap):
+        with patch.object(snapshot_module, "read_reviewed_capture",
+                          side_effect=history_with_gap):
             # The calendar knows this was an open session, but its verification
             # happened after the decision cutoff, so it was unresolved then.
             result = self.evaluate(record_ids=record_ids, session_calendar=calendar)
         unresolved_day = history_with_gap.missing_day
         calendar[date.fromisoformat(unresolved_day)]["verified_at_utc"] = "2099-01-01T00:00:00Z"
-        with patch("app.reviewed_risk_snapshot.read_reviewed_capture",
-                   side_effect=history_with_gap):
+        with patch.object(snapshot_module, "read_reviewed_capture",
+                          side_effect=history_with_gap):
             result = self.evaluate(record_ids=record_ids, session_calendar=calendar)
         features = result["reviewed_price_features"]
         self.assertEqual(features["last_session"], self.latest_verified_session)

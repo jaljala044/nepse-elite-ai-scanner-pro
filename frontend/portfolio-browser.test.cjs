@@ -570,6 +570,7 @@ async function main() {
     // A 404 for an unknown key must not retire it when the account list still
     // contains the target. A failed ledger/detail readback is not proof that
     // the target portfolio was archived or removed.
+    const writesBeforeActiveUnavailable = state.calls.filter(x => x.method==="POST" && x.path.endsWith("/transactions")).length;
     state.wrongReadbackFor = "p1";
     const activeButUnavailableContext = await browser.newContext({viewport:{width:1280,height:900}});
     const activeButUnavailablePage = await activeButUnavailableContext.newPage();
@@ -582,7 +583,8 @@ async function main() {
       document.querySelector("#portfolio-form-status").textContent.includes("target portfolio is still active"));
     assert.equal((await pendingEntry(activeButUnavailablePage)).key,"active-target-unknown-key");
     assert.equal(state.transactions.some(x=>x.idempotency_key==="active-target-unknown-key"),false);
-    assert.equal(state.calls.some(x=>x.method==="POST"&&x.path.endsWith("/transactions")),true);
+    assert.equal(state.calls.filter(x => x.method==="POST" && x.path.endsWith("/transactions")).length,writesBeforeActiveUnavailable,
+      "failed readback must not permit or submit a replacement transaction");
     await activeButUnavailableContext.close();
     state.wrongReadbackFor = "";
 

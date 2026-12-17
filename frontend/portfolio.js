@@ -386,7 +386,7 @@
         setFormStatus("This retry key already belongs to a committed transaction. Keep it unchanged and refresh to reconcile the original ledger entry.", true);
         return;
       }
-      if (error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 403) {
+      if (error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 403 && error.status !== 404) {
         state.pendingTransaction = null;
         try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
       }
@@ -444,7 +444,8 @@
     if (!state.preferenceDraftPortfolioId) state.preferenceDraftPortfolioId = state.activeId;
   });
   byId("portfolio-refresh").addEventListener("click", async () => {
-    if (await refresh()) await reconcilePendingTransaction();
+    await refresh();
+    await reconcilePendingTransaction();
   });
   byId("portfolio-select").addEventListener("change", async event => {
     state.activeId = event.target.value;
@@ -462,6 +463,19 @@
       }
     }
   });
+  function clearPendingTransactionIfCurrent(pending) {
+    const current = state.pendingTransaction;
+    if (!current || current.invalid || current.key !== pending.key
+        || current.portfolio_id !== pending.portfolio_id) return false;
+    try {
+      const stored = JSON.parse(window.sessionStorage.getItem(PENDING_TRANSACTION_STORAGE_KEY));
+      if (!stored || stored.key !== pending.key || stored.portfolio_id !== pending.portfolio_id) return false;
+    } catch (_) { return false; }
+    state.pendingTransaction = null;
+    try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+    return true;
+  }
+
   async function reconcilePendingTransaction() {
     const pending = state.pendingTransaction;
     if (!pending) return;
@@ -477,8 +491,7 @@
       }
       const verified = await refresh(pending.portfolio_id, found);
       if (verified) {
-        state.pendingTransaction = null;
-        try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+        if (!clearPendingTransactionIfCurrent(pending)) return;
         byId("portfolio-transaction-form").reset();
         byId("portfolio-tx-fees").value = "0";
         state.transactionDraftPortfolioId = "";
@@ -508,8 +521,7 @@
         setFormStatus("A prior transaction exists, but its exact archived-ledger readback is not yet verified. Keep the original retry key.", true);
         return;
       }
-      state.pendingTransaction = null;
-      try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+      if (!clearPendingTransactionIfCurrent(pending)) return;
       byId("portfolio-transaction-form").reset();
       byId("portfolio-tx-fees").value = "0";
       state.transactionDraftPortfolioId = "";

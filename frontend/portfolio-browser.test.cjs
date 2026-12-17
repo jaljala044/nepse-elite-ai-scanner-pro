@@ -677,9 +677,10 @@ async function main() {
     await page.locator("#portfolio-tx-price").fill("100");
     await page.locator("#portfolio-tx-fees").fill("0");
     await page.locator("#portfolio-tx-date").fill("2026-12-15");
+    const nicaCountBeforeRecoveryFixture = state.transactions.filter(x=>x.symbol==="NICA").length;
     await page.locator("#portfolio-transaction-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("recorded and verified"));
-    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,1);
+    assert.equal(state.transactions.filter(x=>x.symbol==="NICA").length,nicaCountBeforeRecoveryFixture+1);
 
     // Malformed pending metadata is not silently treated as an empty retry state.
     const malformedPortfolio = {id:"p"+state.nextId++,name:"Malformed recovery fixture"};

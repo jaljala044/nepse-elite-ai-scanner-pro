@@ -48,6 +48,20 @@ const server = http.createServer((req,res) => {
   const recoveryMatch = url.pathname.match(/^\/v1\/portfolios\/transactions\/idempotency\/([^/]+)(\/ledger)?$/);
   const queryRecovery = url.pathname === "/v1/portfolios/transactions/idempotency"
     || url.pathname === "/v1/portfolios/transactions/idempotency-ledger";
+  const bodyRecovery = url.pathname === "/v1/portfolios/transactions/reconcile"
+    || url.pathname === "/v1/portfolios/transactions/reconcile-ledger";
+  if (bodyRecovery && method === "POST") {
+    let body="";req.on("data",c=>body+=c);req.on("end",()=>{
+      const data=JSON.parse(body),found=state.transactions.find(item=>item.idempotency_key===data.idempotency_key);
+      if (!found) return send(res,404,{detail:"Transaction not found"});
+      if (url.pathname.endsWith("reconcile-ledger")) return send(res,200,{
+        transaction:found,portfolio_id:found.portfolio_id,
+        archived:state.archivedIds.includes(found.portfolio_id),
+        transactions:state.transactions.filter(item=>item.portfolio_id===found.portfolio_id)
+      });
+      return send(res,200,found);
+    });return;
+  }
   if ((recoveryMatch || queryRecovery) && method === "GET") {
     const key = recoveryMatch ? decodeURIComponent(recoveryMatch[1]) : url.searchParams.get("idempotency_key");
     const isLedger = recoveryMatch?.[2] === "/ledger"

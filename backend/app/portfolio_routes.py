@@ -1,7 +1,7 @@
 """Authenticated HTTP routes for private portfolio accounting."""
 from decimal import Decimal
 import hashlib
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .private_accounts import principal
@@ -54,31 +54,6 @@ def create_portfolio(payload: PortfolioCreate, request: Request):
         raise HTTPException(422, str(exc)) from exc
 
 
-@router.get("/transactions/idempotency/{idempotency_key}")
-def transaction_by_idempotency_key(idempotency_key: str, request: Request):
-    try:
-        result = service.transaction_by_idempotency_key(_owner(request), idempotency_key)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    if result is None:
-        raise HTTPException(404, "Transaction not found")
-    return result
-
-
-@router.get("/transactions/idempotency/{idempotency_key}/ledger")
-def transaction_reconciliation_by_idempotency_key(idempotency_key: str, request: Request):
-    """Verify a committed owner's ledger even if its portfolio was archived."""
-    try:
-        result = service.transaction_reconciliation_by_idempotency_key(
-            _owner(request), idempotency_key
-        )
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    if result is None:
-        raise HTTPException(404, "Transaction not found")
-    return result
-
-
 @router.post("/transactions/reconcile")
 def transaction_by_idempotency_key_body(payload: PortfolioTransactionRecovery, request: Request):
     """Resolve an uncertain write without placing its opaque key in access-log URLs."""
@@ -99,34 +74,6 @@ def transaction_reconciliation_by_idempotency_key_body(
     try:
         result = service.transaction_reconciliation_by_idempotency_key(
             _owner(request), payload.idempotency_key
-        )
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    if result is None:
-        raise HTTPException(404, "Transaction not found")
-    return result
-
-
-@router.get("/transactions/idempotency")
-def transaction_by_idempotency_key_query(request: Request, idempotency_key: str = Query(..., min_length=1, max_length=200)):
-    """Resolve any accepted opaque key without URL path-segment ambiguity."""
-    try:
-        result = service.transaction_by_idempotency_key(_owner(request), idempotency_key)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
-    if result is None:
-        raise HTTPException(404, "Transaction not found")
-    return result
-
-
-@router.get("/transactions/idempotency-ledger")
-def transaction_reconciliation_by_idempotency_key_query(
-    request: Request, idempotency_key: str = Query(..., min_length=1, max_length=200)
-):
-    """Verify a committed ledger for any accepted opaque key."""
-    try:
-        result = service.transaction_reconciliation_by_idempotency_key(
-            _owner(request), idempotency_key
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

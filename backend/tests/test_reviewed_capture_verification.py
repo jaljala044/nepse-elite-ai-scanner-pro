@@ -118,6 +118,11 @@ class ReviewedCaptureTests(unittest.TestCase):
                     self.path, trusted_ledger_sha256=self.snapshot_sha,
                     trusted_ledger_head=self.head,
                 )
+            with self.assertRaisesRegex(ValueError, "promotion_snapshot_size_or_type_invalid"):
+                load_verified_ledger_snapshot(
+                    self.path, trusted_ledger_sha256=self.snapshot_sha,
+                    trusted_ledger_head=self.head, snapshot_bytes=self.path.read_bytes(),
+                )
 
     def test_raw_capture_tamper(self):
         self.assertFalse(self.verify(raw_payload=self.raw + b"tamper"))

@@ -410,12 +410,13 @@
         window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY,
           JSON.stringify({ version: 2, entries: nextEntries }));
         state.pendingTransactions = nextEntries;
+        pending = scopedPending;
+        pending = scopedPending;
         state.pendingTransaction = scopedPending;
       } catch (_) {
         setFormStatus("This browser cannot safely retain the retry key. The transaction was not sent; enable session storage and retry.", true);
         return;
       }
-      state.pendingTransaction = pending;
       const committed = await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId) + "/transactions", {
         method: "POST",
         body: {

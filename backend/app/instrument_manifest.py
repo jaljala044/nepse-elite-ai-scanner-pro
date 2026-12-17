@@ -12,6 +12,7 @@ from .reviewed_capture_verification import (
 
 TARGET_COUNTS = {"equity": 281, "mutual_fund": 47}
 ACTIVE_STATUSES = {"active", "listed", "trading"}
+IDENTITY_SOURCE_TIERS = {"primary", "owner_provided", "credible_alternative", "secondary"}
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -49,7 +50,7 @@ def _parse_iso_date(value: object) -> date:
 
 
 def validate_instrument_manifest(records: list[dict], *, as_of: str,
-                                  require_primary_evidence: bool = True) -> dict:
+                                  require_primary_evidence: bool = False) -> dict:
     """Validate a supplied dated manifest; never synthesize missing instruments."""
     effective_date = _parse_iso_date(as_of)
     if not isinstance(records, list):

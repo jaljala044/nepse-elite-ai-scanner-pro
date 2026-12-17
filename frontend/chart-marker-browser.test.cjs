@@ -74,6 +74,24 @@ async function main(){
    assert.ok(Math.abs(visibleLowLabel.y-(labelY(priceY(visibleLow),lowLabelOffset)))<.15,JSON.stringify({visibleLowLabel,expected:priceY(visibleLow)+lowLabelOffset}));
   }
   for(const frame of ["daily","weekly","monthly"])for(const count of [20,80,200])await verify(page,frame,count);
+  // Monthly candles omit the latest bucket; the previous daily close expands
+  // the rendered scale. A drawing click must persist the price under that same
+  // expanded scale, not the candle-only min/max.
+  await page.locator("#chart-frame").selectOption("monthly");
+  await page.locator("#chart-count").evaluate(el=>{el.value="20";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  await page.locator("#chart-drawing-stage select[aria-label='Drawing tool']").selectOption("horizontal");
+  const drawingPoint=await page.locator("#price-chart").evaluate(svg=>{
+    const ticks=Array.from(svg.querySelectorAll("text")).filter(n=>Number(n.getAttribute("x"))===935).map(n=>({price:Number(n.textContent),y:Number(n.getAttribute("y"))-4})).sort((a,b)=>a.price-b.price);
+    const price=110,lower=ticks.filter(t=>t.price<=price).at(-1),upper=ticks.find(t=>t.price>=price);
+    if(!lower||!upper)throw new Error("110 is outside the expanded chart scale");
+    const y=lower.price===upper.price?lower.y:lower.y+(price-lower.price)*(upper.y-lower.y)/(upper.price-lower.price);
+    const rect=svg.getBoundingClientRect();
+    return {price,y,clientX:rect.left+500*rect.width/1000,clientY:rect.top+y*rect.height/440};
+  });
+  await page.locator("#chart-drawing-stage svg").click({position:{x:Math.round(500),y:Math.round(drawingPoint.y)}});
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));
+  const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));
+  assert.ok(Math.abs(savedDrawing.points[0].price-110)<.1,JSON.stringify({expected:110,saved:savedDrawing.points[0].price}));
   assert.deepEqual(errors,[]);
   await context.close();
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});

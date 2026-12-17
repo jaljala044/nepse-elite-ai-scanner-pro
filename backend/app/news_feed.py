@@ -325,7 +325,7 @@ def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[
         deadline = monotonic() + PUBLISHER_FETCH_DEADLINE_SECONDS
         content = b""
         current_url = source["url"]
-        with httpx.Client(timeout=httpx.Timeout(PUBLISHER_FETCH_DEADLINE_SECONDS, connect=4.0),
+        with httpx.Client(timeout=httpx.Timeout(2.0, connect=2.0),
                           headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/rss+xml,application/atom+xml,*/*"},
                           follow_redirects=False) as client:
             for redirect_count in range(MAX_REDIRECTS + 1):
@@ -361,7 +361,9 @@ def _fetch_source(source: dict[str, str], source_index: int) -> tuple[list[dict[
                                 raise
                     chunks: list[bytes] = []
                     total_bytes = 0
-                    for chunk in response.iter_bytes():
+                    # Bound each decoded chunk so a compressed response cannot inflate one
+                    # publisher-controlled chunk into an unbounded allocation.
+                    for chunk in response.iter_bytes(chunk_size=64 * 1024):
                         if monotonic() >= deadline:
                             raise TimeoutError("publisher_deadline_exceeded")
                         total_bytes += len(chunk)

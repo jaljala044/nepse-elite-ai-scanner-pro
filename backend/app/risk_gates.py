@@ -393,7 +393,7 @@ def evaluate_risk_gates(evidence: dict, *, horizon: str,
             turnover = _decimal(metrics.get("turnover"),
                                 "liquidity_turnover", positive=True)
             spread = _decimal(metrics.get("spread_pct"),
-                              "liquidity_spread", positive=True)
+                              "liquidity_spread")
             ok = turnover >= Decimal("1000000") and spread <= Decimal("2")
             gates["illiquidity"] = _gate(
                 "pass" if ok else "block",

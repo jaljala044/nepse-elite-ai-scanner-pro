@@ -64,3 +64,10 @@ class PreviewTests(unittest.TestCase):
     def test_admin_configuration_fails_closed(self):
         with patch.dict(os.environ, {"NEPSE_ADMIN_SUBJECTS": "admin"}):
             self.assertEqual(self.client.get("/terminal/", headers=self.auth).status_code, 503)
+
+    def test_scan_only_post_exception(self):
+        self.assertEqual(self.client.post("/v1/scan", headers=self.auth, json={}).status_code, 200)
+        self.assertEqual(self.client.post("/v1/scan", json={}).status_code, 401)
+        self.assertEqual(self.client.post("/v1/scan/other", headers=self.auth).status_code, 405)
+        self.assertEqual(self.client.post("/v1/portfolios", headers=self.auth).status_code, 405)
+        self.assertEqual(self.client.put("/v1/scan", headers=self.auth).status_code, 405)

@@ -88,6 +88,10 @@ async function main(){
     const screen=new DOMPoint(500,y).matrixTransform(svg.getScreenCTM());
     return {price,y,clientX:screen.x,clientY:screen.y};
   });
+  const chartTopBefore=await page.locator("#price-chart").evaluate(svg=>svg.getBoundingClientRect().top);
+  await page.mouse.move(drawingPoint.clientX,drawingPoint.clientY);
+  const chartTopAfter=await page.locator("#price-chart").evaluate(svg=>svg.getBoundingClientRect().top);
+  assert.ok(Math.abs(chartTopAfter-chartTopBefore)<0.1,JSON.stringify({chartTopBefore,chartTopAfter}));
   await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").some(d=>d.tool==="horizontal"));
   const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));

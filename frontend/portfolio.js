@@ -58,7 +58,7 @@
   }
 
   const state = {
-    portfolios: [], portfoliosLoaded: false, accountScope: "", legacyPendingIgnoredForScope: "",
+    portfolios: [], positions: [], portfoliosLoaded: false, accountScope: "", legacyPendingIgnoredForScope: "",
     activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
     pendingTransactions: readPendingTransactions(), pendingTransaction: null,
@@ -143,6 +143,49 @@
     wrapper.append(t);
     host.append(wrapper);
   }
+  function percentageToBps(value) {
+    if (typeof value !== "string" || !/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(value.trim())) return null;
+    const [whole, fraction = ""] = value.trim().split(".");
+    const bps = Number(whole) * 100 + Number((fraction + "00").slice(0, 2));
+    return Number.isSafeInteger(bps) && bps < 10000 ? bps : null;
+  }
+  function renderBreakEven(positions) {
+    state.positions = Array.isArray(positions) ? positions : [];
+    const select = byId("portfolio-breakeven-symbol");
+    if (!select) return;
+    const previous = select.value;
+    select.replaceChildren();
+    for (const position of state.positions.filter(p => Number(p.quantity) > 0)) {
+      const option = node("option", position.symbol);
+      option.value = position.symbol;
+      select.append(option);
+    }
+    select.value = state.positions.some(p => p.symbol === previous && Number(p.quantity) > 0)
+      ? previous : (select.options[0]?.value || "");
+    updateBreakEven();
+  }
+  function updateBreakEven() {
+    const output = byId("portfolio-breakeven-result");
+    if (!output) return;
+    const calculator = window.NepsePortfolioBreakEven;
+    if (!calculator || typeof calculator.calculate !== "function") {
+      output.textContent = "Scenario calculator unavailable. Private portfolio ledger data remains available.";
+      return;
+    }
+    const symbol = byId("portfolio-breakeven-symbol").value;
+    const position = state.positions.find(p => p.symbol === symbol && Number(p.quantity) > 0);
+    if (!position) { output.textContent = "No open ledger position to calculate."; return; }
+    const fee = percentageToBps(byId("portfolio-sell-fee-bps").value);
+    const tax = percentageToBps(byId("portfolio-sell-tax-bps").value);
+    const fixed = byId("portfolio-fixed-sell-fee").value.trim() || "0";
+    const result = calculator.calculate({
+      quantity: String(position.quantity), costBasis: String(position.cost_basis),
+      sellFeeBps: fee, sellTaxBps: tax, fixedSellFee: fixed
+    });
+    output.textContent = result
+      ? "Estimated break-even gross sale price: NPR " + result.breakEvenPrice + " per share. Ledger cost basis: NPR " + result.costBasis + ". User-entered assumptions only; not a tax or broker-fee determination."
+      : "Scenario unavailable: enter valid non-negative rates (combined below 100%) and a fixed fee with at most two decimal places.";
+  }
   function setStatus(value, error = false) {
     byId("portfolio-status").textContent = value;
     byId("portfolio-status").dataset.state = error ? "error" : "normal";
@@ -158,6 +201,7 @@
     form.setAttribute("aria-busy", busy ? "true" : "false");
   }
   function clearPortfolioView() {
+    renderBreakEven([]);
     byId("portfolio-name").textContent = "No portfolio selected";
     byId("portfolio-valuation-note").textContent =
       "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
@@ -183,8 +227,12 @@
       state.forcePrivateReset = false;
     }
     byId("portfolio-tx-fees").value = "0";
+    for (const id of ["portfolio-sell-fee-bps", "portfolio-sell-tax-bps", "portfolio-fixed-sell-fee"]) {
+      if (byId(id)) byId(id).value = "0";
+    }
     renderPortfolioOptions();
     clearPortfolioView();
+    updateBreakEven();
     setStatus(message, true);
   }
   function renderPortfolioOptions() {
@@ -227,6 +275,7 @@
       throw new Error("Portfolio readback did not match the requested portfolio identity.");
     }
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
+    renderBreakEven(positions.positions);
     const positionRows = positions.positions.map(p => [
       p.symbol, p.quantity, money(p.average_cost), money(p.cost_basis),
       money(p.realized_pnl), "UNKNOWN", "UNKNOWN",
@@ -805,6 +854,10 @@
     }
   }
 
+  for (const id of ["portfolio-breakeven-symbol", "portfolio-sell-fee-bps", "portfolio-sell-tax-bps", "portfolio-fixed-sell-fee"]) {
+    byId(id)?.addEventListener("input", updateBreakEven);
+    byId(id)?.addEventListener("change", updateBreakEven);
+  }
   refresh().then(() => {
     if (state.pendingTransaction) reconcilePendingTransaction();
     else if (state.pendingTransactionStorageInvalid) {

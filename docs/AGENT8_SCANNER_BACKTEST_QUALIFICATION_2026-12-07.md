@@ -105,8 +105,13 @@ excluded from denominators, never zero-filled.
 `segment_performance()` produces the required **by-horizon, by-sector
 and by-market-regime** breakdowns by running the BT09–BT13 trade-level
 metric set independently per segment. Segments are never merged;
-missing labels land in `unclassified`; per-segment unresolved/censored
-counts are reported separately; `insufficient_sample` flags preserved.
+missing labels land in `unclassified`. Only the explicit
+`COMPLETED` status is eligible for completed-trade metrics;
+`UNRESOLVED` and `CENSORED` are counted separately, while missing or
+unknown statuses are withheld and reported as `withheld_status_count`.
+Every segment reports raw `trade_count`, `completed_trade_count`,
+`valid_return_samples`, and unresolved/censored/withheld counts.
+Insufficient-sample checks use completed valid-return samples only.
 Curve-dependent metrics (drawdown, CAGR, Sharpe, Sortino) are `None`
 unless a per-segment `equity_curve`/`returns`/benchmark context is
 supplied via `segment_context` — they are never fabricated.
@@ -160,5 +165,6 @@ supplied via `segment_context` — they are never fabricated.
 - To Agent 11 (QA): exact-head test evidence = 2,515 tests collected,
   2,500 pass and 15 pre-existing portfolio-evidence failures (Agent
   3 fixture-correction scope) on this branch; rerun
-  `cd backend && python3 -m unittest discover -s tests`. The 24 Agent-8
-  qualification tests (22 original + 2 segment-context) all pass.
+  `cd backend && python3 -m unittest discover -s tests`. The Agent-8
+  qualification tests include the two new status-isolation regressions; exact-head
+  execution is pending.

@@ -18,12 +18,11 @@ from typing import Mapping
 from typing import Any
 
 from .source_trust_registry import (
-    _utc, build_promotion_event, verify_promotion_ledger_text,
-    verify_reviewer_signature, verify_source_registry,
+    MAX_PROMOTION_LEDGER_BYTES, _utc, build_promotion_event,
+    verify_promotion_ledger_text, verify_reviewer_signature, verify_source_registry,
 )
 
 
-_MAX_LEDGER_SNAPSHOT_BYTES = 64 * 1024 * 1024
 _MAX_IDENTITY_MANIFEST_BYTES = 32 * 1024 * 1024
 
 
@@ -150,7 +149,7 @@ def load_verified_ledger_snapshot(
     """Verify one pinned bounded snapshot; reuse preloaded bytes when supplied."""
     path = Path(ledger_path)
     if snapshot_bytes is None:
-        snapshot = _read_bounded_regular_file(path, limit=_MAX_LEDGER_SNAPSHOT_BYTES)
+        snapshot = _read_bounded_regular_file(path, limit=MAX_PROMOTION_LEDGER_BYTES)
     elif type(snapshot_bytes) is bytes and len(snapshot_bytes) <= _MAX_LEDGER_SNAPSHOT_BYTES:
         snapshot = snapshot_bytes
     else:

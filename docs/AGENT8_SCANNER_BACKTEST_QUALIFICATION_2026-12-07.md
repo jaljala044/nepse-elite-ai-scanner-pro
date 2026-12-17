@@ -43,17 +43,19 @@ Reused, not rebuilt (ownership preserved):
 
 ## Phase 2 — Eight scoring components: QUALIFIED
 
-Verified by `tests/test_agent8_scanner_qualification.py`
-(22 tests, all pass) plus existing `test_scoring_engine.py`,
-`test_scoring_feature_bundle.py`, `test_feature_pipeline.py`:
+The historical focused result is pinned separately: 24/24 tests passed
+on commit `9048a5df42589c12e6c963bce1261e6dcd47698b`
+(hosted run `48338176505`). That result does not qualify later heads.
+The current branch requires its own exact-head rerun.
 
 - Weights match spec exactly and sum to 100.
 - Missing components are **never zero-imputed**: coverage is computed
   over available weights only; composite <100% coverage yields
   `Provisional`/`Unrated` and cannot produce BUY.
 - BUY is fail-closed: requires complete coverage, HIGH Stage-1 quality,
-  confirmed structure, verified liquidity, tradeable market, ≥2R net
-  reward/risk and zero hard blocks — each gate independently tested.
+  confirmed structure, verified liquidity, tradeable market, a caller-supplied
+  reward/risk value ≥2R and zero hard blocks. This gate consumes the supplied
+  scalar; it does not independently derive or authenticate a net reward/risk.
 - Non-`observed` feature statuses (e.g. SMC `experimental_only`) are
   not admitted to the composite.
 - Invalid scores (negative, >100, NaN, Inf, bool, non-numeric) raise
@@ -89,9 +91,10 @@ Verified by `tests/test_agent8_scanner_qualification.py`
   lineage enforcement.
 - Costs/settlement: `execution_cost_model`, `dated_execution_costs`,
   `effective_cost_schedule`, settlement-session constants and
-  settlement-aware exit logic exist and are covered by the 2,493-test
-  suite (incl. Agent 3 engine tests and CW-B13–B20 settlement-lock
-  regressions).
+  settlement-aware exit logic exist. The previously stated 2,493-test
+  suite total has no retained exact revision/workflow identifier in this
+  report and is withdrawn as qualification evidence; current-head CI is
+  recorded separately below.
 
 ## Phase 5 — Performance metrics: QUALIFIED + EXTENDED
 
@@ -112,9 +115,11 @@ unknown statuses are withheld and reported as `withheld_status_count`.
 Every segment reports raw `trade_count`, `completed_trade_count`,
 `valid_return_samples`, and unresolved/censored/withheld counts.
 Insufficient-sample checks use completed valid-return samples only.
-Curve-dependent metrics (drawdown, CAGR, Sharpe, Sortino) are `None`
-unless a per-segment `equity_curve`/`returns`/benchmark context is
-supplied via `segment_context` — they are never fabricated.
+Drawdown and CAGR require a per-segment `equity_curve`. Sharpe and Sortino
+require explicitly supplied periodic `returns` plus a verified
+`periods_per_year`; irregular trade-level returns are never annualized.
+Benchmark-relative metrics require explicit strategy/benchmark returns and
+appropriate date alignment. Missing inputs remain unavailable.
 
 ## Phase 6 — Qualification evidence
 
@@ -125,18 +130,18 @@ supplied via `segment_context` — they are never fabricated.
   walk-forward ordering, signal freeze/verify, metric correctness,
   segmentation determinism and unclassified bucketing).
 - Full suite: `python3 -m unittest discover -s tests` →
-  **2,515 tests; 2,500 pass, 15 pre-existing failures** — all in
-  `test_portfolio_evidence_adversarial`, `test_portfolio_analytics`,
-  `test_portfolio_analytics_routes` (records rejected as `stale_record`
-  vs expected identity/quarantine reasons — wall-clock-sensitive
-  fixtures, unrelated to this change; reproducible at base commit
-  `8f77d6fe` without these files). Owned by Agent 1/Agent 3
-  (`agent3/p0-portfolio-evidence-test-isolation` branch exists for this
-  class of issue); not duplicated here.
+  The last measured prior head `6d98861982ce66c86b8dde01b29fe58bed4b4985`
+  ran in hosted workflow `50092856416`: 2,519 tests collected, 2,504
+  passed and 15 failed. All 15 are in the portfolio evidence/analytics
+  test modules and are stale-record fixture failures, not Agent 8 tests.
+  This is exact-head failure evidence, not a passing qualification. The
+  owner-lane fixture correction is committed to PR #593 at
+  `ae65ebaa63c70497c6458be2b8f268a58c08c2d0`; its CI and subsequent
+  incorporation into this branch remain pending.
 - Benchmark (synthetic, this machine):
-  - `score_feature_bundle`: 500 symbols in 0.011 s
-    (~44,500 symbols/s, 0.022 ms/symbol).
-  - `segment_performance`: 20,000 trades × 3 dimensions in 0.098 s.
+  - Earlier local benchmark notes (500-symbol scoring and 20,000-trade
+    segmentation) are exploratory measurements only; machine/run metadata
+    was not retained, so they are not reproducible qualification evidence.
 - Adversarial missing-data/PIT coverage: future `available_at`,
   missing `available_at`, naive/future timestamps, post-cutoff
   evidence dates, quarantined forecast rows — all rejected.
@@ -149,9 +154,8 @@ supplied via `segment_context` — they are never fabricated.
   UNVERIFIED; adjusted series ineligible). Per the cross-repo audit
   (`Nepse-master-data` PR #103), 160 canonical-missing OHLCV sessions
   and the 177,974-row dedup population are unresolved ledger gaps.
-  Infrastructure and synthetic qualification are complete; real
-  performance claims require Agent 2/8 admission + Agent 11
-  qualification.
+  Infrastructure has synthetic test coverage only; real performance
+  claims require Agent 2/8 admission + Agent 11 qualification.
 - Broker master identity directory unavailable → broker-footprint
   component remains evidence-gated.
 - SMC component remains `experimental_only` upstream → contributes
@@ -162,9 +166,8 @@ supplied via `segment_context` — they are never fabricated.
 
 - To Agent 9: `performance_segmentation.segment_performance` is
   integration-ready for per-horizon/sector/regime reporting surfaces.
-- To Agent 11 (QA): exact-head test evidence = 2,515 tests collected,
-  2,500 pass and 15 pre-existing portfolio-evidence failures (Agent
-  3 fixture-correction scope) on this branch; rerun
-  `cd backend && python3 -m unittest discover -s tests`. The Agent-8
-  qualification tests include the two new status-isolation regressions; exact-head
-  execution is pending.
+- To Agent 11 (QA): last measured prior head `6d98861982ce66c86b8dde01b29fe58bed4b4985`
+  / workflow `50092856416` = 2,519 collected, 2,504 passed, 15 stale-fixture
+  failures. PR #593 fixture correction `ae65ebaa63c70497c6458be2b8f268a58c08c2d0`
+  must be incorporated before a new exact-head full-suite run. The current
+  Agent-8 branch changes are not yet hosted-qualified.

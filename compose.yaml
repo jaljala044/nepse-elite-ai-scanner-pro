@@ -9,6 +9,8 @@ services:
     environment:
       NEPSE_API_DATABASE: /var/lib/nepse/nepse-api.duckdb
       NEPSE_PORTFOLIO_DB: /var/lib/nepse/portfolios.sqlite3
+      NEPSE_PRIVATE_DB: /var/lib/nepse/accounts.sqlite3
+      NEPSE_PROXY_SECRET: ${NEPSE_PROXY_SECRET:-}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

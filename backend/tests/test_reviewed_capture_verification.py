@@ -12,7 +12,7 @@ from app.reviewed_capture_verification import (
 )
 from app.source_trust_registry import (
     SourcePolicy, REQUIRED_CHECKS, build_source_registry,
-    build_promotion_event, append_promotion_event,
+    build_promotion_event, append_promotion_event, _event_hash,
 )
 
 
@@ -109,6 +109,19 @@ class ReviewedCaptureTests(unittest.TestCase):
         self.assertTrue(self.verify())
         self.assertEqual(self.record["finality_status"], "provisional")
         self.assertEqual(self.record["source_validation_status"], "review_required")
+
+    def test_stored_acceptance_must_be_json_boolean_true_not_integer_one(self):
+        event = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertIs(event["accepted"], True)
+        event["accepted"] = 1
+        event["event_sha256"] = _event_hash(event)
+        self.path.write_text(
+            json.dumps(event, sort_keys=True, separators=(",", ":")) + "\\n",
+            encoding="utf-8",
+        )
+        self.head = event["event_sha256"]
+        self.snapshot_sha = hashlib.sha256(self.path.read_bytes()).hexdigest()
+        self.assertFalse(self.verify())
 
     def test_ledger_snapshot_size_limit_is_enforced_on_read(self):
         from unittest.mock import patch

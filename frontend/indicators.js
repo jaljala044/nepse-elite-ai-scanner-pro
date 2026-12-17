@@ -80,8 +80,9 @@
       const candidates=[0,13,-13,26,-26,39,-39,52,-52];
       let baseOffset=0;
       for(const candidate of candidates){
-        const proposed=centered.map((offset,index)=>-group.items[index]._pixel+offset+candidate);
-        if(proposed.every(y=>occupied.every(existing=>Math.abs(existing-y)>=13))){
+        const proposed=centered.map((offset,index)=>height-group.items[index]._pixel-3+offset+candidate);
+        const inViewport=!usePixels||proposed.every(y=>y>=12&&y<=height-2);
+        if(inViewport&&proposed.every(y=>occupied.every(existing=>Math.abs(existing-y)>=13))){
           baseOffset=candidate;
           break;
         }
@@ -90,7 +91,7 @@
         const x1=10+index*width,x2=index===count-1?930:10+(index+1)*width;
         output.push({...marker,x1,x2,labelX:Math.max(15,Math.min(790,x1+5)),
           labelOffsetY:centered[index]+baseOffset});
-        occupied.push(-marker._pixel+centered[index]+baseOffset);
+        occupied.push(height-marker._pixel-3+centered[index]+baseOffset);
       });
     }
     return output.sort((a,b)=>a._index-b._index).map(({_index,_pixel,...marker})=>marker);

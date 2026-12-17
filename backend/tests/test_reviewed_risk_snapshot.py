@@ -115,9 +115,14 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         cls.ids = []
         cls.attestations = {}
         cls.latest_verified_session = history[-1]["session_date"]
-        cls.session_calendar = {date.fromisoformat(cls.latest_verified_session): {
-            "status": "verified_open", "source_id": "synthetic-source",
-        }}
+        cls.session_calendar = {
+            date.fromisoformat(row["session_date"]): {
+                "status": "verified_open", "source_id": "synthetic-source",
+                "raw_evidence_sha256": "a" * 64,
+                "verified_at_utc": cls.cutoff,
+            }
+            for row in history
+        }
         for i, slot in enumerate([*slots, "price_history"], 1):
             rid = hashlib.sha256(
                 f"synthetic-fetch:synthetic-source:{raw_sha}:{i}:test-v1".encode()
@@ -188,6 +193,20 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertTrue(result["legacy_risk_result"]["trusted_eligible"])
         self.assertEqual(len(result["evidence"]), 16)
         self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})
+
+    def test_one_unverified_session_withholds_history_derived_gates(self):
+        calendar = copy.deepcopy(self.session_calendar)
+        missing_day = date.fromisoformat(self.latest_verified_session) - timedelta(days=30)
+        calendar.pop(missing_day, None)
+        result = self.evaluate(
+            record_ids=[*self.ids, self.history_id],
+            session_calendar=calendar,
+        )
+        features = result["reviewed_price_features"]
+        self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
+        self.assertIn(missing_day.isoformat(), features["unverified_history_sessions"])
+        self.assertEqual(result["named_gate_research"]["trend_structure"]["research_status"],
+                         "unavailable")
 
     def test_stale_history_cannot_pass_price_derived_research_gates(self):
         next_day = (date.fromisoformat(self.latest_verified_session)

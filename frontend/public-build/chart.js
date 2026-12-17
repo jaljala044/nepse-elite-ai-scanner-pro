@@ -30,6 +30,19 @@ const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>
 const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,visibility:{...visibilityDefaults}});
 const cloneSettings=r=>({version:1,periods:{...r.periods},colors:{...r.colors},bandMultiplier:r.bandMultiplier,visibility:{...r.visibility}});
 let savedSettings=defaultSettings();
+let pendingSettings={periods:{},colors:{},visibility:{},bandMultiplier:undefined};
+function mergeSettings(base,...patches){
+ const merged=cloneSettings(base);
+ for(const patch of patches){
+  if(!patch)continue;
+  Object.assign(merged.periods,patch.periods||{});
+  Object.assign(merged.colors,patch.colors||{});
+  Object.assign(merged.visibility,patch.visibility||{});
+  if(patch.bandMultiplier!==undefined)merged.bandMultiplier=patch.bandMultiplier;
+ }
+ return merged;
+}
+function rememberPendingSettings(patch){pendingSettings=mergeSettings(pendingSettings,patch);}
 function validSettings(record){
  if(!record||typeof record!=="object"||Array.isArray(record)||record.version!==1||!record.periods||!record.colors||!record.visibility)return false;
  return Object.keys(periodDefaults).every(k=>Number.isInteger(record.periods[k])&&record.periods[k]>=1&&record.periods[k]<=1000)
@@ -49,13 +62,21 @@ function syncSettings(record,updateControls=false){
  periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;savedSettings=cloneSettings(record);
 }
 function persistSettingsPatch(patch){
+ let latest=defaultSettings();
  try{
-  const raw=localStorage.getItem(settingsKey);let latest=defaultSettings();
-  if(raw!==null){const parsed=JSON.parse(raw);if(validSettings(parsed))latest=cloneSettings(parsed);}
-  const merged={version:1,periods:{...latest.periods,...(patch.periods||{})},colors:{...latest.colors,...(patch.colors||{})},bandMultiplier:patch.bandMultiplier??latest.bandMultiplier,visibility:{...latest.visibility,...(patch.visibility||{})}};
-  if(!validSettings(merged))return false;
-  localStorage.setItem(settingsKey,JSON.stringify(merged));syncSettings(merged,true);return true;
- }catch{return false;}
+  const raw=localStorage.getItem(settingsKey);
+  if(raw!==null){
+   try{const parsed=JSON.parse(raw);if(validSettings(parsed))latest=cloneSettings(parsed);}
+   catch{latest=defaultSettings();}
+  }
+ }catch{rememberPendingSettings(patch);return false;}
+ const merged=mergeSettings(latest,pendingSettings,patch);
+ if(!validSettings(merged)){rememberPendingSettings(patch);return false;}
+ try{
+  localStorage.setItem(settingsKey,JSON.stringify(merged));
+  pendingSettings={periods:{},colors:{},visibility:{},bandMultiplier:undefined};
+  syncSettings(merged,true);return true;
+ }catch{rememberPendingSettings(patch);return false;}
 }
 function restoreIndicatorSettings(){
  try{
@@ -71,7 +92,11 @@ function visibilityChanged(id){
 }
 if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",event=>{
  if(event.key!==settingsKey&&event.key!==null)return;
- try{const record=event.newValue===null?defaultSettings():JSON.parse(event.newValue);if(!validSettings(record))return;syncSettings(record,true);draw();}catch{}
+ try{
+  const raw=localStorage.getItem(settingsKey);let latest=defaultSettings();
+  if(raw!==null){try{const parsed=JSON.parse(raw);if(validSettings(parsed))latest=cloneSettings(parsed);}catch{latest=defaultSettings();}}
+  syncSettings(mergeSettings(latest,pendingSettings),true);draw();
+ }catch{}
 });
 
 function applyIndicatorSettings(){

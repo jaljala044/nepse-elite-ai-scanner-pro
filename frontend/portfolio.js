@@ -348,17 +348,16 @@
     setBusy(form, true);
     setFormStatus("Saving ledger transaction…");
     try {
-      if (!state.pendingTransaction) {
-        state.pendingTransaction = { key: idempotencyKey(), portfolio_id: targetPortfolioId };
-      }
+      const pending = state.pendingTransaction || { key: idempotencyKey(), portfolio_id: targetPortfolioId };
       try {
         // Reconfirm persistence on every attempt. Never send a write with an
         // idempotency key that cannot survive a reload or uncertain response.
-        window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY, JSON.stringify(state.pendingTransaction));
+        window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY, JSON.stringify(pending));
       } catch (_) {
         setFormStatus("This browser cannot safely retain the retry key. The transaction was not sent; enable session storage and retry.", true);
         return;
       }
+      state.pendingTransaction = pending;
       const committed = await request("/v1/portfolios/" + encodeURIComponent(targetPortfolioId) + "/transactions", {
         method: "POST",
         body: {
@@ -386,8 +385,7 @@
         setFormStatus("Transaction was acknowledged, but exact ledger readback is not verified. Keep the same draft and retry reconciliation; do not submit a new transaction.", true);
         return;
       }
-      state.pendingTransaction = null;
-      try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
+      if (!clearPendingTransactionIfCurrent(pending)) return;
       form.reset();
       byId("portfolio-tx-fees").value = "0";
       state.transactionDraftPortfolioId = "";
@@ -399,10 +397,7 @@
         setFormStatus("This retry key already belongs to a committed transaction. Keep it unchanged and refresh to reconcile the original ledger entry.", true);
         return;
       }
-      if (error.status >= 400 && error.status < 500 && error.status !== 401 && error.status !== 403 && error.status !== 404) {
-        state.pendingTransaction = null;
-        try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
-      }
+      // A rejected retry cannot rule out a delayed original request. Retain its identity.
       // A lost response can surface as TypeError, AbortError, or TimeoutError
       // depending on the browser/runtime. Treat every transport-level failure
       // without an HTTP status as an uncertain write and preserve the same key.
@@ -492,8 +487,8 @@
       const stored = JSON.parse(window.sessionStorage.getItem(PENDING_TRANSACTION_STORAGE_KEY));
       if (!stored || stored.key !== pending.key || stored.portfolio_id !== pending.portfolio_id) return false;
     } catch (_) { return false; }
+    try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) { return false; }
     state.pendingTransaction = null;
-    try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) {}
     return true;
   }
 
@@ -513,9 +508,7 @@
       const verified = await refresh(pending.portfolio_id, found);
       if (verified) {
         if (!clearPendingTransactionIfCurrent(pending)) return;
-        byId("portfolio-transaction-form").reset();
-        byId("portfolio-tx-fees").value = "0";
-        state.transactionDraftPortfolioId = "";
+        // Keep editable drafts intact: recovery only retires the verified identity.
         setFormStatus("Recovered and verified a previously submitted transaction. No duplicate was created.");
         return;
       }
@@ -543,9 +536,7 @@
         return;
       }
       if (!clearPendingTransactionIfCurrent(pending)) return;
-      byId("portfolio-transaction-form").reset();
-      byId("portfolio-tx-fees").value = "0";
-      state.transactionDraftPortfolioId = "";
+      // Keep editable drafts intact: recovery only retires the verified identity.
       setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
     } catch (error) {
       if (error.status === 404) {

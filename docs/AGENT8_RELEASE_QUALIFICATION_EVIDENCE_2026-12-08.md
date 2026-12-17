@@ -47,6 +47,12 @@ Three findings, all addressed within the three modified files:
   evidence-audit failures attributable to those 15 fixtures. These
   results do not qualify later PR #623 heads.
 
+## Current PR #623 exact-head results (2026-12-17)
+
+- At exact PR head `072afd665a95d5ee6df6026f68ebd8d45b4d4735`, hosted backend workflow `50105817089` ran 2,521 tests: 2,506 passed and 15 failed in the portfolio evidence/analytics stale-fixture tests. The Agent 8 qualification module passed 28/28 in that same run. This is a failed full-suite result, not release qualification.
+- The owner-lane test-only correction is draft PR #717 at `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4`. Its backend suite (2,493 tests) passed; backend contract tests, portfolio-slice tests, Docker persistence and integrated evidence audit passed. Staging deployment acceptance remains in progress. The PR is not merged and independent review is outstanding.
+- PR #623's subsequent documentation-only changes require a fresh exact-head CI run. Do not combine the historical `9048a5df` result with current-head evidence or claim full-suite success until the owner correction is incorporated and the resulting exact PR #623 head passes.
+
 ## Record-level admission blockers (canonical ledger rel-2026-12-05a)
 
 Re-verified by direct re-parse of `canonical_record_certification_

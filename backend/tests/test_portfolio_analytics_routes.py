@@ -209,7 +209,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         self.assertEqual(evaluated.json()["results"][0]["status"], "unavailable")
         # admitted server-side evidence resolves and can trigger
         rid = self._seed_admitted_mark("NABIL", "200")
-        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
+        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate?as_of=2026-11-30",
                                      headers=self.headers,
                                      json={"marks": {"NABIL": rid}})
         self.assertEqual(evaluated.json()["results"][0]["status"], "triggered")
@@ -250,7 +250,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         rid_n = self._seed_admitted_mark("NABIL", "200")
         rid_h = self._seed_admitted_mark("HAL", "60")
         # partial coverage: only NABIL resolves
-        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard",
+        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard?as_of=2026-11-30",
                                 headers=self.headers,
                                 json={"marks": {"NABIL": rid_n}})
         self.assertEqual(dash.status_code, 200)
@@ -261,7 +261,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         self.assertEqual(totals["valuation_coverage"], "1/2")
         self.assertEqual(totals["missing_price_count"], 1)
         # complete coverage: both resolve
-        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard",
+        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard?as_of=2026-11-30",
                                 headers=self.headers,
                                 json={"marks": {"NABIL": rid_n, "HAL": rid_h}})
         totals = dash.json()["totals"]

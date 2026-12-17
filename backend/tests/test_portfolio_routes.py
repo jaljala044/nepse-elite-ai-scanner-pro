@@ -33,6 +33,17 @@ class PortfolioRouteTests(unittest.TestCase):
             self.client.get("/v1/portfolios/example/positions").status_code, 401
         )
 
+    def test_portfolio_list_returns_opaque_authenticated_account_scope(self):
+        response = self.client.get("/v1/portfolios", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        scope = response.json().get("account_scope")
+        self.assertRegex(scope, r"^[0-9a-f]{64}$")
+        other = self.client.get("/v1/portfolios", headers={
+            **self.headers, "X-Forwarded-User": "user-b",
+        })
+        if other.status_code == 200:
+            self.assertNotEqual(other.json()["account_scope"], scope)
+
     def test_authentication_required(self):
         response = self.client.get("/v1/portfolios")
         self.assertEqual(response.status_code, 401)

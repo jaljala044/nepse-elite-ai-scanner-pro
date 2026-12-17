@@ -43,7 +43,7 @@ Reused, not rebuilt (ownership preserved):
 
 ## Phase 2 — Eight scoring components: QUALIFIED
 
-The historical focused result is pinned separately: 24/24 tests passed
+The historical focused result is pinned separately: 22/22 tests passed
 on commit `9048a5df42589c12e6c963bce1261e6dcd47698b`
 (hosted run `48338176505`). That result does not qualify later heads.
 The current branch requires its own exact-head rerun.
@@ -130,9 +130,10 @@ appropriate date alignment. Missing inputs remain unavailable.
   walk-forward ordering, signal freeze/verify, metric correctness,
   segmentation determinism and unclassified bucketing).
 - Full suite: `python3 -m unittest discover -s tests` →
-  The last measured prior head `6d98861982ce66c86b8dde01b29fe58bed4b4985`
-  ran in hosted workflow `50092856416`: 2,519 tests collected, 2,504
-  passed and 15 failed. All 15 are in the portfolio evidence/analytics
+  The exact PR #623 head `072afd665a95d5ee6df6026f68ebd8d45b4d4735`
+  ran in hosted workflow `50105817089`: 2,521 tests collected, 2,506
+  passed and 15 failed. The Agent 8 qualification module itself passed
+  28/28 tests on that same run. All 15 are in the portfolio evidence/analytics
   test modules and are stale-record fixture failures, not Agent 8 tests.
   This is exact-head failure evidence, not a passing qualification. The
   owner-lane fixture correction is committed to PR #593 at

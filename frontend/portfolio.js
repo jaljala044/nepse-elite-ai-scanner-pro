@@ -504,7 +504,7 @@
       // An archived portfolio is intentionally absent from normal portfolio
       // listings. Verify its immutable ledger through the owner's opaque-key
       // recovery endpoint before clearing the only retry identity.
-      const recovery = await request("/v1/portfolios/transactions/idempotency/ledger?idempotency_key="
+      const recovery = await request("/v1/portfolios/transactions/idempotency-ledger?idempotency_key="
         + encodeURIComponent(pending.key));
       const recovered = recovery?.transaction;
       const ledgerContainsExactWrite = recovery?.portfolio_id === pending.portfolio_id

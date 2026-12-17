@@ -149,8 +149,19 @@ class BuyQualificationTests(unittest.TestCase):
                                "trust_tier": "authenticated_store"})
 
     def test_rejects_untrusted_evidence(self):
-        with self.assertRaisesRegex(QualificationError, "not_authenticated"):
-            self.build(record={"trust_tier": "caller_attested"})
+        for trust_tier in ("caller_attested", [], {}, None, 1):
+            with self.subTest(trust_tier=trust_tier):
+                with self.assertRaisesRegex(QualificationError, "not_authenticated"):
+                    self.build(record={"trust_tier": trust_tier})
+
+    def test_rejects_blank_schema_and_source_identifiers(self):
+        for field in ("schema_version", "source_id"):
+            with self.subTest(field=field):
+                metadata = {**self.metadata, field: "   "}
+                payload = json.dumps({**metadata, "close": "500"}).encode()
+                with self.assertRaisesRegex(QualificationError, "payload_binding_missing"):
+                    self.build(record={field: "   ", "payload_bytes": payload,
+                                       "source_payload_sha256": hashlib.sha256(payload).hexdigest()})
 
     def test_rejects_unknown_policy(self):
         with self.assertRaisesRegex(QualificationError, "unknown_policy"):

@@ -228,9 +228,9 @@ def _create_qualification_envelope(
             "source_id": record.get("source_id"),
         }
         if (not isinstance(expected_payload_fields["schema_version"], str)
-                or not expected_payload_fields["schema_version"]
+                or not expected_payload_fields["schema_version"].strip()
                 or not isinstance(expected_payload_fields["source_id"], str)
-                or not expected_payload_fields["source_id"]):
+                or not expected_payload_fields["source_id"].strip()):
             raise QualificationError("evidence_payload_binding_missing")
         if any(payload_record.get(key) != value
                for key, value in expected_payload_fields.items()):
@@ -243,7 +243,8 @@ def _create_qualification_envelope(
         if (record.get("source_validation_status") != "verified"
                 or record.get("finality_status") != "final"):
             raise QualificationError("evidence_not_independently_verified_and_final")
-        if record.get("trust_tier") not in {"authenticated_store", "producer_manifest"}:
+        trust_tier = record.get("trust_tier")
+        if type(trust_tier) is not str or trust_tier not in {"authenticated_store", "producer_manifest"}:
             raise QualificationError("evidence_not_authenticated")
         # Gate math must consume the exact digest-bound payload, not unsigned
         # convenience fields from the storage adapter. Keep authoritative trust

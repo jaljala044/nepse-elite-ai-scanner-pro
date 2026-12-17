@@ -45,6 +45,7 @@ _PROVIDER_REASONS = frozenset({
     "invalid_review_configuration_or_evidence",
     "invalid_symbol",
     "production_gate_mapping_not_qualified",
+    "price_history_requires_ohlcv_record",
     "promotion_snapshot_changed",
     "review_attestation_invalid",
     "review_attestation_missing",

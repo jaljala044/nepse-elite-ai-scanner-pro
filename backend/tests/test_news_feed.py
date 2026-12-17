@@ -386,6 +386,20 @@ class NewsRouteTests(unittest.TestCase):
         self.assertEqual(response.json()["count"], 1)
         self.assertEqual(response.json()["items"][0]["publisher_id"], "artha_kendra")
 
+    def test_timezone_unknown_publication_label_remains_in_its_local_date_filter(self):
+        payload = {**self.payload, "items": [{
+            "id": "m:3", "publisher_id": "mero_lagani",
+            "title": "NABIL announces annual results", "symbol": None,
+            "category": "Financial results", "published_at": None,
+            "published_date": "2026-12-17",
+        }]}
+        with patch("app.news_feed.get_news", return_value=payload):
+            response = self.client.get("/v1/news", params={
+                "date_from": "2026-12-17", "date_to": "2026-12-17",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["count"], 1)
+
     def test_symbol_filter_matches_exact_headline_token(self):
         with patch("app.news_feed.get_news", return_value=self.payload):
             response = self.client.get("/v1/news", params={"symbol": "NABIL"})

@@ -9,8 +9,9 @@ DISABLED, $0 expenditure, no merge/deploy.
 - Branch: `agent8/scanner-backtest-qualification`
 - Base: `origin/agent9/final-application-integration` @ `8f77d6fe`
   (unchanged since branch cut — no integration drift to reconcile)
-- Implementation commit: `9048a5df` (PR #623 head at review request)
-- CodeRabbit fixes commit: this commit (see below)
+- Historical review head: `9048a5df42589c12e6c963bce1261e6dcd47698b`
+- Historical focused-test workflow: `48338176505`
+- This historical head is not the current PR #623 head and does not qualify later changes.
 
 ## CodeRabbit review — PR #623 (requested 2026-12-09, review received)
 
@@ -33,19 +34,18 @@ Three findings, all addressed within the three modified files:
    claimed "2,515 tests green". Fixed: states 2,500 pass + 15
    pre-existing portfolio failures (Agent 3 fixture scope).
 
-## Test evidence (exact head)
+## Historical test evidence — exact revision identified
 
-- `tests/test_agent8_scanner_qualification.py`: **24/24 pass**
-  (22 original + 2 new segment-context tests).
-- Full suite `python3 -m unittest discover -s tests`: 2,517 collected;
-  expected 2,502 pass + 15 pre-existing failures (portfolio-evidence
-  `stale_record` wall-clock fixtures — Agent 3
-  `agent3/p0-portfolio-evidence-test-isolation` scope; confirmed
-  identical failure set in hosted CI run 48338176505).
-- Hosted CI on `9048a5df`: all workflows green except
-  `unit-tests`, `backend-unit-tests` (x2), `evidence-audit` — every
-  failure is one of the same 15 pre-existing tests; zero failures
-  attributable to this branch's files.
+- Focused `tests/test_agent8_scanner_qualification.py`: **24/24 passed**
+  on `9048a5df42589c12e6c963bce1261e6dcd47698b`, hosted workflow
+  `48338176505`.
+- Full suite on that same historical revision: 2,517 collected;
+  2,502 passed and 15 failed in the portfolio evidence/analytics test
+  modules. These were stale-record wall-clock fixture failures; this is
+  not a green full-suite result.
+- Hosted CI on that historical revision had backend unit/contract and
+  evidence-audit failures attributable to those 15 fixtures. These
+  results do not qualify later PR #623 heads.
 
 ## Record-level admission blockers (canonical ledger rel-2026-12-05a)
 
@@ -122,19 +122,30 @@ identity master absent (92 codes, no master), market-index coverage
   coverage + HIGH quality + confirmed structure + liquidity +
   tradeable market + ≥2R + no hard blocks; `freeze_signal` rejects
   BUY/SELL actions outright; `build_trade_plan` requires
-  `eligible=True` upstream plus verified provenance; backtesting
-  engine rejects unauthorized datasets and future timestamps.
+  `eligible=True` input plus geometry fields; it does not independently
+  authenticate provenance, so `plan_ready` is not proof of verified source
+  lineage. The backtesting timestamp helpers reject future/post-cutoff
+  timestamps, but this test set does not establish end-to-end rejection of
+  unauthorized datasets at the dataset stage; no real dataset records were
+  supplied to that path, so no such guarantee is claimed.
 
 ## Pending
 
-- Agent 3 fixture corrections (`agent3/p0-portfolio-evidence-test-
-  isolation` head `b855a7cf` does not yet contain the stale_record
-  fixes) → on delivery to the integration branch, rerun all hosted
-  workflows on the new exact head.
-- CodeRabbit incremental review of the fix commit.
+- Agent 1/3 fixture correction is committed to PR #593 at
+  `ae65ebaa63c70497c6458be2b8f268a58c08c2d0`; its exact-head CI and
+  incorporation into PR #623's base remain pending.
+- Fresh exact-head CI and CodeRabbit/Agent 8/11 independent acceptance
+  remain required for the current PR #623 head.
 
 ## Follow-up: completed-trade metric isolation (2026-12-17)
 
 A subsequent independent review found that unresolved/censored records with finite return fields could enter segment metrics. The segmentation layer now uses an explicit accepted status vocabulary: only `COMPLETED` enters completed-trade metrics; `UNRESOLVED` and `CENSORED` are counted separately; missing and unknown statuses are withheld. Each segment reports raw trade count, completed trade count, valid return samples and withheld-status counts. Sample sufficiency is based on completed valid returns. Regression tests inject positive and negative finite returns on unresolved/censored records plus an unknown status and verify that completed win rate, expectancy, profit factor, reward/risk, exit hit rates and cost sensitivity remain unchanged.
 
-This is synthetic code qualification only. The new regression tests have been committed, but exact-head hosted CI and fresh independent review are pending. The earlier 24/24 result applies only to its earlier head and does not qualify this change. Canonical admitted records remain zero; production HOLD and AI/BUY disabled.
+This is synthetic code qualification only. The earlier 24/24 result applies only to `9048a5df42589c12e6c963bce1261e6dcd47698b` / workflow `48338176505` and does not qualify the current head. The 15 portfolio fixture failures were traced to fixed 2026-11-28 evidence being evaluated against the 10-day production freshness limit on 2026-12-17. The owner-lane test correction is committed to PR #593 at `ae65ebaa63c70497c6458be2b8f268a58c08c2d0`; CI is pending. Canonical admitted records remain zero; production HOLD and AI/BUY disabled.
+
+
+## Follow-up: periodic-ratio evidence boundary (2026-12-17)
+
+The segment evaluator now supplies an explicit empty periodic-return series when a segment context omits `returns`, preventing `evaluate_trades` from falling back to irregular per-trade outcomes for annualized Sharpe/Sortino. An equity curve may support drawdown/CAGR, but does not by itself establish a periodic return series. Explicit periodic returns plus `periods_per_year` remain supported. Two regression tests cover withholding ratios without periodic returns and allowing them when explicit observations are supplied.
+
+This code and its tests are committed on the working follow-up branch; exact-head hosted CI, incremental CodeRabbit review, and independent Agent 8/11 acceptance remain pending. The prior 24/24 and 2,517-suite results above are historical only.

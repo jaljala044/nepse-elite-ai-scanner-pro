@@ -38,7 +38,7 @@ app.include_router(horizon_research_router)
 # Missing/invalid configuration leaves the authenticated research route NO_TRADE.
 try:
     app.state.reviewed_risk_provider = load_reviewed_risk_provider()
-except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError, csv.Error):
     app.state.reviewed_risk_provider = None
     logging.getLogger(__name__).error("Reviewed-risk provider disabled: deployment trust configuration invalid")
 

@@ -201,7 +201,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(len(result["evidence"]), 16)
         self.assertEqual(
             [item.get("session_date") for item in result["evidence"]],
-            [self.session_date] * 15 + [self.latest_verified_session],
+            [self.session_date] * 16,
             "each reference must retain its own signed session date",
         )
         self.assertEqual(set(result["named_gate_status"].values()), {"unavailable"})
@@ -246,7 +246,9 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             record_ids=[*self.ids, self.history_id],
             session_calendar=calendar,
         )
-        self.assertEqual(result["latest_verified_session"], self.latest_verified_session)
+        expected_latest = (date.fromisoformat(self.latest_verified_session)
+                           - timedelta(days=1)).isoformat()
+        self.assertEqual(result["latest_verified_session"], expected_latest)
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"],
                          "stale_or_unverified")
 

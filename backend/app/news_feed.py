@@ -179,6 +179,13 @@ def _parse_date(value: str | None) -> tuple[str | None, str | None]:
         return normalized, parsed.date().isoformat()
     except ValueError:
         pass
+    # Date-only publisher labels remain dates; do not fabricate midnight UTC.
+    for fmt in ("%b %d, %Y", "%B %d, %Y", "%b %d %Y"):
+        try:
+            parsed_date = datetime.strptime(raw, fmt).date()
+            return None, parsed_date.isoformat()
+        except ValueError:
+            continue
     try:
         parsed = parsedate_to_datetime(raw)
         return parsed.isoformat(), parsed.date().isoformat()
@@ -188,12 +195,6 @@ def _parse_date(value: str | None) -> tuple[str | None, str | None]:
         try:
             parsed = datetime.strptime(raw, fmt)
             return parsed.isoformat(), parsed.date().isoformat()
-        except ValueError:
-            continue
-    for fmt in ("%b %d, %Y", "%B %d, %Y"):
-        try:
-            parsed = datetime.strptime(raw, fmt)
-            return None, parsed.date().isoformat()
         except ValueError:
             continue
     return None, None

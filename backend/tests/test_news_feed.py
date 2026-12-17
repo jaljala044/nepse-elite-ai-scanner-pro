@@ -191,6 +191,16 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertIsNone(rows[0]["published_at"])
         self.assertIsNone(rows[0]["published_date"])
 
+    def test_english_date_only_publication_keeps_date_without_inventing_midnight(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        xml = b"""<rss><channel><item><title>Company announces annual results</title>
+        <link>https://www.nepsebajar.com/story/english-date</link>
+        <pubDate>Dec 17, 2026</pubDate></item></channel></rss>"""
+        rows = parse_rss_feed(source, xml)
+        self.assertEqual(rows[0]["published_date"], "2026-12-17")
+        self.assertIsNone(rows[0]["published_at"])
+        self.assertEqual(rows[0]["timestamp_status"], "date_only")
+
     def test_date_only_publication_keeps_date_without_inventing_midnight(self):
         source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
         xml = b"""<rss><channel><item><title>Company announces annual results</title>

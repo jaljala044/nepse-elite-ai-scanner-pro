@@ -34,7 +34,7 @@ class UnifiedPortfolioEventEngineTests(unittest.TestCase):
         result = self.run_ledger(trades=[buy], corporate_actions=[bonus], initial_holdings={}, initial_cash=2000)
         self.assertEqual(result["corporate_action_entitlements"][0]["entitlement_quantity"], 100)
         self.assertEqual(result["equity_curve"][-1]["holdings"]["AAA"], 110)
-        self.assertTrue(any(x["type"] == "buy_shares_settled" for x in result["event_audit"]))
+        self.assertEqual(len(result["executed_trade_scenarios"]), 1)
 
     def test_unsettled_buy_is_not_in_record_date_entitlement(self):
         buy = self.trade("buy-1", "BUY", self.days[3], self.days[5], 20, 10)

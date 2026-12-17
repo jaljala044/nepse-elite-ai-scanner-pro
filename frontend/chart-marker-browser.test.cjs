@@ -67,7 +67,8 @@ async function main(){
    assert.ok(latestLow&&visibleLowLabel);
    if(near(110,visibleHigh))assert.notEqual(latest.y,visible.y,"near-price high labels must occupy distinct global rows");
    if(near(90,visibleLow))assert.notEqual(latestLow.y,visibleLowLabel.y,"near-price low labels must occupy distinct global rows");
-   const allMarkerLabels=markers.labels.filter(x=>/^(Latest session|Visible|Previous close) (high|low|close)$/.test(x.text)).map(x=>x.y).sort((a,b)=>a-b);
+   const allMarkerLabels=markers.labels.filter(x=>/^(Latest session|Visible) (high|low)$|^Previous close$/.test(x.text)).map(x=>x.y).sort((a,b)=>a-b);
+   assert.equal(allMarkerLabels.length,5);
    for(let i=1;i<allMarkerLabels.length;i++)assert.ok(allMarkerLabels[i]-allMarkerLabels[i-1]>=12.9,JSON.stringify({frame,count,allMarkerLabels}));
    assert.ok(allMarkerLabels.every(y=>y>=12&&y<=425),JSON.stringify({frame,count,allMarkerLabels}));
   }

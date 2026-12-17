@@ -453,11 +453,12 @@
       try {
         // Reconfirm persistence on every attempt. Never send a write with an
         // idempotency key that cannot survive a reload or uncertain response.
-        if (pending.legacy) state.legacyPendingIgnoredForScope = state.accountScope;
         const scopedPending = { key: pending.key, portfolio_id: pending.portfolio_id,
           account_scope: state.accountScope };
         const nextEntries = { ...state.pendingTransactions, [state.accountScope]: scopedPending };
         state.pendingTransactions = persistPendingTransactions(nextEntries);
+        // Ignore the legacy slot only after its scoped copy is durably stored.
+        if (pending.legacy) state.legacyPendingIgnoredForScope = state.accountScope;
         pending = scopedPending;
         state.pendingTransaction = scopedPending;
       } catch (_) {
@@ -719,6 +720,15 @@
               || !expectedScope || account.account_scope !== expectedScope) {
             throw new Error("Account ownership could not be verified.");
           }
+          // This list response belongs to the exact retry identity that
+          // initiated reconciliation. A delayed legacy lookup must not clear
+          // or mask a newer transaction key (or a different signed-in account).
+          const currentPending = state.pendingTransaction;
+          if (!currentPending || currentPending.invalid
+              || currentPending.key !== pending.key
+              || currentPending.portfolio_id !== pending.portfolio_id
+              || (currentPending.account_scope || state.accountScope) !== expectedScope
+              || state.accountScope !== expectedScope) return;
           state.accountScope = account.account_scope;
           state.portfolios = account.portfolios;
           state.portfoliosLoaded = true;
@@ -732,6 +742,32 @@
             await refresh();
             setFormStatus("A legacy retry key is preserved for its original account. It is not committed under this account; this account may continue.", true);
           } else {
+            // The first 404 may race with a POST that commits just before
+            // archival. Recheck the archived owner ledger after the account
+            // list proves the target is unavailable. Only a second 404 is an
+            // authoritative miss; any other failure preserves the retry key.
+            try {
+              const second = await request("/v1/portfolios/transactions/reconcile-ledger", {
+                method: "POST", body: { idempotency_key: pending.key }
+              });
+              const row = second?.transaction;
+              const ledgerRow = Array.isArray(second?.transactions)
+                ? second.transactions.find(item => item.id === row?.id) : null;
+              const exactSecond = second?.portfolio_id === pending.portfolio_id
+                && second?.archived === true
+                && row?.id && row.portfolio_id === pending.portfolio_id
+                && ledgerRow?.portfolio_id === pending.portfolio_id
+                && ledgerRow.symbol === row.symbol && ledgerRow.side === row.side
+                && ledgerRow.quantity === row.quantity && ledgerRow.price === row.price
+                && ledgerRow.fees === row.fees && ledgerRow.trade_date === row.trade_date;
+              if (!exactSecond) throw new Error("Archived ledger readback is not exact.");
+              if (!clearPendingTransactionIfCurrent(pending)) return;
+              clearRecoveredDraftIfMatches(pending.portfolio_id, row);
+              setFormStatus("Recovered and verified the transaction in its archived portfolio ledger. The immutable ledger was retained; no duplicate was created.");
+              return;
+            } catch (secondError) {
+              if (secondError.status !== 404) throw secondError;
+            }
             if (!clearPendingTransactionIfCurrent(pending)) return;
             await refresh();
             setFormStatus("No committed transaction exists for this account and the target portfolio is confirmed unavailable. The retry identity was safely retired; no replacement transaction was submitted.", true);

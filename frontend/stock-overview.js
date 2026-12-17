@@ -57,7 +57,7 @@
       set("stock-overview-status",symbol+" · latest available daily session; 52-week range unavailable.");
       set("stock-range-values","Insufficient history");
       set("stock-range-low","Low —");set("stock-range-high","High —");
-      set("stock-range-note","Available history begins "+result.available_start+"; the 364-day window requires an observed session within its first 14 days and at least 200 in-window sessions; received "+result.window_session_count+". No range is inferred.");
+      set("stock-range-note","Available history begins "+result.available_start+"; a full 364-day window requires an observed session within its first 14 days and at least 200 in-window sessions; received "+result.window_session_count+". No range is inferred.");
       const track=byId("stock-range-track");if(track)track.setAttribute("aria-label","52-week range position unavailable because history is shorter than 364 calendar days.");
       const marker=byId("stock-range-marker");if(marker)marker.hidden=true;
       return;

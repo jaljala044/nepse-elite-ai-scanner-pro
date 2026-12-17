@@ -85,7 +85,9 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         # This fixture demonstrates binding, NOT an approved mapping from
         # actual OHLCV to every risk slot. All rows and signatures are synthetic.
         history = []
-        last = cutoff.date() - timedelta(days=1)
+        # Leave one full, pre-cutoff calendar date after the last candle so
+        # stale-tail tests can add a newer verified session without losing 252 rows.
+        last = cutoff.date() - timedelta(days=2)
         for index in range(252):
             day = last - timedelta(days=251-index)
             close = 100 + index
@@ -312,28 +314,31 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertIsNone(stale["legacy_risk_result"])
 
     def test_stale_history_cannot_pass_price_derived_research_gates(self):
-        from unittest.mock import patch
-        record_ids = [*self.ids, self.history_id]
-        original = read_reviewed_capture
-        def stale_capture(record_id, **kwargs):
-            record, payload = original(record_id, **kwargs)
-            if record_id == self.history_id:
-                history = record["history"][:-1]
-                record = {
-                    **record, "history": history,
-                    "reviewed_sessions": [row["session_date"] for row in history],
-                }
-            return record, payload
-        with patch("app.reviewed_risk_snapshot.read_reviewed_capture", side_effect=stale_capture):
-            result = self.evaluate(
-                record_ids=record_ids, session_calendar=self.session_calendar,
-            )
+        calendar = copy.deepcopy(self.session_calendar)
+        newer_day = (
+            date.fromisoformat(self.latest_verified_session) + timedelta(days=1)
+        )
+        cutoff_local_day = datetime.fromisoformat(
+            self.cutoff.replace("Z", "+00:00")
+        ).astimezone(timezone(timedelta(hours=5, minutes=45))).date()
+        self.assertLess(newer_day, cutoff_local_day)
+        calendar[newer_day] = {
+            "status": "verified_open", "source_id": "synthetic-source",
+            "raw_evidence_sha256": "a" * 64, "verified_at_utc": self.cutoff,
+        }
+        result = self.evaluate(
+            record_ids=[*self.ids, self.history_id],
+            session_calendar=calendar,
+        )
         features = result["reviewed_price_features"]
-        self.assertEqual(result["latest_verified_session"], self.latest_verified_session)
-        self.assertEqual(features["last_session"], (date.fromisoformat(self.latest_verified_session)
-                                                     - timedelta(days=1)).isoformat())
+        self.assertEqual(features["history_sessions"], 252)
+        self.assertEqual(features["last_session"], self.latest_verified_session)
+        self.assertEqual(features["latest_verified_session"], newer_day.isoformat())
+        self.assertEqual(features["trend"]["status"], "observed")
         self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
-        self.assertEqual(features["missing_history_sessions"], [])
+        self.assertEqual(features["research_checks"]["data_quality"], "unavailable")
+        self.assertEqual(features["research_checks"]["trend_structure"], "unavailable")
+        self.assertEqual(features["research_checks"]["volume_confirmation"], "unavailable")
         for name in ("data_quality", "trend_structure", "volume_confirmation"):
             self.assertEqual(result["named_gate_research"][name]["research_status"],
                              "unavailable")

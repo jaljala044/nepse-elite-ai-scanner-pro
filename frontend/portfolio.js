@@ -598,8 +598,9 @@
       // The opaque-key endpoint returns the exact owner-scoped ledger snapshot
       // for active and archived portfolios. Do not make preferences/valuation
       // hydration a prerequisite for releasing an already verified write.
-      const recovery = await request("/v1/portfolios/transactions/idempotency-ledger?idempotency_key="
-        + encodeURIComponent(pending.key));
+      const recovery = await request("/v1/portfolios/transactions/reconcile-ledger", {
+        method: "POST", body: { idempotency_key: pending.key }
+      });
       const recovered = recovery?.transaction;
       const exactLedgerRow = Array.isArray(recovery?.transactions)
         ? recovery.transactions.find(item => item.id === recovered?.id)

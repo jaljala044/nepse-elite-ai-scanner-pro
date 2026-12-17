@@ -277,6 +277,35 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("sell quantity exceeds available shares"));
     assert.equal((await pendingEntry(page)).key,pendingEnvelope.key);
     state.forceValidationReject = false;
+    // A fresh key that collides with an existing owner key must not be
+    // retired on 422; keep it for body-based reconciliation.
+    const collisionPortfolio = await page.evaluate(async () => {
+      const response = await fetch("/v1/portfolios", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({name:"Idempotency collision recovery"})
+      });
+      return response.json();
+    });
+    const collisionPage = await context.newPage();
+    await collisionPage.goto(base+"/terminal/");
+    await collisionPage.waitForFunction(id=>Array.from(document.querySelector("#portfolio-select").options).some(o=>o.value===id),collisionPortfolio.id);
+    await collisionPage.locator("#portfolio-select").selectOption(collisionPortfolio.id);
+    await collisionPage.locator("#portfolio-tx-symbol").fill("NICA");
+    await collisionPage.locator("#portfolio-tx-side").selectOption("BUY");
+    await collisionPage.locator("#portfolio-tx-quantity").fill("2");
+    await collisionPage.locator("#portfolio-tx-price").fill("100");
+    await collisionPage.locator("#portfolio-tx-date").fill("2026-12-15");
+    const beforeCollisionTransactions=state.transactions.length;
+    const collisionRequestStart=state.requests.length;
+    state.forceIdempotencyConflict=true;
+    await collisionPage.locator("#portfolio-transaction-form button[type=submit]").click();
+    await collisionPage.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("already belongs to a committed transaction"));
+    const collisionPending=await pendingEntry(collisionPage);
+    assert.ok(collisionPending&&collisionPending.key&&collisionPending.portfolio_id===collisionPortfolio.id);
+    assert.equal(state.transactions.length,beforeCollisionTransactions);
+    assert.equal(state.requests.slice(collisionRequestStart).some(x=>x.queryKeys.includes("idempotency_key")),false);
+    state.forceIdempotencyConflict=false;
+    await collisionPage.close();
     state.authDenied = true;
     state.authStatus = 401;
     // Authentication loss is a forced privacy boundary: clear entered private

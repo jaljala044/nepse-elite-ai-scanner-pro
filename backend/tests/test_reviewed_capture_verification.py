@@ -110,6 +110,15 @@ class ReviewedCaptureTests(unittest.TestCase):
         self.assertEqual(self.record["finality_status"], "provisional")
         self.assertEqual(self.record["source_validation_status"], "review_required")
 
+    def test_ledger_snapshot_size_limit_is_enforced_on_read(self):
+        from unittest.mock import patch
+        with patch("app.reviewed_capture_verification._MAX_LEDGER_SNAPSHOT_BYTES", 1):
+            with self.assertRaisesRegex(ValueError, "artifact_file_type_or_size_invalid|artifact_size_limit_exceeded"):
+                load_verified_ledger_snapshot(
+                    self.path, trusted_ledger_sha256=self.snapshot_sha,
+                    trusted_ledger_head=self.head,
+                )
+
     def test_raw_capture_tamper(self):
         self.assertFalse(self.verify(raw_payload=self.raw + b"tamper"))
 

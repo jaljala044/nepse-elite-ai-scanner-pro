@@ -688,20 +688,38 @@
         : "Transaction recovery is verified in the owner ledger. Portfolio view hydration is unavailable; retry refresh separately.");
     } catch (error) {
       if (error.status === 404) {
-        const targetLoaded = await refresh(pending.portfolio_id);
-        if (targetLoaded) {
-          setFormStatus("No committed transaction was found for the pending key. Keep the same identity and retry the exact original details.", true);
-        } else if (pending.legacy) {
-          const fallbackId = state.activeId;
-          if (fallbackId && state.portfolios.some(item => item.id === fallbackId)) {
-            await refresh(fallbackId);
+        // A ledger 404 alone is not enough to retire a retry identity: the
+        // portfolio may still be active while its detail/readback endpoint is
+        // temporarily unavailable. Confirm absence from the authenticated
+        // account list before retiring the exact pending key.
+        try {
+          const account = await request("/v1/portfolios");
+          const expectedScope = pending.account_scope || state.accountScope;
+          if (!Array.isArray(account?.portfolios)
+              || typeof account?.account_scope !== "string"
+              || !/^[0-9a-f]{64}$/.test(account.account_scope)
+              || !expectedScope || account.account_scope !== expectedScope) {
+            throw new Error("Account ownership could not be verified.");
           }
-          state.legacyPendingIgnoredForScope = state.accountScope;
-          state.pendingTransaction = null;
-          setFormStatus("A legacy retry key is preserved for its original account. It is not committed under this account; this account may continue.", true);
-        } else {
-          if (!clearPendingTransactionIfCurrent(pending)) return;
-          setFormStatus("No committed transaction exists for this account and the target portfolio is unavailable. The retry identity was safely retired; no replacement transaction was submitted.", true);
+          state.accountScope = account.account_scope;
+          state.portfolios = account.portfolios;
+          state.portfoliosLoaded = true;
+          const targetActive = account.portfolios.some(item => item.id === pending.portfolio_id);
+          if (targetActive) {
+            await refresh(pending.portfolio_id);
+            setFormStatus("No committed transaction was found for the pending key. The target portfolio is still active; keep the same identity and retry the exact original details.", true);
+          } else if (pending.legacy) {
+            state.legacyPendingIgnoredForScope = state.accountScope;
+            state.pendingTransaction = null;
+            await refresh();
+            setFormStatus("A legacy retry key is preserved for its original account. It is not committed under this account; this account may continue.", true);
+          } else {
+            if (!clearPendingTransactionIfCurrent(pending)) return;
+            await refresh();
+            setFormStatus("No committed transaction exists for this account and the target portfolio is confirmed unavailable. The retry identity was safely retired; no replacement transaction was submitted.", true);
+          }
+        } catch (_) {
+          setFormStatus("Transaction lookup returned 404, but the authenticated portfolio list could not confirm target absence. Keep the same opaque retry key; do not start another transaction.", true);
         }
       } else {
         setFormStatus("Pending transaction reconciliation is unavailable. Keep the same opaque retry key; do not start another transaction.", true);

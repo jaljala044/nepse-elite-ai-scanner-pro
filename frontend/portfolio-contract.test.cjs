@@ -22,18 +22,20 @@ for (const contract of [
 ]) assert.ok(js.includes(contract), "missing portfolio workflow contract: " + contract);
 assert.doesNotMatch(js, /localStorage/,
   "private portfolio contents must not be persisted in durable browser storage");
-assert.match(js, /sessionStorage\.setItem\(PENDING_TRANSACTION_STORAGE_KEY,\s*JSON\.stringify\(\{\s*version:\s*2,\s*entries:\s*nextEntries\s*\}\)\)/,
-  "only account-scoped opaque retry identities may survive a reload");
+assert.match(js, /persistPendingTransactions\(nextEntries\)/,
+  "account-scoped and legacy opaque retry identities must be persisted without private portfolio data");
 assert.match(js, /pending = state\.pendingTransaction \|\| \{ key: idempotencyKey\(\), portfolio_id: targetPortfolioId \};/,
   "new retry envelopes must begin with only the opaque key and portfolio target before account scoping");
 assert.match(js, /transactionDraftPortfolioId/,
   "transaction draft must remain bound to the portfolio selected when editing began");
 assert.match(js, /preferenceDraftPortfolioId/,
   "preference draft must remain bound to the portfolio selected when editing began");
-assert.match(js, /transaction_by_idempotency|transactions\/idempotency/,
-  "uncertain transaction writes must have a reconciliation path");
-assert.match(js, /idempotency-ledger\?idempotency_key=/,
-  "archived transaction recovery must verify the exact owner-scoped ledger by opaque key");
+assert.match(js, /reconcile-ledger/,
+  "uncertain transaction writes must use the authenticated body-based ledger reconciliation path");
+assert.match(js, /reconcile-ledger/,
+  "active and archived transaction recovery must verify the exact owner-scoped ledger by opaque key");
+assert.doesNotMatch(js, /idempotency_key=\$\{/,
+  "opaque retry keys must not be placed in request URLs");
 assert.match(js, /typeof recovery\?\.archived === "boolean"/,
   "active and archived ledger fallback must require an explicit server archive state");
 assert.match(js, /item\.horizon === expectedPreference\.horizon\s*&&\s*item\.risk_preference === expectedPreference\.risk_preference/,
@@ -46,6 +48,10 @@ assert.match(js, /clearRecoveredDraftIfMatches/,
   "reconciliation must retire an unchanged submitted draft after verifying the committed transaction");
 assert.match(js, /account_scope: state\.accountScope/,
   "pending retry identities must be scoped to the authenticated account");
+assert.match(js, /__legacy_pending/,
+  "valid v1 retry identities must be preserved and reconciled without cross-account binding");
+assert.match(js, /pending\.legacy/,
+  "legacy retry keys must remain separate from scoped identities until owner verification");
 assert.match(html, /Market value and unrealized P&amp;L remain UNKNOWN/,
   "market valuation must remain UNKNOWN without eligible price evidence");
 assert.match(html, /Transactions are append-only/,

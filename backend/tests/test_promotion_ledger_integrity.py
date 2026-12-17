@@ -142,7 +142,15 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             )
             latest = json.loads(snapshot.latest_by_record["RECORD-1"])
             self.assertEqual(latest["decision_id"], "targeted-rejection")
+            self.assertEqual(latest["action"], "revoke")
+            self.assertEqual(latest["decision_action"], "reject")
             self.assertIs(latest["accepted"], False)
+            retry = append_promotion_event(path, {
+                "decision_id": "targeted-rejection",
+                "action": "reject", "record_id": "RECORD-1",
+                "accepted": False,
+            })
+            self.assertTrue(retry["idempotent"])
 
             append_promotion_event(path, {
                 "decision_id": "reviewed-repromotion",

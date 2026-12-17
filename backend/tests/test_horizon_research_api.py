@@ -18,6 +18,11 @@ class HorizonResearchApiTests(unittest.TestCase):
         self.security_limit = patch("app.broker_research_security.LIMIT", 1000)
         self.security_limit.start()
         self.addCleanup(self.security_limit.stop)
+        self.security_global_limit = patch(
+            "app.broker_research_security.GLOBAL_LIMIT", 1000
+        )
+        self.security_global_limit.start()
+        self.addCleanup(self.security_global_limit.stop)
         self.addCleanup(self.env.stop)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)

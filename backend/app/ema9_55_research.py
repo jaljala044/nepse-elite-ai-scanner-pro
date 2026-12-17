@@ -231,18 +231,18 @@ def observe_daily(
 
 
 def qualify_next_session_entry(
-    observation,
+    observation=None,
     *,
-    next_session_date,
-    next_session_open,
-    confirmation_volume,
-    liquidity_ok,
-    news_spike_clear,
-    corporate_action_clear,
-    trailing_stop_confirmed,
-    stop_price,
-    stop_basis,
-    target_price,
+    next_session_date=None,
+    next_session_open=None,
+    confirmation_volume=None,
+    liquidity_ok=None,
+    news_spike_clear=None,
+    corporate_action_clear=None,
+    trailing_stop_confirmed=None,
+    stop_price=None,
+    stop_basis=None,
+    target_price=None,
 ):
     """Check the owner's next-session execution filters without placing a trade.
 

@@ -219,7 +219,7 @@ def _item(source: dict[str, str], title: str, url: str, published_raw: str | Non
         "published_at": published_at,
         "published_date": published_date,
         "published_label": published_raw,
-        "timestamp_status": "parsed" if published_at else ("source_label_unparsed" if published_raw else "missing"),
+        "timestamp_status": "parsed" if published_at else ("date_only" if published_date else ("source_label_unparsed" if published_raw else "missing")),
         "retrieved_at": None,
         "_source_index": source_index,
         "_item_index": item_index,

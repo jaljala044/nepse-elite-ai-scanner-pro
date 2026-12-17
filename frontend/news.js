@@ -76,7 +76,8 @@
       if (marketRequest) marketRequest.abort();
       marketRequest = controller;
     }
-    const timeout = setTimeout(() => controller.abort(), 20000);
+    let deadlineExpired = false;
+    const timeout = setTimeout(() => { deadlineExpired = true; controller.abort(); }, 20000);
     try {
       const response = await fetch("/v1/news?" + query.toString(), {
         cache: "no-store", signal: controller.signal, headers: {"Accept":"application/json"}
@@ -85,6 +86,9 @@
       const data = await response.json();
       if (!Array.isArray(data.items)) throw new Error("News response is incomplete.");
       return data;
+    } catch (error) {
+      if (deadlineExpired) throw new Error("News request timed out after 20 seconds. Retry.");
+      throw error;
     } finally {
       clearTimeout(timeout);
       if (owner === "stock" && stockRequest === controller) stockRequest = null;

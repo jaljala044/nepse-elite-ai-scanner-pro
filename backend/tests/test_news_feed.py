@@ -81,6 +81,28 @@ class NewsPublisherParserTests(unittest.TestCase):
         self.assertEqual(status["status"], "unavailable")
         self.assertEqual(fake.urls, [source["url"]])
 
+    def test_fetch_rejects_compressed_body_before_decompression(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        class Response:
+            is_redirect = False
+            headers = {"content-encoding": "gzip"}
+            url = source["url"]
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def raise_for_status(self): return None
+            def iter_raw(self, chunk_size=None):
+                raise AssertionError("compressed response must be rejected before body iteration")
+                yield b""
+        class FakeClient:
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def stream(self, method, url): return Response()
+        with patch("app.news_feed.httpx.Client", return_value=FakeClient()):
+            rows, status = _fetch_source(source, 0)
+        self.assertEqual(rows, [])
+        self.assertEqual(status["status"], "unavailable")
+        self.assertEqual(status["error"], "ValueError")
+
     def test_fetch_caps_streamed_response_size(self):
         source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
         class LargeResponse:
@@ -90,7 +112,7 @@ class NewsPublisherParserTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_args): return False
             def raise_for_status(self): return None
-            def iter_bytes(self, chunk_size=None): yield b"x" * (MAX_RESPONSE_BYTES + 1)
+            def iter_raw(self, chunk_size=None): yield b"x" * (MAX_RESPONSE_BYTES + 1)
         class FakeClient:
             def __enter__(self): return self
             def __exit__(self, *_args): return False
@@ -110,7 +132,7 @@ class NewsPublisherParserTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_args): return False
             def raise_for_status(self): return None
-            def iter_bytes(self, chunk_size=None):
+            def iter_raw(self, chunk_size=None):
                 self.chunk_size = chunk_size
                 yield b"<rss><channel></channel></rss>"
         response = Response()
@@ -138,7 +160,7 @@ class NewsPublisherParserTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *_args): return False
             def raise_for_status(self): return None
-            def iter_bytes(self, chunk_size=None):
+            def iter_raw(self, chunk_size=None):
                 self.chunk_size = chunk_size
                 yield b"x" * (MAX_RESPONSE_BYTES // 2)
                 yield b"y" * (MAX_RESPONSE_BYTES // 2)

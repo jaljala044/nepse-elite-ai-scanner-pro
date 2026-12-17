@@ -1,4 +1,6 @@
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from time import sleep
 from datetime import date
 from unittest.mock import patch
 
@@ -6,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.news_feed import (
-    SOURCES, MAX_RESPONSE_BYTES, _fetch_source, parse_rss_feed, parse_html_feed, get_news, router,
+    SOURCES, MAX_RESPONSE_BYTES, MAX_HTML_NESTING, MAX_HTML_NODES, _fetch_source, parse_rss_feed, parse_html_feed, get_news, router,
 )
 
 
@@ -168,6 +170,34 @@ class NewsPublisherParserTests(unittest.TestCase):
         html = ("<div>" * 300 + '<a href="/NewsDetail.aspx?newsID=789">Valid headline after nesting</a>' + "</div>" * 300).encode()
         rows = parse_html_feed(source, html)
         self.assertLessEqual(len(rows), 1)
+        self.assertLessEqual(len(parser.stack), MAX_HTML_NESTING)
+        self.assertLessEqual(parser.node_count, MAX_HTML_NODES)
+
+
+    def test_concurrent_cache_misses_share_one_refresh(self):
+        from app import news_feed as news_module
+        with news_module._cache_lock:
+            news_module._cache.clear()
+            news_module._cache["expires"] = 0.0
+        calls = []
+        from threading import Lock
+        calls_lock = Lock()
+        def fake_fetch(source, index):
+            with calls_lock:
+                calls.append(index)
+            sleep(0.03)
+            return [], {"publisher_id": source["id"], "publisher": source["name"],
+                         "status": "empty", "headline_count": 0}
+        try:
+            with patch("app.news_feed._fetch_source", side_effect=fake_fetch):
+                with ThreadPoolExecutor(max_workers=5) as pool:
+                    results = list(pool.map(lambda _index: get_news(), range(5)))
+            self.assertEqual(len(calls), len(SOURCES))
+            self.assertEqual(len({result["retrieved_at"] for result in results}), 1)
+        finally:
+            with news_module._cache_lock:
+                news_module._cache.clear()
+                news_module._cache["expires"] = 0.0
 
 
 class NewsRouteTests(unittest.TestCase):

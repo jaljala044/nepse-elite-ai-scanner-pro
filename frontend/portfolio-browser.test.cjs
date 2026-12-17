@@ -183,6 +183,15 @@ async function main() {
     assert.equal(tx.data.symbol,"CFCL");assert.ok(tx.data.idempotency_key);
     assert.match(await page.locator("#portfolio-positions").textContent(),/CFCL/);
     assert.match(await page.locator("#portfolio-positions").textContent(),/UNKNOWN/);
+    await page.locator("#portfolio-breakeven-symbol").selectOption("CFCL");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 593.00"));
+    await page.locator("#portfolio-sell-fee-bps").fill("1");
+    await page.locator("#portfolio-sell-tax-bps").fill("5");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 630.86"));
+    await page.locator("#portfolio-sell-fee-bps").fill("100");
+    await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("Scenario unavailable"));
+    await page.locator("#portfolio-sell-fee-bps").fill("0");
+    await page.locator("#portfolio-sell-tax-bps").fill("0");
 
 
     // If the browser cannot durably retain the retry identity, fail closed

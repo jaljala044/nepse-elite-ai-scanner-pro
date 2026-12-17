@@ -2,27 +2,40 @@
 (() => {
   const byId = id => document.getElementById(id);
   const PENDING_TRANSACTION_STORAGE_KEY = "nepse.portfolio.pending-transaction.v1";
-  function readPendingTransaction() {
+  function readPendingTransactions() {
     try {
       const raw = window.sessionStorage.getItem(PENDING_TRANSACTION_STORAGE_KEY);
-      if (raw === null) return null;
+      if (raw === null) return {};
       const value = JSON.parse(raw);
-      return value && typeof value.key === "string" && value.key.length > 0 && value.key.length <= 200
-        && typeof value.portfolio_id === "string" && value.portfolio_id.length > 0 && value.portfolio_id.length <= 128
-        ? value : { invalid: true };
-    } catch (_) { return { invalid: true }; }
+      if (!value || value.version !== 2 || !value.entries
+          || typeof value.entries !== "object" || Array.isArray(value.entries)) {
+        return { __legacy_or_invalid: { invalid: true } };
+      }
+      const entries = {};
+      for (const [scope, pending] of Object.entries(value.entries)) {
+        if (!/^[0-9a-f]{64}$/.test(scope) || !pending
+            || pending.account_scope !== scope
+            || typeof pending.key !== "string" || pending.key.length < 1 || pending.key.length > 200
+            || typeof pending.portfolio_id !== "string" || pending.portfolio_id.length < 1
+            || pending.portfolio_id.length > 128) {
+          return { __legacy_or_invalid: { invalid: true } };
+        }
+        entries[scope] = pending;
+      }
+      return entries;
+    } catch (_) { return { __legacy_or_invalid: { invalid: true } }; }
   }
   const state = {
-    portfolios: [], portfoliosLoaded: false, activeId: "", generation: 0, keyCounter: 0,
+    portfolios: [], portfoliosLoaded: false, accountScope: "", activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
-    pendingTransaction: readPendingTransaction(),
+    pendingTransactions: readPendingTransactions(), pendingTransaction: null,
     // Forced privacy cleanup must bypass the user-discard guard without
     // retiring the opaque key needed for authenticated reconciliation.
     forcePrivateReset: false,
     // Malformed or inaccessible persisted state is represented by { invalid: true } above.
     pendingTransactionStorageInvalid: false
   };
-  if (state.pendingTransaction && !state.pendingTransaction.invalid) state.activeId = state.pendingTransaction.portfolio_id;
+
   const money = value => window.NepsePortfolioFormat.money(value);
   function canonicalDecimal(value) {
     const text = String(value);
@@ -229,6 +242,13 @@
       const response = await request("/v1/portfolios");
       if (generation !== state.generation) return;
       if (!Array.isArray(response.portfolios)) throw new Error("Portfolio list response is invalid.");
+      if (typeof response.account_scope !== "string" || !/^[0-9a-f]{64}$/.test(response.account_scope)) {
+        throw new Error("Portfolio account scope is invalid; pending writes remain isolated.");
+      }
+      state.accountScope = response.account_scope;
+      state.pendingTransaction = state.pendingTransactions[state.accountScope] || null;
+      state.pendingTransactionStorageInvalid = Boolean(state.pendingTransactions.__legacy_or_invalid);
+      if (state.pendingTransaction) state.activeId = state.pendingTransaction.portfolio_id;
       state.portfolios = response.portfolios;
       state.portfoliosLoaded = true;
       if (preferredPortfolioId) {
@@ -385,7 +405,12 @@
       try {
         // Reconfirm persistence on every attempt. Never send a write with an
         // idempotency key that cannot survive a reload or uncertain response.
-        window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY, JSON.stringify(pending));
+        const scopedPending = { ...pending, account_scope: state.accountScope };
+        const nextEntries = { ...state.pendingTransactions, [state.accountScope]: scopedPending };
+        window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY,
+          JSON.stringify({ version: 2, entries: nextEntries }));
+        state.pendingTransactions = nextEntries;
+        state.pendingTransaction = scopedPending;
       } catch (_) {
         setFormStatus("This browser cannot safely retain the retry key. The transaction was not sent; enable session storage and retry.", true);
         return;
@@ -539,13 +564,20 @@
 
   function clearPendingTransactionIfCurrent(pending) {
     const current = state.pendingTransaction;
+    const scope = pending.account_scope || state.accountScope;
     if (!current || current.invalid || current.key !== pending.key
-        || current.portfolio_id !== pending.portfolio_id) return false;
+        || current.portfolio_id !== pending.portfolio_id
+        || current.account_scope !== scope || !scope) return false;
     try {
-      const stored = JSON.parse(window.sessionStorage.getItem(PENDING_TRANSACTION_STORAGE_KEY));
-      if (!stored || stored.key !== pending.key || stored.portfolio_id !== pending.portfolio_id) return false;
+      const stored = readPendingTransactions();
+      const entry = stored[scope];
+      if (!entry || entry.key !== pending.key || entry.portfolio_id !== pending.portfolio_id) return false;
+      const nextEntries = { ...stored };
+      delete nextEntries[scope];
+      window.sessionStorage.setItem(PENDING_TRANSACTION_STORAGE_KEY,
+        JSON.stringify({ version: 2, entries: nextEntries }));
+      state.pendingTransactions = nextEntries;
     } catch (_) { return false; }
-    try { window.sessionStorage.removeItem(PENDING_TRANSACTION_STORAGE_KEY); } catch (_) { return false; }
     state.pendingTransaction = null;
     return true;
   }

@@ -179,6 +179,11 @@ class PinnedIdentityLookupTests(unittest.TestCase):
         self.manifest["published_at"] = "2098-12-31T00:00:00Z"
         self.assertIsNone(self.lookup(cutoff="2099-01-01T00:00:00Z")("SYM1"))
 
+    def test_manifest_size_limit_denies_lookup(self):
+        from unittest.mock import patch
+        with patch("app.instrument_manifest._MAX_IDENTITY_MANIFEST_BYTES", 1):
+            self.assertIsNone(self.lookup()("SYM1"))
+
     def test_excessive_json_nesting_denies_lookup(self):
         import hashlib
         from app.instrument_manifest import load_pinned_security_lookup

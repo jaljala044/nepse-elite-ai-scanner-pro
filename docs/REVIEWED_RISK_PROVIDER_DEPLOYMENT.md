@@ -74,6 +74,52 @@ A production operator must supply and independently approve:
 
 The generic bronze evidence store writes records as `review_required` / `provisional`. Those rows are not eligible for this provider. A digest pin, caller-supplied trust label, or synthetic test fixture does not independently qualify a source.
 
+## Existing-manifest compatibility and migration preflight
+
+The current manifest loader requires every lifecycle row (including expired and
+delisted rows retained for point-in-time identity history) to contain nonempty
+`source_tier` and `source_record_id` values. A previously pinned schema-v1
+manifest created before those fields were required may therefore fail the new
+loader even when its active instruments are unchanged. A matching SHA-256 pin
+proves byte identity only; it does not prove compatibility with the current
+row contract.
+
+**Do not switch a configured Reviewed Risk Provider to this loader until the
+exact deployed manifest has passed a preflight using the exact candidate
+application revision.** The preflight must:
+
+1. Read the currently deployed manifest read-only and record its exact SHA-256,
+   schema version, row count, and deployment identifier. Do not edit the
+   deployed file in place.
+2. Run the candidate revision's `validate_instrument_manifest` against every
+   lifecycle row using the manifest's declared `as_of` date. The check must
+   include inactive, expired, suspended and delisted rows, not only the active
+   328-instrument subset.
+3. If any row lacks `source_tier` or `source_record_id`, produce a separate
+   migration candidate. Populate `source_tier` only from verifiable source
+   evidence. Populate `source_record_id` only with the exact source-system
+   record locator; never invent an ID, copy an evidence label into that field,
+   or infer a primary tier from an old configuration.
+4. Revalidate the complete candidate for 281 active equities, 47 active mutual
+   funds, unique security IDs and symbols, non-overlapping effective dates,
+   valid source tiers, and nonempty traceable evidence locators. Preserve all
+   historical lifecycle rows and their effective dates.
+5. Have an independent reviewer compare the old and candidate manifests,
+   confirm every changed row against its cited source record, and sign off on
+   the candidate SHA-256. Keep the old manifest and its hash available for
+   rollback; publish the candidate as a new immutable version.
+6. Test the exact candidate bytes and hash in staging with the exact candidate
+   application revision. Only after successful provider startup and the
+   authenticated negative/positive acceptance suite may the operator update
+   the deployment pin. If preflight or staging fails, retain the existing
+   deployment unchanged and keep the route fail-closed.
+
+This procedure is a deployment gate, not an automatic migration and not an
+approval of any source. No production manifest, source record, identity, or
+review key is synthesized by this repository change. If the existing deployed
+manifest is unavailable to the reviewer, compatibility remains unverified and
+the provider must not be switched over.
+
 ## Operational acceptance
 
 - Provision the artifacts and keys outside Git, using approved storage and access controls.

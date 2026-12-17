@@ -81,3 +81,25 @@ Observed directly from GitHub on 2026-12-17:
 4. Original EMA prompt file and qualified point-in-time market data with source/calendar/corporate-action lineage for a real historical validation.
 
 No guessed task definitions, invented backtest results, independent-review substitution, blind rebase, merge, deployment, data admission or archive mutation. Production HOLD; AI/BUY disabled; additional expenditure $0.
+
+
+## 15:25 +04 continuation — exact-head completion and residual gates
+
+### Merged engineering work verified
+- **PR #701 / Issue #696:** merged at `733e55bff51d058f695c137b9f0d04ab07d8468f`. Latest merged head `67cb53f43da7b4a81b081b42cd01baf4493f6a0b`; all 7/7 workflows SUCCESS, all 28 inline threads resolved. Issue #696 remains OPEN solely pending the named independent Agent 7 (historical Agent 11) privacy/security ACCEPT/REJECT against the merge commit. No GitHub review submission from Agent 7 is recorded.
+- **PR #511:** merged at `c79029958de867fa23188be34e7b7f9dfc0a0f9b`. Latest merged head `f1628465fd93b8d534e295c1ac35241be0cffe7e`; all 6/6 workflows SUCCESS. Merge is audit-code integration, not historical data certification or canonical promotion.
+- **PR #703 / CH09:** merged at `45fd22d0befc8f6b0c53a63ac3d65e3f01194c30`; latest head `5965b8fb0827de7c749308aac210e8fa25dea905`; all 8/8 workflows SUCCESS, zero unresolved inline threads. Publisher access/reuse/rate approvals remain external; all seven publishers stay disabled until approved.
+- **PR #697 / CH06:** merged at `2e66b7fce3e838b7c81c135c60bfd1e57f067b64`; all 4/4 workflow groups SUCCESS. No independent Agent 7 review submission is visible.
+- **PR #695:** merged at previously recorded `3494fb92db811236c1618411d0e68930ff67ea80`; all 4/4 exact-head workflow groups SUCCESS.
+
+### PR #702 latest exact-head continuation
+- Current head: `1617c6e2234145c59360aca57f12e1852b06b655`.
+- All 8/8 workflow groups SUCCESS, including five staging jobs and live Caddy end-to-end security checks. Backend, contract, integrated audit, Docker persistence, portfolio, frontend and historical identity checks all passed.
+- The UTF-16 manifest nesting scan uses the same decoded text as JSON parsing and has a shallow/deep UTF-16 regression. The cutoff-date fixture now uses Nepal-local date derived from cutoff; malformed escaped newline corrected in `1617c6e2`. Both stale inline findings resolved; zero unresolved review threads.
+- Still 7 commits behind main. Independent security/source acceptance and deployment-owned canonical primary manifest, signed promotion attestations/reviewer keys, and approved source-backed research derivations are outstanding. Research-only; NO_TRADE; BUY disabled; canonical admission 0.
+
+### Governance register status
+- PR #603 remains draft at the current branch head; latest comparison previously observed 71 ahead / 41 behind main (DIVERGED). Original ordered 435-task source, authoritative B01–B50 and D01–D50 definitions, and independent reassessment of the original 40-item acceptance baseline remain unrecovered. No guessed task definitions, blind rebase or merge.
+- Historical coverage remains partial: 2011–2014 outside the #511 2015-start audit, 841 anomaly keys quarantined, 80 September 2016 contracts unrecovered, three priority dates PARTIAL / NOT CERTIFIED, turnover sidecars 83,534/211,311 present and 127,777 missing. No canonical promotion.
+
+No raw archive changes, production deployment, canonical admission, BUY activation or additional spend. Production HOLD; AI/BUY DISABLED; USD 0 additional expenditure.

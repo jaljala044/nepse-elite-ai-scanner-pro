@@ -150,7 +150,7 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             }
             second["event_sha256"] = _event_hash(second)
             next_line = (json.dumps(second, sort_keys=True,
-                                    separators=(",", ":")) + "\\n").encode()
+                                    separators=(",", ":")) + "\n").encode()
             exact_size = len(original) + len(next_line)
 
             with patch("app.source_trust_registry.MAX_PROMOTION_LEDGER_BYTES",

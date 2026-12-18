@@ -7,7 +7,7 @@ from audit_ohlcv_archives import _repository_snapshot, audit_ohlcv_csv, nepse_we
 class AuditOhlcvCsvTests(unittest.TestCase):
     def test_header_only_csv_returns_zero_repeat_classification_counts(self):
         result = audit_ohlcv_csv(
-            b"Date,Open,High,Low,Close,Volume\\n",
+            b"Date,Open,High,Low,Close,Volume\n",
             "03_stock_charts_ohlcv/EMPTY_OHLCV.csv",
         )
         self.assertEqual(result["rows"], 0)

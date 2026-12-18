@@ -1,6 +1,6 @@
 # Promotion ledger checkpoint and rotation design
 
-**Status: compatibility projection prototype. Not an operational rotation tool.**
+**Status: compatibility projection and signed-manifest primitives implemented. Not an operational rotation tool.**
 
 ## Problem
 
@@ -34,6 +34,24 @@ bounded checkpoint projection from one verified source ledger:
 This makes the checkpoint consumable by the old promote/revoke projection without
 asking the old reader to understand a new event type. The regression suite models
 the merge-base reader directly and checks active-set equality.
+
+## Signed manifest primitive — implemented, not yet operationally enforced
+
+`backend/app/promotion_ledger_checkpoint.py` now provides
+`build_signed_rotation_manifest` and `verify_signed_rotation_manifest`.
+The canonical schema binds the archive basename, exact byte count and SHA-256,
+source ledger head, checkpoint basename, exact byte count and SHA-256,
+checkpoint head, generation number, previous manifest digest, signer ID and
+HMAC-SHA256 signature. Verification requires a trusted manifest digest, an
+explicit signer-key map, the expected generation and the expected previous
+manifest digest. Names are restricted to safe basenames; the filesystem layer
+must still enforce directory confinement and no-follow file access.
+
+Synthetic unit tests cover manifest digest binding, HMAC trust, tampering,
+safe-name rejection and generation-link rejection. These tests do not prove
+filesystem publication, archive immutability, configuration pinning, or crash
+recovery. The manifest signing key is a deployment secret and must not be
+checked into the repository or supplied by an HTTP request.
 
 ## Required operational rotation protocol — not yet implemented
 

@@ -210,6 +210,34 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             "decision_id": "synthetic-rotation-promote-a",
             "action": "promote", "record_id": "record-a", "accepted": True,
         })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-b",
+            "action": "promote", "record_id": "record-b", "accepted": True,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-reject-b",
+            "action": "reject", "record_id": "record-b", "accepted": False,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-c",
+            "action": "promote", "record_id": "record-c", "accepted": True,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-revoke-c",
+            "action": "revoke", "record_id": "record-c", "accepted": False,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-d-1",
+            "action": "promote", "record_id": "record-d", "accepted": True,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-revoke-d",
+            "action": "revoke", "record_id": "record-d", "accepted": False,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-d-2",
+            "action": "promote", "record_id": "record-d", "accepted": True,
+        })
         audit = __import__(
             "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
         ).verify_promotion_ledger_text(self.ledger.read_text())
@@ -217,6 +245,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.document["ledger_sha256"] = self.digest(self.ledger)
         self.write_config()
         before = active_promoted_record_ids(self.ledger)
+        self.assertEqual(before, {"record-a", "record-d"})
 
         def legacy_reader_active(path):
             from app.source_trust_registry import verify_promotion_ledger_text

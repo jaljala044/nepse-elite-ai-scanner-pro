@@ -43,7 +43,7 @@ class InstrumentManifestTests(unittest.TestCase):
         self.assertTrue(result["manifest_verified"])
         self.assertTrue(result["identity_lookup_allowed"])
         self.assertFalse(result["promotion_allowed"])
-        self.assertEqual(result["identity_source_tiers"], ["primary", "secondary"])
+        self.assertEqual(result["identity_source_tiers"], ["credible_alternative", "primary"])
 
     def test_secondary_identity_source_tier_is_rejected(self):
         r = row(1)

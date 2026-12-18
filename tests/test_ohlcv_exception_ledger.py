@@ -41,9 +41,9 @@ def record(kind, number):
             })
     return common
 
-def write_fixture(root, records):
+def write_fixture(root, records, counts=None):
     jp,cp=root/"ledger.json",root/"ledger.csv"
-    counts={"total_exception_records":1339,"invalid_ohlc_rows":1331,"cross_source_conflict_keys":8,"unresolved":1332,"resolved_with_user_authoritative_evidence":5,"resolved_with_nepse_field_evidence":2}
+    counts = counts or {"total_exception_records":1339,"invalid_ohlc_rows":1331,"cross_source_conflict_keys":8,"unresolved":1332,"resolved_with_user_authoritative_evidence":5,"resolved_with_nepse_field_evidence":2}
     jp.write_text(json.dumps({"counts":counts,"exceptions":records}),encoding="utf-8")
     fields=sorted({k for row in records for k in row})
     with cp.open("w",encoding="utf-8",newline="") as stream:
@@ -60,6 +60,21 @@ class LedgerValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             jp,cp=write_fixture(Path(tmp),self.fixture())
             self.assertEqual(validate(jp,cp),[])
+
+    def test_current_december_snapshot_profile_validates_single_rhgcl_conflict(self):
+        records = [record("invalid_ohlc", i) for i in range(1331)]
+        records.append(record("cross_source_ohlcv_conflict", 6))
+        counts = {
+            "total_exception_records": 1332,
+            "invalid_ohlc_rows": 1331,
+            "cross_source_conflict_keys": 1,
+            "unresolved": 1331,
+            "resolved_with_user_authoritative_evidence": 0,
+            "resolved_with_nepse_field_evidence": 1,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            jp, cp = write_fixture(Path(tmp), records, counts)
+            self.assertEqual(validate(jp, cp, "snapshot-2026-12-18"), [])
 
     def test_invalid_ohlc_cannot_be_resolved_by_conflict_policy(self):
         records=self.fixture();records[0]["disposition"]="resolved_with_user_authoritative_evidence"

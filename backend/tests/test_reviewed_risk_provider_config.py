@@ -217,6 +217,21 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.document["ledger_sha256"] = self.digest(self.ledger)
         self.write_config()
         before = active_promoted_record_ids(self.ledger)
+
+        def legacy_reader_active(path):
+            from app.source_trust_registry import verify_promotion_ledger_text
+            audit = verify_promotion_ledger_text(Path(path).read_text())
+            if not audit["valid"]:
+                raise ValueError("legacy reader rejected checkpoint")
+            active = set()
+            for event in audit["events"]:
+                record_id = event.get("record_id")
+                if event.get("action") == "promote" and event.get("accepted") is True:
+                    active.add(record_id)
+                elif event.get("action") == "revoke":
+                    active.discard(record_id)
+            return active
+
         rotation_root = self.root / "rotation-published"
         rotation_root.mkdir(mode=0o700)
         rotation_root.chmod(0o700)
@@ -229,6 +244,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(
             active_promoted_record_ids(Path(first["checkpoint_path"])), before,
         )
+        self.assertEqual(legacy_reader_active(first["checkpoint_path"]), before)
         self.assertEqual(
             load_reviewed_risk_provider(self.config)._config["ledger_head"],
             first["ledger_head"],
@@ -244,6 +260,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(
             active_promoted_record_ids(Path(second["checkpoint_path"])), before,
         )
+        self.assertEqual(legacy_reader_active(second["checkpoint_path"]), before)
         self.assertTrue(Path(first["archive_path"]).is_file())
         self.assertTrue(Path(first["checkpoint_path"]).is_file())
         self.assertTrue(Path(second["archive_path"]).is_file())

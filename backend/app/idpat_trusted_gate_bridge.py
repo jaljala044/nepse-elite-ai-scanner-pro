@@ -6,6 +6,7 @@ used to attest a gate. Missing or rejected artifacts block their dependent gate.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Mapping
 
 from .idpat_source_evidence import GATE_REQUIREMENTS, derive_idpat_gate_evidence
@@ -128,6 +129,9 @@ def derive_idpat_gates_from_trusted_store(
                         rejected[name] = "gate_field_wrong_source"
                         break
                     continue
+                if key in GATE_REQUIREMENTS[gate].get("ratios", {}) and type(value) not in (int, float, Decimal):
+                    rejected[name] = "gate_ratio_type_invalid"
+                    break
                 if key in RESERVED_FIELDS:
                     rejected[name] = "reserved_artifact_field"
                     break

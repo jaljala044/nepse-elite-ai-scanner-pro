@@ -182,7 +182,7 @@ def rotate_promotion_ledger(
     append_event: dict | None = None,
     failure_hook: Callable[[str], None] | None = None,
 ) -> dict:
-    """Publish one generation, then atomically pin it in provider config.
+    """Publish a generation (or compact-plus-append pair) and atomically pin it.
 
     failure_hook is for deterministic crash-boundary tests. Before config
     replacement, the old config remains authoritative and artifacts are

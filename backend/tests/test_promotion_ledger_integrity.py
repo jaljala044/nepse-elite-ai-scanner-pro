@@ -1,5 +1,6 @@
 """Synthetic regression cases for linear-time promotion ledger validation."""
 import json
+import os
 import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -281,8 +282,18 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
                 "record_id": "RECORD-A", "accepted": True,
             })
             before = path.read_bytes()
+            real_write = os.write
+            calls = 0
+
+            def partial_then_fail(fd, payload):
+                nonlocal calls
+                calls += 1
+                if calls == 1:
+                    return real_write(fd, payload[:5])
+                raise OSError("simulated disk full")
+
             with patch("app.source_trust_registry.os.write",
-                       side_effect=[5, OSError("simulated disk full")]):
+                       side_effect=partial_then_fail):
                 with self.assertRaisesRegex(OSError, "simulated disk full"):
                     append_promotion_event(path, {
                         "decision_id": "next", "action": "revoke",

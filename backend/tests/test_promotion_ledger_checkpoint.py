@@ -109,19 +109,25 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
             self.assertEqual(current_active_record_ids(source), {"A"})
             self.assertEqual(legacy_active_record_ids(checkpoint), {"A"})
-            projected = next(
+            projected = [
                 event for event in checkpoint_audit["events"]
                 if event.get("record_id") == "A"
-            )
+            ]
+            self.assertEqual(len(projected), 2)
             original = source_audit["events"][0]
             self.assertEqual(
-                {k: v for k, v in projected.items()
+                {k: v for k, v in projected[0].items()
                  if k not in {"previous_event_sha256", "event_sha256"}},
                 {k: v for k, v in original.items()
                  if k not in {"previous_event_sha256", "event_sha256"}},
             )
-            self.assertTrue(projected["accepted"])
-            self.assertEqual(projected["action"], "promote")
+            self.assertTrue(projected[0]["accepted"])
+            self.assertEqual(projected[0]["action"], "promote")
+            # The later refusal must remain the latest event for readback:
+            # it cannot be silently converted into an accepted capture.
+            self.assertEqual(projected[1]["decision_id"], "refused-repromotion-A")
+            self.assertFalse(projected[1]["accepted"])
+            self.assertEqual(projected[1]["action"], "promote")
 
     def test_checkpoint_is_deterministic_and_verifiable_against_archived_bytes(self):
         with TemporaryDirectory() as directory:

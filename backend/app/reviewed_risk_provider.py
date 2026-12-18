@@ -70,6 +70,12 @@ _CONFIG_FIELDS = frozenset({
     "reviewer_keys_b64", "attestations_path", "attestations_sha256",
     "session_calendar_path", "session_calendar_sha256",
 })
+
+_ROTATION_CONFIG_FIELDS = frozenset({
+    "rotation_root", "rotation_manifest_path", "rotation_manifest_sha256",
+    "rotation_generation", "rotation_previous_manifest_sha256",
+    "rotation_signer_keys_b64",
+})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_CONFIG_BYTES = 1024 * 1024
 _MAX_REGISTRY_BYTES = 4 * 1024 * 1024
@@ -198,7 +204,11 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
         )
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError("provider_config_json_invalid") from exc
-    if not isinstance(config, dict) or set(config) != _CONFIG_FIELDS:
+    if not isinstance(config, dict):
+        raise ValueError("provider_config_schema_invalid")
+    config_fields = set(config)
+    rotation_enabled = config_fields == (_CONFIG_FIELDS | _ROTATION_CONFIG_FIELDS)
+    if config_fields != _CONFIG_FIELDS and not rotation_enabled:
         raise ValueError("provider_config_schema_invalid")
     if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
         raise ValueError("provider_config_schema_version_unsupported")
@@ -219,7 +229,84 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
     from .source_trust_registry import verify_source_registry
     if not verify_source_registry(registry, config["registry_sha256"]):
         raise ValueError("provider_registry_invalid")
-    ledger_bytes = _read_regular_file(str(ledger_path), limit=_MAX_LEDGER_BYTES)
+    ledger_bytes = None
+    if rotation_enabled:
+        # Rotation artifacts are immutable direct children of one private,
+        # canonical directory. No manifest-supplied path is ever trusted.
+        rotation_root = _absolute_runtime_path(config["rotation_root"], directory=True)
+        if rotation_root != rotation_root.resolve(strict=True):
+            raise ValueError("provider_rotation_root_not_canonical")
+        rotation_manifest_path = _absolute_runtime_path(config["rotation_manifest_path"])
+        if rotation_manifest_path.parent != rotation_root:
+            raise ValueError("provider_rotation_manifest_path_outside_root")
+        rotation_manifest_bytes = _read_regular_file(
+            str(rotation_manifest_path), limit=256 * 1024,
+        )
+        rotation_manifest_sha256 = config["rotation_manifest_sha256"]
+        generation = config["rotation_generation"]
+        previous_digest = config["rotation_previous_manifest_sha256"]
+        if type(generation) is not int or generation < 1:
+            raise ValueError("provider_rotation_generation_invalid")
+        if previous_digest is not None and (
+            not isinstance(previous_digest, str) or not _SHA256.fullmatch(previous_digest)
+        ):
+            raise ValueError("provider_rotation_previous_digest_invalid")
+        if (generation == 1) != (previous_digest is None):
+            raise ValueError("provider_rotation_generation_link_invalid")
+        encoded_rotation_keys = config["rotation_signer_keys_b64"]
+        if not isinstance(encoded_rotation_keys, dict) or not encoded_rotation_keys:
+            raise ValueError("provider_rotation_signer_keys_invalid")
+        rotation_keys = {}
+        for signer, encoded in encoded_rotation_keys.items():
+            if not isinstance(signer, str) or not signer.strip() or not isinstance(encoded, str):
+                raise ValueError("provider_rotation_signer_keys_invalid")
+            try:
+                key = base64.b64decode(encoded, validate=True)
+            except (ValueError, base64.binascii.Error) as exc:
+                raise ValueError("provider_rotation_signer_keys_invalid") from exc
+            if len(key) < 32:
+                raise ValueError("provider_rotation_signing_key_too_short")
+            rotation_keys[signer] = key
+        from .promotion_ledger_checkpoint import verify_rotation_artifacts
+        # Parse only after the manifest digest and HMAC have been checked by
+        # the artifact verifier. Names are constrained basenames, then joined
+        # beneath the already-canonical root.
+        import json as _rotation_json
+        try:
+            manifest_preview = _rotation_json.loads(rotation_manifest_bytes.decode("utf-8"))
+            archive_name = manifest_preview["archive_name"]
+            checkpoint_name = manifest_preview["checkpoint_name"]
+        except (UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
+            raise ValueError("provider_rotation_manifest_invalid") from exc
+        if (not isinstance(archive_name, str) or not isinstance(checkpoint_name, str)
+                or Path(archive_name).name != archive_name
+                or Path(checkpoint_name).name != checkpoint_name):
+            raise ValueError("provider_rotation_artifact_name_invalid")
+        archive_path = rotation_root / archive_name
+        checkpoint_path = rotation_root / checkpoint_name
+        if ledger_path != checkpoint_path:
+            raise ValueError("provider_rotation_ledger_path_mismatch")
+        for artifact_path in (archive_path, checkpoint_path):
+            if artifact_path.parent != rotation_root:
+                raise ValueError("provider_rotation_artifact_path_outside_root")
+            if artifact_path.resolve(strict=True) != artifact_path:
+                raise ValueError("provider_rotation_artifact_not_canonical")
+        archive_bytes = _read_regular_file(str(archive_path), limit=_MAX_LEDGER_BYTES)
+        ledger_bytes = _read_regular_file(str(checkpoint_path), limit=_MAX_LEDGER_BYTES)
+        verified_rotation = verify_rotation_artifacts(
+            rotation_manifest_bytes, archive_bytes, ledger_bytes,
+            trusted_manifest_sha256=rotation_manifest_sha256,
+            signer_keys=rotation_keys,
+            expected_generation=generation,
+            expected_previous_manifest_sha256=previous_digest,
+        )
+        if verified_rotation is None:
+            raise ValueError("provider_rotation_artifacts_invalid")
+        if (config["ledger_sha256"] != verified_rotation["checkpoint_sha256"]
+                or config["ledger_head"] != verified_rotation["checkpoint_head"]):
+            raise ValueError("provider_rotation_ledger_pin_mismatch")
+    if ledger_bytes is None:
+        ledger_bytes = _read_regular_file(str(ledger_path), limit=_MAX_LEDGER_BYTES)
     if (not isinstance(config["ledger_sha256"], str)
             or not _SHA256.fullmatch(config["ledger_sha256"])
             or hashlib.sha256(ledger_bytes).hexdigest() != config["ledger_sha256"]

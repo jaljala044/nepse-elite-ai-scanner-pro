@@ -1,7 +1,10 @@
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 from .broker_context_server import server_context
 from .broker_mode_research import mode_research
@@ -25,9 +28,46 @@ from .index_intelligence import build_verified_index_intelligence
 from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
 
+from .horizon_research_api import router as horizon_research_router
+from .reviewed_risk_provider import load_reviewed_risk_provider
+import logging
+import csv
+
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
+
+@app.middleware("http")
+async def horizon_private_response_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/v1/research/horizon-screen":
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def horizon_validation_errors(request: Request, exc: RequestValidationError):
+    if request.url.path != "/v1/research/horizon-screen":
+        return await request_validation_exception_handler(request, exc)
+    details = [{
+        "loc": [str(part) for part in error.get("loc", ())],
+        "msg": str(error.get("msg", "Invalid request")),
+        "type": str(error.get("type", "value_error")),
+    } for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": details},
+        headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"})
+
+
 app.add_middleware(BrokerResearchSecurity)
+app.include_router(horizon_research_router)
+
+# Install only an explicitly pinned, operator-provisioned evidence configuration.
+# Missing/invalid configuration leaves the authenticated research route NO_TRADE.
+try:
+    app.state.reviewed_risk_provider = load_reviewed_risk_provider()
+except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError, csv.Error):
+    app.state.reviewed_risk_provider = None
+    logging.getLogger(__name__).error("Reviewed-risk provider disabled: deployment trust configuration invalid")
 
 from .scoped_history_api import router as scoped_history_router
 app.include_router(scoped_history_router)
@@ -769,7 +809,6 @@ app.add_api_route("/v1/portfolios/transactions/reconcile", _portfolio_routes.tra
 app.add_api_route("/v1/portfolios/transactions/reconcile-ledger", _portfolio_routes.transaction_reconciliation_by_idempotency_key_body, methods=["POST"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
-
 
 # CH09 publisher-linked headline feed; public metadata only, no article-body storage.
 from .news_feed import router as news_router

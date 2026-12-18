@@ -13,6 +13,7 @@ class Part2ResearchRouteTests(unittest.TestCase):
             "/v1/research/broker-dashboard",
             "/v1/research/broker-patterns",
             "/v1/research/early-signals",
+            "/v1/research/horizon-screen",
         }
         self.assertTrue(expected.issubset(paths))
 

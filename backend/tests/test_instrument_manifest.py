@@ -109,5 +109,119 @@ class InstrumentManifestTests(unittest.TestCase):
         self.assertEqual(result["active_target_rows"], 0)
 
 
+class PinnedIdentityLookupTests(unittest.TestCase):
+    """Synthetic manifests only; these tests do not certify real instruments."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import datetime, timezone, timedelta
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.path = Path(self.directory.name) / "manifest.json"
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=1)
+        self.cutoff = cutoff.isoformat()
+        self.manifest = {
+            "schema_version": 1,
+            "as_of": cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date().isoformat(),
+            "published_at": (cutoff - timedelta(minutes=1)).isoformat(),
+            "records": [row(i) for i in range(281)] + [
+                row(1000+i, "mutual_fund") for i in range(47)],
+        }
+
+    def lookup(self, *, digest=None, cutoff=None):
+        import hashlib
+        import json
+        from app.instrument_manifest import load_pinned_security_lookup
+        snapshot = json.dumps(self.manifest).encode()
+        self.path.write_bytes(snapshot)
+        return load_pinned_security_lookup(
+            self.path, trusted_sha256=digest if digest is not None else hashlib.sha256(snapshot).hexdigest(),
+            decision_cutoff=cutoff if cutoff is not None else self.cutoff)
+
+    def test_pinned_manifest_resolves_immutable_identity(self):
+        lookup = self.lookup()
+        self.assertEqual(lookup("SYM1")["security_id"], "SEC1")
+        self.assertIsNone(lookup("UNKNOWN"))
+        with self.assertRaises(TypeError):
+            lookup("SYM1")["security_id"] = "forged"
+
+    def test_digest_mismatch_denies_identity(self):
+        self.assertIsNone(self.lookup(digest="0"*64)("SYM1"))
+
+    def test_empty_pin_denies_identity(self):
+        self.assertIsNone(self.lookup(digest="")("SYM1"))
+
+    def test_secondary_evidence_denies_entire_snapshot(self):
+        self.manifest["records"][0]["source_tier"] = "secondary"
+        self.assertIsNone(self.lookup()("SYM1"))
+
+    def test_wrong_decision_date_denies_identity(self):
+        self.manifest["as_of"] = "2000-01-01"
+        self.assertIsNone(self.lookup()("SYM1"))
+
+    def test_post_cutoff_publication_denies_identity(self):
+        self.manifest["published_at"] = "2099-01-01T00:00:00Z"
+        self.assertIsNone(self.lookup()("SYM1"))
+
+    def test_incomplete_manifest_denies_identity(self):
+        self.manifest["records"].pop()
+        self.assertIsNone(self.lookup()("SYM1"))
+
+    def test_overlapping_identity_denies_snapshot(self):
+        self.manifest["records"][1]["security_id"] = "SEC0"
+        self.assertIsNone(self.lookup()("SYM1"))
+
+    def test_future_decision_denied(self):
+        # Match the future cutoff's market date and publish before it, so
+        # only the explicit future-cutoff guard makes this lookup fail.
+        self.manifest["as_of"] = "2099-01-01"
+        self.manifest["published_at"] = "2098-12-31T00:00:00Z"
+        self.assertIsNone(self.lookup(cutoff="2099-01-01T00:00:00Z")("SYM1"))
+
+    def test_manifest_size_limit_denies_lookup(self):
+        from unittest.mock import patch
+        with patch("app.instrument_manifest._MAX_IDENTITY_MANIFEST_BYTES", 1):
+            self.assertIsNone(self.lookup()("SYM1"))
+
+    def test_excessive_json_nesting_denies_lookup(self):
+        import hashlib
+        import json
+        from app.instrument_manifest import load_pinned_security_lookup
+        shallow = json.dumps(self.manifest, separators=(",", ":")).encode()
+        self.path.write_bytes(shallow)
+        shallow_lookup = load_pinned_security_lookup(
+            self.path, trusted_sha256=hashlib.sha256(shallow).hexdigest(),
+            decision_cutoff=self.cutoff)
+        self.assertEqual(shallow_lookup("SYM1")["security_id"], "SEC1")
+        raw = shallow[:-1] + b',"nested":' + b'[' * 2000 + b'0' + b']' * 2000 + b'}'
+        self.path.write_bytes(raw)
+        lookup = load_pinned_security_lookup(
+            self.path, trusted_sha256=hashlib.sha256(raw).hexdigest(),
+            decision_cutoff=self.cutoff)
+        self.assertIsNone(lookup("SYM1"))
+
+
+    def test_utf16_manifest_uses_decoded_text_for_nesting_scan(self):
+        import hashlib
+        import json
+        from app.instrument_manifest import load_pinned_security_lookup
+        manifest_with_unicode = {**self.manifest, "ignored_note": "Ģ"}
+        shallow_text = json.dumps(manifest_with_unicode, separators=(",", ":"), ensure_ascii=False)
+        shallow = shallow_text.encode("utf-16")
+        self.path.write_bytes(shallow)
+        shallow_lookup = load_pinned_security_lookup(
+            self.path, trusted_sha256=hashlib.sha256(shallow).hexdigest(),
+            decision_cutoff=self.cutoff)
+        self.assertEqual(shallow_lookup("SYM1")["security_id"], "SEC1")
+
+        nested_text = shallow_text[:-1] + ',"nested":' + "[" * 2000 + "0" + "]" * 2000 + "}"
+        nested = nested_text.encode("utf-16")
+        self.path.write_bytes(nested)
+        nested_lookup = load_pinned_security_lookup(
+            self.path, trusted_sha256=hashlib.sha256(nested).hexdigest(),
+            decision_cutoff=self.cutoff)
+        self.assertIsNone(nested_lookup("SYM1"))
+
 if __name__ == "__main__":
     unittest.main()

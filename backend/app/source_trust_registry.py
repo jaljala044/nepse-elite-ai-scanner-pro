@@ -12,8 +12,12 @@ import hashlib
 import hmac
 import json
 import os
+import fcntl
 from pathlib import Path
 from typing import Any, Iterable
+
+
+MAX_PROMOTION_LEDGER_BYTES = 64 * 1024 * 1024
 
 
 RECORD_TYPES = {
@@ -257,7 +261,7 @@ def build_promotion_event(
 ) -> dict[str, Any]:
     if action not in {"promote", "reject", "revoke"}:
         raise ValueError("action must be promote, reject or revoke")
-    if not decision_id.strip():
+    if not isinstance(decision_id, str) or not decision_id.strip():
         raise ValueError("decision_id is required")
     reasons = []
     if not verify_source_registry(registry, trusted_registry_sha256):
@@ -327,57 +331,137 @@ def _event_hash(event: dict[str, Any]) -> str:
 
 
 def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str, Any]:
-    """Append an immutable hash-chained event; never rewrite earlier decisions."""
+    """Append an immutable hash-chained event within the provider's read limit."""
+    if not isinstance(event, dict):
+        raise ValueError("invalid_promotion_event")
+    decision_id = event.get("decision_id")
+    if not isinstance(decision_id, str) or not decision_id.strip():
+        raise ValueError("invalid_decision_id")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    existing = verify_promotion_ledger(target)
-    if not existing["valid"]:
-        raise ValueError("cannot append to an invalid promotion ledger")
-    for prior in existing["events"]:
-        if prior["decision_id"] == event.get("decision_id"):
-            comparable = {k: v for k, v in prior.items() if k not in {"previous_event_sha256", "event_sha256"}}
-            if comparable == event:
-                return {"idempotent": True, "event": prior}
-            raise ValueError("decision_id already exists with conflicting event")
-    stored = dict(event)
-    stored["previous_event_sha256"] = existing["last_event_sha256"]
-    stored["event_sha256"] = _event_hash(stored)
-    line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\n").encode()
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    fd = os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
     try:
-        with os.fdopen(fd, "ab", closefd=False) as stream:
-            stream.write(line)
-            stream.flush()
-            os.fsync(stream.fileno())
+        # Serialize writers so the size check, predecessor selection and append
+        # operate on one stable ledger snapshot.
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        size = os.fstat(fd).st_size
+        if size > MAX_PROMOTION_LEDGER_BYTES:
+            raise ValueError("promotion ledger exceeds maximum size")
+        os.lseek(fd, 0, os.SEEK_SET)
+        raw = bytearray()
+        while len(raw) < size:
+            chunk = os.read(fd, min(1024 * 1024, size - len(raw)))
+            if not chunk:
+                raise ValueError("promotion ledger read was incomplete")
+            raw.extend(chunk)
+        try:
+            snapshot = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("cannot append to an invalid promotion ledger") from exc
+        existing = verify_promotion_ledger_text(snapshot)
+        if not existing["valid"]:
+            raise ValueError("cannot append to an invalid promotion ledger")
+        # Legacy malformed decision IDs remain auditable and withheld by the
+        # active-record projection. They do not invalidate the hash chain and
+        # must not prevent an independently valid, uniquely identified
+        # revocation or later decision from being appended.
+        normalized = dict(event)
+        # The rollback-compatible reader only recognizes "revoke" as the
+        # transition that deactivates a previously promoted record. Persist
+        # targeted rejection with that compatible action while preserving the
+        # originating intent for newer readers and audit consumers.
+        record_id = normalized.get("record_id")
+        if (normalized.get("action") == "reject"
+                and isinstance(record_id, str) and record_id.strip()):
+            normalized["decision_action"] = "reject"
+            normalized["action"] = "revoke"
+        def retry_body(body: dict[str, Any]) -> dict[str, Any]:
+            comparable = {k: v for k, v in body.items()
+                          if k not in {"previous_event_sha256", "event_sha256"}}
+            record = comparable.get("record_id")
+            if (comparable.get("action") == "reject"
+                    and isinstance(record, str) and record.strip()):
+                comparable.setdefault("decision_action", "reject")
+                comparable["action"] = "revoke"
+            return comparable
+
+        for prior in existing["events"]:
+            if prior.get("decision_id") == normalized.get("decision_id"):
+                if retry_body(prior) == retry_body(normalized):
+                    return {"idempotent": True, "event": prior}
+                raise ValueError("decision_id already exists with conflicting event")
+        stored = normalized
+        stored["previous_event_sha256"] = existing["last_event_sha256"]
+        stored["event_sha256"] = _event_hash(stored)
+        line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        separator = b"\n" if size and not raw.endswith(b"\n") else b""
+        if size + len(separator) + len(line) > MAX_PROMOTION_LEDGER_BYTES:
+            raise ValueError("promotion ledger size limit exceeded")
+        payload = separator + line
+        written = 0
+        try:
+            while written < len(payload):
+                count = os.write(fd, payload[written:])
+                if count <= 0:
+                    raise OSError("promotion ledger append made no progress")
+                written += count
+            os.fsync(fd)
+        except BaseException:
+            # A partial append (or failed fsync) must not poison the verified
+            # predecessor chain. Restore the exact pre-append byte boundary.
+            os.ftruncate(fd, size)
+            os.fsync(fd)
+            raise
+        return {"idempotent": False, "event": stored}
     finally:
-        os.close(fd)
-    return {"idempotent": False, "event": stored}
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+
+
+def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:
+    """Verify one immutable ledger snapshot without reopening its source."""
+    events = []
+    errors = []
+    warnings = []
+    previous = None
+    seen_decisions = set()
+    for number, line in enumerate(snapshot.splitlines(), start=1):
+        try:
+            event = json.loads(line)
+            if not isinstance(event, dict):
+                raise TypeError("event_must_be_object")
+            if event.get("previous_event_sha256") != previous:
+                errors.append(f"line_{number}:previous_hash_mismatch")
+            if event.get("event_sha256") != _event_hash(event):
+                errors.append(f"line_{number}:event_hash_mismatch")
+            decision_id = event.get("decision_id")
+            if not isinstance(decision_id, str) or not decision_id.strip():
+                warnings.append(f"line_{number}:legacy_invalid_decision_id_withheld")
+            elif decision_id in seen_decisions:
+                errors.append(f"line_{number}:duplicate_decision_id")
+            else:
+                seen_decisions.add(decision_id)
+            previous = event.get("event_sha256")
+            events.append(event)
+        except (ValueError, TypeError, AttributeError, RecursionError):
+            errors.append(f"line_{number}:invalid_json_event")
+            break
+    return {"valid": not errors, "events": events,
+            "last_event_sha256": previous, "errors": errors,
+            "warnings": warnings}
 
 
 def verify_promotion_ledger(path: str | Path) -> dict[str, Any]:
     target = Path(path)
     if not target.exists():
-        return {"valid": True, "events": [], "last_event_sha256": None, "errors": []}
-    events = []
-    errors = []
-    previous = None
-    for number, line in enumerate(target.read_text(encoding="utf-8").splitlines(), start=1):
-        try:
-            event = json.loads(line)
-            if event.get("previous_event_sha256") != previous:
-                errors.append(f"line_{number}:previous_hash_mismatch")
-            if event.get("event_sha256") != _event_hash(event):
-                errors.append(f"line_{number}:event_hash_mismatch")
-            if any(item.get("decision_id") == event.get("decision_id") for item in events):
-                errors.append(f"line_{number}:duplicate_decision_id")
-            previous = event.get("event_sha256")
-            events.append(event)
-        except (json.JSONDecodeError, TypeError, AttributeError):
-            errors.append(f"line_{number}:invalid_json_event")
-            break
-    return {"valid": not errors, "events": events,
-            "last_event_sha256": previous, "errors": errors}
-
+        return verify_promotion_ledger_text("")
+    try:
+        return verify_promotion_ledger_text(target.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return {"valid": False, "events": [], "last_event_sha256": None,
+                "errors": ["ledger_read_failed"], "warnings": []}
 
 def active_promoted_record_ids(path: str | Path) -> set[str]:
     audit = verify_promotion_ledger(path)
@@ -386,8 +470,15 @@ def active_promoted_record_ids(path: str | Path) -> set[str]:
     state: dict[str, bool] = {}
     for event in audit["events"]:
         record_id = event.get("record_id")
-        if event.get("action") == "promote" and event.get("accepted") is True:
+        if not isinstance(record_id, str) or not record_id.strip():
+            continue
+        decision_id = event.get("decision_id")
+        if not isinstance(decision_id, str) or not decision_id.strip():
+            state[record_id] = False
+        elif event.get("action") == "promote" and event.get("accepted") is True:
             state[record_id] = True
-        elif event.get("action") == "revoke":
+        elif event.get("action") in {"reject", "revoke"}:
+            # A record-targeted negative decision supersedes any earlier
+            # promotion. Recordless refused events remain audit-only above.
             state[record_id] = False
     return {record_id for record_id, active in state.items() if active and record_id}

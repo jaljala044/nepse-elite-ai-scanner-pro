@@ -375,11 +375,19 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
                 and isinstance(record_id, str) and record_id.strip()):
             normalized["decision_action"] = "reject"
             normalized["action"] = "revoke"
+        def retry_body(body: dict[str, Any]) -> dict[str, Any]:
+            comparable = {k: v for k, v in body.items()
+                          if k not in {"previous_event_sha256", "event_sha256"}}
+            record = comparable.get("record_id")
+            if (comparable.get("action") == "reject"
+                    and isinstance(record, str) and record.strip()):
+                comparable.setdefault("decision_action", "reject")
+                comparable["action"] = "revoke"
+            return comparable
+
         for prior in existing["events"]:
             if prior.get("decision_id") == normalized.get("decision_id"):
-                comparable = {k: v for k, v in prior.items()
-                              if k not in {"previous_event_sha256", "event_sha256"}}
-                if comparable == normalized:
+                if retry_body(prior) == retry_body(normalized):
                     return {"idempotent": True, "event": prior}
                 raise ValueError("decision_id already exists with conflicting event")
         stored = normalized
@@ -391,12 +399,19 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
             raise ValueError("promotion ledger size limit exceeded")
         payload = separator + line
         written = 0
-        while written < len(payload):
-            count = os.write(fd, payload[written:])
-            if count <= 0:
-                raise OSError("promotion ledger append made no progress")
-            written += count
-        os.fsync(fd)
+        try:
+            while written < len(payload):
+                count = os.write(fd, payload[written:])
+                if count <= 0:
+                    raise OSError("promotion ledger append made no progress")
+                written += count
+            os.fsync(fd)
+        except BaseException:
+            # A partial append (or failed fsync) must not poison the verified
+            # predecessor chain. Restore the exact pre-append byte boundary.
+            os.ftruncate(fd, size)
+            os.fsync(fd)
+            raise
         return {"idempotent": False, "event": stored}
     finally:
         try:

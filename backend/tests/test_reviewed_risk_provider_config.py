@@ -303,6 +303,47 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         provider = load_reviewed_risk_provider(self.config)
         self.assertEqual(provider._config["ledger_path"].name.startswith("checkpoint-g1-"), True)
 
+    def test_rotation_failure_injection_at_each_publication_boundary(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        original = self.config.read_bytes()
+        boundaries = (
+            "archive_fsync", "checkpoint_fsync", "manifest_fsync",
+            "artifact_directory_fsync", "config_temp_fsync",
+            "config_atomic_replace",
+        )
+        key = b"publisher-test-signing-key-material-at-least-32-bytes"
+        for boundary in boundaries:
+            with self.subTest(boundary=boundary):
+                self.config.write_bytes(original)
+                self.config.chmod(0o600)
+                rotation_root = self.root / ("rotation-boundary-" + boundary)
+                rotation_root.mkdir(mode=0o700)
+                rotation_root.chmod(0o700)
+
+                def crash(observed):
+                    if observed == boundary:
+                        raise RuntimeError("injected:" + boundary)
+
+                with self.assertRaisesRegex(RuntimeError, "injected:"):
+                    rotate_promotion_ledger(
+                        self.config, rotation_root=rotation_root,
+                        writers_quiesced=True, signer_id="publisher-test",
+                        signing_key=key, failure_hook=crash,
+                    )
+                provider = load_reviewed_risk_provider(self.config)
+                if boundary == "config_atomic_replace":
+                    self.assertTrue(
+                        provider._config["ledger_path"].name.startswith("checkpoint-g1-"),
+                    )
+                else:
+                    self.assertEqual(
+                        self.config.read_bytes(), original,
+                    )
+                    self.assertEqual(
+                        provider._config["ledger_head"], self.ledger_head,
+                    )
+
     def test_missing_environment_configuration_disables_provider(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(load_reviewed_risk_provider())

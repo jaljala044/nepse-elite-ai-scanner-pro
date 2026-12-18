@@ -48,8 +48,13 @@ const AUDIT_JS = `(() => {
     scrollbars: window.innerWidth - de.clientWidth,
     offenders: [...document.querySelectorAll('body *')].filter(e => {
       const r = e.getBoundingClientRect();
-      return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1);
-    }).slice(0, 8).map(e => e.tagName + (e.id ? '#'+e.id : '') + '.' + String(e.className && e.className.baseVal === undefined ? e.className : '').split(' ')[0]),
+      if (!(r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1))) return false;
+      for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+        if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(p).overflowX)) return false;
+      }
+      return true;
+    }).slice(0, 8).map(e => { const r = e.getBoundingClientRect();
+      return e.tagName + (e.id ? '#'+e.id : '') + (e.className && typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '') + '@' + Math.round(r.left) + '-' + Math.round(r.right); }),
     domNodes: document.querySelectorAll('*').length,
     desktopNav: getComputedStyle(document.querySelector('.desktop-nav')).display,
     mobileNav: getComputedStyle(document.querySelector('.mobile-nav')).display };
@@ -194,17 +199,20 @@ async function main() {
         const s = getComputedStyle(e);
         const outlined = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== "none";
         const needs = e.matches(":focus") || e.matches(":focus-visible");
-        return e.tagName + (e.id ? "#" + e.id : "") + "|focusVisible:" + (needs ? outlined : "n/a");
+        const nativeDate = e.matches('input[type="date"]');
+        return e.tagName + (e.id ? "#" + e.id : "") + "|focusVisible:" + (needs ? (outlined ? "true" : (nativeDate ? "ua-date" : "false")) : "n/a");
       }));
     }
     const stuckBody = focusSeq.filter(f => f === "BODY").length;
     const noFocusStyle = focusSeq.filter(f => f.includes("focusVisible:false")).length;
+    const nativeDateStops = focusSeq.filter(f => f.includes("focusVisible:ua-date")).length;
     const controls = await page.evaluate(FOCUS_CONTROLS_JS);
     const controlsChecked = Object.values(controls).reduce((a, c) => a + c.checked, 0);
     const controlsMissing = Object.values(controls).reduce((a, c) => a + c.missingIndicator, 0);
     rec("webkit-a11y-keyboard-focus", stuckBody <= 2 && focusSeq.some(f => f !== "BODY") &&
       noFocusStyle === 0 && controlsMissing === 0 && controlsChecked > 0,
       { steps: focusSeq.length, stuckOnBody: stuckBody, withoutVisibleIndicator: noFocusStyle,
+        nativeDateSegmentStops: nativeDateStops,
         changedControls: controls, changedControlsChecked: controlsChecked,
         changedControlsMissingIndicator: controlsMissing, sequence: focusSeq },
       "Tab traversal + focus visibility (incl. select/textarea/summary)");

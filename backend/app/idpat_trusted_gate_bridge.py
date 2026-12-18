@@ -50,8 +50,26 @@ def _aware(value):
     return parsed
 
 
+# Only fixed validator reason codes may leave the owner-run preflight.
+# Never forward arbitrary exception text (which can contain paths or values).
+_PREFLIGHT_REASONS = frozenset("""
+artifact_path_unavailable artifact_not_regular_file artifact_size_limit_exceeded
+payload_path_missing payload_path_unsafe payload_path_escapes_store
+source_id_missing evidence_ids_missing_or_duplicate
+artifact_as_of_after_decision_date artifact_stale artifact_available_after_decision_time
+available_at_must_be_timezone_aware available_at_out_of_range
+payload_sha256_mismatch payload_must_be_json_object duplicate_json_key
+nonfinite_json_constant payload_nesting_too_deep source_not_verified
+source_finality_not_verified coverage_ratio_invalid artifact_status_not_admissible
+session_calendar_id_missing corporate_action_status_unverified
+sector_membership_version_unverified broker_code_mapping_unverified
+broker_identity_coverage_invalid
+""".split())
+
+
 def derive_idpat_gates_from_trusted_store(
-    store: TrustedArtifactStore, *, decision_date: str, decision_time: str
+    store: TrustedArtifactStore, *, decision_date: str, decision_time: str,
+    offline_diagnostics: bool = False
 ) -> dict:
     """Load server-pinned payloads and derive gate evidence without client claims."""
     if not isinstance(store, TrustedArtifactStore):
@@ -70,7 +88,11 @@ def derive_idpat_gates_from_trusted_store(
             if not isinstance(item, dict):
                 rejected[name] = "artifact_missing"
             elif item.get("status") not in {"observed", "research_only", "descriptive_only"}:
-                rejected[name] = "artifact_not_admitted"
+                reason = item.get("rejection_reason")
+                rejected[name] = (
+                    reason if offline_diagnostics and isinstance(reason, str)
+                    and reason in _PREFLIGHT_REASONS else "artifact_not_admitted"
+                )
         if rejected:
             artifact_rejections[gate] = rejected
             reports[gate] = {"report_status": "blocked"}

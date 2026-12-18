@@ -30,7 +30,7 @@ def validate_cutoff(decision_date: str, decision_time: str) -> None:
         raise ValueError("invalid_decision_cutoff")
 
 
-def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, environ=None):
+def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, environ=None, offline_diagnostics=False):
     validate_cutoff(decision_date, decision_time)
     env = os.environ if environ is None else environ
     required = (
@@ -72,6 +72,7 @@ def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, enviro
         )
         result = derive_idpat_gates_from_trusted_store(
             store, decision_date=str(decision_date), decision_time=decision_time,
+            offline_diagnostics=offline_diagnostics,
         )
         result["deployment_registry_sha256"] = actual
         result["deployment_configured"] = True
@@ -83,6 +84,12 @@ def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, enviro
             "trusted_artifact_max_age_invalid",
             "duplicate_json_key", "nonfinite_json_constant", "payload_nesting_too_deep",
         }
+        if offline_diagnostics:
+            safe_reasons.update({
+                "artifact_path_unavailable", "artifact_not_regular_file",
+                "artifact_size_limit_exceeded", "trusted_artifact_root_not_directory",
+                "trusted_artifact_registry_not_file",
+            })
         return {
             "status": "blocked",
             "reason": str(exc) if str(exc) in safe_reasons else "trusted_artifact_configuration_invalid",

@@ -157,9 +157,11 @@ def _atomic_replace_config(config_path: Path, config_bytes: bytes,
             temp_name, config_path.name,
             src_dir_fd=directory_fd, dst_dir_fd=directory_fd,
         )
+        # Make the pin rename durable before exposing the post-replacement
+        # crash boundary to failure-injection tests.
+        os.fsync(directory_fd)
         if failure_hook:
             failure_hook("config_atomic_replace")
-        os.fsync(directory_fd)
     finally:
         if fd is not None:
             os.close(fd)

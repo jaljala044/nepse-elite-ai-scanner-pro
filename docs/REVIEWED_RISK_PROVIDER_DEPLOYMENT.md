@@ -2,6 +2,27 @@
 
 **Status: implementation contract only. Not a source approval, certification, or production activation.**
 
+## Current deployment state (2026-12-18)
+
+The repository's deployment record currently says that external staging has
+**not been deployed**: no owner-provisioned host, persistent volume, domain/TLS
+configuration or deployment secrets are recorded. The staging deployment
+guide likewise labels the staging URL as not deployed and describes the host
+setup as a future owner action. CI staging acceptance validates the deployment
+package and its test environment; it does not establish that a live hosted
+backend or Reviewed Risk Provider exists.
+
+Accordingly, for this repository's current acceptance gate, the Reviewed Risk
+Provider and its deployed manifest must be treated as **NOT PROVISIONED /
+NOT VERIFIED**. There is no basis to recover or migrate a live manifest from
+the available repository artifacts. Do not create a synthetic manifest or
+configuration to satisfy this gate. If an operator later provisions a real
+provider, they must supply the exact immutable manifest bytes, trusted digest,
+deployment identifier and associated evidence through the documented
+independent review and staging acceptance process. This status may be changed
+only on verifiable operator deployment evidence, not on CI success alone.
+
+
 The authenticated `POST /v1/research/horizon-screen` route is fail-closed. It returns `NO_TRADE` when `NEPSE_REVIEWED_RISK_CONFIG` is unset or the deployment configuration cannot be verified. Do not install a placeholder, synthetic, empty, or caller-supplied configuration to make the route appear available.
 
 ## Server startup

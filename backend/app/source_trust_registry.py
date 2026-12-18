@@ -339,10 +339,23 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         raise ValueError("invalid_decision_id")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    # A stable sidecar lock coordinates appenders with rotation even when the
+    # ledger inode is atomically replaced. The old inode lock alone cannot do
+    # that: a writer may hold a descriptor to the pre-rotation inode.
+    lock_path = target.with_name(target.name + ".rotation.lock")
+    lock_fd = os.open(
+        lock_path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600,
+    )
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        fd = os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND
+                     | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    except BaseException:
+        os.close(lock_fd)
+        raise
     try:
         # Serialize writers so the size check, predecessor selection and append
-        # operate on one stable ledger snapshot.
+        # operate on one stable ledger snapshot while holding the sidecar lock.
         fcntl.flock(fd, fcntl.LOCK_EX)
         size = os.fstat(fd).st_size
         if size > MAX_PROMOTION_LEDGER_BYTES:
@@ -401,6 +414,10 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
             fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            finally:
+                os.close(lock_fd)
 
 
 def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:

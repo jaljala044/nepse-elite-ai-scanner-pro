@@ -347,6 +347,36 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
     )
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        # Check the immutable generation marker through a read-only descriptor
+        # before attempting a writable open (published checkpoints are 0400).
+        try:
+            probe_fd = os.open(
+                target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+            )
+        except FileNotFoundError:
+            probe_fd = None
+        if probe_fd is not None:
+            try:
+                first_line = bytearray()
+                while len(first_line) <= 65536:
+                    chunk = os.read(probe_fd, 1)
+                    if not chunk or chunk == b"\\n":
+                        break
+                    first_line.extend(chunk)
+                if len(first_line) > 65536:
+                    raise ValueError("promotion ledger first event exceeds limit")
+                try:
+                    first_event = json.loads(first_line.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+                    first_event = None
+                if (isinstance(first_event, dict)
+                        and first_event.get("action") == "checkpoint"
+                        and str(first_event.get("decision_id", "")).startswith("checkpoint/")):
+                    raise ValueError(
+                        "promotion_ledger_checkpoint_requires_continuation_protocol"
+                    )
+            finally:
+                os.close(probe_fd)
         fd = os.open(
             target, os.O_RDWR | os.O_CREAT | os.O_APPEND
             | getattr(os, "O_NOFOLLOW", 0), 0o600,

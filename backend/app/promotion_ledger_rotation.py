@@ -14,6 +14,7 @@ from typing import Callable
 from .promotion_ledger_checkpoint import (
     build_rollback_compatible_checkpoint,
     build_signed_rotation_manifest,
+    verify_rotation_artifacts,
 )
 from .reviewed_risk_provider import (
     _read_regular_file,
@@ -25,7 +26,9 @@ from .source_trust_registry import (
 )
 
 
-def _append_event_to_bytes(source_bytes: bytes, event: dict) -> tuple[bytes, bool, dict]:
+def _append_event_to_bytes(
+    source_bytes: bytes, event: dict, historical_event: dict | None = None,
+) -> tuple[bytes, bool, dict]:
     """Build one canonical append in memory without mutating the pinned source."""
     if not isinstance(event, dict):
         raise ValueError("invalid_promotion_event")
@@ -73,7 +76,10 @@ def _append_event_to_bytes(source_bytes: bytes, event: dict) -> tuple[bytes, boo
             result["action"] = "revoke"
         return result
 
-    for prior in audit["events"]:
+    prior_events = list(audit["events"])
+    if historical_event is not None:
+        prior_events.append(historical_event)
+    for prior in prior_events:
         if prior.get("decision_id") == decision_id:
             if comparable(prior) == comparable(normalized):
                 return source_bytes, True, prior
@@ -85,6 +91,93 @@ def _append_event_to_bytes(source_bytes: bytes, event: dict) -> tuple[bytes, boo
     line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     separator = b"\n" if source_bytes and not source_bytes.endswith(b"\n") else b""
     return source_bytes + separator + line, False, stored
+
+
+def _find_historical_decision(
+    current: dict,
+    root: Path,
+    signer_keys: dict[str, bytes],
+    decision_id: str,
+) -> dict | None:
+    """Verify the complete manifest chain and locate a decision in any archive."""
+    generation = current.get("rotation_generation")
+    if type(generation) is not int or generation < 1 or generation > 10000:
+        raise ValueError("rotation_history_generation_invalid")
+    expected_digest = current.get("rotation_manifest_sha256")
+    expected_previous = current.get("rotation_previous_manifest_sha256")
+    manifest_path = Path(current.get("rotation_manifest_path", ""))
+    found = None
+
+    for gen in range(generation, 0, -1):
+        if gen == generation:
+            candidate = manifest_path
+        else:
+            matches = []
+            for item in root.iterdir():
+                if (item.name.startswith(f"manifest-g{gen}-")
+                        and item.name.endswith(".json")
+                        and item.parent == root and not item.is_symlink()):
+                    raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
+                    if hashlib.sha256(raw).hexdigest() == expected_digest:
+                        matches.append(item)
+            if len(matches) != 1:
+                raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
+            candidate = matches[0]
+
+        manifest_bytes = _read_regular_file(
+            str(candidate), limit=256 * 1024, private=True,
+        )
+        if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
+            raise ValueError("rotation_history_manifest_digest_mismatch")
+        try:
+            manifest = json.loads(
+                manifest_bytes.decode("utf-8"),
+                object_pairs_hook=_unique_json_object,
+            )
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+            raise ValueError("rotation_history_manifest_invalid") from exc
+        if not isinstance(manifest, dict):
+            raise ValueError("rotation_history_manifest_invalid")
+        previous_digest = manifest.get("previous_manifest_sha256")
+        if gen == generation and previous_digest != expected_previous:
+            raise ValueError("rotation_history_current_link_mismatch")
+        archive_name = manifest.get("archive_name")
+        checkpoint_name = manifest.get("checkpoint_name")
+        if (not isinstance(archive_name, str) or Path(archive_name).name != archive_name
+                or not isinstance(checkpoint_name, str)
+                or Path(checkpoint_name).name != checkpoint_name):
+            raise ValueError("rotation_history_artifact_name_invalid")
+        archive_path = root / archive_name
+        checkpoint_path = root / checkpoint_name
+        archive_bytes = _read_regular_file(
+            str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
+        )
+        checkpoint_bytes = _read_regular_file(
+            str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
+        )
+        verified = verify_rotation_artifacts(
+            manifest_bytes, archive_bytes, checkpoint_bytes,
+            trusted_manifest_sha256=expected_digest,
+            signer_keys=signer_keys,
+            expected_generation=gen,
+            expected_previous_manifest_sha256=previous_digest,
+        )
+        if verified is None:
+            raise ValueError("rotation_history_artifact_verification_failed")
+        archive_audit = verify_promotion_ledger_text(archive_bytes.decode("utf-8"))
+        for event in archive_audit["events"]:
+            if event.get("decision_id") == decision_id:
+                # Continue toward generation one so the original event body
+                # wins over later checkpoint projections of that same event.
+                found = event
+        if gen == 1:
+            if previous_digest is not None:
+                raise ValueError("rotation_history_generation_one_link_invalid")
+            break
+        if not isinstance(previous_digest, str) or len(previous_digest) != 64:
+            raise ValueError("rotation_history_previous_manifest_missing")
+        expected_digest = previous_digest
+    return found
 
 
 def _write_all(fd: int, payload: bytes) -> None:
@@ -269,22 +362,6 @@ def rotate_promotion_ledger(
                 or source_audit["last_event_sha256"] != current["ledger_head"]):
             raise ValueError("rotation_source_ledger_invalid_or_unpinned")
 
-        appended_event = None
-        if append_event is not None:
-            source_bytes, was_idempotent, appended_event = _append_event_to_bytes(
-                source_bytes, append_event,
-            )
-            if was_idempotent:
-                return {
-                    "idempotent": True,
-                    "event": appended_event,
-                    "generation": current.get("rotation_generation", 0),
-                    "ledger_path": str(ledger_path),
-                    "ledger_head": current["ledger_head"],
-                    "ledger_sha256": current["ledger_sha256"],
-                }
-            source_audit = verify_promotion_ledger_text(source_bytes.decode("utf-8"))
-
         if "rotation_generation" in current:
             if Path(current["rotation_root"]) != root:
                 raise ValueError("rotation_root_changed_between_generations")
@@ -296,6 +373,34 @@ def rotate_promotion_ledger(
             generation = 1
             previous_digest = None
             signer_keys = {signer_id: base64.b64encode(signing_key).decode("ascii")}
+
+        appended_event = None
+        if append_event is not None:
+            historical_event = None
+            if "rotation_generation" in current:
+                signer_keys_decoded = {}
+                for signer, encoded in current["rotation_signer_keys_b64"].items():
+                    try:
+                        signer_keys_decoded[signer] = base64.b64decode(encoded, validate=True)
+                    except (ValueError, base64.binascii.Error) as exc:
+                        raise ValueError("rotation_history_signer_keys_invalid") from exc
+                signer_keys_decoded[signer_id] = signing_key
+                historical_event = _find_historical_decision(
+                    current, root, signer_keys_decoded, append_event.get("decision_id"),
+                )
+            source_bytes, was_idempotent, appended_event = _append_event_to_bytes(
+                source_bytes, append_event, historical_event,
+            )
+            if was_idempotent:
+                return {
+                    "idempotent": True,
+                    "event": appended_event,
+                    "generation": current.get("rotation_generation", 0),
+                    "ledger_path": str(ledger_path),
+                    "ledger_head": current["ledger_head"],
+                    "ledger_sha256": current["ledger_sha256"],
+                }
+            source_audit = verify_promotion_ledger_text(source_bytes.decode("utf-8"))
 
         def publish_generation(archive_bytes: bytes, gen: int,
                                prior_manifest_digest: str | None,

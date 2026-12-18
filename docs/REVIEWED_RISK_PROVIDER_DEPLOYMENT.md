@@ -72,6 +72,8 @@ A production operator must supply and independently approve:
 - signed per-record reviewer attestations binding the raw-payload and normalized-record digests, security identity, horizon, decision cutoff, policy and named gate slot;
 - reviewer HMAC keys delivered through the approved secret-management channel.
 
+**Current identity-loader limitation:** The owner-approved source-discovery policy above permits credible, independently assessed alternatives, but the current canonical identity manifest loader still requires every active manifest row to have independently supported `primary`-tier identity evidence and a source record ID. Until the deferred identity-policy change is implemented and independently reviewed, a secondary-tier manifest may pass file and digest checks but will fail request-time canonical identity validation. Do not relabel secondary evidence as primary to bypass this restriction; keep the affected reviewed evaluation unavailable / `NO_TRADE` until the policy and loader are brought into alignment.
+
 The generic bronze evidence store must retain records as `review_required` / `provisional`; these labels alone do not qualify a row. A row may be read for research only after the exact raw capture, normalized record, reviewer signature and pinned promotion-ledger event independently verify. Do not rewrite bronze labels to `verified` / `final`: the readback contract rejects those altered states. A digest pin, caller-supplied trust label, or synthetic test fixture does not independently qualify a source.
 
 ## Operational acceptance

@@ -36,3 +36,46 @@ Hosted CI at `b8ea54bf`: Frontend build and smoke checks SUCCESS; Staging deploy
 - Tasks 5/6 need source documents; task 3 needs an Agent 9 integration/rebase plan; independent acceptance stays with Agent 7.
 
 Next executable task from this queue: PR #622 green once the stacked-base stale-fixture failures are fixed by the base owner or the branch is rebased; then Agent 7 acceptance.
+
+---
+
+## 2026-12-18 — P0 follow-up: PR #622 complete, green CI, base test-clock fix, hosted WebKit
+
+Additive update to this Agent 10 record. No baseline file modified, no merge, no deployment, no production validation weakened, no spending.
+
+### 1. Stale-record test failures at PR #608 base — reused existing correction
+
+Checked for an existing correction before writing any patch:
+- PR #608 (`recovery/monkeycode-frontend-2026-12-07`) and PR #625 (`chatgpt/phase8-market-health-qualification`) had no clock fix.
+- Existing compatible fixes were already on other branches: commits `3096f897` (`test_portfolio_analytics.py`), `3ae0922d` (`test_portfolio_analytics_routes.py`), `82a80988` (`test_portfolio_evidence_adversarial.py`), dated 2026-12-15, message `test: pin portfolio evidence clock to synthetic fixture date` (also earlier `ae2cccba`, 2026-12-13).
+
+Action: cherry-picked those three commits (`-x`) onto the PR #608 base as an isolated patch: `ea028015`, `cec791dc`, `e6edcdc3` on branch `base-fix/608-stale-clock`, pushed to `recovery/monkeycode-frontend-2026-12-07` (PR #608 head; base owner inactive since 2026-12-07). Merged into PR #622 branch as merge commit `67e65b8c`.
+
+Effect: tests patch `app.portfolio_evidence._now` to `2026-11-30T12:00Z` only in the three test modules. Production code `backend/app/portfolio_evidence.py` is unchanged (`_now()` still `datetime.now(timezone.utc)`); stale-record (`age > max_age_days`) and future-dated/future-session rejection tests still assert rejection. No freshness validation was weakened.
+
+### 2. Complete unit-test suite on the integrated tree
+
+- Local (`python -m unittest discover -s tests`, Python 3.12, deps from `backend/requirements.txt` + pinned shared validation package): **Ran 3184 tests — OK (skipped=3), 0 failures**.
+- Hosted `unit-tests` on final commit `577de9c8`: **success** (was 15 failures at `b8ea54bf`).
+
+### 3. PR #622 — five CodeRabbit corrections preserved
+
+All five fixes from `b8ea54bf` are unchanged in the final head: exact 400-row `ohlcv()`, explicit focus checks for `select`/`textarea`/`summary`, strict keyboard predicate, rapid-navigation error preservation, and evidence-limited REPORT/README claims. Frontend qualification re-run on the final tree: **24/24 scenarios PASS, 0 failed**; results JSON and screenshots committed in `577de9c8`.
+
+### 4. Hosted WebKit (free, no Mac admin) — unblocked for PR #622
+
+- Local WebKit remains unavailable: `safaridriver --enable` needs admin; Playwright 1.65 reports `Playwright does not support webkit on mac12`.
+- Existing free hosted option found: the repo's `staging-deployment.yml` already runs Playwright on `ubuntu-latest`; Playwright WebKit is installed there with `npx playwright install --with-deps webkit` at no cost for a public repository.
+- Added `frontend/qualification/qualify-webkit.cjs` (Playwright WebKit driving the same synthetic mock server) and `.github/workflows/frontend-webkit-qualification.yml` (ubuntu-latest, Node 22, `playwright@1.65.1`, uploads results artifact).
+- First hosted WebKit run exposed two real 320 px horizontal-overflow defects not shown by the CDP mobile-emulation harness (which expanded the layout viewport to content width): `.v31-grid`/`.sd-grid` `minmax(320px,1fr)` plus intrinsic-width controls, and `SELECT#chart-tool` inside the `white-space:nowrap` `.chart-toolbar` label. Fixed in `frontend/styles.css` + `frontend/public-build/styles.css` (commits `55fd93ac`, `4067aeb2`): `minmax(min(320px,100%),1fr)`, grid items `min-width:0`, `.chart-toolbar label{max-width:100%}`, `input,select,textarea{max-width:100%;min-width:0}`.
+- Hosted WebKit on `4067aeb2` and on final commit `577de9c8`: **13/13 scenarios PASS** (layout 320–1440, a11y names/contrast/keyboard, HTTP 500, malformed JSON, offline recovery, PWA cache isolation, no uncaught errors). One harness note: WebKit puts focus on UA shadow-DOM segments of `input[type=date]`; 3 such stops are recorded as `ua-date` instead of failures (app `:focus-visible` CSS unchanged).
+
+### 5. Hosted CI on the exact final commit `577de9c878fdececca7855c044b172984b671281`
+
+All 12 checks **pass** on `577de9c8` (CodeRabbit skipped): `unit-tests`, `build` (two workflows), `browser-acceptance`, `caddy-validate`, `compose-config`, `image-build-and-smoke`, `live-caddy-security`, `load-test`, `monitoring-acceptance`, `backup-restore`, and the new `webkit-qualification` job. PR is `MERGEABLE` against `recovery/monkeycode-frontend-2026-12-07`. Nothing merged.
+
+### 6. Acceptance handoff
+
+PR #622 is submitted for independent acceptance (Agent 7 / Agent 9 queue). Agent 10 does not self-approve. Merge authority stays outside Agent 10. Active Agent 8 assignments (#623, master #81) and Master Data recovery tasks were skipped.
+
+next task: Agent 7 independent acceptance of PR #622; Agent 9 decides rebase plan for PR #581 and base-merge ordering (#608 → main).

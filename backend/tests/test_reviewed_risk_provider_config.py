@@ -514,6 +514,52 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             second["ledger_head"],
         )
 
+    def test_rotation_continuation_compacts_before_capacity_blocked_revocation(self):
+        import app.promotion_ledger_rotation as rotation
+        from app.source_trust_registry import active_promoted_record_ids
+
+        for index in range(60):
+            append_promotion_event(self.ledger, {
+                "decision_id": f"capacity-fill-{index}",
+                "action": "promote", "record_id": "record-at-capacity",
+                "accepted": True,
+            })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+
+        rotation_root = self.root / "rotation-capacity"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"capacity-test-signing-key-material-at-least-32-bytes"
+        source_size = self.ledger.stat().st_size
+        with patch.object(rotation, "MAX_PROMOTION_LEDGER_BYTES", source_size + 1):
+            result = append_promotion_event(
+                self.ledger,
+                {
+                    "decision_id": "capacity-critical-revocation",
+                    "action": "revoke", "record_id": "record-at-capacity",
+                    "accepted": False,
+                },
+                rotation_config_path=self.config,
+                rotation_root=rotation_root,
+                rotation_signer_id="capacity-test",
+                rotation_signing_key=key,
+            )
+
+        self.assertFalse(result["idempotent"])
+        self.assertEqual(result["intermediate_generation"], 1)
+        self.assertEqual(result["generation"], 2)
+        self.assertEqual(active_promoted_record_ids(Path(result["checkpoint_path"])), set())
+        self.assertTrue(list(rotation_root.glob("archive-g1-*.jsonl")))
+        self.assertTrue(list(rotation_root.glob("archive-g2-*.jsonl")))
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(provider._config["rotation_generation"], 2)
+        self.assertEqual(provider._config["ledger_head"], result["ledger_head"])
+
     def test_rotation_publisher_failure_before_pin_keeps_old_config(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
 

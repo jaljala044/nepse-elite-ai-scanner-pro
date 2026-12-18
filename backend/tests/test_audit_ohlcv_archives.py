@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from audit_ohlcv_archives import _repository_snapshot, audit_ohlcv_csv
+from audit_ohlcv_archives import _repository_snapshot, audit_ohlcv_csv, nepse_weekly_calendar_classification
 
 
 class AuditOhlcvCsvTests(unittest.TestCase):
@@ -18,6 +18,30 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         self.assertEqual(result["repeated_adjacent_calendar_rows"], 1)
         self.assertEqual(result["observations"]["2024-01-02"][0]["volume"], "100")
         self.assertEqual(result["observations"]["2024-01-02"][0]["source_csv_line"], 2)
+
+    def test_nepse_weekly_schedule_before_2026_change(self):
+        self.assertEqual(nepse_weekly_calendar_classification(date(2024, 3, 8)), "weekly_closure")  # Friday
+        self.assertEqual(nepse_weekly_calendar_classification(date(2024, 3, 9)), "weekly_closure")  # Saturday
+        self.assertEqual(nepse_weekly_calendar_classification(date(2024, 3, 10)), "scheduled_trading_weekday")  # Sunday
+
+    def test_nepse_weekly_schedule_from_2026_04_06(self):
+        self.assertEqual(nepse_weekly_calendar_classification(date(2026, 4, 5)), "scheduled_trading_weekday")  # Sunday, old schedule
+        self.assertEqual(nepse_weekly_calendar_classification(date(2026, 4, 6)), "scheduled_trading_weekday")  # Monday, new schedule
+        self.assertEqual(nepse_weekly_calendar_classification(date(2026, 4, 11)), "weekly_closure")  # Saturday
+        self.assertEqual(nepse_weekly_calendar_classification(date(2026, 4, 12)), "weekly_closure")  # Sunday
+
+    def test_repeated_rows_are_split_by_weekly_closure_vs_trading_weekday(self):
+        content = (
+            "Date,Open,High,Low,Close,Volume\\n"
+            "2024-03-07,10,11,9,10,100\\n"
+            "2024-03-08,10,11,9,10,100\\n"  # Friday closure
+            "2024-03-09,10,11,9,10,100\\n"  # Saturday closure
+            "2024-03-10,10,11,9,10,100\\n"  # Sunday trading weekday
+        ).encode()
+        result = audit_ohlcv_csv(content, "03_stock_charts_ohlcv/TEST_OHLCV.csv")
+        self.assertEqual(result["repeated_adjacent_calendar_rows"], 3)
+        self.assertEqual(result["repeated_weekly_closure_rows"], 2)
+        self.assertEqual(result["repeated_scheduled_trading_weekday_rows"], 1)
 
     def test_duplicate_date_and_out_of_order_are_detected(self):
         content = (

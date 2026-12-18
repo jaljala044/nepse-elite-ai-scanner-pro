@@ -26,6 +26,31 @@ from .source_trust_registry import (
 )
 
 
+def _retry_body(body: dict) -> dict:
+    result = {
+        key: value for key, value in body.items()
+        if key not in {"previous_event_sha256", "event_sha256"}
+    }
+    original_action = result.get("checkpoint_original_action")
+    if original_action is not None:
+        result["action"] = (
+            "revoke" if original_action in {"reject", "revoke"}
+            else original_action
+        )
+        result["accepted"] = result.get("checkpoint_original_accepted")
+        for key in (
+            "checkpoint_original_action", "checkpoint_original_accepted",
+            "checkpoint_original_event_sha256", "checkpoint_source_head",
+        ):
+            result.pop(key, None)
+    record_id = result.get("record_id")
+    if (result.get("action") == "reject"
+            and isinstance(record_id, str) and record_id.strip()):
+        result.setdefault("decision_action", "reject")
+        result["action"] = "revoke"
+    return result
+
+
 def _append_event_to_bytes(
     source_bytes: bytes, event: dict, historical_event: dict | None = None,
 ) -> tuple[bytes, bool, dict]:
@@ -52,36 +77,12 @@ def _append_event_to_bytes(
         normalized["decision_action"] = "reject"
         normalized["action"] = "revoke"
 
-    def comparable(body: dict) -> dict:
-        result = {
-            key: value for key, value in body.items()
-            if key not in {"previous_event_sha256", "event_sha256"}
-        }
-        original_action = result.get("checkpoint_original_action")
-        if original_action is not None:
-            result["action"] = (
-                "revoke" if original_action in {"reject", "revoke"}
-                else original_action
-            )
-            result["accepted"] = result.get("checkpoint_original_accepted")
-            for key in (
-                "checkpoint_original_action", "checkpoint_original_accepted",
-                "checkpoint_original_event_sha256", "checkpoint_source_head",
-            ):
-                result.pop(key, None)
-        rid = result.get("record_id")
-        if (result.get("action") == "reject"
-                and isinstance(rid, str) and rid.strip()):
-            result.setdefault("decision_action", "reject")
-            result["action"] = "revoke"
-        return result
-
     prior_events = list(audit["events"])
     if historical_event is not None:
         prior_events.append(historical_event)
     for prior in prior_events:
         if prior.get("decision_id") == decision_id:
-            if comparable(prior) == comparable(normalized):
+            if _retry_body(prior) == _retry_body(normalized):
                 return source_bytes, True, prior
             raise ValueError("decision_id already exists with conflicting event")
 
@@ -167,6 +168,8 @@ def _find_historical_decision(
         archive_audit = verify_promotion_ledger_text(archive_bytes.decode("utf-8"))
         for event in archive_audit["events"]:
             if event.get("decision_id") == decision_id:
+                if found is not None and _retry_body(found) != _retry_body(event):
+                    raise ValueError("rotation_history_decision_id_conflict")
                 # Continue toward generation one so the original event body
                 # wins over later checkpoint projections of that same event.
                 found = event

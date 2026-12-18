@@ -11,6 +11,8 @@ on:
       - "data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json"
       - "backend/build_ohlcv_exception_ledger.py"
       - "backend/tests/test_build_ohlcv_exception_ledger.py"
+      - "scripts/validate_ohlcv_exception_ledger.py"
+      - "tests/test_ohlcv_exception_ledger.py"
       - "backend/app/session_calendar.py"
       - "backend/tests/test_session_calendar.py"
       - "backend/tests/test_audit_ohlcv_archives.py"
@@ -115,6 +117,13 @@ jobs:
             --json-output data/reports/ohlcv-exception-ledger.json \
             --csv-output data/reports/ohlcv-exception-ledger.csv \
             --expected-conflicts 1
+      - name: Validate generated ledger against exact December 2026 snapshot profile
+        if: always() && hashFiles('data/reports/ohlcv-exception-ledger.json', 'data/reports/ohlcv-exception-ledger.csv') != ''
+        run: |
+          python scripts/validate_ohlcv_exception_ledger.py \
+            --json data/reports/ohlcv-exception-ledger.json \
+            --csv data/reports/ohlcv-exception-ledger.csv \
+            --profile snapshot-2026-12-18
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()
         run: |

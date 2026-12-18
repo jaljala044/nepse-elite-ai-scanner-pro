@@ -94,6 +94,8 @@ def validate(path, expected_sha, reviewed, assess, quarantine_check, now):
         record = reviewed.get(key)
         require(record is not None and record.get("canonical_promotion_allowed") is True,
                 "no server-owned canonical approval")
+        from app.quarantine_guard import is_quarantined
+        require(not is_quarantined(record), "quarantined reviewed record")
         row = {"date": d}
         for field in FIELDS[2:]:
             v = Decimal(r[field])
@@ -169,7 +171,7 @@ def main():
         sys.path.insert(0, str(ROOT / "backend"))
         from app.scanner_eligibility import REVIEWED_ROWS, assess
         from app.quarantine_guard import runtime_quarantine_keys, ledger_blocked
-        keys = runtime_quarantine_keys()
+        keys = runtime_quarantine_keys(required=not args.dry_run)
         manifest, parsed = validate(args.manifest, args.expected_manifest_sha256,
                                     REVIEWED_ROWS, assess,
                                     lambda row, symbol: ledger_blocked(row, keys, symbol),
@@ -177,9 +179,9 @@ def main():
         if args.dry_run:
             print("DRY-RUN OK:", sum(map(len, parsed.values())), "reviewed rows; no database write")
             return 0
-        from app.database import persist_import, connect, load_state
+        from app.database import persist_reviewed_release, connect, load_state
         report = apply_release(args.manifest, args.expected_manifest_sha256,
-                               manifest, parsed, persist_import, connect, load_state)
+                               manifest, parsed, persist_reviewed_release, connect, load_state)
         print("READBACK VERIFIED:", json.dumps(report, sort_keys=True))
         return 0
     except Exception as exc:

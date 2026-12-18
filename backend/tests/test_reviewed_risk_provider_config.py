@@ -186,6 +186,21 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "provider_config_schema_invalid"):
             load_reviewed_risk_provider(self.config)
 
+    def test_rotation_publisher_requires_writer_quiescence_attestation(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-not-quiesced"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        with self.assertRaisesRegex(
+            ValueError, "rotation_requires_all_ledger_writers_quiesced",
+        ):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root,
+                signer_id="publisher-test",
+                signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
+            )
+
     def test_rotation_publisher_atomically_pins_and_supports_two_generations(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
         from app.source_trust_registry import active_promoted_record_ids

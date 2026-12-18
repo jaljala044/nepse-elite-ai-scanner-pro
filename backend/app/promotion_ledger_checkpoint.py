@@ -97,7 +97,7 @@ def build_rollback_compatible_checkpoint(
         projected.update({
             "action": "promote" if active else "revoke",
             "accepted": bool(active),
-            "checkpoint_original_action": original.get("action"),
+            "checkpoint_original_action": original.get("decision_action", original.get("action")),
             "checkpoint_original_accepted": original.get("accepted"),
             "checkpoint_original_event_sha256": original.get("event_sha256"),
             "checkpoint_source_head": source_head,

@@ -415,6 +415,20 @@ def rotate_promotion_ledger(
             "intermediate_generation": intermediate["generation"] if intermediate else None,
         }
 
+    finally:
+        try:
+            if ledger_fd is not None:
+                try:
+                    fcntl.flock(ledger_fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(ledger_fd)
+        finally:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            finally:
+                os.close(lock_fd)
+
+
 def append_rotated_promotion_event(
     config_path: str | Path,
     event: dict,
@@ -441,15 +455,3 @@ def append_rotated_promotion_event(
     )
 
 
-    finally:
-        try:
-            if ledger_fd is not None:
-                try:
-                    fcntl.flock(ledger_fd, fcntl.LOCK_UN)
-                finally:
-                    os.close(ledger_fd)
-        finally:
-            try:
-                fcntl.flock(lock_fd, fcntl.LOCK_UN)
-            finally:
-                os.close(lock_fd)

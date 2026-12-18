@@ -234,13 +234,14 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
         # Rotation artifacts are immutable direct children of one private,
         # canonical directory. No manifest-supplied path is ever trusted.
         rotation_root = _absolute_runtime_path(config["rotation_root"], directory=True)
-        if rotation_root != rotation_root.resolve(strict=True):
-            raise ValueError("provider_rotation_root_not_canonical")
+        if (rotation_root != rotation_root.resolve(strict=True)
+                or stat.S_IMODE(rotation_root.stat().st_mode) & 0o077):
+            raise ValueError("provider_rotation_root_not_canonical_or_private")
         rotation_manifest_path = _absolute_runtime_path(config["rotation_manifest_path"])
         if rotation_manifest_path.parent != rotation_root:
             raise ValueError("provider_rotation_manifest_path_outside_root")
         rotation_manifest_bytes = _read_regular_file(
-            str(rotation_manifest_path), limit=256 * 1024,
+            str(rotation_manifest_path), limit=256 * 1024, private=True,
         )
         rotation_manifest_sha256 = config["rotation_manifest_sha256"]
         generation = config["rotation_generation"]
@@ -291,8 +292,12 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
                 raise ValueError("provider_rotation_artifact_path_outside_root")
             if artifact_path.resolve(strict=True) != artifact_path:
                 raise ValueError("provider_rotation_artifact_not_canonical")
-        archive_bytes = _read_regular_file(str(archive_path), limit=_MAX_LEDGER_BYTES)
-        ledger_bytes = _read_regular_file(str(checkpoint_path), limit=_MAX_LEDGER_BYTES)
+        archive_bytes = _read_regular_file(
+            str(archive_path), limit=_MAX_LEDGER_BYTES, private=True,
+        )
+        ledger_bytes = _read_regular_file(
+            str(checkpoint_path), limit=_MAX_LEDGER_BYTES, private=True,
+        )
         verified_rotation = verify_rotation_artifacts(
             rotation_manifest_bytes, archive_bytes, ledger_bytes,
             trusted_manifest_sha256=rotation_manifest_sha256,

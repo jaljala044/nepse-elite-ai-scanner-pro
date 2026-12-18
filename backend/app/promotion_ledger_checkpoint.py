@@ -236,7 +236,9 @@ def build_signed_rotation_manifest(
     """
     if type(generation) is not int or generation < 1:
         raise ValueError("rotation_manifest_generation_invalid")
-    if not _valid_manifest_name(archive_name) or not _valid_manifest_name(checkpoint_name):
+    if (not _valid_manifest_name(archive_name)
+            or not _valid_manifest_name(checkpoint_name)
+            or archive_name == checkpoint_name):
         raise ValueError("rotation_manifest_name_invalid")
     if type(archive_bytes) is not bytes or not archive_bytes:
         raise ValueError("rotation_manifest_archive_bytes_invalid")
@@ -328,7 +330,8 @@ def verify_signed_rotation_manifest(
             return False
         if not _valid_manifest_name(manifest.get("archive_name")):
             return False
-        if not _valid_manifest_name(manifest.get("checkpoint_name")):
+        if (not _valid_manifest_name(manifest.get("checkpoint_name"))
+                or manifest["archive_name"] == manifest["checkpoint_name"]):
             return False
         for field in ("archive_size", "checkpoint_size"):
             if type(manifest.get(field)) is not int or manifest[field] < 1:

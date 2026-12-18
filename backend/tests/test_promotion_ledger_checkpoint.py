@@ -281,6 +281,19 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                 signer_id="trusted",
                 signing_key=key,
             )
+        with self.assertRaisesRegex(ValueError, "name_invalid"):
+            build_signed_rotation_manifest(
+                generation=1,
+                archive_name="same.jsonl",
+                archive_bytes=b"archive",
+                source_head="a" * 64,
+                checkpoint_name="same.jsonl",
+                checkpoint_bytes=b"checkpoint",
+                checkpoint_head="b" * 64,
+                previous_manifest_sha256=None,
+                signer_id="trusted",
+                signing_key=key,
+            )
         with self.assertRaisesRegex(ValueError, "generation_link_invalid"):
             build_signed_rotation_manifest(
                 generation=2,

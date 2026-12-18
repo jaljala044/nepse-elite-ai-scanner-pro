@@ -61,6 +61,16 @@ Before the provider is installed, the loader:
 
 Each request still revalidates the decision-date identity snapshot, evidence rows, exact raw capture bytes, normalized-row digest, reviewer signature, promotion ledger state, symbol/security ID, horizon, cutoff, policy version and evidence freshness. Startup verification is not a substitute for per-request verification.
 
+## Identity-source compatibility note
+
+The identity manifest accepts only the explicitly approved source tiers
+`primary`, `owner_provided`, and `credible_alternative`. Unknown tiers,
+including generic `secondary`, fail validation. A successful identity lookup
+is not a promotion authorization: each lookup result explicitly reports
+`promotion_allowed: false`. Data admission still requires the separate
+raw-capture, normalized-record, reviewer-attestation, and promotion-ledger
+checks described below.
+
 ## Required deployment artifacts
 
 A production operator must supply and independently approve:

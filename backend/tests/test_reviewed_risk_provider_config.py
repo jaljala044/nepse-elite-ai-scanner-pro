@@ -103,6 +103,89 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.config.write_text(raw)
         self.config.chmod(mode)
 
+    def enable_rotation(self):
+        from app.promotion_ledger_checkpoint import (
+            build_rollback_compatible_checkpoint, build_signed_rotation_manifest,
+        )
+        from app.source_trust_registry import verify_promotion_ledger_text
+
+        rotation_root = self.root / "rotation"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        archive = self.ledger.read_bytes()
+        source_audit = verify_promotion_ledger_text(archive.decode("utf-8"))
+        checkpoint = build_rollback_compatible_checkpoint(
+            archive, expected_source_head=source_audit["last_event_sha256"],
+        )
+        checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+        archive_path = rotation_root / "archive-1.jsonl"
+        checkpoint_path = rotation_root / "checkpoint-1.jsonl"
+        manifest_path = rotation_root / "manifest-1.json"
+        for path, data in (
+            (archive_path, archive), (checkpoint_path, checkpoint),
+        ):
+            path.write_bytes(data)
+            path.chmod(0o600)
+        key = b"provider-rotation-test-key-material-32-bytes"
+        manifest = build_signed_rotation_manifest(
+            generation=1, archive_name=archive_path.name, archive_bytes=archive,
+            source_head=source_audit["last_event_sha256"],
+            checkpoint_name=checkpoint_path.name, checkpoint_bytes=checkpoint,
+            checkpoint_head=checkpoint_audit["last_event_sha256"],
+            previous_manifest_sha256=None, signer_id="synthetic-rotation",
+            signing_key=key,
+        )
+        manifest_path.write_bytes(manifest)
+        manifest_path.chmod(0o600)
+        self.document.update({
+            "ledger_path": str(checkpoint_path),
+            "ledger_head": checkpoint_audit["last_event_sha256"],
+            "ledger_sha256": hashlib.sha256(checkpoint).hexdigest(),
+            "rotation_root": str(rotation_root),
+            "rotation_manifest_path": str(manifest_path),
+            "rotation_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+            "rotation_generation": 1,
+            "rotation_previous_manifest_sha256": None,
+            "rotation_signer_keys_b64": {
+                "synthetic-rotation": base64.b64encode(key).decode("ascii"),
+            },
+        })
+        self.write_config()
+        return rotation_root, archive_path, checkpoint_path, manifest_path
+
+    def test_valid_rotation_pins_install_provider(self):
+        self.enable_rotation()
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(type(provider).__name__, "ReviewedRiskProvider")
+        self.assertEqual(provider._config["ledger_path"], Path(self.document["ledger_path"]))
+        self.assertEqual(provider._config["ledger_head"], self.document["ledger_head"])
+
+    def test_rotation_rejects_tampered_archive_and_checkpoint(self):
+        _root, archive_path, checkpoint_path, _manifest_path = self.enable_rotation()
+        archive_path.write_bytes(archive_path.read_bytes() + b"tamper")
+        with self.assertRaisesRegex(ValueError, "provider_rotation_artifacts_invalid"):
+            load_reviewed_risk_provider(self.config)
+        self.enable_rotation()
+        checkpoint_path = Path(self.document["ledger_path"])
+        checkpoint_path.write_bytes(checkpoint_path.read_bytes() + b"tamper")
+        with self.assertRaisesRegex(ValueError, "provider_rotation_artifacts_invalid"):
+            load_reviewed_risk_provider(self.config)
+
+    def test_rotation_rejects_symlinked_artifact_and_partial_schema(self):
+        rotation_root, archive_path, _checkpoint_path, _manifest_path = self.enable_rotation()
+        target = self.root / "archive-target.jsonl"
+        target.write_bytes(archive_path.read_bytes())
+        target.chmod(0o600)
+        archive_path.unlink()
+        archive_path.symlink_to(target)
+        with self.assertRaisesRegex(ValueError, "provider_rotation_artifact_not_canonical"):
+            load_reviewed_risk_provider(self.config)
+        partial = dict(self.document)
+        partial.pop("rotation_signer_keys_b64")
+        self.write_config(value=partial)
+        with self.assertRaisesRegex(ValueError, "provider_config_schema_invalid"):
+            load_reviewed_risk_provider(self.config)
+
     def test_missing_environment_configuration_disables_provider(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(load_reviewed_risk_provider())

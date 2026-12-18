@@ -95,10 +95,13 @@ operator-supplied chain anchor rather than an automatic full-history traversal.
 
 Synthetic tests cover artifact tampering, provider startup, create-only
 publication, multi-generation active-set compatibility, signed continuation
-appends, idempotent retries from stale checkpoint paths, capacity-triggered
-two-generation revocation, pre-pin continuation crashes, and post-replacement
-crashes. The exact-head backend test run for these latest additions is pending;
-do not treat implementation or test addition as test acceptance.
+appends, idempotent retries from stale checkpoint paths and superseded decisions
+in prior generations, capacity-triggered two-generation revocation, pre-pin
+continuation crashes, and post-replacement crashes. The history verifier is
+bounded to 1,024 generations and 512 MiB of cumulative manifest/archive/
+checkpoint reads per retry; exceeding either limit fails closed. The exact-head
+backend test run for these latest additions is pending; do not treat
+implementation or test addition as test acceptance.
 
 ## Remaining operational protocol
 

@@ -338,6 +338,7 @@ def main() -> None:
     )
     parser.add_argument("--start-date", type=date.fromisoformat, help="inclusive ISO calendar date")
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--report-only", action="store_true", help="write findings and exit successfully while preserving gate=FAIL in the report")
     parser.add_argument("--output", type=Path, default=Path("data/reports/ohlcv-archive-audit.json"))
     args = parser.parse_args()
     if args.workers < 1 or args.workers > 16:
@@ -371,7 +372,7 @@ def main() -> None:
         "cross_source": report["cross_source"],
         "quality_totals": report["quality_totals"],
     }, indent=2))
-    if report["gate"] != "PASS":
+    if report["gate"] != "PASS" and not args.report_only:
         raise SystemExit(2)
 
 

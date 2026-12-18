@@ -207,7 +207,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         rotation_root.chmod(0o700)
         key = b"publisher-test-signing-key-material-at-least-32-bytes"
         first = rotate_promotion_ledger(
-            self.config, rotation_root=rotation_root,
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
             signer_id="publisher-test", signing_key=key,
         )
         self.assertEqual(first["generation"], 1)
@@ -222,7 +222,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         # The second generation archives the first checkpoint, not the
         # original full ledger, while retaining the same active-record state.
         second = rotate_promotion_ledger(
-            self.config, rotation_root=rotation_root,
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
             signer_id="publisher-test", signing_key=key,
         )
         self.assertEqual(second["generation"], 2)

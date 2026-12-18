@@ -32,11 +32,11 @@ class AuditOhlcvCsvTests(unittest.TestCase):
 
     def test_repeated_rows_are_split_by_weekly_closure_vs_trading_weekday(self):
         content = (
-            "Date,Open,High,Low,Close,Volume\\n"
-            "2024-03-07,10,11,9,10,100\\n"
-            "2024-03-08,10,11,9,10,100\\n"  # Friday closure
-            "2024-03-09,10,11,9,10,100\\n"  # Saturday closure
-            "2024-03-10,10,11,9,10,100\\n"  # Sunday trading weekday
+            "Date,Open,High,Low,Close,Volume\n"
+            "2024-03-07,10,11,9,10,100\n"
+            "2024-03-08,10,11,9,10,100\n"  # Friday closure
+            "2024-03-09,10,11,9,10,100\n"  # Saturday closure
+            "2024-03-10,10,11,9,10,100\n"  # Sunday trading weekday
         ).encode()
         result = audit_ohlcv_csv(content, "03_stock_charts_ohlcv/TEST_OHLCV.csv")
         self.assertEqual(result["repeated_adjacent_calendar_rows"], 3)

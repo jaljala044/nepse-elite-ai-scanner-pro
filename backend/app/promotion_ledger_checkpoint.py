@@ -103,28 +103,35 @@ def build_rollback_compatible_checkpoint(
 
     for record_id in sorted(latest_by_record):
         active = active_state.get(record_id, False)
-        # Preserve the accepted promotion's complete body when the source
-        # ends with a refused promote. Capture verification reconstructs that
-        # exact body; checkpoint-only metadata would invalidate its signature.
-        original = (active_by_record[record_id] if active
-                    else latest_by_record[record_id])
-        projected = {
-            key: value for key, value in original.items()
-            if key not in {"previous_event_sha256", "event_sha256"}
-        }
-        if not active:
-            projected.update({
-                "action": "revoke",
-                "accepted": False,
-                "checkpoint_original_action": original.get("decision_action", original.get("action")),
-                "checkpoint_original_accepted": original.get("accepted"),
-                "checkpoint_original_event_sha256": original.get("event_sha256"),
-                "checkpoint_source_head": source_head,
-            })
-        projected["previous_event_sha256"] = previous
-        projected["event_sha256"] = _event_hash(projected)
-        events.append(projected)
-        previous = projected["event_sha256"]
+        latest = latest_by_record[record_id]
+        # Keep the accepted promotion body byte-for-byte (apart from chain
+        # hashes) so reviewed-capture readback remains valid. If a later
+        # refused re-promotion exists, retain that refusal as a second event:
+        # legacy active-set readers leave the earlier promotion active, while
+        # reviewed-capture readers still see the latest refusal and withhold it.
+        originals = [active_by_record[record_id]] if active else [latest]
+        if (active and latest.get("action") == "promote"
+                and latest.get("accepted") is False
+                and latest.get("decision_id") != active_by_record[record_id].get("decision_id")):
+            originals.append(latest)
+        for original in originals:
+            projected = {
+                key: value for key, value in original.items()
+                if key not in {"previous_event_sha256", "event_sha256"}
+            }
+            if not active:
+                projected.update({
+                    "action": "revoke",
+                    "accepted": False,
+                    "checkpoint_original_action": original.get("decision_action", original.get("action")),
+                    "checkpoint_original_accepted": original.get("accepted"),
+                    "checkpoint_original_event_sha256": original.get("event_sha256"),
+                    "checkpoint_source_head": source_head,
+                })
+            projected["previous_event_sha256"] = previous
+            projected["event_sha256"] = _event_hash(projected)
+            events.append(projected)
+            previous = projected["event_sha256"]
 
     checkpoint = b"".join(_compact_json(event) for event in events)
     if len(checkpoint) > MAX_PROMOTION_LEDGER_BYTES:

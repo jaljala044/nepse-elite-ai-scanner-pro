@@ -452,6 +452,68 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             (Path(second["archive_path"]).stat().st_mode & 0o777), 0o400,
         )
 
+    def test_rotation_continuation_appends_revoke_and_retries_idempotently(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        from app.source_trust_registry import active_promoted_record_ids
+
+        append_promotion_event(self.ledger, {
+            "decision_id": "continuation-initial-promote",
+            "action": "promote", "record_id": "record-continuation",
+            "accepted": True,
+        })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+
+        rotation_root = self.root / "rotation-continuation"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"continuation-test-signing-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="continuation-test", signing_key=key,
+        )
+        self.assertEqual(
+            active_promoted_record_ids(Path(first["checkpoint_path"])),
+            {"record-continuation"},
+        )
+
+        event = {
+            "decision_id": "continuation-reject",
+            "action": "reject", "record_id": "record-continuation",
+            "accepted": False,
+        }
+        second = append_promotion_event(
+            Path(first["checkpoint_path"]), event,
+            rotation_config_path=self.config,
+            rotation_root=rotation_root,
+            rotation_signer_id="continuation-test",
+            rotation_signing_key=key,
+        )
+        self.assertFalse(second["idempotent"])
+        self.assertEqual(second["generation"], 2)
+        self.assertEqual(active_promoted_record_ids(Path(second["checkpoint_path"])), set())
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(provider._config["ledger_head"], second["ledger_head"])
+        self.assertEqual(provider._config["rotation_generation"], 2)
+
+        retry = append_promotion_event(
+            Path(second["checkpoint_path"]), event,
+            rotation_config_path=self.config,
+            rotation_root=rotation_root,
+            rotation_signer_id="continuation-test",
+            rotation_signing_key=key,
+        )
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(retry["generation"], 2)
+        self.assertEqual(
+            load_reviewed_risk_provider(self.config)._config["ledger_head"],
+            second["ledger_head"],
+        )
+
     def test_rotation_publisher_failure_before_pin_keeps_old_config(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
 

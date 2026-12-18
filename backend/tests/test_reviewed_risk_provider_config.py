@@ -498,7 +498,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(active_promoted_record_ids(Path(second["checkpoint_path"])), set())
         provider = load_reviewed_risk_provider(self.config)
         self.assertEqual(provider._config["ledger_head"], second["ledger_head"])
-        self.assertEqual(provider._config["rotation_generation"], 2)
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)
 
         # A writer holding the prior immutable checkpoint path can safely
         # continue: the config pin is authoritative and the publisher re-reads
@@ -582,7 +582,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             )
         self.assertEqual(self.config.read_bytes(), before_config)
         provider = load_reviewed_risk_provider(self.config)
-        self.assertEqual(provider._config["rotation_generation"], 1)
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
         self.assertEqual(
             active_promoted_record_ids(Path(first["checkpoint_path"])),
             {"record-crash"},
@@ -631,7 +631,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertTrue(list(rotation_root.glob("archive-g1-*.jsonl")))
         self.assertTrue(list(rotation_root.glob("archive-g2-*.jsonl")))
         provider = load_reviewed_risk_provider(self.config)
-        self.assertEqual(provider._config["rotation_generation"], 2)
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)
         self.assertEqual(provider._config["ledger_head"], result["ledger_head"])
 
     def test_rotation_publisher_failure_before_pin_keeps_old_config(self):

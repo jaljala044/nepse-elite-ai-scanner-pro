@@ -5,6 +5,16 @@ from audit_ohlcv_archives import _repository_snapshot, audit_ohlcv_csv, nepse_we
 
 
 class AuditOhlcvCsvTests(unittest.TestCase):
+    def test_header_only_csv_returns_zero_repeat_classification_counts(self):
+        result = audit_ohlcv_csv(
+            b"Date,Open,High,Low,Close,Volume\\n",
+            "03_stock_charts_ohlcv/EMPTY_OHLCV.csv",
+        )
+        self.assertEqual(result["rows"], 0)
+        self.assertEqual(result["repeated_adjacent_calendar_rows"], 0)
+        self.assertEqual(result["repeated_weekly_closure_rows"], 0)
+        self.assertEqual(result["repeated_scheduled_trading_weekday_rows"], 0)
+
     def test_numeric_formatting_is_normalized_and_consecutive_repeat_is_flagged(self):
         content = (
             "Date,Open,High,Low,Close,Volume\n"

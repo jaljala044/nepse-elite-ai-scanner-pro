@@ -412,6 +412,15 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             signer_id="publisher-test", signing_key=key,
         )
         self.assertEqual(first["generation"], 1)
+        # A checkpoint is immutable after handoff until a continuation
+        # protocol can advance the signed generation and provider pins.
+        with self.assertRaisesRegex(
+            ValueError, "promotion_ledger_checkpoint_requires_continuation_protocol",
+        ):
+            append_promotion_event(Path(first["checkpoint_path"]), {
+                "decision_id": "must-not-append-after-rotation",
+                "action": "promote", "record_id": "record-e", "accepted": True,
+            })
         self.assertEqual(
             active_promoted_record_ids(Path(first["checkpoint_path"])), before,
         )

@@ -37,6 +37,7 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
     fd = os.open(name, flags, 0o600, dir_fd=root_fd)
     try:
         _write_all(fd, payload)
+        os.fchmod(fd, 0o400)
         os.fsync(fd)
     finally:
         os.close(fd)

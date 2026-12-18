@@ -79,6 +79,9 @@ jobs:
             --external-input data/reports/ohlcv-socrateai-crosscheck.json \
             --json-output data/reports/ohlcv-exception-ledger.json \
             --csv-output data/reports/ohlcv-exception-ledger.csv
+            # Current pinned archive snapshot has one conflict: RHGCL 2026-11-19.
+            # Keep it in the ledger; field-scoped NEPSE evidence supports close/volume only.
+            --expected-conflicts 1
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()
         run: |

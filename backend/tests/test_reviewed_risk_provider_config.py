@@ -196,7 +196,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             ValueError, "rotation_requires_all_ledger_writers_quiesced",
         ):
             rotate_promotion_ledger(
-                self.config, rotation_root=rotation_root, writers_quiesced=True,
+                self.config, rotation_root=rotation_root,
                 signer_id="publisher-test",
                 signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
             )

@@ -102,9 +102,12 @@ def reviewed_price_features(record, *, symbol, security_id, cutoff,
         [day for day in expected_calendar_window if day not in set(days)]
         if verified_sessions is not None else []
     )
+    # Include unresolved sessions through the decision's local calendar
+    # date, even when they occur after the last available candle. Such a
+    # session makes coverage stale; it does not require a fabricated candle.
     unresolved_open_window = (
         sorted(day for day in (unresolved_open_sessions or set())
-               if days[0] <= day <= days[-1])
+               if days[0] <= day <= local_day.isoformat())
     )
     complete_calendar_coverage = (
         verified_sessions is not None

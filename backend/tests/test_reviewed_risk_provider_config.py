@@ -110,7 +110,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         from app.source_trust_registry import verify_promotion_ledger_text
 
         rotation_root = self.root / "rotation"
-        rotation_root.mkdir(mode=0o700)
+        rotation_root.mkdir(mode=0o700, exist_ok=True)
         rotation_root.chmod(0o700)
         archive = self.ledger.read_bytes()
         source_audit = verify_promotion_ledger_text(archive.decode("utf-8"))

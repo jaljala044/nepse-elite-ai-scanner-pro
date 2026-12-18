@@ -143,3 +143,168 @@ def verify_rollback_compatible_checkpoint(
         return checkpoint_bytes == expected
     except (UnicodeDecodeError, TypeError, ValueError, RecursionError):
         return False
+
+
+_MANIFEST_FIELDS = frozenset({
+    "schema_version", "generation", "archive_name", "archive_size",
+    "archive_sha256", "source_head", "checkpoint_name", "checkpoint_size",
+    "checkpoint_sha256", "checkpoint_head", "previous_manifest_sha256",
+    "signer_id", "signature",
+})
+_SHA256_RE = __import__("re").compile(r"^[0-9a-f]{64}$")
+_SAFE_ARCHIVE_NAME_RE = __import__("re").compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$")
+
+
+def _manifest_unsigned_payload(manifest: dict[str, Any]) -> bytes:
+    unsigned = {key: value for key, value in manifest.items() if key != "signature"}
+    return _compact_json(unsigned)
+
+
+def _valid_manifest_name(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and value not in {".", ".."}
+        and _SAFE_ARCHIVE_NAME_RE.fullmatch(value) is not None
+    )
+
+
+def build_signed_rotation_manifest(
+    *,
+    generation: int,
+    archive_name: str,
+    archive_bytes: bytes,
+    source_head: str,
+    checkpoint_name: str,
+    checkpoint_bytes: bytes,
+    checkpoint_head: str,
+    previous_manifest_sha256: str | None,
+    signer_id: str,
+    signing_key: bytes,
+) -> bytes:
+    """Build a canonical HMAC-SHA256 manifest for one durable rotation generation.
+
+    The signing key is deployment-owned and must never be stored in Git or
+    supplied by an HTTP caller. Names are basenames only; the filesystem
+    controller is responsible for resolving them beneath its confined roots.
+    """
+    if type(generation) is not int or generation < 1:
+        raise ValueError("rotation_manifest_generation_invalid")
+    if not _valid_manifest_name(archive_name) or not _valid_manifest_name(checkpoint_name):
+        raise ValueError("rotation_manifest_name_invalid")
+    if type(archive_bytes) is not bytes or not archive_bytes:
+        raise ValueError("rotation_manifest_archive_bytes_invalid")
+    if type(checkpoint_bytes) is not bytes or not checkpoint_bytes:
+        raise ValueError("rotation_manifest_checkpoint_bytes_invalid")
+    if not isinstance(signer_id, str) or not signer_id.strip():
+        raise ValueError("rotation_manifest_signer_invalid")
+    if type(signing_key) is not bytes or len(signing_key) < 32:
+        raise ValueError("rotation_manifest_signing_key_invalid")
+    if not isinstance(source_head, str) or not _SHA256_RE.fullmatch(source_head):
+        raise ValueError("rotation_manifest_source_head_invalid")
+    if not isinstance(checkpoint_head, str) or not _SHA256_RE.fullmatch(checkpoint_head):
+        raise ValueError("rotation_manifest_checkpoint_head_invalid")
+    if previous_manifest_sha256 is not None and (
+        not isinstance(previous_manifest_sha256, str)
+        or not _SHA256_RE.fullmatch(previous_manifest_sha256)
+    ):
+        raise ValueError("rotation_manifest_previous_digest_invalid")
+    if (generation == 1) != (previous_manifest_sha256 is None):
+        raise ValueError("rotation_manifest_generation_link_invalid")
+
+    manifest = {
+        "schema_version": 1,
+        "generation": generation,
+        "archive_name": archive_name,
+        "archive_size": len(archive_bytes),
+        "archive_sha256": hashlib.sha256(archive_bytes).hexdigest(),
+        "source_head": source_head,
+        "checkpoint_name": checkpoint_name,
+        "checkpoint_size": len(checkpoint_bytes),
+        "checkpoint_sha256": hashlib.sha256(checkpoint_bytes).hexdigest(),
+        "checkpoint_head": checkpoint_head,
+        "previous_manifest_sha256": previous_manifest_sha256,
+        "signer_id": signer_id,
+    }
+    signature = hmac.new(
+        signing_key, _manifest_unsigned_payload(manifest), hashlib.sha256,
+    ).hexdigest()
+    return _compact_json({**manifest, "signature": signature})
+
+
+def verify_signed_rotation_manifest(
+    manifest_bytes: bytes,
+    *,
+    trusted_manifest_sha256: str,
+    signer_keys: dict[str, bytes],
+    expected_generation: int,
+    expected_previous_manifest_sha256: str | None,
+) -> bool:
+    """Verify manifest digest, strict schema, generation link and trusted HMAC."""
+    try:
+        if type(manifest_bytes) is not bytes or not manifest_bytes:
+            return False
+        if not isinstance(trusted_manifest_sha256, str) or not _SHA256_RE.fullmatch(
+            trusted_manifest_sha256
+        ):
+            return False
+        if hashlib.sha256(manifest_bytes).hexdigest() != trusted_manifest_sha256:
+            return False
+        if type(expected_generation) is not int or expected_generation < 1:
+            return False
+        if expected_previous_manifest_sha256 is not None and (
+            not isinstance(expected_previous_manifest_sha256, str)
+            or not _SHA256_RE.fullmatch(expected_previous_manifest_sha256)
+        ):
+            return False
+
+        def unique_object(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("duplicate_manifest_key")
+                result[key] = value
+            return result
+
+        manifest = json.loads(
+            manifest_bytes.decode("utf-8"),
+            object_pairs_hook=unique_object,
+        )
+        if not isinstance(manifest, dict) or set(manifest) != _MANIFEST_FIELDS:
+            return False
+        if type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
+            return False
+        if type(manifest.get("generation")) is not int or manifest["generation"] != expected_generation:
+            return False
+        if manifest.get("previous_manifest_sha256") != expected_previous_manifest_sha256:
+            return False
+        if (expected_generation == 1) != (expected_previous_manifest_sha256 is None):
+            return False
+        if not _valid_manifest_name(manifest.get("archive_name")):
+            return False
+        if not _valid_manifest_name(manifest.get("checkpoint_name")):
+            return False
+        for field in ("archive_size", "checkpoint_size"):
+            if type(manifest.get(field)) is not int or manifest[field] < 1:
+                return False
+        for field in (
+            "archive_sha256", "source_head", "checkpoint_sha256", "checkpoint_head",
+        ):
+            if not isinstance(manifest.get(field), str) or not _SHA256_RE.fullmatch(
+                manifest[field]
+            ):
+                return False
+        signer_id = manifest.get("signer_id")
+        signature = manifest.get("signature")
+        if not isinstance(signer_id, str) or not signer_id.strip():
+            return False
+        if not isinstance(signature, str) or not _SHA256_RE.fullmatch(signature):
+            return False
+        key = signer_keys.get(signer_id)
+        if type(key) is not bytes or len(key) < 32:
+            return False
+        expected = hmac.new(
+            key, _manifest_unsigned_payload(manifest), hashlib.sha256,
+        ).hexdigest()
+        return hmac.compare_digest(expected, signature)
+    except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError, RecursionError):
+        return False

@@ -142,4 +142,6 @@ main{padding-bottom:70px}
 .sd-intraday-controls label{display:flex;flex-direction:column;gap:4px;min-width:120px;max-width:100%}
 #sd-intraday-chart svg{display:block;width:100%;height:auto;background:#0b111b;border:1px solid var(--border);border-radius:8px}
 
-input,select,textarea{max-width:100%}
+input,select,textarea{max-width:100%;min-width:0}
+.v31-grid>*,.sd-grid>*,.dashboard-grid>*{min-width:0}
+.chart-toolbar label{max-width:100%}

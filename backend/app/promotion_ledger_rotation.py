@@ -457,13 +457,22 @@ def append_rotated_promotion_event(
     current source has no room for the event, a compact generation is published
     first and the event is committed in the following generation.
     """
-    return rotate_promotion_ledger(
-        config_path,
-        rotation_root=rotation_root,
-        signer_id=signer_id,
-        signing_key=signing_key,
-        append_event=event,
-        failure_hook=failure_hook,
-    )
+    for attempt in range(3):
+        try:
+            return rotate_promotion_ledger(
+                config_path,
+                rotation_root=rotation_root,
+                signer_id=signer_id,
+                signing_key=signing_key,
+                append_event=event,
+                failure_hook=failure_hook,
+            )
+        except ValueError as exc:
+            if str(exc) != "rotation_provider_config_changed_during_lock" or attempt == 2:
+                raise
+            # Another cooperating writer won the sidecar lock and advanced the
+            # config pin. Re-read the current generation and retry the same
+            # decision ID; the generation append is idempotent.
+    raise RuntimeError("rotation_continuation_retry_exhausted")
 
 

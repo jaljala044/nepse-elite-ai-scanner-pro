@@ -5,13 +5,57 @@ from math import ceil
 from threading import Lock
 import time
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from .idpat_deployment_readiness import load_deployment_idpat_gate_readiness
 from .private_accounts import principal
 
-router = APIRouter()
+MAX_READINESS_BODY_BYTES = 4096
+_NO_STORE = {"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"}
+
+
+class BoundedReadinessRoute(APIRoute):
+    """Authenticate and bound the stream before FastAPI decodes JSON."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def bounded(request: Request):
+            principal(request)
+            lengths = request.headers.getlist("content-length")
+            declared = None
+            if lengths:
+                if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
+                    raise HTTPException(400, "Invalid content length", headers=_NO_STORE)
+                # Avoid parsing arbitrarily long integers.
+                digits = lengths[0].lstrip("0") or "0"
+                if len(digits) > 4 or int(digits) > MAX_READINESS_BODY_BYTES:
+                    raise HTTPException(413, "Readiness body too large", headers=_NO_STORE)
+                declared = int(digits)
+            body = bytearray()
+            async for chunk in request.stream():
+                if len(chunk) > MAX_READINESS_BODY_BYTES - len(body):
+                    raise HTTPException(413, "Readiness body too large", headers=_NO_STORE)
+                body.extend(chunk)
+            if declared is not None and declared != len(body):
+                raise HTTPException(400, "Invalid content length", headers=_NO_STORE)
+            sent = False
+
+            async def replay():
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": bytes(body), "more_body": False}
+                return await request.receive()
+
+            return await handler(Request(request.scope, receive=replay))
+
+        return bounded
+
+
+router = APIRouter(route_class=BoundedReadinessRoute)
 
 
 class ReadinessBudget:

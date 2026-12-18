@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 from .idpat_trusted_gate_bridge import derive_idpat_gates_from_trusted_store
-from .trusted_artifact_store import TrustedArtifactStore, strict_json_loads, resolve_artifact_path
+from .trusted_artifact_store import TrustedArtifactStore, strict_json_loads, resolve_artifact_path, read_regular_artifact
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -55,7 +55,7 @@ def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, enviro
             raise ValueError("trusted_artifact_root_not_directory")
         if not registry_path.is_file():
             raise ValueError("trusted_artifact_registry_not_file")
-        raw = registry_path.read_bytes()
+        raw = read_regular_artifact(registry_path, max_bytes=1024 * 1024)
         expected = str(env["NEPSE_TRUSTED_ARTIFACT_REGISTRY_SHA256"]).lower()
         actual = hashlib.sha256(raw).hexdigest()
         if len(expected) != 64 or actual != expected:
@@ -68,7 +68,7 @@ def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, enviro
             raise ValueError("trusted_artifact_max_age_invalid")
         store = TrustedArtifactStore(
             root, registry,
-            max_age_days=max_age_days,
+            max_age_days=max_age_days, max_payload_bytes=16 * 1024 * 1024,
         )
         result = derive_idpat_gates_from_trusted_store(
             store, decision_date=str(decision_date), decision_time=decision_time,

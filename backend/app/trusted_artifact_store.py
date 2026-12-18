@@ -10,6 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from decimal import Decimal, InvalidOperation
 import json
+import os
+import stat
 from math import isfinite
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
@@ -96,6 +98,28 @@ def resolve_artifact_path(path: Path) -> Path:
         raise TrustedArtifactError("artifact_path_unavailable") from None
 
 
+def read_regular_artifact(path: Path, *, max_bytes: int | None = None) -> bytes:
+    """Reject special files before reading; check the opened descriptor too."""
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            raise TrustedArtifactError("artifact_not_regular_file")
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise TrustedArtifactError("artifact_not_regular_file")
+            if max_bytes is None:
+                return stream.read()
+            if info.st_size > max_bytes:
+                raise TrustedArtifactError("artifact_size_limit_exceeded")
+            raw = stream.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                raise TrustedArtifactError("artifact_size_limit_exceeded")
+            return raw
+    except OSError:
+        raise TrustedArtifactError("artifact_path_unavailable") from None
+
+
 def _safe_payload_path(root: Path, relative: Any) -> Path:
     if not isinstance(relative, str) or not relative.strip():
         raise TrustedArtifactError("payload_path_missing")
@@ -123,12 +147,13 @@ class TrustedArtifactStore:
     """
 
     def __init__(self, root: str | Path, registry: Mapping[str, Any], *,
-                 max_age_days: int = 7) -> None:
+                 max_age_days: int = 7, max_payload_bytes: int | None = None) -> None:
         self.root = Path(root)
         self.registry = registry
         if isinstance(max_age_days, bool) or not isinstance(max_age_days, int) or max_age_days < 0:
             raise ValueError("max_age_days_must_be_nonnegative_integer")
         self.max_age_days = max_age_days
+        self.max_payload_bytes = max_payload_bytes
 
     def load(self, *, decision_date: str, decision_time: str,
              required_modules: tuple[str, ...] = REQUIRED_MODULES,
@@ -172,7 +197,7 @@ class TrustedArtifactStore:
                 if available_at > cutoff:
                     raise TrustedArtifactError("artifact_available_after_decision_time")
                 payload_path = _safe_payload_path(self.root, entry.get("payload_path"))
-                raw = payload_path.read_bytes()
+                raw = read_regular_artifact(payload_path, max_bytes=self.max_payload_bytes)
                 expected_hash = entry.get("payload_sha256")
                 actual_hash = sha256(raw).hexdigest()
                 if (not isinstance(expected_hash, str) or len(expected_hash) != 64

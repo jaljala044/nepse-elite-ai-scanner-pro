@@ -264,6 +264,59 @@ class TrustBoundaryTests(unittest.TestCase):
             loader.return_value = {"status": "blocked"}
             self.assertEqual(client.post(url, json=body, headers=headers).status_code, 200)
 
+    def test_oversized_readiness_body_rejected_before_validation(self):
+        app = FastAPI()
+        app.include_router(router)
+        url = "/v1/research/idpat/gate-readiness"
+        headers = {"x-nepse-proxy-secret": "x" * 32, "x-nepse-subject": "synthetic",
+                   "Content-Type": "application/json"}
+        raw = b'{"extra":"' + b"x" * 4096 + b'"}'
+        with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": "x" * 32}, clear=True), \
+             patch.object(readiness_api, "load_deployment_idpat_gate_readiness") as loader, TestClient(app) as client:
+            response = client.post(url, content=raw, headers=headers)
+            self.assertEqual(response.status_code, 413)
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            response = client.post(url, content=(raw[i:i+256] for i in range(0, len(raw), 256)), headers=headers)
+            self.assertEqual(response.status_code, 413)
+            self.assertEqual(client.post(url, content=raw).status_code, 401)
+            loader.assert_not_called()
+
+    def test_payload_nonregular_file_blocks_only_dependent_gate(self):
+        path = self.root / "market_health.json"
+        path.unlink()
+        os.mkfifo(path)
+        result = self.result()
+        self.assertEqual(result["status"], "blocked")
+        self.assertNotIn("market", result["gate_evidence"])
+        self.assertIn("sector", result["gate_evidence"])
+        self.assertNotIn(str(self.root), json.dumps(result))
+
+    def test_registry_fifo_and_large_file_fail_closed(self):
+        path = self.root / "registry.json"
+        env = {"NEPSE_TRUSTED_ARTIFACT_ROOT": str(self.root),
+               "NEPSE_TRUSTED_ARTIFACT_REGISTRY": str(path),
+               "NEPSE_TRUSTED_ARTIFACT_REGISTRY_SHA256": "0" * 64}
+        os.mkfifo(path)
+        for kind in ("fifo", "oversize"):
+            if kind == "oversize":
+                path.unlink()
+                with path.open("wb") as stream:
+                    stream.truncate(1024 * 1024 + 1)
+            result = load_deployment_idpat_gate_readiness(
+                decision_date=CUTOFF_DATE, decision_time=CUTOFF_TIME, environ=env)
+            self.assertEqual(result["status"], "blocked")
+            self.assertNotIn(str(self.root), json.dumps(result))
+
+    def test_payload_size_limit(self):
+        self.fixture.store.max_payload_bytes = 1024
+        self.payload("market_health", b" " * 1025)
+        artifacts = self.fixture.store.load(decision_date=CUTOFF_DATE, decision_time=CUTOFF_TIME)
+        self.assertEqual(artifacts["market_health"]["rejection_reason"], "artifact_size_limit_exceeded")
+        result = self.result()
+        self.assertNotIn("market", result["gate_evidence"])
+        self.assertEqual(result["artifact_rejections"]["market"]["market_health"],
+                         "artifact_not_admitted")
+
     def test_missing_file_does_not_leak_path(self):
         (self.root / "market_health.json").unlink()
         result = self.result()

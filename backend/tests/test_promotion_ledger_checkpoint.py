@@ -296,5 +296,54 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             )
 
 
+    def test_rotation_artifact_verifier_checks_signed_manifest_and_exact_pair(self):
+        from app.promotion_ledger_checkpoint import (
+            build_signed_rotation_manifest,
+            verify_rotation_artifacts,
+        )
+
+        with TemporaryDirectory() as directory:
+            archive = self.make_ledger(Path(directory) / "source.jsonl")
+            source_audit = verify_promotion_ledger_text(archive.decode("utf-8"))
+            checkpoint = build_rollback_compatible_checkpoint(
+                archive, expected_source_head=source_audit["last_event_sha256"],
+            )
+            checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+            key = b"rotation-signing-key-material-32-bytes-minimum"
+            manifest = build_signed_rotation_manifest(
+                generation=1,
+                archive_name="archive-1.jsonl",
+                archive_bytes=archive,
+                source_head=source_audit["last_event_sha256"],
+                checkpoint_name="checkpoint-1.jsonl",
+                checkpoint_bytes=checkpoint,
+                checkpoint_head=checkpoint_audit["last_event_sha256"],
+                previous_manifest_sha256=None,
+                signer_id="trusted",
+                signing_key=key,
+            )
+            pins = {
+                "trusted_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+                "signer_keys": {"trusted": key},
+                "expected_generation": 1,
+                "expected_previous_manifest_sha256": None,
+            }
+            verified = verify_rotation_artifacts(manifest, archive, checkpoint, **pins)
+            self.assertIsNotNone(verified)
+            self.assertEqual(verified["source_head"], source_audit["last_event_sha256"])
+            self.assertEqual(verified["checkpoint_head"], checkpoint_audit["last_event_sha256"])
+            self.assertIsNone(verify_rotation_artifacts(
+                manifest, archive + b"tamper", checkpoint, **pins,
+            ))
+            self.assertIsNone(verify_rotation_artifacts(
+                manifest, archive, checkpoint + b"tamper", **pins,
+            ))
+            self.assertIsNone(verify_rotation_artifacts(
+                manifest, archive, checkpoint, **{
+                    **pins, "signer_keys": {"untrusted": key},
+                },
+            ))
+
+
 if __name__ == "__main__":
     unittest.main()

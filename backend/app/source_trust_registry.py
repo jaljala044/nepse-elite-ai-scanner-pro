@@ -360,7 +360,7 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
                 first_line = bytearray()
                 while len(first_line) <= 65536:
                     chunk = os.read(probe_fd, 1)
-                    if not chunk or chunk == b"\\n":
+                    if not chunk or chunk == b"\n":
                         break
                     first_line.extend(chunk)
                 if len(first_line) > 65536:

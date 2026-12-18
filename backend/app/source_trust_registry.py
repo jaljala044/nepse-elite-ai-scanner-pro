@@ -376,8 +376,22 @@ def append_promotion_event(
             config = json.loads(bytes(config_bytes).decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError("promotion_ledger_rotation_config_invalid") from exc
-        if not isinstance(config, dict) or Path(config.get("ledger_path", "")) != Path(path):
-            raise ValueError("promotion_ledger_rotation_path_mismatch")
+        if not isinstance(config, dict):
+            raise ValueError("promotion_ledger_rotation_config_invalid")
+        configured_path = Path(config.get("ledger_path", ""))
+        requested_path = Path(path)
+        if requested_path != configured_path:
+            # A writer may still hold the previous immutable checkpoint path
+            # after another cooperating writer advanced the generation. Accept
+            # only a real, direct-child checkpoint from the same private root;
+            # the publisher always re-reads and writes the currently pinned path.
+            rotation_root_value = config.get("rotation_root")
+            rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
+            if (rotation_root is None or requested_path.parent != rotation_root
+                    or not requested_path.name.startswith("checkpoint-g")
+                    or requested_path.is_symlink() or not requested_path.is_file()
+                    or requested_path.resolve(strict=True) != requested_path):
+                raise ValueError("promotion_ledger_rotation_path_mismatch")
         return append_rotated_promotion_event(
             rotation_config_path,
             event,

@@ -44,6 +44,7 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
 
 
 def _atomic_replace_config(config_path: Path, config_bytes: bytes,
+                           expected_config_bytes: bytes,
                            failure_hook: Callable[[str], None] | None) -> None:
     parent = config_path.parent
     if parent.resolve(strict=True) != parent:
@@ -66,6 +67,28 @@ def _atomic_replace_config(config_path: Path, config_bytes: bytes,
             failure_hook("config_temp_fsync")
         os.close(fd)
         fd = None
+        current_fd = os.open(
+            config_path.name,
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+            dir_fd=directory_fd,
+        )
+        try:
+            current_stat = os.fstat(current_fd)
+            if (not stat.S_ISREG(current_stat.st_mode)
+                    or stat.S_IMODE(current_stat.st_mode) & 0o077):
+                raise ValueError("rotation_config_changed_type_or_permissions")
+            current_bytes = bytearray()
+            while True:
+                chunk = os.read(current_fd, 65536)
+                if not chunk:
+                    break
+                current_bytes.extend(chunk)
+                if len(current_bytes) > 1024 * 1024:
+                    raise ValueError("rotation_config_changed_size")
+            if bytes(current_bytes) != expected_config_bytes:
+                raise ValueError("rotation_config_changed_before_atomic_pin")
+        finally:
+            os.close(current_fd)
         os.replace(
             temp_name, config_path.name,
             src_dir_fd=directory_fd, dst_dir_fd=directory_fd,
@@ -231,7 +254,9 @@ def rotate_promotion_ledger(
         updated_bytes = (json.dumps(
             updated, sort_keys=True, separators=(",", ":"),
         ) + "\n").encode("utf-8")
-        _atomic_replace_config(config, updated_bytes, failure_hook)
+        _atomic_replace_config(
+            config, updated_bytes, current_config_bytes, failure_hook,
+        )
         load_reviewed_risk_provider(config)
         return {
             "generation": generation,

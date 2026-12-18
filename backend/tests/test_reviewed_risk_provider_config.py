@@ -506,8 +506,8 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         third = append_promotion_event(
             Path(first["checkpoint_path"]),
             {
-                "decision_id": "continuation-promote-other",
-                "action": "promote", "record_id": "record-other",
+                "decision_id": "continuation-repromote",
+                "action": "promote", "record_id": "record-continuation",
                 "accepted": True,
             },
             rotation_config_path=self.config,
@@ -518,7 +518,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(third["generation"], 3)
         self.assertEqual(
             active_promoted_record_ids(Path(third["checkpoint_path"])),
-            {"record-other"},
+            {"record-continuation"},
         )
 
         retry = append_promotion_event(

@@ -172,6 +172,26 @@ class TrustBoundaryTests(unittest.TestCase):
         self.assertEqual(result["reason"], "payload_nesting_too_deep")
         self.assertFalse(result["deployment_configured"])
 
+    def test_pinned_gate_ratio_types(self):
+        for gate, module, field in (
+            ("sector", "sector_rotation", "price_coverage_ratio"),
+            ("broker", "broker_profiles", "verified_amount_coverage"),
+            ("liquidity", "ohlcv_quality", "per_security_coverage_ratio"),
+        ):
+            for value, verified in (("0.99", False), (True, False),
+                                    (None, False), (0.99, True), (1, True)):
+                with self.subTest(gate=gate, value=value):
+                    payload = dict(artifact_payload(module), **{field: value})
+                    self.payload(module, json.dumps(payload).encode())
+                    result = self.result()
+                    self.assertEqual(gate in result["gate_evidence"], verified)
+                    self.assertIn("market", result["gate_evidence"])
+                    self.assertFalse(result["production_enabled"])
+                    if not verified:
+                        self.assertEqual(result["artifact_rejections"][gate][module],
+                                         "gate_ratio_type_invalid")
+            self.payload(module, json.dumps(artifact_payload(module)).encode())
+
     def test_exact_coverage_thresholds_do_not_round_across_bounds(self):
         for literal, verified in (("0.97999999999999999", False), ("0.98", True),
                                   ("0.98000000000000001", True), ("1.00000000000000001", False)):

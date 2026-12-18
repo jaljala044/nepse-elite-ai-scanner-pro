@@ -365,14 +365,24 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         # active-record projection. They do not invalidate the hash chain and
         # must not prevent an independently valid, uniquely identified
         # revocation or later decision from being appended.
+        normalized = dict(event)
+        # The rollback-compatible reader only recognizes "revoke" as the
+        # transition that deactivates a previously promoted record. Persist
+        # targeted rejection with that compatible action while preserving the
+        # originating intent for newer readers and audit consumers.
+        record_id = normalized.get("record_id")
+        if (normalized.get("action") == "reject"
+                and isinstance(record_id, str) and record_id.strip()):
+            normalized["decision_action"] = "reject"
+            normalized["action"] = "revoke"
         for prior in existing["events"]:
-            if prior.get("decision_id") == event.get("decision_id"):
+            if prior.get("decision_id") == normalized.get("decision_id"):
                 comparable = {k: v for k, v in prior.items()
                               if k not in {"previous_event_sha256", "event_sha256"}}
-                if comparable == event:
+                if comparable == normalized:
                     return {"idempotent": True, "event": prior}
                 raise ValueError("decision_id already exists with conflicting event")
-        stored = dict(event)
+        stored = normalized
         stored["previous_event_sha256"] = existing["last_event_sha256"]
         stored["event_sha256"] = _event_hash(stored)
         line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\n").encode()

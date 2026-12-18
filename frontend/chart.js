@@ -64,12 +64,13 @@ function applySettingsPatch(record,patch){
 }
 async function persistSettingsPatch(patch){
  if(remoteReady){const next=applySettingsPatch(savedSettings,patch);if(!validSettings(next))return false;syncSettings(next,true);return true;}
+ const startingGeneration=remoteGeneration;
  unsavedSettingsPatch=mergeSettingsPatch(unsavedSettingsPatch,patch);
  try{
   const locks=globalThis.navigator?.locks;
   if(!locks||typeof locks.request!=="function")return false;
   const saved=await locks.request(settingsKey,{mode:"exclusive"},async()=>{
-   if(remoteReady)return false;
+   if(remoteReady||startingGeneration!==remoteGeneration)return false;
    const raw=localStorage.getItem(settingsKey),latest=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
    if(!latest)return false;
    const merged=applySettingsPatch(latest,unsavedSettingsPatch);
@@ -111,6 +112,7 @@ if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("
  if(event.key===layoutKey||event.key===null)refreshLayouts();
 });
 async function applyIndicatorSettings({fullSnapshot=false}={}){
+ const startingGeneration=remoteGeneration,startingRemote=remoteReady;
  const appliedDrafts=captureSettingsDrafts();
  const next={...periods};
  for(const key of Object.keys(periodDefaults)){const input=el("chart-period-"+key),raw=input?.value,v=input&&raw!==""?Number(raw):periods[key];if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return false;}next[key]=v;}
@@ -140,6 +142,7 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  for(const [key,value] of Object.entries(scalar))if(fullSnapshot||value!==savedSettings[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,key)||settingsDraftVersions.has(scalarControlIds[key]))patch[key]=value;
  periods=next;colors=nextColors;bandMultiplier=m;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
  const saved=await persistSettingsPatch(patch);
+ if(startingGeneration!==remoteGeneration||startingRemote!==remoteReady)return false;
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
  status("chart-settings-status",remoteReady?"Account settings are in memory; explicitly upload to save.":saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
 }
@@ -200,8 +203,9 @@ async function restoreLayout(x){
  const controls={"rsi-smoothing-type":x.smoothing,"band-multiplier":x.multiplier,"psar-step":x.step,"psar-max":x.max,"line-width":x.width,"line-opacity":x.opacity,"panel-height":x.height,"line-style":x.style};
  for(const [id,value] of Object.entries(controls)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const k of layoutChecks){const input=el("chart-"+k);if(input)input.checked=x.checks[k];}
- const previousFrame=el("chart-frame").value;el("chart-frame").value=x.frame;el("chart-count").value=x.count;
- if(await applyIndicatorSettings({fullSnapshot:true})!==true)throw Error("Saved layout could not be applied; previous applied settings remain active.");
+ const previousFrame=el("chart-frame").value;
+ if(await applyIndicatorSettings({fullSnapshot:true})!==true)throw Error("Saved layout could not be applied; account mode may have changed.");
+ el("chart-frame").value=x.frame;el("chart-count").value=x.count;draw();
  if(previousFrame!==x.frame)el("chart-frame").dispatchEvent(new Event("change",{bubbles:true}));
 }
 async function withLayoutLock(task){
@@ -331,7 +335,7 @@ async function remoteAction(action){
   if(!remoteReady||remoteRevision!==d.revision){remoteStatus("Retrieve current account snapshot first; no write performed.");return;}
   const body={account_scope:remoteScope,revision:remoteRevision};
   if(action==="push"){
-   if(!globalThis.confirm("Upload current chart display settings and browser-local layout names to this account?"))return;
+   if(!globalThis.confirm(remoteRevision===null?"Upload current chart display settings and browser-local layouts to this account?":"Upload current chart display settings and retain the existing account layouts? Browser-local layouts are not included."))return;
    body.settings=cloneSettings(savedSettings);body.layouts=(remoteRevision===null?readLayouts():remoteLayouts).map(e=>({id:e.id,name:e.name,layout:e.layout}));
   }else if(!globalThis.confirm("Delete the saved account chart snapshot?"))return;
   const result=await remoteRequest(action==="push"?"PUT":"DELETE",body);
@@ -339,7 +343,7 @@ async function remoteAction(action){
   if(result.account_scope!==remoteScope)throw Error("Account changed.");
   remoteRevision=result.revision;remoteLayouts=result.layouts;renderRemoteLayouts();
   if(action==="delete"){clearRemote();restoreIndicatorSettings();draw();}
-  remoteStatus(action==="push"?"Account snapshot saved.":"Account snapshot deleted.");
+  remoteStatus(action==="push"?"Account snapshot saved with its submitted layouts.":"Account snapshot deleted.");
  }catch(e){
   if(generation!==remoteGeneration)return;
   clearRemote();restoreIndicatorSettings();draw();

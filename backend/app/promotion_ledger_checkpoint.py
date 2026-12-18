@@ -7,7 +7,9 @@ bytes and atomically pin the resulting checkpoint before a provider consumes it.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import re
 from typing import Any
 
 from .source_trust_registry import (
@@ -151,8 +153,8 @@ _MANIFEST_FIELDS = frozenset({
     "checkpoint_sha256", "checkpoint_head", "previous_manifest_sha256",
     "signer_id", "signature",
 })
-_SHA256_RE = __import__("re").compile(r"^[0-9a-f]{64}$")
-_SAFE_ARCHIVE_NAME_RE = __import__("re").compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$")
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_SAFE_ARCHIVE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$")
 
 
 def _manifest_unsigned_payload(manifest: dict[str, Any]) -> bytes:

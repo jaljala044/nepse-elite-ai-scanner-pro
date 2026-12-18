@@ -54,6 +54,18 @@ def _append_event_to_bytes(source_bytes: bytes, event: dict) -> tuple[bytes, boo
             key: value for key, value in body.items()
             if key not in {"previous_event_sha256", "event_sha256"}
         }
+        original_action = result.get("checkpoint_original_action")
+        if original_action is not None:
+            result["action"] = (
+                "revoke" if original_action in {"reject", "revoke"}
+                else original_action
+            )
+            result["accepted"] = result.get("checkpoint_original_accepted")
+            for key in (
+                "checkpoint_original_action", "checkpoint_original_accepted",
+                "checkpoint_original_event_sha256", "checkpoint_source_head",
+            ):
+                result.pop(key, None)
         rid = result.get("record_id")
         if (result.get("action") == "reject"
                 and isinstance(rid, str) and rid.strip()):

@@ -53,7 +53,15 @@ filesystem publication, archive immutability, configuration pinning, or crash
 recovery. The manifest signing key is a deployment secret and must not be
 checked into the repository or supplied by an HTTP request.
 
-## Provider startup verification — implemented, test execution pending\n\nThe reviewed-risk provider accepts either the unchanged legacy configuration schema or the complete rotation-pin extension. Rotation mode requires `rotation_root`, `rotation_manifest_path`, `rotation_manifest_sha256`, `rotation_generation`, `rotation_previous_manifest_sha256`, and `rotation_signer_keys_b64`. Partial rotation configuration is rejected. The root must be canonical and private; manifest, archive, and checkpoint must be private regular files directly beneath it, with no symlink traversal. The configured `ledger_path` must be the exact checkpoint path named by the signed manifest.\n\nAt startup, the provider verifies the manifest digest and HMAC, expected generation and operator-pinned previous-manifest digest, archive/checkpoint byte counts and digests, and deterministic checkpoint reconstruction from the archive. It also requires the configured ledger digest/head to match the signed checkpoint pins before loading the ledger snapshot. Legacy mode remains strict and unchanged. The previous-manifest digest is an operator-supplied chain anchor; this loader does not independently walk and revalidate every historical manifest generation.\n\nThe artifact-pair verifier has synthetic tests, but the new provider startup path has not yet had an exact-head test run.\n\n## Required operational rotation protocol — not yet implemented
+## Provider startup verification — implemented; exact-head CI and independent review required
+
+The reviewed-risk provider accepts either the unchanged legacy configuration schema or the complete rotation-pin extension. Rotation mode requires `rotation_root`, `rotation_manifest_path`, `rotation_manifest_sha256`, `rotation_generation`, `rotation_previous_manifest_sha256`, and `rotation_signer_keys_b64`. Partial rotation configuration is rejected. The root must be canonical and private; manifest, archive, and checkpoint must be private regular files directly beneath it, with no symlink traversal. The configured `ledger_path` must be the exact checkpoint path named by the signed manifest.
+
+At startup, the provider verifies the manifest digest and HMAC, expected generation and operator-pinned previous-manifest digest, archive/checkpoint byte counts and digests, and deterministic checkpoint reconstruction from the archive. It also requires the configured ledger digest/head to match the signed checkpoint pins before loading the ledger snapshot. Legacy mode remains strict and unchanged. The previous-manifest digest is an operator-supplied chain anchor; this loader does not independently walk and revalidate every historical manifest generation.
+
+The artifact-pair verifier has synthetic tests, but the new provider startup path has not yet had an exact-head test run.
+
+## Required operational rotation protocol — not yet implemented
 
 The projection function deliberately does not write, rename, replace, archive, or
 delete files. Before operational use, a separate rotation controller must:

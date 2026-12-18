@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
+from decimal import Decimal, InvalidOperation
 import json
 from math import isfinite
 from pathlib import Path, PurePosixPath
@@ -21,7 +22,7 @@ class TrustedArtifactError(ValueError):
     """Raised when a deployment-pinned artifact cannot be safely admitted."""
 
 
-def strict_json_loads(raw: bytes) -> Any:
+def strict_json_loads(raw: bytes, *, exact_numbers: bool = False) -> Any:
     """Reject ambiguous JSON rather than accepting the final duplicate key."""
     def unique_pairs(pairs):
         result = {}
@@ -38,10 +39,30 @@ def strict_json_loads(raw: bytes) -> Any:
         parsed = float(value)
         if not isfinite(parsed):
             raise TrustedArtifactError("nonfinite_json_constant")
+        if exact_numbers:
+            try:
+                return Decimal(value)
+            except InvalidOperation:
+                raise TrustedArtifactError("nonfinite_json_constant") from None
         return parsed
 
-    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs,
-                      parse_constant=invalid_constant, parse_float=finite_float)
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs,
+                          parse_constant=invalid_constant, parse_float=finite_float)
+    except RecursionError:
+        raise TrustedArtifactError("payload_nesting_too_deep") from None
+    # Bound traversal and comparisons downstream, irrespective of the
+    # interpreter's configurable decoder recursion limit.
+    pending = [(data, 0)]
+    while pending:
+        value, depth = pending.pop()
+        if depth > 128:
+            raise TrustedArtifactError("payload_nesting_too_deep")
+        if isinstance(value, dict):
+            pending.extend((child, depth + 1) for child in value.values())
+        elif isinstance(value, list):
+            pending.extend((child, depth + 1) for child in value)
+    return data
 
 
 def _timestamp(value: Any, field: str) -> datetime:
@@ -53,7 +74,18 @@ def _timestamp(value: Any, field: str) -> datetime:
         raise TrustedArtifactError(f"{field}_must_be_timezone_aware") from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise TrustedArtifactError(f"{field}_must_be_timezone_aware")
-    return parsed.astimezone(timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except OverflowError:
+        raise TrustedArtifactError(f"{field}_out_of_range") from None
+
+
+def _valid_coverage(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+        return False
+    if isinstance(value, Decimal) and not value.is_finite():
+        return False
+    return 0 < value <= 1 and 0 < float(value) <= 1
 
 
 def _safe_payload_path(root: Path, relative: Any) -> Path:
@@ -91,13 +123,18 @@ class TrustedArtifactStore:
         self.max_age_days = max_age_days
 
     def load(self, *, decision_date: str, decision_time: str,
-             required_modules: tuple[str, ...] = REQUIRED_MODULES) -> dict[str, dict]:
+             required_modules: tuple[str, ...] = REQUIRED_MODULES,
+             exact_payload_numbers: bool = False) -> dict[str, dict]:
         try:
             cutoff_date = date.fromisoformat(decision_date)
         except (TypeError, ValueError):
             raise TrustedArtifactError("decision_date_must_be_iso_date") from None
         cutoff = _timestamp(decision_time, "decision_time")
-        if cutoff.astimezone(ZoneInfo("Asia/Kathmandu")).date() < cutoff_date:
+        try:
+            local_date = cutoff.astimezone(ZoneInfo("Asia/Kathmandu")).date()
+        except OverflowError:
+            raise TrustedArtifactError("decision_time_out_of_range") from None
+        if local_date < cutoff_date:
             raise TrustedArtifactError("decision_time_precedes_decision_date")
         if not isinstance(self.registry, Mapping):
             raise TrustedArtifactError("server_registry_invalid")
@@ -134,7 +171,7 @@ class TrustedArtifactStore:
                         or actual_hash != expected_hash.lower()):
                     raise TrustedArtifactError("payload_sha256_mismatch")
 
-                data = strict_json_loads(raw)
+                data = strict_json_loads(raw, exact_numbers=exact_payload_numbers)
                 if not isinstance(data, dict):
                     raise TrustedArtifactError("payload_must_be_json_object")
                 if entry.get("source_validation_status") != "verified":
@@ -142,8 +179,7 @@ class TrustedArtifactStore:
                 if entry.get("finality_status") != "final":
                     raise TrustedArtifactError("source_finality_not_verified")
                 coverage = entry.get("coverage_ratio")
-                if (isinstance(coverage, bool) or not isinstance(coverage, (int, float))
-                        or not 0 < coverage <= 1):
+                if not _valid_coverage(coverage):
                     raise TrustedArtifactError("coverage_ratio_invalid")
                 status = entry.get("status")
                 if status not in {"observed", "research_only", "descriptive_only"}:
@@ -174,9 +210,7 @@ class TrustedArtifactStore:
                     broker_coverage = entry.get("broker_identity_coverage_ratio")
                     if broker_status != "verified":
                         raise TrustedArtifactError("broker_code_mapping_unverified")
-                    if (isinstance(broker_coverage, bool)
-                            or not isinstance(broker_coverage, (int, float))
-                            or not 0 < broker_coverage <= 1):
+                    if not _valid_coverage(broker_coverage):
                         raise TrustedArtifactError("broker_identity_coverage_invalid")
                     context["broker_code_mapping_status"] = broker_status
                     context["broker_identity_coverage_ratio"] = float(broker_coverage)

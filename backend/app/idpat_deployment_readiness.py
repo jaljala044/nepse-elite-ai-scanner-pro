@@ -19,9 +19,14 @@ from zoneinfo import ZoneInfo
 def validate_cutoff(decision_date: str, decision_time: str) -> None:
     day = date.fromisoformat(decision_date)
     cutoff = datetime.fromisoformat(decision_time.replace("Z", "+00:00"))
-    if (cutoff.tzinfo is None or cutoff.utcoffset() is None
-            or cutoff.astimezone(ZoneInfo("Asia/Kathmandu")).date() != day
-            or cutoff > datetime.now(timezone.utc)):
+    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+        raise ValueError("invalid_decision_cutoff")
+    try:
+        local_date = cutoff.astimezone(ZoneInfo("Asia/Kathmandu")).date()
+        cutoff_utc = cutoff.astimezone(timezone.utc)
+    except OverflowError:
+        raise ValueError("decision_time_out_of_range") from None
+    if local_date != day or cutoff_utc > datetime.now(timezone.utc):
         raise ValueError("invalid_decision_cutoff")
 
 
@@ -55,7 +60,7 @@ def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, enviro
         actual = hashlib.sha256(raw).hexdigest()
         if len(expected) != 64 or actual != expected:
             raise ValueError("trusted_artifact_registry_sha256_mismatch")
-        registry = strict_json_loads(raw)
+        registry = strict_json_loads(raw, exact_numbers=True)
         if not isinstance(registry, dict):
             raise ValueError("trusted_artifact_registry_must_be_object")
         max_age_days = int(env.get("NEPSE_TRUSTED_ARTIFACT_MAX_AGE_DAYS", "7"))
@@ -76,7 +81,7 @@ def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, enviro
             "trusted_artifact_registry_sha256_mismatch",
             "trusted_artifact_registry_must_be_object",
             "trusted_artifact_max_age_invalid",
-            "duplicate_json_key", "nonfinite_json_constant",
+            "duplicate_json_key", "nonfinite_json_constant", "payload_nesting_too_deep",
         }
         return {
             "status": "blocked",

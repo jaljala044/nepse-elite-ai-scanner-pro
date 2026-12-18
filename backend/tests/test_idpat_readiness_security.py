@@ -152,6 +152,38 @@ class TrustBoundaryTests(unittest.TestCase):
         self.assertTrue(result["deployment_configured"])
         self.assertNotIn("market", result["gate_evidence"])
 
+    def test_extreme_cutoff_rejected_as_value_error(self):
+        with self.assertRaisesRegex(ValueError, "decision_time_out_of_range"):
+            load_deployment_idpat_gate_readiness(
+                decision_date="9999-12-31", decision_time="9999-12-31T23:59:59Z", environ={})
+
+    def test_deep_payload_is_gate_local_and_registry_is_blocked(self):
+        nested = "[" * 1500 + "0" + "]" * 1500
+        raw = json.dumps(artifact_payload("market_health"))[:-1] + ', "extra": ' + nested + '}'
+        self.payload("market_health", raw.encode())
+        result = self.result()
+        self.assertEqual(result["status"], "blocked")
+        self.assertNotIn("market", result["gate_evidence"])
+        self.assertIn("sector", result["gate_evidence"])
+        registry = json.dumps(self.registry)[:-1] + ', "extra": ' + nested + '}'
+        result = self.deployment_result(registry.encode())
+        self.assertEqual(result["reason"], "payload_nesting_too_deep")
+        self.assertFalse(result["deployment_configured"])
+
+    def test_exact_coverage_thresholds_do_not_round_across_bounds(self):
+        for literal, verified in (("0.97999999999999999", False), ("0.98", True),
+                                  ("0.98000000000000001", True), ("1.00000000000000001", False)):
+            with self.subTest(literal=literal):
+                raw = json.dumps(artifact_payload("sector_rotation")).replace("0.99", literal)
+                self.payload("sector_rotation", raw.encode())
+                self.assertEqual("sector" in self.result()["gate_evidence"], verified)
+        raw = json.dumps(artifact_payload("sector_rotation"))
+        self.payload("sector_rotation", raw.encode())
+        registry = json.dumps(self.registry).replace('"coverage_ratio": 0.99', '"coverage_ratio": 1.00000000000000001', 1)
+        result = self.deployment_result(registry.encode())
+        self.assertEqual(result["status"], "blocked")
+        self.assertTrue(result["deployment_configured"])
+
     def test_missing_file_does_not_leak_path(self):
         (self.root / "market_health.json").unlink()
         result = self.result()

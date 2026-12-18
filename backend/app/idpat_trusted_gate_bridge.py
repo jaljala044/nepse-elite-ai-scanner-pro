@@ -60,6 +60,7 @@ def derive_idpat_gates_from_trusted_store(
         decision_date=decision_date,
         decision_time=decision_time,
         required_modules=REQUIRED_ARTIFACTS,
+        exact_payload_numbers=True,
     )
     reports, artifact_rejections, lineage = {}, {}, {}
     for gate, names in GATE_ARTIFACTS.items():

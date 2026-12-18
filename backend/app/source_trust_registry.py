@@ -330,8 +330,43 @@ def _event_hash(event: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str, Any]:
-    """Append an immutable hash-chained event within the provider's read limit."""
+def append_promotion_event(
+    path: str | Path,
+    event: dict[str, Any],
+    *,
+    rotation_config_path: str | Path | None = None,
+    rotation_root: str | Path | None = None,
+    rotation_signer_id: str | None = None,
+    rotation_signing_key: bytes | None = None,
+) -> dict[str, Any]:
+    """Append a promotion event, advancing an immutable generation when configured.
+
+    Rotation credentials are deployment-owned inputs. When supplied together,
+    every append uses the signed continuation-generation protocol; without them,
+    a checkpoint remains immutable and ordinary legacy appends retain their
+    existing bounded behavior.
+    """
+    rotation_values = (
+        rotation_config_path, rotation_root, rotation_signer_id, rotation_signing_key,
+    )
+    if any(value is not None for value in rotation_values):
+        if any(value is None for value in rotation_values):
+            raise ValueError("incomplete_promotion_ledger_rotation_context")
+        from .promotion_ledger_rotation import append_rotated_promotion_event
+        if Path(path) != Path(rotation_config_path).expanduser():
+            # The caller must not be able to rotate a different ledger from the
+            # one it intended to append to; the publisher verifies the config pin.
+            config_bytes = Path(rotation_config_path).read_bytes()
+            config = json.loads(config_bytes.decode("utf-8"))
+            if Path(config.get("ledger_path", "")) != Path(path):
+                raise ValueError("promotion_ledger_rotation_path_mismatch")
+        return append_rotated_promotion_event(
+            rotation_config_path,
+            event,
+            rotation_root=rotation_root,
+            signer_id=rotation_signer_id,
+            signing_key=rotation_signing_key,
+        )
     if not isinstance(event, dict):
         raise ValueError("invalid_promotion_event")
     decision_id = event.get("decision_id")

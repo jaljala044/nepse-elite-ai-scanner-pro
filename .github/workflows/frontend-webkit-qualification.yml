@@ -1,0 +1,36 @@
+name: frontend-webkit-qualification
+
+on:
+  pull_request:
+    paths:
+      - "frontend/**"
+      - ".github/workflows/frontend-webkit-qualification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  webkit-qualification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright WebKit
+        run: |
+          npm install --no-save --no-package-lock playwright@1.65.1
+          npx playwright install --with-deps webkit
+      - name: Run WebKit frontend qualification
+        run: node frontend/qualification/qualify-webkit.cjs
+      - name: Upload WebKit qualification results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-qualification-results
+          path: frontend/qualification/results/webkit/
+          if-no-files-found: ignore

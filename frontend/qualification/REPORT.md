@@ -20,6 +20,15 @@ screenshots in `results/` and `results/firefox/`.
 | 1024 px | 0 | — | |
 | 1440 px | 0 | screenshot OK | desktop nav + metrics grid |
 
+- **DEFECT FOUND + FIXED (2026-12-17, Playwright desktop viewport at 320 px)**:
+  `.v31-grid` and `.sd-grid` used `minmax(320px,1fr)`, and `input[type=file]` /
+  `select` kept intrinsic widths, so a 320 px viewport scrolled horizontally by
+  33 px (`.v31-card` contents at 320 + page padding; file inputs). The CDP
+  harness did not show it because mobile emulation (`width=device-width`)
+  expanded the layout viewport to the content width (353 px). Fixed with
+  `minmax(min(320px,100%),1fr)` and `input,select,textarea{max-width:100%}` in
+  `styles.css` + `public-build/styles.css`. Re-measured: overflowX 0 at all five
+  widths in a desktop (non-mobile) viewport.
 - No horizontal page overflow at any width; no element escapes the viewport
   (the only wide elements are intentionally `overflow-x:auto` table/chart
   containers).
@@ -73,15 +82,15 @@ screenshots in `results/` and `results/firefox/`.
 
 ## 4. Performance (measured, synthetic fixtures)
 
-- Initial load @1440 px (committed run in `results/qualification-results.json`):
-  DCL 455 ms, load event 1045 ms, transfer ≈29 KB (brotli-less local),
-  JS heap ≈3 MB, DOM ≈23.6 k nodes (dominated by a deliberate 2000-row
-  synthetic coverage table ≈20 k nodes).
-- Longtasks on load (committed run): `[616, 159]` ms. Earlier runs recorded
-  one 505 ms task or one 208 ms task; values vary per run, so only the
-  recorded run is claimed.
+- Initial load @1440 px (final integrated-commit run, in
+  `results/qualification-results.json`): DCL 156 ms, load event 356 ms,
+  transfer ≈29 KB (brotli-less local), JS heap ≈3 MB, DOM ≈23.6 k nodes
+  (dominated by a deliberate 2000-row synthetic coverage table ≈20 k nodes).
+- Longtasks on load (that run): `[204, 56]` ms. Earlier runs recorded
+  `[616, 159]`, `[192]`, one 505 ms task or one 208 ms task; values vary per run,
+  so only the recorded run is claimed.
 - Chart: 10 consecutive loads of exactly 400 synthetic candles —
-  650–2350 ms per render (SVG, 258 nodes); one post-load heap sample (2 MB).
+  400–1600 ms per render (SVG, 258 nodes); one post-load heap sample (2 MB).
   **Leak qualification is unmeasured**: the harness captures only one heap
   sample after the load cycles, so it does not measure heap growth.
 - API inventory: ~16 distinct endpoints per load; `/v1/symbols` fetched by both
@@ -95,6 +104,13 @@ screenshots in `results/` and `results/firefox/`.
 - `frontend/styles.css` + `frontend/public-build/styles.css`:
   `:focus-visible` outline extended to `select`, `textarea`, `summary`
   (WCAG 2.4.7 focus-visible defect).
+- `frontend/styles.css` + `frontend/public-build/styles.css` (2026-12-17):
+  320 px horizontal overflow fixed — `.v31-grid`/`.sd-grid` use
+  `minmax(min(320px,100%),1fr)` and `input,select,textarea{max-width:100%}`.
+- `frontend/qualification/qualify-webkit.cjs` + hosted
+  `.github/workflows/frontend-webkit-qualification.yml`: Playwright WebKit
+  qualification (layout, a11y, keyboard, resilience, PWA cache, page errors)
+  on the same synthetic mock server, run on a free hosted Ubuntu runner.
 - `frontend/qualification/` (new, test tooling — not shipped in public-build):
   `qualify.cjs` harness, `probe-focus.cjs`, `README.md`, `results/` evidence.
 - 2026-12-17 harness review fixes (CodeRabbit findings):
@@ -104,14 +120,27 @@ screenshots in `results/` and `results/firefox/`.
     indicators and fails when any stop lacks an indicator.
   - Rapid-navigation scenario no longer clears earlier `pageErrors`.
   - Performance claims above limited to the recorded evidence.
-- No backend, scoring, historical-data or admission logic touched.
+- Base fixture correction (2026-12-17): reused the existing deterministic
+  clock fix from commits `3096f897`, `3ae0922d`, `82a80988` (cherry-picked to
+  the PR #608 base as `ea028015`, `cec791dc`, `e6edcdc3`; merged into #622 as
+  `67e65b8c`). The three test files patch `app.portfolio_evidence._now` only;
+  production freshness validation is unchanged, and the stale-record and
+  future-date rejection tests still assert rejection.
+- No production backend, scoring, historical-data or admission logic touched.
   `admitted_records=0` fixtures only. Agent 1 FE16–FE25 files untouched.
 
 ## 6. Blockers / limits (honest)
 
-- **WebKit**: `safaridriver` present but requires `safaridriver --enable`
-  (admin authorization) — BLOCKED, not tested. No $0 automation path on this
-  host.
+- **WebKit**: local `safaridriver` requires `safaridriver --enable` (admin),
+  and Playwright 1.65 refuses `playwright install webkit` on macOS 12
+  (`does not support webkit on mac12`). No local WebKit run.
+  **Free hosted option added**: `.github/workflows/frontend-webkit-qualification.yml`
+  runs `frontend/qualification/qualify-webkit.cjs` with Playwright WebKit on
+  `ubuntu-latest` (`npx playwright install --with-deps webkit`; free for public
+  repositories, no macOS administrator rights). The script was smoke-tested on
+  the same mock server with Playwright Chromium on this host (13/13 PASS); the
+  WebKit result comes only from the hosted job and is not claimed here until
+  that job runs green on the final commit.
 - **Firefox**: headless screenshot smoke only (320/768/1440 px); no DOM/CDP
   automation without Playwright (not installed; $0 budget).
 - **Lighthouse**: not installed; equivalent metrics collected via CDP.

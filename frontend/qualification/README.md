@@ -20,6 +20,20 @@ Requires Google Chrome (or `NEPSE_CHROME=/path/to/chrome`). Output lands in
 `probe-focus.cjs <base-url>` is a standalone keyboard-focus probe used during
 development; keep for reproduction.
 
+### WebKit (Playwright, hosted)
+
+```sh
+npm install --no-save --no-package-lock playwright@1.65.1
+npx playwright install --with-deps webkit
+node frontend/qualification/qualify-webkit.cjs
+```
+
+Reuses `qualify.cjs --serve` as the mock server. Runs in the free hosted
+`.github/workflows/frontend-webkit-qualification.yml` job (`ubuntu-latest`,
+no macOS administrator rights). Output lands in `results/webkit/`.
+Local smoke check without WebKit: `NEPSE_PW_BROWSER=chromium NEPSE_PW_CHANNEL=chrome`
+(requires system Chrome; not WebKit evidence).
+
 ## Coverage
 
 - **Layout**: 320/390/768/1024/1440 px — horizontal overflow, offender elements,
@@ -40,8 +54,10 @@ development; keep for reproduction.
 
 ## Known environment limits
 
-- WebKit (Safari): `safaridriver` requires `safaridriver --enable` (admin);
-  not available in this environment — recorded as BLOCKED, not skipped silently.
+- WebKit (Safari): local `safaridriver` requires `safaridriver --enable`
+  (admin), and Playwright 1.65 does not support WebKit on macOS 12. Use the
+  hosted `frontend-webkit-qualification` workflow (Playwright WebKit on
+  `ubuntu-latest`, free for public repositories); local runs are not claimed.
 - Firefox: headless `--screenshot` smoke at 320/768/1440 px (no DOM/CDP
   automation); screenshots in `results/firefox/`.
 - Lighthouse: not installed; equivalent metrics collected via CDP

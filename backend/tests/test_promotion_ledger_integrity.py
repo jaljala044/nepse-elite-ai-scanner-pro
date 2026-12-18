@@ -261,7 +261,7 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
                 "previous_event_sha256": None,
             }
             legacy["event_sha256"] = _event_hash(legacy)
-            path.write_text(json.dumps(legacy, sort_keys=True, separators=(",", ":")) + "\\n")
+            path.write_text(json.dumps(legacy, sort_keys=True, separators=(",", ":")) + "\n")
             retry = append_promotion_event(path, {
                 "decision_id": "legacy-reject-A", "action": "reject",
                 "record_id": "RECORD-A", "accepted": False,

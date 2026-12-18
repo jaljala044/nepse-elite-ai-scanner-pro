@@ -7,6 +7,7 @@ market data and does not certify source rights or trading-session completeness.
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -97,7 +98,8 @@ def persist_import(source: str, parsed: dict[str, list[dict]]) -> dict:
     rows = [(symbol, row["date"], row["open"], row["high"], row["low"],
              row["close"], row["volume"])
             for symbol, values in parsed.items() for row in values]
-    batch_id = str(uuid4())
+    release = re.fullmatch(r"reviewed-release:([0-9a-f]{64})", source)
+    batch_id = "release:" + release.group(1) if release else str(uuid4())
     captured = datetime.now(timezone.utc)
     symbols = sorted(parsed)
     latest = max((row["date"] for _, values in parsed.items() for row in values), default=None)
@@ -112,6 +114,17 @@ def persist_import(source: str, parsed: dict[str, list[dict]]) -> dict:
             values = (o, h, l, c, volume)
             if existing is not None and tuple(existing) != values:
                 raise ValueError(f"Conflicting persisted row for {symbol} on {d}")
+        if release:
+            prior = con.execute("SELECT source_label, rows_accepted, symbols, latest_session FROM ingestion_batches WHERE batch_id=?", [batch_id]).fetchone()
+            if prior is not None:
+                if prior != (source, len(rows), ",".join(symbols), latest):
+                    raise ValueError("Release replay metadata mismatch")
+                for symbol, d, o, h, l, c, volume in rows:
+                    actual = con.execute("SELECT open, high, low, close, volume FROM daily_ohlcv WHERE symbol=? AND trading_date=?", [symbol, d]).fetchone()
+                    if actual != (o, h, l, c, volume):
+                        raise ValueError("Release replay readback mismatch")
+                con.execute("COMMIT")
+                return {"batch_id": batch_id, "rows_accepted": len(rows), "symbols": symbols, "latest_session": str(latest or "")}
         con.execute("""
             INSERT INTO ingestion_batches
             VALUES (?, ?, ?, ?, ?, ?)
@@ -122,6 +135,11 @@ def persist_import(source: str, parsed: dict[str, list[dict]]) -> dict:
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (symbol, trading_date) DO NOTHING
             """, [symbol, d, o, h, l, c, volume, batch_id])
+        if release:
+            for symbol, d, o, h, l, c, volume in rows:
+                actual = con.execute("SELECT open, high, low, close, volume FROM daily_ohlcv WHERE symbol=? AND trading_date=?", [symbol, d]).fetchone()
+                if actual != (o, h, l, c, volume):
+                    raise ValueError("Transactional release readback mismatch")
         con.execute("COMMIT")
     except Exception:
         con.execute("ROLLBACK")

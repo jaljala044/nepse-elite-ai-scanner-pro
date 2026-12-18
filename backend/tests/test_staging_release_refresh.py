@@ -94,3 +94,23 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(report["status"],"readback_verified")
         self.assertEqual(report["rows"],1)
         self.assertTrue((self.root / ".last-applied-test-only").is_file())
+
+    def test_committed_readback_failure_can_resume_without_duplicate_batch(self):
+        from unittest.mock import patch
+        from app import database
+        manifest, parsed = self.validate()
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "retry.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
+            with self.assertRaisesRegex(ValueError, "runtime readback mismatch"):
+                refresh.apply_release(self.path, "b"*64, manifest, parsed,
+                                      database.persist_import, database.connect,
+                                      lambda: ({}, []))
+            self.assertFalse((self.root / ".last-applied-test-only").exists())
+            report = refresh.apply_release(self.path, "b"*64, manifest, parsed,
+                                           database.persist_import, database.connect, database.load_state)
+            self.assertEqual(report["batch_id"], "release:" + "b"*64)
+            con = database.connect()
+            try:
+                self.assertEqual(con.execute("SELECT count(*) FROM ingestion_batches").fetchone(), (1,))
+                self.assertEqual(con.execute("SELECT count(*) FROM daily_ohlcv").fetchone(), (1,))
+            finally:
+                con.close()

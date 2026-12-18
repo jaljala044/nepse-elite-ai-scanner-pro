@@ -500,18 +500,39 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(provider._config["ledger_head"], second["ledger_head"])
         self.assertEqual(provider._config["rotation_generation"], 2)
 
+        # A writer holding the prior immutable checkpoint path can safely
+        # continue: the config pin is authoritative and the publisher re-reads
+        # the current generation while holding the stable sidecar lock.
+        third = append_promotion_event(
+            Path(first["checkpoint_path"]),
+            {
+                "decision_id": "continuation-promote-other",
+                "action": "promote", "record_id": "record-other",
+                "accepted": True,
+            },
+            rotation_config_path=self.config,
+            rotation_root=rotation_root,
+            rotation_signer_id="continuation-test",
+            rotation_signing_key=key,
+        )
+        self.assertEqual(third["generation"], 3)
+        self.assertEqual(
+            active_promoted_record_ids(Path(third["checkpoint_path"])),
+            {"record-other"},
+        )
+
         retry = append_promotion_event(
-            Path(second["checkpoint_path"]), event,
+            Path(first["checkpoint_path"]), event,
             rotation_config_path=self.config,
             rotation_root=rotation_root,
             rotation_signer_id="continuation-test",
             rotation_signing_key=key,
         )
         self.assertTrue(retry["idempotent"])
-        self.assertEqual(retry["generation"], 2)
+        self.assertEqual(retry["generation"], 3)
         self.assertEqual(
             load_reviewed_risk_provider(self.config)._config["ledger_head"],
-            second["ledger_head"],
+            third["ledger_head"],
         )
 
     def test_rotation_continuation_compacts_before_capacity_blocked_revocation(self):

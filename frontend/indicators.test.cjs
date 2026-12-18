@@ -26,6 +26,47 @@ assert.equal(I.mfi(series,14)[13],null);
 assert.equal(I.mfi(series,14)[14],100);
 assert.equal(I.adx(series,14).adx[26],null);
 assert.equal(I.adx(series,14).adx[27],100);
+const markerRows=[{date:"2026-01-01",open:10,high:12,low:9,close:11,volume:100},{date:"2026-01-02",open:11,high:14,low:10,close:13,volume:120},{date:"2026-01-03",open:13,high:15,low:12,close:14,volume:140}];
+const markers=I.priceMarkers(markerRows,markerRows.slice(1));
+assert.deepEqual(markers.previous,{date:"2026-01-02",close:13});
+assert.deepEqual(markers.session,{date:"2026-01-03",high:15,low:12,close:14});
+assert.equal(markers.visible.high,15);
+assert.equal(markers.visible.low,10);
+assert.equal(markers.visible.lastDate,"2026-01-03");
+const coincident=I.priceMarkerDisplay([{price:15,text:"Latest session high",color:"#eab308",dash:"none"},{price:15,text:"Visible high",color:"#60a5fa",dash:"2 3"},{price:10,text:"Latest session low",color:"#eab308",dash:"none"},{price:10,text:"Visible low",color:"#60a5fa",dash:"2 3"}]);
+assert.equal(coincident.length,4);
+for(const price of [15,10]){const group=coincident.filter(m=>m.price===price);assert.equal(group.length,2);assert.equal(group[0].x1,10);assert.equal(group[0].x2,470);assert.equal(group[1].x1,470);assert.equal(group[1].x2,930);assert.notEqual(group[0].labelX,group[1].labelX);assert.notEqual(group[0].labelOffsetY,group[1].labelOffsetY);}
+assert.deepEqual(coincident.map(m=>m.dash),["none","2 3","none","2 3"]);
+assert.ok(coincident.every(m=>m.price===15||m.price===10),"display lanes must not alter price coordinates");
+assert.deepEqual(I.priceMarkerDisplay([{price:12,text:"Only",color:"#fff",dash:"6 4"}]).map(({x1,x2,labelX})=>({x1,x2,labelX})),[{x1:10,x2:930,labelX:15}]);
+const nearby=I.priceMarkerDisplay([{price:109.99,text:"Session high",color:"#eab308",dash:"none"},{price:110,text:"Visible high",color:"#60a5fa",dash:"2 3"}],{min:90,max:130,height:290,threshold:12});
+assert.equal(nearby.length,2);
+assert.deepEqual(nearby.map(({x1,x2})=>({x1,x2})),[{x1:10,x2:470},{x1:470,x2:930}]);
+assert.deepEqual(nearby.map(m=>m.price),[109.99,110],"nearby marker lanes must preserve exact prices");
+assert.notEqual(nearby[0].labelOffsetY,nearby[1].labelOffsetY,"nearby marker labels must use distinct rows");
+const transitive=I.priceMarkerDisplay([
+ {price:110,text:"A",color:"#fff",dash:"none"},
+ {price:109.3,text:"B",color:"#fff",dash:"none"},
+ {price:110.7,text:"C",color:"#fff",dash:"none"},
+ {price:111.4,text:"D",color:"#fff",dash:"none"},
+ {price:90,text:"Visible low",color:"#fff",dash:"none"}
+],{min:90,max:111.4,height:290,threshold:12});
+assert.deepEqual(transitive.slice(0,4).map(m=>({x1:m.x1,x2:m.x2})).sort((a,b)=>a.x1-b.x1),[
+ {x1:10,x2:240},{x1:240,x2:470},{x1:470,x2:700},{x1:700,x2:930}
+],"transitive near-price markers must share one connected lane group");
+const globalLabels=I.priceMarkerDisplay([
+ {price:113,text:"High",color:"#fff",dash:"none"},
+ {price:100,text:"Session low",color:"#fff",dash:"none"},
+ {price:100,text:"Previous close",color:"#fff",dash:"none"},
+ {price:100,text:"Visible low",color:"#fff",dash:"none"},
+ {price:390,text:"Visible high",color:"#fff",dash:"none"}
+],{min:100,max:390,height:290,threshold:12});
+const labelY=globalLabels.map(m=>290-(m.price-100)/(390-100)*290-3+m.labelOffsetY).sort((a,b)=>a-b);
+for(let n=1;n<labelY.length;n++)assert.ok(labelY[n]-labelY[n-1]>=12.9,"labels across distinct groups must not overlap");
+assert.ok(labelY.every(y=>y>=12&&y<=288),"marker labels must remain inside the SVG viewport");
+
+assert.throws(()=>I.priceMarkerDisplay(null),TypeError);
+
 assert.equal(I.supertrend(series).line[8],null);
 assert.ok(I.supertrend(series).line.slice(9).every(Number.isFinite));
 assert.throws(()=>I.supertrend(series,10,0),RangeError);

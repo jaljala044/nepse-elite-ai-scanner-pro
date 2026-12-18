@@ -203,10 +203,10 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
         # race past the pre-insert check. SQLite grants the write reservation
         # before either request reads the idempotency key.
         con.execute("BEGIN IMMEDIATE")
-        portfolio = con.execute("SELECT id FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
-                                (portfolio_id, owner)).fetchone()
-        if portfolio is None:
-            raise LookupError("portfolio not found")
+        # Resolve an idempotency replay before checking whether its portfolio
+        # is still active. A prior committed write remains recoverable after a
+        # cross-tab archive; an unknown key still cannot write to an archived
+        # target.
         if idempotency_key:
             prior = con.execute(
                 "SELECT * FROM portfolio_transactions WHERE owner=? AND idempotency_key=?",
@@ -217,6 +217,10 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
                     portfolio_id, symbol, side, qty, unit_price, fee, normalized_date):
                     raise ValueError("idempotency_key already used for a different transaction")
                 return _transaction(prior)
+        portfolio = con.execute("SELECT id FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
+                                (portfolio_id, owner)).fetchone()
+        if portfolio is None:
+            raise LookupError("portfolio not found")
         if side == "SELL":
             position = _calculate_positions(con, owner, portfolio_id).get(symbol)
             available = Decimal(position["quantity"]) if position else Decimal(0)
@@ -243,6 +247,62 @@ def _transaction(row):
     return {key: row[key] for key in
             ("id", "portfolio_id", "symbol", "side", "quantity", "price", "fees",
              "trade_date", "created_at")}
+
+
+def transaction_by_idempotency_key(owner: str, idempotency_key: str) -> dict | None:
+    """Resolve an uncertain write using only the authenticated owner's opaque key."""
+    key = str(idempotency_key).strip()
+    if not key or len(key) > 200:
+        raise ValueError("idempotency_key must contain 1 to 200 characters")
+    with _connect() as con:
+        row = con.execute(
+            """SELECT tx.* FROM portfolio_transactions AS tx
+               JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner
+               WHERE tx.owner=? AND tx.idempotency_key=?""",
+            (owner, key),
+        ).fetchone()
+    return _transaction(row) if row else None
+
+
+def transaction_reconciliation_by_idempotency_key(owner: str, idempotency_key: str) -> dict | None:
+    """Return an owner's exact committed ledger for recovery, including archived portfolios.
+
+    This narrow lookup is available only through an existing opaque transaction key.
+    It does not make archived portfolios generally listable or writable.
+    """
+    key = str(idempotency_key).strip()
+    if not key or len(key) > 200:
+        raise ValueError("idempotency_key must contain 1 to 200 characters")
+    with _connect() as con:
+        # Connection setup may have repaired legacy ledger sequences.
+        # Finish that migration before opening the read snapshot.
+        con.commit()
+        # Keep the transaction, ledger, and archive flag on one SQLite snapshot.
+        con.execute("BEGIN")
+        row = con.execute(
+            """SELECT tx.* FROM portfolio_transactions AS tx
+               JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner
+               WHERE tx.owner=? AND tx.idempotency_key=?""",
+            (owner, key),
+        ).fetchone()
+        if row is None:
+            return None
+        ledger = con.execute(
+            """SELECT tx.* FROM portfolio_transactions AS tx
+               JOIN portfolios AS p ON p.id=tx.portfolio_id AND p.owner=tx.owner
+               WHERE tx.owner=? AND tx.portfolio_id=?
+               ORDER BY tx.trade_date,tx.ledger_sequence""",
+            (owner, row["portfolio_id"]),
+        ).fetchall()
+        return {
+            "transaction": _transaction(row),
+            "portfolio_id": row["portfolio_id"],
+            "archived": bool(con.execute(
+                "SELECT deleted_at IS NOT NULL FROM portfolios WHERE id=? AND owner=?",
+                (row["portfolio_id"], owner),
+            ).fetchone()[0]),
+            "transactions": [_transaction(item) for item in ledger],
+        }
 
 
 def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:

@@ -181,6 +181,16 @@ class PortfolioServiceTests(unittest.TestCase):
             con.close()
 
 
+    def test_archived_portfolio_allows_only_exact_committed_idempotent_replay(self):
+        original = self.tx("BUY", "2", "100", "0", "2026-01-01", "archive-replay")
+        self.assertTrue(service.delete_portfolio(self.owner, self.portfolio["id"]))
+        replay = self.tx("BUY", "2", "100", "0", "2026-01-01", "archive-replay")
+        self.assertEqual(replay["id"], original["id"])
+        with self.assertRaisesRegex(LookupError, "portfolio not found"):
+            self.tx("BUY", "1", "100", "0", "2026-01-02", "new-after-archive")
+        with self.assertRaisesRegex(ValueError, "different transaction"):
+            self.tx("BUY", "3", "100", "0", "2026-01-01", "archive-replay")
+
     def test_same_day_transactions_follow_ledger_insertion_order(self):
         fixed_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
 

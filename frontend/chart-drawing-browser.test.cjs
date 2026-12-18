@@ -78,13 +78,15 @@ async function main(){
   assert.match(await a.getByRole("status").textContent(),/Select point 1 of 2/);
   assert.equal(await count(a),0);
   const second=await coords(a,350,180);
-  await layer(a).evaluate((svg,p)=>{
+  const unrelated=await coords(a,550,240);
+  await layer(a).evaluate((svg,{p,unrelated})=>{
     svg.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,clientX:p.x,clientY:p.y,pointerId:71,pointerType:"mouse",isPrimary:true,button:0}));
-    svg.dispatchEvent(new PointerEvent("click",{bubbles:true,clientX:p.x,clientY:p.y,pointerId:72,pointerType:"touch",isPrimary:false,button:0}));
+    svg.dispatchEvent(new PointerEvent("click",{bubbles:true,clientX:unrelated.x,clientY:unrelated.y,pointerId:72,pointerType:"touch",isPrimary:false,button:0}));
     svg.dispatchEvent(new PointerEvent("click",{bubbles:true,clientX:p.x,clientY:p.y,pointerId:71,pointerType:"mouse",isPrimary:false,button:0}));
-  },second);
+  },{p:second,unrelated});
   await saved(a,"AAA",1);
   assert.equal((await read(a,"AAA"))[0].points.length,2);
+  assert.ok(Math.abs((await read(a,"AAA"))[0].points[1].price-(80+(310-180)/290*40))<.1,"only initiating pointer may place the endpoint");
   assert.equal(await count(a),1);
   await tool(b,"horizontal");await click(b,500,200);
   await b.getByRole("status").filter({hasText:"Save blocked"}).waitFor();

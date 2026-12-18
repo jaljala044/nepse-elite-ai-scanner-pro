@@ -53,11 +53,52 @@
     let high=0,low=0;for(let i=1;i<visible.length;i++){if(visible[i].high>=visible[high].high)high=i;if(visible[i].low<=visible[low].low)low=i;}
     return {session:{date:latest.date,high:latest.high,low:latest.low,close:latest.close},previous:previous?{date:previous.date,close:previous.close}:null,visible:{high:visible[high].high,highIndex:high,low:visible[low].low,lowIndex:low,lastClose:visible.at(-1).close,lastDate:visible.at(-1).date}};
   }
+  // Keep coincident marker prices exact while assigning separate horizontal lanes and labels.
+  function priceMarkerDisplay(markers,options={}){
+    if(!Array.isArray(markers))throw new TypeError("Markers must be an array");
+    const min=Number.isFinite(options.min)?options.min:null,max=Number.isFinite(options.max)?options.max:null,height=Number.isFinite(options.height)&&options.height>0?options.height:null,threshold=Number.isFinite(options.threshold)?Math.max(0,options.threshold):0;
+    const usePixels=min!==null&&max!==null&&max>min&&height!==null&&threshold>0;
+    const sorted=markers.filter(marker=>marker&&Number.isFinite(marker.price)&&typeof marker.text==="string"&&typeof marker.color==="string"&&typeof marker.dash==="string")
+      .map((marker,index)=>({...marker,_index:index,_pixel:usePixels?(marker.price-min)/(max-min)*height:marker.price}))
+      .sort((a,b)=>a._pixel-b._pixel||a._index-b._index);
+    // Connected components are formed from adjacent gaps, so A~B and B~C
+    // remain one group even when A is farther than threshold from C.
+    const groups=[];
+    for(const marker of sorted){
+      const group=groups.at(-1);
+      if(!group||((usePixels?marker._pixel-group.items.at(-1)._pixel:marker.price-group.items.at(-1).price)>(usePixels?threshold:0))){
+        groups.push({items:[marker]});
+      }else group.items.push(marker);
+    }
+    const output=[];
+    for(const group of groups){
+      const count=group.items.length,width=920/count;
+      group.items.forEach((marker,index)=>{
+        const x1=10+index*width,x2=index===count-1?930:10+(index+1)*width;
+        output.push({...marker,x1,x2,labelX:Math.max(15,Math.min(790,x1+5)),labelOffsetY:(index-(count-1)/2)*13});
+      });
+    }
+    // Place every baseline in screen order, with a global minimum gap.
+    // Reserve room for subsequent labels before clamping each row.
+    if(usePixels){
+      const ordered=output.slice().sort((a,b)=>(height-a._pixel-3+a.labelOffsetY)-(height-b._pixel-3+b.labelOffsetY)||a._index-b._index);
+      const gap=Math.min(13,(height-14)/Math.max(1,ordered.length-1));
+      let previous=12-gap;
+      ordered.forEach((marker,index)=>{
+        const natural=height-marker._pixel-3;
+        const desired=natural+marker.labelOffsetY;
+        const baseline=Math.max(previous+gap,Math.min(height-2-(ordered.length-1-index)*gap,desired));
+        marker.labelOffsetY=baseline-natural;
+        previous=baseline;
+      });
+    }
+    return output.sort((a,b)=>a._index-b._index).map(({_index,_pixel,...marker})=>marker);
+  }
   // User-entered hypothetical long geometry; not an evidence-qualified plan.
   function scenario(entry,stop,target){if(![entry,stop,target].every(v=>Number.isFinite(v)&&v>0)||!(stop<entry&&entry<target))return null;
     const risk=entry-stop,reward=target-entry,rr=reward/risk,riskPct=100*risk/entry;
     if(![risk,reward,rr,riskPct].every(Number.isFinite))return null;
     return {entry,stop,target,risk,reward,rr,riskPct};}
-  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,psar,structureLevels,priceMarkers,scenario});
+  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,psar,structureLevels,priceMarkers,priceMarkerDisplay,scenario});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
 })(typeof globalThis==="object"?globalThis:this);

@@ -44,7 +44,7 @@ def _canonical(number: Decimal) -> str:
     return format(normalized, "f") if normalized else "0"
 
 
-def audit_ohlcv_csv(content: bytes, path: str) -> dict[str, Any]:
+def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None) -> dict[str, Any]:
     """Parse one source CSV and return normalized observations plus quality findings."""
     digest = hashlib.sha256(content).hexdigest()
     text = content.decode("utf-8-sig")
@@ -65,13 +65,22 @@ def audit_ohlcv_csv(content: bytes, path: str) -> dict[str, Any]:
     repeated_adjacent_calendar_rows = 0
 
     for line_no, raw in enumerate(reader, start=2):
-        row_count += 1
         try:
             trade_date = date.fromisoformat(raw[header_map["date"]].strip())
+        except (AttributeError, ValueError, TypeError) as exc:
+            row_count += 1
+            invalid_rows.append({"line": line_no, "error": str(exc), "row": raw})
+            continue
+        if start_date is not None and trade_date < start_date:
+            continue
+        row_count += 1
+        try:
             values = {
                 name: _decimal(raw[header_map[name]])
                 for name in ("open", "high", "low", "close", "volume")
             }
+            if any(values[field] <= 0 for field in ("open", "high", "low", "close")):
+                raise ValueError("OHLC prices must be positive")
             if values["volume"] < 0 or values["volume"] != values["volume"].to_integral_value():
                 raise ValueError("volume must be a non-negative integer")
             if values["high"] < max(values["open"], values["low"], values["close"]):
@@ -152,7 +161,7 @@ def _repository_snapshot(client: httpx.Client, repo: str, commit_ref: str | None
 
 def audit_repositories(
     repos: list[str] | None = None, *, workers: int = 8,
-    repo_commits: dict[str, str] | None = None,
+    repo_commits: dict[str, str] | None = None, start_date: date | None = None,
 ) -> dict[str, Any]:
     selected = repos or list(repo_commits or {}) or DEFAULT_REPOS
     unknown_pins = set(repo_commits or {}) - set(selected)
@@ -182,7 +191,7 @@ def audit_repositories(
                 response = _get(client, url)
                 if response.content.startswith(b"version https://git-lfs.github.com/spec/v1"):
                     raise ValueError("Git LFS pointer encountered; source object not fetched")
-                result = audit_ohlcv_csv(response.content, path)
+                result = audit_ohlcv_csv(response.content, path, start_date=start_date)
                 result["repository_blob_sha"] = item.get("sha")
                 return result
 
@@ -267,6 +276,7 @@ def audit_repositories(
     conflict_total = len(conflicts)
     file_difference_total = len(file_blob_differences)
     return {
+        "start_date": start_date.isoformat() if start_date else None,
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "mode": "pinned_commit_read_only_row_level_audit",
         "repositories": repo_results,
@@ -312,6 +322,7 @@ def main() -> None:
         metavar="OWNER/REPO=COMMIT_SHA",
         help="pin a repository to an exact 40-character commit SHA; repeat per repository",
     )
+    parser.add_argument("--start-date", type=date.fromisoformat, help="inclusive ISO calendar date")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--output", type=Path, default=Path("data/reports/ohlcv-archive-audit.json"))
     args = parser.parse_args()
@@ -329,7 +340,7 @@ def main() -> None:
         repo_commits[repo] = commit_sha
     if args.repos and repo_commits and not set(repo_commits).issubset(set(args.repos)):
         parser.error("every --repo-commit repository must also be selected with --repo")
-    report = audit_repositories(args.repos, workers=args.workers, repo_commits=repo_commits)
+    report = audit_repositories(args.repos, workers=args.workers, repo_commits=repo_commits, start_date=args.start_date)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({

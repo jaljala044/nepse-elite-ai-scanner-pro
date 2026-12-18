@@ -3,12 +3,14 @@ import hashlib
 import json
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
+from threading import Event, Thread
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.idpat_readiness_api import router
+from app import idpat_readiness_api as readiness_api
 from app.idpat_deployment_readiness import load_deployment_idpat_gate_readiness
 from app.idpat_trusted_gate_bridge import derive_idpat_gates_from_trusted_store
 import test_idpat_trusted_gate_bridge as fixture_module
@@ -183,6 +185,84 @@ class TrustBoundaryTests(unittest.TestCase):
         result = self.deployment_result(registry.encode())
         self.assertEqual(result["status"], "blocked")
         self.assertTrue(result["deployment_configured"])
+
+    def test_symlink_loop_blocks_only_dependent_gate(self):
+        path = self.root / "market_health.json"
+        path.unlink()
+        path.symlink_to(path.name)
+        result = self.result()
+        self.assertEqual(result["status"], "blocked")
+        self.assertNotIn("market", result["gate_evidence"])
+        self.assertIn("sector", result["gate_evidence"])
+        self.assertNotIn(str(self.root), json.dumps(result))
+
+    def test_registry_symlink_loop_blocks_configuration(self):
+        path = self.root / "registry.json"
+        path.symlink_to(path.name)
+        result = load_deployment_idpat_gate_readiness(
+            decision_date=CUTOFF_DATE, decision_time=CUTOFF_TIME, environ={
+                "NEPSE_TRUSTED_ARTIFACT_ROOT": str(self.root),
+                "NEPSE_TRUSTED_ARTIFACT_REGISTRY": str(path),
+                "NEPSE_TRUSTED_ARTIFACT_REGISTRY_SHA256": "0" * 64,
+            })
+        self.assertEqual(result["status"], "blocked")
+        self.assertFalse(result["deployment_configured"])
+        self.assertNotIn(str(self.root), json.dumps(result))
+
+    def test_readiness_rate_limit_is_shared_and_recovers(self):
+        app = FastAPI()
+        app.include_router(router)
+        url = "/v1/research/idpat/gate-readiness"
+        body = {"decision_date": CUTOFF_DATE, "decision_time": CUTOFF_TIME}
+        headers = {"x-nepse-proxy-secret": "x" * 32, "x-nepse-subject": "synthetic"}
+        clock = Mock(return_value=100)
+        budget = readiness_api.ReadinessBudget(limit=2, window=60, clock=clock)
+        with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": "x" * 32}, clear=True), \
+             patch.object(readiness_api, "_budget", budget), \
+             patch.object(readiness_api, "load_deployment_idpat_gate_readiness", return_value={"status": "blocked"}) as loader, \
+             TestClient(app) as client:
+            self.assertEqual(client.post(url, json=body).status_code, 401)
+            self.assertEqual(client.post(url, json=body, headers=headers).status_code, 200)
+            self.assertEqual(client.post(url, json=body, headers=dict(headers, **{"x-nepse-subject": "another"})).status_code, 200)
+            denied = client.post(url, json=body, headers=headers)
+            self.assertEqual(denied.status_code, 429)
+            self.assertEqual(denied.headers["Retry-After"], "60")
+            self.assertIn("no-store", denied.headers["Cache-Control"])
+            self.assertEqual(loader.call_count, 2)
+            clock.return_value = 160
+            self.assertEqual(client.post(url, json=body, headers=headers).status_code, 200)
+            self.assertEqual(loader.call_count, 3)
+
+    def test_readiness_inflight_budget_and_exception_release(self):
+        budget = readiness_api.ReadinessBudget(limit=10, window=60)
+        app = FastAPI()
+        app.include_router(router)
+        body = {"decision_date": CUTOFF_DATE, "decision_time": CUTOFF_TIME}
+        url = "/v1/research/idpat/gate-readiness"
+        headers = {"x-nepse-proxy-secret": "x" * 32, "x-nepse-subject": "synthetic"}
+        entered, release = Event(), Event()
+        responses = []
+        def blocked_loader(**kwargs):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("fixture timed out")
+            raise ValueError("fixture failure")
+        with patch.dict(os.environ, {"NEPSE_PROXY_SECRET": "x" * 32}, clear=True), \
+             patch.object(readiness_api, "_budget", budget), \
+             patch.object(readiness_api, "load_deployment_idpat_gate_readiness", side_effect=blocked_loader) as loader, TestClient(app) as client:
+            worker = Thread(target=lambda: responses.append(client.post(url, json=body, headers=headers).status_code))
+            worker.start()
+            try:
+                self.assertTrue(entered.wait(5))
+                self.assertEqual(client.post(url, json=body, headers=headers).status_code, 429)
+                self.assertEqual(loader.call_count, 1)
+            finally:
+                release.set()
+                worker.join(5)
+            self.assertEqual(responses, [422])
+            loader.side_effect = None
+            loader.return_value = {"status": "blocked"}
+            self.assertEqual(client.post(url, json=body, headers=headers).status_code, 200)
 
     def test_missing_file_does_not_leak_path(self):
         (self.root / "market_health.json").unlink()

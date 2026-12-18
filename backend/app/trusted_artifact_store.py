@@ -88,14 +88,22 @@ def _valid_coverage(value: Any) -> bool:
     return 0 < value <= 1 and 0 < float(value) <= 1
 
 
+def resolve_artifact_path(path: Path) -> Path:
+    """Normalize path resolution failures without leaking private paths."""
+    try:
+        return path.resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise TrustedArtifactError("artifact_path_unavailable") from None
+
+
 def _safe_payload_path(root: Path, relative: Any) -> Path:
     if not isinstance(relative, str) or not relative.strip():
         raise TrustedArtifactError("payload_path_missing")
     posix = PurePosixPath(relative)
     if posix.is_absolute() or ".." in posix.parts or "\\" in relative:
         raise TrustedArtifactError("payload_path_unsafe")
-    root_resolved = root.resolve()
-    path = (root_resolved / relative).resolve()
+    root_resolved = resolve_artifact_path(root)
+    path = resolve_artifact_path(root_resolved / relative)
     if path != root_resolved and root_resolved not in path.parents:
         raise TrustedArtifactError("payload_path_escapes_store")
     return path

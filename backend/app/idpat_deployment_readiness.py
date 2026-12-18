@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 from .idpat_trusted_gate_bridge import derive_idpat_gates_from_trusted_store
-from .trusted_artifact_store import TrustedArtifactStore, strict_json_loads
+from .trusted_artifact_store import TrustedArtifactStore, strict_json_loads, resolve_artifact_path
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -49,8 +49,8 @@ def load_deployment_idpat_gate_readiness(*, decision_date, decision_time, enviro
             "production_enabled": False,
         }
     try:
-        root = Path(env["NEPSE_TRUSTED_ARTIFACT_ROOT"]).resolve()
-        registry_path = Path(env["NEPSE_TRUSTED_ARTIFACT_REGISTRY"]).resolve()
+        root = resolve_artifact_path(Path(env["NEPSE_TRUSTED_ARTIFACT_ROOT"]))
+        registry_path = resolve_artifact_path(Path(env["NEPSE_TRUSTED_ARTIFACT_REGISTRY"]))
         if not root.is_dir():
             raise ValueError("trusted_artifact_root_not_directory")
         if not registry_path.is_file():

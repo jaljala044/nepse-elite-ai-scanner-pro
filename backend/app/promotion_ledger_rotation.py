@@ -25,6 +25,9 @@ from .source_trust_registry import (
     MAX_PROMOTION_LEDGER_BYTES, _event_hash, verify_promotion_ledger_text,
 )
 
+MAX_ROTATION_HISTORY_GENERATIONS = 1024
+MAX_ROTATION_HISTORY_BYTES = 512 * 1024 * 1024
+
 
 def _retry_body(body: dict) -> dict:
     result = {
@@ -104,12 +107,13 @@ def _find_historical_decision(
 ) -> dict | None:
     """Verify the complete manifest chain and locate a decision in any archive."""
     generation = current.get("rotation_generation")
-    if type(generation) is not int or generation < 1 or generation > 10000:
+    if type(generation) is not int or generation < 1 or generation > MAX_ROTATION_HISTORY_GENERATIONS:
         raise ValueError("rotation_history_generation_invalid")
     expected_digest = current.get("rotation_manifest_sha256")
     expected_previous = current.get("rotation_previous_manifest_sha256")
     manifest_path = Path(current.get("rotation_manifest_path", ""))
     found = None
+    scanned_bytes = 0
 
     for gen in range(generation, 0, -1):
         if gen == generation:
@@ -130,6 +134,9 @@ def _find_historical_decision(
         manifest_bytes = _read_regular_file(
             str(candidate), limit=256 * 1024, private=True,
         )
+        scanned_bytes += len(manifest_bytes)
+        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
+            raise ValueError("rotation_history_scan_limit_exceeded")
         if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
             raise ValueError("rotation_history_manifest_digest_mismatch")
         try:
@@ -158,6 +165,9 @@ def _find_historical_decision(
         checkpoint_bytes = _read_regular_file(
             str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
         )
+        scanned_bytes += len(archive_bytes) + len(checkpoint_bytes)
+        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
+            raise ValueError("rotation_history_scan_limit_exceeded")
         verified = verify_rotation_artifacts(
             manifest_bytes, archive_bytes, checkpoint_bytes,
             trusted_manifest_sha256=expected_digest,

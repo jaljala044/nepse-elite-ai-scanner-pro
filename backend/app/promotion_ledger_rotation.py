@@ -302,6 +302,12 @@ def rotate_promotion_ledger(
     # cooperating writers.
     if append_event is None and writers_quiesced is not True:
         raise ValueError("rotation_requires_all_ledger_writers_quiesced")
+    if append_event is not None:
+        if not isinstance(append_event, dict):
+            raise ValueError("invalid_promotion_event")
+        decision_id = append_event.get("decision_id")
+        if not isinstance(decision_id, str) or not decision_id.strip():
+            raise ValueError("invalid_decision_id")
     config = Path(config_path)
     root = Path(rotation_root)
     if not config.is_absolute() or not root.is_absolute():

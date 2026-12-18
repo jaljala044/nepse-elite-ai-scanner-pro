@@ -75,12 +75,17 @@ concurrent operator edit. No existing archive is overwritten or deleted.
 
 A stable sidecar lock coordinates current appenders with rotation, and rotation
 also locks the current ledger inode for compatibility with older appenders.
-Nevertheless, the caller must explicitly attest that all writer/provider
-processes are quiesced and restarted/reloaded after rotation. The API refuses to
-run without the writer-quiescence attestation. This is an operational
-precondition, not proof that an external process manager actually stopped every
-writer. Do not rotate a live production ledger until that maintenance procedure
-is independently enforced.
+For the initial handoff from a legacy ledger, the caller must explicitly attest
+that all writer/provider processes are quiesced and restarted/reloaded. The API
+refuses a maintenance rotation without that attestation. This remains an
+operational precondition, not proof that an external process manager stopped
+every process. After handoff, supported writers can continue through
+`append_promotion_event` by supplying the deployment-owned rotation config,
+private rotation root, signer ID, and signing key. That path takes the stable
+sidecar lock, appends in memory, publishes a new immutable archive/checkpoint/
+manifest generation, and atomically advances the provider pin. It never writes
+into the prior checkpoint inode. Older writers that omit this context continue
+to fail closed on checkpoint files.
 
 The rotation controller supports subsequent generations: each new generation
 archives the currently pinned checkpoint, links to the previous manifest digest,
@@ -95,16 +100,23 @@ still pending; do not treat implementation or test addition as test acceptance.
 
 ## Remaining operational protocol
 
-- **Writer continuation after handoff is not implemented.** A normal append changes the pinned checkpoint bytes and invalidates exact reconstruction from the signed archive. Do not resume writers on a rotated checkpoint; a separately authenticated continuation journal or equivalent generation-advancement protocol must be designed, implemented, and tested before rotation can be operationally enabled.
-- Independently verify the process-manager maintenance procedure and writer
-  quiescence before any production rotation.
-- Complete exact-head test execution and add remaining failure-injection
-  coverage for every publication/configuration boundary.
-- Test multi-generation transitions for promote, reject, revoke, recordless
-  refused decisions, and re-promotion against both legacy and new readers.
+- The signed continuation-generation path is implemented. Every configured
+  post-handoff append publishes a new immutable generation and atomically
+  advances the provider pin. If the source plus the next event would exceed the
+  reader limit, the controller first publishes a compact generation and then
+  commits the event in a second linked generation; this preserves a revocation
+  that would otherwise be blocked by the size ceiling.
+- Production integration must configure every promotion writer to pass the
+  rotation context. Writers without that context remain fail-closed on a
+  checkpoint. Verify process-manager quiescence and restart/reload during the
+  initial legacy-to-checkpoint handoff.
+- Exact-head CI must execute the continuation, capacity-boundary, idempotent
+  retry, crash-injection, and multi-generation regression tests.
+- Test promote, reject, revoke, recordless refused decisions, and re-promotion
+  against both legacy and new readers across multiple generations.
 - Run integrated evidence audit, Docker persistence, staging, and security
   acceptance at the exact final commit.
-- Obtain independent security acceptance before production use.
+- Obtain independent human security acceptance before production use.
 
 ## Compatibility and rollback
 

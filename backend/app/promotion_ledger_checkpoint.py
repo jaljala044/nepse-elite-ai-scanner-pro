@@ -147,6 +147,51 @@ def verify_rollback_compatible_checkpoint(
         return False
 
 
+
+def verify_rotation_artifacts(
+    manifest_bytes: bytes,
+    archive_bytes: bytes,
+    checkpoint_bytes: bytes,
+    *,
+    trusted_manifest_sha256: str,
+    signer_keys: dict[str, bytes],
+    expected_generation: int,
+    expected_previous_manifest_sha256: str | None,
+) -> dict[str, Any] | None:
+    """Verify a signed manifest and the exact archived/checkpoint artifact pair.
+
+    This is a read-only verifier. It does not resolve filesystem paths or
+    publish artifacts; callers must confine file access before supplying bytes.
+    """
+    if not verify_signed_rotation_manifest(
+        manifest_bytes,
+        trusted_manifest_sha256=trusted_manifest_sha256,
+        signer_keys=signer_keys,
+        expected_generation=expected_generation,
+        expected_previous_manifest_sha256=expected_previous_manifest_sha256,
+    ):
+        return None
+    try:
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+        if (len(archive_bytes) != manifest["archive_size"]
+                or hashlib.sha256(archive_bytes).hexdigest() != manifest["archive_sha256"]
+                or len(checkpoint_bytes) != manifest["checkpoint_size"]
+                or hashlib.sha256(checkpoint_bytes).hexdigest() != manifest["checkpoint_sha256"]):
+            return None
+        if not verify_rollback_compatible_checkpoint(
+            checkpoint_bytes,
+            archive_bytes,
+            expected_checkpoint_sha256=manifest["checkpoint_sha256"],
+            expected_checkpoint_head=manifest["checkpoint_head"],
+            expected_source_sha256=manifest["archive_sha256"],
+            expected_source_head=manifest["source_head"],
+        ):
+            return None
+        return manifest
+    except (KeyError, TypeError, ValueError, UnicodeDecodeError, RecursionError):
+        return None
+
+
 _MANIFEST_FIELDS = frozenset({
     "schema_version", "generation", "archive_name", "archive_size",
     "archive_sha256", "source_head", "checkpoint_name", "checkpoint_size",

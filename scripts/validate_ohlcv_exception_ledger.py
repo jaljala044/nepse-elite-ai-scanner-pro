@@ -131,8 +131,8 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
     actual_user=sum(r.get("disposition")=="resolved_with_user_authoritative_evidence" for r in records)
     actual_nepse=sum(r.get("disposition")=="resolved_with_nepse_field_evidence" for r in records)
     if actual_unresolved!=expected_unresolved: errors.append(f"actual unresolved count must equal {expected_unresolved}, got {actual_unresolved}")
-    if actual_user!=policy["user_resolved"]: errors.append(f"actual user-authoritative resolution count must equal five, got {actual_user}")
-    if actual_nepse!=policy["nepse_resolved"]: errors.append(f"actual field-scoped NEPSE resolution count must equal two, got {actual_nepse}")
+    if actual_user!=policy["user_resolved"]: errors.append(f"actual user-authoritative resolution count must equal {policy[chr(34)+chr(117)+chr(115)+chr(101)+chr(114)+chr(95)+chr(114)+chr(101)+chr(115)+chr(111)+chr(108)+chr(118)+chr(101)+chr(100)+chr(34)]}, got {actual_user}")
+    if actual_nepse!=policy["nepse_resolved"]: errors.append(f"actual field-scoped NEPSE resolution count must equal {policy[chr(34)+chr(110)+chr(101)+chr(112)+chr(115)+chr(101)+chr(95)+chr(114)+chr(101)+chr(115)+chr(111)+chr(108)+chr(118)+chr(101)+chr(100)+chr(34)]}, got {actual_nepse}")
     csv_ids=[r.get("exception_id") for r in rows]
     if len(csv_ids)!=len(set(csv_ids)): errors.append("duplicate CSV exception_id values")
     csv_by_id={r.get("exception_id"):r for r in rows}

@@ -142,7 +142,25 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             )
             latest = json.loads(snapshot.latest_by_record["RECORD-1"])
             self.assertEqual(latest["decision_id"], "targeted-rejection")
+            self.assertEqual(latest["action"], "revoke")
+            self.assertEqual(latest["decision_action"], "reject")
             self.assertIs(latest["accepted"], False)
+            # Simulate the merge-base reader: it only understands promote
+            # and revoke. The persisted compatibility action must therefore
+            # deactivate the old promotion after rollback as well.
+            rollback_active = set()
+            for event in audit_result["events"]:
+                if event.get("action") == "promote" and event.get("accepted") is True:
+                    rollback_active.add(event.get("record_id"))
+                elif event.get("action") == "revoke":
+                    rollback_active.discard(event.get("record_id"))
+            self.assertEqual(rollback_active, set())
+            retry = append_promotion_event(path, {
+                "decision_id": "targeted-rejection",
+                "action": "reject", "record_id": "RECORD-1",
+                "accepted": False,
+            })
+            self.assertTrue(retry["idempotent"])
 
             append_promotion_event(path, {
                 "decision_id": "reviewed-repromotion",

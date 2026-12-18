@@ -27,11 +27,20 @@
 
   async function loadSymbols() {
     try {
-      const response = await fetch("/v1/symbols", {cache:"no-store", signal:AbortSignal.timeout(10000)});
+      const response = await fetch("/v1/universe", {cache:"no-store", signal:AbortSignal.timeout(10000)});
       if (!response.ok) throw new Error("HTTP " + response.status);
       const payload = await response.json();
-      if (!Array.isArray(payload.symbols)) throw new Error("Symbol list unavailable");
-      symbols = new Set(payload.symbols.filter(value => typeof value === "string").map(value => value.trim().toUpperCase()));
+      if (payload.manifest_structurally_validated !== true ||
+          !Array.isArray(payload.symbols) ||
+          payload.promotion_allowed !== false ||
+          payload.membership_authoritatively_verified !== false) {
+        throw new Error("Candidate universe unavailable");
+      }
+      const candidates = payload.symbols;
+      if (!candidates.every(value => typeof value === "string" && /^[A-Z0-9._-]{1,20}$/.test(value)) ||
+          new Set(candidates).size !== candidates.length ||
+          payload.record_count !== candidates.length) throw new Error("Invalid candidate symbols");
+      symbols = new Set(candidates);
       const fragment = document.createDocumentFragment();
       [...symbols].sort().forEach(symbol => {
         const option = document.createElement("option");
@@ -39,10 +48,11 @@
         fragment.append(option);
       });
       options.replaceChildren(fragment);
-      message(symbols.size ? symbols.size + " symbols loaded from the research API." : "No symbols are currently loaded.");
+      message(symbols.size ? symbols.size + " candidate equities (secondary snapshot; historical data may be unavailable)." : "No candidate symbols are currently available.");
     } catch (_) {
       symbols = new Set();
-      message("Symbol search unavailable — research API did not return a verified symbol list.");
+      options.replaceChildren();
+      message("Symbol search unavailable — candidate universe could not be validated.");
     }
   }
 
@@ -54,7 +64,7 @@
       return;
     }
     if (!symbols.has(symbol)) {
-      message("Symbol not found in the currently loaded API symbol list. No price or chart has been assumed.");
+      message("Symbol not found in the candidate equity universe. No price or chart has been assumed.");
       return;
     }
     const chartInput = document.getElementById("chart-symbol");

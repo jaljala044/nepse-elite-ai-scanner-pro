@@ -86,7 +86,19 @@ def load_state() -> tuple[dict[str, list[dict]], list[dict]]:
 
 
 def persist_import(source: str, parsed: dict[str, list[dict]]) -> dict:
-    keys = runtime_quarantine_keys()
+    if source.startswith("reviewed-release:"):
+        raise ValueError("Reserved release source label")
+    return _persist_import(source, parsed)
+
+
+def persist_reviewed_release(source: str, parsed: dict[str, list[dict]]) -> dict:
+    if not re.fullmatch(r"reviewed-release:[0-9a-f]{64}", source) or not any(parsed.values()):
+        raise ValueError("Invalid reviewed release identity or empty payload")
+    return _persist_import(source, parsed, release=True)
+
+
+def _persist_import(source: str, parsed: dict[str, list[dict]], *, release=False) -> dict:
+    keys = runtime_quarantine_keys(required=release)
     if any(
         str(row.get("row_status", row.get("status", row.get("disposition", "")))).strip().lower().startswith("quarantin")
         or bool(row.get("quarantined") or row.get("quarantine_reasons"))
@@ -98,8 +110,7 @@ def persist_import(source: str, parsed: dict[str, list[dict]]) -> dict:
     rows = [(symbol, row["date"], row["open"], row["high"], row["low"],
              row["close"], row["volume"])
             for symbol, values in parsed.items() for row in values]
-    release = re.fullmatch(r"reviewed-release:([0-9a-f]{64})", source)
-    batch_id = "release:" + release.group(1) if release else str(uuid4())
+    batch_id = "release:" + source.split(":", 1)[1] if release else str(uuid4())
     captured = datetime.now(timezone.utc)
     symbols = sorted(parsed)
     latest = max((row["date"] for _, values in parsed.items() for row in values), default=None)
@@ -115,6 +126,13 @@ def persist_import(source: str, parsed: dict[str, list[dict]]) -> dict:
             if existing is not None and tuple(existing) != values:
                 raise ValueError(f"Conflicting persisted row for {symbol} on {d}")
         if release:
+            existing_dates = con.execute("SELECT symbol, trading_date FROM daily_ohlcv").fetchall()
+            merged_dates = existing_dates + [(symbol, d) for symbol, d, *_ in rows]
+            if quarantine_gap_symbols(merged_dates, keys).intersection(symbols):
+                raise ValueError("Release crosses quarantined history span")
+            legacy = con.execute("SELECT batch_id FROM ingestion_batches WHERE source_label=? AND batch_id<>?", [source, batch_id]).fetchone()
+            if legacy is not None:
+                raise ValueError("Legacy release batch requires operator reconciliation")
             prior = con.execute("SELECT source_label, rows_accepted, symbols, latest_session FROM ingestion_batches WHERE batch_id=?", [batch_id]).fetchone()
             if prior is not None:
                 if prior != (source, len(rows), ",".join(symbols), latest):

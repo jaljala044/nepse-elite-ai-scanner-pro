@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import os
+import stat
 import fcntl
 from pathlib import Path
 from typing import Any, Iterable
@@ -353,13 +354,30 @@ def append_promotion_event(
         if any(value is None for value in rotation_values):
             raise ValueError("incomplete_promotion_ledger_rotation_context")
         from .promotion_ledger_rotation import append_rotated_promotion_event
-        if Path(path) != Path(rotation_config_path).expanduser():
-            # The caller must not be able to rotate a different ledger from the
-            # one it intended to append to; the publisher verifies the config pin.
-            config_bytes = Path(rotation_config_path).read_bytes()
-            config = json.loads(config_bytes.decode("utf-8"))
-            if Path(config.get("ledger_path", "")) != Path(path):
-                raise ValueError("promotion_ledger_rotation_path_mismatch")
+        config_fd = os.open(
+            str(rotation_config_path),
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            config_stat = os.fstat(config_fd)
+            if not stat.S_ISREG(config_stat.st_mode) or config_stat.st_size > 1024 * 1024:
+                raise ValueError("promotion_ledger_rotation_config_invalid")
+            config_bytes = bytearray()
+            while True:
+                chunk = os.read(config_fd, 65536)
+                if not chunk:
+                    break
+                config_bytes.extend(chunk)
+                if len(config_bytes) > 1024 * 1024:
+                    raise ValueError("promotion_ledger_rotation_config_invalid")
+        finally:
+            os.close(config_fd)
+        try:
+            config = json.loads(bytes(config_bytes).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("promotion_ledger_rotation_config_invalid") from exc
+        if not isinstance(config, dict) or Path(config.get("ledger_path", "")) != Path(path):
+            raise ValueError("promotion_ledger_rotation_path_mismatch")
         return append_rotated_promotion_event(
             rotation_config_path,
             event,

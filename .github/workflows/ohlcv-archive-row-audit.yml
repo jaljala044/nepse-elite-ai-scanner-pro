@@ -44,6 +44,8 @@ on:
     paths:
       - ".github/workflows/ohlcv-archive-row-audit.yml"
       - "backend/build_ohlcv_exception_ledger.py"
+      - "scripts/validate_ohlcv_exception_ledger.py"
+      - "tests/test_ohlcv_exception_ledger.py"
       - "backend/tests/test_build_ohlcv_exception_ledger.py"
       - "backend/audit_ohlcv_archives.py"
       - "backend/tests/test_audit_ohlcv_archives.py"

@@ -281,7 +281,9 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
             raise ValueError("provider_rotation_manifest_invalid") from exc
         if (not isinstance(archive_name, str) or not isinstance(checkpoint_name, str)
                 or Path(archive_name).name != archive_name
-                or Path(checkpoint_name).name != checkpoint_name):
+                or Path(checkpoint_name).name != checkpoint_name
+                or archive_name == checkpoint_name
+                or rotation_manifest_path.name in {archive_name, checkpoint_name}):
             raise ValueError("provider_rotation_artifact_name_invalid")
         archive_path = rotation_root / archive_name
         checkpoint_path = rotation_root / checkpoint_name

@@ -366,8 +366,10 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         # must not prevent an independently valid, uniquely identified
         # revocation or later decision from being appended.
         normalized = dict(event)
-        # Keep record-targeted negative decisions readable by the merge-base
-        # rollback implementation, which only understands promote and revoke.
+        # The rollback-compatible reader only recognizes "revoke" as the
+        # transition that deactivates a previously promoted record. Persist
+        # targeted rejection with that compatible action while preserving the
+        # originating intent for newer readers and audit consumers.
         record_id = normalized.get("record_id")
         if (normalized.get("action") == "reject"
                 and isinstance(record_id, str) and record_id.strip()):

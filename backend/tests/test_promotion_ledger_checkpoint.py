@@ -14,6 +14,20 @@ from app.promotion_ledger_checkpoint import (
 )
 
 
+def current_active_record_ids(snapshot: bytes) -> set[str]:
+    audit = verify_promotion_ledger_text(snapshot.decode("utf-8"))
+    if not audit["valid"]:
+        raise ValueError("invalid ledger")
+    active = set()
+    for event in audit["events"]:
+        record_id = event.get("record_id")
+        if event.get("action") == "promote" and event.get("accepted") is True:
+            active.add(record_id)
+        elif event.get("action") in {"reject", "revoke"}:
+            active.discard(record_id)
+    return active
+
+
 def legacy_active_record_ids(snapshot: bytes) -> set[str]:
     """Model the merge-base reader, which only recognizes promote and revoke."""
     audit = verify_promotion_ledger_text(snapshot.decode("utf-8"))
@@ -60,7 +74,7 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
             self.assertTrue(checkpoint_audit["valid"])
             self.assertEqual(len(checkpoint_audit["events"]), 3)  # marker + A + B
-            self.assertEqual(legacy_active_record_ids(source), {"B"})
+            self.assertEqual(current_active_record_ids(source), {"B"})
             self.assertEqual(legacy_active_record_ids(checkpoint), {"B"})
 
             by_record = {

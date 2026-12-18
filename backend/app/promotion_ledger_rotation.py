@@ -38,6 +38,8 @@ def _retry_body(body: dict) -> dict:
             else original_action
         )
         result["accepted"] = result.get("checkpoint_original_accepted")
+        if original_action == "reject":
+            result.setdefault("decision_action", "reject")
         for key in (
             "checkpoint_original_action", "checkpoint_original_accepted",
             "checkpoint_original_event_sha256", "checkpoint_source_head",

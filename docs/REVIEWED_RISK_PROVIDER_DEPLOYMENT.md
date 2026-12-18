@@ -93,6 +93,8 @@ manifest created before those fields were required may therefore fail the new
 loader even when its active instruments are unchanged. A matching SHA-256 pin
 proves byte identity only; it does not prove compatibility with the current
 row contract.
+The candidate validator also rejects generic `secondary` and unknown source
+tiers; do not infer or synthesize a tier during migration.
 
 **Do not switch a configured Reviewed Risk Provider to this loader until the
 exact deployed manifest has passed a preflight using the exact candidate

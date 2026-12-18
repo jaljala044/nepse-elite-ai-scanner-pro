@@ -252,6 +252,50 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             self.assertEqual(path.stat().st_size, exact_size)
             self.assertTrue(verify_promotion_ledger(path)["valid"])
 
+    def test_legacy_rejection_event_retry_is_idempotent(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            legacy = {
+                "decision_id": "legacy-reject-A", "action": "reject",
+                "record_id": "RECORD-A", "accepted": False,
+                "previous_event_sha256": None,
+            }
+            legacy["event_sha256"] = _event_hash(legacy)
+            path.write_text(json.dumps(legacy, sort_keys=True, separators=(",", ":")) + "\\n")
+            retry = append_promotion_event(path, {
+                "decision_id": "legacy-reject-A", "action": "reject",
+                "record_id": "RECORD-A", "accepted": False,
+            })
+            self.assertTrue(retry["idempotent"])
+            self.assertEqual(path.read_text().splitlines(), [
+                json.dumps(legacy, sort_keys=True, separators=(",", ":"))
+            ])
+
+    def test_partial_append_failure_restores_verified_prior_bytes(self):
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            append_promotion_event(path, {
+                "decision_id": "prior", "action": "promote",
+                "record_id": "RECORD-A", "accepted": True,
+            })
+            before = path.read_bytes()
+            with patch("app.source_trust_registry.os.write",
+                       side_effect=[5, OSError("simulated disk full")]):
+                with self.assertRaisesRegex(OSError, "simulated disk full"):
+                    append_promotion_event(path, {
+                        "decision_id": "next", "action": "revoke",
+                        "record_id": "RECORD-A", "accepted": False,
+                    })
+            self.assertEqual(path.read_bytes(), before)
+            self.assertTrue(verify_promotion_ledger(path)["valid"])
+            append_promotion_event(path, {
+                "decision_id": "retry-after-failure", "action": "revoke",
+                "record_id": "RECORD-A", "accepted": False,
+            })
+            self.assertTrue(verify_promotion_ledger(path)["valid"])
+
     def test_payload_tampering(self):
         events = chain(["a", "b"])
         events[0]["decision_id"] = "changed"

@@ -48,6 +48,20 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     self.evaluate(record)
 
+    def test_decimal_ohlc_boundary_rejects_high_that_float_rounds_to_close(self):
+        record = deepcopy(self.record)
+        row = record["history"][0]
+        row.update({
+            "open": "99",
+            "high": "100",
+            "low": "98",
+            "close": "100.00000000000000001",
+        })
+        self.assertEqual(float(row["high"]), float(row["close"]))
+        with self.assertRaisesRegex(ValueError, "invalid_ohlc"):
+            self.evaluate(record)
+
+
     def test_rejects_duplicate_sessions(self):
         record = {"available_at": self.record["available_at"], "history": [self.row, self.row],
                   "reviewed_sessions": ["2026-12-13", "2026-12-13"]}
@@ -161,6 +175,22 @@ class ReviewedPriceFeaturesTests(unittest.TestCase):
         self.assertEqual(result["research_checks"]["data_quality"], "unavailable")
         self.assertEqual(result["research_checks"]["trend_structure"], "unavailable")
         self.assertEqual(result["research_checks"]["volume_confirmation"], "unavailable")
+
+    def test_unresolved_open_session_after_last_candle_withholds_current_coverage(self):
+        with patch("app.reviewed_price_features.quality_errors", return_value=[]), patch("app.reviewed_price_features.minervini_trend_template", return_value={"status": "observed", "checks": {"trend": True}}), patch("app.reviewed_price_features.volume_vsa_features", return_value={"status": "observed", "interpretation": "demand_response_observed"}), patch("app.reviewed_price_features.detect_structure", return_value={"status": "screened", "bias": "bullish"}):
+            result = self.evaluate(
+                latest_verified_session="2026-12-13",
+                verified_sessions={"2026-12-13"},
+                unresolved_open_sessions={"2026-12-14"},
+            )
+        self.assertEqual(result["last_session"], "2026-12-13")
+        self.assertEqual(result["session_coverage_status"], "stale_or_unverified")
+        self.assertEqual(result["unresolved_open_sessions"], ["2026-12-14"])
+        self.assertEqual(result["missing_history_sessions"], [])
+        self.assertEqual(result["research_checks"]["data_quality"], "unavailable")
+        self.assertEqual(result["research_checks"]["trend_structure"], "unavailable")
+        self.assertEqual(result["research_checks"]["volume_confirmation"], "unavailable")
+        self.assertIs(result["production_eligible"], False)
 
     def test_row_availability_cannot_postdate_capture(self):
         self.row["available_at"] = "2026-12-14T09:30:00Z"

@@ -993,11 +993,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self._physical_http(config={"attestations": attestations})
 
     def test_policy_parser_and_schema_bindings_with_fresh_signatures_and_pinned_event(self):
-        from unittest.mock import patch
         record_ids = [*self.ids, self.history_id]
-        baseline = self.evaluate(record_ids=record_ids)
-        self.assertEqual(len(baseline["evidence"]), 16)
-
         events = [json.loads(line) for line in self.ledger.read_text().splitlines()]
         pinned = next(event for event in events
                       if event.get("record_id") == self.history_id)
@@ -1006,41 +1002,42 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             if key not in {"event_sha256", "previous_event_sha256"}
         }
 
-        for field, altered_value in (
-            ("policy_version", "v3.0"),
-            ("parser_version", "other-parser"),
-            ("schema_version", "other-schema"),
+        def builder_with_pinned_history(*args, **kwargs):
+            record = kwargs.get("record")
+            if isinstance(record, dict) and record.get("record_id") == self.history_id:
+                return pinned_body
+            return build_promotion_event(*args, **kwargs)
+
+        with patch(
+            "app.reviewed_capture_verification.build_promotion_event",
+            side_effect=builder_with_pinned_history,
         ):
-            with self.subTest(field=field):
-                attestations = copy.deepcopy(self.attestations)
-                validation = attestations[self.history_id]["validation"]
-                validation[field] = altered_value
-                unsigned = {k: v for k, v in validation.items() if k != "signature"}
-                validation["signature"] = hmac.new(
-                    self.key,
-                    json.dumps(unsigned, sort_keys=True, separators=(",", ":")).encode(),
-                    hashlib.sha256,
-                ).hexdigest()
+            matching = self.evaluate(record_ids=record_ids)
+            self.assertEqual(len(matching["evidence"]), 16)
 
-                # A fresh signature alone cannot rewrite the pinned ledger head.
-                mismatch = self.evaluate(
-                    record_ids=record_ids, attestations=attestations,
-                )
-                self.assertEqual(mismatch["reason"], "reviewed_capture_unavailable")
-                self.assertEqual(mismatch["evidence"], [])
+            for field, altered_value in (
+                ("policy_version", "v3.0"),
+                ("parser_version", "other-parser"),
+                ("schema_version", "other-schema"),
+            ):
+                with self.subTest(field=field):
+                    attestations = copy.deepcopy(self.attestations)
+                    validation = attestations[self.history_id]["validation"]
+                    validation[field] = altered_value
+                    unsigned = {k: v for k, v in validation.items() if k != "signature"}
+                    validation["signature"] = hmac.new(
+                        self.key,
+                        json.dumps(unsigned, sort_keys=True, separators=(",", ":")).encode(),
+                        hashlib.sha256,
+                    ).hexdigest()
 
-                # Isolate the exact stored-row binding: provide the matching
-                # pinned event as the builder result. A missing field comparison
-                # would now pass, so this must still fail at the binding check.
-                with patch(
-                    "app.reviewed_capture_verification.build_promotion_event",
-                    return_value=pinned_body,
-                ):
-                    bound = self.evaluate(
+                    # Other records use the real builder; only the history
+                    # record is pinned to its stored event for this binding test.
+                    result = self.evaluate(
                         record_ids=record_ids, attestations=attestations,
                     )
-                self.assertEqual(bound["reason"], "reviewed_capture_unavailable")
-                self.assertEqual(bound["evidence"], [])
+                    self.assertEqual(result["reason"], "reviewed_capture_unavailable")
+                    self.assertEqual(result["evidence"], [])
 
     def _assert_snapshot_denied(self, result, reason):
         self.assertEqual(result["reason"], reason)

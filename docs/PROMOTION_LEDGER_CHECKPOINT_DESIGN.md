@@ -93,10 +93,12 @@ and reprojects the active set. The provider pins the current generation and
 validates its archive/checkpoint pair; the previous manifest digest remains an
 operator-supplied chain anchor rather than an automatic full-history traversal.
 
-Synthetic tests now cover artifact tampering, provider startup, create-only
-publication, two-generation active-set compatibility, a pre-pin crash, and a
-post-replacement crash. The exact-head backend test run for these new tests is
-still pending; do not treat implementation or test addition as test acceptance.
+Synthetic tests cover artifact tampering, provider startup, create-only
+publication, multi-generation active-set compatibility, signed continuation
+appends, idempotent retries from stale checkpoint paths, capacity-triggered
+two-generation revocation, pre-pin continuation crashes, and post-replacement
+crashes. The exact-head backend test run for these latest additions is pending;
+do not treat implementation or test addition as test acceptance.
 
 ## Remaining operational protocol
 

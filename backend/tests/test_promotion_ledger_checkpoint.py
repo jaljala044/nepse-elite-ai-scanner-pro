@@ -164,5 +164,138 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                 )
 
 
+    def test_signed_rotation_manifest_binds_archive_checkpoint_and_generation(self):
+        import hmac
+        from app.promotion_ledger_checkpoint import (
+            build_signed_rotation_manifest,
+            verify_signed_rotation_manifest,
+        )
+
+        key = b"rotation-signing-key-material-32-bytes-minimum"
+        archive = b"immutable original ledger bytes"
+        checkpoint = b"verified checkpoint bytes"
+        source_head = "1" * 64
+        checkpoint_head = "2" * 64
+        manifest = build_signed_rotation_manifest(
+            generation=1,
+            archive_name="ledger-generation-1.jsonl",
+            archive_bytes=archive,
+            source_head=source_head,
+            checkpoint_name="ledger-checkpoint-1.jsonl",
+            checkpoint_bytes=checkpoint,
+            checkpoint_head=checkpoint_head,
+            previous_manifest_sha256=None,
+            signer_id="deployment-key-1",
+            signing_key=key,
+        )
+        digest = hashlib.sha256(manifest).hexdigest()
+        self.assertTrue(verify_signed_rotation_manifest(
+            manifest,
+            trusted_manifest_sha256=digest,
+            signer_keys={"deployment-key-1": key},
+            expected_generation=1,
+            expected_previous_manifest_sha256=None,
+        ))
+        parsed = json.loads(manifest)
+        self.assertEqual(parsed["archive_size"], len(archive))
+        self.assertEqual(parsed["archive_sha256"], hashlib.sha256(archive).hexdigest())
+        self.assertEqual(parsed["checkpoint_size"], len(checkpoint))
+        self.assertEqual(parsed["checkpoint_sha256"], hashlib.sha256(checkpoint).hexdigest())
+        self.assertFalse(verify_signed_rotation_manifest(
+            manifest,
+            trusted_manifest_sha256=digest,
+            signer_keys={"deployment-key-1": key},
+            expected_generation=2,
+            expected_previous_manifest_sha256=None,
+        ))
+        self.assertFalse(verify_signed_rotation_manifest(
+            manifest,
+            trusted_manifest_sha256=digest,
+            signer_keys={"deployment-key-1": key},
+            expected_generation=1,
+            expected_previous_manifest_sha256="3" * 64,
+        ))
+        self.assertFalse(verify_signed_rotation_manifest(
+            manifest,
+            trusted_manifest_sha256="0" * 64,
+            signer_keys={"deployment-key-1": key},
+            expected_generation=1,
+            expected_previous_manifest_sha256=None,
+        ))
+
+    def test_signed_rotation_manifest_rejects_tampering_and_untrusted_signer(self):
+        from app.promotion_ledger_checkpoint import (
+            build_signed_rotation_manifest,
+            verify_signed_rotation_manifest,
+        )
+
+        key = b"rotation-signing-key-material-32-bytes-minimum"
+        manifest = build_signed_rotation_manifest(
+            generation=1,
+            archive_name="archive-1.jsonl",
+            archive_bytes=b"archive",
+            source_head="a" * 64,
+            checkpoint_name="checkpoint-1.jsonl",
+            checkpoint_bytes=b"checkpoint",
+            checkpoint_head="b" * 64,
+            previous_manifest_sha256=None,
+            signer_id="trusted",
+            signing_key=key,
+        )
+        digest = hashlib.sha256(manifest).hexdigest()
+        self.assertFalse(verify_signed_rotation_manifest(
+            manifest + b" ",
+            trusted_manifest_sha256=digest,
+            signer_keys={"trusted": key},
+            expected_generation=1,
+            expected_previous_manifest_sha256=None,
+        ))
+        self.assertFalse(verify_signed_rotation_manifest(
+            manifest,
+            trusted_manifest_sha256=digest,
+            signer_keys={"other": key},
+            expected_generation=1,
+            expected_previous_manifest_sha256=None,
+        ))
+        self.assertFalse(verify_signed_rotation_manifest(
+            manifest,
+            trusted_manifest_sha256=digest,
+            signer_keys={"trusted": b"short"},
+            expected_generation=1,
+            expected_previous_manifest_sha256=None,
+        ))
+
+    def test_signed_rotation_manifest_requires_safe_names_and_linked_generations(self):
+        from app.promotion_ledger_checkpoint import build_signed_rotation_manifest
+
+        key = b"rotation-signing-key-material-32-bytes-minimum"
+        with self.assertRaisesRegex(ValueError, "name_invalid"):
+            build_signed_rotation_manifest(
+                generation=1,
+                archive_name="../escape.jsonl",
+                archive_bytes=b"archive",
+                source_head="a" * 64,
+                checkpoint_name="checkpoint.jsonl",
+                checkpoint_bytes=b"checkpoint",
+                checkpoint_head="b" * 64,
+                previous_manifest_sha256=None,
+                signer_id="trusted",
+                signing_key=key,
+            )
+        with self.assertRaisesRegex(ValueError, "generation_link_invalid"):
+            build_signed_rotation_manifest(
+                generation=2,
+                archive_name="archive-2.jsonl",
+                archive_bytes=b"archive",
+                source_head="a" * 64,
+                checkpoint_name="checkpoint-2.jsonl",
+                checkpoint_bytes=b"checkpoint",
+                checkpoint_head="b" * 64,
+                previous_manifest_sha256=None,
+                signer_id="trusted",
+                signing_key=key,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

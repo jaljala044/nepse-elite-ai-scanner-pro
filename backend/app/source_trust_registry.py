@@ -375,6 +375,16 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         existing = verify_promotion_ledger_text(snapshot)
         if not existing["valid"]:
             raise ValueError("cannot append to an invalid promotion ledger")
+        if (existing["events"]
+                and existing["events"][0].get("action") == "checkpoint"
+                and str(existing["events"][0].get("decision_id", "")).startswith("checkpoint/")):
+            # A signed checkpoint is an immutable generation snapshot. Until
+            # a continuation journal can be authenticated and atomically
+            # advanced with its manifest, accepting an append would make the
+            # provider reject the exact checkpoint reconstruction on restart.
+            raise ValueError(
+                "promotion_ledger_checkpoint_requires_continuation_protocol"
+            )
         # Legacy malformed decision IDs remain auditable and withheld by the
         # active-record projection. They do not invalidate the hash chain and
         # must not prevent an independently valid, uniquely identified

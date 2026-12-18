@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "backend/audit_ohlcv_archives.py"
+      - "backend/tests/test_audit_ohlcv_archives.py"
       - "backend/build_market_date_crosscheck.py"
       - "backend/tests/test_market_date_crosscheck.py"
       - "data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json"
@@ -74,7 +75,27 @@ jobs:
             --repo jaljala044/nepse-smc-data \
             --repo jaljala044/nepse-history-starter \
             --workers 8 \
+            --report-only \
             --output data/reports/ohlcv-archive-audit.json
+      - name: Verify audit findings remain visible and certification gate stays closed
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.json') != ''
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/reports/ohlcv-archive-audit.json").read_text())
+          totals = report["quality_totals"]
+          assert report["gate"] == "FAIL", "unresolved source data must not be certified"
+          assert totals["invalid_rows"] == 1331, totals
+          assert totals["repeated_adjacent_calendar_rows"] == 196542, totals
+          assert totals["cross_source_conflicts"] == 1, totals
+          assert totals["file_blob_differences"] == 25, totals
+          assert totals["download_errors"] == 0, totals
+          weekly = totals["repeated_weekly_closure_rows"]
+          trading = totals["repeated_scheduled_trading_weekday_rows"]
+          assert weekly + trading == totals["repeated_adjacent_calendar_rows"], totals
+          print(json.dumps({"audit_report_reproducible": True, "certification_gate": report["gate"], "quality_totals": totals}, indent=2))
+          PY
       - name: Cross-check flagged rows against SocrateAI unadjusted EOD
         if: always()
         run: |

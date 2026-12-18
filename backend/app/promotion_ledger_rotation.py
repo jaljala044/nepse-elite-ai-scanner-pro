@@ -70,8 +70,8 @@ def _append_event_to_bytes(source_bytes: bytes, event: dict) -> tuple[bytes, boo
     stored = dict(normalized)
     stored["previous_event_sha256"] = audit["last_event_sha256"]
     stored["event_sha256"] = _event_hash(stored)
-    line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\\n").encode("utf-8")
-    separator = b"\\n" if source_bytes and not source_bytes.endswith(b"\\n") else b""
+    line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    separator = b"\n" if source_bytes and not source_bytes.endswith(b"\n") else b""
     return source_bytes + separator + line, False, stored
 
 

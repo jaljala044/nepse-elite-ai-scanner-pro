@@ -63,6 +63,8 @@ Each request still revalidates the decision-date identity snapshot, evidence row
 
 ## Required deployment artifacts
 
+The owner-approved source-discovery policy permits independently assessed credible alternatives where supported by the project decision. However, the current instrument-manifest loader still requires independently supported `primary`-tier identity evidence for every active row. Until the deferred identity-policy implementation is integrated and independently validated, alternative-tier manifest rows will not pass request-time canonical identity validation. Do not relabel evidence to bypass this requirement; keep reviewed evaluation unavailable unless the current loader's primary-tier requirement is met.
+
 A production operator must supply and independently approve:
 
 - a complete effective-dated canonical-security manifest supported by credible, independently assessed sources (official NEPSE/original upstream evidence is not mandatory under the owner decision in Issue #635); preserve ambiguity, point-in-time availability, source lineage, digests, trust and authorization checks;

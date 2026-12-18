@@ -81,14 +81,11 @@ def build_rollback_compatible_checkpoint(
             active_by_record.pop(record_id, None)
 
     source_sha256 = hashlib.sha256(source_ledger_bytes).hexdigest()
-    # Bind the marker ID to the exact source bytes, not the source event head.
-    # On generation N+1, the archived source is generation N's checkpoint;
-    # its marker ID was bound to the earlier archive's bytes/head and must not
-    # collide merely because the new source is itself a checkpoint.
+    # Bind the marker ID to exact source bytes so a later checkpoint generation
+    # cannot collide with the marker from the archived previous generation.
     marker_id = f"{_CHECKPOINT_PREFIX}{source_sha256}"
     if any(event.get("decision_id") == marker_id for event in audit["events"]):
         raise ValueError("checkpoint_marker_decision_id_collision")
-
     marker = {
         "schema_version": 1,
         "decision_id": marker_id,
@@ -127,9 +124,16 @@ def build_rollback_compatible_checkpoint(
                 projected.update({
                     "action": "revoke",
                     "accepted": False,
-                    "checkpoint_original_action": original.get("decision_action", original.get("action")),
-                    "checkpoint_original_accepted": original.get("accepted"),
-                    "checkpoint_original_event_sha256": original.get("event_sha256"),
+                    "checkpoint_original_action": original.get(
+                        "checkpoint_original_action",
+                        original.get("decision_action", original.get("action")),
+                    ),
+                    "checkpoint_original_accepted": original.get(
+                        "checkpoint_original_accepted", original.get("accepted"),
+                    ),
+                    "checkpoint_original_event_sha256": original.get(
+                        "checkpoint_original_event_sha256", original.get("event_sha256"),
+                    ),
                     "checkpoint_source_head": source_head,
                 })
             projected["previous_event_sha256"] = previous

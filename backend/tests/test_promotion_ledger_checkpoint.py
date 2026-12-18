@@ -92,6 +92,52 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             self.assertIs(by_record["B"]["accepted"], True)
             self.assertFalse(any(key.startswith("checkpoint_") for key in by_record["B"]))
 
+    def test_chained_checkpoint_preserves_original_decision_metadata(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            append_promotion_event(path, {
+                "decision_id": "accepted-A", "action": "promote",
+                "record_id": "A", "accepted": True,
+            })
+            append_promotion_event(path, {
+                "decision_id": "rejected-A", "action": "reject",
+                "record_id": "A", "accepted": False,
+            })
+            source = path.read_bytes()
+            source_audit = verify_promotion_ledger_text(source.decode("utf-8"))
+            first = build_rollback_compatible_checkpoint(
+                source, expected_source_head=source_audit["last_event_sha256"],
+            )
+            first_audit = verify_promotion_ledger_text(first.decode("utf-8"))
+            first_event = next(
+                event for event in first_audit["events"]
+                if event.get("record_id") == "A"
+            )
+            original_metadata = {
+                "checkpoint_original_action": first_event["checkpoint_original_action"],
+                "checkpoint_original_accepted": first_event["checkpoint_original_accepted"],
+                "checkpoint_original_event_sha256": first_event["checkpoint_original_event_sha256"],
+            }
+
+            second = build_rollback_compatible_checkpoint(
+                first, expected_source_head=first_audit["last_event_sha256"],
+            )
+            second_audit = verify_promotion_ledger_text(second.decode("utf-8"))
+            second_event = next(
+                event for event in second_audit["events"]
+                if event.get("record_id") == "A"
+            )
+            self.assertEqual(
+                {key: second_event[key] for key in original_metadata},
+                original_metadata,
+            )
+            self.assertEqual(second_event["checkpoint_original_action"], "reject")
+            self.assertIs(second_event["checkpoint_original_accepted"], False)
+            self.assertEqual(
+                second_event["checkpoint_original_event_sha256"],
+                source_audit["events"][-1]["event_sha256"],
+            )
+
     def test_refused_promotion_preserves_prior_active_state_and_capture_body(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"

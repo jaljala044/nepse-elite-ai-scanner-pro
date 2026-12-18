@@ -186,6 +186,108 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "provider_config_schema_invalid"):
             load_reviewed_risk_provider(self.config)
 
+    def test_rotation_publisher_atomically_pins_and_supports_two_generations(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        from app.source_trust_registry import active_promoted_record_ids
+
+        # Add a real active record and update the operator's current ledger pins.
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-a",
+            "action": "promote", "record_id": "record-a", "accepted": True,
+        })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+        before = active_promoted_record_ids(self.ledger)
+        rotation_root = self.root / "rotation-published"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"publisher-test-signing-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root,
+            signer_id="publisher-test", signing_key=key,
+        )
+        self.assertEqual(first["generation"], 1)
+        self.assertEqual(
+            active_promoted_record_ids(Path(first["checkpoint_path"])), before,
+        )
+        self.assertEqual(
+            load_reviewed_risk_provider(self.config)._config["ledger_head"],
+            first["ledger_head"],
+        )
+
+        # The second generation archives the first checkpoint, not the
+        # original full ledger, while retaining the same active-record state.
+        second = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root,
+            signer_id="publisher-test", signing_key=key,
+        )
+        self.assertEqual(second["generation"], 2)
+        self.assertEqual(
+            active_promoted_record_ids(Path(second["checkpoint_path"])), before,
+        )
+        self.assertTrue(Path(first["archive_path"]).is_file())
+        self.assertTrue(Path(first["checkpoint_path"]).is_file())
+        self.assertTrue(Path(second["archive_path"]).is_file())
+        self.assertEqual(
+            load_reviewed_risk_provider(self.config)._config["ledger_head"],
+            second["ledger_head"],
+        )
+        self.assertEqual(
+            (Path(second["archive_path"]).stat().st_mode & 0o777), 0o400,
+        )
+
+    def test_rotation_publisher_failure_before_pin_keeps_old_config(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-crash"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        original_config = self.config.read_bytes()
+
+        def crash(boundary):
+            if boundary == "manifest_fsync":
+                raise RuntimeError("simulated process crash")
+
+        with self.assertRaisesRegex(RuntimeError, "simulated process crash"):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root,
+                signer_id="publisher-test",
+                signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
+                failure_hook=crash,
+            )
+        self.assertEqual(self.config.read_bytes(), original_config)
+        self.assertEqual(
+            load_reviewed_risk_provider(self.config)._config["ledger_head"],
+            self.ledger_head,
+        )
+        self.assertTrue(list(rotation_root.glob("archive-g1-*.jsonl")))
+        self.assertTrue(list(rotation_root.glob("checkpoint-g1-*.jsonl")))
+
+    def test_rotation_publisher_failure_after_atomic_pin_keeps_new_config_valid(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-crash-after-pin"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+
+        def crash(boundary):
+            if boundary == "config_atomic_replace":
+                raise RuntimeError("simulated crash after replace")
+
+        with self.assertRaisesRegex(RuntimeError, "simulated crash after replace"):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root,
+                signer_id="publisher-test",
+                signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
+                failure_hook=crash,
+            )
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(provider._config["ledger_path"].name.startswith("checkpoint-g1-"), True)
+
     def test_missing_environment_configuration_disables_provider(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertIsNone(load_reviewed_risk_provider())

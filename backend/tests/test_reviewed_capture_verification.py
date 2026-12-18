@@ -116,7 +116,7 @@ class ReviewedCaptureTests(unittest.TestCase):
         event["accepted"] = 1
         event["event_sha256"] = _event_hash(event)
         self.path.write_text(
-            json.dumps(event, sort_keys=True, separators=(",", ":")) + "\\n",
+            json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
         self.head = event["event_sha256"]

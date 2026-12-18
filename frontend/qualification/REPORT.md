@@ -1,8 +1,11 @@
 # Frontend quality & resilience qualification — report
 
 Date: 2026-12-08 (harness review fixes 2026-12-17) · Branch: `agent3/frontend-quality-qualification` ·
-Base: PR #608 head `05bd8932` · Harness: `frontend/qualification/qualify.cjs`
-(Chromium via CDP, synthetic `/v1` fixtures) + headless Firefox screenshots.
+Base: PR #608 head `05bd8932` (plus deterministic test-clock fixes `ea028015`,
+`cec791dc`, `e6edcdc3` merged in `67e65b8c`) · Harness:
+`frontend/qualification/qualify.cjs` (Chromium via CDP, synthetic `/v1`
+fixtures) + headless Firefox screenshots + `qualify-webkit.cjs` (Playwright
+WebKit, hosted Ubuntu job, 13/13 PASS on `4067aeb2`).
 
 **Result: 24/24 scenarios PASS, 0 uncaught runtime exceptions.** The
 `pageErrors` array in the results JSON holds expected console network-error
@@ -29,6 +32,12 @@ screenshots in `results/` and `results/firefox/`.
   `minmax(min(320px,100%),1fr)` and `input,select,textarea{max-width:100%}` in
   `styles.css` + `public-build/styles.css`. Re-measured: overflowX 0 at all five
   widths in a desktop (non-mobile) viewport.
+- **Follow-up defect found by hosted WebKit at 320 px**: `SELECT#chart-tool`
+  inside `.chart-toolbar` (label `white-space:nowrap`) pushed the toolbar 18 px
+  past the viewport in WebKit. Fixed with `.v31-grid>*,.sd-grid>*,
+  .dashboard-grid>*{min-width:0}`, `.chart-toolbar label{max-width:100%}` and
+  `input,select,textarea{max-width:100%;min-width:0}`. Hosted WebKit then
+  passed 320 px: 13/13 WebKit scenarios PASS.
 - No horizontal page overflow at any width; no element escapes the viewport
   (the only wide elements are intentionally `overflow-x:auto` table/chart
   containers).
@@ -83,14 +92,14 @@ screenshots in `results/` and `results/firefox/`.
 ## 4. Performance (measured, synthetic fixtures)
 
 - Initial load @1440 px (final integrated-commit run, in
-  `results/qualification-results.json`): DCL 156 ms, load event 356 ms,
+  `results/qualification-results.json`): DCL 147 ms, load event 413 ms,
   transfer ≈29 KB (brotli-less local), JS heap ≈3 MB, DOM ≈23.6 k nodes
   (dominated by a deliberate 2000-row synthetic coverage table ≈20 k nodes).
-- Longtasks on load (that run): `[204, 56]` ms. Earlier runs recorded
-  `[616, 159]`, `[192]`, one 505 ms task or one 208 ms task; values vary per run,
+- Longtasks on load (that run): `[272]` ms. Earlier runs recorded `[616, 159]`,
+  `[192]`, `[204, 56]`, one 505 ms task or one 208 ms task; values vary per run,
   so only the recorded run is claimed.
 - Chart: 10 consecutive loads of exactly 400 synthetic candles —
-  400–1600 ms per render (SVG, 258 nodes); one post-load heap sample (2 MB).
+  991–1003 ms per render (SVG, 258 nodes); one post-load heap sample (2 MB).
   **Leak qualification is unmeasured**: the harness captures only one heap
   sample after the load cycles, so it does not measure heap growth.
 - API inventory: ~16 distinct endpoints per load; `/v1/symbols` fetched by both
@@ -106,7 +115,9 @@ screenshots in `results/` and `results/firefox/`.
   (WCAG 2.4.7 focus-visible defect).
 - `frontend/styles.css` + `frontend/public-build/styles.css` (2026-12-17):
   320 px horizontal overflow fixed — `.v31-grid`/`.sd-grid` use
-  `minmax(min(320px,100%),1fr)` and `input,select,textarea{max-width:100%}`.
+  `minmax(min(320px,100%),1fr)`; `.v31-grid>*,.sd-grid>*,.dashboard-grid>*{min-width:0}`;
+  `.chart-toolbar label{max-width:100%}`;
+  `input,select,textarea{max-width:100%;min-width:0}`.
 - `frontend/qualification/qualify-webkit.cjs` + hosted
   `.github/workflows/frontend-webkit-qualification.yml`: Playwright WebKit
   qualification (layout, a11y, keyboard, resilience, PWA cache, page errors)
@@ -137,10 +148,14 @@ screenshots in `results/` and `results/firefox/`.
   **Free hosted option added**: `.github/workflows/frontend-webkit-qualification.yml`
   runs `frontend/qualification/qualify-webkit.cjs` with Playwright WebKit on
   `ubuntu-latest` (`npx playwright install --with-deps webkit`; free for public
-  repositories, no macOS administrator rights). The script was smoke-tested on
-  the same mock server with Playwright Chromium on this host (13/13 PASS); the
-  WebKit result comes only from the hosted job and is not claimed here until
-  that job runs green on the final commit.
+  repositories, no macOS administrator rights). Hosted WebKit run on commit
+  `4067aeb2`: **13/13 scenarios PASS**
+  (https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/50362714713/job/155368685891).
+  Local Chromium smoke of the same script also passes 13/13. WebKit-specific
+  note: focus on `input[type=date]` lands on UA shadow-DOM segments; the host
+  input reports no computed outline for 3 Tab stops, so the check records them
+  as `ua-date` stops instead of failures (app `:focus-visible` CSS is still
+  present on the input).
 - **Firefox**: headless screenshot smoke only (320/768/1440 px); no DOM/CDP
   automation without Playwright (not installed; $0 budget).
 - **Lighthouse**: not installed; equivalent metrics collected via CDP.

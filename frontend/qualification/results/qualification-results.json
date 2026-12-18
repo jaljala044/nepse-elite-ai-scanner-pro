@@ -1,5 +1,5 @@
 {
-  "started": "2026-12-18T18:27:14.429Z",
+  "started": "2026-12-18T18:41:26.812Z",
   "head": null,
   "scenarios": [
     {
@@ -302,7 +302,7 @@
       "metrics": {
         "health": "UNKNOWN",
         "freshness": "UNKNOWN",
-        "elapsedMs": 12149
+        "elapsedMs": 12363
       },
       "notes": "hung endpoint must hit client timeout and report UNKNOWN"
     },
@@ -311,7 +311,7 @@
       "pass": true,
       "metrics": {
         "indices": "NEPSE Index +12.44 (+0.51%)Banking Index -4.21 (-0",
-        "elapsedMs": 4196
+        "elapsedMs": 2995
       },
       "notes": "slow responses still render"
     },
@@ -351,79 +351,78 @@
       "name": "perf-initial-load",
       "pass": true,
       "metrics": {
-        "dcl": 156,
-        "load": 356,
+        "dcl": 147,
+        "load": 413,
         "transfer": 29602,
         "encoded": 29302,
         "decoded": 29302,
-        "jsHeapMB": 3,
+        "jsHeapMB": 2,
         "domNodes": 23583,
         "longtasks": [
-          204,
-          56
+          272
         ],
         "topResources": [
           {
             "name": "stock-details.js",
-            "dur": 82,
-            "size": 0
-          },
-          {
-            "name": "financial-dashboard.js",
-            "dur": 53,
-            "size": 0
-          },
-          {
-            "name": "live.js",
-            "dur": 53,
+            "dur": 74,
             "size": 0
           },
           {
             "name": "release-status.js",
-            "dur": 52,
+            "dur": 41,
             "size": 0
           },
           {
-            "name": "v31-research.js",
-            "dur": 47,
+            "name": "financial-dashboard.js",
+            "dur": 41,
+            "size": 0
+          },
+          {
+            "name": "live.js",
+            "dur": 41,
             "size": 0
           },
           {
             "name": "agent6-market.js",
-            "dur": 47,
+            "dur": 37,
             "size": 0
           },
           {
             "name": "portfolio.js",
-            "dur": 45,
+            "dur": 36,
+            "size": 0
+          },
+          {
+            "name": "v31-research.js",
+            "dur": 36,
             "size": 0
           },
           {
             "name": "portfolio-format.js",
-            "dur": 44,
+            "dur": 34,
             "size": 0
           }
         ],
         "apiCalls": null,
         "apiRequests": {
-          "/health": 24,
-          "/v1/research/readiness": 24,
-          "/v1/market-health": 24,
-          "/v1/symbols": 40,
-          "/v1/live/market": 47,
-          "/v1/universe/symbols": 23,
+          "/health": 23,
+          "/v1/research/readiness": 23,
           "/v1/research/strategy-modes": 23,
-          "/v1/research/reliability": 23,
+          "/v1/market-health": 23,
           "/v1/research/unified-coverage": 23,
-          "/v1/portfolios": 23,
+          "/v1/research/reliability": 23,
+          "/v1/symbols": 39,
           "/v1/release-status": 23,
           "/v1/research/financial-symbols": 23,
           "/v1/live/status": 23,
+          "/v1/portfolios": 23,
+          "/v1/live/market": 46,
           "/v1/research/agent6-market-intelligence": 23,
           "/v1/research/agent6-market-intelligence/snapshot": 23,
+          "/v1/universe/symbols": 23,
           "/v1/research/financial-overview": 2
         },
-        "apiTotal": 391
+        "apiTotal": 386
       },
       "notes": "navigation timing + heap + longtasks + request inventory"
     },
@@ -432,19 +431,19 @@
       "pass": true,
       "metrics": {
         "loadMs": [
-          1540,
-          450,
+          991,
           1000,
-          1112,
-          889,
           1000,
-          1001,
-          1600,
-          400,
+          1000,
+          1003,
+          997,
+          1000,
+          1000,
+          1000,
           1000
         ],
         "svgNodes": 258,
-        "heapAfterMB": 2
+        "heapAfterMB": 3
       },
       "notes": "10 chart loads of 400 synthetic candles; watch heap growth"
     },
@@ -461,7 +460,7 @@
       "notes": "service-worker caches must not store API responses"
     }
   ],
-  "finished": "2026-12-18T18:28:51.142Z",
+  "finished": "2026-12-18T18:43:00.055Z",
   "pageErrors": [
     "Failed to load resource: the server responded with a status of 404 (Not Found)",
     "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",

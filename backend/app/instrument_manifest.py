@@ -12,7 +12,7 @@ from .reviewed_capture_verification import (
 
 TARGET_COUNTS = {"equity": 281, "mutual_fund": 47}
 ACTIVE_STATUSES = {"active", "listed", "trading"}
-IDENTITY_SOURCE_TIERS = {"primary", "owner_provided", "credible_alternative", "secondary"}
+IDENTITY_SOURCE_TIERS = {"primary", "owner_provided", "credible_alternative"}
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -190,8 +190,10 @@ def load_pinned_security_lookup(
     HTTP input. This resolves identity only; it does not certify market data
     or admit records. Owner-provided and credible alternative source tiers
     are acceptable when the exact dated manifest is pinned, complete,
-    unambiguous and traceable. Non-primary identities never receive
-    promotion_allowed. Invalid or missing input denies all identities.
+    unambiguous and traceable. This lookup resolves identity only: every
+    returned identity explicitly has promotion_allowed=False. Data promotion
+    requires separate evidence and authorization gates. Invalid or missing
+    input denies all identities.
     """
     import hashlib
     import json
@@ -255,6 +257,9 @@ def load_pinned_security_lookup(
                     "source_id": record["source_id"],
                     "evidence_id": record["evidence_id"],
                     "source_record_id": record["source_record_id"],
+                    "identity_lookup_allowed": True,
+                    # Identity resolution never grants market-data promotion.
+                    "promotion_allowed": False,
                     "valid_from": record["valid_from"],
                     "valid_to": record.get("valid_to"),
                 })

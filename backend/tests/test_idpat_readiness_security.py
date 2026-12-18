@@ -77,6 +77,81 @@ class TrustBoundaryTests(unittest.TestCase):
         self.assertEqual(result["status"], "blocked")
         self.assertEqual(result["gate_evidence"], {})
 
+    def test_rejected_gate_calendar_does_not_poison_verified_gates(self):
+        self.registry["source_quality"]["session_calendar_id"] = "different"
+        for bad in ({"source_id": "FORGED"}, {"raw_hashes_verified": False}):
+            with self.subTest(bad=bad):
+                self.payload("source_quality", json.dumps(dict(artifact_payload("source_quality"), **bad)).encode())
+                result = self.result()
+                self.assertEqual(result["status"], "blocked")
+                self.assertEqual(set(result["gate_evidence"]), set(result["gates"]) - {"source_quality"})
+                self.assertIn("market", result["lineage"])
+                self.assertFalse(result["production_enabled"])
+
+    def test_payload_calendar_must_match_registry(self):
+        payload = artifact_payload("market_health")
+        payload["session_calendar_id"] = self.registry["market_health"]["session_calendar_id"]
+        self.payload("market_health", json.dumps(payload).encode())
+        self.assertEqual(self.result()["status"], "ready_for_research_review")
+        payload["session_calendar_id"] = "different-calendar"
+        self.payload("market_health", json.dumps(payload).encode())
+        result = self.result()
+        self.assertNotIn("market", result["gate_evidence"])
+        self.assertIn("broker", result["gate_evidence"])
+        self.assertEqual(result["artifact_rejections"]["market"]["market_health"], "artifact_calendar_metadata_conflict")
+
+    def test_conflict_diagnostic_does_not_disclose_payload_key(self):
+        secret_key = "private_fixture_field"
+        for module, value in (("market_health", 1), ("index_intelligence", 2)):
+            payload = dict(artifact_payload(module), **{secret_key: value})
+            self.payload(module, json.dumps(payload).encode())
+        result = self.result()
+        self.assertNotIn(secret_key, json.dumps(result))
+        self.assertEqual(result["artifact_rejections"]["market"]["index_intelligence"], "conflicting_artifact_field")
+        self.assertNotIn("market", result["gate_evidence"])
+
+    def test_numeric_overflow_in_unused_payload_field_is_rejected(self):
+        for literal in ("1e400", "-1e400"):
+            with self.subTest(literal=literal):
+                raw = json.dumps(artifact_payload("market_health"))[:-1] + ', "extra": ' + literal + '}'
+                self.payload("market_health", raw.encode())
+                self.assertNotIn("market", self.result()["gate_evidence"])
+        raw = json.dumps(dict(artifact_payload("market_health"), extra=1e300)).encode()
+        self.payload("market_health", raw)
+        self.assertEqual(self.result()["status"], "ready_for_research_review")
+
+    def deployment_result(self, raw, cutoff=CUTOFF_TIME):
+        path = self.root / "registry.json"
+        path.write_bytes(raw)
+        return load_deployment_idpat_gate_readiness(
+            decision_date=CUTOFF_DATE, decision_time=cutoff, environ={
+                "NEPSE_TRUSTED_ARTIFACT_ROOT": str(self.root),
+                "NEPSE_TRUSTED_ARTIFACT_REGISTRY": str(path),
+                "NEPSE_TRUSTED_ARTIFACT_REGISTRY_SHA256": hashlib.sha256(raw).hexdigest(),
+            })
+
+    def test_numeric_overflow_in_registry_is_rejected(self):
+        raw = json.dumps(self.registry)[:-1] + ', "extra": 1e400}'
+        result = self.deployment_result(raw.encode())
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["reason"], "nonfinite_json_constant")
+        self.assertFalse(result["deployment_configured"])
+
+    def test_early_nepal_cutoff_accepts_prior_day_artifacts_and_blocks_late(self):
+        for entry in self.registry.values():
+            entry["as_of_date"] = "2026-11-26"
+            entry["available_at"] = "2026-11-26T15:00:00+05:45"
+        for cutoff in ("2026-11-27T01:00:00+05:45", "2026-11-26T19:15:00Z"):
+            with self.subTest(cutoff=cutoff):
+                result = self.deployment_result(json.dumps(self.registry).encode(), cutoff)
+                self.assertTrue(result["deployment_configured"])
+                self.assertEqual(result["status"], "ready_for_research_review")
+                self.assertFalse(result["production_enabled"])
+        self.registry["market_health"]["available_at"] = "2026-11-27T01:01:00+05:45"
+        result = self.deployment_result(json.dumps(self.registry).encode(), "2026-11-27T01:00:00+05:45")
+        self.assertTrue(result["deployment_configured"])
+        self.assertNotIn("market", result["gate_evidence"])
+
     def test_missing_file_does_not_leak_path(self):
         (self.root / "market_health.json").unlink()
         result = self.result()

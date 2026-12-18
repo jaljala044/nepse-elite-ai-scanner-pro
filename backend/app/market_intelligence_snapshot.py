@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from math import isfinite
 from typing import Any, Mapping
+from zoneinfo import ZoneInfo
 
 REQUIRED_MODULES = (
     "market_health",
@@ -164,7 +165,7 @@ def build_market_intelligence_snapshot(
     except (TypeError, ValueError):
         raise ValueError("decision_date_must_be_iso_date") from None
     cutoff_time = _aware_timestamp(decision_time, "decision_time")
-    if cutoff_time.date() < cutoff_date:
+    if cutoff_time.astimezone(ZoneInfo("Asia/Kathmandu")).date() < cutoff_date:
         raise ValueError("decision_time_precedes_decision_date")
     if not isinstance(required_modules, tuple) or not required_modules:
         raise ValueError("required_modules_must_be_a_nonempty_tuple")

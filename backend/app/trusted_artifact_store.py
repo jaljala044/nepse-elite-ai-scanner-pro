@@ -9,8 +9,10 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import json
+from math import isfinite
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping
+from zoneinfo import ZoneInfo
 
 from .market_intelligence_snapshot import REQUIRED_MODULES
 
@@ -32,8 +34,14 @@ def strict_json_loads(raw: bytes) -> Any:
     def invalid_constant(value):
         raise TrustedArtifactError("nonfinite_json_constant")
 
+    def finite_float(value):
+        parsed = float(value)
+        if not isfinite(parsed):
+            raise TrustedArtifactError("nonfinite_json_constant")
+        return parsed
+
     return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs,
-                      parse_constant=invalid_constant)
+                      parse_constant=invalid_constant, parse_float=finite_float)
 
 
 def _timestamp(value: Any, field: str) -> datetime:
@@ -89,7 +97,7 @@ class TrustedArtifactStore:
         except (TypeError, ValueError):
             raise TrustedArtifactError("decision_date_must_be_iso_date") from None
         cutoff = _timestamp(decision_time, "decision_time")
-        if cutoff.date() < cutoff_date:
+        if cutoff.astimezone(ZoneInfo("Asia/Kathmandu")).date() < cutoff_date:
             raise TrustedArtifactError("decision_time_precedes_decision_date")
         if not isinstance(self.registry, Mapping):
             raise TrustedArtifactError("server_registry_invalid")

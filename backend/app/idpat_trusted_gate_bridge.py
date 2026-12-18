@@ -91,6 +91,13 @@ def derive_idpat_gates_from_trusted_store(
                 rejected[name] = "artifact_payload_not_object"
                 break
             for key, value in data.items():
+                if key == "session_calendar_id":
+                    # Only the pinned registry defines the evidence calendar.
+                    # A redundant payload declaration must agree exactly.
+                    if value != item["session_calendar_id"]:
+                        rejected[name] = "artifact_calendar_metadata_conflict"
+                        break
+                    continue
                 if key in FIELD_OWNERS and FIELD_OWNERS[key] != name:
                     # Ignore unrelated descriptive fields, but never use a
                     # prerequisite from a different module in this gate.
@@ -102,7 +109,7 @@ def derive_idpat_gates_from_trusted_store(
                     rejected[name] = "reserved_artifact_field"
                     break
                 if key in payload and (type(payload[key]) is not type(value) or payload[key] != value):
-                    rejected[name] = "conflicting_artifact_field:" + key
+                    rejected[name] = "conflicting_artifact_field"
                     break
                 payload[key] = value
             if rejected:
@@ -130,16 +137,18 @@ def derive_idpat_gates_from_trusted_store(
             "artifact_modules": list(names),
         }
 
-    # A market-wide readiness claim requires a consistent calendar across
-    # every contributing module, not merely within a single gate.
-    calendars = {item["session_calendar_id"] for item in artifacts.values()
-                 if item.get("evidence_gate_passed") is True}
+    # Validate gate prerequisites before checking bundle-wide consistency.
+    # Rejected gates do not contribute a calendar to the verified subset.
+    result = derive_idpat_gate_evidence(reports, decision_time=decision_time)
+    verified_gates = tuple(result["gate_evidence"])
+    calendars = {artifacts[name]["session_calendar_id"]
+                 for gate in verified_gates for name in GATE_ARTIFACTS[gate]}
     if len(calendars) > 1:
-        for gate in reports:
+        for gate in verified_gates:
             reports[gate] = {"report_status": "blocked"}
             artifact_rejections.setdefault(gate, {})["context"] = "session_calendar_mismatch"
-        lineage = {}
-    result = derive_idpat_gate_evidence(reports, decision_time=decision_time)
+            lineage.pop(gate, None)
+        result = derive_idpat_gate_evidence(reports, decision_time=decision_time)
     result["artifact_rejections"] = artifact_rejections
     result["lineage"] = lineage
     result["artifact_modules_required"] = list(REQUIRED_ARTIFACTS)

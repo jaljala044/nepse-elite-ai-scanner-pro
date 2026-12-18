@@ -43,6 +43,15 @@ class TrustedArtifactStoreTests(unittest.TestCase):
         self.assertEqual(result["index_intelligence"]["data"]["metric"], 12)
         self.assertEqual(result["index_intelligence"]["source_ids"], ["NEPSE_PRIMARY_EOD_01"])
 
+    def test_early_nepal_cutoff_works_for_shared_snapshot(self):
+        entry = dict(self.entry, as_of_date="2026-11-26",
+                     available_at="2026-11-26T15:15:00+05:45")
+        result = build_trusted_market_snapshot(
+            self.store(entry), decision_date="2026-11-27",
+            decision_time="2026-11-26T19:15:00Z")
+        self.assertTrue(result["modules"]["index_intelligence"]["admitted"])
+        self.assertFalse(result["signals_enabled"])
+
     def test_hash_mismatch_is_not_admitted(self):
         entry = dict(self.entry, payload_sha256="0" * 64)
         result = self.store(entry).load(

@@ -20,7 +20,59 @@ from .reviewed_risk_provider import (
     _unique_json_object,
     load_reviewed_risk_provider,
 )
-from .source_trust_registry import MAX_PROMOTION_LEDGER_BYTES, verify_promotion_ledger_text
+from .source_trust_registry import (
+    MAX_PROMOTION_LEDGER_BYTES, _event_hash, verify_promotion_ledger_text,
+)
+
+
+def _append_event_to_bytes(source_bytes: bytes, event: dict) -> tuple[bytes, bool, dict]:
+    """Build one canonical append in memory without mutating the pinned source."""
+    if not isinstance(event, dict):
+        raise ValueError("invalid_promotion_event")
+    decision_id = event.get("decision_id")
+    if not isinstance(decision_id, str) or not decision_id.strip():
+        raise ValueError("invalid_decision_id")
+    try:
+        audit = verify_promotion_ledger_text(source_bytes.decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        raise ValueError("rotation_source_encoding_invalid") from exc
+    if not audit["valid"] or audit["warnings"]:
+        raise ValueError("rotation_source_ledger_invalid_or_unpinned")
+
+    normalized = {
+        key: value for key, value in event.items()
+        if key not in {"previous_event_sha256", "event_sha256"}
+    }
+    record_id = normalized.get("record_id")
+    if (normalized.get("action") == "reject"
+            and isinstance(record_id, str) and record_id.strip()):
+        normalized["decision_action"] = "reject"
+        normalized["action"] = "revoke"
+
+    def comparable(body: dict) -> dict:
+        result = {
+            key: value for key, value in body.items()
+            if key not in {"previous_event_sha256", "event_sha256"}
+        }
+        rid = result.get("record_id")
+        if (result.get("action") == "reject"
+                and isinstance(rid, str) and rid.strip()):
+            result.setdefault("decision_action", "reject")
+            result["action"] = "revoke"
+        return result
+
+    for prior in audit["events"]:
+        if prior.get("decision_id") == decision_id:
+            if comparable(prior) == comparable(normalized):
+                return source_bytes, True, prior
+            raise ValueError("decision_id already exists with conflicting event")
+
+    stored = dict(normalized)
+    stored["previous_event_sha256"] = audit["last_event_sha256"]
+    stored["event_sha256"] = _event_hash(stored)
+    line = (json.dumps(stored, sort_keys=True, separators=(",", ":")) + "\\n").encode("utf-8")
+    separator = b"\\n" if source_bytes and not source_bytes.endswith(b"\\n") else b""
+    return source_bytes + separator + line, False, stored
 
 
 def _write_all(fd: int, payload: bytes) -> None:
@@ -113,6 +165,7 @@ def rotate_promotion_ledger(
     signer_id: str,
     signing_key: bytes,
     writers_quiesced: bool = False,
+    append_event: dict | None = None,
     failure_hook: Callable[[str], None] | None = None,
 ) -> dict:
     """Publish one generation, then atomically pin it in provider config.
@@ -121,7 +174,11 @@ def rotate_promotion_ledger(
     replacement, the old config remains authoritative and artifacts are
     harmless immutable orphans. After replacement, startup validates all pins.
     """
-    if writers_quiesced is not True:
+    # A one-time maintenance rotation requires an explicit quiescence
+    # attestation. A continuation append is serialized by the same stable
+    # sidecar lock used by every supported writer and does not require stopping
+    # cooperating writers.
+    if append_event is None and writers_quiesced is not True:
         raise ValueError("rotation_requires_all_ledger_writers_quiesced")
     config = Path(config_path)
     root = Path(rotation_root)
@@ -198,6 +255,22 @@ def rotate_promotion_ledger(
                 or source_audit["last_event_sha256"] != current["ledger_head"]):
             raise ValueError("rotation_source_ledger_invalid_or_unpinned")
 
+        appended_event = None
+        if append_event is not None:
+            source_bytes, was_idempotent, appended_event = _append_event_to_bytes(
+                source_bytes, append_event,
+            )
+            if was_idempotent:
+                return {
+                    "idempotent": True,
+                    "event": appended_event,
+                    "generation": current.get("rotation_generation", 0),
+                    "ledger_path": str(ledger_path),
+                    "ledger_head": current["ledger_head"],
+                    "ledger_sha256": current["ledger_sha256"],
+                }
+            source_audit = verify_promotion_ledger_text(source_bytes.decode("utf-8"))
+
         if "rotation_generation" in current:
             if Path(current["rotation_root"]) != root:
                 raise ValueError("rotation_root_changed_between_generations")
@@ -210,55 +283,111 @@ def rotate_promotion_ledger(
             previous_digest = None
             signer_keys = {signer_id: base64.b64encode(signing_key).decode("ascii")}
 
-        checkpoint_bytes = build_rollback_compatible_checkpoint(
-            source_bytes, expected_source_head=source_audit["last_event_sha256"],
-        )
-        checkpoint_audit = verify_promotion_ledger_text(checkpoint_bytes.decode("utf-8"))
-        if not checkpoint_audit["valid"] or checkpoint_audit["warnings"]:
-            raise ValueError("rotation_checkpoint_self_verification_failed")
+        def publish_generation(archive_bytes: bytes, gen: int,
+                               prior_manifest_digest: str | None,
+                               prefix: str = "") -> dict:
+            archive_audit = verify_promotion_ledger_text(archive_bytes.decode("utf-8"))
+            if not archive_audit["valid"] or archive_audit["warnings"]:
+                raise ValueError("rotation_source_ledger_invalid_or_unpinned")
+            checkpoint = build_rollback_compatible_checkpoint(
+                archive_bytes, expected_source_head=archive_audit["last_event_sha256"],
+            )
+            checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+            if not checkpoint_audit["valid"] or checkpoint_audit["warnings"]:
+                raise ValueError("rotation_checkpoint_self_verification_failed")
+            suffix = secrets.token_hex(8)
+            archive_name = f"archive-g{gen}-{suffix}.jsonl"
+            checkpoint_name = f"checkpoint-g{gen}-{suffix}.jsonl"
+            manifest_name = f"manifest-g{gen}-{suffix}.json"
+            manifest = build_signed_rotation_manifest(
+                generation=gen,
+                archive_name=archive_name,
+                archive_bytes=archive_bytes,
+                source_head=archive_audit["last_event_sha256"],
+                checkpoint_name=checkpoint_name,
+                checkpoint_bytes=checkpoint,
+                checkpoint_head=checkpoint_audit["last_event_sha256"],
+                previous_manifest_sha256=prior_manifest_digest,
+                signer_id=signer_id,
+                signing_key=signing_key,
+            )
+            root_fd = os.open(
+                str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+                | getattr(os, "O_NOFOLLOW", 0),
+            )
+            try:
+                _write_immutable_at(root_fd, archive_name, archive_bytes)
+                if failure_hook:
+                    failure_hook(prefix + "archive_fsync")
+                _write_immutable_at(root_fd, checkpoint_name, checkpoint)
+                if failure_hook:
+                    failure_hook(prefix + "checkpoint_fsync")
+                _write_immutable_at(root_fd, manifest_name, manifest)
+                if failure_hook:
+                    failure_hook(prefix + "manifest_fsync")
+                os.fsync(root_fd)
+                if failure_hook:
+                    failure_hook(prefix + "artifact_directory_fsync")
+            finally:
+                os.close(root_fd)
+            return {
+                "generation": gen,
+                "archive_name": archive_name,
+                "archive_path": str(root / archive_name),
+                "archive_bytes": archive_bytes,
+                "checkpoint_name": checkpoint_name,
+                "checkpoint_path": str(root / checkpoint_name),
+                "checkpoint_bytes": checkpoint,
+                "checkpoint_head": checkpoint_audit["last_event_sha256"],
+                "checkpoint_sha256": hashlib.sha256(checkpoint).hexdigest(),
+                "manifest_name": manifest_name,
+                "manifest_path": str(root / manifest_name),
+                "manifest_bytes": manifest,
+                "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+            }
 
-        suffix = secrets.token_hex(8)
-        archive_name = f"archive-g{generation}-{suffix}.jsonl"
-        checkpoint_name = f"checkpoint-g{generation}-{suffix}.jsonl"
-        manifest_name = f"manifest-g{generation}-{suffix}.json"
-        manifest_bytes = build_signed_rotation_manifest(
-            generation=generation,
-            archive_name=archive_name,
-            archive_bytes=source_bytes,
-            source_head=source_audit["last_event_sha256"],
-            checkpoint_name=checkpoint_name,
-            checkpoint_bytes=checkpoint_bytes,
-            checkpoint_head=checkpoint_audit["last_event_sha256"],
-            previous_manifest_sha256=previous_digest,
-            signer_id=signer_id,
-            signing_key=signing_key,
-        )
+        intermediate = None
+        if append_event is not None and len(source_bytes) > MAX_PROMOTION_LEDGER_BYTES:
+            # The full source is already at the reader limit. First publish a
+            # compact generation without the new event, then append the event
+            # to that bounded checkpoint and publish the next generation.
+            original_source = _read_regular_file(
+                str(ledger_path), limit=MAX_PROMOTION_LEDGER_BYTES,
+            )
+            intermediate = publish_generation(
+                original_source, generation, previous_digest, "intermediate_",
+            )
+            source_bytes, was_idempotent, appended_event = _append_event_to_bytes(
+                intermediate["checkpoint_bytes"], append_event,
+            )
+            if was_idempotent:
+                return {
+                    "idempotent": True, "event": appended_event,
+                    "generation": intermediate["generation"],
+                    "ledger_path": intermediate["checkpoint_path"],
+                    "ledger_head": verify_promotion_ledger_text(
+                        intermediate["checkpoint_bytes"].decode("utf-8")
+                    )["last_event_sha256"],
+                    "ledger_sha256": intermediate["checkpoint_sha256"],
+                }
+            if len(source_bytes) > MAX_PROMOTION_LEDGER_BYTES:
+                raise ValueError("promotion ledger size limit exceeded after checkpoint")
+            generation += 1
+            previous_digest = intermediate["manifest_sha256"]
 
-        root_fd = os.open(
-            str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-            | getattr(os, "O_NOFOLLOW", 0),
-        )
-        try:
-            _write_immutable_at(root_fd, archive_name, source_bytes)
-            if failure_hook:
-                failure_hook("archive_fsync")
-            _write_immutable_at(root_fd, checkpoint_name, checkpoint_bytes)
-            if failure_hook:
-                failure_hook("checkpoint_fsync")
-            _write_immutable_at(root_fd, manifest_name, manifest_bytes)
-            if failure_hook:
-                failure_hook("manifest_fsync")
-            os.fsync(root_fd)
-            if failure_hook:
-                failure_hook("artifact_directory_fsync")
-        finally:
-            os.close(root_fd)
-
+        published = publish_generation(source_bytes, generation, previous_digest)
+        checkpoint_bytes = published["checkpoint_bytes"]
+        manifest_bytes = published["manifest_bytes"]
+        archive_name = published["archive_name"]
+        checkpoint_name = published["checkpoint_name"]
+        manifest_name = published["manifest_name"]
+        checkpoint_head = published["checkpoint_head"]
+        checkpoint_sha256 = published["checkpoint_sha256"]
         updated = dict(current)
         updated.update({
             "ledger_path": str(root / checkpoint_name),
-            "ledger_head": checkpoint_audit["last_event_sha256"],
-            "ledger_sha256": hashlib.sha256(checkpoint_bytes).hexdigest(),
+            "ledger_head": checkpoint_head,
+            "ledger_sha256": checkpoint_sha256,
             "rotation_root": str(root),
             "rotation_manifest_path": str(root / manifest_name),
             "rotation_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
@@ -279,9 +408,39 @@ def rotate_promotion_ledger(
             "checkpoint_path": str(root / checkpoint_name),
             "manifest_path": str(root / manifest_name),
             "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
-            "ledger_head": checkpoint_audit["last_event_sha256"],
-            "ledger_sha256": hashlib.sha256(checkpoint_bytes).hexdigest(),
+            "ledger_head": checkpoint_head,
+            "ledger_sha256": checkpoint_sha256,
+            "idempotent": False if append_event is not None else None,
+            "event": appended_event,
+            "intermediate_generation": intermediate["generation"] if intermediate else None,
         }
+
+def append_rotated_promotion_event(
+    config_path: str | Path,
+    event: dict,
+    *,
+    rotation_root: str | Path,
+    signer_id: str,
+    signing_key: bytes,
+    failure_hook: Callable[[str], None] | None = None,
+) -> dict:
+    """Append through an immutable continuation generation.
+
+    The sidecar lock serializes all supported writers. Each event is included in
+    a newly archived source generation and atomically pinned checkpoint; if the
+    current source has no room for the event, a compact generation is published
+    first and the event is committed in the following generation.
+    """
+    return rotate_promotion_ledger(
+        config_path,
+        rotation_root=rotation_root,
+        signer_id=signer_id,
+        signing_key=signing_key,
+        append_event=event,
+        failure_hook=failure_hook,
+    )
+
+
     finally:
         try:
             if ledger_fd is not None:

@@ -535,6 +535,59 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             third["ledger_head"],
         )
 
+    def test_continuation_crash_before_pin_keeps_previous_generation_authoritative(self):
+        from app.promotion_ledger_rotation import (
+            append_rotated_promotion_event, rotate_promotion_ledger,
+        )
+        from app.source_trust_registry import active_promoted_record_ids
+
+        append_promotion_event(self.ledger, {
+            "decision_id": "crash-continuation-promote",
+            "action": "promote", "record_id": "record-crash",
+            "accepted": True,
+        })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+
+        rotation_root = self.root / "rotation-continuation-crash"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"continuation-crash-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="continuation-crash", signing_key=key,
+        )
+        before_config = self.config.read_bytes()
+
+        def crash(boundary):
+            if boundary == "manifest_fsync":
+                raise RuntimeError("simulated continuation crash before pin")
+
+        with self.assertRaisesRegex(RuntimeError, "continuation crash"):
+            append_rotated_promotion_event(
+                self.config,
+                {
+                    "decision_id": "crash-continuation-revoke",
+                    "action": "revoke", "record_id": "record-crash",
+                    "accepted": False,
+                },
+                rotation_root=rotation_root,
+                signer_id="continuation-crash",
+                signing_key=key,
+                failure_hook=crash,
+            )
+        self.assertEqual(self.config.read_bytes(), before_config)
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(provider._config["rotation_generation"], 1)
+        self.assertEqual(
+            active_promoted_record_ids(Path(first["checkpoint_path"])),
+            {"record-crash"},
+        )
+
     def test_rotation_continuation_compacts_before_capacity_blocked_revocation(self):
         import app.promotion_ledger_rotation as rotation
         from app.source_trust_registry import active_promoted_record_ids

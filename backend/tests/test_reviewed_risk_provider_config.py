@@ -196,7 +196,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             ValueError, "rotation_requires_all_ledger_writers_quiesced",
         ):
             rotate_promotion_ledger(
-                self.config, rotation_root=rotation_root,
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
                 signer_id="publisher-test",
                 signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
             )
@@ -269,7 +269,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "simulated process crash"):
             rotate_promotion_ledger(
-                self.config, rotation_root=rotation_root,
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
                 signer_id="publisher-test",
                 signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
                 failure_hook=crash,
@@ -295,7 +295,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "simulated crash after replace"):
             rotate_promotion_ledger(
-                self.config, rotation_root=rotation_root,
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
                 signer_id="publisher-test",
                 signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
                 failure_hook=crash,

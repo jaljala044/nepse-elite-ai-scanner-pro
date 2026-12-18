@@ -73,6 +73,8 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
     row_count = 0
     previous: tuple[date, tuple[str, ...]] | None = None
     repeated_adjacent_calendar_rows = 0
+    repeated_weekly_closure_rows = 0
+    repeated_scheduled_trading_weekday_rows = 0
 
     for line_no, raw in enumerate(reader, start=2):
         try:

@@ -87,6 +87,41 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             self.assertEqual(by_record["B"]["action"], "promote")
             self.assertEqual(by_record["B"]["checkpoint_original_action"], "promote")
 
+    def test_refused_promotion_preserves_prior_active_state_and_capture_body(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            append_promotion_event(path, {
+                "decision_id": "accepted-A", "action": "promote",
+                "record_id": "A", "accepted": True,
+                "source_payload_sha256": "a" * 64,
+            })
+            append_promotion_event(path, {
+                "decision_id": "refused-repromotion-A", "action": "promote",
+                "record_id": "A", "accepted": False,
+                "reasons": ["review_checks_failed"],
+            })
+            source = path.read_bytes()
+            source_audit = verify_promotion_ledger_text(source.decode("utf-8"))
+            checkpoint = build_rollback_compatible_checkpoint(
+                source, expected_source_head=source_audit["last_event_sha256"],
+            )
+            checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+            self.assertEqual(current_active_record_ids(source), {"A"})
+            self.assertEqual(legacy_active_record_ids(checkpoint), {"A"})
+            projected = next(
+                event for event in checkpoint_audit["events"]
+                if event.get("record_id") == "A"
+            )
+            original = source_audit["events"][0]
+            self.assertEqual(
+                {k: v for k, v in projected.items()
+                 if k not in {"previous_event_sha256", "event_sha256"}},
+                {k: v for k, v in original.items()
+                 if k not in {"previous_event_sha256", "event_sha256"}},
+            )
+            self.assertTrue(projected["accepted"])
+            self.assertEqual(projected["action"], "promote")
+
     def test_checkpoint_is_deterministic_and_verifiable_against_archived_bytes(self):
         with TemporaryDirectory() as directory:
             source = self.make_ledger(Path(directory) / "ledger.jsonl")

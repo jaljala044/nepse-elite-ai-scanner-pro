@@ -69,6 +69,7 @@ async function persistSettingsPatch(patch){
   const locks=globalThis.navigator?.locks;
   if(!locks||typeof locks.request!=="function")return false;
   const saved=await locks.request(settingsKey,{mode:"exclusive"},async()=>{
+   if(remoteReady)return false;
    const raw=localStorage.getItem(settingsKey),latest=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
    if(!latest)return false;
    const merged=applySettingsPatch(latest,unsavedSettingsPatch);
@@ -103,7 +104,7 @@ function restoreIndicatorSettings(){
 }
 async function visibilityChanged(id){
  const saved=await persistSettingsPatch({visibility:{[id]:!!el(id)?.checked}});
- status("chart-settings-status",saved?"Chart visibility saved without replacing other tabs' settings.":"Chart visibility applied in memory; browser storage unavailable.");draw();
+ status("chart-settings-status",remoteReady?"Account visibility is in memory; explicitly upload to save.":saved?"Chart visibility saved without replacing other tabs' settings.":"Chart visibility applied in memory; browser storage unavailable.");draw();
 }
 if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",async event=>{
  if(event.key===settingsKey||event.key===null)await reconcileSettingsFromStorage();
@@ -140,7 +141,7 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  periods=next;colors=nextColors;bandMultiplier=m;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
  const saved=await persistSettingsPatch(patch);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
- status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
+ status("chart-settings-status",remoteReady?"Account settings are in memory; explicitly upload to save.":saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
 }
 async function resetIndicatorSettings(){
  const resetDraftIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
@@ -155,7 +156,7 @@ async function resetIndicatorSettings(){
  periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=2;rsiSmoothing="SMMA";psarStep=.02;psarMax=.2;lineWidth=1.7;lineStyle="solid";lineOpacity=1;panelHeight=125;
  const saved=await persistSettingsPatch(defaults);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
- status("chart-settings-status",saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
+ status("chart-settings-status",remoteReady?"Account defaults are in memory; explicitly upload to save.":saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
 }
 // Saved layouts use stable IDs and an exclusive browser lock; unsafe concurrent writes are refused.
 const layoutKey="nepse.chart.layouts.v1";
@@ -212,6 +213,7 @@ async function layoutAction(action){
  if(remoteReady){status("chart-layout-status","Clear the account view before editing browser-local layouts.");return;}
  try{
   await withLayoutLock(async()=>{
+   if(remoteReady){status("chart-layout-status","Clear the account view before editing browser-local layouts.");return;}
    const entries=readLayouts(),list=el("chart-layout-list"),selected=list.value;
    if(action==="save"){
     const name=el("chart-layout-name").value.trim();if(!name||name.length>40)throw Error("Use a name of 1–40 characters");
@@ -294,8 +296,9 @@ el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed
 
 // Remote snapshots are opt-in and kept in memory, never copied to shared localStorage.
 let remoteScope=null, remoteRevision=null, remoteReady=false, remoteBusy=false, remoteGeneration=0;
-let remoteLayouts=null;
+let remoteLayouts=null, browserViewport=null;
 function clearRemote(){
+ if(browserViewport){el("chart-frame").value=browserViewport.frame;el("chart-count").value=browserViewport.count;browserViewport=null;}
  ++remoteGeneration;settingsDraftVersions.clear();unsavedSettingsPatch={};remoteScope=null;remoteRevision=null;remoteReady=false;remoteLayouts=null;
  const list=el("chart-remote-layouts");if(list)list.replaceChildren();
 }
@@ -319,6 +322,7 @@ async function remoteAction(action){
   if(generation!==remoteGeneration)return;
   if(remoteReady&&remoteScope!==d.account_scope){clearRemote();restoreIndicatorSettings();draw();remoteStatus("Account changed. Retrieve again before synchronizing.");return;}
   if(action==="pull"){
+   if(!remoteReady)browserViewport={frame:el("chart-frame").value,count:el("chart-count").value};
    remoteScope=d.account_scope;remoteRevision=d.revision;remoteReady=true;remoteLayouts=d.layouts;renderRemoteLayouts();
    settingsDraftVersions.clear();unsavedSettingsPatch={};
    if(d.settings){syncSettings(cloneSettings(d.settings),true);draw();}else{restoreIndicatorSettings();draw();}
@@ -361,8 +365,8 @@ el("chart-remote-layout-load")?.addEventListener("click",async()=>{
  }catch{if(generation===remoteGeneration)leaveRemote();}finally{remoteBusy=false;}
 });
 if(typeof globalThis.addEventListener==="function"){
- globalThis.addEventListener("pagehide",()=>{clearRemote();restoreIndicatorSettings();});
- globalThis.addEventListener("pageshow",event=>{if(event.persisted)leaveRemote();});
+ globalThis.addEventListener("pagehide",()=>{if(remoteReady||remoteBusy){clearRemote();restoreIndicatorSettings();draw();}else ++remoteGeneration;});
+ globalThis.addEventListener("pageshow",event=>{if(event.persisted&&(remoteReady||remoteBusy))leaveRemote();});
  globalThis.addEventListener("nepse-account-changed",leaveRemote);
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&(remoteReady||remoteBusy))leaveRemote();});
 }

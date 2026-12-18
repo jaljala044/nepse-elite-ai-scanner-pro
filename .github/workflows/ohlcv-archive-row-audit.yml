@@ -31,6 +31,13 @@ on:
       - "backend/tests/test_market_date_crosscheck.py"
       - "backend/tests/test_crosscheck_ohlcv_socrateai.py"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/ohlcv-archive-row-audit.yml"
+      - "backend/build_ohlcv_exception_ledger.py"
+      - "backend/tests/test_build_ohlcv_exception_ledger.py"
+      - "backend/audit_ohlcv_archives.py"
   workflow_dispatch:
 
 permissions:

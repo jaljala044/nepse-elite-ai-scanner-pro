@@ -90,7 +90,7 @@ class RefreshTests(unittest.TestCase):
         manifest, parsed = self.validate()
         with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "test.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
             report = refresh.apply_release(self.path, "a"*64, manifest, parsed,
-                                            database.persist_import, database.connect, database.load_state)
+                                            database.persist_reviewed_release, database.connect, database.load_state)
         self.assertEqual(report["status"],"readback_verified")
         self.assertEqual(report["rows"],1)
         self.assertTrue((self.root / ".last-applied-test-only").is_file())
@@ -102,15 +102,42 @@ class RefreshTests(unittest.TestCase):
         with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "retry.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
             with self.assertRaisesRegex(ValueError, "runtime readback mismatch"):
                 refresh.apply_release(self.path, "b"*64, manifest, parsed,
-                                      database.persist_import, database.connect,
+                                      database.persist_reviewed_release, database.connect,
                                       lambda: ({}, []))
             self.assertFalse((self.root / ".last-applied-test-only").exists())
             report = refresh.apply_release(self.path, "b"*64, manifest, parsed,
-                                           database.persist_import, database.connect, database.load_state)
+                                           database.persist_reviewed_release, database.connect, database.load_state)
             self.assertEqual(report["batch_id"], "release:" + "b"*64)
             con = database.connect()
             try:
                 self.assertEqual(con.execute("SELECT count(*) FROM ingestion_batches").fetchone(), (1,))
                 self.assertEqual(con.execute("SELECT count(*) FROM daily_ohlcv").fetchone(), (1,))
+            finally:
+                con.close()
+
+    def test_reviewed_quarantine_metadata_rejected(self):
+        self.reviewed[("TEST", "2020-01-02")]["quarantined"] = True
+        with self.assertRaisesRegex(ValueError, "quarantined reviewed record"):
+            self.validate()
+
+    def test_reserved_source_label_rejected(self):
+        from app import database
+        with self.assertRaisesRegex(ValueError, "Reserved release"):
+            database.persist_import("reviewed-release:" + "a"*64, {})
+
+    def test_quarantine_span_rejected_before_commit(self):
+        from unittest.mock import patch
+        from app import database
+        from datetime import date
+        _, parsed = self.validate()
+        later = {"TEST": [dict(parsed["TEST"][0], date=date(2020, 1, 6))]}
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "span.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value={("TEST","2020-01-05")}):
+            database.persist_import("fixture", parsed)
+            with self.assertRaisesRegex(ValueError, "quarantined history span"):
+                database.persist_reviewed_release("reviewed-release:" + "c"*64, later)
+            con = database.connect()
+            try:
+                self.assertEqual(con.execute("SELECT count(*) FROM daily_ohlcv").fetchone(), (1,))
+                self.assertEqual(con.execute("SELECT count(*) FROM ingestion_batches").fetchone(), (1,))
             finally:
                 con.close()

@@ -49,7 +49,7 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
                 self.assertIn("line_1:legacy_invalid_decision_id_withheld",
                               result["warnings"])
 
-    def test_legacy_invalid_decision_ids_remain_auditable_but_block_append_and_activation(self):
+    def test_legacy_invalid_decision_ids_remain_auditable_and_allow_valid_append(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "ledger.jsonl"
             events = []
@@ -75,21 +75,48 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             self.assertTrue(result["valid"])
             self.assertEqual(len(result["warnings"]), 2)
             self.assertEqual(path.read_text().splitlines(), original_lines)
-            # The legacy malformed revoke cannot reactivate the earlier valid
-            # promotion, and the malformed promotion itself is never admitted.
             self.assertEqual(active_promoted_record_ids(path), set())
 
-            before_append = path.read_bytes()
-            with self.assertRaisesRegex(ValueError, "legacy invalid decision IDs"):
-                append_promotion_event(path, {
-                    "decision_id": "valid-next", "action": "reject",
-                    "record_id": None, "accepted": False,
-                })
-            self.assertEqual(path.read_bytes(), before_append)
+            appended = append_promotion_event(path, {
+                "decision_id": "valid-next", "action": "reject",
+                "record_id": None, "accepted": False,
+            })
+            self.assertFalse(appended["idempotent"])
             after = verify_promotion_ledger(path)
             self.assertTrue(after["valid"])
-            self.assertEqual(len(after["events"]), 3)
+            self.assertEqual(len(after["events"]), 4)
             self.assertEqual(len(after["warnings"]), 2)
+            self.assertEqual(active_promoted_record_ids(path), set())
+
+    def test_valid_revocation_after_unrelated_legacy_warning(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            promotion = {
+                "decision_id": "promote-A", "action": "promote",
+                "record_id": "RECORD-A", "accepted": True,
+                "previous_event_sha256": None,
+            }
+            promotion["event_sha256"] = _event_hash(promotion)
+            legacy = {
+                "decision_id": "", "action": "promote",
+                "record_id": "RECORD-B", "accepted": True,
+                "previous_event_sha256": promotion["event_sha256"],
+            }
+            legacy["event_sha256"] = _event_hash(legacy)
+            path.write_text(
+                json.dumps(promotion, sort_keys=True, separators=(",", ":")) + "\n"
+                + json.dumps(legacy, sort_keys=True, separators=(",", ":")) + "\n"
+            )
+            self.assertEqual(active_promoted_record_ids(path), {"RECORD-A"})
+
+            appended = append_promotion_event(path, {
+                "decision_id": "revoke-A", "action": "revoke",
+                "record_id": "RECORD-A", "accepted": False,
+            })
+            self.assertFalse(appended["idempotent"])
+            audit_result = verify_promotion_ledger(path)
+            self.assertTrue(audit_result["valid"])
+            self.assertEqual(len(audit_result["warnings"]), 1)
             self.assertEqual(active_promoted_record_ids(path), set())
 
     def test_recordless_refused_revocation_is_audit_only_for_pinned_provider_snapshot(self):

@@ -347,6 +347,8 @@ def append_promotion_event(
     a checkpoint remains immutable and ordinary legacy appends retain their
     existing bounded behavior.
     """
+    if not isinstance(event, dict):
+        raise ValueError("invalid_promotion_event")
     rotation_values = (
         rotation_config_path, rotation_root, rotation_signer_id, rotation_signing_key,
     )

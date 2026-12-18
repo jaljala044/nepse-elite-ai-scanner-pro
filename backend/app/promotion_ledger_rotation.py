@@ -112,6 +112,7 @@ def rotate_promotion_ledger(
     rotation_root: str | Path,
     signer_id: str,
     signing_key: bytes,
+    writers_quiesced: bool = False,
     failure_hook: Callable[[str], None] | None = None,
 ) -> dict:
     """Publish one generation, then atomically pin it in provider config.
@@ -120,6 +121,8 @@ def rotate_promotion_ledger(
     replacement, the old config remains authoritative and artifacts are
     harmless immutable orphans. After replacement, startup validates all pins.
     """
+    if writers_quiesced is not True:
+        raise ValueError("rotation_requires_all_ledger_writers_quiesced")
     config = Path(config_path)
     root = Path(rotation_root)
     if not config.is_absolute() or not root.is_absolute():
@@ -156,8 +159,20 @@ def rotate_promotion_ledger(
         str(lock_path), os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
         0o600,
     )
+    ledger_fd = None
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        ledger_fd = os.open(
+            str(ledger_path),
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_CLOEXEC", 0),
+        )
+        ledger_info = os.fstat(ledger_fd)
+        if not stat.S_ISREG(ledger_info.st_mode):
+            raise ValueError("rotation_ledger_must_be_regular_file")
+        # Also acquire the replaceable inode lock for compatibility with
+        # pre-sidecar appenders during the maintenance/quiescence window.
+        fcntl.flock(ledger_fd, fcntl.LOCK_EX)
         current_config_bytes = _read_regular_file(
             str(config), limit=1024 * 1024, private=True,
         )
@@ -269,6 +284,13 @@ def rotate_promotion_ledger(
         }
     finally:
         try:
-            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            if ledger_fd is not None:
+                try:
+                    fcntl.flock(ledger_fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(ledger_fd)
         finally:
-            os.close(lock_fd)
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            finally:
+                os.close(lock_fd)

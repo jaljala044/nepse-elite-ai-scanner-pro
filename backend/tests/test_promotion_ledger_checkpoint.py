@@ -85,7 +85,8 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             self.assertEqual(by_record["A"]["action"], "revoke")
             self.assertEqual(by_record["A"]["checkpoint_original_action"], "reject")
             self.assertEqual(by_record["B"]["action"], "promote")
-            self.assertEqual(by_record["B"]["checkpoint_original_action"], "promote")
+            self.assertIs(by_record["B"]["accepted"], True)
+            self.assertFalse(any(key.startswith("checkpoint_") for key in by_record["B"]))
 
     def test_refused_promotion_preserves_prior_active_state_and_capture_body(self):
         with TemporaryDirectory() as directory:

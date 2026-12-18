@@ -165,7 +165,6 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
 
 
     def test_signed_rotation_manifest_binds_archive_checkpoint_and_generation(self):
-        import hmac
         from app.promotion_ledger_checkpoint import (
             build_signed_rotation_manifest,
             verify_signed_rotation_manifest,

@@ -146,7 +146,7 @@ class DecisionEngineTests(unittest.TestCase):
         result = evaluate_horizon("TEST", "SWING", self.stage1, self.stage2,
                                   self.plan, "ohlcv:1")
         self.assertEqual(result["action"], "NO_TRADE")
-        self.assertIn("missing_stage_evidence_references", result["reasons"])
+        self.assertIn("malformed_stage_evidence_references", result["reasons"])
 
     def test_distribution_triggers_sell_for_existing_holder(self):
         stage2 = dict(self.stage2)

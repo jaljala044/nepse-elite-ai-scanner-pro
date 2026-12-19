@@ -154,7 +154,8 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
         "invalid_rows": invalid_rows,
         "repeated_adjacent_calendar_rows": repeated_adjacent_calendar_rows,
         "repeated_weekly_closure_rows": repeated_weekly_closure_rows,
-        "repeated_scheduled_trading_weekday_rows": repeated_scheduled_trading_weekday_rows,\n        "unclassified_calendar_rows": unclassified_calendar_rows,
+        "repeated_scheduled_trading_weekday_rows": repeated_scheduled_trading_weekday_rows,
+        "unclassified_calendar_rows": unclassified_calendar_rows,
         "observations": dict(observations),
     }
 

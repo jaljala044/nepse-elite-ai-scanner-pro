@@ -3,6 +3,7 @@ import unittest
 import httpx
 import os
 import tempfile
+import time
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from capture_nepse_conflict_ohlcv import analyze_history_payload, request_date_specific_price_volume, request_today_price_without_host_header, request_today_price_with_browser_headers, configure_nepse_timezone, fetch_official_company_floorsheet_clean
@@ -18,8 +19,16 @@ def conflict():
 
 class NepseConflictOhlcvCaptureTests(unittest.TestCase):
 
+    def setUp(self):
+        self._saved_tz = os.environ.get("TZ")
 
-
+    def tearDown(self):
+        if self._saved_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = self._saved_tz
+        if hasattr(time, "tzset"):
+            time.tzset()
 
 
 

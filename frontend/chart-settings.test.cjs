@@ -125,12 +125,14 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
   return {ok:true,status:200,json:async()=>({revision:pendingRevision})};
  };
  const pendingFirst=boot(pendingStore,false,false,undefined,pendingFetch);await pendingFirst.settle();
- assert.deepEqual(JSON.parse(pendingStore.get("nepse.chart.account-sync.v1")),{dirty:true,baseRevision:0,ownerKey:ownerA});
+ const pendingMarker=JSON.parse(pendingStore.get("nepse.chart.account-sync.v1"));assert.equal(pendingMarker.dirty,true);assert.equal(pendingMarker.baseRevision,0);assert.equal(pendingMarker.ownerKey,ownerA);assert.equal(pendingMarker.generation,1);
  assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
  const pendingSecond=boot(pendingStore,false,false,undefined,pendingFetch);await pendingSecond.settle();await pendingSecond.settle();
  assert.equal(pendingRevision,1);assert.equal(pendingStore.has("nepse.chart.account-sync.v1"),false);
  assert.equal(pendingStore.get(ownerBindingKey),ownerA);
  assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
+ assert.match(pendingSecond.element("chart-settings-status").textContent,/synchronized/);
+ assert.match(pendingSecond.element("chart-layout-status").textContent,/synchronized/);
  // A competing account revision prompts rather than replacing an unsynchronized local copy.
  const conflictStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:24}})],[layoutKey,"[]"],[ownerBindingKey,ownerA],["nepse.chart.account-sync.v1",JSON.stringify({dirty:true,baseRevision:0,ownerKey:ownerA})]]);
  const conflictFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerB})});

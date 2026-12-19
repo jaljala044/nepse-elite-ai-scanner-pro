@@ -526,6 +526,30 @@ class PortfolioRouteTests(unittest.TestCase):
             f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
         ).json()["rules"], [])
 
+    def test_alert_api_rejects_closed_holding_without_changing_preferences(self):
+        portfolio_id = self.client.post(
+            "/v1/portfolios", headers=self.headers, json={"name": "Closed holding"},
+        ).json()["id"]
+        base = f"/v1/portfolios/{portfolio_id}"
+        for side, day in (("BUY", "2026-01-01"), ("SELL", "2026-01-02")):
+            self.assertEqual(self.client.post(
+                f"{base}/transactions", headers=self.headers,
+                json={"symbol": "CFCL", "side": side, "quantity": "2",
+                      "price": "100", "fees": "0", "trade_date": day},
+            ).status_code, 201)
+        self.assertEqual(self.client.put(
+            f"{base}/preferences/CFCL", headers=self.headers,
+            json={"horizon": "short_term", "risk_preference": "balanced"},
+        ).status_code, 200)
+        self.assertEqual(self.client.post(
+            f"{base}/alerts", headers=self.headers,
+            json={"symbol": "CFCL", "rule_type": "price_above",
+                  "config": {"threshold": "120"}},
+        ).status_code, 404)
+        self.assertEqual(self.client.get(
+            f"{base}/alerts", headers=self.headers,
+        ).json()["rules"], [])
+
     def test_alert_api_rejects_unknown_fields_and_invalid_rule_config(self):
         portfolio = self.client.post(
             "/v1/portfolios", headers=self.headers, json={"name": "Alerts validation"}

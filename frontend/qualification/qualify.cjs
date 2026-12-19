@@ -663,17 +663,38 @@ async function main() {
       "10 chart loads of 400 synthetic candles; watch heap growth");
   }
 
-  // PWA cache isolation
+  // PWA cache isolation: the control is only meaningful when a worker
+  // actually controls this page and has populated the versioned app-shell cache.
   const pwa = await evaluate(ws, `(async () => {
-    if (!('caches' in window)) return { supported: false };
+    if (!('serviceWorker' in navigator) || !('caches' in window))
+      return { supported: false, exercised: false, reason: 'service worker or Cache Storage unsupported' };
+    let ready = false;
+    try {
+      await Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('service worker readiness timeout')), 7000))]);
+      ready = true;
+    } catch (e) { return { supported: true, exercised: false, reason: e.message }; }
+    if (!navigator.serviceWorker.controller)
+      return { supported: true, exercised: false, ready, controlled: false, reason: 'page has no controlling service worker' };
     const keys = await caches.keys();
+    const shellKey = keys.find(k => /^nepse-shell-/.test(k));
+    if (!shellKey)
+      return { supported: true, exercised: false, ready, controlled: true, caches: keys, reason: 'versioned application shell cache missing' };
+    const shell = await caches.open(shellKey);
+    const entries = await shell.keys();
+    const shellUrls = entries.map(r => new URL(r.url).pathname);
+    const shellAssetsPresent = shellUrls.some(p => p.endsWith('/index.html')) &&
+      shellUrls.some(p => p.endsWith('/styles.css'));
     const apiCached = [];
-    for (const k of keys) { const c = await caches.open(k); const reqs = await c.keys();
+    for (const k of keys) { const cache = await caches.open(k); const reqs = await cache.keys();
       for (const r of reqs) if (r.url.includes('/v1/') || r.url.includes('/health')) apiCached.push(r.url); }
-    return { supported: true, caches: keys, apiCached };
+    return { supported: true, exercised: true, ready, controlled: true, caches: keys,
+      shellKey, shellEntryCount: entries.length, shellAssetsPresent, apiCached };
   })()`);
-  rec("pwa-cache-isolation", pwa.supported === false || pwa.apiCached.length === 0,
-    pwa, "service-worker caches must not store API responses");
+  rec("pwa-cache-isolation",
+    pwa.supported === true && pwa.exercised === true && pwa.ready === true &&
+    pwa.controlled === true && pwa.shellAssetsPresent === true && pwa.apiCached.length === 0,
+    pwa, "requires active controller + populated versioned shell cache + zero cached API responses");
 
   rec("uncaught-runtime-exceptions", runtimeExceptions.length === 0,
     { count: runtimeExceptions.length, exceptions: runtimeExceptions },

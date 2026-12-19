@@ -1,6 +1,6 @@
 import unittest
 
-from build_ohlcv_recovery_overlay import _matches_candidate_to_secondary, _matching_secondary_rows, _merge_secondary_with_open, _merge_raw_open_high_with_secondary, _valid_candidate_ohlcv, build_overlay
+from build_ohlcv_recovery_overlay import _matches_candidate_to_secondary, _matching_secondary_rows, _merge_secondary_with_open, _merge_raw_open_high_with_secondary, _valid_candidate_ohlcv, build_overlay, merge_floor_manifests
 
 
 class RecoveryOverlayTests(unittest.TestCase):
@@ -13,6 +13,20 @@ class RecoveryOverlayTests(unittest.TestCase):
         duplicate = {"symbol": "MERO", "date": "2026-04-24"}
         with self.assertRaisesRegex(ValueError, "duplicate or invalid floorsheet evidence key"):
             build_overlay({}, {"candidates": []}, {"records": [duplicate, duplicate]})
+
+    def test_additional_floor_manifest_merges_pins_and_records(self):
+        primary = {"source_repositories": {"smc": {"commit_sha": "a"}}, "records": [{"symbol": "MERO", "date": "2026-04-24"}]}
+        additional = {"source_repositories": {"history": {"commit_sha": "b"}, "smc": {"commit_sha": "a"}}, "records": [{"symbol": "API", "date": "2016-09-12"}], "non_trading_sessions": [{"symbol": "API", "date": "2016-09-03"}]}
+        merged = merge_floor_manifests(primary, [additional])
+        self.assertEqual(merged["source_repositories"]["history"]["commit_sha"], "b")
+        self.assertEqual(len(merged["records"]), 2)
+        self.assertEqual(len(merged["non_trading_sessions"]), 1)
+
+    def test_conflicting_additional_floor_manifest_pin_is_rejected(self):
+        primary = {"source_repositories": {"history": {"commit_sha": "a"}}, "records": []}
+        additional = {"source_repositories": {"history": {"commit_sha": "b"}}, "records": []}
+        with self.assertRaisesRegex(ValueError, "conflicting source repository pin"):
+            merge_floor_manifests(primary, [additional])
 
     def test_candidate_requires_all_non_open_fields_and_open_in_range(self):
         candidate = {"candidate_evidence": {"values": {

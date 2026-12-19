@@ -88,6 +88,14 @@ assert.equal(concentration([
 assert.equal(concentration([
   { symbol: "A", share_bps: 0 }, { symbol: "B", share_bps: 10000 }
 ]), null);
+const oneHundredOne = concentration(allocation(
+  Array.from({ length: 101 }, (_, index) => ({
+    symbol: "S" + String(index).padStart(3, "0"), cost_basis: "1"
+  }))
+));
+assert.ok(oneHundredOne);
+assert.ok(oneHundredOne.effective_positions_centi > 10000);
+assert.notEqual(effectivePositions(oneHundredOne.effective_positions_centi), "UNKNOWN");
 assert.equal(effectivePositions(99), "UNKNOWN");
-assert.equal(effectivePositions(10001), "UNKNOWN");
-console.log("portfolio cost-basis concentration: 11 additional assertions passed");
+assert.equal(effectivePositions(1000001), "UNKNOWN");
+console.log("portfolio cost-basis concentration: 14 additional assertions passed");

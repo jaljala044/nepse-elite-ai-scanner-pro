@@ -123,6 +123,38 @@ def reconcile(
                     }
                     if len(matches) > 1 and len(signatures) > 1:
                         status = "secondary_date_duplicate_ambiguous"
+                        output.append({
+                            "symbol": symbol,
+                            "trade_date": day,
+                            "smc_source_commit": source_commit,
+                            "smc_source_path": file_audit.get("path"),
+                            "smc_source_file_sha256": file_audit.get("sha256"),
+                            "smc_source_csv_line": invalid.get("line"),
+                            "smc_raw_ohlcv": raw_row,
+                            "secondary_source_repository": SOURCE_REPOSITORY,
+                            "secondary_source_commit": SOURCE_COMMIT,
+                            "secondary_source_path": f"data/{symbol}_2000-01-01_2021-12-31.csv",
+                            "secondary_source_file_sha256": file_sha256,
+                            "secondary_source_git_blob_sha1": blob_sha,
+                            "secondary_duplicate_count": len(matches),
+                            "secondary_rows": [
+                                {
+                                    "total_transactions": item.get("Total Transactions"),
+                                    "volume": item.get("Total Traded Shares"),
+                                    "high": item.get("Max. Price"),
+                                    "low": item.get("Min. Price"),
+                                    "close": item.get("Close Price"),
+                                    "open": None,
+                                }
+                                for item in matches
+                            ],
+                            "open_status": "not_provided_by_secondary_source",
+                            "status": status,
+                            "canonical_promotion_allowed": False,
+                            "training_use_allowed": False,
+                            "production_use_allowed": False,
+                        })
+                        emitted_detail = True
                     else:
                         alt = matches[0]
                         comparisons = {

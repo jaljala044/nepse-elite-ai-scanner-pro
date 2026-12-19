@@ -8,7 +8,8 @@ SOURCE_COMMIT = "ef9e217cd143f840ab22521b51293284d8e7a063"
 EXTERNAL_COMMIT = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
 
 
-def fixture(raw, external, *, external_status="matched_symbol", source_row=None,\n            classification="partial_or_conflicting"):
+def fixture(raw, external, *, external_status="matched_symbol", source_row=None,
+            classification="partial_or_conflicting"):
     source = source_row or {
         "open": raw["Open"], "high": raw["High"], "low": raw["Low"],
         "close": raw["Close"], "volume": raw["Volume"],

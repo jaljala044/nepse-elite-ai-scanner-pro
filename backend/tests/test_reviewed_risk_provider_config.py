@@ -171,6 +171,25 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         marker = json.loads(checkpoint[0])
         self.assertEqual(marker["checkpoint_format"], 1)
 
+    def test_actual_handoff_keeps_previous_provider_schema_and_format_one(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-handoff"
+        rotation_root.mkdir(mode=0o700)
+        key = b"provider-rotation-test-key-material-32-bytes"
+        result = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root,
+            signer_id="synthetic-rotation", signing_key=key,
+            writers_quiesced=True,
+        )
+        self.assertEqual(result["generation"], 1)
+        config = json.loads(self.config.read_text())
+        self.assertNotIn("rotation_initial_ledger_path", config)
+        self.assertNotIn("rotation_initial_ledger_sha256", config)
+        marker = json.loads(Path(config["ledger_path"]).read_text().splitlines()[0])
+        self.assertEqual(marker["checkpoint_format"], 1)
+        self.assertIsNotNone(load_reviewed_risk_provider(self.config))
+
     def test_rotation_append_derives_root_from_trusted_config(self):
         self.enable_rotation()
         checkpoint_path = Path(self.document["ledger_path"])

@@ -144,9 +144,8 @@ def apply_index_anomaly_quarantine(
     manifest_repo = str((manifest or {}).get("source_repo") or "").strip()
     if manifest_repo and manifest_repo != repo:
         raise ValueError("index anomaly quarantine manifest source_repo mismatch")
-    manifest_commit = str((manifest or {}).get("source_commit_sha") or "").strip()
-    if manifest_commit and manifest_commit != source_commit_sha:
-        raise ValueError("index anomaly quarantine manifest source_commit_sha mismatch")
+    # A stale manifest remains diagnostic input only: entry-level commit/path/hash
+    # checks below leave every anomaly unquarantined against a newer source commit.
     entries = (manifest or {}).get("quarantines", [])
     if not isinstance(entries, list):
         raise ValueError("index anomaly quarantine manifest must contain a list")

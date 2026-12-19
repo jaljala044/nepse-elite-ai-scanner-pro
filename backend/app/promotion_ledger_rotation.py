@@ -413,7 +413,7 @@ def _atomic_replace_config(config_path: Path, config_bytes: bytes,
 
 
 def _assert_history_budget(root: Path, additions: list[dict]) -> None:
-    """Budget new bytes while allowing exact, immutable pre-pin retry reuse."""
+    """Count every retained regular file and enforce the next scan's hard limits."""
     proposed: dict[str, bytes] = {}
     for generation in additions:
         for name_key, bytes_key in (
@@ -426,70 +426,53 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
                 raise ValueError("rotation_retry_artifact_name_conflict")
             proposed[name] = payload
 
-    total = 0
-    # Continuation discovery scans every direct-child regular file up to the
-    # manifest-size bound, not only files with our artifact prefixes. Count
-    # that exact inventory here so publication cannot pin a generation whose
-    # next retry will fail because unrelated/orphan small files exhaust the
-    # discovery count or byte ceiling.
-    discovery_scan_bytes = 0
-    discovery_scan_files = 0
-    small_artifact_bytes = 0
+    total_bytes = 0
+    small_file_bytes = 0
+    small_file_count = 0
+    existing_names: set[str] = set()
     for item in root.iterdir():
-        if item.name.endswith(".rotation.lock") or item.is_symlink():
+        if item.name.endswith(".rotation.lock"):
             continue
         try:
             info = item.lstat()
         except FileNotFoundError:
             continue
-        if stat.S_ISREG(info.st_mode) and info.st_size <= 256 * 1024:
-            if stat.S_IMODE(info.st_mode) & 0o077:
-                raise ValueError("configuration_file_permissions_invalid")
-            discovery_scan_bytes += info.st_size
-            discovery_scan_files += 1
-
-    for name, payload in proposed.items():
-        path = root / name
-        try:
-            info = path.lstat()
-        except FileNotFoundError:
-            total += len(payload)
-            if len(payload) <= 256 * 1024:
-                discovery_scan_bytes += len(payload)
-                discovery_scan_files += 1
-                small_artifact_bytes += len(payload)
-            continue
-        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
-                or stat.S_IMODE(info.st_mode) & 0o077):
+        if stat.S_ISLNK(info.st_mode):
             raise ValueError("rotation_history_artifact_type_invalid")
-        existing = _read_regular_file(str(path), limit=len(payload), private=True)
-        if existing != payload:
-            raise ValueError("rotation_retry_artifact_content_conflict")
-        # Count an existing exact artifact once, but do not charge the proposed
-        # payload a second time. It will be skipped in the inventory below.
-        total += info.st_size
-
-    for item in root.iterdir():
-        if not item.name.startswith(("archive-", "checkpoint-", "manifest-")):
+        if not stat.S_ISREG(info.st_mode):
             continue
-        info = item.lstat()
-        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
-                or stat.S_IMODE(info.st_mode) & 0o077):
+        if stat.S_IMODE(info.st_mode) & 0o077:
             raise ValueError("rotation_history_artifact_type_invalid")
-        if item.name not in proposed:
-            total += info.st_size
+        existing_names.add(item.name)
+        total_bytes += info.st_size
         if info.st_size <= 256 * 1024:
-            small_artifact_bytes += info.st_size
-        if total > MAX_ROTATION_HISTORY_BYTES:
-            raise ValueError("rotation_history_byte_budget_exhausted")
-    if total > MAX_ROTATION_HISTORY_BYTES:
+            small_file_bytes += info.st_size
+            small_file_count += 1
+        payload = proposed.get(item.name)
+        if payload is not None:
+            existing = _read_regular_file(str(item), limit=len(payload), private=True)
+            if existing != payload:
+                raise ValueError("rotation_retry_artifact_content_conflict")
+
+    # Include every new artifact regardless of its basename. The provider
+    # accepts safe caller-selected names, so prefix-based accounting can
+    # silently omit valid retained history and exceed the later scan ceiling.
+    for name, payload in proposed.items():
+        if name in existing_names:
+            continue
+        total_bytes += len(payload)
+        if len(payload) <= 256 * 1024:
+            small_file_bytes += len(payload)
+            small_file_count += 1
+
+    if total_bytes > MAX_ROTATION_HISTORY_BYTES:
         raise ValueError("rotation_history_byte_budget_exhausted")
-    # The retained-artifact budget includes large archived files; add only
-    # non-artifact small files to that total to conservatively bound the next
-    # chain traversal without double-counting small manifests/checkpoints.
-    effective_scan_bytes = total + discovery_scan_bytes - small_artifact_bytes
-    if (effective_scan_bytes > MAX_ROTATION_HISTORY_BYTES
-            or discovery_scan_files > MAX_ROTATION_HISTORY_GENERATIONS * 3):
+    # The history reader scans all small direct-child files, plus large
+    # manifest/archive/checkpoint files in the verified chain. Counting all
+    # retained files here is deliberately conservative and supports legacy
+    # names without weakening the 512 MiB hard admission ceiling.
+    if (small_file_bytes > MAX_ROTATION_HISTORY_BYTES
+            or small_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 4):
         raise ValueError("rotation_history_scan_limit_exceeded")
 
 

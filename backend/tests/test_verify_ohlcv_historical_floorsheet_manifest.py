@@ -1,3 +1,4 @@
+import copy
 import csv
 import hashlib
 import tempfile
@@ -85,6 +86,30 @@ class HistoricalFloorsheetManifestTests(unittest.TestCase):
                 "historical_rows_verified": 1, "transaction_records_verified": 2,
                 "duplicate_transaction_ids": 0, "non_trading_sessions_verified": 1,
             })
+
+            wrong_record_day = copy.deepcopy(manifest)
+            wrong_record_day["records"][0]["date"] = "2016-09-13"
+            wrong_record_day["floorsheet_files"][0]["date"] = "2016-09-13"
+            with self.assertRaisesRegex(ValueError, "floorsheet path/session mismatch"):
+                verify_manifest(wrong_record_day, root)
+
+            wrong_exclusion_day = copy.deepcopy(manifest)
+            wrong_exclusion_day["non_trading_sessions"][0]["date"] = "2016-09-10"
+            with self.assertRaisesRegex(ValueError, "floorsheet_path path/session mismatch"):
+                verify_manifest(wrong_exclusion_day, root)
+
+            floor_path.write_text(
+                "date,transaction_no,symbol,buyer,seller,quantity,rate,amount\\n"
+                "2016-09-13,101,API,1,2,5,10,50\\n"
+                "2016-09-13,102,API,1,2,7,12,84\\n",
+                encoding="utf-8",
+            )
+            wrong_row_date = copy.deepcopy(manifest)
+            changed_blob = git_blob_sha(floor_path)
+            wrong_row_date["floorsheet_files"][0]["history"]["git_blob_sha"] = changed_blob
+            wrong_row_date["records"][0]["verification"]["source_git_blob_sha"] = changed_blob
+            with self.assertRaisesRegex(ValueError, "floorsheet row date mismatch"):
+                verify_manifest(wrong_row_date, root)
 
 
 if __name__ == "__main__":

@@ -557,7 +557,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                   AND p.owner = notification_outbox.owner
                   AND p.deleted_at IS NULL)""")
         clauses = [_DUE_OUTBOX]
-        params: list = [moment_iso, moment_iso]
+        params: list = [moment_iso, moment_iso, moment_iso]
         if owner is not None:
             clauses.append("owner=?")
             params.append(owner)

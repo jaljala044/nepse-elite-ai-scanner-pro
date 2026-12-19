@@ -1,7 +1,8 @@
 """Research-only bridge from signed capture review to the existing risk evaluator.
 
-Not a BUY qualification adapter: the existing engine lacks reviewed production
-trend/structure and volume confirmation rules. All outputs remain NO_TRADE.
+Maps all ten named qualification gates to signed risk-input and reviewed OHLCV
+evidence. It never activates BUY: bronze records remain provisional until
+independently verified and final, and deployment activation is a separate gate.
 Configuration and attestations must be provided by the server, never HTTP.
 """
 from __future__ import annotations
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any, Mapping
 import re
 import hashlib
+import json
 
 from .buy_qualification import (
     _ACTIVE_POLICY_VERSION, _ALLOWED_HORIZONS, _POLICY_FRESHNESS, _REQUIRED_GATES,
@@ -40,9 +42,9 @@ _INPUT_FIELDS = frozenset({"value", "alignment", "excess_return", "metrics",
                            "reward_risk", "as_of", "turnover", "spread_pct"})
 
 
-# Map only equivalent legacy checks. A descriptive pass is not authorization.
-# In particular, distribution/false-breakout checks do not prove confirmed
-# trend structure, and a liquidity percentile is not execution approval.
+# Map only equivalent legacy checks here. Trend/structure and volume are
+# separately derived from the signed, reviewed OHLCV history below; distribution
+# and false-breakout flags are not substitutes for those price-derived gates.
 _RESEARCH_GATE_GROUPS = {
     "data_quality": ("stale_or_invalid_data", "unresolved_chronology", "quarantined_records"),
     "market_regime": ("market_regime",),
@@ -58,6 +60,140 @@ _RESEARCH_GATE_GROUPS = {
 _UNMAPPED_RISK_CHECKS = ("distribution_risk", "late_stage_advance",
                          "false_breakout", "position_concentration",
                          "fundamental_valuation_evidence")
+
+# Bind every BUY prerequisite to the exact signed capture slots that support it.
+# The legacy evaluator remains authoritative for its existing checks; price-only
+# gates are derived from the verified OHLCV history and its reviewed session calendar.
+_GATE_LEGACY_GROUPS = {
+    "data_quality": ("stale_or_invalid_data", "unresolved_chronology",
+                     "quarantined_records"),
+    "market_regime": ("market_regime",),
+    "sector_strength": ("sector_participation",),
+    "relative_strength": ("relative_strength",),
+    "broker_trust": ("unsupported_broker_identity",),
+    "liquidity_execution": ("illiquidity", "execution_settlement"),
+    "corporate_action": ("corporate_action_uncertainty",),
+    "reward_risk": ("reward_risk",),
+}
+_GATE_SOURCE_SLOTS = {
+    "data_quality": ("data_freshness", "chronology_status",
+                     "quarantine_status", "price_history"),
+    "market_regime": ("market_regime",),
+    "sector_strength": ("sector_participation",),
+    "trend_structure": ("price_history",),
+    "relative_strength": ("relative_strength",),
+    "volume_confirmation": ("price_history",),
+    "broker_trust": ("broker_identity_status",),
+    "liquidity_execution": ("liquidity", "execution_constraints"),
+    "corporate_action": ("corporate_action_status",),
+    "reward_risk": ("reward_risk",),
+}
+_PRICE_HISTORY_GATES = frozenset({
+    "data_quality", "trend_structure", "volume_confirmation",
+})
+
+
+def _combine_gate_statuses(statuses: list[str]) -> str:
+    """Combine source checks without turning missing or invalid checks into passes."""
+    allowed = {"pass", "warn", "block", "unavailable"}
+    if not statuses or any(status not in allowed for status in statuses):
+        return "unavailable"
+    if "block" in statuses:
+        return "block"
+    if "unavailable" in statuses:
+        return "unavailable"
+    if "warn" in statuses:
+        return "warn"
+    return "pass"
+
+
+def _map_bound_named_gates(legacy: dict, price_features: dict | None,
+                           refs: list[dict]) -> dict:
+    """Map signed source checks into the exact qualification gate vocabulary.
+
+    A gate can be trusted only when its source records passed signed readback,
+    every legacy prerequisite is authenticated, and history-derived gates have
+    current, complete, independently verified session coverage. This maps
+    evidence; it does not activate production or authorize a recommendation.
+    """
+    legacy_gates = legacy.get("gates", {}) if isinstance(legacy, dict) else {}
+    refs_by_slot = {
+        ref.get("slot"): ref for ref in refs if isinstance(ref, dict)
+    }
+    price_checks = (
+        price_features.get("research_checks", {})
+        if isinstance(price_features, dict) else {}
+    )
+    history_ref = refs_by_slot.get("price_history")
+    history_verified = (
+        isinstance(price_features, dict)
+        and price_features.get("session_coverage_status") == "current"
+        and isinstance(history_ref, dict)
+        and isinstance(history_ref.get("record_id"), str)
+        and _HEX.fullmatch(history_ref["record_id"]) is not None
+        and isinstance(history_ref.get("raw_sha256"), str)
+        and _HEX.fullmatch(history_ref["raw_sha256"]) is not None
+        and isinstance(history_ref.get("normalized_sha256"), str)
+        and _HEX.fullmatch(history_ref["normalized_sha256"]) is not None
+    )
+    global_eligible = legacy.get("eligible") is True
+    global_trusted = legacy.get("trusted_eligible") is True
+    mapped = {}
+
+    for name in _REQUIRED_GATES:
+        legacy_names = _GATE_LEGACY_GROUPS.get(name, ())
+        supporting = {}
+        statuses = []
+        for legacy_name in legacy_names:
+            item = legacy_gates.get(legacy_name)
+            status = item.get("status") if isinstance(item, dict) else "unavailable"
+            supporting[legacy_name] = status
+            statuses.append(status)
+        if name in _PRICE_HISTORY_GATES:
+            status = price_checks.get(name, "unavailable")
+            supporting["price_history:" + name] = status
+            statuses.append(status)
+            if not history_verified:
+                supporting["price_history:coverage"] = "unavailable"
+                statuses.append("unavailable")
+
+        source_slots = _GATE_SOURCE_SLOTS[name]
+        source_refs = [refs_by_slot[slot] for slot in source_slots
+                       if slot in refs_by_slot]
+        if len(source_refs) != len(source_slots):
+            statuses.append("unavailable")
+        research_status = _combine_gate_statuses(statuses)
+
+        # Sector participation may warn when alignment is improving but excess
+        # return is not yet positive; the risk evaluator treats that as a warning.
+        # Trend, structure, volume and data-quality gates require an explicit pass.
+        status_eligible = (
+            research_status == "pass"
+            or (name == "sector_strength" and research_status == "warn")
+        )
+        eligible = status_eligible and global_eligible
+        trusted_eligible = (
+            eligible and global_trusted
+            and (name not in _PRICE_HISTORY_GATES or history_verified)
+        )
+        gate = {
+            "status": research_status,
+            "research_status": research_status,
+            "production_status": "not_activated",
+            "eligible": eligible,
+            "trusted_eligible": trusted_eligible,
+            "source_slots": list(source_slots),
+            "source_record_ids": [ref["record_id"] for ref in source_refs],
+            "source_sha256s": [ref["raw_sha256"] for ref in source_refs],
+            "supporting_checks": supporting,
+            "global_risk_eligible": global_eligible,
+            "global_risk_trusted_eligible": global_trusted,
+        }
+        if name in _PRICE_HISTORY_GATES and history_ref is not None:
+            gate["price_history_record_id"] = history_ref["record_id"]
+            gate["price_history_normalized_sha256"] = history_ref["normalized_sha256"]
+        mapped[name] = gate
+    return mapped
 
 
 def _describe_named_gates(legacy: dict) -> dict:
@@ -100,6 +236,18 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _calendar_day(raw_day: Any) -> date:
+    if isinstance(raw_day, datetime):
+        return raw_day.date()
+    if isinstance(raw_day, date):
+        return raw_day
+    if isinstance(raw_day, str):
+        parsed = date.fromisoformat(raw_day)
+        if parsed.isoformat() == raw_day:
+            return parsed
+    raise ValueError("invalid_open_session_calendar_date")
+
+
 def _verified_open_session_days(session_calendar: Mapping | None,
                                   cutoff: datetime) -> set[str]:
     if not isinstance(session_calendar, Mapping):
@@ -112,26 +260,18 @@ def _verified_open_session_days(session_calendar: Mapping | None,
             "verified_open", "verified_exceptional_open",
         }:
             continue
-        day = None
+        day = _calendar_day(raw_day)
         try:
-            if isinstance(raw_day, datetime):
-                day = raw_day.date()
-            elif isinstance(raw_day, date):
-                day = raw_day
-            elif isinstance(raw_day, str):
-                day = date.fromisoformat(raw_day)
-                if day.isoformat() != raw_day:
-                    continue
-            else:
-                continue
             source_id = evidence.get("source_id")
             raw_digest = evidence.get("raw_evidence_sha256")
             verified_at = _utc(evidence.get("verified_at_utc"), "verified_at_utc")
             if (not isinstance(source_id, str) or not source_id.strip()
-                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest)
+                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest.lower())
                     or verified_at > cutoff):
                 continue
         except (TypeError, ValueError, OverflowError):
+            # Invalid attestations are not eligible. The unresolved-session
+            # pass below will keep the claimed open date from being skipped.
             continue
         # Same-day sessions are not assumed complete without a trusted
         # exchange close timestamp; only prior verified sessions qualify.
@@ -140,10 +280,9 @@ def _verified_open_session_days(session_calendar: Mapping | None,
     return eligible
 
 
-
 def _unresolved_open_session_days(session_calendar: Mapping | None,
                                   cutoff: datetime) -> set[str]:
-    """Keep an open date unresolved when its evidence was not verified by cutoff."""
+    """Treat every unverified or malformed open-session attestation as unresolved."""
     if not isinstance(session_calendar, Mapping):
         return set()
     nepal_day = cutoff.astimezone(
@@ -155,28 +294,22 @@ def _unresolved_open_session_days(session_calendar: Mapping | None,
     for raw_day, evidence in session_calendar.items():
         if not isinstance(evidence, Mapping) or evidence.get("status") not in open_statuses:
             continue
+        day = _calendar_day(raw_day)
+        if day >= nepal_day:
+            continue
+        if evidence.get("status") == "project_accepted_open":
+            unresolved.add(day.isoformat())
+            continue
         try:
-            if isinstance(raw_day, datetime):
-                day = raw_day.date()
-            elif isinstance(raw_day, date):
-                day = raw_day
-            elif isinstance(raw_day, str):
-                day = date.fromisoformat(raw_day)
-                if day.isoformat() != raw_day:
-                    continue
-            else:
-                continue
-            if day >= nepal_day:
-                continue
-            if evidence.get("status") == "project_accepted_open":
-                unresolved.add(day.isoformat())
-                continue
+            source_id = evidence.get("source_id")
+            raw_digest = evidence.get("raw_evidence_sha256")
             verified_at = _utc(evidence.get("verified_at_utc"), "verified_at_utc")
-            if verified_at > cutoff:
+            if (not isinstance(source_id, str) or not source_id.strip()
+                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest.lower())
+                    or verified_at > cutoff):
                 unresolved.add(day.isoformat())
         except (TypeError, ValueError, OverflowError):
-            if day is not None:
-                unresolved.add(day.isoformat())
+            unresolved.add(day.isoformat())
     return unresolved
 
 
@@ -278,7 +411,17 @@ def evaluate_reviewed_risk_snapshot(
             if capture is None:
                 return _denied("reviewed_capture_unavailable")
             record, raw_payload = capture
-            envelope_records[rid] = {**deepcopy(record), "payload_bytes": raw_payload}
+            normalized_bytes = json.dumps(
+                record, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+            normalized_digest = normalized_record_sha256(record)
+            envelope_records[rid] = {
+                **deepcopy(record),
+                "payload_bytes": raw_payload,
+                "normalized_record_bytes": normalized_bytes,
+                "normalized_record_sha256": normalized_digest,
+            }
             if record.get("risk_gate_slot") != slot:
                 return _denied("signed_slot_mismatch")
             if slot == "price_history" and record.get("record_type") != "ohlcv":
@@ -343,20 +486,10 @@ def evaluate_reviewed_risk_snapshot(
             return _denied("promotion_snapshot_changed")
         if hashlib.sha256(_read_bounded_regular_file(manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)).hexdigest() != manifest_sha256:
             return _denied("identity_snapshot_changed")
-        # Bind calculated research results to the same reviewed evidence set.
-        named = _describe_named_gates(legacy)
-        if price_features is not None:
-            history_ref = next(ref for ref in refs if ref["slot"] == "price_history")
-            for name, state in price_features["research_checks"].items():
-                gate = named[name]
-                previous = gate["research_status"]
-                if name == "data_quality":
-                    state = ("block" if "block" in (previous, state) else
-                             "unavailable" if "unavailable" in (previous, state) else
-                             "warn" if "warn" in (previous, state) else "pass")
-                gate["research_status"] = state
-                gate["price_history_record_id"] = history_ref["record_id"]
-                gate["price_history_normalized_sha256"] = history_ref["normalized_sha256"]
+        # Map every required qualification gate to its exact signed evidence
+        # slots. The map remains research-only; canonical finality and production
+        # activation are separate gates and are not inferred here.
+        named = _map_bound_named_gates(legacy, price_features, refs)
         # Exercise the real qualification boundary using original stored
         # bytes and unchanged authoritative statuses. Research review is
         # NOT final certification; no envelope should issue from bronze.
@@ -366,6 +499,9 @@ def evaluate_reviewed_risk_snapshot(
                 "decision_cutoff": decision_cutoff, "policy_version": _ACTIVE_POLICY_VERSION,
                 "evidence_record_ids": tuple(record_ids),
                 "evidence_sha256s": tuple(r["source_payload_sha256"] for r in records),
+                "evidence_normalized_sha256s": tuple(
+                    r["normalized_record_sha256"] for r in records
+                ),
             }
             return {name: {**gate, **binding} for name, gate in named.items()}
 

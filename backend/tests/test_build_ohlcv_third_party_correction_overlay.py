@@ -73,7 +73,7 @@ class ThirdPartyCorrectionOverlayTests(unittest.TestCase):
         self.assertEqual(result["counts"]["candidate_rows"], 0)
         self.assertEqual(result["unresolved"][0]["reason"], "external_candidate_fails_ohlcv_geometry")
 
-    def test_external_row_must_differ_from_invalid_source(self):
+    def test_crosscheck_source_row_must_match_pinned_ledger_row(self):
         raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
                "Low": "790", "Close": "790", "Volume": "10"}
         ledger, report = fixture(raw, {

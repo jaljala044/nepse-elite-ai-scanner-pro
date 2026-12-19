@@ -284,7 +284,7 @@ function queueRemoteSync(){
 async function initializeRemotePreferences(){
  try{
   let response=await remoteRequest("GET");
-  if(!response.ok){remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";return false;}
+  if(!response.ok){remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";status("chart-settings-status",remoteSyncMessage);status("chart-layout-status",remoteSyncMessage);return false;}
   let remote=await response.json();
   if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts))throw Error("Invalid account preference snapshot");
   if(remote.revision===0){
@@ -350,7 +350,7 @@ async function layoutAction(action){
     let id=newLayoutId();while(entries.some(e=>e.id===id))id=newLayoutId();
     const next=[...entries,{id,name,layout}];localStorage.setItem(layoutKey,JSON.stringify(next));
     if(!readLayouts().some(e=>e.id===id))throw Error("Layout save could not be verified; retry.");
-    refreshLayouts();list.value=id;await queueRemoteSync();status("chart-layout-status",remoteSyncMessage||"Saved layout on this browser.");
+    refreshLayouts();list.value=id;localChangesSinceLoad++;await queueRemoteSync();status("chart-layout-status",remoteSyncMessage||"Saved layout on this browser.");
    }else{
     const entry=entries.find(e=>e.id===selected);
     if(!entry){refreshLayouts();throw Error("Saved layout changed in another tab or is no longer available. The list was refreshed; select it again.");}
@@ -358,7 +358,7 @@ async function layoutAction(action){
     else if(action==="delete"){
      const next=entries.filter(e=>e.id!==entry.id);localStorage.setItem(layoutKey,JSON.stringify(next));
      if(readLayouts().some(e=>e.id===entry.id))throw Error("Layout deletion could not be verified; retry.");
-     refreshLayouts();await queueRemoteSync();status("chart-layout-status",remoteSyncMessage||"Deleted layout.");
+     refreshLayouts();localChangesSinceLoad++;await queueRemoteSync();status("chart-layout-status",remoteSyncMessage||"Deleted layout.");
     }
    }
   });

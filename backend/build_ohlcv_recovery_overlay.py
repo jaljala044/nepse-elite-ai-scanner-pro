@@ -38,14 +38,20 @@ def build_overlay(
     candidate_report: dict[str, Any],
     floor_manifest: dict[str, Any],
 ) -> dict[str, Any]:
-    candidates = {
-        (row["symbol"], row["trade_date"]): row
-        for row in candidate_report.get("candidates", [])
-    }
-    floors = {
-        (row["symbol"], row["date"]): row
-        for row in floor_manifest.get("records", [])
-    }
+    candidate_rows = candidate_report.get("candidates", [])
+    floor_rows = floor_manifest.get("records", [])
+
+    def unique_index(rows: list[dict[str, Any]], date_field: str, label: str) -> dict[tuple[str, str], dict[str, Any]]:
+        indexed: dict[tuple[str, str], dict[str, Any]] = {}
+        for item in rows:
+            key = (str(item.get("symbol", "")).upper(), str(item.get(date_field, "")))
+            if not all(key) or key in indexed:
+                raise ValueError(f"duplicate or invalid {label} evidence key: {key}")
+            indexed[key] = item
+        return indexed
+
+    candidates = unique_index(candidate_rows, "trade_date", "candidate")
+    floors = unique_index(floor_rows, "date", "floorsheet")
     output: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
 
@@ -169,7 +175,7 @@ def build_overlay(
         "limitations": [
             "The 1,239 rows with secondary non-open-field agreement and 22 rows with two-source agreement still have candidate Open values, not historical transaction-level verification.",
             "The 13 floor-sheet rows are reconstructed from exact matching transaction records across two pinned archives; the archives may share an upstream feed.",
-            "The 57 unresolved rows require more evidence and are not filled.",
+            f"The {unresolved_rows} unresolved rows require more evidence and are not filled.",
             "No raw source, canonical dataset, training dataset, or production dataset is modified.",
         ],
         "rows": output,

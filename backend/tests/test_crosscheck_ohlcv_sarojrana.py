@@ -60,6 +60,16 @@ class SarojranaCrosscheckTests(unittest.TestCase):
         }}]), self.root, expected_blob_shas={})
         self.assertEqual(report["rows"][0]["status"], "secondary_date_row_missing")
 
+    def test_identical_duplicate_secondary_rows_are_not_ambiguous(self):
+        with self.path.open("a", newline="", encoding="utf-8") as stream:
+            stream.write("2,2019-01-02,5,100,900,10,8,9\\n")
+        report = reconcile(self.audit([{"line": 2, "row": {
+            "Date": "2019-01-02", "Open": "7", "High": "10", "Low": "8",
+            "Close": "9", "Volume": "100",
+        }}]), self.root, expected_blob_shas={})
+        self.assertEqual(report["rows"][0]["status"], "secondary_duplicate_identical_rows")
+        self.assertEqual(report["rows"][0]["secondary_duplicate_count"], 2)
+
     def test_duplicate_secondary_date_is_ambiguous(self):
         with self.path.open("a", newline="", encoding="utf-8") as stream:
             stream.write("2,2019-01-02,6,101,910,10,8,9\n")

@@ -483,12 +483,25 @@ class PortfolioRouteTests(unittest.TestCase):
                   "price": "100", "fees": "0", "trade_date": "2026-01-01"},
         )
         self.assertEqual(buy.status_code, 201)
+        alert_payload = {"symbol": "CFCL", "rule_type": "price_above",
+                          "config": {"threshold": "125.50"},
+                          "idempotency_key": "a" * 64}
         created = self.client.post(
             f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
-            json={"symbol": "CFCL", "rule_type": "price_above",
-                  "config": {"threshold": "125.50"}},
+            json=alert_payload,
         )
         self.assertEqual(created.status_code, 201)
+        replay = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
+            json=alert_payload,
+        )
+        self.assertEqual(replay.status_code, 201)
+        self.assertEqual(replay.json()["id"], created.json()["id"])
+        collision = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
+            json={**alert_payload, "config": {"threshold": "126"}},
+        )
+        self.assertEqual(collision.status_code, 422)
         self.assertIs(created.json()["enabled"], False)
         self.assertEqual(created.json()["evaluation_status"], "disabled_until_verified_market_feed")
         self.assertIs(created.json()["notification_delivery_enabled"], False)

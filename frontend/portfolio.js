@@ -208,6 +208,8 @@
     for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences"]) {
       byId(id).replaceChildren();
     }
+    byId("portfolio-concentration").textContent =
+      "Concentration is unavailable until positive recorded cost basis is present.";
   }
   function clearPrivateState(message) {
     // Invalidate every in-flight portfolio read before removing private data.

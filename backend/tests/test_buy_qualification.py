@@ -114,6 +114,22 @@ class BuyQualificationTests(unittest.TestCase):
         self.assertEqual(envelope.evidence[0]["sha256"], raw_digest)
         self.assertEqual(envelope.evidence[0]["normalized_sha256"], normalized_digest)
 
+        mismatched_gates = {
+            name: dict(gate) for name, gate in gates.items()
+        }
+        mismatched_gates[_REQUIRED_GATES[0]]["evidence_normalized_sha256s"] = [
+            "0" * 64
+        ]
+        with self.assertRaisesRegex(
+            QualificationError,
+            "risk_gate_binding_mismatch:" + _REQUIRED_GATES[0]
+            + ":evidence_normalized_sha256s",
+        ):
+            self.build(
+                record=record,
+                resolve_named_gates=lambda *args: mismatched_gates,
+            )
+
     def test_normalized_row_digest_tampering_is_rejected(self):
         raw_capture = b'{"slots":{"market_regime":{"value":"bull"}}}'
         raw_digest = hashlib.sha256(raw_capture).hexdigest()

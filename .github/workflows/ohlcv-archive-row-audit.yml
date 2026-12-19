@@ -46,6 +46,8 @@ on:
       - "backend/tests/test_smoke_merolagani_floorsheet.py"
       - "backend/build_ohlcv_recovery_overlay.py"
       - "backend/tests/test_build_ohlcv_recovery_overlay.py"
+      - "backend/verify_ohlcv_historical_floorsheet_manifest.py"
+      - "backend/tests/test_verify_ohlcv_historical_floorsheet_manifest.py"
       - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
       - "data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
@@ -68,6 +70,8 @@ on:
       - "backend/tests/test_smoke_merolagani_floorsheet.py"
       - "backend/build_ohlcv_recovery_overlay.py"
       - "backend/tests/test_build_ohlcv_recovery_overlay.py"
+      - "backend/verify_ohlcv_historical_floorsheet_manifest.py"
+      - "backend/tests/test_verify_ohlcv_historical_floorsheet_manifest.py"
       - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
       - "data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json"
       - "backend/build_ohlcv_third_party_correction_overlay.py"
@@ -420,3 +424,39 @@ jobs:
           path: data/reports/merolagani-smoke/
           if-no-files-found: warn
           retention-days: 30
+
+  historical-floorsheet-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out project at PR revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check out pinned historical floorsheet source in isolated workspace
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: rajeevpaudel/nepse-history
+          ref: c87b9d774fdd3ee46c3e96af9b72c810347ef47
+          path: historical-source
+          sparse-checkout: |
+            data/floorsheet/2016/2016-07-21.csv
+            data/floorsheet/2016/2016-09-03.csv
+            data/floorsheet/2016/2016-09-12.csv
+            data/floorsheet/2016/2016-11-13.csv
+            data/floorsheet/2017/2017-03-20.csv
+            data/floorsheet/2017/2017-04-09.csv
+            data/floorsheet/2017/2017-06-18.csv
+            data/floorsheet/2018/2018-11-06.csv
+            data/ohlcv/2016/2016-09-03.csv
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify pinned historical transaction records
+        run: |
+          test "$(git -C historical-source rev-parse HEAD)" = "c87b9d774fdd3ee46c3e96af9b72c810347ef47"
+          python -m unittest backend/tests/test_verify_ohlcv_historical_floorsheet_manifest.py
+          python backend/verify_ohlcv_historical_floorsheet_manifest.py \
+            --manifest data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json \
+            --source-root historical-source

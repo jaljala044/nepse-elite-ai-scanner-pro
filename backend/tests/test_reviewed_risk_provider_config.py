@@ -481,6 +481,27 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             {"record-continuation"},
         )
 
+        with self.assertRaisesRegex(ValueError, "rotation_signer_id_key_change_requires_new_id"):
+            append_promotion_event(
+                Path(first["checkpoint_path"]),
+                {"decision_id": "refused-key-replacement", "action": "revoke",
+                 "record_id": "record-continuation", "accepted": False},
+                rotation_config_path=self.config,
+                rotation_root=rotation_root,
+                rotation_signer_id="continuation-test",
+                rotation_signing_key=b"different-continuation-signing-key-material-32-bytes",
+            )
+
+        # Provider-accepted legacy manifest basenames must remain traversable
+        # after generation 1 becomes a predecessor of generation 2.
+        first_manifest = Path(first["manifest_path"])
+        legacy_manifest = rotation_root / "manifest-1.json"
+        first_manifest.rename(legacy_manifest)
+        config = json.loads(self.config.read_text())
+        config["rotation_manifest_path"] = str(legacy_manifest)
+        self.config.write_text(json.dumps(config, sort_keys=True, separators=(",", ":")) + "\n")
+        self.config.chmod(0o600)
+
         event = {
             "decision_id": "continuation-reject",
             "action": "reject", "record_id": "record-continuation",
@@ -496,6 +517,19 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertFalse(second["idempotent"])
         self.assertEqual(second["generation"], 2)
         self.assertEqual(active_promoted_record_ids(Path(second["checkpoint_path"])), set())
+        wrong_root = self.root / "wrong-rotation-root"
+        wrong_root.mkdir(mode=0o700)
+        wrong_root.chmod(0o700)
+        with self.assertRaisesRegex(ValueError, "promotion_ledger_rotation_path_mismatch"):
+            append_promotion_event(
+                Path(first["checkpoint_path"]),
+                {"decision_id": "stale-path-wrong-root", "action": "revoke",
+                 "record_id": "record-continuation", "accepted": False},
+                rotation_config_path=self.config,
+                rotation_root=wrong_root,
+                rotation_signer_id="continuation-test",
+                rotation_signing_key=key,
+            )
         provider = load_reviewed_risk_provider(self.config)
         self.assertEqual(provider._config["ledger_head"], second["ledger_head"])
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)

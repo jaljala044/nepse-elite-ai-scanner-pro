@@ -5,8 +5,8 @@ const vm=require("node:vm");
 const I=require("./indicators.js");
 const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8");
 const chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
-const key="nepse-chart-indicator-settings-v1",layoutKey="nepse.chart.layouts.v1";
-function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()}){
+const key="nepse-chart-indicator-settings-v1",layoutKey="nepse.chart.layouts.v1",ownerBindingKey="nepse.chart.account-owner.v1";
+function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()},fetcher=async()=>{throw Error("offline")}){
  const failures={read:failRead,write:failWrite},elements=new Map(),listeners=new Map(),globalListeners=new Map();
  for(const m of chartHtml.matchAll(/<(?:input|select)\b[^>]*id="(chart-[^"]+)"[^>]*>/g)){
   const tag=m[0];elements.set(m[1],{value:tag.match(/\bvalue="([^"]*)"/)?.[1]||"",checked:/\bchecked\b/.test(tag)});
@@ -23,9 +23,9 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  }
  element("chart-frame").value="daily";element("chart-count").value="80";
  const document={getElementById:element,createElement:()=>({append(){},setAttribute(){}}),createElementNS:()=>({setAttribute(){},append(){}}),addEventListener:(type,fn)=>listeners.set("document:"+type,[...(listeners.get("document:"+type)||[]),fn]),dispatchEvent:()=>{}};
- const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{if(failures.write)throw Error("quota");store.set(k,v);}};
- vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},Event:class{constructor(type){this.type=type;}},console,I,NepseIndicators:I,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
- return {element,fire:async(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])await fn(event);},emit:async(type,event={})=>{for(const fn of globalListeners.get(type)||[])await fn(event);},setWriteAllowed:allowed=>{failures.write=!allowed;}};
+ const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{if(failures.write)throw Error("quota");store.set(k,v);},removeItem:k=>{if(failures.write)throw Error("quota");store.delete(k);}};
+ vm.runInNewContext(chartSource,{document,localStorage,fetch:fetcher,AbortSignal,CustomEvent:class{},Event:class{constructor(type){this.type=type;}},console,I,NepseIndicators:I,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
+ return {element,fire:async(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])await fn(event);},emit:async(type,event={})=>{for(const fn of globalListeners.get(type)||[])await fn(event);},settle:()=>new Promise(resolve=>setImmediate(resolve)),setWriteAllowed:allowed=>{failures.write=!allowed;}};
 }
 (async()=>{
  const store=new Map(),app=boot(store);
@@ -112,5 +112,71 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  const noLocks=boot(new Map(),false,false,{});
  await noLocks.fire("chart-layout-save","click");
  assert.match(noLocks.element("chart-layout-status").textContent,/Web Locks/);
+ // Failed account writes survive reload and retry against the same base revision.
+ const ownerA="a".repeat(64),ownerB="b".repeat(64);
+ const pendingStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:23}})],[layoutKey,"[]"],[ownerBindingKey,ownerA]]);
+ let pendingRevision=0,failFirstPut=true;
+ const pendingFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:pendingRevision,settings:defaults,layouts:[],owner_key:ownerA})};
+  const body=JSON.parse(options.body);
+  if(failFirstPut){failFirstPut=false;throw Error("network unavailable");}
+  if(body.expected_revision!==pendingRevision)return {ok:false,status:409,json:async()=>({detail:{current:{revision:pendingRevision}}})};
+  pendingRevision++;
+  return {ok:true,status:200,json:async()=>({revision:pendingRevision})};
+ };
+ const pendingFirst=boot(pendingStore,false,false,undefined,pendingFetch);await pendingFirst.settle();
+ assert.deepEqual(JSON.parse(pendingStore.get("nepse.chart.account-sync.v1")),{dirty:true,baseRevision:0,ownerKey:ownerA});
+ assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
+ const pendingSecond=boot(pendingStore,false,false,undefined,pendingFetch);await pendingSecond.settle();await pendingSecond.settle();
+ assert.equal(pendingRevision,1);assert.equal(pendingStore.has("nepse.chart.account-sync.v1"),false);
+ assert.equal(pendingStore.get(ownerBindingKey),ownerA);
+ assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
+ // A competing account revision prompts rather than replacing an unsynchronized local copy.
+ const conflictStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:24}})],[layoutKey,"[]"],[ownerBindingKey,ownerA],["nepse.chart.account-sync.v1",JSON.stringify({dirty:true,baseRevision:0,ownerKey:ownerA})]]);
+ const conflictFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerB})});
+ const conflictApp=boot(conflictStore,false,false,undefined,conflictFetch);await conflictApp.settle();
+ assert.equal(conflictApp.element("chart-sync-conflict").hidden,false);
+ assert.equal(JSON.parse(conflictStore.get(key)).periods.rsi,24);
+ // Edits made while the first-time migration PUT is pending are sent after migration, not overwritten.
+ const raceStore=new Map([[key,JSON.stringify(defaults)],[layoutKey,"[]"],[ownerBindingKey,ownerA]]);
+ let raceRevision=0,releaseMigration;
+ const migrationWait=new Promise(resolve=>{releaseMigration=resolve;});
+ let firstPut=true;
+ const raceFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:raceRevision,settings:defaults,layouts:[],owner_key:ownerA})};
+  const body=JSON.parse(options.body);
+  if(firstPut){firstPut=false;await migrationWait;}
+  if(body.expected_revision!==raceRevision)return {ok:false,status:409,json:async()=>({detail:{current:{revision:raceRevision}}})};
+  raceRevision++;
+  return {ok:true,status:200,json:async()=>({revision:raceRevision,settings:body.snapshot.settings,layouts:body.snapshot.layouts})};
+ };
+ const raceApp=boot(raceStore,false,false,undefined,raceFetch);
+ await new Promise(resolve=>setImmediate(resolve));
+ raceApp.element("chart-period-rsi").value="27";
+ await raceApp.fire("chart-settings-apply","click");
+ releaseMigration();await raceApp.settle();await raceApp.settle();await raceApp.settle();
+ assert.equal(raceRevision,2);
+ assert.equal(JSON.parse(raceStore.get(key)).periods.rsi,27);
+ assert.equal(raceStore.has("nepse.chart.account-sync.v1"),false);
+ // Legacy browser data is not silently copied into a different account; import requires an explicit choice.
+ const unboundStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:31}})],[layoutKey,"[]"],[ownerBindingKey,ownerA]]);
+ let unboundPuts=0,unboundRevision=0;
+ const unboundFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:unboundRevision,settings:defaults,layouts:[],owner_key:ownerB})};
+  unboundPuts++;const body=JSON.parse(options.body);assert.equal(body.expected_revision,unboundRevision);
+  unboundRevision++;return {ok:true,status:200,json:async()=>({revision:unboundRevision})};
+ };
+ const unboundApp=boot(unboundStore,false,false,undefined,unboundFetch);await unboundApp.settle();
+ assert.equal(unboundPuts,0);assert.equal(unboundApp.element("chart-sync-conflict").hidden,false);
+ assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
+ await unboundApp.fire("chart-sync-keep-local","click");await unboundApp.settle();await unboundApp.settle();
+ assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(unboundStore.get(ownerBindingKey),ownerB);
+ assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
+ // Browser and server agree on Unicode code-point identity limits.
+ const unicodeName="😀".repeat(40);
+ const unicodeFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[{id:"unicode-layout",name:unicodeName,layout:trendLayout.layout}],owner_key:ownerB})});
+ const unicodeStore=new Map(),unicodeApp=boot(unicodeStore,false,false,undefined,unicodeFetch);await unicodeApp.settle();
+ assert.equal(JSON.parse(unicodeStore.get(layoutKey))[0].name,unicodeName);
+ assert.equal([...JSON.parse(unicodeStore.get(layoutKey))[0].name].length,40);
  console.log("NEPSE chart settings, storage isolation and saved-layout tests passed");
 })().catch(error=>{console.error(error);process.exitCode=1;});

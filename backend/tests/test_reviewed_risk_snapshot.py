@@ -554,6 +554,77 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         for gate in gates.values():
             self.assertEqual(gate["production_status"], "not_activated")
 
+    def test_bound_gate_mapping_requires_exact_source_slots_and_current_history(self):
+        from app.reviewed_risk_snapshot import (
+            _GATE_SOURCE_SLOTS, _map_bound_named_gates,
+        )
+
+        legacy_names = (
+            "stale_or_invalid_data", "unresolved_chronology",
+            "quarantined_records", "market_regime", "sector_participation",
+            "relative_strength", "unsupported_broker_identity", "illiquidity",
+            "execution_settlement", "corporate_action_uncertainty", "reward_risk",
+        )
+        legacy = {
+            "eligible": True,
+            "trusted_eligible": True,
+            "gates": {name: {"status": "pass"} for name in legacy_names},
+        }
+        slots = sorted({slot for values in _GATE_SOURCE_SLOTS.values()
+                        for slot in values})
+        refs = [
+            {
+                "slot": slot, "record_id": f"{index:064x}",
+                "raw_sha256": "a" * 64, "normalized_sha256": "b" * 64,
+            }
+            for index, slot in enumerate(slots, 1)
+        ]
+        features = {
+            "session_coverage_status": "current",
+            "research_checks": {
+                "data_quality": "pass",
+                "trend_structure": "pass",
+                "volume_confirmation": "pass",
+            },
+        }
+
+        gates = _map_bound_named_gates(legacy, features, refs)
+        self.assertEqual(set(gates), set(_REQUIRED_GATES))
+        self.assertTrue(all(gate["eligible"] and gate["trusted_eligible"]
+                            for gate in gates.values()))
+        self.assertTrue(all(gate["production_status"] == "not_activated"
+                            for gate in gates.values()))
+        self.assertEqual(
+            gates["trend_structure"]["source_record_ids"],
+            [next(ref["record_id"] for ref in refs if ref["slot"] == "price_history")],
+        )
+
+        # Sector warnings are explicitly tolerated by the existing risk math;
+        # absent trend/volume confirmation is not silently promoted.
+        legacy["gates"]["sector_participation"]["status"] = "warn"
+        features["research_checks"]["trend_structure"] = "warn"
+        gates = _map_bound_named_gates(legacy, features, refs)
+        self.assertTrue(gates["sector_strength"]["eligible"])
+        self.assertFalse(gates["trend_structure"]["eligible"])
+        self.assertFalse(gates["trend_structure"]["trusted_eligible"])
+
+        # Any unmapped hard risk block also prevents every named gate from
+        # becoming qualification-eligible.
+        legacy["eligible"] = False
+        gates = _map_bound_named_gates(legacy, features, refs)
+        self.assertTrue(all(not gate["eligible"] and not gate["trusted_eligible"]
+                            for gate in gates.values()))
+
+        # Missing history reference or non-current coverage withholds all
+        # price-derived gates even when legacy inputs otherwise pass.
+        legacy["eligible"] = True
+        features["research_checks"]["trend_structure"] = "pass"
+        no_history = [ref for ref in refs if ref["slot"] != "price_history"]
+        gates = _map_bound_named_gates(legacy, features, no_history)
+        for name in ("data_quality", "trend_structure", "volume_confirmation"):
+            self.assertEqual(gates[name]["research_status"], "unavailable")
+            self.assertFalse(gates[name]["trusted_eligible"])
+
     def test_named_mapping_preserves_block_warn_and_missing(self):
         from app.reviewed_risk_snapshot import _describe_named_gates
         legacy = {"gates": {

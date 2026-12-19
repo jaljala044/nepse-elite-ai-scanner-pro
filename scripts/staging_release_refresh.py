@@ -6,6 +6,7 @@ and exact matches to the existing server-owned reviewed OHLCV manifest.
 Stop the application before applying; restart to reload its in-memory state.
 """
 import argparse
+import fcntl
 import csv
 import hashlib
 import io
@@ -17,6 +18,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from contextlib import contextmanager
 
 ROOT = Path(__file__).resolve().parents[1]
 SUPPORTED_SCHEMA = {"nepse-release-manifest/1", "nepse-release-manifest/2"}
@@ -117,45 +119,98 @@ def validate(path, expected_sha, reviewed, assess, quarantine_check, now):
     return m, parsed
 
 
+@contextmanager
+def _release_version_lock(directory, version):
+    """Serialize refreshes of one immutable release version across processes."""
+    lock_path = directory / (".staging-release-" + version + ".lock")
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
+def _check_prior_release_receipts(directory, version, expected_sha):
+    """Treat only hash-bound readback receipts as release identity evidence."""
+    prefix = ".last-applied-" + version + "-"
+    for receipt in directory.glob(prefix + "*.json"):
+        try:
+            prior = json.loads(receipt.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError("existing release readback receipt is unreadable") from exc
+        require(isinstance(prior, dict) and prior.get("status") == "readback_verified",
+                "existing release readback receipt is invalid")
+        require(prior.get("sha256") == expected_sha,
+                "release version is already bound to a different manifest digest")
+
+
 def apply_release(path, expected_sha, manifest, parsed, persist, connect, load_state):
-    # A successful write is not enough: verify persisted values and runtime visibility.
-    marker = path.parent / (".last-applied-" + manifest["version"])
-    require(not marker.exists(), "release marker already exists; inspect before reapplying")
-    result = persist("reviewed-release:" + expected_sha, parsed)
-    con = connect()
-    try:
+    # A marker is a receipt, not proof that the current restored database contains
+    # the release. Reapply through the digest-idempotent database writer and
+    # perform readback on every invocation, including after backup restoration.
+    directory = path.parent
+    version = manifest["version"]
+    marker = directory / (".last-applied-" + version + "-" + expected_sha + ".json")
+    source = "reviewed-release:" + expected_sha
+    count = sum(map(len, parsed.values()))
+    expected_batch_id = "release:" + expected_sha
+
+    with _release_version_lock(directory, version):
+        _check_prior_release_receipts(directory, version, expected_sha)
+        result = persist(source, parsed)
+        require(result.get("batch_id") == expected_batch_id,
+                "database returned an unexpected release batch identity")
+        require(result.get("rows_accepted") == count,
+                "database returned an unexpected accepted row count")
+
+        con = connect()
+        try:
+            for symbol, rows in parsed.items():
+                for row in rows:
+                    actual = con.execute(
+                        "SELECT open, high, low, close, volume FROM daily_ohlcv "
+                        "WHERE symbol=? AND trading_date=?", [symbol, row["date"]]).fetchone()
+                    require(actual == tuple(row[k] for k in FIELDS[2:]),
+                            "database readback mismatch")
+            batch = con.execute(
+                "SELECT source_label, rows_accepted FROM ingestion_batches WHERE batch_id=?",
+                [expected_batch_id]).fetchone()
+            require(batch == (source, count), "batch readback mismatch")
+        finally:
+            con.close()
+
+        state, _ = load_state()
         for symbol, rows in parsed.items():
-            for row in rows:
-                actual = con.execute(
-                    "SELECT open, high, low, close, volume FROM daily_ohlcv "
-                    "WHERE symbol=? AND trading_date=?", [symbol, row["date"]]).fetchone()
-                require(actual == tuple(row[k] for k in FIELDS[2:]), "database readback mismatch")
-        batch = con.execute("SELECT source_label, rows_accepted FROM ingestion_batches WHERE batch_id=?",
-                            [result["batch_id"]]).fetchone()
-        count = sum(map(len, parsed.values()))
-        require(batch == ("reviewed-release:" + expected_sha, count), "batch readback mismatch")
-    finally:
-        con.close()
-    state, _ = load_state()
-    for symbol, rows in parsed.items():
-        loaded = {r["date"]: r for r in state.get(symbol, [])}
-        require(all(loaded.get(r["date"]) == r for r in rows), "runtime readback mismatch")
-    report = {"version": manifest["version"], "sha256": expected_sha,
-              "dataset_sha256": manifest["dataset_sha256"], "rows": count,
-              "batch_id": result["batch_id"], "status": "readback_verified"}
-    # Publish marker only after successful readback, without replacing prior evidence.
-    temp = None
-    try:
-        with NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8") as f:
-            temp = Path(f.name)
-            json.dump(report, f, sort_keys=True)
-            f.flush()
-            os.fsync(f.fileno())
-        os.link(temp, marker)
-    finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
-    return report
+            loaded = {r["date"]: r for r in state.get(symbol, [])}
+            require(all(loaded.get(r["date"]) == r for r in rows),
+                    "runtime readback mismatch")
+
+        report = {"version": version, "sha256": expected_sha,
+                  "dataset_sha256": manifest["dataset_sha256"], "rows": count,
+                  "batch_id": expected_batch_id, "status": "readback_verified"}
+        if marker.exists():
+            try:
+                prior = json.loads(marker.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise ValueError("existing release readback receipt is unreadable") from exc
+            require(prior == report, "existing release readback receipt differs from verified database")
+            return report
+
+        # Publish the immutable receipt only after physical and runtime readback.
+        temp = None
+        try:
+            with NamedTemporaryFile(mode="w", dir=directory, delete=False, encoding="utf-8") as f:
+                temp = Path(f.name)
+                json.dump(report, f, sort_keys=True)
+                f.flush()
+                os.fsync(f.fileno())
+            os.link(temp, marker)
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+        return report
 
 
 def main():

@@ -71,7 +71,7 @@ jobs:
             --input reports/repeated-adjacent-ohlcv/repeated_adjacent_ohlcv_candidates.csv \
             --output reports/repeated-adjacent-ohlcv/issue5_candidate_row_review.csv \
             --validator-report reports/repeated-adjacent-ohlcv/candidate-ledger-integrity.json \
-            --manifest reports/repeated-adjacent-ohlcv/issue5_review_ledger_manifest.json
+            --manifest reports/repeated-adjacent-ohlcv/issue5_review_ledger_manifest.json \\\n            --schedule-review reports/repeated-adjacent-ohlcv/unlisted_date_schedule_review.csv
       - name: Upload candidate ledger
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

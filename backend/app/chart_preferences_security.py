@@ -6,6 +6,12 @@ PATH = "/v1/chart-preferences"
 MAX_BODY_BYTES = 128 * 1024
 
 
+def _without_default_port(scheme, authority):
+    authority = authority.lower()
+    default = {"http": ":80", "https": ":443"}.get(scheme)
+    return authority[:-len(default)] if default and authority.endswith(default) else authority
+
+
 class ChartPreferencesSecurity:
     def __init__(self, app):
         self.app = app
@@ -32,7 +38,7 @@ class ChartPreferencesSecurity:
                 return await deny(403, "Same-origin request required")
             try:
                 origin = urlsplit(origins[0])
-                if (origin.scheme != scope.get("scheme") or origin.netloc.lower() != hosts[0].lower()
+                if (origin.scheme != scope.get("scheme") or _without_default_port(origin.scheme, origin.netloc) != _without_default_port(scope.get("scheme", ""), hosts[0])
                         or origin.username is not None or origin.password is not None
                         or origin.path not in ("", "/") or origin.query or origin.fragment):
                     return await deny(403, "Same-origin request required")
@@ -89,3 +95,4 @@ class ChartPreferencesSecurity:
             delivered = True
             return {"type": "http.request", "body": bytes(body), "more_body": False}
         await self.app(scope, replay, private_send)
+        return

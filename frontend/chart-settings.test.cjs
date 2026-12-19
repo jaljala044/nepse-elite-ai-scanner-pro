@@ -129,6 +129,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
  const pendingSecond=boot(pendingStore,false,false,undefined,pendingFetch);await pendingSecond.settle();await pendingSecond.settle();
  assert.equal(pendingRevision,1);assert.equal(pendingStore.has("nepse.chart.account-sync.v1"),false);
+ assert.equal(pendingStore.get(ownerBindingKey),ownerA);
  assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
  // A competing account revision prompts rather than replacing an unsynchronized local copy.
  const conflictStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:24}})],[layoutKey,"[]"],[ownerBindingKey,ownerA],["nepse.chart.account-sync.v1",JSON.stringify({dirty:true,baseRevision:0,ownerKey:ownerA})]]);
@@ -170,6 +171,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
  await unboundApp.fire("chart-sync-keep-local","click");await unboundApp.settle();await unboundApp.settle();
  assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(unboundStore.get(ownerBindingKey),ownerB);
+ assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
  // Browser and server agree on Unicode code-point identity limits.
  const unicodeName="😀".repeat(40);
  const unicodeFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[{id:"unicode-layout",name:unicodeName,layout:trendLayout.layout}],owner_key:ownerB})});

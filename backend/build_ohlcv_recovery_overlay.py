@@ -324,7 +324,7 @@ def build_overlay(
 
         if disposition == "floor_transaction_reconstructed":
             verification = floor.get("verification", {})
-            selected_field_sources = {field: verification.get("source_repository", "SocrateAI and SamirWagle pinned floorsheets") for field in ("open", "high", "low", "close", "volume")}
+            selected_field_sources = {field: verification.get("source_repository") or "SocrateAI and SamirWagle pinned floorsheets" for field in ("open", "high", "low", "close", "volume")}
         elif disposition == "non_trading_session_excluded":
             selected_field_sources = None
 
@@ -342,8 +342,8 @@ def build_overlay(
                 "ohlcv": row.get("smc_raw_ohlcv"),
             },
             "secondary_source": ({
-                "repository": floor.get("verification", {}).get("source_repository"),
-                "commit_sha": floor.get("verification", {}).get("source_commit_sha"),
+                "repository": floor.get("verification", {}).get("source_repository") or "socrateai-official/nepse-open-data; SamirWagle/Nepse-All-Scraper",
+                "commit_sha": floor.get("verification", {}).get("source_commit_sha") or None,
                 "path": floor.get("verification", {}).get("source_path"),
                 "git_blob_sha1": floor.get("verification", {}).get("source_git_blob_sha"),
             } if floor is not None else {

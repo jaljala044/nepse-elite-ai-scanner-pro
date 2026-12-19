@@ -53,6 +53,25 @@ class PublishIssue5ReviewLedgerTests(unittest.TestCase):
             self.assertEqual(manifest1["counts"]["source_occurrence_disposition_counts"]["MISSING_PROJECT_SESSIONS_REVIEW"], 1)
             self.assertFalse(manifest1["counts"]["canonical_promotion_allowed"])
 
+    def test_schedule_evidence_is_attached_without_claiming_exchange_verification(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, report = self._input(root)
+            schedule = root / "schedule.csv"
+            schedule.write_text(
+                "date,valid_iso_date,affected_pairs,distinct_symbols,repositories,disposition,canonical_promotion_allowed,weekday,schedule_classification,schedule_note,independently_verified\\n"
+                "2024-01-06,true,1,1,[],evidence_required,false,Saturday,scheduled_non_session_evidence_required,weekly_closure,false\\n",
+                encoding="utf-8",
+            )
+            output = root / "review.csv"
+            manifest = MODULE.build(source, output, report, schedule)
+            with output.open(encoding="utf-8", newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual(rows[1]["schedule_pair_disposition"], "EXPECTED_NON_SESSION_DATE_NOT_EXCHANGE_VERIFIED")
+            self.assertIn("not_verified_exchange_closure", rows[1]["review_reasons"])
+            self.assertEqual(manifest["counts"]["schedule_pair_disposition_counts"]["EXPECTED_NON_SESSION_DATE_NOT_EXCHANGE_VERIFIED"], 1)
+            self.assertFalse(manifest["counts"]["canonical_promotion_allowed"])
+
     def test_unexpected_validator_findings_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

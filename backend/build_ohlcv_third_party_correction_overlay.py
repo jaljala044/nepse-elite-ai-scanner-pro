@@ -172,7 +172,7 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
             "commit_sha": external_commit,
             "license": license_text,
         },
-        "source_ledger_sha256": hashlib.sha256(
+        "source_ledger_canonical_json_sha256": hashlib.sha256(
             json.dumps(ledger, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest(),
         "counts": {

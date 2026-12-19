@@ -160,6 +160,17 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(provider._config["ledger_path"], Path(self.document["ledger_path"]))
         self.assertEqual(provider._config["ledger_head"], self.document["ledger_head"])
 
+    def test_provider_startup_does_not_require_retired_initial_ledger_alias(self):
+        self.enable_rotation()
+        config = json.loads(self.config.read_text())
+        retired = self.root / "retired-ledger-directory" / "legacy.jsonl"
+        config["rotation_initial_ledger_path"] = str(retired)
+        config["rotation_initial_ledger_sha256"] = "a" * 64
+        self.write_config(config)
+        self.assertFalse(retired.parent.exists())
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(type(provider).__name__, "ReviewedRiskProvider")
+
     def test_rotation_rejects_tampered_archive_and_checkpoint(self):
         _root, archive_path, checkpoint_path, _manifest_path = self.enable_rotation()
         archive_path.write_bytes(archive_path.read_bytes() + b"tamper")
@@ -555,6 +566,16 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             {"record-continuation"},
         )
 
+        from unittest.mock import patch
+        with patch("app.promotion_ledger_rotation.os.fsync", side_effect=OSError("directory fsync failed")):
+            with self.assertRaisesRegex(OSError, "directory fsync failed"):
+                append_promotion_event(
+                    Path(first["checkpoint_path"]), event,
+                    rotation_config_path=self.config,
+                    rotation_root=rotation_root,
+                    rotation_signer_id="continuation-test",
+                    rotation_signing_key=key,
+                )
         retry = append_promotion_event(
             Path(first["checkpoint_path"]), event,
             rotation_config_path=self.config,

@@ -177,8 +177,8 @@ async function visibilityChanged(id){
  status("chart-settings-status",saved?(remoteSyncMessage||"Chart visibility saved in this browser."):"Chart visibility applied in memory; browser storage unavailable.");draw();
 }
 if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",async event=>{
- if(event.key===settingsKey||event.key===null)await reconcileSettingsFromStorage();
- if(event.key===layoutKey||event.key===null)refreshLayouts();
+ if(event.key===settingsKey||event.key===accountSnapshotKey||event.key===null)await reconcileSettingsFromStorage();
+ if(event.key===layoutKey||event.key===accountSnapshotKey||event.key===null)refreshLayouts();
 });
 async function applyIndicatorSettings({fullSnapshot=false}={}){
  const appliedDrafts=captureSettingsDrafts();

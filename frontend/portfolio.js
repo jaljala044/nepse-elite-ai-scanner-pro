@@ -211,6 +211,8 @@
     byId("portfolio-concentration").textContent =
       "Concentration is unavailable until positive recorded cost basis is present.";
     state.alerts = [];
+    const alertStatus = byId("portfolio-alert-status");
+    if (alertStatus) alertStatus.textContent = "";
   }
   function clearPrivateState(message) {
     // Invalidate every in-flight portfolio read before removing private data.
@@ -224,7 +226,8 @@
     try {
       for (const id of [
         "portfolio-create-form", "portfolio-rename-form",
-        "portfolio-transaction-form", "portfolio-preference-form"
+        "portfolio-transaction-form", "portfolio-preference-form",
+        "portfolio-alert-form"
       ]) byId(id).reset();
     } finally {
       state.forcePrivateReset = false;
@@ -262,22 +265,32 @@
   }
   async function loadPortfolio(id, generation, expectedTransaction = null, expectedPreference = null) {
     const encoded = encodeURIComponent(id);
-    const [detail, positions, transactions, preferences, alerts] = await Promise.all([
+    const [detail, positions, transactions, preferences] = await Promise.all([
       request("/v1/portfolios/" + encoded),
       request("/v1/portfolios/" + encoded + "/positions"),
       request("/v1/portfolios/" + encoded + "/transactions"),
-      request("/v1/portfolios/" + encoded + "/preferences"),
-      request("/v1/portfolios/" + encoded + "/alerts")
+      request("/v1/portfolios/" + encoded + "/preferences")
     ]);
+    if (generation !== state.generation) return false;
+    let alerts;
+    try {
+      alerts = await request("/v1/portfolios/" + encoded + "/alerts");
+    } catch (error) {
+      // Alert configuration is an optional feature. Its outage must not hide
+      // the user's ledger, positions or preferences. Authentication loss is
+      // still a hard privacy boundary and invalidates this generation.
+      if (generation !== state.generation) return false;
+      alerts = { portfolio_id: id, unavailable: true, rules: [] };
+    }
     if (generation !== state.generation) return false;
     if (!detail || detail.id !== id
         || positions.portfolio_id !== id
         || transactions.portfolio_id !== id
         || preferences.portfolio_id !== id
-        || alerts.portfolio_id !== id
-        || alerts.evaluation_status !== "disabled_until_verified_market_feed"
-        || alerts.notification_delivery_enabled !== false
-        || !Array.isArray(alerts.rules)
+        || (!alerts.unavailable && (alerts.portfolio_id !== id
+          || alerts.evaluation_status !== "disabled_until_verified_market_feed"
+          || alerts.notification_delivery_enabled !== false
+          || !Array.isArray(alerts.rules)))
         || !Array.isArray(positions.positions)
         || !Array.isArray(transactions.transactions)
         || !Array.isArray(preferences.preferences)) {
@@ -336,8 +349,11 @@
     table(byId("portfolio-preferences"),
       ["Symbol", "Investment horizon", "Risk preference", "Last updated"],
       preferenceRows, "No holding preferences recorded.");
-    state.alerts = alerts.rules;
-    renderAlertRules(alerts.rules);
+    state.alerts = alerts.unavailable ? [] : alerts.rules;
+    renderAlertRules(state.alerts);
+    byId("portfolio-alert-status").textContent = alerts.unavailable
+      ? "Alert settings are temporarily unavailable. Your ledger and portfolio data loaded; saved alert rules were not changed."
+      : "Stored rules only. Evaluation and notification delivery remain disabled.";
     byId("portfolio-valuation-note").textContent =
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
     const transactionReadback = !expectedTransaction

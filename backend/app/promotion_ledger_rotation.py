@@ -403,12 +403,35 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
             proposed[name] = payload
 
     total = 0
+    # Continuation discovery scans every direct-child regular file up to the
+    # manifest-size bound, not only files with our artifact prefixes. Count
+    # that exact inventory here so publication cannot pin a generation whose
+    # next retry will fail because unrelated/orphan small files exhaust the
+    # discovery count or byte ceiling.
+    discovery_scan_bytes = 0
+    discovery_scan_files = 0
+    existing_small_names: set[str] = set()
+    for item in root.iterdir():
+        if item.name.endswith(".rotation.lock") or item.is_symlink():
+            continue
+        try:
+            info = item.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISREG(info.st_mode) and info.st_size <= 256 * 1024:
+            discovery_scan_bytes += info.st_size
+            discovery_scan_files += 1
+            existing_small_names.add(item.name)
+
     for name, payload in proposed.items():
         path = root / name
         try:
             info = path.lstat()
         except FileNotFoundError:
             total += len(payload)
+            if len(payload) <= 256 * 1024:
+                discovery_scan_bytes += len(payload)
+                discovery_scan_files += 1
             continue
         if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
                 or stat.S_IMODE(info.st_mode) & 0o077):
@@ -433,6 +456,9 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
             raise ValueError("rotation_history_byte_budget_exhausted")
     if total > MAX_ROTATION_HISTORY_BYTES:
         raise ValueError("rotation_history_byte_budget_exhausted")
+    if (discovery_scan_bytes > MAX_ROTATION_HISTORY_BYTES
+            or discovery_scan_files > MAX_ROTATION_HISTORY_GENERATIONS * 3):
+        raise ValueError("rotation_history_scan_limit_exceeded")
 
 
 def rotate_promotion_ledger(

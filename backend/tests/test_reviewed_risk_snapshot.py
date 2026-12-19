@@ -13,7 +13,10 @@ from app.evidence_store import persist_evidence_batch
 from app.raw_capture import build_capture_manifest
 from app.reviewed_capture_readback import read_bronze_capture, read_reviewed_capture
 from app.reviewed_capture_verification import normalized_record_sha256
-from app.reviewed_risk_snapshot import evaluate_reviewed_risk_snapshot
+from app.reviewed_risk_snapshot import (
+    evaluate_reviewed_risk_snapshot, _verified_open_session_days,
+    _unresolved_open_session_days,
+)
 from app.source_trust_registry import (
     SourcePolicy, REQUIRED_CHECKS, build_source_registry,
     build_promotion_event, append_promotion_event,
@@ -289,6 +292,24 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             result["named_gate_research"]["data_quality"]["research_status"],
             "unavailable",
         )
+
+    def test_uppercase_calendar_digest_preserves_verified_session_semantics(self):
+        cutoff = datetime.fromisoformat(self.cutoff.replace("Z", "+00:00"))
+        session_day = date.fromisoformat(self.latest_verified_session)
+        calendar = {
+            session_day: {
+                "status": "verified_open",
+                "source_id": "calendar-source",
+                "raw_evidence_sha256": "A" * 64,
+                "verified_at_utc": self.cutoff,
+            }
+        }
+
+        self.assertEqual(
+            _verified_open_session_days(calendar, cutoff),
+            {session_day.isoformat()},
+        )
+        self.assertEqual(_unresolved_open_session_days(calendar, cutoff), set())
 
     def test_malformed_open_session_calendar_date_fails_closed(self):
         calendar = copy.deepcopy(self.session_calendar)

@@ -16,7 +16,8 @@ class PublishIssue5ReviewLedgerTests(unittest.TestCase):
         source = root / "input.csv"
         fields = ["repository","commit_sha","path","file_sha256","symbol",
                   "previous_date","current_date","previous_csv_line","current_csv_line",
-                  "calendar_day_gap","ohlc_bounds_valid","previous_calendar_status",\n                  "current_calendar_status","project_session_gap","session_join_classification"]
+                  "calendar_day_gap","ohlc_bounds_valid","previous_calendar_status",
+                  "current_calendar_status","project_session_gap","session_join_classification"]
         rows = [
             ["repo/a","a"*40,"x.csv","b"*64,"AAA","2024-01-01","2024-01-02","2","3","1","True","project_accepted_open","project_accepted_open","1","adjacent_project_sessions_review"],
             ["repo/a","a"*40,"x.csv","b"*64,"AAA","2024-01-03","2024-01-06","4","5","3","True","project_accepted_open","project_accepted_open","3","intervening_project_sessions_missing_from_source_review"],

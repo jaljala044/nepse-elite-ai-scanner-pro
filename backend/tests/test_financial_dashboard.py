@@ -245,6 +245,22 @@ class FinancialDashboardTest(unittest.TestCase):
                          "source_declared_factor_not_reapplied")
         self.assertFalse(view["dashboard_rescaled_metrics"])
 
+    def test_normalized_prior_unit_is_not_exposed_as_source_unit(self):
+        view = fd._financial_unit_view({
+            "unit": "Rs. '000",
+            "source_class": "official_regulatory_filing",
+            "source_sha256": {"source_pdf_sha256": "d" * 64},
+            "unit_hint": "millions",
+            "unit_normalization_factor": 1000,
+            "metrics": {"net_profit": 741},
+        })
+        self.assertIsNone(view["unit"])
+        self.assertEqual(view["unit_status"], "normalization_mapping_unresolved")
+        self.assertEqual(view["unit_normalization_factor"], 1000)
+        self.assertEqual(view["unit_normalization_status"],
+                         "source_declared_factor_not_reapplied")
+        self.assertFalse(view["dashboard_rescaled_metrics"])
+
     def test_financial_unit_is_withheld_without_source_class_and_hash(self):
         view = fd._fundamentals_view({"payload": {
             "unit": "Rs. '000", "metrics": {"net_profit": 1}
@@ -272,9 +288,8 @@ class FinancialDashboardTest(unittest.TestCase):
             "source_class": "third_party_republisher",
             "source_sha256": {"quarterly_report_sha256": "c" * 64},
         })
-        self.assertEqual(view["unit"], "Rs. '000")
-        self.assertEqual(view["unit_status"],
-                         "source_declared_manifest_bound_record")
+        self.assertIsNone(view["unit"])
+        self.assertEqual(view["unit_status"], "normalization_mapping_unresolved")
         self.assertIsNone(view["unit_normalization_factor"])
         self.assertEqual(view["unit_normalization_status"], "no_factor_declared")
 

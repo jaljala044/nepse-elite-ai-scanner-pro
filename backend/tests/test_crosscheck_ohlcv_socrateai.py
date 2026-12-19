@@ -40,9 +40,9 @@ class SocrateAiCrosscheckTests(unittest.TestCase):
         response = Mock()
         response.status_code = 200
         response.content = (
-            b"symbol,open,high,low,close,volume\\n"
-            b"AHPC,100,110,90,105,1000\\n"
-            b"AHPC,101,111,91,106,2000\\n"
+            b"symbol,open,high,low,close,volume\n"
+            b"AHPC,100,110,90,105,1000\n"
+            b"AHPC,101,111,91,106,2000\n"
         )
         response.raise_for_status.return_value = None
         client = Mock()
@@ -52,7 +52,11 @@ class SocrateAiCrosscheckTests(unittest.TestCase):
             client, "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69", "2026-12-18",
         )
         self.assertEqual(result["duplicate_symbols"], ["AHPC"])
-        self.assertEqual(result["rows"]["AHPC"]["close"], "105")
+        self.assertNotIn("AHPC", result["rows"])
+        self.assertEqual(
+            [row["close"] for row in result["duplicate_rows"]["AHPC"]],
+            ["105", "106"],
+        )
         self.assertEqual(
             unmatched_classification("duplicate_symbol_rows"),
             "external_duplicate_symbol_ambiguous",

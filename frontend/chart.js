@@ -350,8 +350,7 @@ async function syncRemotePreferences(){
    if(!dirty)return null;
    if(dirty.blocked)throw Error("A previous device-version save was refused. Choose Keep this device again to retry explicitly.");
    if(dirty.ownerKey!==currentOwnerKey||dirty.baseRevision!==remoteRevision)throw Error("Pending preference changes belong to a different account or base revision.");
-   const raw=localStorage.getItem(settingsKey);
-   const settings=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
+   const settings=readLocalSettings();
    const layouts=readLayouts();
    if(!settings||!remoteLayoutsValid(layouts))throw Error("Local preference snapshot is invalid");
    return {generation:dirty.generation,snapshot:{schema_version:1,settings,layouts}};
@@ -373,8 +372,9 @@ async function syncRemotePreferences(){
    const installed=readAccountRevision();
    if(installed?.invalid)throw Error("Stored account revision checkpoint is invalid; refusing to overwrite it.");
    if(installed?.ownerKey===ownerAtSave&&installed.revision>saved.revision)throw Error("A newer account snapshot was installed in another tab.");
-   localStorage.setItem(ownerBindingKey,ownerAtSave);
-   writeAccountRevision(ownerAtSave,saved.revision);
+   const installedSnapshot=readAccountSnapshot();
+   if(installedSnapshot)writeAccountSnapshot({...installedSnapshot,ownerKey:ownerAtSave,revision:saved.revision});
+   else writeAccountSnapshot({version:1,settings:readLocalSettings(),layouts:readLayouts(),ownerKey:ownerAtSave,revision:saved.revision});
    const current=readRemoteDirty();
    if(!current)return false;
    if(current.blocked)throw Error("A refused device snapshot is blocked from automatic retry.");
@@ -392,7 +392,7 @@ async function syncRemotePreferences(){
   const panel=el("chart-sync-conflict");if(panel)panel.hidden=true;
   if(newerLocalChanges)void queueRemoteSync();
   else{
-   const stored=normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)||"null"));
+   const stored=readLocalSettings();
    if(stored)syncSettings(stored,true);
    refreshLayouts();draw();
   }

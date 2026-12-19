@@ -97,6 +97,21 @@ const oneHundredOne = concentration(allocation(
 assert.ok(oneHundredOne);
 assert.ok(oneHundredOne.effective_positions_centi > 10000);
 assert.notEqual(effectivePositions(oneHundredOne.effective_positions_centi), "UNKNOWN");
+const roundedZeroShare = allocation([
+  { symbol: "SMALL", cost_basis: "1" },
+  { symbol: "LARGE", cost_basis: "1000000" }
+]);
+assert.deepEqual(roundedZeroShare, [
+  { symbol: "LARGE", cost_basis: "1000000", share_bps: 10000 },
+  { symbol: "SMALL", cost_basis: "1", share_bps: 0 }
+]);
+assert.deepEqual(concentration(roundedZeroShare), {
+  position_count: 2,
+  largest_symbol: "LARGE",
+  largest_share_bps: 10000,
+  hhi_bps: 10000,
+  effective_positions_centi: 100
+});
 assert.equal(effectivePositions(99), "UNKNOWN");
 assert.equal(effectivePositions(1000001), "UNKNOWN");
 console.log("portfolio cost-basis concentration: 14 additional assertions passed");

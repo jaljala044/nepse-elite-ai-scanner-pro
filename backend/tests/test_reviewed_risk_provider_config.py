@@ -160,7 +160,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(provider._config["ledger_path"], Path(self.document["ledger_path"]))
         self.assertEqual(provider._config["ledger_head"], self.document["ledger_head"])
 
-    def test_new_rotation_pin_uses_legacy_provider_schema_and_checkpoint_format(self):
+    def test_existing_rotation_pin_without_initial_retry_alias_remains_loadable(self):
         self.enable_rotation()
         config = json.loads(self.config.read_text())
         self.assertNotIn("rotation_initial_ledger_path", config)
@@ -184,8 +184,13 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         )
         self.assertEqual(result["generation"], 1)
         config = json.loads(self.config.read_text())
-        self.assertNotIn("rotation_initial_ledger_path", config)
-        self.assertNotIn("rotation_initial_ledger_sha256", config)
+        self.assertEqual(
+            config["rotation_initial_ledger_path"], str(self.ledger.resolve()),
+        )
+        self.assertEqual(
+            config["rotation_initial_ledger_sha256"],
+            hashlib.sha256(self.ledger.read_bytes()).hexdigest(),
+        )
         marker = json.loads(Path(config["ledger_path"]).read_text().splitlines()[0])
         self.assertEqual(marker["checkpoint_format"], 1)
         self.assertIsNotNone(load_reviewed_risk_provider(self.config))

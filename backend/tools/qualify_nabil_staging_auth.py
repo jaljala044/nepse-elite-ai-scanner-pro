@@ -28,7 +28,7 @@ class SameOriginRedirectHandler(urllib.request.HTTPRedirectHandler):
 def _safe_payload(payload):
     if not isinstance(payload, dict):
         return {"body_type": type(payload).__name__}
-    safe = {"body_keys": sorted(set(payload) & {"symbol", "status", "research_only", "certified", "production_eligible", "production_promotion_allowed", "rows", "candles", "data"})}
+    safe = {"body_keys": sorted(set(payload) & {"symbol", "status", "research_only", "certified", "production_eligible", "production_promotion_allowed", "rows", "candles", "data", "detail"})}
     status = payload.get("status")
     if isinstance(status, str) and status in {"OK", "ok", "UNAVAILABLE", "RESEARCH_ONLY", "RESEARCH_ONLY_UNAVAILABLE"}:
         safe["status"] = status
@@ -74,14 +74,27 @@ def _route_contract(name: str, result: dict) -> bool:
     if result.get("valid_json") is not True:
         return False
     payload = result.get("payload") or {}
-    if payload.get("symbol") != "NABIL" or "status" not in payload:
+    if not isinstance(payload, dict):
         return False
     code = result.get("status")
+    keys = set(payload.get("body_keys", []))
+    # The staging image deliberately has no certified candidate identity/data.
+    # A sanitized 404/503 with a FastAPI detail field is a valid fail-closed
+    # route response, not an authentication failure.
+    unavailable = code in {404, 503} and "detail" in keys
     if name == "candidate_history":
-        return code == 200 and payload.get("research_only") is True and payload.get("production_eligible") is False
+        if unavailable:
+            return True
+        return (code == 200 and payload.get("symbol") == "NABIL"
+                and "status" in payload and payload.get("research_only") is True
+                and payload.get("production_eligible") is False)
     if name == "daily_chart":
-        return (code == 404 and payload.get("status") == "UNAVAILABLE") or code == 200
-    return code == 200
+        return (code == 404 and payload.get("status") == "UNAVAILABLE") or (
+            code == 200 and payload.get("symbol") == "NABIL" and "status" in payload)
+    if name == "intraday_chart":
+        return unavailable or (
+            code == 200 and payload.get("symbol") == "NABIL" and "status" in payload)
+    return False
 
 def main() -> int:
     base = os.environ.get("NEPSE_STAGING_BASE_URL", "").rstrip("/")

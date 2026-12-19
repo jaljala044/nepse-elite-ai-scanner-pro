@@ -383,8 +383,9 @@ def append_promotion_event(
         configured_path = Path(config.get("ledger_path", ""))
         requested_path = Path(path)
         if requested_path != configured_path:
-            # A retry may still present the original legacy path after generation 1 committed.
-            # Accept it only when the bytes match the original digest pinned at handoff.
+            # A retry may still present a stale checkpoint-generation path.
+            # Accept it only beneath the configured rotation root; the writer
+            # always reloads and advances the current config pin.
             rotation_root_value = config.get("rotation_root")
             configured_rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
             supplied_rotation_root = Path(rotation_root) if rotation_root is not None else configured_rotation_root

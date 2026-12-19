@@ -20,6 +20,7 @@ function node(tag) {
   };
 }
 const root=node("tablist"), panel=node("tabpanel"), status=node("status");
+root.querySelectorAll=()=>root.children;
 const tabs=keys.map(key=>{const tab=node("button");tab.dataset.stockTab=key;root.children.push(tab);return tab;});
 const documentListeners={};
 const document={

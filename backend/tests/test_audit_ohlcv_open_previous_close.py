@@ -13,10 +13,10 @@ class OpenPreviousCloseTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.file = self.root / "AAA.csv"
         self.content = (
-            "Date,Open,High,Low,Close,Volume\\n"
-            "2020-01-01,10,10,9,10,100\\n"
-            "2020-01-02,10,11,10,11,200\\n"
-            "2020-01-03,12,12,11,12,300\\n"
+            "Date,Open,High,Low,Close,Volume\n"
+            "2020-01-01,10,10,9,10,100\n"
+            "2020-01-02,10,11,10,11,200\n"
+            "2020-01-03,12,12,11,12,300\n"
         ).encode()
         self.file.write_bytes(self.content)
 
@@ -46,7 +46,7 @@ class OpenPreviousCloseTests(unittest.TestCase):
         self.assertFalse(report["rows"][0]["automatic_open_correction_allowed"])
 
     def test_rejects_changed_source_file(self):
-        self.file.write_text("Date,Open,High,Low,Close,Volume\\n", encoding="utf-8")
+        self.file.write_text("Date,Open,High,Low,Close,Volume\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             analyze(self.audit(), self.root)
 

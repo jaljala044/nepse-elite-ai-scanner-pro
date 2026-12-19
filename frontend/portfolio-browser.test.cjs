@@ -234,7 +234,9 @@ async function main() {
     await page.locator("#portfolio-alert-form button[type=submit]").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-alert-rules").textContent.includes("CFCL"));
     const alertCreate=state.calls.find(x=>x.method==="POST"&&x.path.endsWith("/alerts"));
-    assert.deepEqual(alertCreate.data,{symbol:"CFCL",rule_type:"price_above",config:{threshold:"600"},enabled:false});
+    const {idempotency_key:alertCreateKey,...alertCreatePayload}=alertCreate.data;
+    assert.deepEqual(alertCreatePayload,{symbol:"CFCL",rule_type:"price_above",config:{threshold:"600"},enabled:false});
+    assert.match(alertCreateKey,/^[0-9a-f]{64}$/,"alert create must carry a stable retry identity");
     assert.match(await page.locator("#portfolio-alert-rules").textContent(),/Evaluation disabled; notifications disabled/);
     await page.locator("#portfolio-alert-rules input[type=checkbox]").check();
     await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Alert rule preference saved"));

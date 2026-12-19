@@ -463,6 +463,10 @@ def append_promotion_event(
             probe_fd = None
         if probe_fd is not None:
             try:
+                probe_stat = os.fstat(probe_fd)
+                if (not stat.S_ISREG(probe_stat.st_mode)
+                        or probe_stat.st_size > MAX_PROMOTION_LEDGER_BYTES):
+                    raise ValueError("promotion ledger must be a bounded regular file")
                 first_line = bytearray()
                 while len(first_line) <= MAX_PROMOTION_LEDGER_BYTES:
                     chunk = os.read(probe_fd, 65536)

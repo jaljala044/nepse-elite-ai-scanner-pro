@@ -723,5 +723,54 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                         provider._config["ledger_head"], self.ledger_head,
                     )
 
+
+    def test_continuation_rejects_caller_rotation_root_mismatch(self):
+        rotation_root, _archive, checkpoint_path, _manifest = self.enable_rotation()
+        other_root = self.root / "untrusted-rotation-root"
+        other_root.mkdir(mode=0o700)
+        before = self.config.read_bytes()
+
+        with self.assertRaisesRegex(ValueError, "promotion_ledger_rotation_root_mismatch"):
+            append_promotion_event(
+                checkpoint_path,
+                {
+                    "decision_id": "wrong-root-must-not-publish",
+                    "action": "revoke", "record_id": "record-root-boundary",
+                    "accepted": False,
+                },
+                rotation_config_path=self.config,
+                rotation_root=other_root,
+                rotation_signer_id="synthetic-rotation",
+                rotation_signing_key=b"provider-rotation-test-key-material-32-bytes",
+            )
+
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertEqual(list(other_root.iterdir()), [])
+        self.assertTrue((rotation_root / "checkpoint-1.jsonl").exists())
+
+    def test_legacy_append_uses_configured_first_event_size_limit(self):
+        from app import source_trust_registry
+
+        target = self.root / "oversized-first-event.jsonl"
+        target.write_text(json.dumps({
+            "decision_id": "oversized-first-event",
+            "action": "reject", "record_id": "record-size-boundary",
+            "accepted": False,
+        }) + "\\n")
+        before = target.read_bytes()
+
+        with patch.object(source_trust_registry, "MAX_PROMOTION_LEDGER_BYTES", 32):
+            with self.assertRaisesRegex(ValueError, "promotion ledger first event exceeds limit"):
+                append_promotion_event(
+                    target,
+                    {
+                        "decision_id": "must-not-append",
+                        "action": "revoke", "record_id": "record-size-boundary",
+                        "accepted": False,
+                    },
+                )
+
+        self.assertEqual(target.read_bytes(), before)
+
 if __name__ == "__main__":
     unittest.main()

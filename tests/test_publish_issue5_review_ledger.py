@@ -59,8 +59,8 @@ class PublishIssue5ReviewLedgerTests(unittest.TestCase):
             source, report = self._input(root)
             schedule = root / "schedule.csv"
             schedule.write_text(
-                "date,valid_iso_date,affected_pairs,distinct_symbols,repositories,disposition,canonical_promotion_allowed,weekday,schedule_classification,schedule_note,independently_verified\\n"
-                "2024-01-06,true,1,1,[],evidence_required,false,Saturday,scheduled_non_session_evidence_required,weekly_closure,false\\n",
+                "date,valid_iso_date,affected_pairs,distinct_symbols,repositories,disposition,canonical_promotion_allowed,weekday,schedule_classification,schedule_note,independently_verified\n"
+                "2024-01-06,true,1,1,[],evidence_required,false,Saturday,scheduled_non_session_evidence_required,weekly_closure,false\n",
                 encoding="utf-8",
             )
             output = root / "review.csv"

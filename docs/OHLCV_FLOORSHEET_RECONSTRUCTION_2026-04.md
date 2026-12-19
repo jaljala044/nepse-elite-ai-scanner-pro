@@ -36,3 +36,20 @@ The matching transaction records reproduce open (rate at lowest contract number)
 These 13 rows now have complete transaction-level reconstruction candidates. The raw SMC source rows remain unchanged. The evidence does **not** authorize canonical admission, training, or production use; both floorsheet archives may derive from the same upstream exchange feed.
 
 **Remaining invalid rows: 1,318.** The current floorsheet manifests start in 2024, so they do not cover the 2009–2020 bulk of the invalid rows. The next recovery target is the 2015–2020 rows: locate date-complete floorsheet captures or dated exchange daily-price records, then apply the same exact-contract reconciliation. Do not use the SocrateAI EOD candidate as a final replacement by itself.
+
+
+## Updated historical recovery disposition — 2026-12-19
+
+The pinned `sarojrana/nepse-data` cross-check covered 1,318 rows dated 2009–2021: 1,251 match High, Low, Close and Volume; 29 have field conflicts; 37 have no matching date; and one date is duplicated. The duplicated AHPC 2010-04-15 records are three exact copies with identical transaction count, volume, high, low and close. The cross-check now collapses those identical copies; it does not collapse conflicting duplicates.
+
+A source-level diagnostic also found that **1,286 of 1,325 invalid rows with a prior session record have Open exactly equal to the preceding session Close**. This is strong evidence of systematic previous-close substitution in the Open field, but it is not by itself proof of the true opening trade.
+
+The combined evidence overlay classifies **1,275 of 1,331 rows (95.8%)** as research correction candidates:
+- 1,239: non-open fields match the pinned secondary archive and the SocrateAI candidate Open is inside the corroborated daily range.
+- 22: SocrateAI and Sarojrana agree on the disputed fields, with candidate Open inside the range.
+- 1: the identical-duplicate date has a matching candidate Open inside the range.
+- 13: transaction-level floor reconstruction from two matching archives.
+
+**56 rows remain unresolved**: 37 missing secondary dates, 8 missing candidate Open values, 11 conflicting or insufficient candidate records. The Merolagani probe is testing historical transaction retrieval for 2017–2020 before expanding to the 658 affected rows across 390 dates in those years. The 2015 and 2009–2014 rows still require an older floorsheet archive or other dated opening-trade evidence.
+
+All 1,275 rows remain research-only candidates. No raw source row, canonical dataset, training dataset, or production dataset has been changed.

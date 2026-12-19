@@ -145,7 +145,7 @@ def _fetch_external_day(
     )
     response = _get(client, url)
     if response.status_code == 404:
-        return {"date": day, "status": "not_published", "rows": {}, "url": url}
+        return {"date": day, "status": "not_published", "rows": {}, "duplicate_symbols": [], "url": url}
     content = response.content
     reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
     rows = {}

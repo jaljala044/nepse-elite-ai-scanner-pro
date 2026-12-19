@@ -1,13 +1,16 @@
 """Synthetic tests for bounded, rollback-compatible ledger checkpoint projection."""
 import hashlib
 import json
+import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from app.source_trust_registry import (
     append_promotion_event, verify_promotion_ledger_text,
 )
+from app.promotion_ledger_rotation import _assert_history_budget, _write_immutable_at
 from app.promotion_ledger_checkpoint import (
     build_rollback_compatible_checkpoint,
     verify_rollback_compatible_checkpoint,
@@ -468,6 +471,27 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                     **pins, "signer_keys": {"untrusted": key},
                 },
             ))
+
+    def test_rotation_temp_file_is_removed_when_preparation_write_fails(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            root_fd = os.open(str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                with patch("app.promotion_ledger_rotation._write_all",
+                           side_effect=OSError("simulated disk full")):
+                    with self.assertRaisesRegex(OSError, "simulated disk full"):
+                        _write_immutable_at(root_fd, "archive-g1.jsonl", b"payload")
+            finally:
+                os.close(root_fd)
+            self.assertEqual(list(root.iterdir()), [])
+
+    def test_rotation_budget_counts_legacy_named_large_artifacts(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "ledger-generation-1.jsonl").write_bytes(b"x" * 128)
+            with patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_BYTES", 127):
+                with self.assertRaisesRegex(ValueError, "rotation_history_byte_budget_exhausted"):
+                    _assert_history_budget(root, [])
 
 
 if __name__ == "__main__":

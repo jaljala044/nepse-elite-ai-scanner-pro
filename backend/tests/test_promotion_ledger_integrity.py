@@ -245,7 +245,17 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
                     rotation_signing_key=b"fifo-test-signing-key-material-at-least-32-bytes",
                 )
 
-    def test_legacy_ledger_fifo_probe_is_rejected_without_blocking(self):\n        with TemporaryDirectory() as directory:\n            fifo = Path(directory) / "ledger.fifo"\n            os.mkfifo(fifo)\n            with self.assertRaisesRegex(ValueError, "promotion ledger must be a bounded regular file"):\n                append_promotion_event(fifo, {\n                    "decision_id": "fifo-ledger", "action": "reject",\n                    "record_id": None, "accepted": False,\n                })\n    def test_append_enforces_exact_reader_size_limit(self):
+    def test_legacy_ledger_fifo_probe_is_rejected_without_blocking(self):
+        with TemporaryDirectory() as directory:
+            fifo = Path(directory) / "ledger.fifo"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(ValueError, "promotion ledger must be a bounded regular file"):
+                append_promotion_event(fifo, {
+                    "decision_id": "fifo-ledger", "action": "reject",
+                    "record_id": None, "accepted": False,
+                })
+
+    def test_append_enforces_exact_reader_size_limit(self):
         from unittest.mock import patch
 
         with TemporaryDirectory() as directory:

@@ -89,6 +89,10 @@ assert.match(js, /alerts = await request\("\/v1\/portfolios\/" \+ encoded \+ "\/
   "alert endpoint must be fetched separately from core portfolio readback");
 assert.match(js, /Alert settings are temporarily unavailable/,
   "alert endpoint failure must not hide the ledger or other core portfolio data");
+assert.match(js, /alertCreateAttempt/,
+  "uncertain alert creates must retain a retry identity until exact readback succeeds");
+assert.match(js, /idempotency_key: state\\.alertCreateAttempt\\.key/,
+  "alert create requests must send the stable idempotency token");
 assert.match(js, /"portfolio-alert-form"/,
   "authentication loss must reset unsaved private alert drafts");
 assert.match(html, /id="portfolio-alert-status"/,

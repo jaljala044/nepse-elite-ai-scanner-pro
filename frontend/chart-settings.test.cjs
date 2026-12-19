@@ -220,6 +220,60 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  await unboundApp.fire("chart-sync-keep-local","click");await unboundApp.settle();await unboundApp.settle();
  assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(unboundStore.get(ownerBindingKey),ownerB);
  assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
+
+ // A stale startup response from a slower tab cannot overwrite a newer installed account revision.
+ const staleStore=new Map();
+ let releaseOldSnapshot,oldSnapshotStarted;
+ const oldSnapshotWait=new Promise(resolve=>{releaseOldSnapshot=resolve;});
+ const oldSnapshotStarted=new Promise(resolve=>{oldSnapshotStarted=resolve;});
+ const oldSnapshotFetch=async()=>{oldSnapshotStarted();await oldSnapshotWait;return {ok:true,status:200,json:async()=>({revision:1,settings:{...defaults,periods:{...defaults.periods,rsi:21}},layouts:[],owner_key:ownerA})};};
+ const newSnapshotFetch=async()=>({ok:true,status:200,json:async()=>({revision:2,settings:{...defaults,periods:{...defaults.periods,rsi:32}},layouts:[],owner_key:ownerA})});
+ const oldSnapshotApp=boot(staleStore,false,false,undefined,oldSnapshotFetch);
+ await oldSnapshotStarted;
+ const newSnapshotApp=boot(staleStore,false,false,undefined,newSnapshotFetch);
+ await newSnapshotApp.settle();await newSnapshotApp.settle();
+ assert.equal(JSON.parse(staleStore.get("nepse.chart.account-revision.v1")).revision,2);
+ releaseOldSnapshot();await oldSnapshotApp.settle();await oldSnapshotApp.settle();
+ assert.equal(JSON.parse(staleStore.get(key)).periods.rsi,32);
+ assert.equal(JSON.parse(staleStore.get("nepse.chart.account-revision.v1")).revision,2);
+
+ // An incomplete startup snapshot write rolls back all keys, not just the first setting.
+ const startupRollbackStore=new Map();
+ const startupRollbackFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerA})});
+ const startupRollbackApp=boot(startupRollbackStore,false,false,undefined,startupRollbackFetch,2);
+ await startupRollbackApp.settle();await startupRollbackApp.settle();
+ assert.equal(startupRollbackStore.has(key),false);
+ assert.equal(startupRollbackStore.has(layoutKey),false);
+ assert.equal(startupRollbackStore.has(ownerBindingKey),false);
+ assert.equal(startupRollbackStore.has("nepse.chart.account-revision.v1"),false);
+
+ // Account-bound browser preferences are not rendered before the owner lookup completes.
+ let releaseOwnerLookup;
+ const ownerLookupWait=new Promise(resolve=>{releaseOwnerLookup=resolve;});
+ const boundStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:37}})],[layoutKey,"[]"],[ownerBindingKey,ownerA]]);
+ const boundFetch=async()=>{await ownerLookupWait;return {ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerB})};};
+ const boundApp=boot(boundStore,false,false,undefined,boundFetch);
+ assert.equal(boundApp.element("chart-period-rsi").value,14);
+ releaseOwnerLookup();await boundApp.settle();await boundApp.settle();
+ assert.equal(boundApp.element("chart-period-rsi").value,14);
+ assert.equal(boundApp.element("chart-sync-conflict").hidden,false);
+
+ // Keep-this-device rebases pending edits to the latest account revision before its single PUT.
+ const rebaseStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:33}})],[layoutKey,"[]"],[ownerBindingKey,ownerA],["nepse.chart.account-sync.v1",JSON.stringify({dirty:true,generation:4,baseRevision:0,ownerKey:ownerA})],["nepse.chart.account-sync-generation.v1","4"],["nepse.chart.account-revision.v1",JSON.stringify({ownerKey:ownerA,revision:0})]]);
+ let rebasePutRevision=null,rebaseRevision=1;
+ const rebaseFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:rebaseRevision,settings:defaults,layouts:[],owner_key:ownerA})};
+  const body=JSON.parse(options.body);rebasePutRevision=body.expected_revision;
+  assert.equal(body.expected_revision,1);
+  rebaseRevision++;
+  return {ok:true,status:200,json:async()=>({revision:rebaseRevision})};
+ };
+ const rebaseApp=boot(rebaseStore,false,false,undefined,rebaseFetch);await rebaseApp.settle();
+ assert.equal(rebaseApp.element("chart-sync-conflict").hidden,false);
+ await rebaseApp.fire("chart-sync-keep-local","click");await rebaseApp.settle();await rebaseApp.settle();
+ assert.equal(rebasePutRevision,1);
+ assert.equal(rebaseStore.has("nepse.chart.account-sync.v1"),false);
+ assert.equal(JSON.parse(rebaseStore.get("nepse.chart.account-revision.v1")).revision,2);
  // Browser and server agree on Unicode code-point identity limits.
  assert.match(chartHtml, /id="chart-sync-use-account"/);
  assert.match(chartHtml, /id="chart-sync-keep-local"/);

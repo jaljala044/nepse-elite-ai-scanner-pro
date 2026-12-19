@@ -351,7 +351,9 @@ def audit_repositories(
         "calendar_policy": {
             "dated_weekly_regimes": [
                 {"through": "2020-03-22", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"], "weekly_closures": ["Friday", "Saturday"]},
-                {"from": "2020-03-23", "through": "2020-06-28", "classification": "unclassified COVID suspension and restricted-session period"},
+                {"from": "2020-03-23", "through": "2020-05-11", "classification": "unclassified COVID suspension period"},
+                {"from": "2020-05-12", "through": "2020-05-13", "open_weekdays": ["Tuesday", "Wednesday"], "classification": "restricted trading sessions"},
+                {"from": "2020-05-14", "through": "2020-06-28", "classification": "unclassified COVID suspension period"},
                 {"from": "2020-06-29", "through": "2022-05-14", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday odd-lot"], "weekly_closures": ["Saturday"]},
                 {"from": "2022-05-15", "through": "2022-06-14", "open_weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "weekly_closures": ["Saturday", "Sunday"]},
                 {"from": "2022-06-15", "through": "2022-09-16", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday half-day"], "weekly_closures": ["Saturday"]},

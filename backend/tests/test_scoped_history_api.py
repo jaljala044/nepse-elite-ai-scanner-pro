@@ -225,7 +225,7 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertEqual(kwargs["minimum_sessions"], 120)
         self.assertEqual(kwargs["years"], 5)
         self.assertEqual(result["status"], "eligible_for_independent_review")
-        self.assertTrue(result["exploratory_replay_allowed"])
+        self.assertFalse(result["exploratory_replay_allowed"])
         self.assertFalse(result["approved_backtest"])
         self.assertFalse(result["training_allowed"])
         self.assertFalse(result["canonical_promotion_allowed"])

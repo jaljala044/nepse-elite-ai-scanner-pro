@@ -149,6 +149,19 @@ class HoldingPreferenceUpdate(BaseModel):
     risk_preference: str
 
 
+class PortfolioAlertRuleCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    symbol: str = Field(min_length=1, max_length=20)
+    rule_type: str
+    config: dict
+    enabled: bool = False
+
+
+class PortfolioAlertRuleEnabled(BaseModel):
+    model_config = {"extra": "forbid"}
+    enabled: bool
+
+
 @router.get("/{portfolio_id}/preferences")
 def holding_preferences(portfolio_id: str, request: Request):
     result = service.list_holding_preferences(_owner(request), portfolio_id)
@@ -169,3 +182,63 @@ def update_holding_preference(portfolio_id: str, symbol: str,
         raise HTTPException(404, "Portfolio not found") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+
+@router.get("/{portfolio_id}/alerts")
+def list_alert_rules(portfolio_id: str, request: Request):
+    result = service.list_alert_rules(_owner(request), portfolio_id)
+    if result is None:
+        raise HTTPException(404, "Portfolio not found")
+    return {
+        "portfolio_id": portfolio_id,
+        "rules": result,
+        "evaluation_status": "disabled_until_verified_market_feed",
+        "notification_delivery_enabled": False,
+    }
+
+
+@router.post("/{portfolio_id}/alerts", status_code=201)
+def create_alert_rule(portfolio_id: str, payload: PortfolioAlertRuleCreate,
+                      request: Request):
+    try:
+        result = service.create_alert_rule(
+            _owner(request), portfolio_id, symbol=payload.symbol,
+            rule_type=payload.rule_type, config=payload.config,
+            enabled=payload.enabled,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {
+        **result,
+        "evaluation_status": "disabled_until_verified_market_feed",
+        "notification_delivery_enabled": False,
+    }
+
+
+@router.patch("/{portfolio_id}/alerts/{rule_id}")
+def update_alert_rule_enabled(portfolio_id: str, rule_id: str,
+                              payload: PortfolioAlertRuleEnabled,
+                              request: Request):
+    try:
+        result = service.set_alert_rule_enabled(
+            _owner(request), portfolio_id, rule_id, payload.enabled,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Alert rule not found")
+    return {
+        **result,
+        "evaluation_status": "disabled_until_verified_market_feed",
+        "notification_delivery_enabled": False,
+    }
+
+
+@router.delete("/{portfolio_id}/alerts/{rule_id}", status_code=204)
+def delete_alert_rule(portfolio_id: str, rule_id: str, request: Request):
+    if not service.delete_alert_rule(_owner(request), portfolio_id, rule_id):
+        raise HTTPException(404, "Alert rule not found")
+    return None

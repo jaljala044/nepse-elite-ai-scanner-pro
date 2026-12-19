@@ -152,6 +152,9 @@ def _map_bound_named_gates(legacy: dict, price_features: dict | None,
             status = price_checks.get(name, "unavailable")
             supporting["price_history:" + name] = status
             statuses.append(status)
+            if not history_verified:
+                supporting["price_history:coverage"] = "unavailable"
+                statuses.append("unavailable")
 
         source_slots = _GATE_SOURCE_SLOTS[name]
         source_refs = [refs_by_slot[slot] for slot in source_slots

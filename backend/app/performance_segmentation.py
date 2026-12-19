@@ -18,6 +18,8 @@ real investment performance.
 """
 from __future__ import annotations
 
+from datetime import date
+
 from . import performance_analytics as pa
 
 METHODOLOGY_VERSION = "p3-performance-segmentation-1.1.0"
@@ -105,6 +107,22 @@ def segment_performance(trades: list[dict], *,
         if (returns is not None and strategy_dates is not None and
                 len(returns) != len(strategy_dates)):
             raise ValueError("strategy_returns_dates_length_mismatch")
+        for field in ("strategy_dates", "benchmark_dates"):
+            dates = kwargs.get(field)
+            if dates is not None:
+                for value in dates:
+                    try:
+                        parsed = date.fromisoformat(str(value))
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(field + "_contains_invalid_iso_date") from exc
+                    if parsed.isoformat() != str(value):
+                        raise ValueError(field + "_contains_invalid_iso_date")
+        curve = kwargs.get("equity_curve")
+        if curve is not None:
+            if not isinstance(curve, (list, tuple)) or len(curve) < 2:
+                raise ValueError("equity_curve_requires_at_least_two_points")
+            if any(value is None for value in curve):
+                raise ValueError("incomplete_equity_curve_not_supported")
         benchmark_returns = kwargs.get("benchmark_returns")
         benchmark_dates = kwargs.get("benchmark_dates")
         if (benchmark_returns is not None and benchmark_dates is not None and

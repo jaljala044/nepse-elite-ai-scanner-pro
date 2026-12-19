@@ -39,6 +39,9 @@ def analyze(audit: dict[str, Any], source_root: Path) -> dict[str, Any]:
     output: list[dict[str, Any]] = []
 
     for file_audit in repo.get("files", []):
+        invalid_rows = file_audit.get("invalid_rows", [])
+        if not invalid_rows:
+            continue
         path = source_root / str(file_audit["path"])
         raw = path.read_bytes()
         file_sha = hashlib.sha256(raw).hexdigest()
@@ -51,7 +54,7 @@ def analyze(audit: dict[str, Any], source_root: Path) -> dict[str, Any]:
         with path.open(encoding="utf-8-sig", newline="") as stream:
             parsed = list(csv.DictReader(stream))
 
-        for invalid in file_audit.get("invalid_rows", []):
+        for invalid in invalid_rows:
             line = int(invalid["line"])
             index = line - 2  # CSV line 1 is the header; first data row is line 2.
             raw_row = invalid.get("row") or {}

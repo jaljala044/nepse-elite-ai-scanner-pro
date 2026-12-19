@@ -81,8 +81,8 @@ class RefreshTests(unittest.TestCase):
         con.execute.return_value.fetchone.return_value = None
         with self.assertRaises(ValueError):
             refresh.apply_release(self.path, "a"*64, manifest, parsed,
-                                  Mock(return_value={"batch_id":"test"}), lambda:con, Mock())
-        self.assertFalse((self.root / ".last-applied-test-only-" + "a"*64 + ".json").exists())
+                                  Mock(return_value={"batch_id":"release:" + "a"*64, "rows_accepted":1}), lambda:con, Mock())
+        self.assertFalse((self.root / (".last-applied-test-only-" + "a"*64 + ".json")).exists())
 
     def test_real_duckdb_round_trip(self):
         from unittest.mock import patch
@@ -93,21 +93,23 @@ class RefreshTests(unittest.TestCase):
                                             database.persist_reviewed_release, database.connect, database.load_state)
         self.assertEqual(report["status"],"readback_verified")
         self.assertEqual(report["rows"],1)
-        self.assertTrue((self.root / ".last-applied-test-only").is_file())
+        self.assertEqual(report["sha256"], refresh.digest(self.path.read_bytes()))
+        self.assertTrue((self.root / (".last-applied-test-only-" + report["sha256"] + ".json")).is_file())
 
     def test_committed_readback_failure_can_resume_without_duplicate_batch(self):
         from unittest.mock import patch
         from app import database
         manifest, parsed = self.validate()
+        sha = refresh.digest(self.path.read_bytes())
         with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "retry.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
             with self.assertRaisesRegex(ValueError, "runtime readback mismatch"):
-                refresh.apply_release(self.path, "b"*64, manifest, parsed,
+                refresh.apply_release(self.path, sha, manifest, parsed,
                                       database.persist_reviewed_release, database.connect,
                                       lambda: ({}, []))
-            self.assertFalse((self.root / ".last-applied-test-only-" + "b"*64 + ".json").exists())
-            report = refresh.apply_release(self.path, "b"*64, manifest, parsed,
+            self.assertFalse((self.root / (".last-applied-test-only-" + sha + ".json")).exists())
+            report = refresh.apply_release(self.path, sha, manifest, parsed,
                                            database.persist_reviewed_release, database.connect, database.load_state)
-            self.assertEqual(report["batch_id"], "release:" + "b"*64)
+            self.assertEqual(report["batch_id"], "release:" + sha)
             con = database.connect()
             try:
                 self.assertEqual(con.execute("SELECT count(*) FROM ingestion_batches").fetchone(), (1,))

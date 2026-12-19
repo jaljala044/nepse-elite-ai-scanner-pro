@@ -201,6 +201,26 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                 expected_source_head=source_audit["last_event_sha256"],
             ))
 
+    def test_format_one_source_head_marker_remains_verifiable(self):
+        with TemporaryDirectory() as directory:
+            source = self.make_ledger(Path(directory) / "ledger.jsonl")
+            source_audit = verify_promotion_ledger_text(source.decode("utf-8"))
+            checkpoint = build_rollback_compatible_checkpoint(
+                source, expected_source_head=source_audit["last_event_sha256"],
+                checkpoint_format=1,
+            )
+            checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+            marker = checkpoint_audit["events"][0]
+            self.assertEqual(marker["checkpoint_format"], 1)
+            self.assertEqual(marker["decision_id"], "checkpoint/" + source_audit["last_event_sha256"])
+            self.assertTrue(verify_rollback_compatible_checkpoint(
+                checkpoint, source,
+                expected_checkpoint_sha256=hashlib.sha256(checkpoint).hexdigest(),
+                expected_checkpoint_head=checkpoint_audit["last_event_sha256"],
+                expected_source_sha256=hashlib.sha256(source).hexdigest(),
+                expected_source_head=source_audit["last_event_sha256"],
+            ))
+
     def test_checkpoint_verification_rejects_tampered_archive_or_checkpoint(self):
         with TemporaryDirectory() as directory:
             source = self.make_ledger(Path(directory) / "ledger.jsonl")

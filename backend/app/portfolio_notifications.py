@@ -344,8 +344,15 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
                 server.login(str(cfg["username"]), str(cfg.get("password", "")))
             submission_started = True
             server.send_message(msg)
+    except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused,
+            smtplib.SMTPDataError, smtplib.SMTPHeloError) as exc:
+        # An explicit SMTP rejection proves the server did not accept the
+        # message. Keep it eligible for bounded retry after provider recovery.
+        return {"ok": False, "error": f"smtp_rejected:{type(exc).__name__}",
+                "ambiguous": False}
     except (smtplib.SMTPException, socket.timeout, TimeoutError, OSError) as exc:
-        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}", "ambiguous": submission_started}
+        return {"ok": False, "error": f"smtp_failed:{type(exc).__name__}",
+                "ambiguous": submission_started}
     return {"ok": True, "receipt": f"smtp:{host}:{port}", "delivered": False}
 
 

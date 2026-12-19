@@ -32,8 +32,8 @@ class AuditOhlcvCsvTests(unittest.TestCase):
 
     def test_2020_suspension_and_restricted_session_policy_is_explicit(self):
         self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 11)), "unclassified_calendar_day")
-        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 12)), "scheduled_trading_weekday")
-        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 13)), "scheduled_trading_weekday")
+        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 12)), "restricted_exceptional_session")
+        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 13)), "restricted_exceptional_session")
         self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 14)), "unclassified_calendar_day")
 
     def test_nepse_weekly_schedule_before_2026_change(self):

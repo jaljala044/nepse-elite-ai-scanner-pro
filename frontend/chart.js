@@ -106,7 +106,7 @@ function restoreIndicatorSettings(){
 }
 async function visibilityChanged(id){
  const saved=await persistSettingsPatch({visibility:{[id]:!!el(id)?.checked}});
- status("chart-settings-status",saved?"Chart visibility saved without replacing other tabs' settings.":"Chart visibility applied in memory; browser storage unavailable.");draw();
+ status("chart-settings-status",saved?(remoteSyncMessage||"Chart visibility saved in this browser."):"Chart visibility applied in memory; browser storage unavailable.");draw();
 }
 if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",async event=>{
  if(event.key===settingsKey||event.key===null)await reconcileSettingsFromStorage();
@@ -146,7 +146,7 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  periods=next;colors=nextColors;bandMultiplier=m;supertrendMultiplier=trendMultiplier;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
  const saved=await persistSettingsPatch(patch);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
- status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
+ status("chart-settings-status",saved?(remoteSyncMessage||"Chart-only settings saved in this browser. Scanner strategy unchanged."):"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
 }
 async function resetIndicatorSettings(){
  const resetDraftIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
@@ -161,7 +161,7 @@ async function resetIndicatorSettings(){
  periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=defaults.bandMultiplier;supertrendMultiplier=defaults.supertrendMultiplier;rsiSmoothing="SMMA";psarStep=.02;psarMax=.2;lineWidth=1.7;lineStyle="solid";lineOpacity=1;panelHeight=125;
  const saved=await persistSettingsPatch(defaults);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
- status("chart-settings-status",saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
+ status("chart-settings-status",saved?(remoteSyncMessage||"Factory defaults restored in this browser."):"Factory defaults restored in memory; browser storage unavailable.");draw();
 }
 // Saved layouts use stable IDs and an exclusive browser lock; unsafe concurrent writes are refused.
 const layoutKey="nepse.chart.layouts.v1";
@@ -238,6 +238,8 @@ async function syncRemotePreferences(){
   return true;
  }catch{
   remoteSyncMessage="Account sync unavailable; changes remain saved in this browser.";
+  status("chart-settings-status",remoteSyncMessage);
+  status("chart-layout-status",remoteSyncMessage);
   return false;
  }
 }
@@ -272,6 +274,8 @@ async function initializeRemotePreferences(){
   remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;
   syncSettings(remote.settings,true);refreshLayouts();draw();
   remoteSyncMessage="Account preferences synchronized.";
+  status("chart-settings-status","Account preferences synchronized across devices.");
+  status("chart-layout-status","Saved layouts synchronized to your account; drawings are excluded.");
   return true;
  }catch{
   remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";

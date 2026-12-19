@@ -6,8 +6,9 @@ const I=require("./indicators.js");
 const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8");
 const chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
 const key="nepse-chart-indicator-settings-v1",layoutKey="nepse.chart.layouts.v1",ownerBindingKey="nepse.chart.account-owner.v1";
-function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()},fetcher=async()=>{throw Error("offline")}){
+function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()},fetcher=async()=>{throw Error("offline")},failOnceAt=null){
  const failures={read:failRead,write:failWrite},elements=new Map(),listeners=new Map(),globalListeners=new Map();
+ let writeCount=0,failAt=failOnceAt;
  for(const m of chartHtml.matchAll(/<(?:input|select)\b[^>]*id="(chart-[^"]+)"[^>]*>/g)){
   const tag=m[0];elements.set(m[1],{value:tag.match(/\bvalue="([^"]*)"/)?.[1]||"",checked:/\bchecked\b/.test(tag)});
  }
@@ -23,7 +24,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  }
  element("chart-frame").value="daily";element("chart-count").value="80";
  const document={getElementById:element,createElement:()=>({append(){},setAttribute(){}}),createElementNS:()=>({setAttribute(){},append(){}}),addEventListener:(type,fn)=>listeners.set("document:"+type,[...(listeners.get("document:"+type)||[]),fn]),dispatchEvent:()=>{}};
- const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{if(failures.write)throw Error("quota");store.set(k,v);},removeItem:k=>{if(failures.write)throw Error("quota");store.delete(k);}};
+ const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{writeCount++;if(failures.write)throw Error("quota");if(failAt===writeCount){failAt=null;throw Error("quota");}store.set(k,v);},removeItem:k=>{if(failures.write)throw Error("quota");store.delete(k);}};
  vm.runInNewContext(chartSource,{document,localStorage,fetch:fetcher,AbortSignal,CustomEvent:class{},Event:class{constructor(type){this.type=type;}},console,I,NepseIndicators:I,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
  return {element,fire:async(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])await fn(event);},emit:async(type,event={})=>{for(const fn of globalListeners.get(type)||[])await fn(event);},settle:()=>new Promise(resolve=>setImmediate(resolve)),setWriteAllowed:allowed=>{failures.write=!allowed;}};
 }
@@ -215,10 +216,65 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(unboundStore.get(ownerBindingKey),ownerB);
  assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
  // Browser and server agree on Unicode code-point identity limits.
+ assert.match(chartHtml, /id="chart-sync-use-account"/);
+ assert.match(chartHtml, /id="chart-sync-keep-local"/);
  const unicodeName="😀".repeat(40);
  const unicodeFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[{id:"unicode-layout",name:unicodeName,layout:trendLayout.layout}],owner_key:ownerB})});
  const unicodeStore=new Map(),unicodeApp=boot(unicodeStore,false,false,undefined,unicodeFetch);await unicodeApp.settle();
  assert.equal(JSON.parse(unicodeStore.get(layoutKey))[0].name,unicodeName);
  assert.equal([...JSON.parse(unicodeStore.get(layoutKey))[0].name].length,40);
+
+ // Legacy names containing an internal tab remain readable, but new saves reject it.
+ const legacyNameStore=new Map([[layoutKey,JSON.stringify([{id:"legacy-layout",name:"Swing\\tprivate",layout:trendLayout.layout}])]]);
+ const legacyNameApp=boot(legacyNameStore);
+ legacyNameApp.element("chart-layout-list").value="legacy-layout";
+ await legacyNameApp.fire("chart-layout-load","click");await legacyNameApp.settle();
+ assert.match(legacyNameApp.element("chart-layout-status").textContent,/Loaded browser-local layout/);
+ const unicodeSpaceStore=new Map(),unicodeSpaceApp=boot(unicodeSpaceStore);
+ unicodeSpaceApp.element("chart-layout-name").value="\\u0085Swing";
+ await unicodeSpaceApp.fire("chart-layout-save","click");
+ assert.match(unicodeSpaceApp.element("chart-layout-status").textContent,/without control characters/);
+ assert.equal(unicodeSpaceStore.has(layoutKey),false);
+
+ // Applying a saved layout must release the cross-tab mutation lock first.
+ let lockDepth=0,appliedOutsideLock=false;
+ const trackingLocks={request:async(name,options,task)=>{lockDepth++;try{return await task();}finally{lockDepth--;}}};
+ const lockStore=new Map(),lockApp=boot(lockStore,false,false,trackingLocks);
+ lockApp.element("chart-layout-name").value="Daily";
+ await lockApp.fire("chart-layout-save","click");await lockApp.settle();
+ lockApp.element("chart-frame").value="weekly";
+ lockApp.element("chart-frame").addEventListener("change",()=>{appliedOutsideLock=lockDepth===0;});
+ lockApp.element("chart-layout-list").value=JSON.parse(lockStore.get(layoutKey))[0].id;
+ await lockApp.fire("chart-layout-load","click");await lockApp.settle();
+ assert.equal(appliedOutsideLock,true);
+
+ // A partial account-snapshot write rolls back every browser key atomically.
+ const rollbackLocal={...defaults,periods:{...defaults.periods,rsi:31}};
+ const rollbackStore=new Map([[key,JSON.stringify(rollbackLocal)],[layoutKey,"[]"],[ownerBindingKey,ownerA]]);
+ const rollbackFetch=async()=>({ok:true,status:200,json:async()=>({revision:4,settings:defaults,layouts:[],owner_key:ownerB})});
+ const rollbackApp=boot(rollbackStore,false,false,undefined,rollbackFetch,2);
+ await rollbackApp.settle();
+ await rollbackApp.fire("chart-sync-use-account","click");await rollbackApp.settle();await rollbackApp.settle();
+ assert.equal(JSON.parse(rollbackStore.get(key)).periods.rsi,31);
+ assert.equal(rollbackStore.get(layoutKey),"[]");
+ assert.equal(rollbackStore.get(ownerBindingKey),ownerA);
+ assert.equal(rollbackApp.element("chart-sync-conflict").hidden,false);
+
+ // A refused Keep-this-device write is persisted as blocked and never retried on startup.
+ const refusedStore=new Map([[key,JSON.stringify(rollbackLocal)],[layoutKey,"[]"],[ownerBindingKey,ownerA]]);
+ let refusedPuts=0;
+ const refusedFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:4,settings:defaults,layouts:[],owner_key:ownerB})};
+  refusedPuts++;return {ok:false,status:503,json:async()=>({})};
+ };
+ const refusedApp=boot(refusedStore,false,false,undefined,refusedFetch);
+ await refusedApp.settle();await refusedApp.fire("chart-sync-keep-local","click");await refusedApp.settle();await refusedApp.settle();
+ assert.equal(refusedPuts,1);
+ assert.equal(JSON.parse(refusedStore.get("nepse.chart.account-sync.v1")).blocked,true);
+ const refusedReload=boot(refusedStore,false,false,undefined,refusedFetch);
+ await refusedReload.settle();await refusedReload.settle();
+ assert.equal(refusedPuts,1);
+ assert.equal(refusedReload.element("chart-sync-conflict").hidden,false);
+
  console.log("NEPSE chart settings, storage isolation and saved-layout tests passed");
 })().catch(error=>{console.error(error);process.exitCode=1;});

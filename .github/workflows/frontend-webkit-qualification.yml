@@ -33,6 +33,8 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.65.1
           npx playwright install --with-deps webkit
       - name: Run WebKit frontend qualification
+        env:
+          NEPSE_PLAYWRIGHT: frontend
         run: node frontend/qualification/qualify-webkit.cjs
       - name: Upload WebKit qualification results
         if: always()

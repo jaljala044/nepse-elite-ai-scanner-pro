@@ -181,8 +181,8 @@ class ScopedHistoryManifestTests(unittest.TestCase):
 
     def test_snapshot_after_evaluation_cutoff_is_rejected(self):
         self.universe.write_text(
-            "symbol,security_id,instrument_type,status,observed_on\\n"
-            "NABIL,100,equity,active,2026-11-27\\n",
+            "symbol,security_id,instrument_type,status,observed_on\n"
+            "NABIL,100,equity,active,2026-11-27\n",
             encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "snapshot_date_after_available_as_of"):
             build_manifest(self.universe, "2026-11-26T12:00:00Z", 3,

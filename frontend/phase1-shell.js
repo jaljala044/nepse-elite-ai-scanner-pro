@@ -70,9 +70,13 @@
     const chartInput = document.getElementById("chart-symbol");
     const brokerInput = document.getElementById("broker-symbol");
     const scanInput = document.getElementById("scan-symbols");
-    if (chartInput) chartInput.value = symbol;
-    if (brokerInput) brokerInput.value = symbol;
-    if (scanInput) scanInput.value = symbol;
+    // Route programmatic changes through the same invalidation path as user edits.
+    // This clears prior-symbol output and advances each panel's request generation.
+    for (const target of [chartInput, brokerInput, scanInput]) {
+      if (!target) continue;
+      target.value = symbol;
+      target.dispatchEvent(new Event("input", {bubbles:true}));
+    }
     const chart = document.getElementById("chart");
     if (chart) chart.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",block:"start"});
     const load = document.getElementById("chart-load");

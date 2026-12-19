@@ -43,6 +43,25 @@ class TrustedArtifactStoreTests(unittest.TestCase):
         self.assertEqual(result["index_intelligence"]["data"]["metric"], 12)
         self.assertEqual(result["index_intelligence"]["source_ids"], ["NEPSE_PRIMARY_EOD_01"])
 
+    def test_early_nepal_cutoff_works_for_shared_snapshot(self):
+        entry = dict(self.entry, as_of_date="2026-11-26",
+                     available_at="2026-11-26T15:15:00+05:45")
+        result = build_trusted_market_snapshot(
+            self.store(entry), decision_date="2026-11-27",
+            decision_time="2026-11-26T19:15:00Z")
+        self.assertTrue(result["modules"]["index_intelligence"]["admitted"])
+        self.assertFalse(result["signals_enabled"])
+
+    def test_extreme_cutoff_and_artifact_timestamp_fail_closed(self):
+        for cutoff in ("9999-12-31T23:59:59Z", "0001-01-01T00:00:00+05:45"):
+            with self.subTest(cutoff=cutoff), self.assertRaisesRegex(ValueError, "decision_time_out_of_range"):
+                self.store().load(decision_date="2026-11-27", decision_time=cutoff)
+        entry = dict(self.entry, available_at="0001-01-01T00:00:00+05:45")
+        result = self.store(entry).load(
+            decision_date="2026-11-27", decision_time="2026-11-27T16:00:00+05:45",
+            required_modules=("index_intelligence",))
+        self.assertEqual(result["index_intelligence"]["rejection_reason"], "available_at_out_of_range")
+
     def test_hash_mismatch_is_not_admitted(self):
         entry = dict(self.entry, payload_sha256="0" * 64)
         result = self.store(entry).load(

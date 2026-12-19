@@ -61,6 +61,7 @@
     portfolios: [], positions: [], alerts: [], portfoliosLoaded: false, accountScope: "", legacyPendingIgnoredForScope: "",
     activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "", alertDraftPortfolioId: "",
+    alertCreateAttempt: null,
     pendingTransactions: readPendingTransactions(), pendingTransaction: null,
     // Forced privacy cleanup must bypass the user-discard guard without
     // retiring the opaque key needed for authenticated reconciliation.
@@ -468,6 +469,7 @@
   });
   byId("portfolio-alert-form").addEventListener("reset", () => {
     state.alertDraftPortfolioId = "";
+    state.alertCreateAttempt = null;
     window.setTimeout(alertTypeChanged, 0);
   });
   byId("portfolio-alert-form").addEventListener("submit", async event => {
@@ -508,11 +510,24 @@
         direction: byId("portfolio-alert-direction").value
       };
     }
+    const payload = { symbol, rule_type: type, config, enabled: byId("portfolio-alert-enabled").checked };
+    const fingerprint = JSON.stringify({ portfolio_id: target, ...payload });
+    if (!state.alertCreateAttempt || state.alertCreateAttempt.fingerprint !== fingerprint) {
+      const random = globalThis.crypto?.getRandomValues;
+      if (typeof random !== "function") {
+        setFormStatus("This browser cannot create a safe retry token for alert rules.", true);
+        return;
+      }
+      const bytes = new Uint8Array(32);
+      random.call(globalThis.crypto, bytes);
+      const key = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+      state.alertCreateAttempt = { fingerprint, key };
+    }
     setBusy(form, true);
     try {
       const created = await request("/v1/portfolios/" + encodeURIComponent(target) + "/alerts", {
         method: "POST",
-        body: { symbol, rule_type: type, config, enabled: byId("portfolio-alert-enabled").checked }
+        body: { ...payload, idempotency_key: state.alertCreateAttempt.key }
       });
       if (created.portfolio_id !== target || created.symbol !== symbol
           || created.rule_type !== type || !created.id
@@ -527,6 +542,7 @@
           && rule.symbol === symbol && rule.rule_type === type)) {
         throw new Error("Alert rule was acknowledged but exact portfolio readback is not verified.");
       }
+      state.alertCreateAttempt = null;
       form.reset();
       setFormStatus("Alert rule saved and verified. Evaluation and notification delivery remain disabled.");
     } catch (error) {

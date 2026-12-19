@@ -255,5 +255,69 @@ class PortfolioServiceTests(unittest.TestCase):
                                     side="BUY", quantity=1, price=1, trade_date="2026-01-01")
 
 
+
+    def test_alert_rules_are_owner_scoped_disabled_by_default_and_user_toggleable(self):
+        self.tx("BUY", "5", "100", "0", "2026-01-01")
+        created = service.create_alert_rule(
+            self.owner, self.portfolio["id"], symbol="cfcl",
+            rule_type="price_above", config={"threshold": "125.50"},
+        )
+        self.assertEqual(created["symbol"], "CFCL")
+        self.assertEqual(created["config"], {"threshold": "125.50"})
+        self.assertIs(created["enabled"], False)
+        self.assertEqual(service.list_alert_rules(self.owner, self.portfolio["id"]), [created])
+        self.assertIsNone(service.list_alert_rules("user-b", self.portfolio["id"]))
+        self.assertIsNone(service.set_alert_rule_enabled(
+            "user-b", self.portfolio["id"], created["id"], True,
+        ))
+        enabled = service.set_alert_rule_enabled(
+            self.owner, self.portfolio["id"], created["id"], True,
+        )
+        self.assertIs(enabled["enabled"], True)
+        self.assertTrue(service.delete_alert_rule(
+            self.owner, self.portfolio["id"], created["id"],
+        ))
+        self.assertEqual(service.list_alert_rules(self.owner, self.portfolio["id"]), [])
+
+    def test_alert_rules_require_an_existing_holding_and_active_owned_portfolio(self):
+        with self.assertRaisesRegex(LookupError, "holding not found"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "100"},
+            )
+        self.tx("BUY", "1", "100", "0", "2026-01-01")
+        self.assertIsNone(service.list_alert_rules("user-b", self.portfolio["id"]))
+        self.assertTrue(service.delete_portfolio(self.owner, self.portfolio["id"]))
+        with self.assertRaisesRegex(LookupError, "portfolio not found"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "100"},
+            )
+
+    def test_alert_rule_configuration_is_strict_and_typed(self):
+        self.tx("BUY", "1", "100", "0", "2026-01-01")
+        cases = [
+            ("price_above", {"threshold": "0"}),
+            ("price_below", {"threshold": "-1"}),
+            ("volume_above", {"minimum_volume": "1.5"}),
+            ("indicator_cross", {"indicator": "RSI", "period": 0,
+                                 "direction": "cross_above", "threshold": "50"}),
+            ("indicator_cross", {"indicator": "UNSUPPORTED", "period": 14,
+                                 "direction": "cross_above", "threshold": "50"}),
+            ("level_touch", {"level": "100", "direction": "up"}),
+            ("price_above", {"threshold": "100", "unexpected": True}),
+        ]
+        for rule_type, config in cases:
+            with self.subTest(rule_type=rule_type, config=config):
+                with self.assertRaises(ValueError):
+                    service.create_alert_rule(
+                        self.owner, self.portfolio["id"], symbol="CFCL",
+                        rule_type=rule_type, config=config,
+                    )
+        with self.assertRaises(ValueError):
+            service.set_alert_rule_enabled(
+                self.owner, self.portfolio["id"], "missing", 1,
+            )
+
 if __name__ == "__main__":
     unittest.main()

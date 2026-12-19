@@ -52,6 +52,26 @@ def build_overlay(
 
     candidates = unique_index(candidate_rows, "trade_date", "candidate")
     floors = unique_index(floor_rows, "date", "floorsheet")
+
+    expected_pins = {
+        "smc": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "sarojrana": "244b9225ebf73bc84c043691f3ab9751e4415e69",
+        "socrateai": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
+        "samir": "c20b9980baab0ab92dbba8c269d24d302188bc3f",
+    }
+    observed_pins = {
+        "smc": saroj_report.get("source", {}).get("smc_commit")
+            or saroj_report.get("repositories", {}).get("jaljala044/nepse-smc-data", {}).get("commit_sha"),
+        "sarojrana": saroj_report.get("source", {}).get("commit_sha"),
+        "socrateai": candidate_report.get("external_source", {}).get("commit_sha"),
+        "floorsheet_socrateai": floor_manifest.get("source_repositories", {}).get("socrateai", {}).get("commit_sha"),
+        "floorsheet_samir": floor_manifest.get("source_repositories", {}).get("samir", {}).get("commit_sha"),
+    }
+    for source, observed in observed_pins.items():
+        expected = expected_pins["socrateai" if source == "floorsheet_socrateai" else "samir" if source == "floorsheet_samir" else source]
+        if observed != expected:
+            raise ValueError(f"{source} source commit mismatch: expected {expected}, got {observed}")
+
     output: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
 

@@ -502,19 +502,22 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
             raise ValueError("owner alert rule limit reached")
 
         # The alert write is serialized with ledger writes, but must not replay
-        # the entire portfolio ledger while holding SQLite's writer lock. The
-        # transaction contract admits positive whole-share quantities only;
-        # an indexed per-symbol net sum is sufficient to prove an open holding.
-        open_quantity = con.execute(
-            """SELECT COALESCE(SUM(
-                   CASE WHEN side='BUY' THEN CAST(quantity AS INTEGER)
-                        ELSE -CAST(quantity AS INTEGER) END
-               ), 0)
-               FROM portfolio_transactions
-               WHERE owner=? AND portfolio_id=? AND symbol=?""",
+        # the entire portfolio ledger while holding SQLite's writer lock. Read
+        # only this symbol's indexed quantity history and sum with Decimal:
+        # SQLite INTEGER casts can saturate for very large valid whole-share
+        # quantities, producing a false zero or positive net position.
+        quantity_rows = con.execute(
+            """SELECT side,quantity FROM portfolio_transactions
+               WHERE owner=? AND portfolio_id=? AND symbol=?
+               ORDER BY trade_date,ledger_sequence""",
             (owner, portfolio_id, ticker),
-        ).fetchone()[0]
-        if open_quantity is None or open_quantity <= 0:
+        ).fetchall()
+        open_quantity = sum(
+            (Decimal(row["quantity"]) if row["side"] == "BUY"
+             else -Decimal(row["quantity"]) for row in quantity_rows),
+            Decimal(0),
+        )
+        if open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(
             """INSERT INTO portfolio_alert_rules

@@ -209,7 +209,8 @@ def set_notification_preference(owner: str, portfolio_id: str, *, channel: str,
                 SET status='cancelled', delivery_state='cancelled',
                     claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
                 WHERE owner=? AND portfolio_id=? AND channel=? AND destination=?
-                  AND status IN ('pending','processing')""",
+                  AND ((status='pending' AND delivery_state IN ('queued','retry_confirmed'))
+                    OR (status='processing' AND delivery_state='claimed'))""",
                 (owner, portfolio_id, kind, dest))
         row = con.execute(
             "SELECT channel,destination,enabled,created_at,updated_at "
@@ -504,8 +505,12 @@ def _sanitize_error(error: Any, notification: dict) -> str:
 
 # Only the current protocol reads recovery_due_at. Legacy dispatchers see no
 # claimable lease once a send may have reached a provider.
-_DUE_OUTBOX = """((status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-                  OR (status='processing' AND coalesce(recovery_due_at, claimed_until) < ?))"""
+_DUE_OUTBOX = """((status='pending' AND delivery_state IN ('queued','retry_confirmed')
+                   AND (next_retry_at IS NULL OR next_retry_at <= ?))
+                  OR (status='processing' AND delivery_state='claimed'
+                      AND claimed_until IS NOT NULL AND claimed_until < ?)
+                  OR (status='processing' AND delivery_state='provider_pending'
+                      AND recovery_due_at IS NOT NULL AND recovery_due_at < ?))"""
 
 
 def dispatch_pending(*, limit: int = 100, owner: str | None = None,
@@ -545,7 +550,8 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
         con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
                 claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
-            WHERE status IN ('pending','processing') AND NOT EXISTS (
+            WHERE ((status='pending' AND delivery_state IN ('queued','retry_confirmed'))
+                OR (status='processing' AND delivery_state='claimed')) AND NOT EXISTS (
                 SELECT 1 FROM portfolios p
                 WHERE p.id = notification_outbox.portfolio_id
                   AND p.owner = notification_outbox.owner
@@ -707,7 +713,9 @@ def cancel_pending_notifications(owner: str, portfolio_id: str) -> int:
         cur = con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
                 claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
-            WHERE owner=? AND portfolio_id=? AND status IN ('pending','processing')""",
+            WHERE owner=? AND portfolio_id=?
+              AND ((status='pending' AND delivery_state IN ('queued','retry_confirmed'))
+                OR (status='processing' AND delivery_state='claimed'))""",
             (owner, portfolio_id))
         return cur.rowcount
 

@@ -207,8 +207,14 @@ function refreshLayouts(){
  catch(e){status("chart-layout-status","Cannot read layouts: "+e.message);}
  list.value=entries.some(e=>e.id===selected)?selected:"";
 }
+function pythonWhitespace(code){
+ return code===0x20||(code>=0x09&&code<=0x0D)||(code>=0x1C&&code<=0x1F)||code===0x85||code===0xA0||code===0x1680||(code>=0x2000&&code<=0x200A)||code===0x2028||code===0x2029||code===0x202F||code===0x205F||code===0x3000;
+}
 function pythonStrip(value){
- return value.replace(/^[\\u0009-\\u000D\\u001C-\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+|[\\u0009-\\u000D\\u001C-\\u0020\\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000]+$/gu,"");
+ const chars=[...value];let start=0,end=chars.length;
+ while(start<end&&pythonWhitespace(chars[start].codePointAt(0)))start++;
+ while(end>start&&pythonWhitespace(chars[end-1].codePointAt(0)))end--;
+ return chars.slice(start,end).join("");
 }
 function validStoredPreferenceIdentity(value,max){
  return typeof value==="string"&&[...value].length>0&&[...value].length<=max&&value===pythonStrip(value)&&![...value].some(ch=>{const c=ch.charCodeAt(0);return (c<9)||(c>9&&c<32)||c===127;});

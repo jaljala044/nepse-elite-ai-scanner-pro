@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 import re
+import fcntl
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -85,6 +87,20 @@ def load_state() -> tuple[dict[str, list[dict]], list[dict]]:
     return data, history
 
 
+@contextmanager
+def _database_write_lock():
+    """Serialize all writers across processes using a stable sidecar inode."""
+    lock_path = database_path().with_suffix(database_path().suffix + ".write.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        os.close(fd)
+
+
 def persist_import(source: str, parsed: dict[str, list[dict]]) -> dict:
     if source.startswith("reviewed-release:"):
         raise ValueError("Reserved release source label")
@@ -114,35 +130,36 @@ def _persist_import(source: str, parsed: dict[str, list[dict]], *, release=False
     captured = datetime.now(timezone.utc)
     symbols = sorted(parsed)
     latest = max((row["date"] for _, values in parsed.items() for row in values), default=None)
-    con = connect()
-    try:
-        con.execute("BEGIN TRANSACTION")
-        for symbol, d, o, h, l, c, volume in rows:
-            existing = con.execute("""
-                SELECT open, high, low, close, volume FROM daily_ohlcv
-                WHERE symbol = ? AND trading_date = ?
-            """, [symbol, d]).fetchone()
-            values = (o, h, l, c, volume)
-            if existing is not None and tuple(existing) != values:
-                raise ValueError(f"Conflicting persisted row for {symbol} on {d}")
-        if release:
-            existing_dates = con.execute("SELECT symbol, trading_date FROM daily_ohlcv").fetchall()
-            merged_dates = existing_dates + [(symbol, d) for symbol, d, *_ in rows]
-            if quarantine_gap_symbols(merged_dates, keys).intersection(symbols):
-                raise ValueError("Release crosses quarantined history span")
-            legacy = con.execute("SELECT batch_id FROM ingestion_batches WHERE source_label=? AND batch_id<>?", [source, batch_id]).fetchone()
-            if legacy is not None:
-                raise ValueError("Legacy release batch requires operator reconciliation")
-            prior = con.execute("SELECT source_label, rows_accepted, symbols, latest_session FROM ingestion_batches WHERE batch_id=?", [batch_id]).fetchone()
-            if prior is not None:
-                if prior != (source, len(rows), ",".join(symbols), latest):
-                    raise ValueError("Release replay metadata mismatch")
-                for symbol, d, o, h, l, c, volume in rows:
-                    actual = con.execute("SELECT open, high, low, close, volume FROM daily_ohlcv WHERE symbol=? AND trading_date=?", [symbol, d]).fetchone()
-                    if actual != (o, h, l, c, volume):
-                        raise ValueError("Release replay readback mismatch")
-                con.execute("COMMIT")
-                return {"batch_id": batch_id, "rows_accepted": len(rows), "symbols": symbols, "latest_session": str(latest or "")}
+    with _database_write_lock():
+        con = connect()
+        try:
+            con.execute("BEGIN TRANSACTION")
+            for symbol, d, o, h, l, c, volume in rows:
+                existing = con.execute("""
+                    SELECT open, high, low, close, volume FROM daily_ohlcv
+                    WHERE symbol = ? AND trading_date = ?
+                """, [symbol, d]).fetchone()
+                values = (o, h, l, c, volume)
+                if existing is not None and tuple(existing) != values:
+                    raise ValueError(f"Conflicting persisted row for {symbol} on {d}")
+            if release:
+                existing_dates = con.execute("SELECT symbol, trading_date FROM daily_ohlcv").fetchall()
+                merged_dates = existing_dates + [(symbol, d) for symbol, d, *_ in rows]
+                if quarantine_gap_symbols(merged_dates, keys).intersection(symbols):
+                    raise ValueError("Release crosses quarantined history span")
+                legacy = con.execute("SELECT batch_id FROM ingestion_batches WHERE source_label=? AND batch_id<>?", [source, batch_id]).fetchone()
+                if legacy is not None:
+                    raise ValueError("Legacy release batch requires operator reconciliation")
+                prior = con.execute("SELECT source_label, rows_accepted, symbols, latest_session FROM ingestion_batches WHERE batch_id=?", [batch_id]).fetchone()
+                if prior is not None:
+                    if prior != (source, len(rows), ",".join(symbols), latest):
+                        raise ValueError("Release replay metadata mismatch")
+                    for symbol, d, o, h, l, c, volume in rows:
+                        actual = con.execute("SELECT open, high, low, close, volume FROM daily_ohlcv WHERE symbol=? AND trading_date=?", [symbol, d]).fetchone()
+                        if actual != (o, h, l, c, volume):
+                            raise ValueError("Release replay readback mismatch")
+                    con.execute("COMMIT")
+                    return {"batch_id": batch_id, "rows_accepted": len(rows), "symbols": symbols, "latest_session": str(latest or "")}
         con.execute("""
             INSERT INTO ingestion_batches
             VALUES (?, ?, ?, ?, ?, ?)

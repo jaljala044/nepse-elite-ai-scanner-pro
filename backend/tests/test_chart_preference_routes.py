@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 import tempfile
@@ -120,6 +121,23 @@ class ChartPreferenceRouteTests(unittest.TestCase):
             **self.write_headers, "Content-Type": "application/json",
         }, content=b" " * (128 * 1024 + 1))
         self.assertEqual(response.status_code, 413)
+
+    def test_non_finite_revision_validation_error_is_private_no_store(self):
+        body = json.dumps({
+            "expected_revision": 0,
+            "snapshot": self.snapshot(),
+        }).replace('"expected_revision": 0', '"expected_revision": 1e400').encode()
+        response = self.client.put(
+            "/v1/chart-preferences",
+            headers={**self.write_headers, "Content-Type": "application/json"},
+            content=body,
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("no-store", response.headers.get("cache-control", ""))
+        self.assertEqual(
+            self.client.get("/v1/chart-preferences", headers=self.headers).json()["revision"],
+            0,
+        )
 
 
 if __name__ == "__main__":

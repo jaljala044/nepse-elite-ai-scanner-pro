@@ -751,8 +751,15 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             expected_eligible = features["research_checks"][name] == "pass"
             self.assertEqual(gate["eligible"], expected_eligible)
             self.assertEqual(gate["trusted_eligible"], expected_eligible)
-            self.assertEqual(gate["source_record_ids"], [self.history_id])
-            self.assertEqual(gate["source_sha256s"], [result["evidence"][-1]["raw_sha256"]])
+            refs_by_slot = {ref["slot"]: ref for ref in result["evidence"]}
+            self.assertEqual(
+                gate["source_record_ids"],
+                [refs_by_slot[slot]["record_id"] for slot in gate["source_slots"]],
+            )
+            self.assertEqual(
+                gate["source_sha256s"],
+                [refs_by_slot[slot]["raw_sha256"] for slot in gate["source_slots"]],
+            )
             self.assertEqual(gate["production_status"], "not_activated")
         self.assertFalse(result["buy_authorized"])
         self.assertFalse(result["production_eligible"])

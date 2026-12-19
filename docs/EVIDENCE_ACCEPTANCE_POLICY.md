@@ -11,7 +11,33 @@ review, documentation change and deployment decision in this repository.
 classification, a signal, a score, a security master, a historical record or a project
 status claim unless the proposed change is supported by traceable evidence. When the
 evidence is missing, inaccessible, incomplete, contradictory or insufficient for the
-specific claim, stop that change and record the blocker. Do not fill gaps with guesses.
+specific claim, withhold that unsupported claim and record the limitation. Continue
+technical recovery and unrelated work under the owner-data rule below. Do not fill gaps with guesses.
+
+## Owner-supplied original data and recovery (effective 2026-12-17)
+
+The project owner designates all data already supplied by the owner as original
+owner-provided project inputs. Record this provenance as OWNER_PROVIDED_ORIGINAL;
+it is not a claim of independent exchange authentication or successful validation.
+Do not require the owner to resubmit the same data, provide another original copy,
+or repeat an already supplied provenance declaration merely because an agent,
+parser, connector, or runtime cannot locate, identify, or interpret it.
+
+Search existing archives, repositories, manifests, handovers and available storage
+first. Treat identification, format, indexing, mapping, access and ingestion failures
+as system remediation tasks. Reuse existing inputs and recorded owner decisions.
+If a file is inaccessible in the current runtime, record ACCESS_UNAVAILABLE and
+the exact known location; route recovery to the authorized runtime with access.
+Do not turn this into a repeated request for original evidence or stop unrelated work.
+
+Preserve original bytes and existing audit history. Perform applicable integrity,
+schema, identity, point-in-time and quality checks on accessible inputs. Record
+actual results and unresolved fields; never substitute an owner provenance label
+for a successful technical check. Continue bounded research and technical recovery
+where possible, while withholding only outputs that require missing validation.
+This clarification supersedes any generic instruction to stop work solely because
+already supplied original data cannot be identified or independently retrieved.
+Source rights, security controls and production decision safeguards remain separate.
 
 ## Open source discovery (not a closed allowlist)
 
@@ -117,7 +143,8 @@ Before a change:
 6. Obtain independent review for material/high-risk changes and follow branch protection.
    An agent's own implementation or a passing CI run is not independent approval.
 
-If evidence does not support the change, make no change. A documentation-only clarification
+If evidence does not support a factual or production claim, withhold that claim;
+remediation of identification, access and validation defects may continue. A documentation-only clarification
 may describe a known limitation, but must not imply that a data fact has been verified.
 
 ## Agent and automation obligations
@@ -134,6 +161,9 @@ branch protection, required checks and review configuration where available; ver
 those settings rather than assuming them.
 
 ## Change log
+
+- 2026-12-17: Owner designates previously supplied data as original project inputs;
+  removes repeated original-evidence requests and requires system-side recovery.
 
 - 2026-11-29: Project owner clarified that evidence may come from any credible source;
   named NEPSE, Chukul, ShareHub, ShareSansar and NEPSE Alpha sources are examples,

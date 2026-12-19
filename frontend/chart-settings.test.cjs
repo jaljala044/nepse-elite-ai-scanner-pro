@@ -223,10 +223,10 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
 
  // A stale startup response from a slower tab cannot overwrite a newer installed account revision.
  const staleStore=new Map();
- let releaseOldSnapshot,oldSnapshotStarted;
+ let releaseOldSnapshot,signalOldSnapshotStarted;
  const oldSnapshotWait=new Promise(resolve=>{releaseOldSnapshot=resolve;});
- const oldSnapshotStarted=new Promise(resolve=>{oldSnapshotStarted=resolve;});
- const oldSnapshotFetch=async()=>{oldSnapshotStarted();await oldSnapshotWait;return {ok:true,status:200,json:async()=>({revision:1,settings:{...defaults,periods:{...defaults.periods,rsi:21}},layouts:[],owner_key:ownerA})};};
+ const oldSnapshotStarted=new Promise(resolve=>{signalOldSnapshotStarted=resolve;});
+ const oldSnapshotFetch=async()=>{signalOldSnapshotStarted();await oldSnapshotWait;return {ok:true,status:200,json:async()=>({revision:1,settings:{...defaults,periods:{...defaults.periods,rsi:21}},layouts:[],owner_key:ownerA})};};
  const newSnapshotFetch=async()=>({ok:true,status:200,json:async()=>({revision:2,settings:{...defaults,periods:{...defaults.periods,rsi:32}},layouts:[],owner_key:ownerA})});
  const oldSnapshotApp=boot(staleStore,false,false,undefined,oldSnapshotFetch);
  await oldSnapshotStarted;

@@ -210,6 +210,12 @@ class ScopedHistoryApiTests(unittest.TestCase):
         adapter_result = {
             "review_candidate": True, "exploratory_replay_allowed": True,
             "blockers": [], "scope": {"scope_start": "2023-11-30"},
+            "segment_review": {
+                "exploratory_replay_allowed": True,
+                "rows": [{"classification": "traded",
+                          "reasons": [],
+                          "nested": {"exploratory_replay_allowed": True}}],
+            },
         }
         with patch.object(api, "_load_inputs", return_value=inputs), \
              patch.object(api, "review_scoped_history",
@@ -225,7 +231,13 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertEqual(kwargs["minimum_sessions"], 120)
         self.assertEqual(kwargs["years"], 5)
         self.assertEqual(result["status"], "eligible_for_independent_review")
-        self.assertTrue(result["exploratory_replay_allowed"])
+        self.assertFalse(result["exploratory_replay_allowed"])
+        self.assertNotIn("exploratory_replay_allowed", result["review"])
+        self.assertNotIn(
+            "exploratory_replay_allowed", result["review"]["segment_review"])
+        self.assertNotIn(
+            "exploratory_replay_allowed",
+            result["review"]["segment_review"]["rows"][0]["nested"])
         self.assertFalse(result["approved_backtest"])
         self.assertFalse(result["training_allowed"])
         self.assertFalse(result["canonical_promotion_allowed"])

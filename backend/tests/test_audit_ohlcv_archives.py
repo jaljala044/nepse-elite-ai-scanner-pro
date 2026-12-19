@@ -30,6 +30,12 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         self.assertEqual(result["observations"]["2024-01-02"][0]["volume"], "100")
         self.assertEqual(result["observations"]["2024-01-02"][0]["source_csv_line"], 2)
 
+    def test_2020_suspension_and_restricted_session_policy_is_explicit(self):
+        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 11)), "unclassified_calendar_day")
+        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 12)), "scheduled_trading_weekday")
+        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 13)), "scheduled_trading_weekday")
+        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 14)), "unclassified_calendar_day")
+
     def test_nepse_weekly_schedule_before_2026_change(self):
         self.assertEqual(nepse_weekly_calendar_classification(date(2024, 3, 8)), "weekly_closure")  # Friday
         self.assertEqual(nepse_weekly_calendar_classification(date(2024, 3, 9)), "weekly_closure")  # Saturday

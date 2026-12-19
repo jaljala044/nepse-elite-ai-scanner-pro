@@ -10,18 +10,18 @@ function bucket(day,frame){if(frame==="monthly")return day.slice(0,7);const d=ne
 function aggregate(frame){if(frame==="daily")return rows;const m=new Map();for(const r of rows){const k=bucket(r.date,frame),a=m.get(k);if(a){a.high=Math.max(a.high,r.high);a.low=Math.min(a.low,r.low);a.close=r.close;a.volume+=r.volume;a.date=r.date;}else m.set(k,{...r});}return [...m.values()].slice(0,-1);}
 function smoothingMethod(smoothing){return {SMMA:"wilder",SMA:"sma",EMA:"ema",WMA:"wma",VWMA:"vwma"}[smoothing]||null;}
 function hasSmoothingMethod(api,smoothing){const method=smoothingMethod(smoothing);return Boolean(method&&typeof api?.[method]==="function");}
-const periodDefaults=Object.freeze({"ema9":9,"ema21":21,"ema200":200,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9}), colorDefaults=Object.freeze({"ema9":"#eab308","ema21":"#fb923c","ema200":"#f472b6","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa"});
-let periods={...periodDefaults},colors={...colorDefaults},bandMultiplier=2,rsiSmoothing="SMMA",psarStep=.02,psarMax=.2,lineWidth=1.7,lineStyle="solid",lineOpacity=1,panelHeight=125;
+const periodDefaults=Object.freeze({"ema9":9,"ema21":21,"ema200":200,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9,"supertrend":10}), colorDefaults=Object.freeze({"ema9":"#eab308","ema21":"#fb923c","ema200":"#f472b6","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa"});
+let periods={...periodDefaults},colors={...colorDefaults},bandMultiplier=2,supertrendMultiplier=3,rsiSmoothing="SMMA",psarStep=.02,psarMax=.2,lineWidth=1.7,lineStyle="solid",lineOpacity=1,panelHeight=125;
 const settingsKey="nepse-chart-indicator-settings-v1";
 const visibilityIds=["chart-price-markers","chart-ema9","chart-ema21","chart-ema200","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-adx","chart-supertrend","chart-psar","chart-swings","chart-levels","chart-profile"];
 const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked])));
-const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,visibility:{...visibilityDefaults},rsiSmoothing:"SMMA",psarStep:.02,psarMax:.2,lineWidth:1.7,lineStyle:"solid",lineOpacity:1,panelHeight:125});
-const cloneSettings=r=>({version:1,periods:{...r.periods},colors:{...r.colors},bandMultiplier:r.bandMultiplier,visibility:{...r.visibility},rsiSmoothing:r.rsiSmoothing,psarStep:r.psarStep,psarMax:r.psarMax,lineWidth:r.lineWidth,lineStyle:r.lineStyle,lineOpacity:r.lineOpacity,panelHeight:r.panelHeight});
+const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,supertrendMultiplier:3,visibility:{...visibilityDefaults},rsiSmoothing:"SMMA",psarStep:.02,psarMax:.2,lineWidth:1.7,lineStyle:"solid",lineOpacity:1,panelHeight:125});
+const cloneSettings=r=>({version:1,periods:{...r.periods},colors:{...r.colors},bandMultiplier:r.bandMultiplier,supertrendMultiplier:r.supertrendMultiplier,visibility:{...r.visibility},rsiSmoothing:r.rsiSmoothing,psarStep:r.psarStep,psarMax:r.psarMax,lineWidth:r.lineWidth,lineStyle:r.lineStyle,lineOpacity:r.lineOpacity,panelHeight:r.panelHeight});
 function normalizeSettings(record){
  if(!record||typeof record!=="object"||Array.isArray(record)||record.version!==1||!record.periods||!record.colors||!record.visibility)return null;
  const defaults=defaultSettings();
  const normalized={...defaults,periods:{...defaults.periods,...record.periods},colors:{...defaults.colors,...record.colors},visibility:{...defaults.visibility,...record.visibility}};
- for(const key of ["bandMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight"])if(record[key]!==undefined)normalized[key]=record[key];
+ for(const key of ["bandMultiplier","supertrendMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight"])if(record[key]!==undefined)normalized[key]=record[key];
  return validSettings(normalized)?normalized:null;
 }
 function validSettings(record){
@@ -30,6 +30,7 @@ function validSettings(record){
  &&record.periods["macd-fast"]<record.periods["macd-slow"]
  &&Object.keys(colorDefaults).every(k=>typeof record.colors[k]==="string"&&/^#[0-9a-f]{6}$/i.test(record.colors[k]))
  &&Number.isFinite(record.bandMultiplier)&&record.bandMultiplier>=.1&&record.bandMultiplier<=10
+ &&Number.isFinite(record.supertrendMultiplier)&&record.supertrendMultiplier>=.1&&record.supertrendMultiplier<=10
  &&visibilityIds.every(id=>typeof record.visibility[id]==="boolean")
  &&["SMMA","SMA","EMA","WMA","VWMA"].includes(record.rsiSmoothing)
  &&Number.isFinite(record.psarStep)&&record.psarStep>=0.001&&Number.isFinite(record.psarMax)&&record.psarMax>=record.psarStep&&record.psarMax<=1
@@ -47,11 +48,11 @@ function syncSettings(record,updateControls=false){
  if(updateControls){
   for(const [key,value] of Object.entries(record.periods)){const id="chart-period-"+key,input=el(id);if(input&&!settingsDraftVersions.has(id))input.value=value;}
   for(const [key,value] of Object.entries(record.colors)){const id="chart-color-"+key,input=el(id);if(input&&!settingsDraftVersions.has(id))input.value=value;}
-  const controlValues={"band-multiplier":record.bandMultiplier,"rsi-smoothing-type":record.rsiSmoothing,"psar-step":record.psarStep,"psar-max":record.psarMax,"line-width":record.lineWidth,"line-style":record.lineStyle,"line-opacity":record.lineOpacity,"panel-height":record.panelHeight};
+  const controlValues={"band-multiplier":record.bandMultiplier,"supertrend-multiplier":record.supertrendMultiplier,"rsi-smoothing-type":record.rsiSmoothing,"psar-step":record.psarStep,"psar-max":record.psarMax,"line-width":record.lineWidth,"line-style":record.lineStyle,"line-opacity":record.lineOpacity,"panel-height":record.panelHeight};
   for(const [id,value] of Object.entries(controlValues)){const controlId="chart-"+id,input=el(controlId);if(input&&!settingsDraftVersions.has(controlId))input.value=value;}
   for(const id of visibilityIds){const input=el(id);if(input)input.checked=record.visibility[id];}
  }
- periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;rsiSmoothing=record.rsiSmoothing;psarStep=record.psarStep;psarMax=record.psarMax;lineWidth=record.lineWidth;lineStyle=record.lineStyle;lineOpacity=record.lineOpacity;panelHeight=record.panelHeight;savedSettings=cloneSettings(record);
+ periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;supertrendMultiplier=record.supertrendMultiplier;rsiSmoothing=record.rsiSmoothing;psarStep=record.psarStep;psarMax=record.psarMax;lineWidth=record.lineWidth;lineStyle=record.lineStyle;lineOpacity=record.lineOpacity;panelHeight=record.panelHeight;savedSettings=cloneSettings(record);
 }
 let unsavedSettingsPatch={};
 function mergeSettingsPatch(a,b){
@@ -59,7 +60,7 @@ function mergeSettingsPatch(a,b){
 }
 function applySettingsPatch(record,patch){
  const merged={...record,periods:{...record.periods,...(patch.periods||{})},colors:{...record.colors,...(patch.colors||{})},visibility:{...record.visibility,...(patch.visibility||{})}};
- for(const key of ["bandMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight"])if(patch[key]!==undefined)merged[key]=patch[key];
+ for(const key of ["bandMultiplier","supertrendMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight"])if(patch[key]!==undefined)merged[key]=patch[key];
  return merged;
 }
 async function persistSettingsPatch(patch){
@@ -113,6 +114,9 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  for(const key of Object.keys(periodDefaults)){const input=el("chart-period-"+key),raw=input?.value,v=input&&raw!==""?Number(raw):periods[key];if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return false;}next[key]=v;}
  const multiplierInput=el("chart-band-multiplier"),m=multiplierInput&&multiplierInput.value!==""?Number(multiplierInput.value):bandMultiplier;
  if(!Number.isFinite(m)||m<.1||m>10||next["macd-fast"]>=next["macd-slow"]){status("chart-settings-status","Invalid multiplier or MACD periods. Previous settings retained.");return false;}
+ const supertrendInput=el("chart-supertrend-multiplier");
+ const trendMultiplier=supertrendInput&&supertrendInput.value!==""?Number(supertrendInput.value):supertrendMultiplier;
+ if(!Number.isFinite(trendMultiplier)||trendMultiplier<.1||trendMultiplier>10){status("chart-settings-status","Invalid Supertrend multiplier. Previous settings retained.");return false;}
  const nextColors={...colors};
  for(const key of Object.keys(colorDefaults)){const input=el("chart-color-"+key);if(!input)continue;const v=input.value;if(!/^#[0-9a-f]{6}$/i.test(v)){status("chart-settings-status","Invalid color. Previous settings retained.");return false;}nextColors[key]=v;}
  const smoothing=el("chart-rsi-smoothing-type")?.value||rsiSmoothing;
@@ -132,25 +136,25 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  }
  const patch={periods:changedPeriods,colors:changedColors};
  if(fullSnapshot)patch.visibility=Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked]));
- const scalar={bandMultiplier:m,rsiSmoothing:smoothing,psarStep:step,psarMax:max,lineWidth:width,lineStyle:style,lineOpacity:opacity,panelHeight:height};
- const scalarControlIds={bandMultiplier:"chart-band-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height"};
+ const scalar={bandMultiplier:m,supertrendMultiplier:trendMultiplier,rsiSmoothing:smoothing,psarStep:step,psarMax:max,lineWidth:width,lineStyle:style,lineOpacity:opacity,panelHeight:height};
+ const scalarControlIds={bandMultiplier:"chart-band-multiplier",supertrendMultiplier:"chart-supertrend-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height"};
  for(const [key,value] of Object.entries(scalar))if(fullSnapshot||value!==savedSettings[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,key)||settingsDraftVersions.has(scalarControlIds[key]))patch[key]=value;
- periods=next;colors=nextColors;bandMultiplier=m;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
+ periods=next;colors=nextColors;bandMultiplier=m;supertrendMultiplier=trendMultiplier;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
  const saved=await persistSettingsPatch(patch);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
  status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
 }
 async function resetIndicatorSettings(){
- const resetDraftIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
+ const resetDraftIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
  for(const id of resetDraftIds)markSettingsDraft(id);
  const appliedDrafts=captureSettingsDrafts();
  for(const [key,v] of Object.entries(periodDefaults)){const input=el("chart-period-"+key);if(input)input.value=v;}
  for(const [key,v] of Object.entries(colorDefaults)){const input=el("chart-color-"+key);if(input)input.value=v;}
  const defaults=defaultSettings();
- const controlValues={"band-multiplier":2,"rsi-smoothing-type":"SMMA","psar-step":.02,"psar-max":.2,"line-width":1.7,"line-style":"solid","line-opacity":1,"panel-height":125};
+ const controlValues={"band-multiplier":defaults.bandMultiplier,"supertrend-multiplier":defaults.supertrendMultiplier,"rsi-smoothing-type":"SMMA","psar-step":.02,"psar-max":.2,"line-width":1.7,"line-style":"solid","line-opacity":1,"panel-height":125};
  for(const [id,value] of Object.entries(controlValues)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const id of visibilityIds){const input=el(id);if(input)input.checked=visibilityDefaults[id];}
- periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=2;rsiSmoothing="SMMA";psarStep=.02;psarMax=.2;lineWidth=1.7;lineStyle="solid";lineOpacity=1;panelHeight=125;
+ periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=defaults.bandMultiplier;supertrendMultiplier=defaults.supertrendMultiplier;rsiSmoothing="SMMA";psarStep=.02;psarMax=.2;lineWidth=1.7;lineStyle="solid";lineOpacity=1;panelHeight=125;
  const saved=await persistSettingsPatch(defaults);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
  status("chart-settings-status",saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
@@ -164,7 +168,12 @@ function validLayout(x){
  if(!x.colors||!Object.keys(colorDefaults).every(k=>typeof x.colors[k]==="string"&&/^#[0-9a-f]{6}$/i.test(x.colors[k])))return false;
  if(!x.checks||!layoutChecks.every(k=>typeof x.checks[k]==="boolean"))return false;
  const bounded=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
- return ["SMMA","SMA","EMA","WMA","VWMA"].includes(x.smoothing)&&bounded(x.multiplier,.1,10)&&bounded(x.step,.001,1)&&bounded(x.max,x.step,1)&&bounded(x.width,.5,5)&&bounded(x.opacity,.1,1)&&Number.isInteger(x.height)&&bounded(x.height,100,250)&&["solid","dashed","dotted"].includes(x.style);
+ return ["SMMA","SMA","EMA","WMA","VWMA"].includes(x.smoothing)&&bounded(x.multiplier,.1,10)&&bounded(x.supertrendMultiplier,.1,10)&&bounded(x.step,.001,1)&&bounded(x.max,x.step,1)&&bounded(x.width,.5,5)&&bounded(x.opacity,.1,1)&&Number.isInteger(x.height)&&bounded(x.height,100,250)&&["solid","dashed","dotted"].includes(x.style);
+}
+function normalizeLegacyLayout(layout){
+ if(!layout||!layout.periods)return layout;
+ const periods={supertrend:periodDefaults.supertrend,...layout.periods};
+ return {supertrendMultiplier:defaultSettings().supertrendMultiplier,...layout,periods};
 }
 function newLayoutId(){return globalThis.crypto?.randomUUID?.()||("layout-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));}
 function readLayouts(){
@@ -172,9 +181,10 @@ function readLayouts(){
  if(raw.length>100000)throw Error("Layout storage exceeds limit");
  const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length>20)throw Error("Invalid saved layouts");
  const entries=parsed.map(e=>{
-  if(!e||typeof e.name!=="string"||!e.name.trim()||e.name.length>40||!validLayout(e.layout))throw Error("Invalid saved layouts");
+  const layout=normalizeLegacyLayout(e?.layout);
+  if(!e||typeof e.name!=="string"||!e.name.trim()||e.name.length>40||!validLayout(layout))throw Error("Invalid saved layouts");
   const id=typeof e.id==="string"&&e.id.trim()&&e.id.length<=128?e.id:"legacy:"+e.name;
-  return {...e,id};
+  return {...e,id,layout};
  });
  if(new Set(entries.map(e=>e.name)).size!==entries.length||new Set(entries.map(e=>e.id)).size!==entries.length)throw Error("Duplicate saved layout identity");
  return entries;
@@ -187,14 +197,14 @@ function refreshLayouts(){
  catch(e){status("chart-layout-status","Cannot read layouts: "+e.message);}
  list.value=entries.some(e=>e.id===selected)?selected:"";
 }
-function snapshotLayout(){return {version:1,frame:el("chart-frame").value,count:Number(el("chart-count").value),periods:{...periods},colors:{...colors},checks:Object.fromEntries(layoutChecks.map(k=>[k,!!el("chart-"+k)?.checked])),smoothing:rsiSmoothing,multiplier:bandMultiplier,step:psarStep,max:psarMax,width:lineWidth,opacity:lineOpacity,height:panelHeight,style:lineStyle};}
+function snapshotLayout(){return {version:1,frame:el("chart-frame").value,count:Number(el("chart-count").value),periods:{...periods},colors:{...colors},checks:Object.fromEntries(layoutChecks.map(k=>[k,!!el("chart-"+k)?.checked])),smoothing:rsiSmoothing,multiplier:bandMultiplier,supertrendMultiplier,step:psarStep,max:psarMax,width:lineWidth,opacity:lineOpacity,height:panelHeight,style:lineStyle};}
 async function restoreLayout(x){
  if(!validLayout(x))throw Error("Invalid layout");
  if(!hasSmoothingMethod(globalThis.NepseIndicators,x.smoothing))throw Error("This layout requires an RSI smoothing method unavailable in the loaded indicator library.");
  if(x.checks.psar&&typeof globalThis.NepseIndicators?.psar!=="function")throw Error("This layout requires Parabolic SAR unavailable in the loaded indicator library.");
  for(const k of Object.keys(periodDefaults)){const input=el("chart-period-"+k);if(input)input.value=x.periods[k];}
  for(const k of Object.keys(colorDefaults)){const input=el("chart-color-"+k);if(input)input.value=x.colors[k];}
- const controls={"rsi-smoothing-type":x.smoothing,"band-multiplier":x.multiplier,"psar-step":x.step,"psar-max":x.max,"line-width":x.width,"line-opacity":x.opacity,"panel-height":x.height,"line-style":x.style};
+ const controls={"rsi-smoothing-type":x.smoothing,"band-multiplier":x.multiplier,"supertrend-multiplier":x.supertrendMultiplier,"psar-step":x.step,"psar-max":x.max,"line-width":x.width,"line-opacity":x.opacity,"panel-height":x.height,"line-style":x.style};
  for(const [id,value] of Object.entries(controls)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const k of layoutChecks){const input=el("chart-"+k);if(input)input.checked=x.checks[k];}
  const previousFrame=el("chart-frame").value;el("chart-frame").value=x.frame;el("chart-count").value=x.count;
@@ -252,7 +262,7 @@ if(I){
  const overlayDefs=[["chart-ema9","ema","ema9"],["chart-ema21","ema","ema21"],["chart-ema55","ema","ema55"],["chart-ema200","ema","ema200"],["chart-ema20","ema","ema20"],["chart-ema50","ema","ema50"],["chart-sma50","sma","sma50"]];
  for(const [id,method,key] of overlayDefs)if(el(id)?.checked)overlays.push({label:method.toUpperCase()+" "+periods[key],values:I[method](close,periods[key]),color:colors[key]});
  if(el("chart-bands")?.checked){const bb=I.bands(close,periods.bands,bandMultiplier);for(const [label,key,values] of [["BB upper","bands",bb.upper],["BB middle","bands",bb.middle],["BB lower","bands",bb.lower]])overlays.push({label,values,color:colors[key]});}
- if(el("chart-supertrend")?.checked){const st=I.supertrend(fullData,10,3);overlays.push({label:"Supertrend 10/3",values:st.line,color:"#f59e0b"});}
+ if(el("chart-supertrend")?.checked){const st=I.supertrend(fullData,periods.supertrend,supertrendMultiplier);overlays.push({label:"Supertrend "+periods.supertrend+"/"+supertrendMultiplier,values:st.line,color:"#f59e0b"});}
  if(el("chart-psar")?.checked){const ps=I.psar(fullData,psarStep,psarMax);overlays.push({label:"Parabolic SAR",values:ps.line,color:"#f472b6",dots:true});}
 }
 const markerData=I&&el("chart-price-markers")?.checked?I.priceMarkers(rows,data):null,markerPrices=markerData?[markerData.session.high,markerData.session.low,markerData.previous?.close,markerData.visible.high,markerData.visible.low].filter(Number.isFinite):[],overlayValues=overlays.flatMap(o=>o.values.slice(-data.length).filter(Number.isFinite)),W=920,top=20,bottom=310,lo=Math.min(...data.map(r=>r.low),...overlayValues,...markerPrices),hi=Math.max(...data.map(r=>r.high),...overlayValues,...markerPrices),span=hi-lo||Math.max(1,hi*.01),y=p=>bottom-(p-lo)/span*(bottom-top),step=W/data.length,vmax=Math.max(1,...data.map(r=>r.volume));svg.setAttribute("data-price-scale-symbol",symbol);svg.setAttribute("data-price-scale-frame",frame);svg.setAttribute("data-price-scale-min",String(lo));svg.setAttribute("data-price-scale-max",String(hi));document.dispatchEvent(new CustomEvent("nepse-chart-price-scale",{detail:{symbol,frame,min:lo,max:hi}}));for(let i=0;i<=5;i++){const p=lo+span*i/5;node("line",{x1:10,x2:930,y1:y(p),y2:y(p),stroke:"#293749"});node("text",{x:935,y:y(p)+4,fill:"#98a8bc","font-size":12},p.toFixed(2));}
@@ -289,7 +299,7 @@ async function load(){const id=++generation;++structureGeneration;rows=[];events
 async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
 restoreIndicatorSettings();
-const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
+const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
 for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}
 for(const action of ["save","load","delete"])el("chart-layout-"+action)?.addEventListener("click",()=>{void layoutAction(action);});
 refreshLayouts();

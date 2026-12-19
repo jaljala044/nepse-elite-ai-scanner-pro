@@ -372,6 +372,9 @@ async function resolveRemoteConflict(choice){
       localStorage.setItem(ownerBindingKey,latest.owner_key);
       currentOwnerKey=latest.owner_key;remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
       markRemoteDirty();
+      const rebased=readRemoteDirty();
+      if(!rebased)throw Error("The device snapshot could not be marked for an explicit account save.");
+      localStorage.setItem(syncStateKey,JSON.stringify({...rebased,baseRevision:latest.revision,blocked:false}));
      }catch(error){
       try{if(before.owner===null)localStorage.removeItem(ownerBindingKey);else localStorage.setItem(ownerBindingKey,before.owner);}catch{}
       try{if(before.dirty===null)localStorage.removeItem(syncStateKey);else localStorage.setItem(syncStateKey,before.dirty);}catch{}

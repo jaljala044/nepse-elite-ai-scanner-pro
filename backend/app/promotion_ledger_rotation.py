@@ -217,7 +217,7 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
         try:
             info = os.fstat(existing_fd)
             if (not stat.S_ISREG(info.st_mode) or info.st_size != len(payload)
-                    or stat.S_IMODE(info.st_mode) & 0o277):
+                    or stat.S_IMODE(info.st_mode) & 0o077):
                 raise ValueError("rotation_existing_artifact_conflict")
             chunks = []
             while True:
@@ -380,7 +380,7 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
             total += len(payload)
             continue
         if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
-                or stat.S_IMODE(info.st_mode) & 0o277):
+                or stat.S_IMODE(info.st_mode) & 0o077):
             raise ValueError("rotation_history_artifact_type_invalid")
         existing = _read_regular_file(str(path), limit=len(payload), private=True)
         if existing != payload:
@@ -394,7 +394,7 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
             continue
         info = item.lstat()
         if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
-                or stat.S_IMODE(info.st_mode) & 0o277):
+                or stat.S_IMODE(info.st_mode) & 0o077):
             raise ValueError("rotation_history_artifact_type_invalid")
         if item.name not in proposed:
             total += info.st_size

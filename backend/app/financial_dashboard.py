@@ -171,10 +171,11 @@ def _latest(records) -> dict | None:
 
 
 def _financial_unit_view(payload: dict) -> dict[str, Any]:
-    """Bind source-declared statement units and scale evidence without guessing.
+    """Expose a unit only when it is a source-bound, untransformed label.
 
-    The global statement unit is not a metric-level unit map. A factor is
-    exposed exactly as recorded; the dashboard never reapplies it.
+    A normalization factor records a transformation but does not prove the
+    copied global unit is the publisher's source unit for each metric.
+    Mixed financial fields are never blanket-scaled.
     """
     unit = payload.get("unit")
     source_class = payload.get("source_class")
@@ -190,30 +191,27 @@ def _financial_unit_view(payload: dict) -> dict[str, Any]:
         "third_party_republisher", "official_regulatory_filing"
     }
     unit_declared = isinstance(unit, str) and bool(unit.strip())
-    unit_status = (
-        "source_declared_manifest_bound_record"
-        if unit_declared and trusted_source_class and has_source_hash
-        else "unverified_or_missing_source_unit"
-    )
     factor = payload.get("unit_normalization_factor")
     if factor is None:
-        factor_status = "no_factor_declared"
-        factor_value = None
+        factor_status, factor_value = "no_factor_declared", None
     elif (isinstance(factor, bool) or not isinstance(factor, (int, float))
           or not math.isfinite(factor) or factor <= 0):
-        factor_status = "invalid_factor_withheld"
-        factor_value = None
+        factor_status, factor_value = "invalid_factor_withheld", None
     else:
-        factor_status = "source_declared_factor_not_reapplied"
-        factor_value = factor
+        factor_status, factor_value = "source_declared_factor_not_reapplied", factor
+    if not unit_declared or not trusted_source_class or not has_source_hash:
+        unit_status = "unverified_or_missing_source_unit"
+    elif factor_value is not None and factor_value != 1:
+        unit_status = "normalization_mapping_unresolved"
+    else:
+        unit_status = "source_declared_manifest_bound_record"
     metric_units = payload.get("metric_units")
     if not isinstance(metric_units, dict) or not metric_units:
-        metric_units = None
-        metric_unit_status = "not_provided_by_source"
+        metric_units, metric_unit_status = None, "not_provided_by_source"
     else:
         metric_unit_status = "source_declared_metric_units"
     return {
-        "unit": unit.strip() if unit_declared and unit_status.startswith("source_declared") else None,
+        "unit": unit.strip() if unit_declared and unit_status == "source_declared_manifest_bound_record" else None,
         "unit_status": unit_status,
         "unit_scope": "statement_amounts_only; metric-level units are separate",
         "unit_source_class": source_class,

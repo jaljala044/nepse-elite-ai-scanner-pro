@@ -756,6 +756,76 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)
         self.assertEqual(provider._config["ledger_head"], result["ledger_head"])
 
+    def test_compact_pair_byte_budget_is_preflighted_before_either_generation_is_written(self):
+        import app.promotion_ledger_rotation as rotation
+        from app.promotion_ledger_checkpoint import build_rollback_compatible_checkpoint, build_signed_rotation_manifest
+        from app.source_trust_registry import verify_promotion_ledger_text
+
+        for index in range(60):
+            append_promotion_event(self.ledger, {
+                "decision_id": f"paired-budget-fill-{index}",
+                "action": "promote", "record_id": "record-paired-budget",
+                "accepted": True,
+            })
+        source = self.ledger.read_bytes()
+        source_audit = verify_promotion_ledger_text(source.decode("utf-8"))
+        self.document["ledger_head"] = source_audit["last_event_sha256"]
+        self.document["ledger_sha256"] = hashlib.sha256(source).hexdigest()
+        self.write_config()
+        key = b"paired-budget-signing-key-material-at-least-32-bytes"
+        signer_id = "paired-budget"
+        event = {
+            "decision_id": "paired-budget-revocation", "action": "revoke",
+            "record_id": "record-paired-budget", "accepted": False,
+        }
+        intermediate_checkpoint = build_rollback_compatible_checkpoint(
+            source, expected_source_head=source_audit["last_event_sha256"],
+        )
+        intermediate_audit = verify_promotion_ledger_text(intermediate_checkpoint.decode("utf-8"))
+        intermediate_manifest = build_signed_rotation_manifest(
+            generation=1, archive_name="archive-g1-0000000000000000.jsonl",
+            archive_bytes=source, source_head=source_audit["last_event_sha256"],
+            checkpoint_name="checkpoint-g1-0000000000000000.jsonl",
+            checkpoint_bytes=intermediate_checkpoint,
+            checkpoint_head=intermediate_audit["last_event_sha256"],
+            previous_manifest_sha256=None, signer_id=signer_id, signing_key=key,
+        )
+        final_archive, was_idempotent, _ = rotation._append_event_to_bytes(
+            intermediate_checkpoint, event,
+        )
+        self.assertFalse(was_idempotent)
+        final_audit = verify_promotion_ledger_text(final_archive.decode("utf-8"))
+        final_checkpoint = build_rollback_compatible_checkpoint(
+            final_archive, expected_source_head=final_audit["last_event_sha256"],
+        )
+        final_checkpoint_audit = verify_promotion_ledger_text(final_checkpoint.decode("utf-8"))
+        final_manifest = build_signed_rotation_manifest(
+            generation=2, archive_name="archive-g2-0000000000000000.jsonl",
+            archive_bytes=final_archive, source_head=final_audit["last_event_sha256"],
+            checkpoint_name="checkpoint-g2-0000000000000000.jsonl",
+            checkpoint_bytes=final_checkpoint,
+            checkpoint_head=final_checkpoint_audit["last_event_sha256"],
+            previous_manifest_sha256=hashlib.sha256(intermediate_manifest).hexdigest(),
+            signer_id=signer_id, signing_key=key,
+        )
+        intermediate_total = len(source) + len(intermediate_checkpoint) + len(intermediate_manifest)
+        combined_total = intermediate_total + len(final_archive) + len(final_checkpoint) + len(final_manifest)
+        self.assertGreater(combined_total, intermediate_total)
+        rotation_root = self.root / "rotation-paired-budget"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        before_config = self.config.read_bytes()
+        with patch.object(rotation, "MAX_PROMOTION_LEDGER_BYTES", len(source) + 1), patch.object(
+            rotation, "MAX_ROTATION_HISTORY_BYTES", intermediate_total + 1,
+        ):
+            with self.assertRaisesRegex(ValueError, "rotation_history_byte_budget_exhausted"):
+                append_promotion_event(
+                    self.ledger, event, rotation_config_path=self.config,
+                    rotation_root=rotation_root, rotation_signer_id=signer_id,
+                    rotation_signing_key=key,
+                )
+        self.assertEqual(list(rotation_root.iterdir()), [])
+        self.assertEqual(self.config.read_bytes(), before_config)
     def test_rotation_publisher_failure_before_pin_keeps_old_config(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
 

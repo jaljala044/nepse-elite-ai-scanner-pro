@@ -382,13 +382,19 @@
           });
           if (updated.id !== rule.id || updated.portfolio_id !== target
               || updated.enabled !== toggle.checked) throw new Error("Alert rule update readback did not match.");
-          if (state.activeId === target && state.generation === generation) {
-            await refresh(target);
-            setFormStatus("Alert rule preference saved. Evaluation and notification delivery remain disabled.");
+          if (state.activeId !== target || state.generation !== generation) return;
+          const refreshed = await refresh(target);
+          if (state.activeId !== target || state.generation !== generation + 1) return;
+          if (!refreshed) {
+            setFormStatus("Alert rule update was not confirmed by portfolio readback.", true);
+            return;
           }
+          setFormStatus("Alert rule preference saved. Evaluation and notification delivery remain disabled.");
         } catch (error) {
-          toggle.checked = rule.enabled === true;
-          setFormStatus(error.message || "Could not update alert rule.", true);
+          if (state.activeId === target && state.generation === generation) {
+            toggle.checked = rule.enabled === true;
+            setFormStatus(error.message || "Could not update alert rule.", true);
+          }
         } finally { toggle.disabled = false; }
       });
       remove.addEventListener("click", async () => {
@@ -398,13 +404,19 @@
         try {
           await request("/v1/portfolios/" + encodeURIComponent(target)
             + "/alerts/" + encodeURIComponent(rule.id), { method: "DELETE" });
-          if (state.activeId === target && state.generation === generation) {
-            await refresh(target);
-            setFormStatus("Alert rule deleted. No alert evaluation or notification was performed.");
+          if (state.activeId !== target || state.generation !== generation) return;
+          const refreshed = await refresh(target);
+          if (state.activeId !== target || state.generation !== generation + 1) return;
+          if (!refreshed) {
+            setFormStatus("Alert rule deletion was not confirmed by portfolio readback.", true);
+            return;
           }
+          setFormStatus("Alert rule deleted. No alert evaluation or notification was performed.");
         } catch (error) {
-          setFormStatus(error.message || "Could not delete alert rule.", true);
-          remove.disabled = false;
+          if (state.activeId === target && state.generation === generation) {
+            setFormStatus(error.message || "Could not delete alert rule.", true);
+            remove.disabled = false;
+          }
         }
       });
       card.append(title, config, stateLabel, status, remove);

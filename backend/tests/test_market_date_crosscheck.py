@@ -132,6 +132,27 @@ class MarketDateCrosscheckTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires source_repo"):
             apply_index_anomaly_quarantine(rows, manifest, source_commit_sha="b" * 40, repo="socrateai-official/nepse-open-data")
 
+    def test_stale_manifest_commit_preserves_diagnostic_and_leaves_anomaly_unquarantined(self):
+        rows = {"2026-07-03": {
+            "nepse_index_row_valid": False,
+            "index_row_status": "index_high_below_ohlc",
+            "validation_errors": ["index_high_below_ohlc"],
+            "path": "ohlc_index/adj_2026-07-03.csv",
+            "file_sha256": "c" * 64,
+        }}
+        manifest = {"source_repo": "socrateai-official/nepse-open-data",
+            "source_commit_sha": "b" * 40, "quarantines": [{
+                "date": "2026-07-03", "source_commit_sha": "b" * 40,
+                "path": "ohlc_index/adj_2026-07-03.csv", "sha256": "c" * 64,
+                "reason": "reviewed anomaly",
+            }]}
+        unresolved = apply_index_anomaly_quarantine(
+            rows, manifest, source_commit_sha="d" * 40,
+            repo="socrateai-official/nepse-open-data",
+        )
+        self.assertEqual(len(unresolved), 1)
+        self.assertEqual(rows["2026-07-03"]["quarantine_status"], "unquarantined")
+
     def test_quarantine_rejects_manifest_repository_mismatch(self):
         with self.assertRaisesRegex(ValueError, "manifest source_repo mismatch"):
             apply_index_anomaly_quarantine({}, {"source_repo": "other/repo", "quarantines": []},

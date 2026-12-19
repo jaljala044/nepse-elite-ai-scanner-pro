@@ -71,8 +71,7 @@ def _connect():
         );
         CREATE INDEX IF NOT EXISTS idx_portfolio_tx_order
             ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, created_at, id);
-        CREATE INDEX IF NOT EXISTS idx_portfolio_tx_symbol_sequence
-            ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, ledger_sequence);
+
         CREATE TABLE IF NOT EXISTS portfolio_holding_preferences (
             owner TEXT NOT NULL,
             portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
@@ -107,6 +106,10 @@ def _connect():
     tx_columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolio_transactions)")}
     if "ledger_sequence" not in tx_columns:
         con.execute("ALTER TABLE portfolio_transactions ADD COLUMN ledger_sequence INTEGER")
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_portfolio_tx_symbol_sequence "
+        "ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, ledger_sequence)"
+    )
     # Repair any rows left without a sequence by an interrupted additive
     # migration. BEGIN IMMEDIATE in writers serializes future sequence allocation.
     next_sequence = con.execute(

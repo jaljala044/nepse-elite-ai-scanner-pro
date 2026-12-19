@@ -45,7 +45,7 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         self.assertEqual(nepse_weekly_calendar_classification(date(2021, 6, 18)), "restricted_odd_lot_only_session")  # Friday odd-lot only
         self.assertEqual(nepse_weekly_calendar_classification(date(2022, 5, 13)), "restricted_odd_lot_only_session")  # Friday odd-lot only
         self.assertEqual(nepse_weekly_calendar_classification(date(2022, 6, 17)), "restricted_half_day_session")  # Friday half-day
-        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 12)), "restricted_exceptional_session"
+        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 12)), "restricted_exceptional_session")
         self.assertEqual(nepse_weekly_calendar_classification(date(2022, 9, 23)), "weekly_closure")  # Friday closure restored
         self.assertEqual(nepse_weekly_calendar_classification(date(2020, 4, 3)), "unclassified_calendar_day")  # COVID suspension
 

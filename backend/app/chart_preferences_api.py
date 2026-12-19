@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import sqlite3
 
 from . import chart_preferences as cp
-from .private_accounts import _connect, principal
+from .private_accounts import _connect, owner_fingerprint, principal
 
 router = APIRouter()
 NO_STORE = {"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"}
@@ -42,7 +42,7 @@ def get_chart_preferences(owner: str = Depends(_owner)):
     connection = _database()
     try:
         return Response(
-            content=json.dumps(cp.read(connection, owner), separators=(",", ":")),
+            content=json.dumps({**cp.read(connection, owner), "owner_key": owner_fingerprint(owner)}, separators=(",", ":")),
             media_type="application/json", headers=NO_STORE,
         )
     except (OSError, sqlite3.Error, ValueError, TypeError) as exc:

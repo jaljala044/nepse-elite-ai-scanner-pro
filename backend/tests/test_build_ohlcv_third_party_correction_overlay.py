@@ -93,6 +93,45 @@ class ThirdPartyCorrectionOverlayTests(unittest.TestCase):
         self.assertEqual(result["counts"]["candidate_rows"], 0)
         self.assertEqual(result["unresolved"][0]["reason"], "external_file_not_published")
 
+    def test_fractional_volume_is_rejected(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, {
+            "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10.5"
+        })
+        result = build_overlay(ledger, report)
+        self.assertEqual(result["counts"]["candidate_rows"], 0)
+        self.assertEqual(result["unresolved"][0]["reason"], "external_candidate_fails_ohlcv_geometry")
+
+    def test_duplicate_external_symbol_date_is_ambiguous(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, {
+            "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10"
+        })
+        report["records"].append(dict(report["records"][0]))
+        result = build_overlay(ledger, report)
+        self.assertEqual(result["counts"]["candidate_rows"], 0)
+        self.assertEqual(
+            result["unresolved"][0]["reason"],
+            "external_crosscheck_duplicate_symbol_date_ambiguous",
+        )
+
+    def test_missing_source_pins_stay_unresolved(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, {
+            "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10"
+        })
+        ledger["exceptions"][0]["source_commit_sha"] = None
+        ledger["exceptions"][0]["source_file_sha256"] = None
+        result = build_overlay(ledger, report)
+        self.assertEqual(result["counts"]["candidate_rows"], 0)
+        self.assertEqual(
+            result["unresolved"][0]["reason"],
+            "source_commit_or_file_hash_pin_missing_or_invalid",
+        )
+
     def test_only_invalid_ohlc_records_enter_overlay(self):
         ledger, report = fixture(
             {"Date": "2009-11-25", "Open": "408", "High": "790", "Low": "790", "Close": "790", "Volume": "10"},

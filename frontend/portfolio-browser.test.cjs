@@ -219,7 +219,7 @@ async function main() {
     assert.deepEqual(alertCreate.data,{symbol:"CFCL",rule_type:"price_above",config:{threshold:"600"},enabled:false});
     assert.match(await page.locator("#portfolio-alert-rules").textContent(),/Evaluation disabled; notifications disabled/);
     await page.locator("#portfolio-alert-rules input[type=checkbox]").check();
-    await page.waitForFunction(()=>state.alertRules[0]?.enabled===true);
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Alert rule preference saved"));
     assert.ok(state.calls.some(x=>x.method==="PATCH"&&x.path.endsWith("/alerts/rule1")&&x.data.enabled===true));
     await page.locator("#portfolio-alert-rules button").click();
     await page.waitForFunction(()=>document.querySelector("#portfolio-alert-rules").textContent.includes("No alert rules configured"));

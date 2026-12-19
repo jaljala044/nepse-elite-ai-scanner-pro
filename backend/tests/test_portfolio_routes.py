@@ -453,6 +453,7 @@ class PortfolioRouteTests(unittest.TestCase):
             f"/v1/portfolios/{portfolio_id}/positions",
             f"/v1/portfolios/{portfolio_id}/transactions",
             f"/v1/portfolios/{portfolio_id}/preferences",
+            f"/v1/portfolios/{portfolio_id}/alerts",
         ]
         for path in paths:
             with self.subTest(path=path):
@@ -468,6 +469,84 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertEqual(unresolved.status_code, 404)
         self.assertEqual(unresolved.headers.get("cache-control"), "private, no-store, max-age=0")
         self.assertEqual(unresolved.headers.get("pragma"), "no-cache")
+
+
+    def test_alert_rule_api_is_authenticated_owner_scoped_and_never_claims_delivery(self):
+        portfolio = self.client.post(
+            "/v1/portfolios", headers=self.headers, json={"name": "Alerts"}
+        ).json()
+        portfolio_id = portfolio["id"]
+        buy = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/transactions", headers=self.headers,
+            json={"symbol": "CFCL", "side": "BUY", "quantity": "10",
+                  "price": "100", "fees": "0", "trade_date": "2026-01-01"},
+        )
+        self.assertEqual(buy.status_code, 201)
+        created = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
+            json={"symbol": "CFCL", "rule_type": "price_above",
+                  "config": {"threshold": "125.50"}},
+        )
+        self.assertEqual(created.status_code, 201)
+        self.assertIs(created.json()["enabled"], False)
+        self.assertEqual(created.json()["evaluation_status"], "disabled_until_verified_market_feed")
+        self.assertIs(created.json()["notification_delivery_enabled"], False)
+        rule_id = created.json()["id"]
+
+        listed = self.client.get(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
+        )
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(len(listed.json()["rules"]), 1)
+        self.assertIs(listed.json()["notification_delivery_enabled"], False)
+
+        enabled = self.client.patch(
+            f"/v1/portfolios/{portfolio_id}/alerts/{rule_id}",
+            headers=self.headers, json={"enabled": True},
+        )
+        self.assertEqual(enabled.status_code, 200)
+        self.assertIs(enabled.json()["enabled"], True)
+        self.assertIs(enabled.json()["notification_delivery_enabled"], False)
+
+        other = {"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "investor-2"}
+        self.assertEqual(self.client.get(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=other,
+        ).status_code, 404)
+        self.assertEqual(self.client.patch(
+            f"/v1/portfolios/{portfolio_id}/alerts/{rule_id}",
+            headers=other, json={"enabled": False},
+        ).status_code, 404)
+        self.assertEqual(self.client.get(
+            f"/v1/portfolios/{portfolio_id}/alerts",
+        ).status_code, 401)
+        self.assertEqual(self.client.delete(
+            f"/v1/portfolios/{portfolio_id}/alerts/{rule_id}", headers=self.headers,
+        ).status_code, 204)
+        self.assertEqual(self.client.get(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
+        ).json()["rules"], [])
+
+    def test_alert_api_rejects_unknown_fields_and_invalid_rule_config(self):
+        portfolio = self.client.post(
+            "/v1/portfolios", headers=self.headers, json={"name": "Alerts validation"}
+        ).json()
+        portfolio_id = portfolio["id"]
+        self.client.post(
+            f"/v1/portfolios/{portfolio_id}/transactions", headers=self.headers,
+            json={"symbol": "CFCL", "side": "BUY", "quantity": "1",
+                  "price": "100", "fees": "0", "trade_date": "2026-01-01"},
+        )
+        for payload in (
+            {"symbol": "CFCL", "rule_type": "price_above", "config": {"threshold": "0"}},
+            {"symbol": "CFCL", "rule_type": "price_above", "config": {"threshold": "100", "extra": 1}},
+            {"symbol": "CFCL", "rule_type": "price_above", "config": {"threshold": "100"}, "enabled": 1},
+            {"symbol": "OTHER", "rule_type": "price_above", "config": {"threshold": "100"}},
+        ):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.client.post(
+                    f"/v1/portfolios/{portfolio_id}/alerts",
+                    headers=self.headers, json=payload,
+                ).status_code, 422 if payload.get("symbol") == "CFCL" else 404)
 
 if __name__ == "__main__":
     unittest.main()

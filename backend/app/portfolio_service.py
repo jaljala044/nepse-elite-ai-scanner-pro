@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import json
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -82,6 +83,21 @@ def _connect():
         );
         CREATE INDEX IF NOT EXISTS idx_portfolio_preferences_owner
             ON portfolio_holding_preferences(owner, portfolio_id);
+        CREATE TABLE IF NOT EXISTS portfolio_alert_rules (
+            id TEXT PRIMARY KEY,
+            owner TEXT NOT NULL,
+            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+            symbol TEXT NOT NULL,
+            rule_type TEXT NOT NULL CHECK(rule_type IN (
+                'price_above','price_below','volume_above','indicator_cross','level_touch'
+            )),
+            config_json TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_portfolio_alert_owner
+            ON portfolio_alert_rules(owner, portfolio_id, created_at, id);
     """)
     columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolios)")}
     if "deleted_at" not in columns:
@@ -381,12 +397,9 @@ def set_holding_preference(owner: str, portfolio_id: str, *, symbol: str, horizo
         exists = con.execute("SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL", (portfolio_id, owner)).fetchone()
         if exists is None:
             raise LookupError("portfolio not found")
-        holding = con.execute(
-            "SELECT 1 FROM portfolio_transactions WHERE owner=? AND portfolio_id=? AND symbol=? LIMIT 1",
-            (owner, portfolio_id, ticker),
-        ).fetchone()
-        if holding is None:
-            raise LookupError("holding not found")
+        holding = _calculate_positions(con, owner, portfolio_id).get(ticker)
+        if holding is None or Decimal(holding["quantity"]) <= 0:
+            raise LookupError("open holding not found")
         con.execute("INSERT INTO portfolio_holding_preferences (owner,portfolio_id,symbol,horizon,risk_preference,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(owner,portfolio_id,symbol) DO UPDATE SET horizon=excluded.horizon,risk_preference=excluded.risk_preference,updated_at=excluded.updated_at", (owner, portfolio_id, ticker, horizon, risk_preference, now, now))
         row = con.execute("SELECT symbol,horizon,risk_preference,created_at,updated_at FROM portfolio_holding_preferences WHERE owner=? AND portfolio_id=? AND symbol=?", (owner, portfolio_id, ticker)).fetchone()
     return dict(row)
@@ -399,3 +412,148 @@ def list_holding_preferences(owner: str, portfolio_id: str) -> list[dict] | None
             return None
         rows = con.execute("SELECT symbol,horizon,risk_preference,created_at,updated_at FROM portfolio_holding_preferences WHERE owner=? AND portfolio_id=? ORDER BY symbol", (owner, portfolio_id)).fetchall()
     return [dict(row) for row in rows]
+
+
+ALERT_RULE_TYPES = {"price_above", "price_below", "volume_above", "indicator_cross", "level_touch"}
+
+
+def _alert_config(rule_type: str, config: dict) -> dict:
+    if rule_type not in ALERT_RULE_TYPES or not isinstance(config, dict):
+        raise ValueError("unsupported alert rule")
+    allowed = {
+        "price_above": {"threshold"},
+        "price_below": {"threshold"},
+        "volume_above": {"minimum_volume"},
+        "indicator_cross": {"indicator", "period", "direction", "threshold"},
+        "level_touch": {"level", "direction"},
+    }[rule_type]
+    if set(config) != allowed:
+        raise ValueError("alert config fields do not match rule type")
+    normalized = {}
+    if rule_type in {"price_above", "price_below"}:
+        value = _decimal(config["threshold"], "threshold")
+        normalized["threshold"] = str(value)
+    elif rule_type == "volume_above":
+        value = _decimal(config["minimum_volume"], "minimum_volume")
+        if value != value.to_integral_value():
+            raise ValueError("minimum_volume must be a whole share count")
+        normalized["minimum_volume"] = str(value)
+    elif rule_type == "indicator_cross":
+        indicator = str(config["indicator"]).strip().upper()
+        if indicator not in {"RSI", "EMA", "SMA", "MACD"}:
+            raise ValueError("unsupported alert indicator")
+        period = config["period"]
+        if type(period) is not int or not 1 <= period <= 500:
+            raise ValueError("indicator period must be between 1 and 500")
+        direction = str(config["direction"]).strip().lower()
+        if direction not in {"cross_above", "cross_below"}:
+            raise ValueError("unsupported indicator direction")
+        threshold = _decimal(config["threshold"], "threshold", allow_zero=True)
+        normalized.update(indicator=indicator, period=period, direction=direction,
+                          threshold=str(threshold))
+    else:
+        level = _decimal(config["level"], "level")
+        direction = str(config["direction"]).strip().lower()
+        if direction not in {"touch", "cross_above", "cross_below"}:
+            raise ValueError("unsupported level direction")
+        normalized.update(level=str(level), direction=direction)
+    return normalized
+
+
+def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
+                      rule_type: str, config: dict, enabled: bool = False) -> dict:
+    ticker = str(symbol).strip().upper()
+    if not _SYMBOL.fullmatch(ticker):
+        raise ValueError("symbol must be 1 to 20 uppercase letters or digits")
+    if type(enabled) is not bool:
+        raise ValueError("enabled must be boolean")
+    normalized = _alert_config(rule_type, config)
+    now = datetime.now(timezone.utc).isoformat()
+    rule_id = str(uuid4())
+    with _connect() as con:
+        exists = con.execute(
+            "SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
+            (portfolio_id, owner),
+        ).fetchone()
+        if exists is None:
+            raise LookupError("portfolio not found")
+        holding = con.execute(
+            "SELECT 1 FROM portfolio_transactions WHERE owner=? AND portfolio_id=? AND symbol=? LIMIT 1",
+            (owner, portfolio_id, ticker),
+        ).fetchone()
+        if holding is None:
+            raise LookupError("holding not found")
+        con.execute(
+            """INSERT INTO portfolio_alert_rules
+               (id,owner,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (rule_id, owner, portfolio_id, ticker, rule_type,
+             json.dumps(normalized, sort_keys=True, separators=(",", ":")),
+             int(enabled), now, now),
+        )
+        row = con.execute(
+            """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
+               FROM portfolio_alert_rules WHERE id=? AND owner=?""",
+            (rule_id, owner),
+        ).fetchone()
+    return _alert_rule(row)
+
+
+def _alert_rule(row) -> dict:
+    return {
+        "id": row["id"], "portfolio_id": row["portfolio_id"],
+        "symbol": row["symbol"], "rule_type": row["rule_type"],
+        "config": json.loads(row["config_json"]), "enabled": bool(row["enabled"]),
+        "created_at": row["created_at"], "updated_at": row["updated_at"],
+    }
+
+
+def list_alert_rules(owner: str, portfolio_id: str) -> list[dict] | None:
+    with _connect() as con:
+        exists = con.execute(
+            "SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
+            (portfolio_id, owner),
+        ).fetchone()
+        if exists is None:
+            return None
+        rows = con.execute(
+            """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
+               FROM portfolio_alert_rules WHERE owner=? AND portfolio_id=?
+               ORDER BY created_at,id""",
+            (owner, portfolio_id),
+        ).fetchall()
+    return [_alert_rule(row) for row in rows]
+
+
+def set_alert_rule_enabled(owner: str, portfolio_id: str, rule_id: str,
+                           enabled: bool) -> dict | None:
+    if type(enabled) is not bool:
+        raise ValueError("enabled must be boolean")
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect() as con:
+        changed = con.execute(
+            """UPDATE portfolio_alert_rules SET enabled=?,updated_at=?
+               WHERE id=? AND owner=? AND portfolio_id=?
+               AND EXISTS (SELECT 1 FROM portfolios p WHERE p.id=? AND p.owner=?
+                           AND p.deleted_at IS NULL)""",
+            (int(enabled), now, rule_id, owner, portfolio_id, portfolio_id, owner),
+        ).rowcount
+        if not changed:
+            return None
+        row = con.execute(
+            """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
+               FROM portfolio_alert_rules WHERE id=? AND owner=? AND portfolio_id=?""",
+            (rule_id, owner, portfolio_id),
+        ).fetchone()
+    return _alert_rule(row)
+
+
+def delete_alert_rule(owner: str, portfolio_id: str, rule_id: str) -> bool:
+    with _connect() as con:
+        return bool(con.execute(
+            """DELETE FROM portfolio_alert_rules
+               WHERE id=? AND owner=? AND portfolio_id=?
+               AND EXISTS (SELECT 1 FROM portfolios p WHERE p.id=? AND p.owner=?
+                           AND p.deleted_at IS NULL)""",
+            (rule_id, owner, portfolio_id, portfolio_id, owner),
+        ).rowcount)

@@ -135,7 +135,10 @@ def _find_historical_decision(
         # reading the same files twice against the cumulative scan budget.
         if not stat.S_ISREG(item_info.st_mode) or item_info.st_size > 256 * 1024:
             continue
-        raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
+        # Unrelated legacy flat ledgers may remain readable at mode 0644.
+        # Read candidates without requiring artifact-private mode, then enforce
+        # private permissions only after identifying a signed manifest.
+        raw = _read_regular_file(str(item), limit=256 * 1024, private=False)
         scanned_bytes += len(raw)
         scanned_file_count += 1
         small_file_bytes[item] = raw
@@ -153,6 +156,8 @@ def _find_historical_decision(
                 or not isinstance(preview.get("checkpoint_name"), str)
                 or not isinstance(preview.get("signature"), str)):
             continue
+        if stat.S_IMODE(item_info.st_mode) & 0o077:
+            raise ValueError("rotation_history_manifest_permissions_invalid")
         manifest_index.setdefault(hashlib.sha256(raw).hexdigest(), []).append((item, raw))
 
     for gen in range(generation, 0, -1):
@@ -444,7 +449,7 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
             raise ValueError("rotation_history_artifact_type_invalid")
         if not stat.S_ISREG(info.st_mode):
             continue
-        if stat.S_IMODE(info.st_mode) & 0o077:
+        if stat.S_IMODE(info.st_mode) & 0o022:
             raise ValueError("rotation_history_artifact_type_invalid")
         existing_names.add(item.name)
         total_bytes += info.st_size

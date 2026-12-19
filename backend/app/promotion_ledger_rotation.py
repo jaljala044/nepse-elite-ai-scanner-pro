@@ -217,7 +217,7 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
         try:
             info = os.fstat(existing_fd)
             if (not stat.S_ISREG(info.st_mode) or info.st_size != len(payload)
-                    or stat.S_IMODE(info.st_mode) & 0o077):
+                    or stat.S_IMODE(info.st_mode) & 0o277):
                 raise ValueError("rotation_existing_artifact_conflict")
             chunks = []
             while True:
@@ -346,13 +346,15 @@ def _atomic_replace_config(config_path: Path, config_bytes: bytes,
         if failure_hook:
             failure_hook("config_atomic_replace")
     finally:
-        if fd is not None:
-            os.close(fd)
         try:
-            os.unlink(temp_name, dir_fd=directory_fd)
-        except FileNotFoundError:
-            pass
-        os.close(directory_fd)
+            if fd is not None:
+                os.close(fd)
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+        finally:
+            os.close(directory_fd)
 
 
 def _assert_history_budget(root: Path, additions: list[dict]) -> None:
@@ -377,7 +379,8 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
         except FileNotFoundError:
             total += len(payload)
             continue
-        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
+                or stat.S_IMODE(info.st_mode) & 0o277):
             raise ValueError("rotation_history_artifact_type_invalid")
         existing = _read_regular_file(str(path), limit=len(payload), private=True)
         if existing != payload:

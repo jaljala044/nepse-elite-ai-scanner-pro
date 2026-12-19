@@ -474,20 +474,10 @@ def evaluate_reviewed_risk_snapshot(
             return _denied("promotion_snapshot_changed")
         if hashlib.sha256(_read_bounded_regular_file(manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)).hexdigest() != manifest_sha256:
             return _denied("identity_snapshot_changed")
-        # Bind calculated research results to the same reviewed evidence set.
-        named = _describe_named_gates(legacy)
-        if price_features is not None:
-            history_ref = next(ref for ref in refs if ref["slot"] == "price_history")
-            for name, state in price_features["research_checks"].items():
-                gate = named[name]
-                previous = gate["research_status"]
-                if name == "data_quality":
-                    state = ("block" if "block" in (previous, state) else
-                             "unavailable" if "unavailable" in (previous, state) else
-                             "warn" if "warn" in (previous, state) else "pass")
-                gate["research_status"] = state
-                gate["price_history_record_id"] = history_ref["record_id"]
-                gate["price_history_normalized_sha256"] = history_ref["normalized_sha256"]
+        # Map every required qualification gate to its exact signed evidence
+        # slots. The map remains research-only; canonical finality and production
+        # activation are separate gates and are not inferred here.
+        named = _map_bound_named_gates(legacy, price_features, refs)
         # Exercise the real qualification boundary using original stored
         # bytes and unchanged authoritative statuses. Research review is
         # NOT final certification; no envelope should issue from bronze.

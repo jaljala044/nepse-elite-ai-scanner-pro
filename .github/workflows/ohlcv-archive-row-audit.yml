@@ -42,6 +42,10 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "backend/crosscheck_ohlcv_socrateai.py"
+      - "backend/tests/test_crosscheck_ohlcv_socrateai.py"
+      - "backend/build_ohlcv_third_party_correction_overlay.py"
+      - "backend/tests/test_build_ohlcv_third_party_correction_overlay.py"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
       - "backend/build_ohlcv_exception_ledger.py"
       - "scripts/validate_ohlcv_exception_ledger.py"

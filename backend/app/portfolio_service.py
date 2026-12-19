@@ -71,6 +71,17 @@ def _connect():
         );
         CREATE INDEX IF NOT EXISTS idx_portfolio_tx_order
             ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, created_at, id);
+        CREATE TABLE IF NOT EXISTS portfolio_position_balances (
+            owner TEXT NOT NULL,
+            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+            symbol TEXT NOT NULL,
+            quantity TEXT NOT NULL,
+            PRIMARY KEY(owner, portfolio_id, symbol)
+        );
+        CREATE TABLE IF NOT EXISTS portfolio_metadata (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
 
         CREATE TABLE IF NOT EXISTS portfolio_holding_preferences (
             owner TEXT NOT NULL,
@@ -128,6 +139,35 @@ def _connect():
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_tx_sequence "
         "ON portfolio_transactions(ledger_sequence)"
     )
+    migrated = con.execute(
+        "SELECT 1 FROM portfolio_metadata WHERE key='position_balances_v1'"
+    ).fetchone()
+    if migrated is None:
+        con.execute("BEGIN IMMEDIATE")
+        rows = con.execute(
+            """SELECT owner,portfolio_id,symbol,side,quantity
+               FROM portfolio_transactions
+               ORDER BY owner,portfolio_id,symbol,trade_date,ledger_sequence"""
+        ).fetchall()
+        balances = {}
+        for row in rows:
+            key = (row["owner"], row["portfolio_id"], row["symbol"])
+            quantity = int(row["quantity"])
+            balance = balances.get(key, 0)
+            balance = balance + quantity if row["side"] == "BUY" else balance - quantity
+            if balance < 0:
+                raise ValueError("historical sells exceed buys for " + row["symbol"])
+            balances[key] = balance
+        con.executemany(
+            """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
+               VALUES (?,?,?,?)""",
+            [(owner, portfolio_id, symbol, str(quantity))
+             for (owner, portfolio_id, symbol), quantity in balances.items()],
+        )
+        con.execute(
+            "INSERT INTO portfolio_metadata(key,value) VALUES ('position_balances_v1','complete')"
+        )
+        con.commit()
     return con
 
 
@@ -259,6 +299,22 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
         # Recompute the complete chronological ledger before committing. This
         # rejects backdated sells that would make an earlier position negative.
         _calculate_positions(con, owner, portfolio_id)
+        prior_balance = con.execute(
+            """SELECT quantity FROM portfolio_position_balances
+               WHERE owner=? AND portfolio_id=? AND symbol=?""",
+            (owner, portfolio_id, symbol),
+        ).fetchone()
+        balance = int(prior_balance["quantity"]) if prior_balance else 0
+        balance = balance + int(qty) if side == "BUY" else balance - int(qty)
+        if balance < 0:
+            raise ValueError("portfolio holding ledger is invalid")
+        con.execute(
+            """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
+               VALUES (?,?,?,?)
+               ON CONFLICT(owner,portfolio_id,symbol)
+               DO UPDATE SET quantity=excluded.quantity""",
+            (owner, portfolio_id, symbol, str(balance)),
+        )
         row = con.execute("SELECT * FROM portfolio_transactions WHERE id=?",
                           (transaction_id,)).fetchone()
     return _transaction(row)
@@ -506,29 +562,15 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
         if owner_rule_count >= ALERT_RULES_PER_OWNER_LIMIT:
             raise ValueError("owner alert rule limit reached")
 
-        # The alert write is serialized with ledger writes, but must not replay
-        # the entire portfolio ledger while holding SQLite's writer lock. Read
-        # only this symbol's indexed quantity history and sum with Decimal:
-        # SQLite INTEGER casts can saturate for very large valid whole-share
-        # quantities, producing a false zero or positive net position.
-        quantity_rows = con.execute(
-            """SELECT side,quantity FROM portfolio_transactions
-               WHERE owner=? AND portfolio_id=? AND symbol=?
-               ORDER BY trade_date,ledger_sequence""",
+        # Exact whole-share balance is maintained transactionally with the
+        # immutable ledger. This constant-time lookup keeps alert creation's
+        # writer-held work independent of ledger history length.
+        balance_row = con.execute(
+            """SELECT quantity FROM portfolio_position_balances
+               WHERE owner=? AND portfolio_id=? AND symbol=?""",
             (owner, portfolio_id, ticker),
-        ).fetchall()
-        # Quantities are validated as whole shares at transaction admission.
-        # Use Python integers here: Decimal arithmetic obeys the ambient precision
-        # context and can round a large BUY/SELL pair into a false residual holding.
-        open_quantity = 0
-        for quantity_row in quantity_rows:
-            quantity = int(quantity_row["quantity"])
-            if quantity_row["side"] == "BUY":
-                open_quantity += quantity
-            else:
-                open_quantity -= quantity
-                if open_quantity < 0:
-                    raise ValueError("portfolio holding ledger is invalid")
+        ).fetchone()
+        open_quantity = int(balance_row["quantity"]) if balance_row else 0
         if open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(

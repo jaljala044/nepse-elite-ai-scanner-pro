@@ -29,6 +29,8 @@ from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
 
 from .horizon_research_api import router as horizon_research_router
+from .chart_preferences_api import router as chart_preferences_router
+from .chart_preferences_security import ChartPreferencesSecurity
 from .reviewed_risk_provider import load_reviewed_risk_provider
 import logging
 import csv
@@ -59,7 +61,9 @@ async def horizon_validation_errors(request: Request, exc: RequestValidationErro
 
 
 app.add_middleware(BrokerResearchSecurity)
+app.add_middleware(ChartPreferencesSecurity)
 app.include_router(horizon_research_router)
+app.include_router(chart_preferences_router)
 
 # Install only an explicitly pinned, operator-provisioned evidence configuration.
 # Missing/invalid configuration leaves the authenticated research route NO_TRADE.
@@ -741,7 +745,7 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
 async def private_deployment_gate(request: Request, call_next):
     # Portfolio and account payloads contain private financial information.
     # Apply no-store to successful and rejected responses, including auth failures.
-    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios"))
+    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path == "/v1/chart-preferences"
     def protect_private_response(response):
         if private_path:
             response.headers["Cache-Control"] = "private, no-store, max-age=0"

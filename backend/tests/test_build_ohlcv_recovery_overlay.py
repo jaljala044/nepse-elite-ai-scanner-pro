@@ -120,6 +120,13 @@ class RecoveryOverlayTests(unittest.TestCase):
         self.assertEqual(report["rows"][0]["disposition"],
                          "secondary_duplicate_ambiguous_candidate_disambiguated")
         self.assertEqual(report["rows"][0]["research_candidate_ohlcv"], candidate_values)
+        self.assertEqual(report["rows"][0]["secondary_source"]["values"], {
+            "high": "10", "low": "8", "close": "9", "volume": "100",
+        })
+        self.assertTrue(all(
+            value == "socrateai_candidate_plus_unique_sarojrana_secondary_match"
+            for value in report["rows"][0]["selected_field_sources"].values()
+        ))
 
     def test_ambiguous_duplicate_without_complete_rows_cannot_be_promoted(self):
         smc = "ef9e217cd143f840ab22521b51293284d8e7a063"

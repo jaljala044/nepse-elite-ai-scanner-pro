@@ -149,18 +149,22 @@ def _fetch_external_day(
     content = response.content
     reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
     rows = {}
-    duplicate_symbols: set[str] = set()
+    duplicate_rows: dict[str, list[dict[str, Any]]] = {}
     for row in reader:
         symbol = str(row.get("symbol") or "").strip().upper()
         if not symbol:
             continue
-        if symbol in rows:
-            duplicate_symbols.add(symbol)
-            continue
-        rows[symbol] = {field: row.get(field) for field in FIELDS}
+        evidence_row = {field: row.get(field) for field in FIELDS}
+        if symbol in duplicate_rows:
+            duplicate_rows[symbol].append(evidence_row)
+        elif symbol in rows:
+            duplicate_rows[symbol] = [rows.pop(symbol), evidence_row]
+        else:
+            rows[symbol] = evidence_row
     return {
         "date": day, "status": "downloaded", "rows": rows,
-        "duplicate_symbols": sorted(duplicate_symbols),
+        "duplicate_rows": duplicate_rows,
+        "duplicate_symbols": sorted(duplicate_rows),
         "sha256": hashlib.sha256(content).hexdigest(),
         "bytes": len(content), "url": url,
     }

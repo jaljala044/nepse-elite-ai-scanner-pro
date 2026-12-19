@@ -12,6 +12,22 @@
   if (!nameInput || !list || !status) return;
   let sequence = 0;
 
+  function validateValues(values) {
+    if (!values || typeof values !== "object" || Array.isArray(values)) throw Error("Saved broker layout fields are invalid.");
+    const choices = {
+      "broker-filter": ["all", "buy", "sell"],
+      "broker-context-mode": ["ledger", "context", "concentration", "rotation", "stock-leaders", "broker-leaders", "swing", "positional"],
+      "broker-ledger-window": ["weekly", "monthly", "yearly"]
+    };
+    for (const field of fields) {
+      if (typeof values[field] !== "string" || values[field].length > 80) throw Error("Saved broker layout fields are invalid.");
+      if (choices[field] && !choices[field].includes(values[field])) throw Error("Saved broker layout contains an unsupported " + field + " value.");
+    }
+    for (const field of ["broker-start", "broker-end", "broker-ledger-date"]) {
+      if (values[field] && !/^\\d{4}-\\d{2}-\\d{2}$/.test(values[field])) throw Error("Saved broker layout contains an invalid date.");
+    }
+  }
+
   function readLayouts() {
     const raw = localStorage.getItem(key);
     if (raw === null) return [];
@@ -24,11 +40,7 @@
           !row.values || typeof row.values !== "object" || Array.isArray(row.values) ||
           seen.has(row.id)) throw Error("Saved broker layouts are invalid.");
       seen.add(row.id);
-      for (const field of fields) {
-        if (typeof row.values[field] !== "string" || row.values[field].length > 80) {
-          throw Error("Saved broker layout fields are invalid.");
-        }
-      }
+      validateValues(row.values);
     }
     return rows;
   }
@@ -56,6 +68,7 @@
       if (!node) throw Error("Broker layout field is missing: " + field);
       values[field] = String(node.value || "");
     }
+    validateValues(values);
     return values;
   }
 

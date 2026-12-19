@@ -34,8 +34,31 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-READ_COMPUTE_POST_PREFIXES = ("/v1/research/",)
-READ_COMPUTE_POST_EXACT = {"/v1/scan"}
+READ_COMPUTE_POST_PATHS = frozenset({
+    "/v1/scan",
+    "/v1/research/broker-context",
+    "/v1/research/broker-leaderboards",
+    "/v1/research/broker-mode",
+    "/v1/research/unified-broker-confluence",
+    "/v1/research/broker-concentration",
+    "/v1/research/broker-context-rotation",
+    "/v1/research/broker-ledger-profiles",
+    "/v1/research/market-health",
+    "/v1/research/broker-dashboard",
+    "/v1/research/backtest-dashboard",
+    "/v1/research/early-signals",
+    "/v1/research/trade-plan",
+    "/v1/research/risk-gates",
+    "/v1/research/horizon-screen",
+    "/v1/research/idpat",
+    "/v1/research/idpat/gate-readiness",
+    "/v1/research/broker-patterns",
+    "/v1/research/index-intelligence",
+    "/v1/research/sector-rotation",
+    "/v1/research/sector-confluence",
+    "/v1/research/canonical-history/backtest",
+})
+IDENTITY_HEADERS = {"x-nepse-proxy-secret", "x-nepse-subject"}
 HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailers", "transfer-encoding", "upgrade", "host", "content-length",
@@ -59,6 +82,32 @@ def make_pass_hash(password: str, iters: int = 200_000) -> str:
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode(), salt, iters)
     return f"pbkdf2_sha256${iters}${salt.hex()}${digest.hex()}"
+
+
+def _forwarded_headers(headers) -> dict[str, str]:
+    return {
+        key: value for key, value in headers.items()
+        if key.lower() not in HOP_BY_HOP
+        and key.lower() not in IDENTITY_HEADERS
+        and key.lower() != "authorization"
+    }
+
+
+def _upstream_target(value: str) -> tuple[str, int]:
+    parsed = urlsplit("//" + str(value))
+    host = (parsed.hostname or "").lower()
+    if (not host or parsed.username or parsed.password
+            or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+        raise ValueError("staging upstream must be a loopback host:port")
+    if host not in {"127.0.0.1", "::1", "localhost"}:
+        raise ValueError("staging upstream must be loopback; proxy secret is sent in cleartext HTTP")
+    try:
+        port = parsed.port or 80
+    except ValueError as exc:
+        raise ValueError("invalid staging upstream port") from exc
+    if not 1 <= port <= 65535:
+        raise ValueError("invalid staging upstream port")
+    return host, port
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,8 +147,7 @@ class Handler(BaseHTTPRequestHandler):
         if method in ("GET", "HEAD", "OPTIONS"):
             return True
         if method == "POST":
-            return path in READ_COMPUTE_POST_EXACT or \
-                path.startswith(READ_COMPUTE_POST_PREFIXES)
+            return path in READ_COMPUTE_POST_PATHS
         return False
 
     # -- proxy -----------------------------------------------------------
@@ -114,12 +162,9 @@ class Handler(BaseHTTPRequestHandler):
             self._deny(403, "Read-only staging: mutation rejected")
             return
         upstream = os.environ.get("NEPSE_STAGING_UPSTREAM", "127.0.0.1:8000")
-        host, _, port = upstream.partition(":")
-        conn = http.client.HTTPConnection(host, int(port or 80), timeout=120)
-        headers = {
-            k: v for k, v in self.headers.items()
-            if k.lower() not in HOP_BY_HOP and k.lower() != "authorization"
-        }
+        host, port = _upstream_target(upstream)
+        conn = http.client.HTTPConnection(host, port, timeout=120)
+        headers = _forwarded_headers(self.headers)
         headers["X-Nepse-Proxy-Secret"] = os.environ["NEPSE_PROXY_SECRET"]
         headers["X-Nepse-Subject"] = os.environ.get(
             "NEPSE_STAGING_SUBJECT", "owner-review")
@@ -165,6 +210,10 @@ def main() -> None:
             and os.environ.get("NEPSE_STAGING_PASS_HASH")
             and os.environ.get("NEPSE_PROXY_SECRET")):
         sys.exit("missing required env (see module docstring)")
+    try:
+        _upstream_target(os.environ.get("NEPSE_STAGING_UPSTREAM", "127.0.0.1:8000"))
+    except ValueError as exc:
+        sys.exit(str(exc))
     bind = os.environ.get("NEPSE_STAGING_BIND", "0.0.0.0")
     port = int(os.environ.get("NEPSE_STAGING_PORT", "8443"))
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

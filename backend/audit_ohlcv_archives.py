@@ -44,6 +44,31 @@ def _canonical(number: Decimal) -> str:
     return format(normalized, "f") if normalized else "0"
 
 
+NEPSE_WEEKLY_SCHEDULE_CHANGE = date(2026, 4, 6)
+
+
+def nepse_weekly_calendar_classification(day: date) -> str:
+    """Classify dated weekly regimes; suspension periods remain unclassified."""
+    weekday = day.weekday()
+    if day < date(2020, 3, 23):
+        if weekday == 4: return "restricted_odd_lot_only_session"
+        return "weekly_closure" if weekday == 5 else "scheduled_trading_weekday"
+    if date(2020, 3, 23) <= day <= date(2020, 5, 11): return "unclassified_calendar_day"
+    if date(2020, 5, 12) <= day <= date(2020, 5, 13): return "restricted_exceptional_session"
+    if date(2020, 5, 14) <= day <= date(2020, 6, 28): return "unclassified_calendar_day"
+    if date(2020, 6, 29) <= day <= date(2022, 5, 14):
+        if weekday == 4: return "restricted_odd_lot_only_session"
+        return "weekly_closure" if weekday == 5 else "scheduled_trading_weekday"
+    if date(2022, 5, 15) <= day <= date(2022, 6, 14):
+        return "weekly_closure" if weekday in (5, 6) else "scheduled_trading_weekday"
+    if date(2022, 6, 15) <= day <= date(2022, 9, 16):
+        if weekday == 4: return "restricted_half_day_session"
+        return "weekly_closure" if weekday == 5 else "scheduled_trading_weekday"
+    if day < NEPSE_WEEKLY_SCHEDULE_CHANGE:
+        return "weekly_closure" if weekday in (4, 5) else "scheduled_trading_weekday"
+    return "weekly_closure" if weekday in (5, 6) else "scheduled_trading_weekday"
+
+
 def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None) -> dict[str, Any]:
     """Parse one source CSV and return normalized observations plus quality findings."""
     digest = hashlib.sha256(content).hexdigest()
@@ -63,6 +88,12 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
     row_count = 0
     previous: tuple[date, tuple[str, ...]] | None = None
     repeated_adjacent_calendar_rows = 0
+    repeated_weekly_closure_rows = 0
+    repeated_scheduled_trading_weekday_rows = 0
+    repeated_restricted_odd_lot_rows = 0
+    repeated_restricted_half_day_rows = 0
+    repeated_restricted_exceptional_session_rows = 0
+    unclassified_calendar_rows = 0
 
     for line_no, raw in enumerate(reader, start=2):
         try:
@@ -94,6 +125,13 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
             signature = tuple(normalized[name] for name in ("open", "high", "low", "close", "volume"))
             if previous and trade_date - previous[0] == timedelta(days=1) and signature == previous[1]:
                 repeated_adjacent_calendar_rows += 1
+                classification = nepse_weekly_calendar_classification(trade_date)
+                if classification == "weekly_closure": repeated_weekly_closure_rows += 1
+                elif classification == "scheduled_trading_weekday": repeated_scheduled_trading_weekday_rows += 1
+                elif classification == "restricted_odd_lot_only_session": repeated_restricted_odd_lot_rows += 1
+                elif classification == "restricted_half_day_session": repeated_restricted_half_day_rows += 1
+                elif classification == "restricted_exceptional_session": repeated_restricted_exceptional_session_rows += 1
+                else: unclassified_calendar_rows += 1
             previous = (trade_date, signature)
         except (ValueError, InvalidOperation, TypeError) as exc:
             invalid_rows.append({"line": line_no, "error": str(exc), "row": raw})
@@ -119,6 +157,12 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
         "out_of_order_transitions": out_of_order,
         "invalid_rows": invalid_rows,
         "repeated_adjacent_calendar_rows": repeated_adjacent_calendar_rows,
+        "repeated_weekly_closure_rows": repeated_weekly_closure_rows,
+        "repeated_scheduled_trading_weekday_rows": repeated_scheduled_trading_weekday_rows,
+        "repeated_restricted_odd_lot_rows": repeated_restricted_odd_lot_rows,
+        "repeated_restricted_half_day_rows": repeated_restricted_half_day_rows,
+        "repeated_restricted_exceptional_session_rows": repeated_restricted_exceptional_session_rows,
+        "unclassified_calendar_rows": unclassified_calendar_rows,
         "observations": dict(observations),
     }
 
@@ -229,6 +273,9 @@ def audit_repositories(
                 "out_of_order_transitions": sum(item["out_of_order_transitions"] for item in audited),
                 "invalid_row_count": sum(len(item["invalid_rows"]) for item in audited),
                 "repeated_adjacent_calendar_rows": sum(item["repeated_adjacent_calendar_rows"] for item in audited),
+                "repeated_weekly_closure_rows": sum(item["repeated_weekly_closure_rows"] for item in audited),
+                "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in audited),
+                "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in audited),
                 "files": [
                     {key: value for key, value in item.items() if key != "observations"}
                     for item in audited
@@ -295,6 +342,12 @@ def audit_repositories(
             "duplicate_dates": duplicate_total,
             "out_of_order_transitions": order_total,
             "repeated_adjacent_calendar_rows": repeated_total,
+            "repeated_weekly_closure_rows": sum(item["repeated_weekly_closure_rows"] for item in repo_results.values()),
+            "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in repo_results.values()),
+            "repeated_restricted_odd_lot_rows": sum(item["repeated_restricted_odd_lot_rows"] for item in repo_results.values()),
+            "repeated_restricted_half_day_rows": sum(item["repeated_restricted_half_day_rows"] for item in repo_results.values()),
+            "repeated_restricted_exceptional_session_rows": sum(item["repeated_restricted_exceptional_session_rows"] for item in repo_results.values()),
+            "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in repo_results.values()),
             "cross_source_conflicts": conflict_total,
             "file_blob_differences": file_difference_total,
             "download_errors": error_total,
@@ -305,6 +358,21 @@ def audit_repositories(
             invalid_total or duplicate_total or order_total or repeated_total
             or conflict_total or file_difference_total or error_total
         ) else "PASS",
+        "calendar_policy": {
+            "dated_weekly_regimes": [
+                {"through": "2020-03-22", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"], "restricted_sessions": ["Friday odd-lot only"], "weekly_closures": ["Saturday"]},
+                {"from": "2020-03-23", "through": "2020-05-11", "classification": "unclassified COVID suspension period"},
+                {"from": "2020-05-12", "through": "2020-05-13", "restricted_sessions": ["Tuesday, 11:00-13:00", "Wednesday, 11:00-13:00"], "classification": "exceptional restricted sessions"},
+                {"from": "2020-05-14", "through": "2020-06-28", "classification": "unclassified COVID suspension period"},
+                {"from": "2020-06-29", "through": "2022-05-14", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"], "restricted_sessions": ["Friday odd-lot only"], "weekly_closures": ["Saturday"]},
+                {"from": "2022-05-15", "through": "2022-06-14", "open_weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "weekly_closures": ["Saturday", "Sunday"]},
+                {"from": "2022-06-15", "through": "2022-09-16", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"], "restricted_sessions": ["Friday half-day"], "weekly_closures": ["Saturday"]},
+                {"from": "2022-09-17", "through": "2026-04-05", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"], "weekly_closures": ["Friday", "Saturday"]},
+                {"from": "2026-04-06", "open_weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "weekly_closures": ["Saturday", "Sunday"]}
+            ],
+            "basis": ["Dated NEPSE schedule regimes recorded in backend/app/session_calendar.py", "NEPSE Board decision effective 2026-04-06 for Monday-Friday trading"],
+            "holiday_closures": "not inferred; require dated exchange closure evidence",
+        },
         "limitations": [
             "Repeated adjacent calendar rows are review flags, not automatically invalid: an authoritative NEPSE session calendar is required.",
             "This audit validates source CSV structure and OHLCV arithmetic, not exchange completeness or data licensing.",
@@ -324,6 +392,7 @@ def main() -> None:
     )
     parser.add_argument("--start-date", type=date.fromisoformat, help="inclusive ISO calendar date")
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--report-only", action="store_true", help="write findings and exit successfully while preserving gate=FAIL in the report")
     parser.add_argument("--output", type=Path, default=Path("data/reports/ohlcv-archive-audit.json"))
     args = parser.parse_args()
     if args.workers < 1 or args.workers > 16:
@@ -357,7 +426,7 @@ def main() -> None:
         "cross_source": report["cross_source"],
         "quality_totals": report["quality_totals"],
     }, indent=2))
-    if report["gate"] != "PASS":
+    if report["gate"] != "PASS" and not args.report_only:
         raise SystemExit(2)
 
 

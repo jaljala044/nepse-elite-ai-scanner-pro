@@ -1,6 +1,6 @@
 import unittest
 
-from crosscheck_ohlcv_socrateai import compare_ohlcv, load_candidates, unmatched_classification
+from crosscheck_ohlcv_socrateai import compare_ohlcv, load_candidates, resolve_external_commit, unmatched_classification
 
 
 class SocrateAiCrosscheckTests(unittest.TestCase):
@@ -8,6 +8,12 @@ class SocrateAiCrosscheckTests(unittest.TestCase):
         self.assertEqual(unmatched_classification("not_published"), "external_file_not_published")
         self.assertEqual(unmatched_classification("symbol_not_in_external_file"), "symbol_not_in_external_file")
         self.assertEqual(unmatched_classification("download_error"), "external_download_error")
+
+    def test_external_commit_can_be_pinned_without_live_branch_lookup(self):
+        self.assertEqual(resolve_external_commit(None, "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"),
+                         "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69")
+        with self.assertRaises(ValueError):
+            resolve_external_commit(None, "main")
 
     def test_numeric_formatting_does_not_create_false_difference(self):
         result = compare_ohlcv(

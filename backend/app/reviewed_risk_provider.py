@@ -76,6 +76,10 @@ _ROTATION_CONFIG_FIELDS = frozenset({
     "rotation_generation", "rotation_previous_manifest_sha256",
     "rotation_signer_keys_b64",
 })
+_ROTATION_LEGACY_SOURCE_FIELDS = frozenset({
+    "rotation_legacy_source_path", "rotation_legacy_source_sha256",
+    "rotation_legacy_source_head",
+})
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_CONFIG_BYTES = 1024 * 1024
 _MAX_REGISTRY_BYTES = 4 * 1024 * 1024
@@ -207,7 +211,11 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
     if not isinstance(config, dict):
         raise ValueError("provider_config_schema_invalid")
     config_fields = set(config)
-    rotation_enabled = config_fields == (_CONFIG_FIELDS | _ROTATION_CONFIG_FIELDS)
+    rotation_fields = config_fields - _CONFIG_FIELDS
+    rotation_enabled = (
+        rotation_fields == _ROTATION_CONFIG_FIELDS
+        or rotation_fields == (_ROTATION_CONFIG_FIELDS | _ROTATION_LEGACY_SOURCE_FIELDS)
+    )
     if config_fields != _CONFIG_FIELDS and not rotation_enabled:
         raise ValueError("provider_config_schema_invalid")
     if type(config.get("schema_version")) is not int or config["schema_version"] != 1:
@@ -254,6 +262,15 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
             raise ValueError("provider_rotation_previous_digest_invalid")
         if (generation == 1) != (previous_digest is None):
             raise ValueError("provider_rotation_generation_link_invalid")
+        if rotation_fields == (_ROTATION_CONFIG_FIELDS | _ROTATION_LEGACY_SOURCE_FIELDS):
+            legacy_path = config.get("rotation_legacy_source_path")
+            if (not isinstance(legacy_path, str) or not Path(legacy_path).is_absolute()
+                    or "\\n" in legacy_path or "\\r" in legacy_path
+                    or not isinstance(config.get("rotation_legacy_source_sha256"), str)
+                    or not _SHA256.fullmatch(config["rotation_legacy_source_sha256"])
+                    or not isinstance(config.get("rotation_legacy_source_head"), str)
+                    or not _SHA256.fullmatch(config["rotation_legacy_source_head"])):
+                raise ValueError("provider_rotation_legacy_source_pin_invalid")
         encoded_rotation_keys = config["rotation_signer_keys_b64"]
         if not isinstance(encoded_rotation_keys, dict) or not encoded_rotation_keys:
             raise ValueError("provider_rotation_signer_keys_invalid")

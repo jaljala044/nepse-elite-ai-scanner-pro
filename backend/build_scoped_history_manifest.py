@@ -115,7 +115,9 @@ def build_manifest(
             result = evaluator(symbol, available_as_of, years)
             blockers = sorted(set(str(item) for item in result.get("blockers", [])))
             status = result.get("status", "blocked")
-            if (status != "eligible_for_independent_review"\n                    or result.get("review_candidate") is not True):
+            if (status != "eligible_for_independent_review"
+                    or result.get("review_candidate") is not True
+                    or blockers):
                 status = "blocked"
             review = result.get("review")
             records.append({

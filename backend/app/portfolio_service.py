@@ -199,6 +199,21 @@ def list_portfolios(owner: str) -> list[dict]:
     return [_portfolio(row) for row in rows]
 
 
+def list_archived_portfolios(owner: str) -> list[dict]:
+    with _connect() as con:
+        rows = con.execute(
+            """SELECT id,name,created_at,updated_at,deleted_at
+               FROM portfolios WHERE owner=? AND deleted_at IS NOT NULL
+               ORDER BY deleted_at,id""",
+            (owner,),
+        ).fetchall()
+    return [
+        {"id": row["id"], "name": row["name"], "created_at": row["created_at"],
+         "updated_at": row["updated_at"], "archived_at": row["deleted_at"]}
+        for row in rows
+    ]
+
+
 def get_portfolio(owner: str, portfolio_id: str) -> dict | None:
     with _connect() as con:
         row = con.execute("SELECT * FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",

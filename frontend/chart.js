@@ -13,6 +13,7 @@ function hasSmoothingMethod(api,smoothing){const method=smoothingMethod(smoothin
 const periodDefaults=Object.freeze({"ema9":9,"ema21":21,"ema200":200,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9,"supertrend":10}), colorDefaults=Object.freeze({"ema9":"#eab308","ema21":"#fb923c","ema200":"#f472b6","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa"});
 let periods={...periodDefaults},colors={...colorDefaults},bandMultiplier=2,supertrendMultiplier=3,rsiSmoothing="SMMA",psarStep=.02,psarMax=.2,lineWidth=1.7,lineStyle="solid",lineOpacity=1,panelHeight=125;
 const settingsKey="nepse-chart-indicator-settings-v1";
+// Shared across same-origin tabs so an in-flight remote acknowledgement cannot clear a newer local edit.
 const syncStateKey="nepse.chart.account-sync.v1";
 const syncGenerationKey="nepse.chart.account-sync-generation.v1";
 const preferenceMutationLock="nepse.chart.preference-mutation.v1";

@@ -192,6 +192,27 @@ async function main() {
     /* accessibility */
     await goto(1440);
     const a11y = await page.evaluate(AUDIT_JS);
+    const fixtureContracts = await page.evaluate(async () => {
+      const [universe, financial, loaded] = await Promise.all([
+        fetch('/v1/universe/symbols', {cache:'no-store'}).then(r => r.json()),
+        fetch('/v1/research/financial-symbols', {cache:'no-store'}).then(r => r.json()),
+        fetch('/v1/symbols', {cache:'no-store'}).then(r => r.json())
+      ]);
+      return {
+        universe: Array.isArray(universe.symbols) && universe.symbols.length === universe.count &&
+          universe.symbols.every(x => x && typeof x.symbol === 'string' && typeof x.price_history === 'string') &&
+          universe.research_only === true && universe.production_eligible === false,
+        financial: Array.isArray(financial.symbols) && financial.symbols.length === financial.symbol_count &&
+          financial.symbols.every(x => x && typeof x.symbol === 'string' &&
+            Object.hasOwn(x, 'review_status') && Number.isInteger(x.quarantined_metrics) &&
+            Number.isInteger(x.prior_conflicts)) &&
+          financial.research_only === true && financial.production_eligible === false,
+        loaded: Array.isArray(loaded.symbols) && loaded.symbols.every(x => typeof x === 'string')
+      };
+    });
+    rec("webkit-fixture-response-contracts",
+      fixtureContracts.universe && fixtureContracts.financial && fixtureContracts.loaded,
+      fixtureContracts, "candidate universe and financial symbols use object contracts; loaded symbols stay flat strings");
     const contrast = await page.evaluate(CONTRAST_JS);
     await page.screenshot({ path: path.join(OUT, "a11y-desktop-1440.png") });
     rec("webkit-a11y-dom-audit", a11y.noNameButtons === 0 && a11y.noNameLinks === 0 &&

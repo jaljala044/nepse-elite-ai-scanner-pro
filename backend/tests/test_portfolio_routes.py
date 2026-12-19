@@ -554,6 +554,9 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertEqual(self.client.delete(
             f"/v1/portfolios/{portfolio_id}", headers=self.headers,
         ).status_code, 204)
+        archived = self.client.get("/v1/portfolios/archived", headers=self.headers)
+        self.assertEqual(archived.status_code, 200)
+        self.assertEqual([item["id"] for item in archived.json()["portfolios"]], [portfolio_id])
         listed = self.client.get(
             f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
         )

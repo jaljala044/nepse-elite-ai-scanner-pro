@@ -404,6 +404,8 @@ def append_promotion_event(
                     if (requested_path.is_symlink() or not requested_path.is_file()
                             or requested_path.resolve(strict=True) != requested_path):
                         raise ValueError("promotion_ledger_legacy_source_changed")
+                    if requested_path.stat().st_size > MAX_PROMOTION_LEDGER_BYTES:
+                        raise ValueError("promotion_ledger_legacy_source_changed")
                     legacy_bytes = requested_path.read_bytes()
                     legacy_audit = verify_promotion_ledger_text(legacy_bytes.decode("utf-8"))
                     if (hashlib.sha256(legacy_bytes).hexdigest()

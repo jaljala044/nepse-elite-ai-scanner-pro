@@ -261,7 +261,21 @@ def build_overlay(
         elif non_trading is not None:
             disposition = "non_trading_session_excluded"
         elif status in ("secondary_non_open_fields_match_open_unresolved", "secondary_duplicate_identical_rows", "secondary_date_duplicate_ambiguous"):
-            if candidate is None:
+            if status == "secondary_date_duplicate_ambiguous":
+                secondary_rows = row.get("secondary_rows")
+                if not isinstance(secondary_rows, list) or len(secondary_rows) < 2:
+                    disposition = "secondary_date_duplicate_ambiguous_evidence_incomplete"
+                elif candidate is None:
+                    disposition = "secondary_date_duplicate_ambiguous_without_candidate"
+                else:
+                    candidate_values = candidate.get("candidate_evidence", {}).get("values", {})
+                    matching_secondary_rows = _matching_secondary_rows(candidate, secondary_rows)
+                    if len(matching_secondary_rows) == 1:
+                        disposition = "secondary_duplicate_ambiguous_candidate_disambiguated"
+                        selected_values = candidate_values
+                    else:
+                        disposition = "secondary_date_duplicate_ambiguous"
+            elif candidate is None:
                 raw = row.get("smc_raw_ohlcv") or {}
                 merged = _merge_secondary_with_open(raw.get("Open"), secondary)
                 if merged:
@@ -274,14 +288,12 @@ def build_overlay(
                 candidate_values = candidate.get("candidate_evidence", {}).get("values", {})
                 matching_secondary_rows = _matching_secondary_rows(candidate, secondary_rows)
                 if matching_secondary_rows:
-                    if status == "secondary_date_duplicate_ambiguous":
-                        disposition = "secondary_duplicate_ambiguous_candidate_disambiguated"
-                    elif status == "secondary_duplicate_identical_rows":
+                    if status == "secondary_duplicate_identical_rows":
                         disposition = "secondary_duplicate_identical_candidate_open_in_range"
                     else:
                         disposition = "secondary_fields_match_candidate_open_in_range"
                     selected_values = candidate_values
-                elif status != "secondary_date_duplicate_ambiguous":
+                else:
                     raw = row.get("smc_raw_ohlcv") or {}
                     merged = _merge_secondary_with_open(candidate_values.get("open"), secondary)
                     if merged and _raw_non_open_matches_secondary(raw, secondary):
@@ -289,8 +301,6 @@ def build_overlay(
                         selected_values = merged
                     else:
                         disposition = "candidate_disagrees_with_secondary_fields"
-                else:
-                    disposition = "secondary_date_duplicate_ambiguous"
         elif status == "secondary_non_open_fields_conflict":
             raw = row.get("smc_raw_ohlcv") or {}
             if candidate is not None:

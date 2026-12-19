@@ -266,7 +266,7 @@ def _verified_open_session_days(session_calendar: Mapping | None,
             raw_digest = evidence.get("raw_evidence_sha256")
             verified_at = _utc(evidence.get("verified_at_utc"), "verified_at_utc")
             if (not isinstance(source_id, str) or not source_id.strip()
-                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest)
+                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest.lower())
                     or verified_at > cutoff):
                 continue
         except (TypeError, ValueError, OverflowError):
@@ -305,7 +305,7 @@ def _unresolved_open_session_days(session_calendar: Mapping | None,
             raw_digest = evidence.get("raw_evidence_sha256")
             verified_at = _utc(evidence.get("verified_at_utc"), "verified_at_utc")
             if (not isinstance(source_id, str) or not source_id.strip()
-                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest)
+                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest.lower())
                     or verified_at > cutoff):
                 unresolved.add(day.isoformat())
         except (TypeError, ValueError, OverflowError):

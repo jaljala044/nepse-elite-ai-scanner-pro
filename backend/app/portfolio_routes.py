@@ -82,6 +82,11 @@ def transaction_reconciliation_by_idempotency_key_body(
     return result
 
 
+@router.get("/archived")
+def archived_portfolios(request: Request):
+    return {"portfolios": service.list_archived_portfolios(_owner(request))}
+
+
 @router.get("/{portfolio_id}")
 def get_portfolio(portfolio_id: str, request: Request):
     result = service.get_portfolio(_owner(request), portfolio_id)

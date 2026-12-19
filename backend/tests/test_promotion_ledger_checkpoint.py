@@ -449,6 +449,34 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                 },
             ))
 
+            legacy_checkpoint = build_rollback_compatible_checkpoint(
+                archive, expected_source_head=source_audit["last_event_sha256"],
+                _legacy_marker_id=True,
+            )
+            legacy_audit = verify_promotion_ledger_text(
+                legacy_checkpoint.decode("utf-8"))
+            legacy_manifest = build_signed_rotation_manifest(
+                generation=1,
+                archive_name="legacy-archive-1.jsonl",
+                archive_bytes=archive,
+                source_head=source_audit["last_event_sha256"],
+                checkpoint_name="legacy-checkpoint-1.jsonl",
+                checkpoint_bytes=legacy_checkpoint,
+                checkpoint_head=legacy_audit["last_event_sha256"],
+                previous_manifest_sha256=None,
+                signer_id="trusted",
+                signing_key=key,
+            )
+            legacy_pins = {
+                "trusted_manifest_sha256": hashlib.sha256(legacy_manifest).hexdigest(),
+                "signer_keys": {"trusted": key},
+                "expected_generation": 1,
+                "expected_previous_manifest_sha256": None,
+            }
+            self.assertIsNotNone(verify_rotation_artifacts(
+                legacy_manifest, archive, legacy_checkpoint, **legacy_pins,
+            ))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -55,7 +55,7 @@ runtime exception occurs. Full machine-readable output:
 ## 2. Accessibility (WCAG 2.2 AA targeted checks)
 
 - **Names/roles (4.1.2)**: 0 buttons without accessible names, 0 links without
-  names, 0 images missing `alt`, 0 `svg[role=img]` missing labels, all 39
+  names, 0 images missing `alt`, 0 `svg[role=img]` missing labels, all 31
   visible inputs labelled (0 placeholder-only). `lang="en"`, viewport meta set.
 - **Contrast (1.4.3)**: 400 sampled text elements — **0 failures** at 4.5:1
   (3:1 large-text) against effective backgrounds.
@@ -131,6 +131,8 @@ runtime exception occurs. Full machine-readable output:
   on the same synthetic mock server, run on a free hosted Ubuntu runner.
 - `frontend/qualification/` (new, test tooling — not shipped in public-build):
   `qualify.cjs` harness, `probe-focus.cjs`, `README.md`, `results/` evidence.
+  New Chromium and WebKit runs record the checked-out Git commit SHA; historical
+  results with `head: null` remain explicitly revision-unbound.
 - 2026-12-17 harness review fixes (CodeRabbit findings):
   - `ohlcv()` advances calendar days until exactly `n` (400) trading-day rows
     exist; it no longer returns 286 rows for `n=400`.
@@ -218,3 +220,8 @@ checks are required before acceptance:
 - Runtime exceptions and console diagnostics are stored independently and
   without truncating the exception collection. The historical report's
   unsupported zero-exception claim is withdrawn pending the new run.
+
+- The service-worker shell cache key was bumped from `nepse-shell-v13` to
+  `nepse-shell-v14` so the focus/layout stylesheet update and its rollback
+  invalidate previously cached shell assets. Activation removes older
+  `nepse-shell-*` generations.

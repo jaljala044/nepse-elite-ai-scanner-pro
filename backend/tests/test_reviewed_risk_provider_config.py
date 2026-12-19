@@ -190,20 +190,35 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(marker["checkpoint_format"], 1)
         self.assertIsNotNone(load_reviewed_risk_provider(self.config))
 
-    def test_rotation_append_derives_root_from_trusted_config(self):
-        self.enable_rotation()
-        checkpoint_path = Path(self.document["ledger_path"])
+    def test_rotation_append_derives_root_and_retries_stale_checkpoint_path(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-stale-retry"
+        rotation_root.mkdir(mode=0o700)
+        key = b"provider-rotation-test-key-material-32-bytes"
+        rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root,
+            signer_id="synthetic-rotation", signing_key=key,
+            writers_quiesced=True,
+        )
+        first_checkpoint = Path(json.loads(self.config.read_text())["ledger_path"])
+        event = {
+            "decision_id": "stale-checkpoint-retry",
+            "action": "reject", "record_id": None, "accepted": False,
+        }
         result = append_promotion_event(
-            checkpoint_path,
-            {
-                "decision_id": "append-without-caller-root",
-                "action": "reject", "record_id": None, "accepted": False,
-            },
-            rotation_config_path=self.config,
+            first_checkpoint, event, rotation_config_path=self.config,
             rotation_signer_id="synthetic-rotation",
-            rotation_signing_key=b"provider-rotation-test-key-material-32-bytes",
+            rotation_signing_key=key,
         )
         self.assertEqual(result["generation"], 2)
+        retry = append_promotion_event(
+            first_checkpoint, event, rotation_config_path=self.config,
+            rotation_signer_id="synthetic-rotation",
+            rotation_signing_key=key,
+        )
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(retry["generation"], 2)
         self.assertIsNotNone(load_reviewed_risk_provider(self.config))
 
     def test_provider_startup_does_not_require_retired_initial_ledger_alias(self):

@@ -291,6 +291,11 @@ def build_overlay(
         "secondary_duplicate_identical_candidate_open_in_range",
         "secondary_duplicate_ambiguous_candidate_disambiguated",
         "owner_approved_secondary_date_missing_candidate",
+        "secondary_archive_resolves_missing_candidate_with_raw_open",
+        "secondary_fields_override_candidate_non_open_conflict",
+        "secondary_archive_resolves_mixed_conflict_with_raw_open",
+        "candidate_matches_raw_secondary_close_is_invalid_sentinel",
+        "secondary_archive_and_raw_open_high_resolve_conflict",
         "two_secondary_sources_agree_on_candidate",
         "floor_transaction_reconstructed",
     }

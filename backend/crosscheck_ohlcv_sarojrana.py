@@ -165,6 +165,17 @@ def reconcile(
                                 "close": alt.get("Close Price"),
                                 "open": None,
                             },
+                            "secondary_rows": [
+                                {
+                                    "total_transactions": item.get("Total Transactions"),
+                                    "volume": item.get("Total Traded Shares"),
+                                    "high": item.get("Max. Price"),
+                                    "low": item.get("Min. Price"),
+                                    "close": item.get("Close Price"),
+                                    "open": None,
+                                }
+                                for item in matches
+                            ],
                             "field_matches": comparisons,
                             "open_status": "not_provided_by_secondary_source",
                             "status": status,

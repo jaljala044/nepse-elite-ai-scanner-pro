@@ -11,7 +11,9 @@ FIELDS = [
     "source_file_sha256", "source_commit", "ohlc_geometry_status",
     "row_structure_status", "date_gap_status", "session_completeness_status",
     "final_disposition", "review_reasons", "canonical_promotion_allowed",
-    "training_promotion_allowed", "raw_source_modified",
+    "training_promotion_allowed", "raw_source_modified", "scope_status",
+    "previous_calendar_status", "current_calendar_status", "project_session_gap",
+    "session_join_classification", "source_occurrence_disposition",
 ]
 
 def sha256(path: Path) -> str:
@@ -64,12 +66,59 @@ def build(source: Path, output: Path, validator_report: Path) -> dict:
             geometry_ok = row["ohlc_bounds_valid"].strip().lower() == "true"
             geometry = "PASS_CLEAN" if geometry_ok else "REVIEW_REQUIRED"
             gap_status = "NO_INTERVENING_CALENDAR_DATE" if gap == 1 else "REVIEW_REQUIRED"
+            current_day = date.fromisoformat(row["current_date"])
+            scope_status = (
+                "in_scope_2015_plus" if current_day >= date(2015, 1, 1)
+                else "pre_2015_legacy_review_only"
+            )
+            previous_calendar_status = row.get("previous_calendar_status", "").strip() or "not_available"
+            current_calendar_status = row.get("current_calendar_status", "").strip() or "not_available"
+            session_classification = row.get("session_join_classification", "").strip() or "calendar_join_not_present_in_input"
+            raw_session_gap = row.get("project_session_gap", "").strip()
+            try:
+                project_session_gap = int(raw_session_gap) if raw_session_gap else ""
+            except ValueError:
+                raise ValueError(f"invalid project_session_gap for source occurrence: {key}")
+            session_status_by_class = {
+                "adjacent_project_sessions_review": "adjacent_project_open_sessions_review_only",
+                "intervening_project_sessions_missing_from_source_review": "intervening_project_sessions_require_source_reconciliation",
+                "non_increasing_or_duplicate_session_order_review": "calendar_session_order_conflict_review",
+                "explicit_closure_date_conflict_review": "explicit_closure_date_conflict_review",
+                "date_not_in_project_calendar_review": "date_missing_from_project_calendar_evidence_required",
+                "malformed_candidate_date_review": "malformed_calendar_date_review",
+            }
+            session_status = session_status_by_class.get(
+                session_classification, "calendar_join_unavailable_review"
+            )
+            disposition_by_class = {
+                "adjacent_project_sessions_review": "REPEATED_CANDLE_REVIEW_ONLY",
+                "intervening_project_sessions_missing_from_source_review": "MISSING_PROJECT_SESSIONS_REVIEW",
+                "non_increasing_or_duplicate_session_order_review": "SESSION_ORDER_CONFLICT_REVIEW",
+                "explicit_closure_date_conflict_review": "EXPLICIT_CLOSURE_CONFLICT_REVIEW",
+                "date_not_in_project_calendar_review": "CALENDAR_DATE_EVIDENCE_REQUIRED",
+                "malformed_candidate_date_review": "MALFORMED_DATE_REVIEW",
+            }
+            source_disposition = (
+                "INVALID_OHLC_QUARANTINED" if not geometry_ok
+                else disposition_by_class.get(
+                    session_classification, "CALENDAR_JOIN_UNAVAILABLE_REVIEW"
+                )
+            )
             reasons = []
             if not geometry_ok:
                 reasons.append("invalid_ohlc_geometry")
             if gap != 1:
                 reasons.append("calendar_day_gap_requires_session_calendar_join")
-            reasons.append("full_source_session_and_duplicate_date_review_pending")
+            if session_classification == "intervening_project_sessions_missing_from_source_review":
+                reasons.append("intervening_project_sessions_require_source_row_reconciliation")
+            elif session_classification == "explicit_closure_date_conflict_review":
+                reasons.append("candidate_touches_explicit_closure_date")
+            elif session_classification == "date_not_in_project_calendar_review":
+                reasons.append("candidate_date_absent_from_project_calendar")
+            elif session_classification == "calendar_join_not_present_in_input":
+                reasons.append("calendar_join_not_present_in_input_artifact")
+            else:
+                reasons.append("full_source_session_and_duplicate_date_review_pending")
             rows.append({
                 "repository": row["repository"], "symbol": row["symbol"],
                 "previous_date": row["previous_date"], "current_date": row["current_date"],
@@ -77,8 +126,14 @@ def build(source: Path, output: Path, validator_report: Path) -> dict:
                 "calendar_day_gap": gap if gap is not None else "",
                 "source_file_sha256": row["file_sha256"], "source_commit": row["commit_sha"],
                 "ohlc_geometry_status": geometry, "row_structure_status": "PASS_CLEAN",
-                "date_gap_status": gap_status, "session_completeness_status": "REVIEW_REQUIRED",
+                "date_gap_status": gap_status, "session_completeness_status": session_status,
                 "final_disposition": "REVIEW_REQUIRED", "review_reasons": ";".join(reasons),
+                "scope_status": scope_status,
+                "previous_calendar_status": previous_calendar_status,
+                "current_calendar_status": current_calendar_status,
+                "project_session_gap": project_session_gap,
+                "session_join_classification": session_classification,
+                "source_occurrence_disposition": source_disposition,
                 "canonical_promotion_allowed": False, "training_promotion_allowed": False,
                 "raw_source_modified": False,
             })
@@ -106,6 +161,16 @@ def build(source: Path, output: Path, validator_report: Path) -> dict:
         "multi_day_or_unparseable_date_gap": sum(r["date_gap_status"] != "NO_INTERVENING_CALENDAR_DATE" for r in rows),
         "row_structure_pass": sum(r["row_structure_status"] == "PASS_CLEAN" for r in rows),
         "final_review_required": sum(r["final_disposition"] == "REVIEW_REQUIRED" for r in rows),
+        "in_scope_2015_plus_rows": sum(r["scope_status"] == "in_scope_2015_plus" for r in rows),
+        "pre_2015_legacy_review_only_rows": sum(r["scope_status"] == "pre_2015_legacy_review_only" for r in rows),
+        "session_join_classification_counts": {
+            label: sum(r["session_join_classification"] == label for r in rows)
+            for label in sorted({r["session_join_classification"] for r in rows})
+        },
+        "source_occurrence_disposition_counts": {
+            label: sum(r["source_occurrence_disposition"] == label for r in rows)
+            for label in sorted({r["source_occurrence_disposition"] for r in rows})
+        },
         "unique_source_occurrences": len(seen_keys),
         "validator_input_sha256": validator["input_sha256"],
         "validator_structural_findings": validator["structural_findings"],

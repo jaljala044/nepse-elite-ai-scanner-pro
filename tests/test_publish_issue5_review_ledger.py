@@ -69,7 +69,7 @@ class PublishIssue5ReviewLedgerTests(unittest.TestCase):
             candidate["project_session_gap"] = ""
             schedule_source = root / "schedule-candidate.csv"
             with schedule_source.open("w", encoding="utf-8", newline="") as stream:
-                writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\\n")
+                writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
                 writer.writeheader()
                 writer.writerow(candidate)
             schedule_report = root / "schedule-validator.json"
@@ -79,8 +79,8 @@ class PublishIssue5ReviewLedgerTests(unittest.TestCase):
                 "finding_counts": {},
             }), encoding="utf-8")
             schedule.write_text(
-                "date,valid_iso_date,affected_pairs,distinct_symbols,repositories,disposition,canonical_promotion_allowed,weekday,schedule_classification,schedule_note,independently_verified\\n"
-                "2024-01-06,true,1,1,[],evidence_required,false,Saturday,scheduled_non_session_evidence_required,weekly_closure,false\\n",
+                "date,valid_iso_date,affected_pairs,distinct_symbols,repositories,disposition,canonical_promotion_allowed,weekday,schedule_classification,schedule_note,independently_verified\n"
+                "2024-01-06,true,1,1,[],evidence_required,false,Saturday,scheduled_non_session_evidence_required,weekly_closure,false\n",
                 encoding="utf-8",
             )
             output = root / "review.csv"

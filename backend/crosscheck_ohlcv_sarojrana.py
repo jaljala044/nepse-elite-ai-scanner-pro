@@ -111,49 +111,66 @@ def reconcile(
                 matches = by_date.get(day, [])
                 if not matches:
                     status = "secondary_date_row_missing"
-                elif len(matches) != 1:
-                    status = "secondary_date_duplicate_ambiguous"
                 else:
-                    alt = matches[0]
-                    comparisons = {
-                        "high": _decimal(raw_row.get("High")) == _decimal(alt.get("Max. Price")),
-                        "low": _decimal(raw_row.get("Low")) == _decimal(alt.get("Min. Price")),
-                        "close": _decimal(raw_row.get("Close")) == _decimal(alt.get("Close Price")),
-                        "volume": _decimal(raw_row.get("Volume")) == _decimal(alt.get("Total Traded Shares")),
-                    }
-                    status = (
-                        "secondary_non_open_fields_match_open_unresolved"
-                        if all(comparisons.values())
-                        else "secondary_non_open_fields_conflict"
+                    signature_fields = (
+                        "Total Transactions", "Total Traded Shares",
+                        "Max. Price", "Min. Price", "Close Price",
                     )
-                    output.append({
-                        "symbol": symbol,
-                        "trade_date": day,
-                        "smc_source_commit": source_commit,
-                        "smc_source_path": file_audit.get("path"),
-                        "smc_source_file_sha256": file_audit.get("sha256"),
-                        "smc_source_csv_line": invalid.get("line"),
-                        "smc_raw_ohlcv": raw_row,
-                        "secondary_source_repository": SOURCE_REPOSITORY,
-                        "secondary_source_commit": SOURCE_COMMIT,
-                        "secondary_source_path": f"data/{symbol}_2000-01-01_2021-12-31.csv",
-                        "secondary_source_file_sha256": file_sha256,
-                        "secondary_source_git_blob_sha1": blob_sha,
-                        "secondary_values": {
-                            "total_transactions": alt.get("Total Transactions"),
-                            "volume": alt.get("Total Traded Shares"),
-                            "high": alt.get("Max. Price"),
-                            "low": alt.get("Min. Price"),
-                            "close": alt.get("Close Price"),
-                            "open": None,
-                        },
-                        "field_matches": comparisons,
-                        "open_status": "not_provided_by_secondary_source",
-                        "status": status,
-                        "canonical_promotion_allowed": False,
-                        "training_use_allowed": False,
-                        "production_use_allowed": False,
-                    })
+                    signatures = {
+                        tuple(_decimal(item.get(field)) for field in signature_fields)
+                        for item in matches
+                    }
+                    if len(matches) > 1 and len(signatures) > 1:
+                        status = "secondary_date_duplicate_ambiguous"
+                    else:
+                        alt = matches[0]
+                        comparisons = {
+                            "high": _decimal(raw_row.get("High")) == _decimal(alt.get("Max. Price")),
+                            "low": _decimal(raw_row.get("Low")) == _decimal(alt.get("Min. Price")),
+                            "close": _decimal(raw_row.get("Close")) == _decimal(alt.get("Close Price")),
+                            "volume": _decimal(raw_row.get("Volume")) == _decimal(alt.get("Total Traded Shares")),
+                        }
+                        if len(matches) > 1:
+                            status = (
+                                "secondary_duplicate_identical_rows"
+                                if all(comparisons.values())
+                                else "secondary_duplicate_identical_rows_field_conflict"
+                            )
+                        else:
+                            status = (
+                                "secondary_non_open_fields_match_open_unresolved"
+                                if all(comparisons.values())
+                                else "secondary_non_open_fields_conflict"
+                            )
+                        output.append({
+                            "symbol": symbol,
+                            "trade_date": day,
+                            "smc_source_commit": source_commit,
+                            "smc_source_path": file_audit.get("path"),
+                            "smc_source_file_sha256": file_audit.get("sha256"),
+                            "smc_source_csv_line": invalid.get("line"),
+                            "smc_raw_ohlcv": raw_row,
+                            "secondary_source_repository": SOURCE_REPOSITORY,
+                            "secondary_source_commit": SOURCE_COMMIT,
+                            "secondary_source_path": f"data/{symbol}_2000-01-01_2021-12-31.csv",
+                            "secondary_source_file_sha256": file_sha256,
+                            "secondary_source_git_blob_sha1": blob_sha,
+                            "secondary_duplicate_count": len(matches),
+                            "secondary_values": {
+                                "total_transactions": alt.get("Total Transactions"),
+                                "volume": alt.get("Total Traded Shares"),
+                                "high": alt.get("Max. Price"),
+                                "low": alt.get("Min. Price"),
+                                "close": alt.get("Close Price"),
+                                "open": None,
+                            },
+                            "field_matches": comparisons,
+                            "open_status": "not_provided_by_secondary_source",
+                            "status": status,
+                            "canonical_promotion_allowed": False,
+                            "training_use_allowed": False,
+                            "production_use_allowed": False,
+                        })
             counts[status] += 1
             if status != "outside_secondary_source_date_coverage" and status != "invalid_source_date":
                 if not output or output[-1].get("symbol") != symbol or output[-1].get("trade_date") != day:

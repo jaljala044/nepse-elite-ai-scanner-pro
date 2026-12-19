@@ -40,6 +40,7 @@ class SarojranaCrosscheckTests(unittest.TestCase):
             "Close": "9", "Volume": "100",
         }}]), self.root, expected_blob_shas={})
         row = report["rows"][0]
+        self.assertEqual(report["source"]["smc_commit"], "a" * 40)
         self.assertEqual(row["status"], "secondary_non_open_fields_match_open_unresolved")
         self.assertTrue(all(row["field_matches"].values()))
         self.assertEqual(row["open_status"], "not_provided_by_secondary_source")

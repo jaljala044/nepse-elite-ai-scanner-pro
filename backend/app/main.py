@@ -41,7 +41,7 @@ app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
 @app.middleware("http")
 async def horizon_private_response_headers(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path == "/v1/research/horizon-screen":
+    if request.url.path in {"/v1/research/horizon-screen", "/v1/chart-preferences"}:
         response.headers["Cache-Control"] = "private, no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
     return response
@@ -49,7 +49,7 @@ async def horizon_private_response_headers(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def horizon_validation_errors(request: Request, exc: RequestValidationError):
-    if request.url.path != "/v1/research/horizon-screen":
+    if request.url.path not in {"/v1/research/horizon-screen", "/v1/chart-preferences"}:
         return await request_validation_exception_handler(request, exc)
     details = [{
         "loc": [str(part) for part in error.get("loc", ())],

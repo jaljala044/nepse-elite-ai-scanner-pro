@@ -99,6 +99,19 @@ signed archive and continue writing. Format 2 remains accepted by this version
 but is not emitted until a separately versioned rollback-compatibility contract
 is deployed across all supported writers and readers.
 
+Rotation artifacts are written and synced in the private `.rotation-tmp` staging
+directory, then hard-linked into their deterministic final names. The history
+scanner and retained-history budget ignore this staging directory, so a hard
+process interruption cannot consume the signed-history file-count budget or
+occupy a final artifact name. Read-only legacy flat files may remain in the
+rotation root; they are not treated as manifests unless their parsed schema
+matches, while every manifest and every referenced archive/checkpoint still
+requires private permissions. The continuation wrapper obtains the rotation
+root from the pinned provider config, so callers retrying with an older
+checkpoint-generation path do not need to duplicate that deployment path.
+Callers should reload the current configured ledger path after handoff; the
+original pre-rotation source path is not a durable write target.
+
 Synthetic tests cover artifact tampering, provider startup, create-only
 publication, multi-generation active-set compatibility, signed continuation
 appends, idempotent retries from stale checkpoint paths and superseded decisions

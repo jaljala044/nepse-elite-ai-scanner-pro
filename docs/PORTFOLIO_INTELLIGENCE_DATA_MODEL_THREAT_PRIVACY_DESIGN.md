@@ -116,3 +116,30 @@ These are product and legal-policy prerequisites, not implementation claims:
 - Minimize audit logs: retain actor, tenant, object reference, action, timestamp, and outcome where justified; exclude secrets, full holdings, raw notes, and unnecessary personal data. Define access controls and retention for audit events separately from transaction records.
 - Before enabling tax-aware calculations, obtain a product/legal decision for supported jurisdictions, base currency, tax treatment, and the selected cost-basis method. The current Slice A weighted-average implementation is an accounting prototype, not a declaration that weighted average is legally appropriate in every jurisdiction. Store the applicable method/configuration with effective dates and preserve an auditable history when it changes.
 - Do not launch jurisdiction-specific tax, deletion, export, or retention claims until reviewed by qualified privacy/legal owners for the actual operating markets.
+
+
+## 10. Implementation status — 2026-12-19
+
+This section supersedes the opening sentence's original proposal-only status for the specific slices listed below. It does not imply production acceptance.
+
+### Implemented foundations
+- Deterministic Decimal weighted-average accounting and owner-scoped portfolio CRUD/transaction persistence are merged (PRs #403 and #436, plus the existing private portfolio foundation).
+- Per-holding horizon/risk preferences are implemented (PR #444).
+- Descriptive acquisition-cost allocation and concentration are merged in PR #740. This is not market-value exposure or a risk score.
+- A research-only scenario valuation module exists in `backend/app/portfolio_valuation.py`; it does not value the user's live portfolio.
+- Corporate-action as-known and adjustment-eligibility policy exists in `backend/app/corporate_action_policy.py`; it deliberately does not apply adjustments to portfolio quantities or cost basis.
+- Effective-dated cost-schedule resolution exists in `backend/app/effective_cost_schedule.py`; caller-supplied schedules are provenance-checked but outputs remain `production_eligible=false`.
+
+### In review
+- PR #741 adds private alert-rule API/storage, exact share-balance admission, owner quotas, archived-rule cleanup and API regressions. Latest head: `8640a1f9bbee835bc1fff454813c1d99a72d5dba`; exact-head CI and independent review are pending.
+- PR #749 adds the responsive alert-rule UI and browser tests, stacked on #741. Latest head: `f451471c7c13292abdac9ce303cc08e9da5afc54`; exact-head CI and independent review are pending.
+
+### Explicitly not accepted for production
+- No approved, licensed and independently verified live market-price adapter is connected to portfolio valuation. Market value and unrealized P&L remain UNKNOWN.
+- No official dated brokerage, tax, DP or regulatory schedule has been certified for production use.
+- No corporate-action application is enabled; only independently verified primary evidence and separate review may qualify an event for future adjustment.
+- Cost-basis concentration is available, but market-value/sector risk analytics require eligible marks and effective-dated point-in-time membership.
+- The client is responsive web/PWA. No native Android/iOS portfolio application exists in this repository.
+- Independent privacy/security acceptance and actual deployment persistence, encrypted backup, restore and recovery evidence remain pending.
+
+Production remains HOLD / NO_TRADE. No AI/BUY recommendation, broker order placement, or automated trading is enabled.

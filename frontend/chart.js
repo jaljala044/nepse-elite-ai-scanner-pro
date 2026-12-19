@@ -189,8 +189,8 @@ function readLayouts(){
  const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length>20)throw Error("Invalid saved layouts");
  const entries=parsed.map(e=>{
   const layout=normalizeLegacyLayout(e?.layout);
-  if(!e||typeof e.name!=="string"||!e.name.trim()||e.name.length>40||!validLayout(layout))throw Error("Invalid saved layouts");
-  const id=typeof e.id==="string"&&e.id.trim()&&e.id.length<=128?e.id:"legacy:"+e.name;
+  if(!e||!validPreferenceIdentity(e.name,40)||!validLayout(layout))throw Error("Invalid saved layouts");
+  const id=validPreferenceIdentity(e.id,128)?e.id:"legacy:"+e.name;
   return {...e,id,layout};
  });
  if(new Set(entries.map(e=>e.name)).size!==entries.length||new Set(entries.map(e=>e.id)).size!==entries.length)throw Error("Duplicate saved layout identity");

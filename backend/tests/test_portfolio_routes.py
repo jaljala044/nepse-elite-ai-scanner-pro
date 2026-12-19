@@ -453,6 +453,7 @@ class PortfolioRouteTests(unittest.TestCase):
             f"/v1/portfolios/{portfolio_id}/positions",
             f"/v1/portfolios/{portfolio_id}/transactions",
             f"/v1/portfolios/{portfolio_id}/preferences",
+            f"/v1/portfolios/{portfolio_id}/alerts",
         ]
         for path in paths:
             with self.subTest(path=path):

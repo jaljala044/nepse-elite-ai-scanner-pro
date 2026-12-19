@@ -208,9 +208,12 @@ def crosscheck(
             record = {**item, "external_status": "not_published",
                       "classification": unmatched_classification("not_published"), "source_comparisons": {}}
         elif symbol in external_day.get("duplicate_symbols", []):
+            duplicate_rows = external_day.get("duplicate_rows", {}).get(symbol, [])
             record = {
                 **item, "external_status": "duplicate_symbol_rows",
                 "classification": unmatched_classification("duplicate_symbol_rows"),
+                "duplicate_external_rows": duplicate_rows,
+                "duplicate_external_row_count": len(duplicate_rows),
                 "source_comparisons": {},
             }
         elif symbol not in external_day["rows"]:

@@ -142,7 +142,15 @@ packages) is:
 
 ```bash
 export NEPSE_EVIDENCE_DIR="/Volumes/Untitled 2/Evidence proof /Desktop/"
-test -d "$NEPSE_EVIDENCE_DIR" && test -w "$NEPSE_EVIDENCE_DIR"
+python3 - <<'PY'
+import os
+from pathlib import Path
+v = Path("/Volumes/Untitled 2")
+p = Path(os.environ["NEPSE_EVIDENCE_DIR"])
+assert os.path.ismount(v) and v.resolve(strict=True) == v
+assert p.resolve(strict=True) == p and p.is_dir() and os.access(p, os.W_OK)
+assert p.stat().st_dev == v.stat().st_dev
+PY
 ```
 
 The directory component `Evidence proof ` ends with one literal space.
@@ -154,25 +162,60 @@ because their old Desktop path is absent.
 - Select this directory as the browser download destination (or use an explicit
   output directory in CLI downloads) **before** collecting project files.
   Do not use `~/Desktop`, `~/Downloads` or a repository as an archival destination.
-- Verify the mounted directory exists and is writable before downloading. If not,
-  stop that acquisition and request access to the designated directory; do not
-  create a similarly named fallback or silently save project downloads elsewhere.
 - Preserve raw bytes, publisher/source, retrieval timestamp, filename, size and
   SHA-256. Check existing hashes before collecting duplicates; never silently
   overwrite an original or conflicting version.
-- External/hosted agents must not pretend the Mac volume is mounted. For approved
-  transient CI/test staging, use only authorized private storage and existing
-  manifest-bound inputs; the owner archive remains the final destination for new
-  downloadable project artifacts. Do not publish private evidence, secrets or
-  raw restricted payloads to GitHub. Keep runtime caches, source checkouts,
-  dependencies and existing required test-staging layouts separate from archival
-  downloads. Do not relocate canonical databases or rewrite pinned manifests.
+- Mac operators: before each browser or CLI acquisition, verify the designated
+  volume is actually mounted (not merely a writable directory), and verify
+  the archive is on that volume. The shared helper enforces this for HTTPS
+  downloads. If unavailable, stop that Mac acquisition; no fallback.
+- Hosted jobs: new ad-hoc evidence acquisition must wait for an approved
+  owner-archive handoff; a hosted runner must not claim the Mac volume is
+  mounted. Existing manifest-bound CI/test staging remains permitted.
+  Existing separately authorized public-source automated capture workflows
+  may continue their established, rights-approved public evidence publication
+  paths; this is not permission to publish private/restricted raw evidence,
+  expand collection, or create a new archival destination. For example,
+  `capture-nepse-daily-security-prices.yml` retains its existing public
+  capture contract only where redistribution rights have already been
+  established. Otherwise stop the acquisition/publication. Do not change
+  independently owned capture workflows under this documentation change.
+- Keep runtime caches, source repositories, dependencies and existing test staging
+  separate from archival downloads; do not relocate canonical databases or rewrite pinned manifests.
 - Archive integrity is not source certification or permission to admit records.
   Existing qualification, independent review and release gates remain unchanged.
   Production HOLD; AI/BUY disabled; canonical admissions zero unless separately
   authorized under the existing release policy.
 
-For command-line downloads, use the shared master-data helper documented in [the owner archive policy PR](https://github.com/jaljala044/Nepse-master-data/pull/155). Do not duplicate download implementations in the application repository. Browser downloads require explicit destination selection.
+For authorized HTTPS downloads, the shared helper is in master-data
+[PR #155](https://github.com/jaljala044/Nepse-master-data/pull/155),
+at `tools/nepse-download.sh`. It is pending merge; until then, use the exact
+reviewed branch revision only if authorized, or explicitly select the archive in
+the browser Save dialog. After merge the command from the master-data checkout is
+`bash tools/nepse-download.sh HTTPS_URL FILENAME`. Do not duplicate the helper
+in the application repository.
+
+For the existing Kaggle floorsheet acquisition, first search for an already
+downloaded ZIP in the owner archive. Stage an existing authorized ZIP without
+network access:
+
+```bash
+python3 backend/ingest_kaggle_floorsheet.py --archive "$NEPSE_EVIDENCE_DIR/existing.zip"
+```
+
+Only when no existing copy is available, use the authorized Kaggle CLI workflow:
+
+```bash
+python3 backend/ingest_kaggle_floorsheet.py --confirm-download
+```
+
+The importer checks the physical owner mount and downloads into a dedicated
+new directory under the owner archive, refuses a repeat when that directory
+already exists, and then extracts to the established repository staging layout.
+If an interrupted acquisition leaves a directory, inspect it before any retry;
+do not overwrite it. The original ZIP remains outside Git. Existing private
+manifest-bound ZIPs can be staged with `--archive` on authorized hosted agents.
+No new hosted Kaggle download is permitted by this rule.
 
 ## Change log
 

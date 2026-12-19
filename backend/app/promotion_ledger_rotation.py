@@ -199,12 +199,24 @@ def _find_historical_decision(
                 str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
             )
             scanned_bytes += len(archive_bytes)
+        else:
+            archive_info = archive_path.lstat()
+            if (stat.S_ISLNK(archive_info.st_mode)
+                    or not stat.S_ISREG(archive_info.st_mode)
+                    or stat.S_IMODE(archive_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_artifact_permissions_invalid")
         checkpoint_bytes = small_file_bytes.get(checkpoint_path)
         if checkpoint_bytes is None:
             checkpoint_bytes = _read_regular_file(
                 str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
             )
             scanned_bytes += len(checkpoint_bytes)
+        else:
+            checkpoint_info = checkpoint_path.lstat()
+            if (stat.S_ISLNK(checkpoint_info.st_mode)
+                    or not stat.S_ISREG(checkpoint_info.st_mode)
+                    or stat.S_IMODE(checkpoint_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_artifact_permissions_invalid")
         if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
             raise ValueError("rotation_history_scan_limit_exceeded")
         verified = verify_rotation_artifacts(

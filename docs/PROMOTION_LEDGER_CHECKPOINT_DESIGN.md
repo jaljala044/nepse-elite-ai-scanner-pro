@@ -1,6 +1,6 @@
 # Promotion ledger checkpoint and rotation design
 
-**Status: compatibility projection, signed artifact verification, and provider startup checks implemented. Rotation publication and atomic pin updates remain unimplemented.**
+**Status: compatibility projection, signed artifact verification, immutable publication, and atomic provider pinning implemented. Crash-boundary and multi-generation tests added; exact-head execution and independent security acceptance remain pending.**
 
 ## Problem
 
@@ -53,40 +53,75 @@ filesystem publication, archive immutability, configuration pinning, or crash
 recovery. The manifest signing key is a deployment secret and must not be
 checked into the repository or supplied by an HTTP request.
 
-## Provider startup verification — implemented; exact-head CI and independent review required
+## Provider startup verification and rotation publication
 
-The reviewed-risk provider accepts either the unchanged legacy configuration schema or the complete rotation-pin extension. Rotation mode requires `rotation_root`, `rotation_manifest_path`, `rotation_manifest_sha256`, `rotation_generation`, `rotation_previous_manifest_sha256`, and `rotation_signer_keys_b64`. Partial rotation configuration is rejected. The root must be canonical and private; manifest, archive, and checkpoint must be private regular files directly beneath it, with no symlink traversal. The configured `ledger_path` must be the exact checkpoint path named by the signed manifest.
+The reviewed-risk provider accepts either the unchanged legacy configuration
+schema or the complete rotation-pin extension. Rotation mode requires
+`rotation_root`, `rotation_manifest_path`, `rotation_manifest_sha256`,
+`rotation_generation`, `rotation_previous_manifest_sha256`, and
+`rotation_signer_keys_b64`. Partial rotation configuration is rejected.
+Startup validates the private canonical root, direct-child artifact paths,
+no-follow regular-file reads, HMAC trust, manifest digest, generation link,
+archive/checkpoint sizes and digests, deterministic checkpoint reconstruction,
+and the configured ledger head/digest pins.
 
-At startup, the provider verifies the manifest digest and HMAC, expected generation and operator-pinned previous-manifest digest, archive/checkpoint byte counts and digests, and deterministic checkpoint reconstruction from the archive. It also requires the configured ledger digest/head to match the signed checkpoint pins before loading the ledger snapshot. Legacy mode remains strict and unchanged. The previous-manifest digest is an operator-supplied chain anchor; this loader does not independently walk and revalidate every historical manifest generation.
+`backend/app/promotion_ledger_rotation.py` now implements immutable
+create-only publication for archive, checkpoint, and manifest files. It writes
+with exclusive creation, sets artifacts read-only, fsyncs each file, and fsyncs
+the artifact directory before changing configuration. The provider config is
+written to a private temporary file, fsynced, atomically replaced, and followed
+by a parent-directory fsync. A stale-config comparison prevents overwriting a
+concurrent operator edit. No existing archive is overwritten or deleted.
 
-The artifact-pair verifier has synthetic tests, but the new provider startup path has not yet had an exact-head test run.
+A stable sidecar lock coordinates current appenders with rotation, and rotation
+also locks the current ledger inode for compatibility with older appenders.
+For the initial handoff from a legacy ledger, the caller must explicitly attest
+that all writer/provider processes are quiesced and restarted/reloaded. The API
+refuses a maintenance rotation without that attestation. This remains an
+operational precondition, not proof that an external process manager stopped
+every process. After handoff, supported writers can continue through
+`append_promotion_event` by supplying the deployment-owned rotation config,
+private rotation root, signer ID, and signing key. That path takes the stable
+sidecar lock, appends in memory, publishes a new immutable archive/checkpoint/
+manifest generation, and atomically advances the provider pin. It never writes
+into the prior checkpoint inode. Older writers that omit this context continue
+to fail closed on checkpoint files.
 
-## Required operational rotation protocol — not yet implemented
+The rotation controller supports subsequent generations: each new generation
+archives the currently pinned checkpoint, links to the previous manifest digest,
+and reprojects the active set. The provider pins the current generation and
+validates its archive/checkpoint pair; the previous manifest digest remains an
+operator-supplied chain anchor rather than an automatic full-history traversal.
 
-The projection function deliberately does not write, rename, replace, archive, or
-delete files. Before operational use, a separate rotation controller must:
+Synthetic tests cover artifact tampering, provider startup, create-only
+publication, multi-generation active-set compatibility, signed continuation
+appends, idempotent retries from stale checkpoint paths and superseded decisions
+in prior generations, capacity-triggered two-generation revocation, pre-pin
+continuation crashes, and post-replacement crashes. The history verifier is
+bounded to 1,024 generations and 512 MiB of cumulative manifest/archive/
+checkpoint reads per retry; exceeding either limit fails closed. The exact-head
+backend test run for these latest additions is pending; do not treat
+implementation or test addition as test acceptance.
 
-- Quiesce every writer and provider process; old binaries do not share a stable
-  cross-version lock protocol, so an online rename is unsafe.
-- Read the current ledger through a no-follow regular-file descriptor and verify
-  the exact configured digest and head.
-- Create a unique, immutable archive object using exclusive creation; write the
-  exact original bytes, fsync the file, and fsync the archive directory.
-- Re-read and verify the archived bytes and compare their digest with the source.
-- Build the checkpoint from the verified archived bytes.
-- Write the checkpoint to a unique temporary file in the same filesystem,
-  fsync it, and atomically publish it only after the archive is durable.
-- Create a signed, versioned archive manifest binding archive object name,
-  byte count, SHA-256, original head, checkpoint digest/head, previous manifest
-  digest, and checkpoint generation. Pin the manifest digest in trusted
-  deployment configuration. The signing key must be deployment-owned and never
-  stored in Git or accepted from an HTTP request.
-- Atomically update the deployment's existing ledger digest/head pins to the
-  checkpoint bytes. If any step fails, keep the old ledger and old pins active.
-- Restart/reload the provider and verify the exact checkpoint digest/head before
-  enabling reads or writes.
-- Keep the original archive immutable and independently restorable. Never use
-  truncation, in-place rewrite, or delete-after-rotation.
+## Remaining operational protocol
+
+- The signed continuation-generation path is implemented. Every configured
+  post-handoff append publishes a new immutable generation and atomically
+  advances the provider pin. If the source plus the next event would exceed the
+  reader limit, the controller first publishes a compact generation and then
+  commits the event in a second linked generation; this preserves a revocation
+  that would otherwise be blocked by the size ceiling.
+- Production integration must configure every promotion writer to pass the
+  rotation context. Writers without that context remain fail-closed on a
+  checkpoint. Verify process-manager quiescence and restart/reload during the
+  initial legacy-to-checkpoint handoff.
+- Exact-head CI must execute the continuation, capacity-boundary, idempotent
+  retry, crash-injection, and multi-generation regression tests.
+- Test promote, reject, revoke, recordless refused decisions, and re-promotion
+  against both legacy and new readers across multiple generations.
+- Run integrated evidence audit, Docker persistence, staging, and security
+  acceptance at the exact final commit.
+- Obtain independent human security acceptance before production use.
 
 ## Compatibility and rollback
 

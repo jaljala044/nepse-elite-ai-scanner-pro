@@ -96,9 +96,14 @@ def _route_contract(name: str, result: dict) -> bool:
     if name == "candidate_history":
         if unavailable:
             return True
+        production_blocked = (
+            payload.get("production_eligible") is False
+            or payload.get("production_promotion_allowed") is False
+        )
         return (code == 200 and payload.get("symbol") == "NABIL"
                 and "status" in payload and payload.get("research_only") is True
-                and payload.get("production_eligible") is False)
+                and production_blocked
+                and payload.get("production_eligible") is not True)
     if name == "daily_chart":
         return (code == 404 and payload.get("status") == "UNAVAILABLE") or (
             code == 200 and payload.get("symbol") == "NABIL" and "status" in payload)

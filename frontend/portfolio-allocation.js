@@ -70,7 +70,7 @@
       const symbol = row.symbol;
       const share = row.share_bps;
       if (!/^[A-Z0-9]{1,20}$/.test(symbol) || seen.has(symbol)
-          || !Number.isInteger(share) || share <= 0 || share > 10000) return null;
+          || !Number.isInteger(share) || share < 0 || share > 10000) return null;
       seen.add(symbol);
       totalBps += share;
       const value = BigInt(share);

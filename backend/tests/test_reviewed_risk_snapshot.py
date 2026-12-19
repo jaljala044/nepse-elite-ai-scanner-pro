@@ -846,7 +846,8 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                                    record_ids=[*self.ids, self.history_id])
         self.assertEqual(result["evidence_count"], 16)
         self.assertFalse(result["buy_authorized"])
-        self.assertEqual(set(result), {"reason", "named_gate_research", "evidence_count",
+        self.assertEqual(set(result), {"reason", "named_gate_research",
+                                       "named_gate_details", "evidence_count",
                                        "decision", "research_only", "production_eligible",
                                        "buy_authorized", "price_history_last_session",
                                        "latest_verified_session",

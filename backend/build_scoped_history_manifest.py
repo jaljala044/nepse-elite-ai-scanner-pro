@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Build a deterministic, fail-closed per-security scoped-history manifest.
+
+The report is diagnostic only. It does not admit OHLCV, approve backtests,
+authorize training, promote canonical history, or enable production/BUY.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+from typing import Callable
+
+from app.scoped_history_api import (
+    InvalidScopedCutoff,
+    ScopedEvidenceUnavailable,
+    evaluate_scoped_history,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_UNIVERSE = ROOT / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
+RETAINED_START = "2015-01-01"
+REQUIRED_WARMUP_SESSIONS = 200
+MINIMUM_IN_WINDOW_SESSIONS = 120
+UNIVERSE_FIELDS = {"symbol", "security_id", "instrument_type", "status", "observed_on"}
+
+
+def _sha256(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _read_universe(path: Path) -> tuple[list[dict], str]:
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+        reader = csv.DictReader(text.splitlines())
+        headers = set(reader.fieldnames or ())
+        if not UNIVERSE_FIELDS <= headers:
+            raise ValueError("universe_manifest_missing_required_fields")
+        rows = []
+        seen_symbols, seen_ids = set(), set()
+        for line, row in enumerate(reader, 2):
+            symbol = (row.get("symbol") or "").strip().upper()
+            security_id = (row.get("security_id") or "").strip()
+            instrument_type = (row.get("instrument_type") or "").strip().lower()
+            status = (row.get("status") or "").strip().lower()
+            if instrument_type != "equity" or status != "active":
+                continue
+            if not symbol or not security_id.isdigit():
+                raise ValueError(f"universe_identity_invalid_line_{line}")
+            if symbol in seen_symbols or security_id in seen_ids:
+                raise ValueError(f"universe_duplicate_identity_line_{line}")
+            seen_symbols.add(symbol)
+            seen_ids.add(security_id)
+            rows.append({"symbol": symbol, "security_id": security_id})
+    except (UnicodeDecodeError, csv.Error) as exc:
+        raise ValueError("universe_manifest_invalid") from exc
+    if not rows:
+        raise ValueError("universe_manifest_has_no_active_equities")
+    rows.sort(key=lambda item: (item["symbol"], item["security_id"]))
+    return rows, _sha256(raw)
+
+
+def _segment_projection(review: dict | None) -> dict | None:
+    if not isinstance(review, dict):
+        return None
+    segment = review.get("segment_review")
+    if not isinstance(segment, dict):
+        return None
+    rows = []
+    counts = Counter()
+    for row in segment.get("rows", []):
+        if not isinstance(row, dict):
+            continue
+        classification = str(row.get("classification") or "unknown")
+        counts[classification] += 1
+        rows.append({
+            "session_date": row.get("session_date"),
+            "classification": classification,
+            "reasons": sorted(str(reason) for reason in row.get("reasons", [])),
+        })
+    return {
+        "status": "review_only",
+        "classification_counts": dict(sorted(counts.items())),
+        "rows": rows,
+        "blockers": sorted(str(item) for item in segment.get("blockers", [])),
+    }
+
+
+def build_manifest(
+    universe_path: Path,
+    available_as_of: str,
+    years: int,
+    evaluator: Callable = evaluate_scoped_history,
+) -> dict:
+    if years not in (3, 5):
+        raise ValueError("years_must_be_3_or_5")
+    try:
+        cutoff = datetime.fromisoformat(available_as_of.replace("Z", "+00:00"))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware") from exc
+    if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+        raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware")
+
+    universe, universe_sha = _read_universe(universe_path)
+    records = []
+    for security in universe:
+        symbol = security["symbol"]
+        try:
+            result = evaluator(symbol, available_as_of, years)
+            blockers = sorted(set(str(item) for item in result.get("blockers", [])))
+            status = result.get("status", "blocked")
+            if status != "eligible_for_independent_review":
+                status = "blocked"
+            review = result.get("review")
+            records.append({
+                **security,
+                "status": status,
+                "review_candidate": status == "eligible_for_independent_review",
+                "blockers": blockers,
+                "scope": result.get("scope"),
+                "coverage": result.get("coverage"),
+                "evidence_sha256": result.get("evidence_sha256"),
+                "segment": _segment_projection(review),
+            })
+        except InvalidScopedCutoff:
+            raise
+        except ScopedEvidenceUnavailable:
+            records.append({
+                **security,
+                "status": "blocked",
+                "review_candidate": False,
+                "blockers": ["scoped_history_evidence_unavailable"],
+                "scope": None,
+                "coverage": None,
+                "evidence_sha256": None,
+                "segment": None,
+            })
+
+    eligible = sum(row["review_candidate"] for row in records)
+    return {
+        "schema_version": 1,
+        "available_as_of": cutoff.isoformat(),
+        "years": years,
+        "retained_start": RETAINED_START,
+        "policy": {
+            "required_pre_window_traded_warmup_sessions": REQUIRED_WARMUP_SESSIONS,
+            "minimum_in_window_traded_sessions": MINIMUM_IN_WINDOW_SESSIONS,
+            "segment_status": "review_only",
+        },
+        "universe": {
+            "path": str(universe_path.relative_to(ROOT)) if universe_path.is_relative_to(ROOT) else universe_path.name,
+            "sha256": universe_sha,
+            "active_equity_count": len(universe),
+        },
+        "summary": {
+            "total": len(records),
+            "eligible_for_independent_review": eligible,
+            "blocked": len(records) - eligible,
+        },
+        "promotion": {
+            "approved_backtest": False,
+            "canonical_promotion_allowed": False,
+            "training_allowed": False,
+            "production_eligible": False,
+            "buy_authorized": False,
+            "decision": "NO_TRADE",
+        },
+        "records": records,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--universe", type=Path, default=DEFAULT_UNIVERSE)
+    parser.add_argument("--available-as-of", required=True,
+                        help="Timezone-aware ISO-8601 cutoff; never inferred from machine time.")
+    parser.add_argument("--years", type=int, choices=(3, 5), default=3)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    manifest = build_manifest(args.universe, args.available_as_of, args.years)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(
+        json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(json.dumps(manifest["summary"], sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

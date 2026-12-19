@@ -36,6 +36,16 @@ class NepseDailySecurityPriceTests(unittest.TestCase):
         self.assertTrue(result["pagination_incomplete"])
         self.assertEqual(result["status"], "REVIEW_EXCEPTIONS")
 
+    def test_invalid_ohlc_geometry_is_flagged_as_review_exception(self):
+        payload = {"content": [{
+            "businessDate": "2026-12-18", "symbol": "AHPC",
+            "openPrice": "10.0", "highPrice": "9.5",
+            "lowPrice": "10.0", "closePrice": "9.5",
+        }], "totalPages": 1, "totalElements": 1}
+        result = analyze_daily_payload(payload, "2026-12-18")
+        self.assertEqual(result["status"], "REVIEW_EXCEPTIONS")
+        self.assertEqual(result["invalid_rows"][0]["reason"], "invalid_ohlc_geometry")
+
     def test_nested_page_shape_is_supported(self):
         payload = {"securityDailyTradeStatVos": {"content": [
             {"businessDate": "2026-11-19", "symbol": "ABC"}

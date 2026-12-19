@@ -480,12 +480,46 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             active_promoted_record_ids(Path(first["checkpoint_path"])),
             {"record-continuation"},
         )
+        config_lock = self.config.with_name(self.config.name + ".rotation.lock")
+        self.assertTrue(config_lock.is_file())
+
+        # Existing signed history may use a publisher-independent manifest name.
+        # The predecessor must be found by its pinned digest, not a filename pattern.
+        generic_manifest = rotation_root / "manifest-1.json"
+        Path(first["manifest_path"]).rename(generic_manifest)
+        pinned_config = json.loads(self.config.read_text())
+        pinned_config["rotation_manifest_path"] = generic_manifest.name
+        self.config.write_text(json.dumps(pinned_config))
 
         event = {
             "decision_id": "continuation-reject",
             "action": "reject", "record_id": "record-continuation",
             "accepted": False,
         }
+        wrong_root = self.root / "wrong-rotation-root"
+        wrong_root.mkdir(mode=0o700)
+        wrong_root.chmod(0o700)
+        with self.assertRaisesRegex(ValueError, "promotion_ledger_rotation_root_mismatch"):
+            append_promotion_event(
+                Path(first["checkpoint_path"]),
+                {"decision_id": "wrong-root-attempt", "action": "promote",
+                 "record_id": "record-wrong-root", "accepted": True},
+                rotation_config_path=self.config,
+                rotation_root=wrong_root,
+                rotation_signer_id="continuation-test",
+                rotation_signing_key=key,
+            )
+        with self.assertRaisesRegex(ValueError, "rotation_signer_id_key_material_changed"):
+            append_promotion_event(
+                Path(first["checkpoint_path"]),
+                {"decision_id": "wrong-key-attempt", "action": "promote",
+                 "record_id": "record-wrong-key", "accepted": True},
+                rotation_config_path=self.config,
+                rotation_root=rotation_root,
+                rotation_signer_id="continuation-test",
+                rotation_signing_key=b"different-signing-key-material-at-least-32-bytes",
+            )
+
         second = append_promotion_event(
             Path(first["checkpoint_path"]), event,
             rotation_config_path=self.config,
@@ -495,6 +529,9 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         )
         self.assertFalse(second["idempotent"])
         self.assertEqual(second["generation"], 2)
+        self.assertTrue(config_lock.is_file())
+        self.assertFalse(Path(first["checkpoint_path"]).with_name(
+            Path(first["checkpoint_path"]).name + ".rotation.lock").exists())
         self.assertEqual(active_promoted_record_ids(Path(second["checkpoint_path"])), set())
         provider = load_reviewed_risk_provider(self.config)
         self.assertEqual(provider._config["ledger_head"], second["ledger_head"])

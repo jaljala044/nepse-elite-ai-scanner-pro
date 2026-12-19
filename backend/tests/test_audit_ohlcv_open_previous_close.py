@@ -45,6 +45,15 @@ class OpenPreviousCloseTests(unittest.TestCase):
         self.assertEqual(report["summary"]["open_differs_from_previous_session_close"], 1)
         self.assertFalse(report["rows"][0]["automatic_open_correction_allowed"])
 
+    def test_skips_non_invalid_files_outside_sparse_checkout(self):
+        audit = self.audit()
+        audit["repositories"]["jaljala044/nepse-smc-data"]["files"].append({
+            "symbol": "BBB", "path": "missing.csv", "sha256": "0" * 64,
+            "repository_blob_sha": "0" * 40, "invalid_rows": [],
+        })
+        report = analyze(audit, self.root)
+        self.assertEqual(report["summary"]["invalid_rows"], 2)
+
     def test_rejects_changed_source_file(self):
         self.file.write_text("Date,Open,High,Low,Close,Volume\n", encoding="utf-8")
         with self.assertRaises(ValueError):

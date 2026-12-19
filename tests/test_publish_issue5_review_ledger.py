@@ -58,17 +58,38 @@ class PublishIssue5ReviewLedgerTests(unittest.TestCase):
             root = Path(tmp)
             source, report = self._input(root)
             schedule = root / "schedule.csv"
+            # Use a dedicated missing-calendar candidate; retain the shared
+            # fixture for the deterministic and reconciliation tests.
+            fields = next(csv.reader(source.open(encoding="utf-8", newline="")))
+            with source.open(encoding="utf-8", newline="") as stream:
+                candidate_rows = list(csv.DictReader(stream))
+            candidate = candidate_rows[1]
+            candidate["current_calendar_status"] = "not_listed"
+            candidate["session_join_classification"] = "date_not_in_project_calendar_review"
+            candidate["project_session_gap"] = ""
+            schedule_source = root / "schedule-candidate.csv"
+            with schedule_source.open("w", encoding="utf-8", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\\n")
+                writer.writeheader()
+                writer.writerow(candidate)
+            schedule_report = root / "schedule-validator.json"
+            schedule_report.write_text(json.dumps({
+                "input_sha256": MODULE.sha256(schedule_source), "candidate_rows": 1,
+                "unique_source_occurrences": 1, "structural_findings": 0,
+                "finding_counts": {},
+            }), encoding="utf-8")
             schedule.write_text(
-                "date,valid_iso_date,affected_pairs,distinct_symbols,repositories,disposition,canonical_promotion_allowed,weekday,schedule_classification,schedule_note,independently_verified\n"
-                "2024-01-06,true,1,1,[],evidence_required,false,Saturday,scheduled_non_session_evidence_required,weekly_closure,false\n",
+                "date,valid_iso_date,affected_pairs,distinct_symbols,repositories,disposition,canonical_promotion_allowed,weekday,schedule_classification,schedule_note,independently_verified\\n"
+                "2024-01-06,true,1,1,[],evidence_required,false,Saturday,scheduled_non_session_evidence_required,weekly_closure,false\\n",
                 encoding="utf-8",
             )
             output = root / "review.csv"
-            manifest = MODULE.build(source, output, report, schedule)
+            manifest = MODULE.build(schedule_source, output, schedule_report, schedule)
             with output.open(encoding="utf-8", newline="") as stream:
                 rows = list(csv.DictReader(stream))
-            self.assertEqual(rows[1]["schedule_pair_disposition"], "EXPECTED_NON_SESSION_DATE_NOT_EXCHANGE_VERIFIED")
-            self.assertIn("not_verified_exchange_closure", rows[1]["review_reasons"])
+            self.assertEqual(rows[0]["schedule_pair_disposition"], "EXPECTED_NON_SESSION_DATE_NOT_EXCHANGE_VERIFIED")
+            self.assertIn("candidate_date_absent_from_project_calendar", rows[0]["review_reasons"])
+            self.assertIn("not_verified_exchange_closure", rows[0]["review_reasons"])
             self.assertEqual(manifest["counts"]["schedule_pair_disposition_counts"]["EXPECTED_NON_SESSION_DATE_NOT_EXCHANGE_VERIFIED"], 1)
             self.assertFalse(manifest["counts"]["canonical_promotion_allowed"])
 

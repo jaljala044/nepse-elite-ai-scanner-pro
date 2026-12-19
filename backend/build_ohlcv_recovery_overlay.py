@@ -200,7 +200,8 @@ def build_overlay(
                     dec(values.get(field)) == dec(secondary.get(field))
                     for field in ("high", "low", "volume")
                 )
-                if secondary_hlv and (dec(secondary.get("close")) or Decimal("0")) <= 0 and _valid_candidate_ohlcv(values):
+                secondary_close = dec(secondary.get("close"))
+                if secondary_hlv and secondary_close is not None and secondary_close <= 0 and _valid_candidate_ohlcv(values):
                     disposition = "candidate_matches_raw_secondary_close_is_invalid_sentinel"
                     selected_values = values
                 else:
@@ -233,10 +234,22 @@ def build_overlay(
         else:
             disposition = "unclassified_secondary_status"
 
+        selected_field_sources = None
+        if selected_values is not None:
+            if disposition == "secondary_fields_override_candidate_non_open_conflict":
+                selected_field_sources = {"open": "socrateai_candidate", "high": "sarojrana_secondary", "low": "sarojrana_secondary", "close": "sarojrana_secondary", "volume": "sarojrana_secondary"}
+            elif disposition in ("secondary_archive_resolves_missing_candidate_with_raw_open", "secondary_archive_resolves_mixed_conflict_with_raw_open"):
+                selected_field_sources = {"open": "smc_raw_source", "high": "sarojrana_secondary", "low": "sarojrana_secondary", "close": "sarojrana_secondary", "volume": "sarojrana_secondary"}
+            elif disposition == "secondary_archive_and_raw_open_high_resolve_conflict":
+                selected_field_sources = {"open": "smc_raw_source", "high": "smc_raw_source_and_sarojrana_secondary_bound", "low": "sarojrana_secondary", "close": "sarojrana_secondary", "volume": "sarojrana_secondary"}
+            else:
+                selected_field_sources = {"open": "socrateai_candidate", "high": "socrateai_candidate", "low": "socrateai_candidate", "close": "socrateai_candidate", "volume": "socrateai_candidate"}
+
         output.append({
             "symbol": row["symbol"],
             "trade_date": row["trade_date"],
             "disposition": disposition,
+            "selected_field_sources": selected_field_sources,
             "raw_source": {
                 "repository": "jaljala044/nepse-smc-data",
                 "commit_sha": row.get("smc_source_commit"),

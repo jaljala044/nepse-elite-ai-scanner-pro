@@ -208,6 +208,8 @@
     for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences", "portfolio-alert-rules"]) {
       byId(id).replaceChildren();
     }
+    byId("portfolio-concentration").textContent =
+      "Concentration is unavailable until positive recorded cost basis is present.";
     state.alerts = [];
   }
   function clearPrivateState(message) {
@@ -302,6 +304,26 @@
       allocationRows === null
         ? "Allocation unavailable: one or more ledger cost-basis values failed validation."
         : "No positive recorded cost basis to allocate.");
+    const concentration = allocationRows === null
+      ? null : window.NepsePortfolioAllocation.concentration(allocationRows);
+    const concentrationStatus = byId("portfolio-concentration");
+    if (concentrationStatus) {
+      if (allocationRows === null) {
+        concentrationStatus.textContent = "Concentration unavailable: ledger cost-basis validation failed.";
+      } else if (allocationRows.length === 0) {
+        concentrationStatus.textContent = "No positive recorded cost basis is available to calculate concentration.";
+      } else if (!concentration) {
+        concentrationStatus.textContent = "Concentration unavailable: allocation-share validation failed.";
+      } else {
+        concentrationStatus.textContent =
+          "Largest holding: " + concentration.largest_symbol + " (" +
+          window.NepsePortfolioAllocation.percent(concentration.largest_share_bps) +
+          "). Concentration index (HHI): " + concentration.hhi_bps.toLocaleString("en-US") +
+          " / 10,000. Effective number of equally sized holdings: " +
+          window.NepsePortfolioAllocation.effectivePositions(concentration.effective_positions_centi) +
+          " across " + concentration.position_count + " positions.";
+      }
+    }
     const transactionRows = transactions.transactions.map(t => [
       t.trade_date, t.symbol, t.side, t.quantity, money(t.price), money(t.fees)
     ]);
@@ -346,7 +368,7 @@
     byId("portfolio-alert-indicator-threshold-wrap").hidden = type !== "indicator_cross";
     const direction = byId("portfolio-alert-direction");
     const touchOption = direction.querySelector('option[value="touch"]');
-    if (touchOption) touchOption.hidden = type === "indicator_cross";
+    if (touchOption) { touchOption.hidden = type === "indicator_cross"; touchOption.disabled = type !== "level_touch"; }
     if (type === "level_touch") direction.value = "touch";
     else if (type === "indicator_cross" && direction.value === "touch") direction.value = "cross_above";
   }

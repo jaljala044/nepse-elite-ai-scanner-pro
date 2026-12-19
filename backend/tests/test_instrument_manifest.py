@@ -157,10 +157,13 @@ class InstrumentManifestTests(unittest.TestCase):
 class PinnedIdentityLookupTests(unittest.TestCase):
     """Synthetic fixtures plus a review-only historical snapshot; no production certification."""
 
-    def test_review_only_328_snapshot_is_date_pinned_and_never_promotes(self):
+    def test_retrospective_328_snapshot_reconciles_but_cannot_authorize_point_in_time_lookup(self):
         import hashlib
+        import json
         from pathlib import Path
-        from app.instrument_manifest import load_pinned_security_lookup
+        from app.instrument_manifest import (
+            load_pinned_security_lookup, validate_instrument_manifest,
+        )
 
         manifest_path = (
             Path(__file__).resolve().parents[2]
@@ -168,38 +171,35 @@ class PinnedIdentityLookupTests(unittest.TestCase):
         )
         raw = manifest_path.read_bytes()
         digest = hashlib.sha256(raw).hexdigest()
+        manifest = json.loads(raw)
 
-        lookup = load_pinned_security_lookup(
-            manifest_path,
-            trusted_sha256=digest,
+        report = validate_instrument_manifest(
+            manifest["records"], as_of=manifest["as_of"],
+        )
+        self.assertTrue(report["manifest_verified"])
+        self.assertEqual(report["active_target_rows"], 328)
+        self.assertEqual(report["active_counts_by_type"],
+                         {"equity": 281, "mutual_fund": 47})
+        self.assertTrue(report["identity_lookup_allowed"])
+        self.assertFalse(report["promotion_allowed"])
+        self.assertEqual(report["identity_source_tiers"],
+                         ["credible_alternative", "primary"])
+
+        # The manifest was compiled on 2026-12-19. Its 2026-11-26 source
+        # snapshot is useful for retrospective reconciliation, but the pinned
+        # loader must reject it for a decision cutoff before publication.
+        historical_cutoff = load_pinned_security_lookup(
+            manifest_path, trusted_sha256=digest,
             decision_cutoff="2026-11-26T16:15:00Z",
         )
-        equity = lookup("ADBL")
-        fund = lookup("SEF")
-        alternative = lookup("NESDO")
-        self.assertIsNotNone(equity)
-        self.assertEqual(equity["instrument_type"], "equity")
-        self.assertEqual(equity["valid_from"], "2026-11-26")
-        self.assertTrue(equity["identity_lookup_allowed"])
-        self.assertFalse(equity["promotion_allowed"])
-        self.assertIsNotNone(fund)
-        self.assertEqual(fund["instrument_type"], "mutual_fund")
-        self.assertFalse(fund["promotion_allowed"])
-        self.assertIsNotNone(alternative)
-        self.assertEqual(alternative["source_tier"], "credible_alternative")
-        self.assertFalse(alternative["promotion_allowed"])
+        self.assertIsNone(historical_cutoff("ADBL"))
 
-        # Exact as-of matching and publication-before-cutoff are mandatory.
-        wrong_day = load_pinned_security_lookup(
+        # It must also reject it for the current date because as_of is exact.
+        current_cutoff = load_pinned_security_lookup(
             manifest_path, trusted_sha256=digest,
-            decision_cutoff="2026-12-19T00:00:00Z",
+            decision_cutoff="2026-12-19T12:00:00Z",
         )
-        self.assertIsNone(wrong_day("ADBL"))
-        before_publication = load_pinned_security_lookup(
-            manifest_path, trusted_sha256=digest,
-            decision_cutoff="2026-11-26T16:00:00Z",
-        )
-        self.assertIsNone(before_publication("ADBL"))
+        self.assertIsNone(current_cutoff("ADBL"))
 
     def setUp(self):
         import tempfile

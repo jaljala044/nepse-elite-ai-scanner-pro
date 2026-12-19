@@ -71,8 +71,7 @@ class DecisionEngineTests(unittest.TestCase):
         result = evaluate_horizon("TEST", "SWING", self.stage1, self.stage2,
                                   bad_plan, ["ohlcv:1", "stage2:1"])
         self.assertEqual(result["action"], "NO_TRADE")
-        self.assertIn("evidence_backed_entry_stop_t1_and_level_references_required",
-                      result["reasons"])
+        self.assertIn("malformed_level_evidence_references", result["reasons"])
 
     def test_missing_high_risk_components_cannot_produce_buy_or_opportunity_grade(self):
         for missing in ("broker_footprint", "liquidity", "sector"):

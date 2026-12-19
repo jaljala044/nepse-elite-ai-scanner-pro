@@ -92,7 +92,10 @@ def build_overlay(
                     item for item in secondary_rows
                     if all(dec(candidate_values.get(field)) == dec(item.get(field)) for field in FIELDS)
                 ]
-                _, open_in_range = _matches_candidate_to_secondary(candidate, secondary)
+                open_in_range = any(
+                    _matches_candidate_to_secondary(candidate, item)[1]
+                    for item in matching_secondary_rows
+                )
                 if matching_secondary_rows and open_in_range:
                     if status == "secondary_date_duplicate_ambiguous":
                         disposition = "secondary_duplicate_ambiguous_candidate_disambiguated"

@@ -79,6 +79,7 @@ assert.deepEqual(concentration(allocation([{ symbol: "ONLY", cost_basis: "9" }])
 assert.equal(concentration([]), null);
 assert.equal(concentration(null), null);
 assert.equal(concentration([{ symbol: "A", share_bps: 9999 }]), null);
+assert.equal(concentration([{ symbol: "A", cost_basis: "1", share_bps: 9999 }]), null);
 assert.equal(concentration([
   { symbol: "A", share_bps: 5000 }, { symbol: "A", share_bps: 5000 }
 ]), null);

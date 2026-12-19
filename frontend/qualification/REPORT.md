@@ -161,3 +161,27 @@ screenshots in `results/` and `results/firefox/`.
 - **Lighthouse**: not installed; equivalent metrics collected via CDP.
 - Playwright suite (`research-workspace.browser.cjs`) still requires its
   Chromium build — hosted/staging acceptance remains with Agent 9.
+
+
+## Exact-head follow-up — 2026-12-19
+
+The historical machine-readable run referenced above began at
+`2026-12-18T18:41:26Z` and records a single 272 ms long task for that
+run. It does not establish a 206 ms + 62 ms split. The same artifact
+contains one post-load heap sample only; leak qualification remains
+unmeasured.
+
+The page had zero visible `textarea` elements during the earlier run.
+The current harness now inserts a temporary, visible test-only textarea
+when the application page has none, focuses it under keyboard modality,
+checks its computed indicator, and removes only that fixture node. This
+tests the changed CSS selector without claiming that the production page
+contains a textarea.
+
+The existing `ohlcv()` generator now loops until exactly the requested
+number of non-Friday/Saturday rows exists. The keyboard scenario fails on
+any missing indicator and preserves all page errors from earlier scenarios.
+The latest harness change is at
+`f2a463dd246fce867a898af765b8a6eb4213c5a1`; its new hosted CI is required
+before treating the added textarea scenario as passed. Historical 24/24
+scenario evidence does not qualify that new head.

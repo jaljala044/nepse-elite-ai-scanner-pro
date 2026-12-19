@@ -242,15 +242,17 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
     """Publish complete immutable bytes atomically; never expose a partial final file."""
     temp_name = f".{name}.{secrets.token_hex(12)}.tmp"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(temp_name, flags, 0o600, dir_fd=root_fd)
+    fd = None
     try:
-        _write_all(fd, payload)
-        os.fchmod(fd, 0o400)
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+        fd = os.open(temp_name, flags, 0o600, dir_fd=root_fd)
+        try:
+            _write_all(fd, payload)
+            os.fchmod(fd, 0o400)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+            fd = None
 
-    try:
         try:
             # Hard-link publication is atomic and create-only. The temporary
             # inode is on the same directory/filesystem as the final artifact.
@@ -281,7 +283,14 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
             finally:
                 os.close(existing_fd)
     finally:
-        os.unlink(temp_name, dir_fd=root_fd)
+        # Includes failures during open/write/chmod/fsync/link. Only our
+        # private temporary name is removed; published final artifacts remain.
+        if fd is not None:
+            os.close(fd)
+        try:
+            os.unlink(temp_name, dir_fd=root_fd)
+        except FileNotFoundError:
+            pass
 
 
 def _validate_candidate_config(config_path: Path, config_bytes: bytes) -> None:

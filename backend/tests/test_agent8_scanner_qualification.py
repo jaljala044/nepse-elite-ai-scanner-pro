@@ -438,10 +438,44 @@ class TestPerformanceMetricsAndSegmentation(unittest.TestCase):
                 "returns": [0.01], "strategy_dates": ["2026-01-01"],
                 "benchmark_returns": [0.005], "benchmark_dates": ["20260101"]}})
 
-    def test_incomplete_equity_curve_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "incomplete_equity_curve_not_supported"):
+    def test_incomplete_undated_equity_curve_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "incomplete_undated_equity_curve_not_supported"):
             segment_performance([], segment_context={"horizon:x": {
                 "equity_curve": [100.0, None, 110.0], "periods_per_year": 1}})
+
+    def test_dated_curve_with_interior_gap_keeps_endpoint_cagr_only(self):
+        trades = [dict(t, horizon="swing") for t in _trades(40)]
+        report = segment_performance(
+            trades, dimensions=("horizon",), minimum_sample=5,
+            segment_context={"horizon:swing": {
+                "equity_curve": [100.0, None, 110.0],
+                "start_date": "2024-01-01",
+                "end_date": "2026-01-01",
+            }})
+        metrics = report["dimensions"]["horizon"]["segments"]["swing"]["metrics"]
+        self.assertIsNotNone(metrics["cagr"]["cagr"])
+        self.assertIsNone(metrics["max_drawdown_pct"])
+        self.assertEqual(metrics["equity_completeness"], "incomplete")
+
+    def test_invalid_undated_curve_observations_are_rejected(self):
+        for bad in (float("nan"), float("inf"), "not-a-number"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(
+                        ValueError, "incomplete_undated_equity_curve_not_supported"):
+                    segment_performance([], segment_context={"horizon:x": {
+                        "equity_curve": [100.0, bad, 110.0],
+                        "periods_per_year": 1,
+                    }})
+
+    def test_invalid_curve_endpoints_are_rejected_even_when_dated(self):
+        for curve in ([None, 105.0, 110.0], [100.0, 105.0, float("nan")]):
+            with self.subTest(curve=curve):
+                with self.assertRaisesRegex(ValueError, "equity_curve_requires_valid_endpoints"):
+                    segment_performance([], segment_context={"horizon:x": {
+                        "equity_curve": curve,
+                        "start_date": "2024-01-01",
+                        "end_date": "2026-01-01",
+                    }})
 
     def test_walk_forward_baseline_uses_training_outcomes_only(self):
         rows = [{"observation_date": f"2026-01-{i:02d}",

@@ -45,7 +45,10 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         self.assertEqual(nepse_weekly_calendar_classification(date(2021, 6, 18)), "restricted_odd_lot_only_session")  # Friday odd-lot only
         self.assertEqual(nepse_weekly_calendar_classification(date(2022, 5, 13)), "restricted_odd_lot_only_session")  # Friday odd-lot only
         self.assertEqual(nepse_weekly_calendar_classification(date(2022, 6, 17)), "restricted_half_day_session")  # Friday half-day
-        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 5, 12)), "restricted_exceptional_session")
+        self.assertEqual(
+            nepse_weekly_calendar_classification(date(2020, 5, 12)),
+            "restricted_exceptional_session",
+        )
         self.assertEqual(nepse_weekly_calendar_classification(date(2022, 9, 23)), "weekly_closure")  # Friday closure restored
         self.assertEqual(nepse_weekly_calendar_classification(date(2020, 4, 3)), "unclassified_calendar_day")  # COVID suspension
 
@@ -68,13 +71,13 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         self.assertEqual(result["unclassified_calendar_rows"], 1)
 
     def test_repeated_rows_on_odd_lot_friday_are_not_counted_as_regular_sessions(self):
-        content = ("Date,Open,High,Low,Close,Volume\\n2021-06-17,10,11,9,10,100\\n2021-06-18,10,11,9,10,100\\n").encode()
+        content = ("Date,Open,High,Low,Close,Volume\n2021-06-17,10,11,9,10,100\n2021-06-18,10,11,9,10,100\n").encode()
         result = audit_ohlcv_csv(content, "03_stock_charts_ohlcv/TEST_OHLCV.csv")
         self.assertEqual(result["repeated_restricted_odd_lot_rows"], 1)
         self.assertEqual(result["repeated_scheduled_trading_weekday_rows"], 0)
 
     def test_repeated_rows_on_half_day_friday_are_separately_classified(self):
-        content = ("Date,Open,High,Low,Close,Volume\\n2022-06-16,10,11,9,10,100\\n2022-06-17,10,11,9,10,100\\n").encode()
+        content = ("Date,Open,High,Low,Close,Volume\n2022-06-16,10,11,9,10,100\n2022-06-17,10,11,9,10,100\n").encode()
         result = audit_ohlcv_csv(content, "03_stock_charts_ohlcv/TEST_OHLCV.csv")
         self.assertEqual(result["repeated_restricted_half_day_rows"], 1)
         self.assertEqual(result["repeated_scheduled_trading_weekday_rows"], 0)

@@ -71,6 +71,8 @@ def _connect():
         );
         CREATE INDEX IF NOT EXISTS idx_portfolio_tx_order
             ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, created_at, id);
+        CREATE INDEX IF NOT EXISTS idx_portfolio_tx_symbol_sequence
+            ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, ledger_sequence);
         CREATE TABLE IF NOT EXISTS portfolio_holding_preferences (
             owner TEXT NOT NULL,
             portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
@@ -512,11 +514,15 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
                ORDER BY trade_date,ledger_sequence""",
             (owner, portfolio_id, ticker),
         ).fetchall()
-        open_quantity = sum(
-            (Decimal(row["quantity"]) if row["side"] == "BUY"
-             else -Decimal(row["quantity"]) for row in quantity_rows),
-            Decimal(0),
-        )
+        open_quantity = Decimal(0)
+        for quantity_row in quantity_rows:
+            quantity = Decimal(quantity_row["quantity"])
+            if quantity_row["side"] == "BUY":
+                open_quantity += quantity
+            else:
+                open_quantity -= quantity
+                if open_quantity < 0:
+                    raise ValueError("portfolio holding ledger is invalid")
         if open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(

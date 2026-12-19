@@ -745,7 +745,7 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
 async def private_deployment_gate(request: Request, call_next):
     # Portfolio and account payloads contain private financial information.
     # Apply no-store to successful and rejected responses, including auth failures.
-    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios"))
+    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path == "/v1/chart-preferences"
     def protect_private_response(response):
         if private_path:
             response.headers["Cache-Control"] = "private, no-store, max-age=0"

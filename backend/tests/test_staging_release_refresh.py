@@ -37,6 +37,13 @@ class RefreshTests(unittest.TestCase):
         sha = refresh.digest(self.path.read_bytes())
         return refresh.validate(self.path, sha, self.reviewed, self.assess, self.quarantine, self.now)
 
+    def test_healthcheck_requires_independent_manifest_digest(self):
+        healthcheck = SCRIPT.parents[1] / "scripts" / "staging_healthcheck.sh"
+        source = healthcheck.read_text(encoding="utf-8")
+        self.assertIn("RELEASE_MANIFEST_SHA256 is required", source)
+        self.assertIn("--expected-manifest-sha256", source)
+        self.assertIn('"$RELEASE_MANIFEST_SHA256"', source)
+
     def test_valid_reviewed_payload(self):
         _, parsed = self.validate()
         self.assertEqual(parsed["TEST"][0]["volume"],100)

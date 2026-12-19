@@ -583,8 +583,6 @@ def rotate_promotion_ledger(
         _atomic_replace_config(
             config, updated_bytes, current_config_bytes, failure_hook,
         )
-        if load_reviewed_risk_provider(config) is None:
-            raise ValueError("rotation_provider_reload_failed")
         return {
             "generation": generation,
             "archive_path": str(root / archive_name),

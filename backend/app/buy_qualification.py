@@ -308,6 +308,7 @@ def _create_qualification_envelope(
             frozen_record = _freeze({
                 **payload_record,
                 "source_payload_sha256": digest,
+                "normalized_record_sha256": normalized_digest,
                 "source_validation_status": record["source_validation_status"],
                 "finality_status": record["finality_status"],
                 "trust_tier": record["trust_tier"],

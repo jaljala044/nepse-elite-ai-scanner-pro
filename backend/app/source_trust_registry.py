@@ -389,11 +389,30 @@ def append_promotion_event(
         if configured_root is not None and requested_root != configured_root:
             raise ValueError("promotion_ledger_rotation_root_mismatch")
         if requested_path != configured_path:
-            # A writer may still hold the previous immutable checkpoint path
-            # after another cooperating writer advanced the generation. Accept
-            # only a real, direct-child checkpoint from the caller-supplied root;
-            # the publisher always re-reads and writes the currently pinned path.
-            if (configured_root is None or requested_path.parent != requested_root
+            legacy_path_value = config.get("rotation_legacy_source_path")
+            legacy_path = (Path(legacy_path_value)
+                           if isinstance(legacy_path_value, str) else None)
+            is_initial_legacy_path = (
+                legacy_path is not None
+                and requested_path.resolve(strict=False) == legacy_path
+            )
+            if is_initial_legacy_path:
+                # The original pre-rotation ledger is a valid retry alias for
+                # the first configured append. If it still exists, bind it to
+                # the exact source bytes/head captured at the initial handoff.
+                if requested_path.exists():
+                    if (requested_path.is_symlink() or not requested_path.is_file()
+                            or requested_path.resolve(strict=True) != requested_path):
+                        raise ValueError("promotion_ledger_legacy_source_changed")
+                    legacy_bytes = requested_path.read_bytes()
+                    legacy_audit = verify_promotion_ledger_text(legacy_bytes.decode("utf-8"))
+                    if (hashlib.sha256(legacy_bytes).hexdigest()
+                            != config.get("rotation_legacy_source_sha256")
+                            or not legacy_audit["valid"] or legacy_audit["warnings"]
+                            or legacy_audit["last_event_sha256"]
+                            != config.get("rotation_legacy_source_head")):
+                        raise ValueError("promotion_ledger_legacy_source_changed")
+            elif (configured_root is None or requested_path.parent != requested_root
                     or not requested_path.name.startswith("checkpoint-g")
                     or requested_path.is_symlink() or not requested_path.is_file()
                     or requested_path.resolve(strict=True) != requested_path):

@@ -24,7 +24,7 @@
       if (choices[field] && !choices[field].includes(values[field])) throw Error("Saved broker layout contains an unsupported " + field + " value.");
     }
     for (const field of ["broker-start", "broker-end", "broker-ledger-date"]) {
-      if (values[field] && !/^\\d{4}-\\d{2}-\\d{2}$/.test(values[field])) throw Error("Saved broker layout contains an invalid date.");
+      if (values[field] && !/^\d{4}-\d{2}-\d{2}$/.test(values[field])) throw Error("Saved broker layout contains an invalid date.");
     }
   }
 

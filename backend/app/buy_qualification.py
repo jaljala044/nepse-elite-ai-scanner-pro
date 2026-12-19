@@ -221,20 +221,57 @@ def _create_qualification_envelope(
         if current - available > freshness:
             raise QualificationError("stale_evidence")
 
+        # Bind the original capture bytes and the normalized catalog row
+        # independently. A raw capture may contain many rows/slots; it is not
+        # required to have the normalized row's metadata at its JSON root.
         payload = record.get("payload_bytes")
         digest = record.get("source_payload_sha256")
         if not isinstance(payload, bytes) or not isinstance(digest, str) or not _SHA256.fullmatch(digest):
             raise QualificationError("evidence_payload_binding_missing")
         if sha256(payload).hexdigest() != digest:
             raise QualificationError("evidence_payload_digest_mismatch")
-        try:
-            payload_record = json.loads(payload, object_pairs_hook=_unique_json_object,
-                                        parse_constant=_reject_json_constant,
-                                        parse_float=_finite_json_float)
-        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
-            raise QualificationError("evidence_payload_schema_invalid") from exc
-        if not isinstance(payload_record, dict):
-            raise QualificationError("evidence_payload_schema_invalid")
+
+        normalized_payload = record.get("normalized_record_bytes")
+        normalized_digest = record.get("normalized_record_sha256")
+        if normalized_payload is not None:
+            if (not isinstance(normalized_payload, bytes)
+                    or not isinstance(normalized_digest, str)
+                    or not _SHA256.fullmatch(normalized_digest)):
+                raise QualificationError("evidence_normalized_record_binding_missing")
+            if sha256(normalized_payload).hexdigest() != normalized_digest:
+                raise QualificationError("evidence_normalized_record_digest_mismatch")
+            normalized_record = {
+                key: value for key, value in record.items()
+                if key not in {
+                    "payload_bytes", "normalized_record_bytes",
+                    "normalized_record_sha256",
+                }
+            }
+            try:
+                payload_record = json.loads(
+                    normalized_payload, object_pairs_hook=_unique_json_object,
+                    parse_constant=_reject_json_constant,
+                    parse_float=_finite_json_float,
+                )
+            except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+                raise QualificationError("evidence_normalized_record_invalid") from exc
+            if not isinstance(payload_record, dict) or payload_record != normalized_record:
+                raise QualificationError("evidence_normalized_record_mismatch")
+        else:
+            # Compatibility for producers whose payload is already one
+            # normalized JSON row rather than a multi-record raw capture.
+            normalized_digest = None
+            try:
+                payload_record = json.loads(
+                    payload, object_pairs_hook=_unique_json_object,
+                    parse_constant=_reject_json_constant,
+                    parse_float=_finite_json_float,
+                )
+            except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+                raise QualificationError("evidence_payload_schema_invalid") from exc
+            if not isinstance(payload_record, dict):
+                raise QualificationError("evidence_payload_schema_invalid")
+
         expected_payload_fields = {
             "schema_version": record.get("schema_version"),
             "record_id": record_id,
@@ -271,6 +308,7 @@ def _create_qualification_envelope(
             frozen_record = _freeze({
                 **payload_record,
                 "source_payload_sha256": digest,
+                "normalized_record_sha256": normalized_digest,
                 "source_validation_status": record["source_validation_status"],
                 "finality_status": record["finality_status"],
                 "trust_tier": record["trust_tier"],
@@ -278,12 +316,15 @@ def _create_qualification_envelope(
         except RecursionError as exc:
             raise QualificationError("evidence_payload_nesting_invalid") from exc
         records.append(frozen_record)
-        evidence_refs.append(MappingProxyType({
+        evidence_ref = {
             "record_id": record_id, "sha256": digest,
             "available_at": record["available_at"],
             "source_id": record["source_id"],
             "policy_version": policy_version,
-        }))
+        }
+        if normalized_digest is not None:
+            evidence_ref["normalized_sha256"] = normalized_digest
+        evidence_refs.append(MappingProxyType(evidence_ref))
 
     try:
         gates = _freeze(resolve_named_gates(symbol, security_id, requested_horizon, list(records)))
@@ -298,6 +339,12 @@ def _create_qualification_envelope(
         "evidence_record_ids": selected_ids,
         "evidence_sha256s": tuple(ref["sha256"] for ref in evidence_refs),
     }
+    normalized_digests = tuple(ref.get("normalized_sha256") for ref in evidence_refs)
+    if any(value is not None for value in normalized_digests):
+        if any(not isinstance(value, str) or not _SHA256.fullmatch(value)
+               for value in normalized_digests):
+            raise QualificationError("evidence_normalized_record_binding_incomplete")
+        expected_gate_binding["evidence_normalized_sha256s"] = normalized_digests
     for name in _REQUIRED_GATES:
         gate = gates[name]
         if not isinstance(gate, Mapping):
@@ -306,7 +353,8 @@ def _create_qualification_envelope(
             raise QualificationError("risk_gate_not_trusted_eligible:" + name)
         for binding, expected in expected_gate_binding.items():
             actual = gate.get(binding)
-            if binding in {"evidence_record_ids", "evidence_sha256s"}:
+            if binding in {"evidence_record_ids", "evidence_sha256s",
+                           "evidence_normalized_sha256s"}:
                 actual = tuple(actual) if isinstance(actual, (list, tuple)) else actual
             if actual != expected:
                 raise QualificationError("risk_gate_binding_mismatch:" + name + ":" + binding)

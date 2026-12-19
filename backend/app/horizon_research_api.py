@@ -115,15 +115,32 @@ def horizon_screen(payload: HorizonResearchRequest, request: Request, response: 
                         raise ValueError("invalid_price_history_session_metadata")
             if coverage_status not in {None, "current", "stale_or_unverified"}:
                 raise ValueError("invalid_price_history_coverage_status")
-            if (not isinstance(gates, dict)
-                    or set(gates) != set(_REQUIRED_GATES)
-                    or any(not isinstance(v, str) or v not in {"pass", "warn", "block", "unavailable"}
-                           for v in gates.values())
-                    or type(count) is not int or not 0 <= count <= len(payload.evidence_record_ids)
-                    or not isinstance(reason_value, str) or reason_value not in _PROVIDER_REASONS
-                    or (count == 0 and any(v != "unavailable" for v in gates.values()))):
+            if not isinstance(gates, dict) or set(gates) != set(_REQUIRED_GATES):
                 raise ValueError("invalid_provider_response")
-            return {"reason": reason_value, "named_gate_research": dict(gates),
+            allowed_gate_statuses = {"pass", "warn", "block", "unavailable"}
+            if all(isinstance(value, str) and value in allowed_gate_statuses
+                   for value in gates.values()):
+                gate_statuses = dict(gates)
+            elif all(
+                isinstance(value, dict)
+                and isinstance(value.get("research_status"), str)
+                and value["research_status"] in allowed_gate_statuses
+                for value in gates.values()
+            ):
+                # Internal provider results carry source bindings and eligibility
+                # details. Project only the bounded status enum over HTTP.
+                gate_statuses = {
+                    name: value["research_status"] for name, value in gates.items()
+                }
+            else:
+                raise ValueError("invalid_provider_response")
+            if (type(count) is not int or not 0 <= count <= len(payload.evidence_record_ids)
+                    or not isinstance(reason_value, str) or reason_value not in _PROVIDER_REASONS
+                    or (count == 0 and any(
+                        value != "unavailable" for value in gate_statuses.values()
+                    ))):
+                raise ValueError("invalid_provider_response")
+            return {"reason": reason_value, "named_gate_research": gate_statuses,
                     "evidence_count": count, "price_history_last_session": last_session,
                     "latest_verified_session": latest_verified_session,
                     "price_history_coverage_status": coverage_status,

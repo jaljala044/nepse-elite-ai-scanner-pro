@@ -72,6 +72,101 @@ class BuyQualificationTests(unittest.TestCase):
         self.assertEqual(envelope.security_id, "123")
         self.assertEqual(envelope.evidence[0]["record_id"], "ev-1")
 
+    def test_multi_record_raw_capture_binds_to_separate_normalized_row_digest(self):
+        # The raw capture is a multi-slot bundle and intentionally does not
+        # repeat one catalog row's metadata at its JSON root.
+        raw_capture = b'{"slots":{"market_regime":{"value":"bull"}},"rows":[1,2,3]}'
+        raw_digest = hashlib.sha256(raw_capture).hexdigest()
+        normalized_record = {
+            **self.metadata,
+            "source_payload_sha256": raw_digest,
+            "trust_tier": "authenticated_store",
+            "source_validation_status": "verified",
+            "finality_status": "final",
+        }
+        normalized_bytes = json.dumps(
+            normalized_record, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8")
+        normalized_digest = hashlib.sha256(normalized_bytes).hexdigest()
+        record = {
+            **normalized_record,
+            "payload_bytes": raw_capture,
+            "normalized_record_bytes": normalized_bytes,
+            "normalized_record_sha256": normalized_digest,
+        }
+        gates = {
+            name: {
+                "eligible": True, "trusted_eligible": True,
+                "symbol": "NABIL", "security_id": "123", "horizon": "swing",
+                "decision_cutoff": self.cutoff, "policy_version": "v3.1.1",
+                "evidence_record_ids": ["ev-1"],
+                "evidence_sha256s": [raw_digest],
+                "evidence_normalized_sha256s": [normalized_digest],
+            }
+            for name in _REQUIRED_GATES
+        }
+        envelope = self.build(
+            record=record,
+            resolve_named_gates=lambda *args: gates,
+        )
+        self.assertTrue(buy_authorized(envelope))
+        self.assertEqual(envelope.evidence[0]["sha256"], raw_digest)
+        self.assertEqual(envelope.evidence[0]["normalized_sha256"], normalized_digest)
+
+        mismatched_gates = {
+            name: dict(gate) for name, gate in gates.items()
+        }
+        mismatched_gates[_REQUIRED_GATES[0]]["evidence_normalized_sha256s"] = [
+            "0" * 64
+        ]
+        with self.assertRaisesRegex(
+            QualificationError,
+            "risk_gate_binding_mismatch:" + _REQUIRED_GATES[0]
+            + ":evidence_normalized_sha256s",
+        ):
+            self.build(
+                record=record,
+                resolve_named_gates=lambda *args: mismatched_gates,
+            )
+
+    def test_normalized_row_digest_tampering_is_rejected(self):
+        raw_capture = b'{"slots":{"market_regime":{"value":"bull"}}}'
+        raw_digest = hashlib.sha256(raw_capture).hexdigest()
+        normalized_record = {
+            **self.metadata,
+            "source_payload_sha256": raw_digest,
+            "trust_tier": "authenticated_store",
+            "source_validation_status": "verified",
+            "finality_status": "final",
+        }
+        normalized_bytes = json.dumps(
+            normalized_record, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8")
+        normalized_digest = hashlib.sha256(normalized_bytes).hexdigest()
+        record = {
+            **normalized_record,
+            "payload_bytes": raw_capture,
+            "normalized_record_bytes": normalized_bytes,
+            "normalized_record_sha256": "0" * 64,
+        }
+        gates = {
+            name: {
+                "eligible": True, "trusted_eligible": True,
+                "symbol": "NABIL", "security_id": "123", "horizon": "swing",
+                "decision_cutoff": self.cutoff, "policy_version": "v3.1.1",
+                "evidence_record_ids": ["ev-1"],
+                "evidence_sha256s": [raw_digest],
+                "evidence_normalized_sha256s": [normalized_digest],
+            }
+            for name in _REQUIRED_GATES
+        }
+        with self.assertRaisesRegex(
+            QualificationError, "evidence_normalized_record_digest_mismatch"
+        ):
+            self.build(record=record, resolve_named_gates=lambda *args: gates)
+
     def test_caller_forged_eligibility_flags_are_not_inputs(self):
         self.assertFalse(buy_authorized({
             "eligible": True, "trusted_eligible": True,

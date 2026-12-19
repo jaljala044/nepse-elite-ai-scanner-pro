@@ -13,7 +13,10 @@ from app.evidence_store import persist_evidence_batch
 from app.raw_capture import build_capture_manifest
 from app.reviewed_capture_readback import read_bronze_capture, read_reviewed_capture
 from app.reviewed_capture_verification import normalized_record_sha256
-from app.reviewed_risk_snapshot import evaluate_reviewed_risk_snapshot
+from app.reviewed_risk_snapshot import (
+    evaluate_reviewed_risk_snapshot, _verified_open_session_days,
+    _unresolved_open_session_days,
+)
 from app.source_trust_registry import (
     SourcePolicy, REQUIRED_CHECKS, build_source_registry,
     build_promotion_event, append_promotion_event,
@@ -264,6 +267,66 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"],
                          "stale_or_unverified")
 
+    def test_invalid_calendar_attestation_after_last_candle_blocks_current_coverage(self):
+        calendar = copy.deepcopy(self.session_calendar)
+        next_day = date.fromisoformat(self.latest_verified_session) + timedelta(days=1)
+        cutoff_day = datetime.fromisoformat(
+            self.cutoff.replace("Z", "+00:00")
+        ).astimezone(timezone(timedelta(hours=5, minutes=45))).date()
+        self.assertLess(next_day, cutoff_day)
+        calendar[next_day] = {
+            "status": "verified_open",
+            "source_id": "calendar-source",
+            "raw_evidence_sha256": "not-a-sha256",
+            "verified_at_utc": self.cutoff,
+        }
+        result = self.evaluate(
+            record_ids=[*self.ids, self.history_id],
+            session_calendar=calendar,
+        )
+        features = result["reviewed_price_features"]
+        self.assertEqual(features["last_session"], self.latest_verified_session)
+        self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
+        self.assertEqual(features["unresolved_open_sessions"], [next_day.isoformat()])
+        self.assertEqual(
+            result["named_gate_research"]["data_quality"]["research_status"],
+            "unavailable",
+        )
+
+    def test_uppercase_calendar_digest_preserves_verified_session_semantics(self):
+        cutoff = datetime.fromisoformat(self.cutoff.replace("Z", "+00:00"))
+        session_day = date.fromisoformat(self.latest_verified_session)
+        calendar = {
+            session_day: {
+                "status": "verified_open",
+                "source_id": "calendar-source",
+                "raw_evidence_sha256": "A" * 64,
+                "verified_at_utc": self.cutoff,
+            }
+        }
+
+        self.assertEqual(
+            _verified_open_session_days(calendar, cutoff),
+            {session_day.isoformat()},
+        )
+        self.assertEqual(_unresolved_open_session_days(calendar, cutoff), set())
+
+    def test_malformed_open_session_calendar_date_fails_closed(self):
+        calendar = copy.deepcopy(self.session_calendar)
+        calendar["2026-02-30"] = {
+            "status": "verified_open",
+            "source_id": "calendar-source",
+            "raw_evidence_sha256": "a" * 64,
+            "verified_at_utc": self.cutoff,
+        }
+        result = self.evaluate(
+            record_ids=[*self.ids, self.history_id],
+            session_calendar=calendar,
+        )
+        self.assertEqual(result["reason"], "invalid_review_configuration_or_evidence")
+        self.assertFalse(result["production_eligible"])
+        self.assertFalse(result["buy_authorized"])
+
     def test_unresolved_open_session_inside_history_window_blocks_current_coverage(self):
         import importlib
         from unittest.mock import patch
@@ -434,10 +497,23 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             record = args["evidence_record_lookup"](rid)
             self.assertEqual(hashlib.sha256(record["payload_bytes"]).hexdigest(),
                              record["source_payload_sha256"])
+            normalized_record = {
+                key: value for key, value in record.items()
+                if key not in {
+                    "payload_bytes", "normalized_record_bytes",
+                    "normalized_record_sha256",
+                }
+            }
+            self.assertEqual(
+                hashlib.sha256(record["normalized_record_bytes"]).hexdigest(),
+                record["normalized_record_sha256"],
+            )
+            self.assertEqual(json.loads(record["normalized_record_bytes"]),
+                             normalized_record)
             self.assertEqual(record["source_validation_status"], "review_required")
             self.assertEqual(record["finality_status"], "provisional")
         self.assertEqual(result["qualification_status"], "withheld")
-        self.assertEqual(result["qualification_reason"], "evidence_payload_record_mismatch")
+        self.assertEqual(result["qualification_reason"], "evidence_not_independently_verified_and_final")
 
     def test_unexpected_envelope_result_still_cannot_authorize(self):
         from unittest.mock import patch
@@ -537,20 +613,100 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             self.ledger.write_bytes(original)
 
 
-    def test_named_research_gate_mapping_never_promotes(self):
+    def test_named_research_gate_mapping_never_activates_production(self):
         result = self.evaluate()
         gates = result["named_gate_research"]
         self.assertEqual(len(gates), 10)
-        for name in ("trend_structure", "volume_confirmation"):
+        for name in ("data_quality", "trend_structure", "volume_confirmation"):
             self.assertEqual(gates[name]["research_status"], "unavailable")
-        for name in ("data_quality", "market_regime", "sector_strength",
-                     "relative_strength", "broker_trust", "liquidity_execution",
+            self.assertFalse(gates[name]["eligible"])
+            self.assertFalse(gates[name]["trusted_eligible"])
+        for name in ("market_regime", "sector_strength", "relative_strength",
+                     "broker_trust", "liquidity_execution",
                      "corporate_action", "reward_risk"):
             self.assertEqual(gates[name]["research_status"], "pass", name)
+            self.assertTrue(gates[name]["eligible"], name)
+            self.assertTrue(gates[name]["trusted_eligible"], name)
         for gate in gates.values():
-            self.assertFalse(gate["eligible"])
-            self.assertFalse(gate["trusted_eligible"])
-            self.assertEqual(gate["production_status"], "unavailable")
+            self.assertEqual(gate["production_status"], "not_activated")
+
+    def test_bound_gate_mapping_requires_exact_source_slots_and_current_history(self):
+        from app.buy_qualification import _REQUIRED_GATES
+        from app.reviewed_risk_snapshot import (
+            _GATE_SOURCE_SLOTS, _map_bound_named_gates,
+        )
+
+        legacy_names = (
+            "stale_or_invalid_data", "unresolved_chronology",
+            "quarantined_records", "market_regime", "sector_participation",
+            "relative_strength", "unsupported_broker_identity", "illiquidity",
+            "execution_settlement", "corporate_action_uncertainty", "reward_risk",
+        )
+        legacy = {
+            "eligible": True,
+            "trusted_eligible": True,
+            "gates": {name: {"status": "pass"} for name in legacy_names},
+        }
+        slots = sorted({slot for values in _GATE_SOURCE_SLOTS.values()
+                        for slot in values})
+        refs = [
+            {
+                "slot": slot, "record_id": f"{index:064x}",
+                "raw_sha256": "a" * 64, "normalized_sha256": "b" * 64,
+            }
+            for index, slot in enumerate(slots, 1)
+        ]
+        features = {
+            "session_coverage_status": "current",
+            "research_checks": {
+                "data_quality": "pass",
+                "trend_structure": "pass",
+                "volume_confirmation": "pass",
+            },
+        }
+
+        gates = _map_bound_named_gates(legacy, features, refs)
+        self.assertEqual(set(gates), set(_REQUIRED_GATES))
+        self.assertTrue(all(gate["eligible"] and gate["trusted_eligible"]
+                            for gate in gates.values()))
+        self.assertTrue(all(gate["production_status"] == "not_activated"
+                            for gate in gates.values()))
+        self.assertEqual(
+            gates["trend_structure"]["source_record_ids"],
+            [next(ref["record_id"] for ref in refs if ref["slot"] == "price_history")],
+        )
+
+        # Sector warnings are explicitly tolerated by the existing risk math;
+        # absent trend/volume confirmation is not silently promoted.
+        legacy["gates"]["sector_participation"]["status"] = "warn"
+        features["research_checks"]["trend_structure"] = "warn"
+        gates = _map_bound_named_gates(legacy, features, refs)
+        self.assertTrue(gates["sector_strength"]["eligible"])
+        self.assertFalse(gates["trend_structure"]["eligible"])
+        self.assertFalse(gates["trend_structure"]["trusted_eligible"])
+
+        # Any unmapped hard risk block also prevents every named gate from
+        # becoming qualification-eligible.
+        legacy["eligible"] = False
+        gates = _map_bound_named_gates(legacy, features, refs)
+        self.assertTrue(all(not gate["eligible"] and not gate["trusted_eligible"]
+                            for gate in gates.values()))
+
+        # Missing history reference or non-current coverage withholds all
+        # price-derived gates even when legacy inputs otherwise pass.
+        legacy["eligible"] = True
+        features["research_checks"]["trend_structure"] = "pass"
+        no_history = [ref for ref in refs if ref["slot"] != "price_history"]
+        gates = _map_bound_named_gates(legacy, features, no_history)
+        for name in ("data_quality", "trend_structure", "volume_confirmation"):
+            self.assertEqual(gates[name]["research_status"], "unavailable")
+            self.assertFalse(gates[name]["trusted_eligible"])
+        features["session_coverage_status"] = "stale_or_unverified"
+        gates = _map_bound_named_gates(legacy, features, refs)
+        for name in ("data_quality", "trend_structure", "volume_confirmation"):
+            self.assertEqual(gates[name]["research_status"], "unavailable")
+            self.assertFalse(gates[name]["eligible"])
+            self.assertFalse(gates[name]["trusted_eligible"])
 
     def test_named_mapping_preserves_block_warn_and_missing(self):
         from app.reviewed_risk_snapshot import _describe_named_gates
@@ -655,8 +811,21 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             gate = result["named_gate_research"][name]
             self.assertEqual(gate["price_history_record_id"], self.history_id)
             self.assertEqual(gate["research_status"], features["research_checks"][name])
-            self.assertFalse(gate["trusted_eligible"])
-            self.assertFalse(gate["eligible"])
+            expected_eligible = features["research_checks"][name] == "pass"
+            self.assertEqual(gate["eligible"], expected_eligible)
+            self.assertEqual(gate["trusted_eligible"], expected_eligible)
+            refs_by_slot = {ref["slot"]: ref for ref in result["evidence"]}
+            self.assertEqual(
+                gate["source_record_ids"],
+                [refs_by_slot[slot]["record_id"] for slot in gate["source_slots"]],
+            )
+            self.assertEqual(
+                gate["source_sha256s"],
+                [refs_by_slot[slot]["raw_sha256"] for slot in gate["source_slots"]],
+            )
+            self.assertEqual(gate["production_status"], "not_activated")
+        self.assertFalse(result["buy_authorized"])
+        self.assertFalse(result["production_eligible"])
 
     def test_history_attestation_tamper_denies_entire_snapshot(self):
         attestations = copy.deepcopy(self.attestations)
@@ -740,7 +909,8 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
                                    record_ids=[*self.ids, self.history_id])
         self.assertEqual(result["evidence_count"], 16)
         self.assertFalse(result["buy_authorized"])
-        self.assertEqual(set(result), {"reason", "named_gate_research", "evidence_count",
+        self.assertEqual(set(result), {"reason", "named_gate_research",
+                                       "evidence_count",
                                        "decision", "research_only", "production_eligible",
                                        "buy_authorized", "price_history_last_session",
                                        "latest_verified_session",

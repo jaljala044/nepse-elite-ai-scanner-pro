@@ -687,6 +687,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(retry["generation"], 1)
         self.assertEqual(retry["event"]["decision_id"], event["decision_id"])
     def test_continuation_crash_before_pin_keeps_previous_generation_authoritative(self):
+        import app.promotion_ledger_rotation as rotation
         from app.promotion_ledger_rotation import (
             append_rotated_promotion_event, rotate_promotion_ledger,
         )

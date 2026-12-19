@@ -22,6 +22,12 @@ def _safe_payload(payload):
     if not isinstance(payload, dict):
         return {"body_type": type(payload).__name__}
     safe = {}
+    detail = payload.get("detail")
+    if isinstance(detail, str) and detail in {
+        "Candidate identity unavailable",
+        "Candidate identity source unavailable",
+    }:
+        safe["detail"] = detail
     status = payload.get("status")
     if isinstance(status, str) and status in {"OK", "ok", "UNAVAILABLE", "RESEARCH_ONLY", "RESEARCH_ONLY_UNAVAILABLE"}:
         safe["status"] = status
@@ -76,21 +82,34 @@ def request(url: str, authorization: str | None, host_header: str | None = None)
     }
 
 def _route_contract(name: str, result: dict) -> bool:
-    if result.get("valid_json") is not True:
+    if result.get("valid_json") is not True or result.get("json_content_type") is not True:
         return False
     payload = result.get("payload") or {}
-    if payload.get("symbol") != "NABIL" or payload.get("status") not in ("RESEARCH_ONLY", "UNAVAILABLE"):
+    if not isinstance(payload, dict):
         return False
-    if result.get("json_content_type") is not True:
+    code = result.get("status")
+    detail = payload.get("detail")
+    unavailable_identity = (
+        code in {404, 503}
+        and detail in {
+            "Candidate identity unavailable",
+            "Candidate identity source unavailable",
+        }
+    )
+    # Do not mistake FastAPI's generic {"detail":"Not Found"} for a route.
+    if name in ("candidate_history", "intraday_chart") and unavailable_identity:
+        return True
+    if payload.get("symbol") != "NABIL" or payload.get("status") not in ("RESEARCH_ONLY", "UNAVAILABLE"):
         return False
     if payload.get("certified") is not False or payload.get("production_promotion_allowed") is not False or payload.get("admitted_records") != 0:
         return False
-    if name == "candidate_history" and (payload.get("research_only") is not True or payload.get("production_eligible") is not False):
-        return False
-    code = result.get("status")
+    if name == "candidate_history":
+        return (code == 200 and payload.get("research_only") is True
+                and payload.get("production_eligible") is False)
     if name == "daily_chart":
         return (code == 404 and payload.get("status") == "UNAVAILABLE") or code == 200
-    return name in ("candidate_history", "intraday_chart") and code == 200
+    return name == "intraday_chart" and code == 200
+
 
 def route_paths(cutoff: str | None = None) -> dict[str, str]:
     """Named staging paths; historical chart checks carry both release identities."""

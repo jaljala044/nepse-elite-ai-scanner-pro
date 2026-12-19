@@ -370,6 +370,8 @@ def build_overlay(
         if selected_values is not None:
             if disposition == "secondary_fields_override_candidate_non_open_conflict":
                 selected_field_sources = {"open": "socrateai_candidate", "high": "sarojrana_secondary", "low": "sarojrana_secondary", "close": "sarojrana_secondary", "volume": "sarojrana_secondary"}
+            elif disposition == "secondary_duplicate_ambiguous_candidate_disambiguated":
+                selected_field_sources = {field: "socrateai_candidate_plus_unique_sarojrana_secondary_match" for field in ("open", "high", "low", "close", "volume")}
             elif disposition in ("secondary_archive_resolves_missing_candidate_with_raw_open", "secondary_archive_resolves_mixed_conflict_with_raw_open"):
                 selected_field_sources = {"open": "smc_raw_source", "high": "sarojrana_secondary", "low": "sarojrana_secondary", "close": "sarojrana_secondary", "volume": "sarojrana_secondary"}
             elif disposition == "secondary_archive_and_raw_open_high_resolve_conflict":
@@ -407,7 +409,9 @@ def build_overlay(
                 "path": row.get("secondary_source_path"),
                 "file_sha256": row.get("secondary_source_file_sha256"),
                 "git_blob_sha1": row.get("secondary_source_git_blob_sha1"),
-                "values": secondary,
+                "values": selected_secondary,
+                "rows": row.get("secondary_rows") if status == "secondary_date_duplicate_ambiguous" else None,
+                "selection_status": disposition,
             }),
             "candidate_source": (
                 candidate.get("candidate_evidence") if candidate else None

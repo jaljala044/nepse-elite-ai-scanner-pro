@@ -57,6 +57,12 @@
 <button type="submit">Save alert rule</button><button type="reset" class="secondary-button">Discard draft</button>
 </form>
 <h3>Alert rules</h3><p id="portfolio-alert-status" class="portfolio-help" aria-live="polite">Stored rules only. Evaluation status: DISABLED. Notification delivery: DISABLED.</p><div id="portfolio-alert-rules" role="region" aria-label="Portfolio alert rules"></div>
+<div class="portfolio-archived-alert-tools">
+  <button type="button" id="portfolio-archived-alerts-load" class="secondary-button">Review archived portfolio alert rules</button>
+  <label for="portfolio-archived-alerts-select">Archived portfolio</label>
+  <select id="portfolio-archived-alerts-select" disabled><option value="">Load archived portfolios</option></select>
+  <div id="portfolio-archived-alert-rules" role="region" aria-label="Archived portfolio alert rules" hidden></div>
+</div>
 <p id="portfolio-form-status" role="status" aria-live="polite"></p>
 <h3>Positions</h3><div id="portfolio-positions"></div><h3>Ledger cost-basis allocation</h3><p>Share of recorded acquisition cost only. This is not current market exposure, sector allocation or a risk score.</p><div id="portfolio-allocation"></div><h3>Cost-basis concentration (descriptive)</h3><p>Describes how recorded acquisition cost is distributed across holdings. It is not market-value exposure, volatility, suitability or an investment-risk score.</p><p id="portfolio-concentration" role="status" aria-live="polite">Concentration is unavailable until positive recorded cost basis is present.</p>
 <section class="portfolio-break-even" aria-labelledby="portfolio-break-even-title"><h3 id="portfolio-break-even-title">Break-even price scenario</h3><p class="portfolio-help">Estimate the minimum gross sale price needed to recover recorded ledger cost under assumptions you enter. Rates are scenario inputs, not current statutory tax or broker tariffs; they are not saved or applied to the ledger.</p>

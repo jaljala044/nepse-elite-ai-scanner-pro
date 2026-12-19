@@ -144,8 +144,8 @@ class ScopedHistoryManifestTests(unittest.TestCase):
 
     def test_duplicate_headers_are_rejected(self):
         self.universe.write_text(
-            "symbol,security_id,instrument_type,status,status,observed_on\\n"
-            "NABIL,100,equity,delisted,active,2026-11-26\\n",
+            "symbol,security_id,instrument_type,status,status,observed_on\n"
+            "NABIL,100,equity,delisted,active,2026-11-26\n",
             encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "duplicate_headers"):
             build_manifest(self.universe, "2026-11-26T12:00:00Z", 3,
@@ -153,7 +153,7 @@ class ScopedHistoryManifestTests(unittest.TestCase):
 
     def test_mixed_snapshot_dates_are_rejected(self):
         with self.universe.open("a", encoding="utf-8") as stream:
-            stream.write("NEPSE,999,equity,active,2026-11-27\\n")
+            stream.write("NEPSE,999,equity,active,2026-11-27\n")
         with self.assertRaisesRegex(ValueError, "snapshot_date_inconsistent"):
             build_manifest(self.universe, "2026-11-27T12:00:00Z", 3,
                            evaluator=lambda *args: {})
@@ -177,6 +177,16 @@ class ScopedHistoryManifestTests(unittest.TestCase):
         self.assertTrue(all(
             "evaluated_security_identity_mismatch" in row["blockers"]
             for row in manifest["records"]))
+
+
+    def test_snapshot_after_evaluation_cutoff_is_rejected(self):
+        self.universe.write_text(
+            "symbol,security_id,instrument_type,status,observed_on\\n"
+            "NABIL,100,equity,active,2026-11-27\\n",
+            encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "snapshot_date_after_available_as_of"):
+            build_manifest(self.universe, "2026-11-26T12:00:00Z", 3,
+                           evaluator=lambda *args: {})
 
     def test_duplicate_symbol_or_security_id_is_rejected(self):
         with self.universe.open("a", encoding="utf-8") as stream:

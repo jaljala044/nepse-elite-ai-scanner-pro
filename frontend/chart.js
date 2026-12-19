@@ -608,17 +608,15 @@ async function initializeRemotePreferences(){
     staleInstalledRevision=currentRevision.revision;return "stale";
    }
    if(readSyncGeneration()!==startingSharedGeneration||readRemoteDirty()||localChangesSinceLoad!==startingGeneration)return "changed";
-   const keys=[settingsKey,layoutKey,ownerBindingKey,accountRevisionKey];
-   const before=Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)]));
+   const beforeSnapshot=localStorage.getItem(accountSnapshotKey);
    try{
-    localStorage.setItem(settingsKey,JSON.stringify(remote.settings));
-    localStorage.setItem(layoutKey,JSON.stringify(remote.layouts));
-    localStorage.setItem(ownerBindingKey,currentOwnerKey);
-    writeAccountRevision(currentOwnerKey,remote.revision);
-    if(!normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)))||!remoteLayoutsValid(JSON.parse(localStorage.getItem(layoutKey)))||localStorage.getItem(ownerBindingKey)!==currentOwnerKey)throw Error("Account preferences could not be verified in browser storage.");
+    writeAccountSnapshot({
+     version:1,settings:remote.settings,layouts:remote.layouts,
+     ownerKey:currentOwnerKey,revision:remote.revision,
+    });
     return "installed";
    }catch(error){
-    for(const key of keys){try{if(before[key]===null)localStorage.removeItem(key);else localStorage.setItem(key,before[key]);}catch{}}
+    try{if(beforeSnapshot===null)localStorage.removeItem(accountSnapshotKey);else localStorage.setItem(accountSnapshotKey,beforeSnapshot);}catch{}
     throw error;
    }
   });

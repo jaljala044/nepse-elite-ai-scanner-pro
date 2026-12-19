@@ -19,6 +19,8 @@ from .source_trust_registry import (
 )
 
 _CHECKPOINT_PREFIX = "checkpoint/"
+_MAX_SIGNER_ID_BYTES = 128
+_MAX_SIGNING_KEY_BYTES = 4096
 
 
 def _compact_json(value: dict[str, Any]) -> bytes:
@@ -27,6 +29,7 @@ def _compact_json(value: dict[str, Any]) -> bytes:
 
 def build_rollback_compatible_checkpoint(
     source_ledger_bytes: bytes, *, expected_source_head: str,
+    _legacy_marker_id: bool = False,
 ) -> bytes:
     """Build a bounded state projection readable by legacy promote/revoke readers.
 
@@ -83,7 +86,8 @@ def build_rollback_compatible_checkpoint(
     source_sha256 = hashlib.sha256(source_ledger_bytes).hexdigest()
     # Bind the marker ID to exact source bytes so a later checkpoint generation
     # cannot collide with the marker from the archived previous generation.
-    marker_id = f"{_CHECKPOINT_PREFIX}{source_sha256}"
+    marker_value = source_head if _legacy_marker_id else source_sha256
+    marker_id = f"{_CHECKPOINT_PREFIX}{marker_value}"
     if any(event.get("decision_id") == marker_id for event in audit["events"]):
         raise ValueError("checkpoint_marker_decision_id_collision")
     marker = {
@@ -174,7 +178,16 @@ def verify_rollback_compatible_checkpoint(
         expected = build_rollback_compatible_checkpoint(
             source_ledger_bytes, expected_source_head=expected_source_head,
         )
-        return checkpoint_bytes == expected
+        if checkpoint_bytes == expected:
+            return True
+        # Older signed generations used the source event head in the marker ID.
+        # The archive and signed manifest pin exact bytes, so accept that legacy
+        # deterministic projection during verification without writing it anew.
+        legacy = build_rollback_compatible_checkpoint(
+            source_ledger_bytes, expected_source_head=expected_source_head,
+            _legacy_marker_id=True,
+        )
+        return checkpoint_bytes == legacy
     except (UnicodeDecodeError, TypeError, ValueError, RecursionError):
         return False
 
@@ -276,9 +289,11 @@ def build_signed_rotation_manifest(
         raise ValueError("rotation_manifest_archive_bytes_invalid")
     if type(checkpoint_bytes) is not bytes or not checkpoint_bytes:
         raise ValueError("rotation_manifest_checkpoint_bytes_invalid")
-    if not isinstance(signer_id, str) or not signer_id.strip():
+    if (not isinstance(signer_id, str) or not signer_id.strip()
+            or len(signer_id.encode("utf-8")) > _MAX_SIGNER_ID_BYTES):
         raise ValueError("rotation_manifest_signer_invalid")
-    if type(signing_key) is not bytes or len(signing_key) < 32:
+    if (type(signing_key) is not bytes or len(signing_key) < 32
+            or len(signing_key) > _MAX_SIGNING_KEY_BYTES):
         raise ValueError("rotation_manifest_signing_key_invalid")
     if not isinstance(source_head, str) or not _SHA256_RE.fullmatch(source_head):
         raise ValueError("rotation_manifest_source_head_invalid")
@@ -377,12 +392,14 @@ def verify_signed_rotation_manifest(
                 return False
         signer_id = manifest.get("signer_id")
         signature = manifest.get("signature")
-        if not isinstance(signer_id, str) or not signer_id.strip():
+        if (not isinstance(signer_id, str) or not signer_id.strip()
+                or len(signer_id.encode("utf-8")) > _MAX_SIGNER_ID_BYTES):
             return False
         if not isinstance(signature, str) or not _SHA256_RE.fullmatch(signature):
             return False
         key = signer_keys.get(signer_id)
-        if type(key) is not bytes or len(key) < 32:
+        if (type(key) is not bytes or len(key) < 32
+                or len(key) > _MAX_SIGNING_KEY_BYTES):
             return False
         expected = hmac.new(
             key, _manifest_unsigned_payload(manifest), hashlib.sha256,

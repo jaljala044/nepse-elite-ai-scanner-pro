@@ -1,6 +1,6 @@
 import unittest
 
-from build_ohlcv_recovery_overlay import _matches_candidate_to_secondary, _matching_secondary_rows, _valid_candidate_ohlcv, build_overlay
+from build_ohlcv_recovery_overlay import _matches_candidate_to_secondary, _matching_secondary_rows, _merge_secondary_with_open, _merge_raw_open_high_with_secondary, _valid_candidate_ohlcv, build_overlay
 
 
 class RecoveryOverlayTests(unittest.TestCase):
@@ -43,6 +43,17 @@ class RecoveryOverlayTests(unittest.TestCase):
             {"high": "10", "low": "8", "close": "9", "volume": "100"},
         ]
         self.assertEqual(_matching_secondary_rows(candidate, rows), [rows[1]])
+
+    def test_secondary_archive_can_override_candidate_non_open_conflict(self):
+        secondary = {"high": "480", "low": "474", "close": "474", "volume": "140"}
+        merged = _merge_secondary_with_open("480", secondary)
+        self.assertEqual(merged, {"open": "480", "high": "480", "low": "474", "close": "474", "volume": "140"})
+
+    def test_raw_open_high_and_secondary_fields_can_resolve_conflict(self):
+        raw = {"Open": "51", "High": "51", "Close": "50", "Volume": "100"}
+        secondary = {"high": "50", "low": "50", "close": "50", "volume": "100"}
+        merged = _merge_raw_open_high_with_secondary(raw, secondary)
+        self.assertEqual(merged, {"open": "51", "high": "51", "low": "50", "close": "50", "volume": "100"})
 
     def test_non_open_conflict_is_not_accepted(self):
         candidate = {"candidate_evidence": {"values": {

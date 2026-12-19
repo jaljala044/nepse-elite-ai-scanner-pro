@@ -378,7 +378,8 @@ jobs:
             data/reports/ohlcv-exception-ledger.json
             data/reports/ohlcv-exception-ledger.csv
           if-no-files-found: error
-          retention-days: 90\n  merolagani-probe:
+          retention-days: 90
+  merolagani-probe:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

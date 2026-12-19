@@ -74,9 +74,13 @@ by a parent-directory fsync. A stale-config comparison detects an operator edit 
 final comparison; it cannot close the compare-to-rename race against an editor
 that ignores the lock. Operator config edits must either stop all continuation writers for the full edit, or acquire the stable sidecar lock corresponding to the currently configured `ledger_path`. For the lock-based procedure: read the config only to identify the candidate ledger path; acquire that path's `<ledger_path>.rotation.lock`; re-read the config while holding the lock; verify that its current `ledger_path` still identifies the ledger whose sidecar lock is held. If it differs, release the lock and restart using the newly configured path. Keep the verified lock held through the complete config edit and durable save. Never write back bytes read before acquiring and validating the lock. No existing archive is overwritten or deleted.
 
-A stable sidecar lock coordinates current appenders with rotation, and rotation
-also locks the current ledger inode for compatibility with older appenders.
-For the initial handoff from a legacy ledger, the caller must explicitly attest
+The stable config-sidecar lock coordinates current appenders with rotation,
+and rotation also locks the current ledger inode for compatibility with older
+appenders. The first successful handoff pins the original legacy-ledger path
+and exact SHA-256 in `rotation_initial_ledger_path` and
+`rotation_initial_ledger_sha256`. A retry through that original path is
+accepted only while its bytes still match the pinned digest; it is a retry
+alias, never a write target. For the initial handoff from a legacy ledger, the caller must explicitly attest
 that all writer/provider processes are quiesced and restarted/reloaded. The API
 refuses a maintenance rotation without that attestation. This remains an
 operational precondition, not proof that an external process manager stopped
@@ -90,7 +94,10 @@ to fail closed on checkpoint files.
 
 The rotation controller supports subsequent generations: each new generation
 archives the currently pinned checkpoint, links to the previous manifest digest,
-and reprojects the active set. The provider pins the current generation and
+and reprojects the active set. Manifest discovery is content-digest based and
+does not filter by filename suffix; a valid direct-child manifest may use names
+such as `manifest.saved.rotation.lock`. Only the actual config-sidecar lock is
+coordination metadata, and the config is required to remain outside the root. The provider pins the current generation and
 validates its archive/checkpoint pair. Idempotent decision lookup verifies the
 entire signed predecessor chain, including archives and checkpoints, using the
 configured signer-key history. New rotations continue to emit format-1 checkpoints with the original

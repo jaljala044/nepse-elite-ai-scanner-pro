@@ -102,10 +102,14 @@ jobs:
           assert totals["download_errors"] == 0, totals
           weekly = totals["repeated_weekly_closure_rows"]
           trading = totals["repeated_scheduled_trading_weekday_rows"]
+          odd_lot = totals["repeated_restricted_odd_lot_rows"]
+          half_day = totals["repeated_restricted_half_day_rows"]
+          exceptional = totals["repeated_restricted_exceptional_session_rows"]
           unclassified = totals["unclassified_calendar_rows"]
-          assert weekly + trading + unclassified == totals["repeated_adjacent_calendar_rows"], totals
+          assert weekly + trading + odd_lot + half_day + exceptional + unclassified == totals["repeated_adjacent_calendar_rows"], totals
           print(json.dumps({"audit_report_reproducible": True, "certification_gate": report["gate"], "quality_totals": totals}, indent=2))
           PY
+          touch data/reports/ohlcv-archive-audit.reproducible
       - name: Cross-check flagged rows against SocrateAI unadjusted EOD
         if: always()
         run: |
@@ -125,7 +129,7 @@ jobs:
             --csv-output data/reports/ohlcv-exception-ledger.csv \
             --expected-conflicts 1
       - name: Validate generated ledger against exact December 2026 snapshot profile
-        if: always() && hashFiles('data/reports/ohlcv-exception-ledger.json', 'data/reports/ohlcv-exception-ledger.csv') != ''
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.reproducible') != '' && hashFiles('data/reports/ohlcv-exception-ledger.json', 'data/reports/ohlcv-exception-ledger.csv') != ''
         run: |
           python scripts/validate_ohlcv_exception_ledger.py \
             --json data/reports/ohlcv-exception-ledger.json \
@@ -207,7 +211,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Upload validated OHLCV exception ledger
-        if: always() && hashFiles('data/reports/ohlcv-exception-ledger.validated') != ''
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.reproducible') != '' && hashFiles('data/reports/ohlcv-exception-ledger.validated') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: nepse-ohlcv-exception-ledger-validated

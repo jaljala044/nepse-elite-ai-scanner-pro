@@ -139,7 +139,7 @@ def _find_historical_decision(
         scanned_bytes += len(raw)
         scanned_file_count += 1
         small_file_bytes[item] = raw
-        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 3:
+        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 4:
             raise ValueError("rotation_history_scan_limit_exceeded")
         try:
             preview = json.loads(

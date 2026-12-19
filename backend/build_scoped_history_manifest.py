@@ -129,7 +129,8 @@ def build_manifest(
             result = evaluator(symbol, available_as_of, years)
             blockers = sorted(set(str(item) for item in result.get("blockers", [])))
             evaluated_security_id = result.get("security_id")
-            if (not isinstance(evaluated_security_id, (str, int))
+            if (result.get("symbol") != symbol
+                    or not isinstance(evaluated_security_id, (str, int))
                     or str(evaluated_security_id) != security["security_id"]):
                 blockers = sorted(set(blockers + ["evaluated_security_identity_mismatch"]))
             status = result.get("status", "blocked")

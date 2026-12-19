@@ -37,6 +37,7 @@ class ScopedHistoryManifestTests(unittest.TestCase):
                 raise ScopedEvidenceUnavailable("private details are not exported")
             return {
                 "status": "eligible_for_independent_review",
+                "review_candidate": True,
                 "blockers": [],
                 "scope": {"scope_start": "2023-11-26", "scope_end": "2026-11-26"},
                 "coverage": {"canonical_reviewed_rows": 120},

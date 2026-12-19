@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -143,7 +144,15 @@ def _records(record_type: str, as_of: str | None = None):
     for row in res["records"]:
         rec = row.get("record")
         if isinstance(rec, dict):
-            yield rec
+            # The query's authoritative availability column, not a duplicate
+            # timestamp embedded in record_json, defines the PIT boundary.
+            yield {
+                **rec,
+                "record_id": row.get("record_id"),
+                "available_at": row["available_at"],
+                "source_validation_status": row.get("source_validation_status"),
+                "finality_status": row.get("finality_status"),
+            }
 
 
 def _rec_symbol(rec: dict) -> str:
@@ -159,6 +168,67 @@ def _latest(records) -> dict | None:
         if best is None or key > best[0]:
             best = (key, d)
     return best[1] if best else None
+
+
+def _financial_unit_view(payload: dict) -> dict[str, Any]:
+    """Expose a unit only when it is a source-bound, untransformed label.
+
+    A normalization factor records a transformation but does not prove the
+    copied global unit is the publisher's source unit for each metric.
+    Mixed financial fields are never blanket-scaled.
+    """
+    unit = payload.get("unit")
+    source_class = payload.get("source_class")
+    source_hashes = payload.get("source_sha256")
+    if not isinstance(source_hashes, dict):
+        source_hashes = {}
+    has_source_hash = any(
+        isinstance(value, str) and len(value) == 64
+        and all(ch in "0123456789abcdefABCDEF" for ch in value)
+        for value in source_hashes.values()
+    )
+    trusted_source_class = source_class in {
+        "third_party_republisher", "official_regulatory_filing"
+    }
+    unit_declared = isinstance(unit, str) and bool(unit.strip())
+    factor = payload.get("unit_normalization_factor")
+    if factor is None:
+        factor_status, factor_value = "no_factor_declared", None
+    elif (isinstance(factor, bool) or not isinstance(factor, (int, float))
+          or not math.isfinite(factor) or factor <= 0):
+        factor_status, factor_value = "invalid_factor_withheld", None
+    else:
+        factor_status, factor_value = "source_declared_factor_not_reapplied", factor
+    if not unit_declared or not trusted_source_class or not has_source_hash:
+        unit_status = "unverified_or_missing_source_unit"
+    elif factor_status == "invalid_factor_withheld" or (factor_value is not None and factor_value != 1):
+        unit_status = "normalization_mapping_unresolved"
+    else:
+        unit_status = "source_declared_manifest_bound_record"
+    metric_units = payload.get("metric_units")
+    if not isinstance(metric_units, dict) or not metric_units:
+        metric_units, metric_unit_status = None, "not_provided_by_source"
+    else:
+        metric_unit_status = "source_declared_metric_units"
+    return {
+        "unit": unit.strip() if unit_declared and unit_status == "source_declared_manifest_bound_record" else None,
+        "unit_status": unit_status,
+        "unit_scope": "statement_amounts_only; metric-level units are separate",
+        "unit_source_class": source_class,
+        "unit_source_sha256": source_hashes or None,
+        "unit_hint": payload.get("unit_hint"),
+        "unit_hint_semantics": (
+            "parser_pattern_not_verbatim_source_text"
+            if source_class == "official_regulatory_filing" and payload.get("unit_hint")
+            else None
+        ),
+        "unit_normalization_factor": factor_value,
+        "unit_normalization_status": factor_status,
+        "figures_basis": payload.get("figures_basis"),
+        "metric_units": metric_units,
+        "metric_unit_status": metric_unit_status,
+        "dashboard_rescaled_metrics": False,
+    }
 
 
 def _fundamentals_view(rec: dict | None) -> dict[str, Any]:
@@ -184,14 +254,8 @@ def _fundamentals_view(rec: dict | None) -> dict[str, Any]:
         "finality_status": rec.get("finality_status"),
         "source_validation_status": rec.get("source_validation_status"),
         "coverage": p.get("coverage"),
-        # P158 "unit" can originate from a normalized prior, not the
-        # publisher's metric-level source. Withhold until the mapping is
-        # independently verified; never present it as source truth.
-        "unit": None,
-        "unit_hint": p.get("unit_hint"),
-        "unit_normalization_factor": p.get("unit_normalization_factor"),
-        "unit_status": "unresolved_source_unit_mapping",
-        "figures_basis": p.get("figures_basis"),
+        **_financial_unit_view(p),
+        "record_id": rec.get("record_id"),
     }
 
 
@@ -227,8 +291,8 @@ def _valuation_view(rec: dict | None) -> dict[str, Any]:
         "timestamps": {
             "published_at": ts.get("published_at")
                 or inputs.get("fundamentals_published_at"),
-            "acquired_at": rec.get("available_at")
-                or p.get("available_at"),
+            "acquired_at": ts.get("acquired_at"),
+            "available_at": rec.get("available_at"),
             "decision_at": ts.get("decision_at"),
         },
         "authentication": p.get("authentication") or {},
@@ -240,15 +304,54 @@ def _valuation_view(rec: dict | None) -> dict[str, Any]:
     }
 
 
-def _load_reviews() -> dict[str, dict]:
-    if not REVIEWS_JSON.is_file():
+def _verified_artifact_bytes(relative_path: str, path: Path) -> bytes | None:
+    """Read an artifact once and return only bytes matching the pinned manifest."""
+    try:
+        manifest = json.loads(MANIFEST_JSON.read_bytes())
+        digests = manifest.get("artifact_sha256")
+        expected = digests.get(relative_path) if isinstance(digests, dict) else None
+        if (not isinstance(expected, str) or len(expected) != 64
+                or any(ch not in "0123456789abcdefABCDEF" for ch in expected)):
+            return None
+        raw = path.read_bytes()
+    except (OSError, ValueError, TypeError):
+        return None
+    if hashlib.sha256(raw).hexdigest() != expected.lower():
+        return None
+    return raw
+
+
+def _load_reviews(as_of: str | None = None) -> dict[str, dict]:
+    """Load review classifications only from manifest-bound, PIT-eligible bytes.
+
+    The review file is a generated snapshot, not a timeless lookup table.
+    Its generation timestamp must be no later than the requested decision
+    cutoff; malformed or future snapshots are withheld.
+    """
+    raw = _verified_artifact_bytes("reviews.jsonl", REVIEWS_JSON)
+    if raw is None:
         return {}
     try:
-        doc = json.loads(REVIEWS_JSON.read_text())
-    except (OSError, json.JSONDecodeError):
+        doc = json.loads(raw)
+        if not isinstance(doc, dict) or not isinstance(doc.get("results"), list):
+            return {}
+        generated = datetime.fromisoformat(
+            str(doc.get("generated_at") or "").replace("Z", "+00:00"))
+        cutoff = datetime.fromisoformat(
+            (as_of or datetime.now(timezone.utc).isoformat()).replace(
+                "Z", "+00:00"))
+        if generated.tzinfo is None:
+            generated = generated.replace(tzinfo=timezone.utc)
+        if cutoff.tzinfo is None:
+            cutoff = cutoff.replace(tzinfo=timezone.utc)
+        if generated > cutoff:
+            return {}
+    except (ValueError, TypeError, OverflowError):
         return {}
     out = {}
-    for r in doc.get("results") or []:
+    for r in doc["results"]:
+        if not isinstance(r, dict):
+            continue
         sym = str(r.get("symbol") or "").upper()
         if sym:
             out[sym] = {
@@ -385,11 +488,12 @@ def financial_overview(symbol: str, as_of: str | None = None
             "review": _unavailable("reviews_file_missing"),
         })
         return base
+    cutoff = as_of or datetime.now(timezone.utc).isoformat()
     try:
         fund_rec = _latest(r for r in _records("fundamental_observation",
-                                               as_of)
+                                               cutoff)
                            if _rec_symbol(r) == sym)
-        val_rec = _latest(r for r in _records("valuation", as_of)
+        val_rec = _latest(r for r in _records("valuation", cutoff)
                           if _rec_symbol(r) == sym)
     except FinancialDataServiceError as exc:
         base["fundamentals"] = _unavailable(f"evidence_integrity_{exc}")
@@ -397,7 +501,7 @@ def financial_overview(symbol: str, as_of: str | None = None
         base["review"] = _unavailable("not_evaluated")
         base["manifest_verification"] = _manifest_verification()
         return base
-    reviews = _load_reviews()
+    reviews = _load_reviews(cutoff)
     q, c, qsummary = _quarantine_counts()
     base.update({
         "manifest_verification": _manifest_verification(),

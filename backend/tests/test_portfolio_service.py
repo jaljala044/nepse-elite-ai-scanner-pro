@@ -346,6 +346,20 @@ class PortfolioServiceTests(unittest.TestCase):
             )
 
 
+    def test_alert_open_holding_check_preserves_large_decimal_share_quantities(self):
+        huge = "999999999999999999999999999999"
+        remaining = "1"
+        sold = str(int(huge) - int(remaining))
+        self.tx("BUY", huge, "100", "0", "2026-01-01")
+        self.tx("SELL", sold, "100", "0", "2026-01-02")
+        created = service.create_alert_rule(
+            self.owner, self.portfolio["id"], symbol="CFCL",
+            rule_type="price_above", config={"threshold": "125"},
+        )
+        self.assertEqual(created["symbol"], "CFCL")
+        position = service.portfolio_positions(self.owner, self.portfolio["id"])
+        self.assertEqual(position[0]["quantity"], remaining)
+
     def test_alert_rule_capacity_is_bounded_per_portfolio(self):
         now = "2026-01-01T00:00:00+00:00"
         with service._connect() as con:

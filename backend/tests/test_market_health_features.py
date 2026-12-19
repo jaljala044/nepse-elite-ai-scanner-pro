@@ -65,5 +65,54 @@ class MarketHealthFeaturesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             market_health_features(data, decision_session="2026-11-25")
 
+    def test_partial_bull_is_selective_only(self):
+        for missing in ("volatility", "sector_participation"):
+            with self.subTest(missing=missing):
+                data = components({"trend": 80, "breadth": 75, "turnover": 70,
+                                   "sector_participation": 65, "volatility": 60})
+                del data[missing]
+                result = market_health_features(data, decision_session="2026-11-25")
+                self.assertEqual(result["regime"], "bull")
+                self.assertEqual(result["trading_posture"], "trade_selectively")
+                self.assertEqual(result["coverage_pct"], 85)
+                self.assertEqual(result["confidence"], "MEDIUM")
+                self.assertIsNone(result["component_scores"][missing])
+
+    def test_stale_volatility_cannot_authorize_aggressive_posture(self):
+        data = components({"trend": 80, "breadth": 75, "turnover": 70,
+                           "sector_participation": 65, "volatility": 60})
+        data["volatility"]["as_of_session"] = "2026-11-24"
+        result = market_health_features(data, decision_session="2026-11-25")
+        self.assertEqual(result["trading_posture"], "trade_selectively")
+        self.assertEqual(result["withheld_reasons"]["volatility"], "as_of_session_mismatch")
+
+    def test_missing_required_component_is_low_confidence_even_at_custom_coverage(self):
+        result = market_health_features(components({
+            "trend": 80, "breadth": 75, "sector_participation": 65, "volatility": 60,
+        }), decision_session="2026-11-25", minimum_coverage_pct=80)
+        self.assertEqual(result["coverage_pct"], 80)
+        self.assertEqual(result["status"], "insufficient_evidence")
+        self.assertEqual(result["regime"], "unknown")
+        self.assertEqual(result["confidence"], "LOW")
+        self.assertEqual(result["trading_posture"], "preserve_capital")
+
+    def test_borderline_trend_does_not_round_into_bull(self):
+        result = market_health_features(components({
+            "trend": 64.99999, "breadth": 75, "turnover": 70,
+            "sector_participation": 65, "volatility": 60,
+        }), decision_session="2026-11-25")
+        self.assertEqual(result["regime"], "markup")
+        self.assertEqual(result["trading_posture"], "trade_selectively")
+        self.assertEqual(result["component_scores"]["trend"], 64.99999)
+
+    def test_borderline_aggregate_does_not_round_into_bull(self):
+        result = market_health_features(components({
+            "trend": 65, "breadth": 65, "turnover": 65,
+            "sector_participation": 65, "volatility": 64.99999,
+        }), decision_session="2026-11-25")
+        self.assertEqual(result["regime"], "markup")
+        self.assertEqual(result["market_health_score"], 65.0)
+        self.assertEqual(result["trading_posture"], "trade_selectively")
+
 if __name__ == "__main__":
     unittest.main()

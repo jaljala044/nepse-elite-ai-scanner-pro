@@ -80,6 +80,11 @@ unsupported. No existing archive is overwritten or deleted.
 The stable config-sidecar lock coordinates current appenders with rotation,
 and rotation also locks the current ledger inode for compatibility with older
 appenders.
+The first configured continuation also pins the original legacy-ledger path,
+digest and head as an idempotent retry alias. If that source file still exists,
+its exact digest and head are rechecked; if it has been retired, the pinned
+path identity routes the retry to the current signed history without reading
+or recreating the old ledger.
 For the initial handoff from a legacy ledger, the caller must explicitly attest
 that all writer/provider processes are quiesced and restarted/reloaded. The API
 refuses a maintenance rotation without that attestation. This remains an
@@ -106,7 +111,11 @@ continuation crashes, and post-replacement crashes. The history verifier is boun
 manifest/archive/checkpoint reads per retry, including predecessor-manifest
 discovery; exceeding either limit fails closed. Predecessor lookup is by the
 pinned manifest digest across regular JSON manifests in the private root, not
-by a publisher-specific filename convention. The exact-head
+by a publisher-specific filename convention. The publisher preflights the next
+generation against the same byte budget before writing its manifest, so it
+cannot successfully pin a generation that the next continuation cannot read.
+At the byte boundary, idempotent retries remain available; new writes fail
+closed until an operator performs a reviewed history compaction. The exact-head
 backend test run for these latest additions is pending; do not treat
 implementation or test addition as test acceptance.
 

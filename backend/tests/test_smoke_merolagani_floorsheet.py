@@ -1,6 +1,6 @@
 import unittest
 
-from smoke_merolagani_floorsheet import aggregate_transactions
+from smoke_merolagani_floorsheet import aggregate_transactions, counts_reconcile
 
 
 class MerolaganiAggregateTests(unittest.TestCase):
@@ -17,6 +17,13 @@ class MerolaganiAggregateTests(unittest.TestCase):
         self.assertEqual(result["low"], 99)
         self.assertEqual(result["volume"], 60)
         self.assertEqual(result["trade_count"], 3)
+
+    def test_count_reconciliation_requires_all_four_counts_to_match(self):
+        self.assertTrue(counts_reconcile(10, 10, 10, 10))
+        self.assertFalse(counts_reconcile(10, None, 10, 10))
+        self.assertFalse(counts_reconcile(10, 10, 9, 10))
+        self.assertFalse(counts_reconcile(10, 10, 10, 9))
+
 
     def test_missing_trade_fields_fail_closed(self):
         with self.assertRaises(ValueError):

@@ -281,6 +281,22 @@ def _atomic_replace_config(config_path: Path, config_bytes: bytes,
         os.close(directory_fd)
 
 
+def _assert_history_budget(root: Path, archive_bytes: bytes,
+                          checkpoint_bytes: bytes, manifest_bytes: bytes) -> None:
+    """Fail before publication if the retained artifact set would exceed its scan budget."""
+    total = len(archive_bytes) + len(checkpoint_bytes) + len(manifest_bytes)
+    for item in root.iterdir():
+        if not item.name.startswith(("archive-", "checkpoint-", "manifest-")):
+            continue
+        info = item.lstat()
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            raise ValueError("rotation_history_artifact_type_invalid")
+        total += info.st_size
+        if total > MAX_ROTATION_HISTORY_BYTES:
+            raise ValueError("rotation_history_byte_budget_exhausted")
+    if total > MAX_ROTATION_HISTORY_BYTES:
+        raise ValueError("rotation_history_byte_budget_exhausted")
+
 def rotate_promotion_ledger(
     config_path: str | Path,
     *,
@@ -461,6 +477,7 @@ def rotate_promotion_ledger(
             )
             if len(manifest) > 256 * 1024:
                 raise ValueError("rotation_manifest_size_limit_exceeded")
+            _assert_history_budget(root, archive_bytes, checkpoint, manifest)
             root_fd = os.open(
                 str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
                 | getattr(os, "O_NOFOLLOW", 0),

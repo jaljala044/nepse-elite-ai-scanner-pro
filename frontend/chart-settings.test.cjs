@@ -225,13 +225,13 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal([...JSON.parse(unicodeStore.get(layoutKey))[0].name].length,40);
 
  // Legacy names containing an internal tab remain readable, but new saves reject it.
- const legacyNameStore=new Map([[layoutKey,JSON.stringify([{id:"legacy-layout",name:"Swing\\tprivate",layout:trendLayout.layout}])]]);
+ const legacyNameStore=new Map([[layoutKey,JSON.stringify([{id:"legacy-layout",name:"Swing\tprivate",layout:trendLayout.layout}])]]);
  const legacyNameApp=boot(legacyNameStore);
  legacyNameApp.element("chart-layout-list").value="legacy-layout";
  await legacyNameApp.fire("chart-layout-load","click");await legacyNameApp.settle();
  assert.match(legacyNameApp.element("chart-layout-status").textContent,/Loaded browser-local layout/);
  const unicodeSpaceStore=new Map(),unicodeSpaceApp=boot(unicodeSpaceStore);
- unicodeSpaceApp.element("chart-layout-name").value="\\u0085Swing";
+ unicodeSpaceApp.element("chart-layout-name").value="\u0085Swing";
  await unicodeSpaceApp.fire("chart-layout-save","click");
  assert.match(unicodeSpaceApp.element("chart-layout-status").textContent,/without control characters/);
  assert.equal(unicodeSpaceStore.has(layoutKey),false);

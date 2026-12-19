@@ -155,7 +155,51 @@ class InstrumentManifestTests(unittest.TestCase):
 
 
 class PinnedIdentityLookupTests(unittest.TestCase):
-    """Synthetic manifests only; these tests do not certify real instruments."""
+    """Synthetic fixtures plus a review-only historical snapshot; no production certification."""
+
+    def test_review_only_328_snapshot_is_date_pinned_and_never_promotes(self):
+        import hashlib
+        from pathlib import Path
+        from app.instrument_manifest import load_pinned_security_lookup
+
+        manifest_path = (
+            Path(__file__).resolve().parents[2]
+            / "data/reference/instrument_manifest_review_only_2026-11-26.json"
+        )
+        raw = manifest_path.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+
+        lookup = load_pinned_security_lookup(
+            manifest_path,
+            trusted_sha256=digest,
+            decision_cutoff="2026-11-26T16:15:00Z",
+        )
+        equity = lookup("ADBL")
+        fund = lookup("SEF")
+        alternative = lookup("NESDO")
+        self.assertIsNotNone(equity)
+        self.assertEqual(equity["instrument_type"], "equity")
+        self.assertEqual(equity["valid_from"], "2026-11-26")
+        self.assertTrue(equity["identity_lookup_allowed"])
+        self.assertFalse(equity["promotion_allowed"])
+        self.assertIsNotNone(fund)
+        self.assertEqual(fund["instrument_type"], "mutual_fund")
+        self.assertFalse(fund["promotion_allowed"])
+        self.assertIsNotNone(alternative)
+        self.assertEqual(alternative["source_tier"], "credible_alternative")
+        self.assertFalse(alternative["promotion_allowed"])
+
+        # Exact as-of matching and publication-before-cutoff are mandatory.
+        wrong_day = load_pinned_security_lookup(
+            manifest_path, trusted_sha256=digest,
+            decision_cutoff="2026-12-19T00:00:00Z",
+        )
+        self.assertIsNone(wrong_day("ADBL"))
+        before_publication = load_pinned_security_lookup(
+            manifest_path, trusted_sha256=digest,
+            decision_cutoff="2026-11-26T16:00:00Z",
+        )
+        self.assertIsNone(before_publication("ADBL"))
 
     def setUp(self):
         import tempfile

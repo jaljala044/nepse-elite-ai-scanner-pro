@@ -232,6 +232,7 @@ function clearRemoteDirty(){try{localStorage.removeItem(syncStateKey);}catch{}}
 async function syncRemotePreferences(){
  if(!remoteReady)return false;
  if(remoteConflict)return false;
+ const generationAtStart=localChangesSinceLoad;
  try{
   const raw=localStorage.getItem(settingsKey);
   const settings=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
@@ -248,7 +249,7 @@ async function syncRemotePreferences(){
   const saved=await response.json();
   if(!Number.isInteger(saved.revision)||saved.revision!==remoteRevision+1)throw Error("Account preference revision could not be verified");
   remoteRevision=saved.revision;remoteSyncMessage="Account preferences synchronized.";
-  clearRemoteDirty();
+  if(localChangesSinceLoad===generationAtStart)clearRemoteDirty();else markRemoteDirty();
   const panel=el("chart-sync-conflict");if(panel)panel.hidden=true;
   return true;
  }catch{
@@ -317,6 +318,7 @@ async function initializeRemotePreferences(){
   if(remote.revision===0){
    const localRaw=localStorage.getItem(settingsKey),layoutRaw=localStorage.getItem(layoutKey);
    if(localRaw!==null||layoutRaw!==null){
+    markRemoteDirty();
     const localSettings=localRaw===null?defaultSettings():(normalizeSettings(JSON.parse(localRaw))||defaultSettings());
     let localLayouts=[];try{localLayouts=readLayouts();}catch{localLayouts=[];}
     const migration=await remoteRequest("PUT",{expected_revision:0,snapshot:{schema_version:1,settings:localSettings,layouts:localLayouts}});
@@ -331,6 +333,7 @@ async function initializeRemotePreferences(){
      remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;markRemoteDirty();
      void queueRemoteSync();return true;
     }
+    clearRemoteDirty();
    }
   }else if(localChangesSinceLoad>startingGeneration){
    remoteConflict=true;remoteSyncMessage="Local edits made during account loading conflict with a saved account revision. Choose which version to keep.";showRemoteConflict(remoteSyncMessage);return false;

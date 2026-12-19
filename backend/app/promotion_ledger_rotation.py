@@ -546,6 +546,8 @@ def rotate_promotion_ledger(
         raise ValueError("rotation_paths_must_be_absolute")
     if config.is_symlink() or not config.is_file():
         raise ValueError("rotation_config_must_be_regular_file")
+    if config.resolve(strict=True) != config:
+        raise ValueError("rotation_config_must_be_canonical_file")
     if stat.S_IMODE(config.stat().st_mode) & 0o077:
         raise ValueError("rotation_config_must_be_private")
     if root.resolve(strict=True) != root or not root.is_dir():

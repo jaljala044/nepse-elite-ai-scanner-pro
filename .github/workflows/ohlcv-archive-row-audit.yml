@@ -456,7 +456,7 @@ jobs:
       - name: Verify pinned historical transaction records
         run: |
           test "$(git -C historical-source rev-parse HEAD)" = "c87b9d774fdd3ee46c3e96af9b72c810347ef47"
-          python -m unittest backend/tests/test_verify_ohlcv_historical_floorsheet_manifest.py
+          PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_verify_ohlcv_historical_floorsheet_manifest.py'
           python backend/verify_ohlcv_historical_floorsheet_manifest.py \
             --manifest data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json \
             --source-root historical-source

@@ -2,6 +2,27 @@
 
 **Status: implementation contract only. Not a source approval, certification, or production activation.**
 
+## Current deployment state (2026-12-18)
+
+The repository's deployment record currently says that external staging has
+**not been deployed**: no owner-provisioned host, persistent volume, domain/TLS
+configuration or deployment secrets are recorded. The staging deployment
+guide likewise labels the staging URL as not deployed and describes the host
+setup as a future owner action. CI staging acceptance validates the deployment
+package and its test environment; it does not establish that a live hosted
+backend or Reviewed Risk Provider exists.
+
+Accordingly, for this repository's current acceptance gate, the Reviewed Risk
+Provider and its deployed manifest must be treated as **NOT PROVISIONED /
+NOT VERIFIED**. There is no basis to recover or migrate a live manifest from
+the available repository artifacts. Do not create a synthetic manifest or
+configuration to satisfy this gate. If an operator later provisions a real
+provider, they must supply the exact immutable manifest bytes, trusted digest,
+deployment identifier and associated evidence through the documented
+independent review and staging acceptance process. This status may be changed
+only on verifiable operator deployment evidence, not on CI success alone.
+
+
 The authenticated `POST /v1/research/horizon-screen` route is fail-closed. It returns `NO_TRADE` when `NEPSE_REVIEWED_RISK_CONFIG` is unset or the deployment configuration cannot be verified. Do not install a placeholder, synthetic, empty, or caller-supplied configuration to make the route appear available.
 
 ## Server startup
@@ -61,6 +82,16 @@ Before the provider is installed, the loader:
 
 Each request still revalidates the decision-date identity snapshot, evidence rows, exact raw capture bytes, normalized-row digest, reviewer signature, promotion ledger state, symbol/security ID, horizon, cutoff, policy version and evidence freshness. Startup verification is not a substitute for per-request verification.
 
+## Identity-source compatibility note
+
+The identity manifest accepts only the explicitly approved source tiers
+`primary`, `owner_provided`, and `credible_alternative`. Unknown tiers,
+including generic `secondary`, fail validation. A successful identity lookup
+is not a promotion authorization: each lookup result explicitly reports
+`promotion_allowed: false`. Data admission still requires the separate
+raw-capture, normalized-record, reviewer-attestation, and promotion-ledger
+checks described below.
+
 ## Required deployment artifacts
 
 A production operator must supply and independently approve:
@@ -75,6 +106,54 @@ A production operator must supply and independently approve:
 **Current identity-loader limitation:** The owner-approved source-discovery policy above permits credible, independently assessed alternatives, but the current canonical identity manifest loader still requires every active manifest row to have independently supported `primary`-tier identity evidence and a source record ID. Until the deferred identity-policy change is implemented and independently reviewed, a secondary-tier manifest may pass file and digest checks but will fail request-time canonical identity validation. Do not relabel secondary evidence as primary to bypass this restriction; keep the affected reviewed evaluation unavailable / `NO_TRADE` until the policy and loader are brought into alignment.
 
 The generic bronze evidence store must retain records as `review_required` / `provisional`; these labels alone do not qualify a row. A row may be read for research only after the exact raw capture, normalized record, reviewer signature and pinned promotion-ledger event independently verify. Do not rewrite bronze labels to `verified` / `final`: the readback contract rejects those altered states. A digest pin, caller-supplied trust label, or synthetic test fixture does not independently qualify a source.
+
+## Existing-manifest compatibility and migration preflight
+
+The current manifest loader requires every lifecycle row (including expired and
+delisted rows retained for point-in-time identity history) to contain nonempty
+`source_tier` and `source_record_id` values. A previously pinned schema-v1
+manifest created before those fields were required may therefore fail the new
+loader even when its active instruments are unchanged. A matching SHA-256 pin
+proves byte identity only; it does not prove compatibility with the current
+row contract.
+The candidate validator also rejects generic `secondary` and unknown source
+tiers; do not infer or synthesize a tier during migration.
+
+**Do not switch a configured Reviewed Risk Provider to this loader until the
+exact deployed manifest has passed a preflight using the exact candidate
+application revision.** The preflight must:
+
+1. Read the currently deployed manifest read-only and record its exact SHA-256,
+   schema version, row count, and deployment identifier. Do not edit the
+   deployed file in place.
+2. Run the candidate revision's `validate_instrument_manifest` against every
+   lifecycle row using the manifest's declared `as_of` date. The check must
+   include inactive, expired, suspended and delisted rows, not only the active
+   328-instrument subset.
+3. If any row lacks `source_tier` or `source_record_id`, produce a separate
+   migration candidate. Populate `source_tier` only from verifiable source
+   evidence. Populate `source_record_id` only with the exact source-system
+   record locator; never invent an ID, copy an evidence label into that field,
+   or infer a primary tier from an old configuration.
+4. Revalidate the complete candidate for 281 active equities, 47 active mutual
+   funds, unique security IDs and symbols, non-overlapping effective dates,
+   valid source tiers, and nonempty traceable evidence locators. Preserve all
+   historical lifecycle rows and their effective dates.
+5. Have an independent reviewer compare the old and candidate manifests,
+   confirm every changed row against its cited source record, and sign off on
+   the candidate SHA-256. Keep the old manifest and its hash available for
+   rollback; publish the candidate as a new immutable version.
+6. Test the exact candidate bytes and hash in staging with the exact candidate
+   application revision. Only after successful provider startup and the
+   authenticated negative/positive acceptance suite may the operator update
+   the deployment pin. If preflight or staging fails, retain the existing
+   deployment unchanged and keep the route fail-closed.
+
+This procedure is a deployment gate, not an automatic migration and not an
+approval of any source. No production manifest, source record, identity, or
+review key is synthesized by this repository change. If the existing deployed
+manifest is unavailable to the reviewer, compatibility remains unverified and
+the provider must not be switched over.
 
 ## Operational acceptance
 

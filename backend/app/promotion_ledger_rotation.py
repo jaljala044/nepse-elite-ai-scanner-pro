@@ -114,29 +114,54 @@ def _find_historical_decision(
     manifest_path = Path(current.get("rotation_manifest_path", ""))
     found = None
     scanned_bytes = 0
+    # Index supported manifest names once. Discovery reads are charged to the
+    # same cumulative budget as archive/checkpoint verification, and the
+    # indexed bytes are reused rather than reopened on every predecessor hop.
+    manifest_index: dict[str, list[tuple[Path, bytes]]] = {}
+    small_file_bytes: dict[Path, bytes] = {}
+    scanned_file_count = 0
+    for item in root.iterdir():
+        if (item.parent != root or item.is_symlink()
+                or item.name.endswith(".rotation.lock")):
+            continue
+        try:
+            item_info = item.lstat()
+        except FileNotFoundError:
+            continue
+        # The provider accepts any direct-child manifest basename, including
+        # names without a .json suffix. Manifests are capped at 256 KiB, so
+        # inspect every small regular file. Cache those exact bytes so archive
+        # and checkpoint verification can reuse discovery reads rather than
+        # reading the same files twice against the cumulative scan budget.
+        if not stat.S_ISREG(item_info.st_mode) or item_info.st_size > 256 * 1024:
+            continue
+        raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
+        scanned_bytes += len(raw)
+        scanned_file_count += 1
+        small_file_bytes[item] = raw
+        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 3:
+            raise ValueError("rotation_history_scan_limit_exceeded")
+        try:
+            preview = json.loads(
+                raw.decode("utf-8"), object_pairs_hook=_unique_json_object,
+            )
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+            continue
+        if (not isinstance(preview, dict) or type(preview.get("schema_version")) is not int
+                or preview.get("schema_version") != 1
+                or not isinstance(preview.get("archive_name"), str)
+                or not isinstance(preview.get("checkpoint_name"), str)
+                or not isinstance(preview.get("signature"), str)):
+            continue
+        manifest_index.setdefault(hashlib.sha256(raw).hexdigest(), []).append((item, raw))
 
     for gen in range(generation, 0, -1):
+        matches = manifest_index.get(expected_digest, [])
         if gen == generation:
-            candidate = manifest_path
-        else:
-            matches = []
-            for item in root.iterdir():
-                if (item.name.startswith(f"manifest-g{gen}-")
-                        and item.name.endswith(".json")
-                        and item.parent == root and not item.is_symlink()):
-                    raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
-                    if hashlib.sha256(raw).hexdigest() == expected_digest:
-                        matches.append(item)
-            if len(matches) != 1:
-                raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
-            candidate = matches[0]
-
-        manifest_bytes = _read_regular_file(
-            str(candidate), limit=256 * 1024, private=True,
-        )
-        scanned_bytes += len(manifest_bytes)
-        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
-            raise ValueError("rotation_history_scan_limit_exceeded")
+            matches = [(path, raw) for path, raw in matches if path == manifest_path]
+        if len(matches) != 1:
+            raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
+        candidate, manifest_bytes = matches[0]
         if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
             raise ValueError("rotation_history_manifest_digest_mismatch")
         try:
@@ -159,13 +184,18 @@ def _find_historical_decision(
             raise ValueError("rotation_history_artifact_name_invalid")
         archive_path = root / archive_name
         checkpoint_path = root / checkpoint_name
-        archive_bytes = _read_regular_file(
-            str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
-        )
-        checkpoint_bytes = _read_regular_file(
-            str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
-        )
-        scanned_bytes += len(archive_bytes) + len(checkpoint_bytes)
+        archive_bytes = small_file_bytes.get(archive_path)
+        if archive_bytes is None:
+            archive_bytes = _read_regular_file(
+                str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
+            )
+            scanned_bytes += len(archive_bytes)
+        checkpoint_bytes = small_file_bytes.get(checkpoint_path)
+        if checkpoint_bytes is None:
+            checkpoint_bytes = _read_regular_file(
+                str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
+            )
+            scanned_bytes += len(checkpoint_bytes)
         if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
             raise ValueError("rotation_history_scan_limit_exceeded")
         verified = verify_rotation_artifacts(
@@ -206,13 +236,89 @@ def _write_all(fd: int, payload: bytes) -> None:
 
 def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(name, flags, 0o600, dir_fd=root_fd)
+    try:
+        fd = os.open(name, flags, 0o600, dir_fd=root_fd)
+    except FileExistsError:
+        # A retry may encounter a complete artifact set from a crash before
+        # the config pin. Reuse only byte-identical regular files; never replace
+        # or delete an existing signed artifact.
+        existing_fd = os.open(
+            name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
+        )
+        try:
+            info = os.fstat(existing_fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_size != len(payload)
+                    or stat.S_IMODE(info.st_mode) & 0o077):
+                raise ValueError("rotation_existing_artifact_conflict")
+            chunks = []
+            while True:
+                chunk = os.read(existing_fd, 65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            if b"".join(chunks) != payload:
+                raise ValueError("rotation_existing_artifact_conflict")
+            return
+        finally:
+            os.close(existing_fd)
     try:
         _write_all(fd, payload)
         os.fchmod(fd, 0o400)
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def _validate_candidate_config(config_path: Path, config_bytes: bytes) -> None:
+    """Load the exact proposed provider config before replacing the active pin."""
+    parent = config_path.parent
+    if parent.resolve(strict=True) != parent:
+        raise ValueError("rotation_config_parent_not_canonical")
+    directory_fd = os.open(
+        str(parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0),
+    )
+    temp_name = f".{config_path.name}.candidate-{secrets.token_hex(12)}.tmp"
+    fd = None
+    try:
+        fd = os.open(
+            temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=directory_fd,
+        )
+        _write_all(fd, config_bytes)
+        os.fchmod(fd, 0o600)
+        os.fsync(fd)
+        os.close(fd)
+        fd = None
+        candidate_path = parent / temp_name
+        if load_reviewed_risk_provider(candidate_path) is None:
+            raise ValueError("rotation_candidate_provider_validation_failed")
+    finally:
+        try:
+            if fd is not None:
+                os.close(fd)
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+            else:
+                os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+
+
+def _fsync_config_directory(config_path: Path) -> None:
+    parent = config_path.parent
+    if parent.resolve(strict=True) != parent:
+        raise ValueError("rotation_config_parent_not_canonical")
+    directory_fd = os.open(
+        str(parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0),
+    )
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
 
 
 def _atomic_replace_config(config_path: Path, config_bytes: bytes,
@@ -271,13 +377,62 @@ def _atomic_replace_config(config_path: Path, config_bytes: bytes,
         if failure_hook:
             failure_hook("config_atomic_replace")
     finally:
-        if fd is not None:
-            os.close(fd)
         try:
-            os.unlink(temp_name, dir_fd=directory_fd)
+            if fd is not None:
+                os.close(fd)
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+        finally:
+            os.close(directory_fd)
+
+
+def _assert_history_budget(root: Path, additions: list[dict]) -> None:
+    """Budget new bytes while allowing exact, immutable pre-pin retry reuse."""
+    proposed: dict[str, bytes] = {}
+    for generation in additions:
+        for name_key, bytes_key in (
+            ("archive_name", "archive_bytes"),
+            ("checkpoint_name", "checkpoint_bytes"),
+            ("manifest_name", "manifest_bytes"),
+        ):
+            name, payload = generation[name_key], generation[bytes_key]
+            if name in proposed and proposed[name] != payload:
+                raise ValueError("rotation_retry_artifact_name_conflict")
+            proposed[name] = payload
+
+    total = 0
+    for name, payload in proposed.items():
+        path = root / name
+        try:
+            info = path.lstat()
         except FileNotFoundError:
-            pass
-        os.close(directory_fd)
+            total += len(payload)
+            continue
+        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
+                or stat.S_IMODE(info.st_mode) & 0o077):
+            raise ValueError("rotation_history_artifact_type_invalid")
+        existing = _read_regular_file(str(path), limit=len(payload), private=True)
+        if existing != payload:
+            raise ValueError("rotation_retry_artifact_content_conflict")
+        # Count an existing exact artifact once, but do not charge the proposed
+        # payload a second time. It will be skipped in the inventory below.
+        total += info.st_size
+
+    for item in root.iterdir():
+        if not item.name.startswith(("archive-", "checkpoint-", "manifest-")):
+            continue
+        info = item.lstat()
+        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
+                or stat.S_IMODE(info.st_mode) & 0o077):
+            raise ValueError("rotation_history_artifact_type_invalid")
+        if item.name not in proposed:
+            total += info.st_size
+        if total > MAX_ROTATION_HISTORY_BYTES:
+            raise ValueError("rotation_history_byte_budget_exhausted")
+    if total > MAX_ROTATION_HISTORY_BYTES:
+        raise ValueError("rotation_history_byte_budget_exhausted")
 
 
 def rotate_promotion_ledger(
@@ -322,7 +477,7 @@ def rotate_promotion_ledger(
         raise ValueError("rotation_root_must_be_private")
     if type(signing_key) is not bytes or len(signing_key) < 32:
         raise ValueError("rotation_signing_key_invalid")
-    if not isinstance(signer_id, str) or not signer_id.strip():
+    if not isinstance(signer_id, str) or not signer_id.strip() or len(signer_id) > 128:
         raise ValueError("rotation_signer_id_invalid")
 
     config_snapshot = _read_regular_file(str(config), limit=1024 * 1024, private=True)
@@ -389,6 +544,13 @@ def rotate_promotion_ledger(
             generation = current["rotation_generation"] + 1
             previous_digest = current["rotation_manifest_sha256"]
             signer_keys = dict(current["rotation_signer_keys_b64"])
+            if signer_id in signer_keys:
+                try:
+                    prior_key = base64.b64decode(signer_keys[signer_id], validate=True)
+                except (ValueError, base64.binascii.Error) as exc:
+                    raise ValueError("rotation_history_signer_keys_invalid") from exc
+                if prior_key != signing_key:
+                    raise ValueError("rotation_signer_id_key_change_requires_new_id")
             signer_keys[signer_id] = base64.b64encode(signing_key).decode("ascii")
         else:
             generation = 1
@@ -413,6 +575,10 @@ def rotate_promotion_ledger(
                 source_bytes, append_event, historical_event,
             )
             if was_idempotent:
+                # The previous call may have renamed the pin but failed while
+                # syncing its parent directory. Retry that durability barrier
+                # before acknowledging the already-visible generation.
+                _fsync_config_directory(config)
                 return {
                     "idempotent": True,
                     "event": appended_event,
@@ -423,9 +589,8 @@ def rotate_promotion_ledger(
                 }
             source_audit = verify_promotion_ledger_text(source_bytes.decode("utf-8"))
 
-        def publish_generation(archive_bytes: bytes, gen: int,
-                               prior_manifest_digest: str | None,
-                               prefix: str = "") -> dict:
+        def prepare_generation(archive_bytes: bytes, gen: int,
+                               prior_manifest_digest: str | None) -> dict:
             archive_audit = verify_promotion_ledger_text(archive_bytes.decode("utf-8"))
             if not archive_audit["valid"] or archive_audit["warnings"]:
                 raise ValueError("rotation_source_ledger_invalid_or_unpinned")
@@ -435,7 +600,11 @@ def rotate_promotion_ledger(
             checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
             if not checkpoint_audit["valid"] or checkpoint_audit["warnings"]:
                 raise ValueError("rotation_checkpoint_self_verification_failed")
-            suffix = secrets.token_hex(8)
+            # Content-derived names make a retry after a pre-pin crash
+            # converge on the same immutable artifact set.
+            suffix = hashlib.sha256(
+                archive_bytes + b"\\0" + checkpoint
+            ).hexdigest()[:16]
             archive_name = f"archive-g{gen}-{suffix}.jsonl"
             checkpoint_name = f"checkpoint-g{gen}-{suffix}.jsonl"
             manifest_name = f"manifest-g{gen}-{suffix}.json"
@@ -451,25 +620,8 @@ def rotate_promotion_ledger(
                 signer_id=signer_id,
                 signing_key=signing_key,
             )
-            root_fd = os.open(
-                str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-                | getattr(os, "O_NOFOLLOW", 0),
-            )
-            try:
-                _write_immutable_at(root_fd, archive_name, archive_bytes)
-                if failure_hook:
-                    failure_hook(prefix + "archive_fsync")
-                _write_immutable_at(root_fd, checkpoint_name, checkpoint)
-                if failure_hook:
-                    failure_hook(prefix + "checkpoint_fsync")
-                _write_immutable_at(root_fd, manifest_name, manifest)
-                if failure_hook:
-                    failure_hook(prefix + "manifest_fsync")
-                os.fsync(root_fd)
-                if failure_hook:
-                    failure_hook(prefix + "artifact_directory_fsync")
-            finally:
-                os.close(root_fd)
+            if len(manifest) > 256 * 1024:
+                raise ValueError("rotation_manifest_size_limit_exceeded")
             return {
                 "generation": gen,
                 "archive_name": archive_name,
@@ -486,36 +638,57 @@ def rotate_promotion_ledger(
                 "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
             }
 
+        def write_generation(prepared: dict, prefix: str = "") -> None:
+            root_fd = os.open(
+                str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+                | getattr(os, "O_NOFOLLOW", 0),
+            )
+            try:
+                _write_immutable_at(root_fd, prepared["archive_name"], prepared["archive_bytes"])
+                if failure_hook:
+                    failure_hook(prefix + "archive_fsync")
+                _write_immutable_at(root_fd, prepared["checkpoint_name"], prepared["checkpoint_bytes"])
+                if failure_hook:
+                    failure_hook(prefix + "checkpoint_fsync")
+                _write_immutable_at(root_fd, prepared["manifest_name"], prepared["manifest_bytes"])
+                if failure_hook:
+                    failure_hook(prefix + "manifest_fsync")
+                os.fsync(root_fd)
+                if failure_hook:
+                    failure_hook(prefix + "artifact_directory_fsync")
+            finally:
+                os.close(root_fd)
+
         intermediate = None
         if append_event is not None and len(source_bytes) > MAX_PROMOTION_LEDGER_BYTES:
-            # The full source is already at the reader limit. First publish a
-            # compact generation without the new event, then append the event
-            # to that bounded checkpoint and publish the next generation.
+            if generation + 1 > MAX_ROTATION_HISTORY_GENERATIONS:
+                raise ValueError("rotation_history_generation_budget_exhausted")
+            # Prepare both linked generations entirely in memory. Neither is
+            # written until the combined history and final config budgets pass.
             original_source = _read_regular_file(
                 str(ledger_path), limit=MAX_PROMOTION_LEDGER_BYTES,
             )
-            intermediate = publish_generation(
-                original_source, generation, previous_digest, "intermediate_",
-            )
+            intermediate = prepare_generation(original_source, generation, previous_digest)
             source_bytes, was_idempotent, appended_event = _append_event_to_bytes(
                 intermediate["checkpoint_bytes"], append_event,
             )
             if was_idempotent:
+                _fsync_config_directory(config)
                 return {
                     "idempotent": True, "event": appended_event,
-                    "generation": intermediate["generation"],
-                    "ledger_path": intermediate["checkpoint_path"],
-                    "ledger_head": verify_promotion_ledger_text(
-                        intermediate["checkpoint_bytes"].decode("utf-8")
-                    )["last_event_sha256"],
-                    "ledger_sha256": intermediate["checkpoint_sha256"],
+                    "generation": current.get("rotation_generation", 0),
+                    "ledger_path": str(ledger_path),
+                    "ledger_head": current["ledger_head"],
+                    "ledger_sha256": current["ledger_sha256"],
                 }
             if len(source_bytes) > MAX_PROMOTION_LEDGER_BYTES:
                 raise ValueError("promotion ledger size limit exceeded after checkpoint")
             generation += 1
             previous_digest = intermediate["manifest_sha256"]
 
-        published = publish_generation(source_bytes, generation, previous_digest)
+        if generation > MAX_ROTATION_HISTORY_GENERATIONS:
+            raise ValueError("rotation_history_generation_budget_exhausted")
+        published = prepare_generation(source_bytes, generation, previous_digest)
         checkpoint_bytes = published["checkpoint_bytes"]
         manifest_bytes = published["manifest_bytes"]
         archive_name = published["archive_name"]
@@ -524,6 +697,9 @@ def rotate_promotion_ledger(
         checkpoint_head = published["checkpoint_head"]
         checkpoint_sha256 = published["checkpoint_sha256"]
         updated = dict(current)
+        if "rotation_generation" not in current:
+            updated["rotation_initial_ledger_path"] = str(ledger_path)
+            updated["rotation_initial_ledger_sha256"] = current["ledger_sha256"]
         updated.update({
             "ledger_path": str(root / checkpoint_name),
             "ledger_head": checkpoint_head,
@@ -538,6 +714,14 @@ def rotate_promotion_ledger(
         updated_bytes = (json.dumps(
             updated, sort_keys=True, separators=(",", ":"),
         ) + "\n").encode("utf-8")
+        if len(updated_bytes) > 1024 * 1024:
+            raise ValueError("rotation_provider_config_size_limit_exceeded")
+        additions = ([intermediate] if intermediate is not None else []) + [published]
+        _assert_history_budget(root, additions)
+        if intermediate is not None:
+            write_generation(intermediate, "intermediate_")
+        write_generation(published)
+        _validate_candidate_config(config, updated_bytes)
         _atomic_replace_config(
             config, updated_bytes, current_config_bytes, failure_hook,
         )

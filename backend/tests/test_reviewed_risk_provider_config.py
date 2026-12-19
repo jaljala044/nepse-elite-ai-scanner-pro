@@ -160,6 +160,17 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(provider._config["ledger_path"], Path(self.document["ledger_path"]))
         self.assertEqual(provider._config["ledger_head"], self.document["ledger_head"])
 
+    def test_provider_startup_does_not_require_retired_initial_ledger_alias(self):
+        self.enable_rotation()
+        config = json.loads(self.config.read_text())
+        retired = self.root / "retired-ledger-directory" / "legacy.jsonl"
+        config["rotation_initial_ledger_path"] = str(retired)
+        config["rotation_initial_ledger_sha256"] = "a" * 64
+        self.write_config(config)
+        self.assertFalse(retired.parent.exists())
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(type(provider).__name__, "ReviewedRiskProvider")
+
     def test_rotation_rejects_tampered_archive_and_checkpoint(self):
         _root, archive_path, checkpoint_path, _manifest_path = self.enable_rotation()
         archive_path.write_bytes(archive_path.read_bytes() + b"tamper")
@@ -481,6 +492,27 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             {"record-continuation"},
         )
 
+        with self.assertRaisesRegex(ValueError, "rotation_signer_id_key_change_requires_new_id"):
+            append_promotion_event(
+                Path(first["checkpoint_path"]),
+                {"decision_id": "refused-key-replacement", "action": "revoke",
+                 "record_id": "record-continuation", "accepted": False},
+                rotation_config_path=self.config,
+                rotation_root=rotation_root,
+                rotation_signer_id="continuation-test",
+                rotation_signing_key=b"different-continuation-signing-key-material-32-bytes",
+            )
+
+        # A provider-valid configured basename such as rotation.json must
+        # remain discoverable after generation 1 becomes a predecessor.
+        first_manifest = Path(first["manifest_path"])
+        legacy_manifest = rotation_root / "legacy"
+        first_manifest.rename(legacy_manifest)
+        config = json.loads(self.config.read_text())
+        config["rotation_manifest_path"] = str(legacy_manifest)
+        self.config.write_text(json.dumps(config, sort_keys=True, separators=(",", ":")) + "\n")
+        self.config.chmod(0o600)
+
         event = {
             "decision_id": "continuation-reject",
             "action": "reject", "record_id": "record-continuation",
@@ -496,6 +528,19 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertFalse(second["idempotent"])
         self.assertEqual(second["generation"], 2)
         self.assertEqual(active_promoted_record_ids(Path(second["checkpoint_path"])), set())
+        wrong_root = self.root / "wrong-rotation-root"
+        wrong_root.mkdir(mode=0o700)
+        wrong_root.chmod(0o700)
+        with self.assertRaisesRegex(ValueError, "promotion_ledger_rotation_path_mismatch"):
+            append_promotion_event(
+                Path(first["checkpoint_path"]),
+                {"decision_id": "stale-path-wrong-root", "action": "revoke",
+                 "record_id": "record-continuation", "accepted": False},
+                rotation_config_path=self.config,
+                rotation_root=wrong_root,
+                rotation_signer_id="continuation-test",
+                rotation_signing_key=key,
+            )
         provider = load_reviewed_risk_provider(self.config)
         self.assertEqual(provider._config["ledger_head"], second["ledger_head"])
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)
@@ -521,6 +566,16 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             {"record-continuation"},
         )
 
+        from unittest.mock import patch
+        with patch("app.promotion_ledger_rotation.os.fsync", side_effect=OSError("directory fsync failed")):
+            with self.assertRaisesRegex(OSError, "directory fsync failed"):
+                append_promotion_event(
+                    Path(first["checkpoint_path"]), event,
+                    rotation_config_path=self.config,
+                    rotation_root=rotation_root,
+                    rotation_signer_id="continuation-test",
+                    rotation_signing_key=key,
+                )
         retry = append_promotion_event(
             Path(first["checkpoint_path"]), event,
             rotation_config_path=self.config,
@@ -535,7 +590,125 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             third["ledger_head"],
         )
 
+    def test_invalid_candidate_provider_config_never_replaces_active_pin(self):
+        import app.promotion_ledger_rotation as rotation
+        real_loader = rotation.load_reviewed_risk_provider
+        rotation_root = self.root / "rotation-candidate-validation"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        before_config = self.config.read_bytes()
+        with patch.object(rotation, "load_reviewed_risk_provider", side_effect=[
+            real_loader(self.config), ValueError("candidate rejected"),
+        ]):
+            with self.assertRaisesRegex(ValueError, "candidate rejected"):
+                rotation.rotate_promotion_ledger(
+                    self.config, rotation_root=rotation_root, writers_quiesced=True,
+                    signer_id="candidate-validation",
+                    signing_key=b"candidate-validation-signing-key-material-32-bytes",
+                )
+        self.assertEqual(self.config.read_bytes(), before_config)
+        self.assertFalse(list(self.root.glob(".*.candidate-*.tmp")))
+    def test_rotation_signer_id_length_is_rejected_before_publication(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        rotation_root = self.root / "rotation-oversized-signer"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        with self.assertRaisesRegex(ValueError, "rotation_signer_id_invalid"):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
+                signer_id="x" * (256 * 1024),
+                signing_key=b"oversized-signer-test-key-material-at-least-32-bytes",
+            )
+        self.assertFalse(any(rotation_root.iterdir()))
+
+    def test_generation_budget_is_checked_before_publishing_next_generation(self):
+        from unittest.mock import patch
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        rotation_root = self.root / "rotation-generation-budget"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"generation-budget-test-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="generation-budget", signing_key=key,
+        )
+        original_config = self.config.read_bytes()
+        with patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_GENERATIONS", 1):
+            with self.assertRaisesRegex(ValueError, "rotation_history_generation_budget_exhausted"):
+                append_promotion_event(
+                    Path(first["checkpoint_path"]),
+                    {"decision_id": "beyond-generation-budget", "action": "revoke",
+                     "record_id": None, "accepted": False},
+                    rotation_config_path=self.config, rotation_root=rotation_root,
+                    rotation_signer_id="generation-budget", rotation_signing_key=key,
+                )
+        self.assertEqual(self.config.read_bytes(), original_config)
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
+    def test_history_byte_budget_is_checked_before_next_generation_publication(self):
+        from unittest.mock import patch
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        rotation_root = self.root / "rotation-byte-budget"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"byte-budget-test-signing-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="byte-budget", signing_key=key,
+        )
+        existing_bytes = sum(
+            item.stat().st_size for item in rotation_root.iterdir()
+            if item.name.startswith(("archive-", "checkpoint-", "manifest-"))
+        )
+        before_names = {item.name for item in rotation_root.iterdir()}
+        before_config = self.config.read_bytes()
+        with patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_BYTES", existing_bytes + 1):
+            with self.assertRaisesRegex(ValueError, "rotation_history_byte_budget_exhausted"):
+                append_promotion_event(
+                    Path(first["checkpoint_path"]),
+                    {"decision_id": "beyond-byte-budget", "action": "revoke",
+                     "record_id": None, "accepted": False},
+                    rotation_config_path=self.config, rotation_root=rotation_root,
+                    rotation_signer_id="byte-budget", rotation_signing_key=key,
+                )
+        # A refused append may still leave the zero-byte flock sidecar created
+        # before the budget check; it is coordination metadata, not a
+        # generation payload, and is excluded from byte accounting above.
+        lock_name = Path(first["checkpoint_path"]).name + ".rotation.lock"
+        lock_path = rotation_root / lock_name
+        if lock_path.exists():
+            self.assertEqual(lock_path.stat().st_size, 0)
+        current_names = {item.name for item in rotation_root.iterdir()}
+        self.assertEqual(
+            {name for name in current_names if name != lock_name},
+            {name for name in before_names if name != lock_name},
+        )
+        self.assertEqual(self.config.read_bytes(), before_config)
+    def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
+        rotation_root = self.root / "rotation-initial-path-retry"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"initial-path-retry-signing-key-material-at-least-32-bytes"
+        event = {
+            "decision_id": "initial-path-retry-decision",
+            "action": "revoke", "record_id": None, "accepted": False,
+        }
+        first = append_promotion_event(
+            self.ledger, event, rotation_config_path=self.config,
+            rotation_root=rotation_root, rotation_signer_id="initial-path-retry",
+            rotation_signing_key=key,
+        )
+        self.assertFalse(first["idempotent"])
+        self.assertEqual(first["generation"], 1)
+        retry = append_promotion_event(
+            self.ledger, event, rotation_config_path=self.config,
+            rotation_root=rotation_root, rotation_signer_id="initial-path-retry",
+            rotation_signing_key=key,
+        )
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(retry["generation"], 1)
+        self.assertEqual(retry["event"]["decision_id"], event["decision_id"])
     def test_continuation_crash_before_pin_keeps_previous_generation_authoritative(self):
+        import app.promotion_ledger_rotation as rotation
         from app.promotion_ledger_rotation import (
             append_rotated_promotion_event, rotate_promotion_ledger,
         )
@@ -588,6 +761,30 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             {"record-crash"},
         )
 
+        # The retry must reuse the complete unpinned generation at the exact
+        # retained-history budget boundary instead of charging a second copy.
+        from unittest.mock import patch
+        event = {
+            "decision_id": "crash-continuation-revoke",
+            "action": "revoke", "record_id": "record-crash",
+            "accepted": False,
+        }
+        retained_bytes = sum(
+            item.stat().st_size for item in rotation_root.iterdir()
+            if item.name.startswith(("archive-", "checkpoint-", "manifest-"))
+        )
+        with patch.object(rotation, "MAX_ROTATION_HISTORY_BYTES", retained_bytes):
+            retried = append_rotated_promotion_event(
+                self.config, event, rotation_root=rotation_root,
+                signer_id="continuation-crash", signing_key=key,
+            )
+        self.assertFalse(retried["idempotent"])
+        self.assertEqual(retried["generation"], 2)
+        self.assertEqual(
+            active_promoted_record_ids(Path(retried["checkpoint_path"])),
+            set(),
+        )
+
     def test_rotation_continuation_compacts_before_capacity_blocked_revocation(self):
         import app.promotion_ledger_rotation as rotation
         from app.source_trust_registry import active_promoted_record_ids
@@ -634,6 +831,76 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)
         self.assertEqual(provider._config["ledger_head"], result["ledger_head"])
 
+    def test_compact_pair_byte_budget_is_preflighted_before_either_generation_is_written(self):
+        import app.promotion_ledger_rotation as rotation
+        from app.promotion_ledger_checkpoint import build_rollback_compatible_checkpoint, build_signed_rotation_manifest
+        from app.source_trust_registry import verify_promotion_ledger_text
+
+        for index in range(60):
+            append_promotion_event(self.ledger, {
+                "decision_id": f"paired-budget-fill-{index}",
+                "action": "promote", "record_id": "record-paired-budget",
+                "accepted": True,
+            })
+        source = self.ledger.read_bytes()
+        source_audit = verify_promotion_ledger_text(source.decode("utf-8"))
+        self.document["ledger_head"] = source_audit["last_event_sha256"]
+        self.document["ledger_sha256"] = hashlib.sha256(source).hexdigest()
+        self.write_config()
+        key = b"paired-budget-signing-key-material-at-least-32-bytes"
+        signer_id = "paired-budget"
+        event = {
+            "decision_id": "paired-budget-revocation", "action": "revoke",
+            "record_id": "record-paired-budget", "accepted": False,
+        }
+        intermediate_checkpoint = build_rollback_compatible_checkpoint(
+            source, expected_source_head=source_audit["last_event_sha256"],
+        )
+        intermediate_audit = verify_promotion_ledger_text(intermediate_checkpoint.decode("utf-8"))
+        intermediate_manifest = build_signed_rotation_manifest(
+            generation=1, archive_name="archive-g1-0000000000000000.jsonl",
+            archive_bytes=source, source_head=source_audit["last_event_sha256"],
+            checkpoint_name="checkpoint-g1-0000000000000000.jsonl",
+            checkpoint_bytes=intermediate_checkpoint,
+            checkpoint_head=intermediate_audit["last_event_sha256"],
+            previous_manifest_sha256=None, signer_id=signer_id, signing_key=key,
+        )
+        final_archive, was_idempotent, _ = rotation._append_event_to_bytes(
+            intermediate_checkpoint, event,
+        )
+        self.assertFalse(was_idempotent)
+        final_audit = verify_promotion_ledger_text(final_archive.decode("utf-8"))
+        final_checkpoint = build_rollback_compatible_checkpoint(
+            final_archive, expected_source_head=final_audit["last_event_sha256"],
+        )
+        final_checkpoint_audit = verify_promotion_ledger_text(final_checkpoint.decode("utf-8"))
+        final_manifest = build_signed_rotation_manifest(
+            generation=2, archive_name="archive-g2-0000000000000000.jsonl",
+            archive_bytes=final_archive, source_head=final_audit["last_event_sha256"],
+            checkpoint_name="checkpoint-g2-0000000000000000.jsonl",
+            checkpoint_bytes=final_checkpoint,
+            checkpoint_head=final_checkpoint_audit["last_event_sha256"],
+            previous_manifest_sha256=hashlib.sha256(intermediate_manifest).hexdigest(),
+            signer_id=signer_id, signing_key=key,
+        )
+        intermediate_total = len(source) + len(intermediate_checkpoint) + len(intermediate_manifest)
+        combined_total = intermediate_total + len(final_archive) + len(final_checkpoint) + len(final_manifest)
+        self.assertGreater(combined_total, intermediate_total)
+        rotation_root = self.root / "rotation-paired-budget"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        before_config = self.config.read_bytes()
+        with patch.object(rotation, "MAX_PROMOTION_LEDGER_BYTES", len(source) + 1), patch.object(
+            rotation, "MAX_ROTATION_HISTORY_BYTES", intermediate_total + 1,
+        ):
+            with self.assertRaisesRegex(ValueError, "rotation_history_byte_budget_exhausted"):
+                append_promotion_event(
+                    self.ledger, event, rotation_config_path=self.config,
+                    rotation_root=rotation_root, rotation_signer_id=signer_id,
+                    rotation_signing_key=key,
+                )
+        self.assertEqual(list(rotation_root.iterdir()), [])
+        self.assertEqual(self.config.read_bytes(), before_config)
     def test_rotation_publisher_failure_before_pin_keeps_old_config(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
 

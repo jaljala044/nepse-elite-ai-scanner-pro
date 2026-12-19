@@ -27,6 +27,7 @@ def _compact_json(value: dict[str, Any]) -> bytes:
 
 def build_rollback_compatible_checkpoint(
     source_ledger_bytes: bytes, *, expected_source_head: str,
+    checkpoint_format: int = 2,
 ) -> bytes:
     """Build a bounded state projection readable by legacy promote/revoke readers.
 
@@ -36,6 +37,8 @@ def build_rollback_compatible_checkpoint(
     because older readers do not understand reject. Original intent and event
     digest remain in checkpoint metadata for audit correlation.
     """
+    if checkpoint_format not in {1, 2}:
+        raise ValueError("checkpoint_format_unsupported")
     if type(source_ledger_bytes) is not bytes or not source_ledger_bytes:
         raise ValueError("checkpoint_source_bytes_invalid")
     if len(source_ledger_bytes) > MAX_PROMOTION_LEDGER_BYTES:
@@ -83,7 +86,8 @@ def build_rollback_compatible_checkpoint(
     source_sha256 = hashlib.sha256(source_ledger_bytes).hexdigest()
     # Bind the marker ID to exact source bytes so a later checkpoint generation
     # cannot collide with the marker from the archived previous generation.
-    marker_id = f"{_CHECKPOINT_PREFIX}{source_sha256}"
+    marker_identity = source_head if checkpoint_format == 1 else source_sha256
+    marker_id = f"{_CHECKPOINT_PREFIX}{marker_identity}"
     if any(event.get("decision_id") == marker_id for event in audit["events"]):
         raise ValueError("checkpoint_marker_decision_id_collision")
     marker = {
@@ -92,7 +96,7 @@ def build_rollback_compatible_checkpoint(
         "action": "checkpoint",
         "record_id": None,
         "accepted": False,
-        "checkpoint_format": 1,
+        "checkpoint_format": checkpoint_format,
         "checkpoint_source_sha256": source_sha256,
         "checkpoint_source_head": source_head,
         "checkpoint_record_count": len(latest_by_record),
@@ -171,8 +175,13 @@ def verify_rollback_compatible_checkpoint(
             return False
         if hashlib.sha256(source_ledger_bytes).hexdigest() != expected_source_sha256:
             return False
+        marker = checkpoint_audit["events"][0] if checkpoint_audit["events"] else {}
+        checkpoint_format = marker.get("checkpoint_format")
+        if checkpoint_format not in {1, 2}:
+            return False
         expected = build_rollback_compatible_checkpoint(
             source_ledger_bytes, expected_source_head=expected_source_head,
+            checkpoint_format=checkpoint_format,
         )
         return checkpoint_bytes == expected
     except (UnicodeDecodeError, TypeError, ValueError, RecursionError):

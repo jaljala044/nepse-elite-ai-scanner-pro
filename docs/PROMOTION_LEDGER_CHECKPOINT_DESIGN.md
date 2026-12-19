@@ -70,8 +70,11 @@ create-only publication for archive, checkpoint, and manifest files. It writes
 with exclusive creation, sets artifacts read-only, fsyncs each file, and fsyncs
 the artifact directory before changing configuration. The provider config is
 written to a private temporary file, fsynced, atomically replaced, and followed
-by a parent-directory fsync. A stale-config comparison prevents overwriting a
-concurrent operator edit. No existing archive is overwritten or deleted.
+by a parent-directory fsync. A stale-config comparison detects an operator edit that completes before the
+final comparison; it cannot close the compare-to-rename race against an editor
+that ignores the lock. Operator config edits must take the same stable
+`<ledger_path>.rotation.lock` sidecar lock (or stop all continuation writers)
+before changing the file. Acquire the lock first, then read the current config and edit that copy; never write back bytes read before acquiring the lock. Alternatively, stop all continuation writers before editing. No existing archive is overwritten or deleted.
 
 A stable sidecar lock coordinates current appenders with rotation, and rotation
 also locks the current ledger inode for compatibility with older appenders.
@@ -90,8 +93,11 @@ to fail closed on checkpoint files.
 The rotation controller supports subsequent generations: each new generation
 archives the currently pinned checkpoint, links to the previous manifest digest,
 and reprojects the active set. The provider pins the current generation and
-validates its archive/checkpoint pair; the previous manifest digest remains an
-operator-supplied chain anchor rather than an automatic full-history traversal.
+validates its archive/checkpoint pair. Idempotent decision lookup verifies the
+entire signed predecessor chain, including archives and checkpoints, using the
+configured signer-key history. Format-1 checkpoints retain their original
+source-head marker derivation; new checkpoints use format 2 and a source-byte
+SHA-256 marker.
 
 Synthetic tests cover artifact tampering, provider startup, create-only
 publication, multi-generation active-set compatibility, signed continuation
@@ -99,7 +105,15 @@ appends, idempotent retries from stale checkpoint paths and superseded decisions
 in prior generations, capacity-triggered two-generation revocation, pre-pin
 continuation crashes, and post-replacement crashes. The history verifier is
 bounded to 1,024 generations and 512 MiB of cumulative manifest/archive/
-checkpoint reads per retry; exceeding either limit fails closed. The exact-head
+checkpoint reads per retry; the publisher rejects a continuation that would
+exceed either the generation or retained-byte budget before publishing or
+pinning any new generation. These are hard admission ceilings, not automatic
+rollover targets: the implementation deliberately does not prune or rewrite
+signed history. At either ceiling, continuation fails closed with the prior
+config pin and all existing artifacts preserved. Raising capacity or moving
+history requires a separately provisioned, independently reviewed archival
+trust anchor; operators must not delete artifacts or reset the counter to
+bypass the limit. The exact-head
 backend test run for these latest additions is pending; do not treat
 implementation or test addition as test acceptance.
 
@@ -114,7 +128,10 @@ implementation or test addition as test acceptance.
 - Production integration must configure every promotion writer to pass the
   rotation context. Writers without that context remain fail-closed on a
   checkpoint. Verify process-manager quiescence and restart/reload during the
-  initial legacy-to-checkpoint handoff.
+  initial legacy-to-checkpoint handoff. Because providers load configuration
+  once at process startup, after every continuation all serving workers must
+  reload the new generation and confirm its manifest/ledger pins before traffic
+  resumes; otherwise stop serving until that acknowledgement is complete.
 - Exact-head CI must execute the continuation, capacity-boundary, idempotent
   retry, crash-injection, and multi-generation regression tests.
 - Test promote, reject, revoke, recordless refused decisions, and re-promotion

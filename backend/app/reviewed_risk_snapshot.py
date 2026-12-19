@@ -1,7 +1,8 @@
 """Research-only bridge from signed capture review to the existing risk evaluator.
 
-Not a BUY qualification adapter: the existing engine lacks reviewed production
-trend/structure and volume confirmation rules. All outputs remain NO_TRADE.
+Maps all ten named qualification gates to signed risk-input and reviewed OHLCV
+evidence. It never activates BUY: bronze records remain provisional until
+independently verified and final, and deployment activation is a separate gate.
 Configuration and attestations must be provided by the server, never HTTP.
 """
 from __future__ import annotations
@@ -40,9 +41,9 @@ _INPUT_FIELDS = frozenset({"value", "alignment", "excess_return", "metrics",
                            "reward_risk", "as_of", "turnover", "spread_pct"})
 
 
-# Map only equivalent legacy checks. A descriptive pass is not authorization.
-# In particular, distribution/false-breakout checks do not prove confirmed
-# trend structure, and a liquidity percentile is not execution approval.
+# Map only equivalent legacy checks here. Trend/structure and volume are
+# separately derived from the signed, reviewed OHLCV history below; distribution
+# and false-breakout flags are not substitutes for those price-derived gates.
 _RESEARCH_GATE_GROUPS = {
     "data_quality": ("stale_or_invalid_data", "unresolved_chronology", "quarantined_records"),
     "market_regime": ("market_regime",),

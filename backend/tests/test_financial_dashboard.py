@@ -279,6 +279,8 @@ class FinancialDashboardTest(unittest.TestCase):
                 "unit_normalization_factor": factor,
             })
             self.assertIsNone(view["unit_normalization_factor"])
+            self.assertIsNone(view["unit"])
+            self.assertEqual(view["unit_status"], "normalization_mapping_unresolved")
             self.assertEqual(view["unit_normalization_status"],
                              "invalid_factor_withheld")
 

@@ -280,6 +280,20 @@ class NewsPublisherParserTests(unittest.TestCase):
         rows = parse_rss_feed(source, xml)
         self.assertEqual(rows[0]["category"], "Rights shares")
 
+    def test_book_closure_category_is_recognized(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        xml = b"""<rss><channel><item><title>NABIL book closure date announced</title>
+        <link>https://www.nepsebajar.com/story/book-closure</link></item></channel></rss>"""
+        rows = parse_rss_feed(source, xml)
+        self.assertEqual(rows[0]["category"], "Book closure")
+
+    def test_annual_report_category_is_recognized(self):
+        source = next(x for x in SOURCES if x["id"] == "nepse_bajar")
+        xml = b"""<rss><channel><item><title>Company publishes annual report</title>
+        <link>https://www.nepsebajar.com/story/annual-report</link></item></channel></rss>"""
+        rows = parse_rss_feed(source, xml)
+        self.assertEqual(rows[0]["category"], "Financial reports")
+
     def test_html_parser_bounds_deeply_nested_input(self):
         source = next(x for x in SOURCES if x["id"] == "mero_lagani")
         html = ("<div>" * 300 + '<a href="/NewsDetail.aspx?newsID=789">Valid headline after nesting</a>' + "</div>" * 300).encode()

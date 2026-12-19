@@ -88,7 +88,7 @@
   }
 
   function effectivePositions(value) {
-    if (!Number.isSafeInteger(value) || value < 100 || value > 10000) return "UNKNOWN";
+    if (!Number.isSafeInteger(value) || value < 100 || value > 1000000) return "UNKNOWN";
     return Math.floor(value / 100) + "." + String(value % 100).padStart(2, "0");
   }
 

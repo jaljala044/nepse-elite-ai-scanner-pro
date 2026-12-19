@@ -538,12 +538,7 @@ def evaluate_reviewed_risk_snapshot(
             "legacy_risk_result": legacy, "evidence": refs,
             "reviewed_price_features": price_features,
             "latest_verified_session": latest_verified_session,
-            # The HTTP boundary accepts a bounded status map only. Keep richer
-            # evidence bindings private to the internal snapshot result.
-            "named_gate_research": {
-                name: gate["research_status"] for name, gate in named.items()
-            },
-            "named_gate_details": named,
+            "named_gate_research": named,
             "qualification_status": "withheld",
             "qualification_reason": qualification_reason,
             "unmapped_risk_checks": {

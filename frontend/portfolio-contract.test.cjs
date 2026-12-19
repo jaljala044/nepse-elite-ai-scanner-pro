@@ -85,3 +85,8 @@ assert.match(js, /const refreshed = await refresh\(target\)/,
   "alert toggle/delete/create must check the post-write portfolio readback result");
 assert.match(js, /state\.generation !== generation \+ 1/,
   "stale alert completions must not update a newer portfolio selection");
+
+assert.match(html, /id="chart-period-supertrend"/,
+  "portfolio UI changes must preserve the Supertrend period control used by saved layouts");
+assert.match(html, /id="chart-supertrend-multiplier"/,
+  "portfolio UI changes must preserve the Supertrend multiplier control used by saved layouts");

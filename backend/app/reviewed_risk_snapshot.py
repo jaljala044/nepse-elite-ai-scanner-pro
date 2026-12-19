@@ -59,6 +59,137 @@ _UNMAPPED_RISK_CHECKS = ("distribution_risk", "late_stage_advance",
                          "false_breakout", "position_concentration",
                          "fundamental_valuation_evidence")
 
+# Bind every BUY prerequisite to the exact signed capture slots that support it.
+# The legacy evaluator remains authoritative for its existing checks; price-only
+# gates are derived from the verified OHLCV history and its reviewed session calendar.
+_GATE_LEGACY_GROUPS = {
+    "data_quality": ("stale_or_invalid_data", "unresolved_chronology",
+                     "quarantined_records"),
+    "market_regime": ("market_regime",),
+    "sector_strength": ("sector_participation",),
+    "relative_strength": ("relative_strength",),
+    "broker_trust": ("unsupported_broker_identity",),
+    "liquidity_execution": ("illiquidity", "execution_settlement"),
+    "corporate_action": ("corporate_action_uncertainty",),
+    "reward_risk": ("reward_risk",),
+}
+_GATE_SOURCE_SLOTS = {
+    "data_quality": ("data_freshness", "chronology_status",
+                     "quarantine_status", "price_history"),
+    "market_regime": ("market_regime",),
+    "sector_strength": ("sector_participation",),
+    "trend_structure": ("price_history",),
+    "relative_strength": ("relative_strength",),
+    "volume_confirmation": ("price_history",),
+    "broker_trust": ("broker_identity_status",),
+    "liquidity_execution": ("liquidity", "execution_constraints"),
+    "corporate_action": ("corporate_action_status",),
+    "reward_risk": ("reward_risk",),
+}
+_PRICE_HISTORY_GATES = frozenset({
+    "data_quality", "trend_structure", "volume_confirmation",
+})
+
+
+def _combine_gate_statuses(statuses: list[str]) -> str:
+    """Combine source checks without turning missing or invalid checks into passes."""
+    allowed = {"pass", "warn", "block", "unavailable"}
+    if not statuses or any(status not in allowed for status in statuses):
+        return "unavailable"
+    if "block" in statuses:
+        return "block"
+    if "unavailable" in statuses:
+        return "unavailable"
+    if "warn" in statuses:
+        return "warn"
+    return "pass"
+
+
+def _map_bound_named_gates(legacy: dict, price_features: dict | None,
+                           refs: list[dict]) -> dict:
+    """Map signed source checks into the exact qualification gate vocabulary.
+
+    A gate can be trusted only when its source records passed signed readback,
+    every legacy prerequisite is authenticated, and history-derived gates have
+    current, complete, independently verified session coverage. This maps
+    evidence; it does not activate production or authorize a recommendation.
+    """
+    legacy_gates = legacy.get("gates", {}) if isinstance(legacy, dict) else {}
+    refs_by_slot = {
+        ref.get("slot"): ref for ref in refs if isinstance(ref, dict)
+    }
+    price_checks = (
+        price_features.get("research_checks", {})
+        if isinstance(price_features, dict) else {}
+    )
+    history_ref = refs_by_slot.get("price_history")
+    history_verified = (
+        isinstance(price_features, dict)
+        and price_features.get("session_coverage_status") == "current"
+        and isinstance(history_ref, dict)
+        and isinstance(history_ref.get("record_id"), str)
+        and _HEX.fullmatch(history_ref["record_id"]) is not None
+        and isinstance(history_ref.get("raw_sha256"), str)
+        and _HEX.fullmatch(history_ref["raw_sha256"]) is not None
+        and isinstance(history_ref.get("normalized_sha256"), str)
+        and _HEX.fullmatch(history_ref["normalized_sha256"]) is not None
+    )
+    global_eligible = legacy.get("eligible") is True
+    global_trusted = legacy.get("trusted_eligible") is True
+    mapped = {}
+
+    for name in _REQUIRED_GATES:
+        legacy_names = _GATE_LEGACY_GROUPS.get(name, ())
+        supporting = {}
+        statuses = []
+        for legacy_name in legacy_names:
+            item = legacy_gates.get(legacy_name)
+            status = item.get("status") if isinstance(item, dict) else "unavailable"
+            supporting[legacy_name] = status
+            statuses.append(status)
+        if name in _PRICE_HISTORY_GATES:
+            status = price_checks.get(name, "unavailable")
+            supporting["price_history:" + name] = status
+            statuses.append(status)
+
+        source_slots = _GATE_SOURCE_SLOTS[name]
+        source_refs = [refs_by_slot[slot] for slot in source_slots
+                       if slot in refs_by_slot]
+        if len(source_refs) != len(source_slots):
+            statuses.append("unavailable")
+        research_status = _combine_gate_statuses(statuses)
+
+        # Sector participation may warn when alignment is improving but excess
+        # return is not yet positive; the risk evaluator treats that as a warning.
+        # Trend, structure, volume and data-quality gates require an explicit pass.
+        status_eligible = (
+            research_status == "pass"
+            or (name == "sector_strength" and research_status == "warn")
+        )
+        eligible = status_eligible and global_eligible
+        trusted_eligible = (
+            eligible and global_trusted
+            and (name not in _PRICE_HISTORY_GATES or history_verified)
+        )
+        gate = {
+            "status": research_status,
+            "research_status": research_status,
+            "production_status": "not_activated",
+            "eligible": eligible,
+            "trusted_eligible": trusted_eligible,
+            "source_slots": list(source_slots),
+            "source_record_ids": [ref["record_id"] for ref in source_refs],
+            "source_sha256s": [ref["raw_sha256"] for ref in source_refs],
+            "supporting_checks": supporting,
+            "global_risk_eligible": global_eligible,
+            "global_risk_trusted_eligible": global_trusted,
+        }
+        if name in _PRICE_HISTORY_GATES and history_ref is not None:
+            gate["price_history_record_id"] = history_ref["record_id"]
+            gate["price_history_normalized_sha256"] = history_ref["normalized_sha256"]
+        mapped[name] = gate
+    return mapped
+
 
 def _describe_named_gates(legacy: dict) -> dict:
     """Explain legacy coverage without setting any production eligibility."""

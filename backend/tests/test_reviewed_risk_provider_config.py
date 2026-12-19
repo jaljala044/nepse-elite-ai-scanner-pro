@@ -756,7 +756,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             "decision_id": "oversized-first-event",
             "action": "reject", "record_id": "record-size-boundary",
             "accepted": False,
-        }) + "\\n")
+        }) + "\n")
         before = target.read_bytes()
 
         with patch.object(source_trust_registry, "MAX_PROMOTION_LEDGER_BYTES", 32):

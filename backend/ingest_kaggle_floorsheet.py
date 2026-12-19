@@ -1,4 +1,4 @@
-"""Download the identified public Kaggle NEPSE floorsheet dataset to local staging.
+"""Archive the identified public Kaggle dataset on the owner drive, then stage it.
 
 Requires the Kaggle CLI to be installed and configured by the account owner.
 No Kaggle token is read, uploaded, printed, or committed by this script.
@@ -9,6 +9,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,9 @@ from pathlib import Path, PurePosixPath
 DATASET = "qramkrishna/nepal-stock-exchange-data"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STAGING = REPO_ROOT / "data" / "raw" / "kaggle"
+OWNER_VOLUME = Path("/Volumes/Untitled 2")
+OWNER_ARCHIVE = OWNER_VOLUME / "Evidence proof " / "Desktop"
+KAGGLE_ARCHIVE_DIR = "kaggle-qramkrishna-nepal-stock-exchange-data"
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024 * 1024
 MAX_TOTAL_UNCOMPRESSED = 5 * 1024 * 1024 * 1024
 MAX_MEMBER_BYTES = 512 * 1024 * 1024
@@ -49,33 +53,61 @@ def inspect_csv(path: Path) -> dict:
     except Exception as exc:
         return {"inspection_error": f"{type(exc).__name__}: {exc}"}
 
+def owner_archive_ready() -> bool:
+    try:
+        return (os.path.ismount(OWNER_VOLUME)
+                and OWNER_VOLUME.resolve(strict=True) == OWNER_VOLUME
+                and OWNER_ARCHIVE.resolve(strict=True) == OWNER_ARCHIVE
+                and OWNER_ARCHIVE.is_dir()
+                and os.access(OWNER_ARCHIVE, os.W_OK)
+                and OWNER_ARCHIVE.stat().st_dev == OWNER_VOLUME.stat().st_dev)
+    except OSError:
+        return False
+
+
 def run() -> int:
-    parser = argparse.ArgumentParser(description="Download Kaggle NEPSE historical floorsheet into local staging")
-    parser.add_argument("--confirm-download", action="store_true",
-                        help="Required flag to download the dataset")
+    parser = argparse.ArgumentParser(description="Archive Kaggle NEPSE historical floorsheet before staging")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--confirm-download", action="store_true",
+                      help="Download into designated owner archive (requires mounted volume)")
+    mode.add_argument("--archive", type=Path,
+                      help="Stage an existing authorized ZIP without downloading")
     args = parser.parse_args()
-    if not args.confirm_download:
-        parser.error("Add --confirm-download to explicitly start the Kaggle download")
-    if shutil.which("kaggle") is None:
-        print("Kaggle CLI not found. Install it and configure your Kaggle account locally.", file=sys.stderr)
-        return 2
+    if args.archive is not None:
+        archive = args.archive
+        if not archive.is_file() or archive.is_symlink() or archive.suffix.lower() != ".zip":
+            parser.error("--archive must identify an existing non-symlink ZIP")
+    else:
+        if not owner_archive_ready():
+            print("Owner evidence archive is not mounted; no download attempted.", file=sys.stderr)
+            return 2
+        if shutil.which("kaggle") is None:
+            print("Kaggle CLI not found. Install it and configure your Kaggle account locally.", file=sys.stderr)
+            return 2
 
-    STAGING.mkdir(parents=True, exist_ok=True)
-    work = STAGING / "download"
-    work.mkdir(parents=True, exist_ok=True)
-    command = ["kaggle", "datasets", "download", "-d", DATASET, "-p", str(work)]
-    print("Downloading dataset:", DATASET)
-    completed = subprocess.run(command, check=False)
-    if completed.returncode != 0:
-        print("Kaggle CLI download failed. Check your local Kaggle access and dataset terms.", file=sys.stderr)
-        return completed.returncode
+        # Reserve a stable location before acquisition; never overwrite or re-download.
+        work = OWNER_ARCHIVE / KAGGLE_ARCHIVE_DIR
+        try:
+            work.mkdir(exist_ok=False)
+        except FileExistsError:
+            print("Kaggle archive directory already exists; inspect it and use --archive.", file=sys.stderr)
+            return 2
+        command = ["kaggle", "datasets", "download", "-d", DATASET, "-p", str(work)]
+        print("Downloading dataset:", DATASET)
+        completed = subprocess.run(command, check=False)
+        if completed.returncode != 0:
+            print("Kaggle CLI download failed. Inspect the archive directory; no fallback used.", file=sys.stderr)
+            return completed.returncode
 
-    archives = sorted(work.glob("*.zip"))
-    if not archives:
-        print("Kaggle CLI completed but did not produce a ZIP archive.", file=sys.stderr)
-        return 3
+        if not owner_archive_ready():
+            print("Owner archive is no longer mounted; no staging attempted.", file=sys.stderr)
+            return 2
+        archives = sorted(p for p in work.glob("*.zip") if p.is_file() and not p.is_symlink())
+        if len(archives) != 1:
+            print("Expected exactly one ZIP in the designated archive directory.", file=sys.stderr)
+            return 3
+        archive = archives[0]
 
-    archive = archives[-1]
     if archive.stat().st_size > MAX_ARCHIVE_BYTES:
         print(f"Archive exceeds {MAX_ARCHIVE_BYTES} byte safety limit.", file=sys.stderr)
         return 4
@@ -113,7 +145,8 @@ def run() -> int:
 
     manifest = {
         "dataset": DATASET,
-        "downloaded_at_utc": datetime.now(timezone.utc).isoformat(),
+        "downloaded_at_utc": datetime.now(timezone.utc).isoformat() if args.confirm_download else None,
+        "staged_at_utc": datetime.now(timezone.utc).isoformat(),
         "archive_sha256": sha256_file(archive),
         "archive_bytes": archive.stat().st_size,
         "files_extracted": len(files),

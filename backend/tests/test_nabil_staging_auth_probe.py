@@ -52,6 +52,23 @@ class NabilStagingAuthProbeTests(unittest.TestCase):
             "valid_json": True, "status": 200, "payload": forged
         }))
 
+    def test_candidate_history_accepts_published_promotion_gate(self):
+        valid = PROBE._safe_payload({
+            "symbol": "NABIL", "status": "ok",
+            "research_only": True, "production_promotion_allowed": False
+        })
+        self.assertTrue(PROBE._route_contract("candidate_history", {
+            "valid_json": True, "status": 200, "payload": valid
+        }))
+        contradictory = PROBE._safe_payload({
+            "symbol": "NABIL", "status": "ok",
+            "research_only": True, "production_eligible": True,
+            "production_promotion_allowed": False
+        })
+        self.assertFalse(PROBE._route_contract("candidate_history", {
+            "valid_json": True, "status": 200, "payload": contradictory
+        }))
+
     def test_transport_or_server_failure_is_not_accepted_as_route_success(self):
         payload = PROBE._safe_payload({"detail": "internal error"})
         self.assertFalse(PROBE._route_contract("candidate_history", {

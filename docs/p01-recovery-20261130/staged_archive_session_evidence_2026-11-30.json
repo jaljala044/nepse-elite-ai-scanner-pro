@@ -1,0 +1,966 @@
+{
+ "generated_utc": "2026-11-30",
+ "scope": "P01 unresolved session dates \u2014 staged local archives only; review-only, admitted_records=0",
+ "dates": {
+  "2016-04-05": {
+   "srijan_daily": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/srijan_nepse_data/daily/2016/2016-04-05.csv",
+     "sha256": "4fa830e4ba11146d30cee94920ade4be935b8ef2ed6dd61bb8a1de18d32f9cc3",
+     "size_bytes": 5865,
+     "mtime_utc": "2026-11-29T18:19:01.081192+00:00"
+    },
+    "rows": 124,
+    "symbols": 124,
+    "turnover_sum": 547101606.0
+   },
+   "menace_per_symbol": {
+    "symbols_with_row": 41
+   },
+   "sharehub_ltp": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/sharehub_ltp_cache/2016-04.json",
+     "sha256": "041d9effcba7ba24d62fc29e5272134fc463004cbd0d658e0b3db6fda472d569",
+     "size_bytes": 30655,
+     "mtime_utc": "2026-11-29T05:05:18.921969+00:00"
+    },
+    "date_index": 2,
+    "symbols_with_ltp": 60
+   },
+   "kaggle_floorsheet": {
+    "present": false
+   },
+   "hf_indices": {
+    "present": true,
+    "nepse_index": {
+     "open": "1362.53",
+     "high": "1375.27",
+     "low": "1362.43",
+     "close": "1375.26",
+     "turnover_values_field": "986217.00",
+     "total_transaction_field": "0"
+    },
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/hf_indices/2016-04-05.csv.gz",
+     "sha256": "f5a15e4835c578a4f4f1ea11d1804b10558454f248a33379a696cb309fa67149",
+     "size_bytes": 699
+    }
+   }
+  },
+  "2016-09-03": {
+   "srijan_daily": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/srijan_nepse_data/daily/2016/2016-09-03.csv",
+     "sha256": "ec41569038fd076cbd92de8d3cb0fc7f5262ad3d6802086e4506fa0e4a510a1a",
+     "size_bytes": 7024,
+     "mtime_utc": "2026-11-29T18:19:01.023865+00:00"
+    },
+    "rows": 146,
+    "symbols": 146,
+    "turnover_sum": 1649507606.0
+   },
+   "sharehub_ltp": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/sharehub_ltp_cache/2016-09.json",
+     "sha256": "6863ac6d4f6a4b7a620e76935bdc5221711274820b09b6c25d326012d182a2de",
+     "size_bytes": 59777,
+     "mtime_utc": "2026-11-29T05:05:22.771957+00:00"
+    },
+    "date_index": null,
+    "symbols_with_ltp": 0
+   },
+   "kaggle_floorsheet": {
+    "present": false
+   },
+   "menace_per_symbol": {
+    "symbols_with_row": 0
+   },
+   "hf_indices": {
+    "present": false,
+    "note": "no hf_indices file for 2016-09-03; calendar list jumps 2016-09-01 -> 2016-09-04"
+   }
+  },
+  "2016-09-04": {
+   "menace_per_symbol": {
+    "symbols_with_row": 45
+   },
+   "sharehub_ltp": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/sharehub_ltp_cache/2016-09.json",
+     "sha256": "6863ac6d4f6a4b7a620e76935bdc5221711274820b09b6c25d326012d182a2de",
+     "size_bytes": 59777,
+     "mtime_utc": "2026-11-29T05:05:22.771957+00:00"
+    },
+    "date_index": 1,
+    "symbols_with_ltp": 123
+   },
+   "kaggle_floorsheet": {
+    "present": true,
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/kaggle_floorsheet/NEPSE_data/2016/2016_09_04_floorsheet.csv",
+     "sha256": "5e884cf2c1a4cd0fe9fe28b23c53411707bd43ed3898cd101dfca66572f7efec",
+     "size_bytes": 545472,
+     "mtime_utc": "2026-05-03T13:02:26+00:00"
+    }
+   },
+   "hf_indices": {
+    "present": true,
+    "nepse_index": {
+     "open": "1805.18",
+     "high": "1821.71",
+     "low": "1804.87",
+     "close": "1819.83",
+     "turnover_values_field": "2115174.00",
+     "total_transaction_field": "0"
+    },
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/hf_indices/2016-09-04.csv.gz",
+     "sha256": "0edb0f2fb951be29092c55e1dbb7cc1d7919a75f6a370e30243abdda3e58bc0a",
+     "size_bytes": 719
+    }
+   }
+  },
+  "2017-03-06": {
+   "srijan_daily": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/srijan_nepse_data/daily/2017/2017-03-06.csv",
+     "sha256": "23fb63fc353f394ff70bb8a70ea785d3515abd50b189454f14762233d30906fb",
+     "size_bytes": 6578,
+     "mtime_utc": "2026-11-29T18:18:59.870143+00:00"
+    },
+    "rows": 140,
+    "symbols": 140,
+    "turnover_sum": 655004593.0
+   },
+   "menace_per_symbol": {
+    "symbols_with_row": 50
+   },
+   "sharehub_ltp": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/sharehub_ltp_cache/2017-03.json",
+     "sha256": "76c8bc61eb28891c3b0f4c8ccc54c86e7490b179ac94b6a0598fb49814a59908",
+     "size_bytes": 43459,
+     "mtime_utc": "2026-11-29T05:05:28.010975+00:00"
+    },
+    "date_index": 3,
+    "symbols_with_ltp": 80
+   },
+   "kaggle_floorsheet": {
+    "present": false
+   },
+   "hf_indices": {
+    "present": true,
+    "nepse_index": {
+     "open": "1354.34",
+     "high": "1371.53",
+     "low": "1353.47",
+     "close": "1358.41",
+     "turnover_values_field": "732656000.00",
+     "total_transaction_field": "0"
+    },
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/hf_indices/2017-03-06.csv.gz",
+     "sha256": "388bb4a9356f65f56fbf9326a61f94330c96739f8b5ef155815976277c8d10d6",
+     "size_bytes": 803
+    }
+   }
+  },
+  "2017-10-17": {
+   "srijan_daily": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/srijan_nepse_data/daily/2017/2017-10-17.csv",
+     "sha256": "227c80feef00802bebc3c53c59685571fd3876e5e96781357d59428aff16cc92",
+     "size_bytes": 7654,
+     "mtime_utc": "2026-11-29T18:18:59.961221+00:00"
+    },
+    "rows": 161,
+    "symbols": 161,
+    "turnover_sum": 608300270.0
+   },
+   "menace_per_symbol": {
+    "symbols_with_row": 52
+   },
+   "sharehub_ltp": {
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/sharehub_ltp_cache/2017-10.json",
+     "sha256": "02cf4b302ff39e74e87bf89762357c91176ed59a421f5bf4a71447b4ae5b3306",
+     "size_bytes": 49342,
+     "mtime_utc": "2026-11-29T05:05:33.644249+00:00"
+    },
+    "date_index": 9,
+    "symbols_with_ltp": 92
+   },
+   "kaggle_floorsheet": {
+    "present": false
+   },
+   "hf_indices": {
+    "present": true,
+    "nepse_index": {
+     "open": "1564.90",
+     "high": "1573.91",
+     "low": "1552.12",
+     "close": "1559.18",
+     "turnover_values_field": "554140032.00",
+     "total_transaction_field": "0"
+    },
+    "file": {
+     "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/hf_indices/2017-10-17.csv.gz",
+     "sha256": "bdb338990cf641dfdf0be3d48c93db78ab2764c649308c8d0fa7228a948ec76c",
+     "size_bytes": 859
+    }
+   }
+  }
+ },
+ "sources": {},
+ "cross_source": {
+  "2016-04-05": {
+   "srijan_symbols": 124,
+   "menace_symbols": 41,
+   "sharehub_symbols": 60,
+   "srijan_menace_common": 41,
+   "srijan_menace_close_volume_exact": 36,
+   "srijan_sharehub_common": 56,
+   "srijan_sharehub_close_volume_exact": 48
+  },
+  "2017-03-06": {
+   "srijan_symbols": 140,
+   "menace_symbols": 50,
+   "sharehub_symbols": 80,
+   "srijan_menace_common": 50,
+   "srijan_menace_close_volume_exact": 48,
+   "srijan_sharehub_common": 78,
+   "srijan_sharehub_close_volume_exact": 64
+  },
+  "2017-10-17": {
+   "srijan_symbols": 161,
+   "menace_symbols": 52,
+   "sharehub_symbols": 92,
+   "srijan_menace_common": 51,
+   "srijan_menace_close_volume_exact": 42,
+   "srijan_sharehub_common": 91,
+   "srijan_sharehub_close_volume_exact": 55
+  }
+ },
+ "kaggle_2016_09_04_validation": {
+  "contract_rows": 8972,
+  "symbols": 141,
+  "unique_transact_numbers": 8972,
+  "transaction_number_date_prefixes": [
+   "20160904"
+  ],
+  "rows_with_date_field_2016_09_04": 8972,
+  "rows_failing_amount_arithmetic": 0,
+  "total_amount": 1629873414.32,
+  "adbl_amount": 13681335.0,
+  "adbl_volume": 13611,
+  "file": {
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/kaggle_floorsheet/NEPSE_data/2016/2016_09_04_floorsheet.csv",
+   "sha256": "5e884cf2c1a4cd0fe9fe28b23c53411707bd43ed3898cd101dfca66572f7efec",
+   "size_bytes": 545472,
+   "mtime_utc": "2026-05-03T13:02:26+00:00"
+  }
+ },
+ "nepse_historical_floorsheet_2016_09_04_identical_copy": {
+  "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/nepse_historical_floorsheet/2016/2016_09_04_floorsheet.csv",
+  "sha256": "5e884cf2c1a4cd0fe9fe28b23c53411707bd43ed3898cd101dfca66572f7efec",
+  "size_bytes": 545472,
+  "mtime_utc": "2026-11-29T15:28:46.248015+00:00"
+ },
+ "cross_source_2016_09": {
+  "srijan_label_2016_09_03_symbols": 146,
+  "sharehub_label_2016_09_04_symbols": 123,
+  "menace_label_2016_09_04_symbols": 45,
+  "srijan_vs_sharehub_common": 97,
+  "srijan_vs_sharehub_close_and_volume_exact": 89,
+  "srijan_vs_menace_common": 45,
+  "srijan_vs_menace_close_and_volume_exact": 44,
+  "sharehub_2016_09_dates_list": [
+   "2016-09-01",
+   "2016-09-04",
+   "2016-09-05",
+   "2016-09-06",
+   "2016-09-07",
+   "2016-09-08",
+   "2016-09-11",
+   "2016-09-12",
+   "2016-09-14",
+   "2016-09-18",
+   "2016-09-20",
+   "2016-09-21",
+   "2016-09-22",
+   "2016-09-25",
+   "2016-09-26",
+   "2016-09-27",
+   "2016-09-28",
+   "2016-09-29"
+  ],
+  "srijan_sessions_contains": {
+   "2016-09-02": false,
+   "2016-09-03": true,
+   "2016-09-04": false
+  },
+  "adbl": {
+   "srijan_2016_09_03": {
+    "open": 998,
+    "high": 1029,
+    "low": 989,
+    "close": 1020,
+    "volume": 13611,
+    "turnover": 13681335
+   },
+   "sharehub_2016_09_04": {
+    "ltp": 1020,
+    "volume": 13611
+   },
+   "kaggle_floorsheet_2016_09_04": {
+    "amount": 13681335.0,
+    "volume": 13611
+   }
+  }
+ },
+ "menace_source_files": {
+  "ADBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/ADBL_unadjusted.csv",
+   "sha256": "4dcfa2517119d38989da659f98f5fbc8e3b4cc912d0ebad722b7bdc194800afb",
+   "size_bytes": 175652,
+   "mtime_utc": "2026-11-29T13:34:01.480646+00:00"
+  },
+  "ALICL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/ALICL_unadjusted.csv",
+   "sha256": "6a4dbdc979c14993ea534f94cbfe3f7ed0cc8ee573a6743f6896c64b8edecd7f",
+   "size_bytes": 178507,
+   "mtime_utc": "2026-11-29T13:34:01.702974+00:00"
+  },
+  "BBC": {
+   "dates": [
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/BBC_unadjusted.csv",
+   "sha256": "41834fe647d33938e5c23a5e154e01e83890657da836be82309b21b7dda6ccb7",
+   "size_bytes": 98768,
+   "mtime_utc": "2026-11-29T13:34:01.853146+00:00"
+  },
+  "BFC": {
+   "dates": [
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/BFC_unadjusted.csv",
+   "sha256": "6e419d27594babf1317200d661c36b04cf292ec845c2c25abf081aa2545a7d50",
+   "size_bytes": 94601,
+   "mtime_utc": "2026-11-29T13:34:01.726977+00:00"
+  },
+  "BNT": {
+   "dates": [
+    "2016-09-04",
+    "2017-03-06"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/BNT_unadjusted.csv",
+   "sha256": "c316699041ca05a5e3992e543c01c0fb22e2b97380782602d6f7424367ed84b5",
+   "size_bytes": 112999,
+   "mtime_utc": "2026-11-29T13:34:01.799512+00:00"
+  },
+  "BPCL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/BPCL_unadjusted.csv",
+   "sha256": "de22d155c71b3482cc0ae8d90f37c263da1c25893fd8e828fcddbaf787885c36",
+   "size_bytes": 165466,
+   "mtime_utc": "2026-11-29T13:34:01.818367+00:00"
+  },
+  "CBBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/CBBL_unadjusted.csv",
+   "sha256": "e9114370398eddbdb03257720880998160495b2f1523eecbaf45f0e9012689c2",
+   "size_bytes": 166981,
+   "mtime_utc": "2026-11-29T13:34:01.783724+00:00"
+  },
+  "CHCL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/CHCL_unadjusted.csv",
+   "sha256": "031ff3dabc76fda2bdc68b964c96734174528ee72dcf575d37b7fc64e48c30cb",
+   "size_bytes": 179472,
+   "mtime_utc": "2026-11-29T13:34:01.817158+00:00"
+  },
+  "CIT": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/CIT_unadjusted.csv",
+   "sha256": "fef137f43301c88808088bd9f6ab6903cdab40c4008fa75941e883383b78dbcd",
+   "size_bytes": 165329,
+   "mtime_utc": "2026-11-29T13:34:01.869368+00:00"
+  },
+  "CZBIL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/CZBIL_unadjusted.csv",
+   "sha256": "3e1c34463d0dd7d3c180b3efa7003f4a938bdf13a3da304de0e2ba9355eba360",
+   "size_bytes": 179304,
+   "mtime_utc": "2026-11-29T13:34:01.856874+00:00"
+  },
+  "DDBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/DDBL_unadjusted.csv",
+   "sha256": "7374f0bb822788d27a4c661734352f80643c393b3cf438f0d789ebeca64a9c49",
+   "size_bytes": 162492,
+   "mtime_utc": "2026-11-29T13:34:02.035374+00:00"
+  },
+  "EBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/EBL_unadjusted.csv",
+   "sha256": "305c59ad0cd7b605b0c762fd8f892b0d98be96a76bc588f2a03be5a47e5dd707",
+   "size_bytes": 177271,
+   "mtime_utc": "2026-11-29T13:34:01.832317+00:00"
+  },
+  "EDBL": {
+   "dates": [
+    "2016-04-05",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/EDBL_unadjusted.csv",
+   "sha256": "8fdd6813a403a8198aab479cc0bf0ebc073ac58c16011cc4d73a7a37b65762ee",
+   "size_bytes": 145786,
+   "mtime_utc": "2026-11-29T13:34:01.786254+00:00"
+  },
+  "GBIME": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/GBIME_unadjusted.csv",
+   "sha256": "683acebd4a27936f19b699eb1ac2aee2bcf088bf1772d79ee0142fa3fb5b7634",
+   "size_bytes": 148898,
+   "mtime_utc": "2026-11-29T13:34:01.918052+00:00"
+  },
+  "GFCL": {
+   "dates": [
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/GFCL_unadjusted.csv",
+   "sha256": "fa1cbf8f2ecd9553c8f684fcf66c81fc4dab535afaf096cf358491756ac8040e",
+   "size_bytes": 131267,
+   "mtime_utc": "2026-11-29T13:34:02.122634+00:00"
+  },
+  "GMFIL": {
+   "dates": [
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/GMFIL_unadjusted.csv",
+   "sha256": "1b0065571f0f8f4a8b699094480b5f47758dc847bf69f6413961094851179c9e",
+   "size_bytes": 121475,
+   "mtime_utc": "2026-11-29T13:34:02.545785+00:00"
+  },
+  "HBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/HBL_unadjusted.csv",
+   "sha256": "62c7be38a4c8123900ddf231c5f27f00261c8186b93e5b0b69b5a9bcc928de20",
+   "size_bytes": 158200,
+   "mtime_utc": "2026-11-29T13:34:02.331523+00:00"
+  },
+  "HDL": {
+   "dates": [
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/HDL_unadjusted.csv",
+   "sha256": "d009828546344351d4d27943c50daca64ab960d3ff3bd74eb057c56130b923c1",
+   "size_bytes": 121305,
+   "mtime_utc": "2026-11-29T13:34:02.334159+00:00"
+  },
+  "HLBSL": {
+   "dates": [
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/HLBSL_unadjusted.csv",
+   "sha256": "d6c5e058939bc3a0f273371fbdd7027f561ea304100c3e67e3603f9a64fe929d",
+   "size_bytes": 111841,
+   "mtime_utc": "2026-11-29T13:34:02.325899+00:00"
+  },
+  "ICFC": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/ICFC_unadjusted.csv",
+   "sha256": "11ffedea17f0a31a921334f633d2582d64d0aeee3e5c8e27dbc3e5ebda82ab12",
+   "size_bytes": 158859,
+   "mtime_utc": "2026-11-29T13:34:02.330137+00:00"
+  },
+  "JBBL": {
+   "dates": [
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/JBBL_unadjusted.csv",
+   "sha256": "f75e0622009a93e7c5689eeb44cbdea69014ac416d374381feafc860d2535a61",
+   "size_bytes": 161614,
+   "mtime_utc": "2026-11-29T13:34:02.401421+00:00"
+  },
+  "JFL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/JFL_unadjusted.csv",
+   "sha256": "9ad88138ea20a505ba453f07c373a0a644efa125ac25d263c803b0cc30b31f11",
+   "size_bytes": 147245,
+   "mtime_utc": "2026-11-29T13:34:02.437855+00:00"
+  },
+  "KBL": {
+   "dates": [
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/KBL_unadjusted.csv",
+   "sha256": "6fab9b01a1ec6eef4e14be7862241e5b334d77f96a370ebf104af611df1e0523",
+   "size_bytes": 162325,
+   "mtime_utc": "2026-11-29T13:34:02.481313+00:00"
+  },
+  "LICN": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/LICN_unadjusted.csv",
+   "sha256": "094466e13aca8951671ecab7b4befe9d7d7be4585596541d4604c98765345cee",
+   "size_bytes": 176281,
+   "mtime_utc": "2026-11-29T13:34:02.501070+00:00"
+  },
+  "MBL": {
+   "dates": [
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/MBL_unadjusted.csv",
+   "sha256": "6c2bba6b6eb92aac465dbddb1ccd18293354caeb30f329687f3a859f154c41cd",
+   "size_bytes": 154900,
+   "mtime_utc": "2026-11-29T13:34:02.435431+00:00"
+  },
+  "MDB": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/MDB_unadjusted.csv",
+   "sha256": "4ac49d589a2809091512bf970ccdba9595ffec253dfa23a13fc8a432fa8f5577",
+   "size_bytes": 158053,
+   "mtime_utc": "2026-11-29T13:34:02.564517+00:00"
+  },
+  "MLBBL": {
+   "dates": [
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/MLBBL_unadjusted.csv",
+   "sha256": "c21fb68af8ada181fba1a5578bf34116d649ee0b04feba49c0b7139d1664d36e",
+   "size_bytes": 129795,
+   "mtime_utc": "2026-11-29T13:34:02.857545+00:00"
+  },
+  "MNBBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/MNBBL_unadjusted.csv",
+   "sha256": "7eea1eadf413c144e95288b2b91cfc2690227375b5b4189720dd63e4ef453924",
+   "size_bytes": 175279,
+   "mtime_utc": "2026-11-29T13:34:02.968182+00:00"
+  },
+  "NABIL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NABIL_unadjusted.csv",
+   "sha256": "d2a4fb083c748454904af1a4ad06225f2e69756bc24c6f30b1c858008ba01301",
+   "size_bytes": 185330,
+   "mtime_utc": "2026-11-29T13:34:02.877659+00:00"
+  },
+  "NHPC": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NHPC_unadjusted.csv",
+   "sha256": "dd60b144a3b7423ea97c583aef16a47b84fc9b14bd465f1c3e07082ba5f057d0",
+   "size_bytes": 159410,
+   "mtime_utc": "2026-11-29T13:34:02.997946+00:00"
+  },
+  "NICA": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NICA_unadjusted.csv",
+   "sha256": "fd3884a847bdc028bd7c55b6c28a9fabe4a2bc70c74d20c320a508c498b5e806",
+   "size_bytes": 158425,
+   "mtime_utc": "2026-11-29T13:34:03.166023+00:00"
+  },
+  "NICL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NICL_unadjusted.csv",
+   "sha256": "11d4fda76c23cdff62a878201c559538b2109ad1ea06b1ec5a517cb9310a011b",
+   "size_bytes": 150010,
+   "mtime_utc": "2026-11-29T13:34:02.976257+00:00"
+  },
+  "NIL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NIL_unadjusted.csv",
+   "sha256": "b2bf4ca6ffe85afa47eb750706af20d60a89e0e285bbffb40c36318a04f49a5d",
+   "size_bytes": 145248,
+   "mtime_utc": "2026-11-29T13:34:03.037303+00:00"
+  },
+  "NLICL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NLICL_unadjusted.csv",
+   "sha256": "3ee0309674a25d8f7a6c76f0664a6ea59d5ab019526cddbcfcd5a88e4726327e",
+   "size_bytes": 175299,
+   "mtime_utc": "2026-11-29T13:34:02.995013+00:00"
+  },
+  "NLIC": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NLIC_unadjusted.csv",
+   "sha256": "118f68e066bc1937ff5b45e59993f4b2d3ac3c7623a2bcb491c8d3521d0127c8",
+   "size_bytes": 177811,
+   "mtime_utc": "2026-11-29T13:34:02.884050+00:00"
+  },
+  "NMBMF": {
+   "dates": [
+    "2016-09-04",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NMBMF_unadjusted.csv",
+   "sha256": "5b8d31c4121aad155fce2af09490e7cb8f7dc7d1a19fb1a5167a2a58125e1ddf",
+   "size_bytes": 124135,
+   "mtime_utc": "2026-11-29T13:34:02.940340+00:00"
+  },
+  "NTC": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NTC_unadjusted.csv",
+   "sha256": "47dbead08866d5cbbf411874e0e8c80678ad5cb2885657806a6e7c6ed099f3ad",
+   "size_bytes": 172374,
+   "mtime_utc": "2026-11-29T13:34:03.024675+00:00"
+  },
+  "NUBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/NUBL_unadjusted.csv",
+   "sha256": "36d2e0e3af59d28b45e6f6ea9e83b3a6832bd06afc6488fd37d3726566415790",
+   "size_bytes": 159041,
+   "mtime_utc": "2026-11-29T13:34:03.004275+00:00"
+  },
+  "OHL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/OHL_unadjusted.csv",
+   "sha256": "70586deb19cca588e9120d4a2c64c18e7d2bee17322b031fe562f98197239fa9",
+   "size_bytes": 156821,
+   "mtime_utc": "2026-11-29T13:34:03.372597+00:00"
+  },
+  "PCBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/PCBL_unadjusted.csv",
+   "sha256": "5b5797b0018b6fd75f40c3246ed8e66fb84b986856dbb0b2a2c37d7153dcecc8",
+   "size_bytes": 176299,
+   "mtime_utc": "2026-11-29T13:34:03.584516+00:00"
+  },
+  "PFL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/PFL_unadjusted.csv",
+   "sha256": "fb7e1f974123f100f06f977ffc61675779166da01a4a1e10afa54fd51b72fc2d",
+   "size_bytes": 131920,
+   "mtime_utc": "2026-11-29T13:34:03.540980+00:00"
+  },
+  "PRIN": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/PRIN_unadjusted.csv",
+   "sha256": "0868fd6c3b6e70438e220866aaefe4ebd2a34963d1c64147ff2f414e0a92af86",
+   "size_bytes": 128005,
+   "mtime_utc": "2026-11-29T13:34:03.329970+00:00"
+  },
+  "PROFL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/PROFL_unadjusted.csv",
+   "sha256": "ba8450722eb9c1657e4990bebe74af06d53bef189f3185d2697aea2d1f66151c",
+   "size_bytes": 116951,
+   "mtime_utc": "2026-11-29T13:34:03.708683+00:00"
+  },
+  "RBCL": {
+   "dates": [
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/RBCL_unadjusted.csv",
+   "sha256": "671d4f135e897a3aa996b39487b409ea71d3adf2a1ab507818e0ba0c930d2daa",
+   "size_bytes": 132890,
+   "mtime_utc": "2026-11-29T13:34:03.562960+00:00"
+  },
+  "RLFL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/RLFL_unadjusted.csv",
+   "sha256": "b09d7c65abe8a1eda6adc8072c593b6c478e3d91fb0caec945b06386b406987b",
+   "size_bytes": 127606,
+   "mtime_utc": "2026-11-29T13:34:03.536339+00:00"
+  },
+  "SADBL": {
+   "dates": [
+    "2016-04-05",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/SADBL_unadjusted.csv",
+   "sha256": "fdd5b8704453ae9dd2ff3b12b755545ad7b04a0e858365a64ea0edca9e6f2fe1",
+   "size_bytes": 146796,
+   "mtime_utc": "2026-11-29T13:34:03.520044+00:00"
+  },
+  "SANIMA": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/SANIMA_unadjusted.csv",
+   "sha256": "934ee6a741f479056447cbc8623bdfeef3a1a6295dc0828d327329bdf7af8dc9",
+   "size_bytes": 181155,
+   "mtime_utc": "2026-11-29T13:34:03.583797+00:00"
+  },
+  "SBI": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/SBI_unadjusted.csv",
+   "sha256": "1df91d2e02bb9bcaac2f5ec2d5df3525cf581912b8bc81fe90a957ca7defb1ac",
+   "size_bytes": 173089,
+   "mtime_utc": "2026-11-29T13:34:03.495085+00:00"
+  },
+  "SCB": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/SCB_unadjusted.csv",
+   "sha256": "946257e2edc1e7cc64c21fecad50a5d0306f5498c55ce4421735ac35017cae2d",
+   "size_bytes": 164572,
+   "mtime_utc": "2026-11-29T13:34:03.518945+00:00"
+  },
+  "SHL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/SHL_unadjusted.csv",
+   "sha256": "bd1bc88a54027b9f5107473bace98acc7038315278a853bd521339dc60e1d680",
+   "size_bytes": 151932,
+   "mtime_utc": "2026-11-29T13:34:03.936925+00:00"
+  },
+  "SICL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/SICL_unadjusted.csv",
+   "sha256": "472fc3966b96b2088ecf1f559f046b85ab62f9b77f77fc71b6544abb7c851dfe",
+   "size_bytes": 168027,
+   "mtime_utc": "2026-11-29T13:34:03.788247+00:00"
+  },
+  "SWBBL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/SWBBL_unadjusted.csv",
+   "sha256": "509f6eabb889346446e805507b4cd6bb87b8e384e41708c2ae4be215974d10d7",
+   "size_bytes": 170789,
+   "mtime_utc": "2026-11-29T13:34:03.952461+00:00"
+  },
+  "TRH": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06",
+    "2017-10-17"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/TRH_unadjusted.csv",
+   "sha256": "94d660e09d03dc9e38df645fba2b334c4f9a867c430d1f4eb24d835208c8cd98",
+   "size_bytes": 145897,
+   "mtime_utc": "2026-11-29T13:34:03.948008+00:00"
+  },
+  "UNL": {
+   "dates": [
+    "2016-04-05",
+    "2016-09-04",
+    "2017-03-06"
+   ],
+   "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/menace/UNL_unadjusted.csv",
+   "sha256": "42e8f60e80a4a35d0fddb41f09eba0bd6930dd8fa89b08deb64e335abd935b59",
+   "size_bytes": 107371,
+   "mtime_utc": "2026-11-29T13:34:04.047933+00:00"
+  }
+ },
+ "srijan_sessions_file": {
+  "absolute_path": "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data/data/staging/srijan_nepse_data/sessions.json",
+  "sha256": "8356b10f9365a4bfcf593ab56b5ef516ec6ad34a6bba933e807ac2be0227d3ee",
+  "size_bytes": 58083,
+  "mtime_utc": "2026-11-29T18:19:01.163749+00:00"
+ },
+ "srijan_sessions_membership": {
+  "2016-04-05": true,
+  "2016-09-03": true,
+  "2016-09-04": false,
+  "2017-03-06": true,
+  "2017-10-17": true
+ },
+ "hf_indices_provenance_note": "HuggingFace-hosted sector/subindex archive staged locally; 'turnover_values' field semantics unverified (equals Scribd volume figure for 2017-10-17); treat as secondary lineage, not primary exchange record.",
+ "assessments": {
+  "2016-04-05": "Session activity corroborated by three staged archives (srijan 124 symbols, menace 41, sharehub 60 with LTP+volume) plus hf_indices NEPSE close 1375.26 and secondary SKDBL trading-commencement reports. No contract-level floorsheet captured (kaggle archive has 04-03/04-06 but not 04-05). Session very likely; first-executed-contract and completeness unproven.",
+  "2016-09-03": "No staged archive contains a 2016-09-03 session: sharehub and hf_indices date lists jump 09-01 -> 09-04; menace has zero rows; srijan is the ONLY source labeling data 2016-09-03 (Saturday). srijan 09-03 rows match the 09-04-labeled session in sharehub (89/97 close+volume exact) and menace (44/45).",
+  "2016-09-04": "Contract-level floorsheet exists (kaggle/nepse_historical identical copy): 8,972 contracts, 141 symbols, all Transact.No. prefixed 20160904, all Date=2016-09-04, zero amount-arithmetic failures. This is the strongest single artifact for the disputed date and supports the Sunday session label. Still requires authorized calendar ruling before canonical use.",
+  "2017-03-06": "Session corroborated by srijan (140 symbols, turnover 655,004,593), menace (50), sharehub (80), hf_indices NEPSE close 1358.41 (matches Artha Bazar and TUCL thesis). Turnover conflict vs Artha Bazar NPR 747.3m remains unresolved. No floorsheet contract capture.",
+  "2017-10-17": "Session corroborated by srijan (161 symbols, turnover 608,300,270), menace (52), sharehub (92), hf_indices NEPSE OHLC 1564.90/1573.91/1552.12/1559.18 (matches Scribd and -5.72pt report). Turnover field 554,140,032 matches Scribd 'volume' \u2014 shared lineage suspected. No floorsheet contract capture."
+ },
+ "admitted_records": 0,
+ "review_only": true
+}

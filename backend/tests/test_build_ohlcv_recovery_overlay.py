@@ -1,6 +1,6 @@
 import unittest
 
-from build_ohlcv_recovery_overlay import _matches_candidate_to_secondary, build_overlay
+from build_ohlcv_recovery_overlay import _matches_candidate_to_secondary, _matching_secondary_rows, _valid_candidate_ohlcv, build_overlay
 
 
 class RecoveryOverlayTests(unittest.TestCase):
@@ -27,6 +27,22 @@ class RecoveryOverlayTests(unittest.TestCase):
         }}}
         secondary = {"high": "10", "low": "8", "close": "9", "volume": "100"}
         self.assertEqual(_matches_candidate_to_secondary(candidate, secondary), (True, False))
+
+    def test_owner_approved_missing_date_candidate_requires_valid_ohlcv(self):
+        valid = {"open": "9", "high": "10", "low": "8", "close": "9", "volume": "100"}
+        invalid = {"open": "11", "high": "10", "low": "8", "close": "9", "volume": "100"}
+        self.assertTrue(_valid_candidate_ohlcv(valid))
+        self.assertFalse(_valid_candidate_ohlcv(invalid))
+
+    def test_ambiguous_secondary_rows_can_be_disambiguated_by_candidate(self):
+        candidate = {"candidate_evidence": {"values": {
+            "open": "9", "high": "10", "low": "8", "close": "9", "volume": "100",
+        }}}
+        rows = [
+            {"high": "11", "low": "8", "close": "9", "volume": "100"},
+            {"high": "10", "low": "8", "close": "9", "volume": "100"},
+        ]
+        self.assertEqual(_matching_secondary_rows(candidate, rows), [rows[1]])
 
     def test_non_open_conflict_is_not_accepted(self):
         candidate = {"candidate_evidence": {"values": {

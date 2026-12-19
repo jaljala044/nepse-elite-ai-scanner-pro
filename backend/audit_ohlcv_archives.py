@@ -267,7 +267,8 @@ def audit_repositories(
                 "invalid_row_count": sum(len(item["invalid_rows"]) for item in audited),
                 "repeated_adjacent_calendar_rows": sum(item["repeated_adjacent_calendar_rows"] for item in audited),
                 "repeated_weekly_closure_rows": sum(item["repeated_weekly_closure_rows"] for item in audited),
-                "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in audited),\n                "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in audited),
+                "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in audited),
+                "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in audited),
                 "files": [
                     {key: value for key, value in item.items() if key != "observations"}
                     for item in audited
@@ -335,7 +336,8 @@ def audit_repositories(
             "out_of_order_transitions": order_total,
             "repeated_adjacent_calendar_rows": repeated_total,
             "repeated_weekly_closure_rows": sum(item["repeated_weekly_closure_rows"] for item in repo_results.values()),
-            "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in repo_results.values()),\n            "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in repo_results.values()),
+            "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in repo_results.values()),
+            "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in repo_results.values()),
             "cross_source_conflicts": conflict_total,
             "file_blob_differences": file_difference_total,
             "download_errors": error_total,

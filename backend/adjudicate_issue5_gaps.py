@@ -15,6 +15,7 @@ from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
+from app.historical_scope import ARCHIVE_START
 
 GAP_REQUIRED = {"repository", "symbol", "trade_date", "gap_status"}
 EVIDENCE_REQUIRED = {
@@ -161,7 +162,15 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
         evidence_map[key].append(item)
 
     results = []
+    archive_start = ARCHIVE_START.isoformat()
+    legacy_scope = {"end_exclusive": archive_start, "gap_source_rows": 0,
+                    "unique_symbol_date_keys": 0, "evidence_rows": 0}
     for key, source_gap_rows in sorted(gap_map.items()):
+        if key[1] < archive_start:
+            legacy_scope["gap_source_rows"] += len(source_gap_rows)
+            legacy_scope["unique_symbol_date_keys"] += 1
+            legacy_scope["evidence_rows"] += len(evidence_map.get(key, ()))
+            continue
         records = evidence_map.get(key, [])
         kinds = {item["evidence_kind"] for item in records}
         official = kinds & OFFICIAL_KINDS
@@ -216,9 +225,11 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
         "report_type": "issue5_evidence_gated_gap_adjudication",
         "gap_csv_sha256": gap_digest,
         "evidence_csv_sha256": evidence_digest,
-        "gap_source_rows": len(gaps),
+        "required_scope_start": archive_start,
+        "gap_source_rows": len(gaps) - legacy_scope["gap_source_rows"],
         "unique_symbol_date_keys": len(results),
-        "evidence_rows": len(evidence),
+        "evidence_rows": len(evidence) - legacy_scope["evidence_rows"],
+        "legacy_audit_scope": legacy_scope,
         "disposition_counts": dict(sorted(counts.items())),
         "decision_cutoff": decision_cutoff,
         "adjudication_complete": False,

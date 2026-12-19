@@ -56,13 +56,19 @@
   // exposure, volatility, suitability or an investment-risk score.
   function concentration(rows) {
     if (!Array.isArray(rows) || rows.length === 0) return null;
+    // Recompute and compare the supplied shares so this helper cannot accept a
+    // detached/tampered percentage array unrelated to the underlying ledger.
+    const canonical = allocation(rows);
+    if (!canonical || canonical.length !== rows.length) return null;
+    const expected = new Map(canonical.map(row => [row.symbol, row.share_bps]));
+    if (rows.some(row => expected.get(String(row?.symbol || "").trim().toUpperCase()) !== row?.share_bps)) return null;
     const seen = new Set();
     let totalBps = 0;
     let squares = 0n;
     let largest = null;
-    for (const row of rows) {
-      const symbol = String(row?.symbol || "").trim().toUpperCase();
-      const share = row?.share_bps;
+    for (const row of canonical) {
+      const symbol = row.symbol;
+      const share = row.share_bps;
       if (!/^[A-Z0-9]{1,20}$/.test(symbol) || seen.has(symbol)
           || !Number.isInteger(share) || share <= 0 || share > 10000) return null;
       seen.add(symbol);

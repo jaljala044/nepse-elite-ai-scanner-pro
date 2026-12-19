@@ -102,7 +102,17 @@ function fixtures(pathname, method) {
   if (p === "/health") return { status: "ok", mode: "research_only" };
   if (p === "/v1/research/readiness") return readiness();
   if (p === "/v1/market-health" || p === "/v1/research/market-health") return marketHealth();
-  if (p === "/v1/symbols" || p === "/v1/universe/symbols") return { symbols: SYMBOLS };
+  if (p === "/v1/symbols") return { symbols: SYMBOLS };
+  if (p === "/v1/universe/symbols") {
+    const symbols = SYMBOLS.map((symbol, i) => ({
+      symbol, name: "Synthetic " + symbol, sector: "Research fixture",
+      security_id: null, price_history: i < 3 ? "loaded" : "candidate_only",
+      held_reasons: [], note: i < 3 ? null : "synthetic_candidate_without_price_history"
+    }));
+    return { schema: "nepse-universe-symbols/1", research_only: true,
+      production_eligible: false, count: symbols.length,
+      loaded_count: 3, candidate_only_count: symbols.length - 3, symbols };
+  }
   if (p === "/v1/live/market") return liveMarket(281);
   if (p === "/v1/live/status") return liveStatus();
   if (p === "/v1/live/refresh") return { status: "ok" };
@@ -129,7 +139,17 @@ function fixtures(pathname, method) {
     breadth: { advancing: 160, declining: 100 }, decision_date: "2026-12-05" };
   if (p === "/v1/research/agent6-market-intelligence") return { status: "ok" };
   if (p === "/v1/research/signals") return { status: "ok", signals: [] };
-  if (p === "/v1/research/financial-symbols") return { symbols: ["EBL", "NABIL", "SBI"] };
+  if (p === "/v1/research/financial-symbols") {
+    const symbols = ["EBL", "NABIL", "SBI"].map(symbol => ({
+      symbol, review_status: "synthetic_review_only",
+      quarantined_metrics: 0, prior_conflicts: 0
+    }));
+    return { schema: "nepse-financial-symbols/1",
+      generated_from: "synthetic qualification fixture",
+      manifest_verification: { status: "synthetic_not_verified" },
+      research_only: true, production_eligible: false,
+      symbol_count: symbols.length, symbols };
+  }
   if (p.startsWith("/v1/research/financial-overview")) return { symbol: "EBL", production_eligible: false,
     action: "RESEARCH_REVIEW_ONLY", fundamentals: { status: "OK", metrics: { revenue_growth: 0.11, roe_pct: 14.3 } },
     valuation: { status: "UNAVAILABLE", reason: "no verified mark" } };
@@ -288,7 +308,7 @@ const OVERVIEW_STATE_JS = `(() => {
   const t = id => { const e = document.getElementById(id); return e ? e.textContent.trim().slice(0,60) : null; };
   return { indices: t('overview-indices'), breadth: t('overview-breadth'), tops: t('overview-tops'),
     sectors: t('overview-sectors'), api: t('api-status'), conn: t('connection'),
-    health: t('market-health'), freshness: t('market-data-freshness'),
+    health: t('market-health'), healthNote: t('market-health-note'), freshness: t('market-data-freshness'),
     liveStatus: t('live-status'), liveBadge: t('live-data-badge'),
     loadingLeft: [...document.querySelectorAll('[id^="overview-"]')].filter(e => /Loading/.test(e.textContent)).map(e => e.id),
     symbolCount: t('symbol-count') };
@@ -330,9 +350,10 @@ async function main() {
   const ws = await connect(wsUrl);
   await send(ws, "Page.enable"); await send(ws, "Runtime.enable"); await send(ws, "Log.enable");
   await send(ws, "Network.enable");
-  const pageErrors = [];
-  on(ws, "Runtime.exceptionThrown", p => pageErrors.push(p.exceptionDetails?.text || "exception"));
-  on(ws, "Log.entryAdded", p => { if (p.entry.level === "error") pageErrors.push(p.entry.text); });
+  const runtimeExceptions = [];
+  const consoleErrors = [];
+  on(ws, "Runtime.exceptionThrown", p => runtimeExceptions.push(p.exceptionDetails?.text || "exception"));
+  on(ws, "Log.entryAdded", p => { if (p.entry.level === "error") consoleErrors.push(p.entry.text); });
 
   async function goto(width, height = 900, url = base + "/index.html") {
     await send(ws, "Emulation.setDeviceMetricsOverride",
@@ -501,9 +522,16 @@ async function main() {
     await send(ws, "Page.navigate", { url: base + "/index.html" }); await waitLoad(ws);
     await settle(ws, 11500);
     const s = await state();
-    rec("resilience-api-timeout", s.health === "UNKNOWN" && s.freshness === "UNKNOWN",
-      { health: s.health, freshness: s.freshness, elapsedMs: Date.now() - t0 },
-      "hung endpoint must hit client timeout and report UNKNOWN");
+    const elapsedMs = Date.now() - t0;
+    const healthyOverview = [s.indices, s.breadth, s.tops, s.sectors]
+      .every(value => typeof value === "string" && value !== "Unavailable" && !/Loading/i.test(value));
+    const timeoutHandled = /market-health endpoint unavailable/i.test(s.healthNote || "");
+    rec("resilience-api-timeout",
+      s.health === "UNKNOWN" && s.freshness === "UNKNOWN" && timeoutHandled &&
+      healthyOverview && s.loadingLeft.length === 0 && elapsedMs >= 10000,
+      { health: s.health, healthNote: s.healthNote, freshness: s.freshness,
+        healthyOverview, loadingLeft: s.loadingLeft, elapsedMs },
+      "requires completed timeout handler, unavailable note, settled healthy overview requests and no Loading state");
     await controlSet({ fail: null });
   }
 
@@ -547,18 +575,42 @@ async function main() {
     { finalStatus: staleRes }, "superseded request must not overwrite newer result");
   await controlSet({ delayFirst: {} });
 
+  // Verify endpoint fixtures preserve their distinct production response contracts.
+  const fixtureContracts = await evaluate(ws, `(async () => {
+    const [universe, financial, loaded] = await Promise.all([
+      fetch('/v1/universe/symbols', {cache:'no-store'}).then(r => r.json()),
+      fetch('/v1/research/financial-symbols', {cache:'no-store'}).then(r => r.json()),
+      fetch('/v1/symbols', {cache:'no-store'}).then(r => r.json())
+    ]);
+    return {
+      universe: Array.isArray(universe.symbols) && universe.symbols.length === universe.count &&
+        universe.symbols.every(x => x && typeof x.symbol === 'string' && typeof x.price_history === 'string') &&
+        universe.research_only === true && universe.production_eligible === false,
+      financial: Array.isArray(financial.symbols) && financial.symbols.length === financial.symbol_count &&
+        financial.symbols.every(x => x && typeof x.symbol === 'string' &&
+          Object.hasOwn(x, 'review_status') && Number.isInteger(x.quarantined_metrics) &&
+          Number.isInteger(x.prior_conflicts)) &&
+        financial.research_only === true && financial.production_eligible === false,
+      loaded: Array.isArray(loaded.symbols) && loaded.symbols.every(x => typeof x === 'string')
+    };
+  })()`);
+  rec("qualification-fixture-response-contracts",
+    fixtureContracts.universe && fixtureContracts.financial && fixtureContracts.loaded,
+    fixtureContracts, "universe and financial symbols are object contracts; loaded symbols remain flat strings");
+
   // concurrent requests
   const conc = await evaluate(ws, `(async () => {
     const rs = await Promise.all([...Array(12)].map(() => fetch('/v1/symbols', {cache:'no-store'}).then(r => r.json())));
-    return rs.every(r => Array.isArray(r.symbols) && r.symbols.length > 200);
+    return rs.every(r => Array.isArray(r.symbols) && r.symbols.length > 200 &&
+      r.symbols.every(s => typeof s === 'string'));
   })()`);
   rec("resilience-concurrent-requests", conc === true, {}, "12 parallel API calls all resolve");
 
   // rapid navigation — keep errors from earlier scenarios; only inspect new ones
-  const navErrStart = pageErrors.length;
+  const navErrStart = runtimeExceptions.length;
   for (let i = 0; i < 5; i++) { await send(ws, "Page.navigate", { url: base + "/index.html" }); await settle(ws, 120); }
   await waitLoad(ws); await settle(ws, 2500);
-  const navErrors = pageErrors.slice(navErrStart);
+  const navErrors = runtimeExceptions.slice(navErrStart);
   rec("resilience-rapid-navigation", navErrors.length === 0,
     { pageErrors: navErrors.slice(0, 5), priorPageErrors: navErrStart }, "5 rapid reloads, no uncaught errors");
 
@@ -623,12 +675,19 @@ async function main() {
   rec("pwa-cache-isolation", pwa.supported === false || pwa.apiCached.length === 0,
     pwa, "service-worker caches must not store API responses");
 
+  rec("uncaught-runtime-exceptions", runtimeExceptions.length === 0,
+    { count: runtimeExceptions.length, exceptions: runtimeExceptions },
+    "complete Runtime.exceptionThrown collection across every scenario");
   results.finished = new Date().toISOString();
-  results.pageErrors = pageErrors.slice(0, 20);
+  results.pageErrors = runtimeExceptions;
+  results.runtimeExceptionCount = runtimeExceptions.length;
+  results.consoleErrors = consoleErrors;
+  results.consoleErrorCount = consoleErrors.length;
   fs.writeFileSync(path.join(OUT, "qualification-results.json"), JSON.stringify(results, null, 2));
   const fails = results.scenarios.filter(s => !s.pass);
   console.log(`\n${results.scenarios.length - fails.length}/${results.scenarios.length} scenarios passed; ${fails.length} failed`);
-  if (pageErrors.length) console.log("pageErrors:", pageErrors.slice(0, 10));
+  if (runtimeExceptions.length) console.log("uncaught runtime exceptions:", runtimeExceptions);
+  if (consoleErrors.length) console.log("console errors (separate from runtime exceptions):", consoleErrors.slice(0, 10));
   ws.close(); chromeProc.kill(); server.close();
   process.exit(fails.length ? 1 : 0);
 }

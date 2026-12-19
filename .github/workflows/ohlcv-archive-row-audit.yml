@@ -225,9 +225,9 @@ jobs:
           print(json.dumps(counts, indent=2))
           PY
           touch data/reports/ohlcv-sarojrana-crosscheck.completed
-      - name: Probe Merolagani historical floorsheets for four affected dates
+      - name: Probe Merolagani historical floorsheet for one affected date
         if: always()
-        timeout-minutes: 15
+        timeout-minutes: 5
         continue-on-error: true
         run: |
           python -m pip install "httpx[http2]" beautifulsoup4 tqdm

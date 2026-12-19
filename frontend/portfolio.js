@@ -212,6 +212,13 @@
     byId("portfolio-concentration").textContent =
       "Concentration is unavailable until positive recorded cost basis is present.";
     state.alerts = [];
+    const archivedRules = byId("portfolio-archived-alert-rules");
+    if (archivedRules) { archivedRules.replaceChildren(); archivedRules.hidden = true; }
+    const archivedSelect = byId("portfolio-archived-alerts-select");
+    if (archivedSelect) {
+      archivedSelect.replaceChildren(node("option", "Load archived portfolios"));
+      archivedSelect.disabled = true;
+    }
     const alertStatus = byId("portfolio-alert-status");
     if (alertStatus) alertStatus.textContent = "";
   }
@@ -463,6 +470,94 @@
     }
   }
 
+  byId("portfolio-archived-alerts-load").addEventListener("click", async () => {
+    const button = byId("portfolio-archived-alerts-load");
+    const select = byId("portfolio-archived-alerts-select");
+    const host = byId("portfolio-archived-alert-rules");
+    const generation = state.generation;
+    const accountScope = state.accountScope;
+    button.disabled = true;
+    try {
+      const response = await request("/v1/portfolios/archived");
+      if (generation !== state.generation || accountScope !== state.accountScope) return;
+      if (!Array.isArray(response.portfolios)) throw new Error("Archived portfolio response is invalid.");
+      select.replaceChildren(node("option", "Select an archived portfolio"));
+      for (const portfolio of response.portfolios) {
+        if (!portfolio || typeof portfolio.id !== "string" || typeof portfolio.name !== "string") continue;
+        const option = node("option", portfolio.name);
+        option.value = portfolio.id;
+        select.append(option);
+      }
+      select.disabled = response.portfolios.length === 0;
+      host.replaceChildren();
+      host.hidden = true;
+      setFormStatus(response.portfolios.length
+        ? "Archived portfolios loaded. Select one to review and remove its saved alert rules."
+        : "No archived portfolios have saved alert rules to clean up.");
+    } catch (error) {
+      if (generation === state.generation && accountScope === state.accountScope) {
+        setFormStatus(error.message || "Could not load archived portfolios.", true);
+      }
+    } finally {
+      button.disabled = false;
+    }
+  });
+  byId("portfolio-archived-alerts-select").addEventListener("change", async event => {
+    const portfolioId = event.currentTarget.value;
+    const host = byId("portfolio-archived-alert-rules");
+    const generation = state.generation;
+    const accountScope = state.accountScope;
+    host.replaceChildren();
+    host.hidden = !portfolioId;
+    if (!portfolioId) return;
+    try {
+      const response = await request("/v1/portfolios/" + encodeURIComponent(portfolioId) + "/alerts");
+      if (generation !== state.generation || accountScope !== state.accountScope
+          || byId("portfolio-archived-alerts-select").value !== portfolioId) return;
+      if (response.portfolio_id !== portfolioId || !Array.isArray(response.rules)) {
+        throw new Error("Archived alert readback did not match the selected portfolio.");
+      }
+      if (!response.rules.length) {
+        host.append(node("p", "No saved alert rules remain for this archived portfolio.", "portfolio-empty"));
+      }
+      for (const rule of response.rules) {
+        const card = node("article", undefined, "portfolio-alert-rule");
+        card.append(node("strong", rule.symbol + " · " + rule.rule_type.replaceAll("_", " ")));
+        card.append(node("p", JSON.stringify(rule.config)));
+        card.append(node("p", "Archived rule; evaluation and notification delivery are disabled.", "portfolio-help"));
+        const remove = node("button", "Delete archived rule", "danger-button");
+        remove.type = "button";
+        remove.addEventListener("click", async () => {
+          remove.disabled = true;
+          try {
+            await request("/v1/portfolios/" + encodeURIComponent(portfolioId)
+              + "/alerts/" + encodeURIComponent(rule.id), { method: "DELETE" });
+            if (generation !== state.generation || accountScope !== state.accountScope
+                || byId("portfolio-archived-alerts-select").value !== portfolioId) return;
+            const latest = await request("/v1/portfolios/" + encodeURIComponent(portfolioId) + "/alerts");
+            if (generation !== state.generation || accountScope !== state.accountScope
+                || byId("portfolio-archived-alerts-select").value !== portfolioId) return;
+            if (latest.portfolio_id !== portfolioId || latest.rules.some(item => item.id === rule.id)) {
+              throw new Error("Archived alert deletion was not confirmed by readback.");
+            }
+            byId("portfolio-archived-alerts-select").dispatchEvent(new Event("change"));
+            setFormStatus("Archived alert rule deleted. The immutable portfolio ledger was not changed.");
+          } catch (error) {
+            if (generation === state.generation && accountScope === state.accountScope) {
+              setFormStatus(error.message || "Could not delete archived alert rule.", true);
+              remove.disabled = false;
+            }
+          }
+        });
+        card.append(remove);
+        host.append(card);
+      }
+    } catch (error) {
+      if (generation === state.generation && accountScope === state.accountScope) {
+        setFormStatus(error.message || "Could not load archived alert rules.", true);
+      }
+    }
+  });
   byId("portfolio-alert-type").addEventListener("change", alertTypeChanged);
   byId("portfolio-alert-form").addEventListener("input", () => {
     if (!state.alertDraftPortfolioId) state.alertDraftPortfolioId = state.activeId;

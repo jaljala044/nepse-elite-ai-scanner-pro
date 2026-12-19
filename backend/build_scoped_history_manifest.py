@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
 from collections import Counter
 from datetime import datetime
@@ -37,7 +38,7 @@ def _read_universe(path: Path) -> tuple[list[dict], str]:
     raw = path.read_bytes()
     try:
         text = raw.decode("utf-8-sig")
-        reader = csv.DictReader(text.splitlines())
+        reader = csv.DictReader(io.StringIO(text, newline=""))
         headers = set(reader.fieldnames or ())
         if not UNIVERSE_FIELDS <= headers:
             raise ValueError("universe_manifest_missing_required_fields")
@@ -114,7 +115,7 @@ def build_manifest(
             result = evaluator(symbol, available_as_of, years)
             blockers = sorted(set(str(item) for item in result.get("blockers", [])))
             status = result.get("status", "blocked")
-            if status != "eligible_for_independent_review":
+            if (status != "eligible_for_independent_review"\n                    or result.get("review_candidate") is not True):
                 status = "blocked"
             review = result.get("review")
             records.append({

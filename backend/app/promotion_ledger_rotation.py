@@ -103,11 +103,12 @@ def _find_historical_decision(
     current: dict,
     root: Path,
     signer_keys: dict[str, bytes],
-    decision_id: str,
-) -> dict | None:
-    """Verify the complete manifest chain and locate a decision in any archive."""
+    decision_id: str | None,
+) -> tuple[dict | None, int]:
+    """Verify the complete manifest chain and locate a decision within a bounded scan."""
     generation = current.get("rotation_generation")
-    if type(generation) is not int or generation < 1 or generation > MAX_ROTATION_HISTORY_GENERATIONS:
+    if (type(generation) is not int or generation < 1
+            or generation > MAX_ROTATION_HISTORY_GENERATIONS):
         raise ValueError("rotation_history_generation_invalid")
     expected_digest = current.get("rotation_manifest_sha256")
     expected_previous = current.get("rotation_previous_manifest_sha256")
@@ -115,33 +116,28 @@ def _find_historical_decision(
     found = None
     scanned_bytes = 0
 
-    for gen in range(generation, 0, -1):
-        if gen == generation:
-            candidate = manifest_path
-        else:
-            matches = []
-            for item in root.iterdir():
-                if (item.suffix.lower() == ".json"
-                        and item.parent == root and not item.is_symlink()
-                        and item.is_file()):
-                    raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
-                    scanned_bytes += len(raw)
-                    if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
-                        raise ValueError("rotation_history_scan_limit_exceeded")
-                    if hashlib.sha256(raw).hexdigest() == expected_digest:
-                        matches.append(item)
-            if len(matches) != 1:
-                raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
-            candidate = matches[0]
+    # Index regular JSON manifest candidates once. Rescanning the directory for
+    # every generation multiplied I/O while holding the writer lock.
+    manifest_index = {}
+    for item in root.iterdir():
+        if (item.suffix.lower() == ".json" and item.parent == root
+                and not item.is_symlink() and item.is_file()):
+            raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
+            scanned_bytes += len(raw)
+            if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
+                raise ValueError("rotation_history_scan_limit_exceeded")
+            digest = hashlib.sha256(raw).hexdigest()
+            manifest_index.setdefault(digest, []).append((item, raw))
 
-        manifest_bytes = _read_regular_file(
-            str(candidate), limit=256 * 1024, private=True,
-        )
-        scanned_bytes += len(manifest_bytes)
-        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
-            raise ValueError("rotation_history_scan_limit_exceeded")
-        if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
-            raise ValueError("rotation_history_manifest_digest_mismatch")
+    for gen in range(generation, 0, -1):
+        if not isinstance(expected_digest, str) or len(expected_digest) != 64:
+            raise ValueError("rotation_history_manifest_digest_invalid")
+        matches = manifest_index.get(expected_digest, [])
+        if len(matches) != 1:
+            raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
+        candidate, manifest_bytes = matches[0]
+        if gen == generation and candidate != manifest_path:
+            raise ValueError("rotation_history_current_manifest_path_mismatch")
         try:
             manifest = json.loads(
                 manifest_bytes.decode("utf-8"),
@@ -160,13 +156,11 @@ def _find_historical_decision(
                 or not isinstance(checkpoint_name, str)
                 or Path(checkpoint_name).name != checkpoint_name):
             raise ValueError("rotation_history_artifact_name_invalid")
-        archive_path = root / archive_name
-        checkpoint_path = root / checkpoint_name
         archive_bytes = _read_regular_file(
-            str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
+            str(root / archive_name), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
         )
         checkpoint_bytes = _read_regular_file(
-            str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
+            str(root / checkpoint_name), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
         )
         scanned_bytes += len(archive_bytes) + len(checkpoint_bytes)
         if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
@@ -185,8 +179,6 @@ def _find_historical_decision(
             if event.get("decision_id") == decision_id:
                 if found is not None and _retry_body(found) != _retry_body(event):
                     raise ValueError("rotation_history_decision_id_conflict")
-                # Continue toward generation one so the original event body
-                # wins over later checkpoint projections of that same event.
                 found = event
         if gen == 1:
             if previous_digest is not None:
@@ -195,8 +187,7 @@ def _find_historical_decision(
         if not isinstance(previous_digest, str) or len(previous_digest) != 64:
             raise ValueError("rotation_history_previous_manifest_missing")
         expected_digest = previous_digest
-    return found
-
+    return found, scanned_bytes
 
 def _write_all(fd: int, payload: bytes) -> None:
     offset = 0
@@ -434,19 +425,22 @@ def rotate_promotion_ledger(
             signer_keys = {signer_id: base64.b64encode(signing_key).decode("ascii")}
 
         appended_event = None
+        history_scan_bytes = 0
+        historical_event = None
+        if "rotation_generation" in current:
+            signer_keys_decoded = {}
+            for signer, encoded in current["rotation_signer_keys_b64"].items():
+                try:
+                    signer_keys_decoded[signer] = base64.b64decode(encoded, validate=True)
+                except (ValueError, base64.binascii.Error) as exc:
+                    raise ValueError("rotation_history_signer_keys_invalid") from exc
+            signer_keys_decoded[signer_id] = signing_key
+            decision_id = (append_event.get("decision_id")
+                           if isinstance(append_event, dict) else None)
+            historical_event, history_scan_bytes = _find_historical_decision(
+                current, root, signer_keys_decoded, decision_id,
+            )
         if append_event is not None:
-            historical_event = None
-            if "rotation_generation" in current:
-                signer_keys_decoded = {}
-                for signer, encoded in current["rotation_signer_keys_b64"].items():
-                    try:
-                        signer_keys_decoded[signer] = base64.b64decode(encoded, validate=True)
-                    except (ValueError, base64.binascii.Error) as exc:
-                        raise ValueError("rotation_history_signer_keys_invalid") from exc
-                signer_keys_decoded[signer_id] = signing_key
-                historical_event = _find_historical_decision(
-                    current, root, signer_keys_decoded, append_event.get("decision_id"),
-                )
             source_bytes, was_idempotent, appended_event = _append_event_to_bytes(
                 source_bytes, append_event, historical_event,
             )
@@ -464,6 +458,7 @@ def rotate_promotion_ledger(
         def publish_generation(archive_bytes: bytes, gen: int,
                                prior_manifest_digest: str | None,
                                prefix: str = "") -> dict:
+            nonlocal history_scan_bytes
             archive_audit = verify_promotion_ledger_text(archive_bytes.decode("utf-8"))
             if not archive_audit["valid"] or archive_audit["warnings"]:
                 raise ValueError("rotation_source_ledger_invalid_or_unpinned")
@@ -489,6 +484,11 @@ def rotate_promotion_ledger(
                 signer_id=signer_id,
                 signing_key=signing_key,
             )
+            projected_history_bytes = (
+                history_scan_bytes + len(manifest) + len(archive_bytes) + len(checkpoint)
+            )
+            if projected_history_bytes > MAX_ROTATION_HISTORY_BYTES:
+                raise ValueError("rotation_history_scan_limit_would_be_exceeded")
             root_fd = os.open(
                 str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
                 | getattr(os, "O_NOFOLLOW", 0),
@@ -508,6 +508,7 @@ def rotate_promotion_ledger(
                     failure_hook(prefix + "artifact_directory_fsync")
             finally:
                 os.close(root_fd)
+            history_scan_bytes = projected_history_bytes
             return {
                 "generation": gen,
                 "archive_name": archive_name,

@@ -39,10 +39,14 @@ def _read_universe(path: Path) -> tuple[list[dict], str]:
     try:
         text = raw.decode("utf-8-sig")
         reader = csv.DictReader(io.StringIO(text, newline=""))
-        headers = set(reader.fieldnames or ())
+        fieldnames = list(reader.fieldnames or ())
+        if len(fieldnames) != len(set(fieldnames)):
+            raise ValueError("universe_manifest_duplicate_headers")
+        headers = set(fieldnames)
         if not UNIVERSE_FIELDS <= headers:
             raise ValueError("universe_manifest_missing_required_fields")
         rows = []
+        snapshot_dates = set()
         seen_symbols, seen_ids = set(), set()
         for line, row in enumerate(reader, 2):
             symbol = (row.get("symbol") or "").strip().upper()
@@ -51,6 +55,14 @@ def _read_universe(path: Path) -> tuple[list[dict], str]:
             status = (row.get("status") or "").strip().lower()
             if instrument_type != "equity" or status != "active":
                 continue
+            observed_on = (row.get("observed_on") or "").strip()
+            try:
+                parsed_observed_on = datetime.strptime(observed_on, "%Y-%m-%d")
+            except ValueError as exc:
+                raise ValueError(f"universe_snapshot_date_invalid_line_{line}") from exc
+            if parsed_observed_on.strftime("%Y-%m-%d") != observed_on:
+                raise ValueError(f"universe_snapshot_date_invalid_line_{line}")
+            snapshot_dates.add(observed_on)
             if not symbol or not security_id.isdigit():
                 raise ValueError(f"universe_identity_invalid_line_{line}")
             if symbol in seen_symbols or security_id in seen_ids:
@@ -62,8 +74,10 @@ def _read_universe(path: Path) -> tuple[list[dict], str]:
         raise ValueError("universe_manifest_invalid") from exc
     if not rows:
         raise ValueError("universe_manifest_has_no_active_equities")
+    if len(snapshot_dates) != 1:
+        raise ValueError("universe_manifest_snapshot_date_inconsistent")
     rows.sort(key=lambda item: (item["symbol"], item["security_id"]))
-    return rows, _sha256(raw)
+    return rows, _sha256(raw), next(iter(snapshot_dates))
 
 
 def _segment_projection(review: dict | None) -> dict | None:
@@ -107,13 +121,17 @@ def build_manifest(
     if cutoff.tzinfo is None or cutoff.utcoffset() is None:
         raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware")
 
-    universe, universe_sha = _read_universe(universe_path)
+    universe, universe_sha, universe_snapshot_date = _read_universe(universe_path)
     records = []
     for security in universe:
         symbol = security["symbol"]
         try:
             result = evaluator(symbol, available_as_of, years)
             blockers = sorted(set(str(item) for item in result.get("blockers", [])))
+            evaluated_security_id = result.get("security_id")
+            if (not isinstance(evaluated_security_id, (str, int))
+                    or str(evaluated_security_id) != security["security_id"]):
+                blockers = sorted(set(blockers + ["evaluated_security_identity_mismatch"]))
             status = result.get("status", "blocked")
             if (status != "eligible_for_independent_review"
                     or result.get("review_candidate") is not True
@@ -159,6 +177,7 @@ def build_manifest(
             "path": str(universe_path.relative_to(ROOT)) if universe_path.is_relative_to(ROOT) else universe_path.name,
             "sha256": universe_sha,
             "active_equity_count": len(universe),
+            "snapshot_date": universe_snapshot_date,
         },
         "summary": {
             "total": len(records),

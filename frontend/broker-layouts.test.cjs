@@ -47,6 +47,19 @@ fields["broker-layout-save"].fire();
 assert.match(fields["broker-layout-status"].textContent,/already exists/i);
 assert.equal(JSON.parse(store.get("nepse.broker.research-layouts.v1")).length,1);
 
+fields["broker-layout-name"].value="Invalid mode";
+fields["broker-context-mode"].value="execute";
+fields["broker-layout-save"].fire();
+assert.match(fields["broker-layout-status"].textContent,/unsupported broker-context-mode/i);
+assert.equal(JSON.parse(store.get("nepse.broker.research-layouts.v1")).length,1);
+fields["broker-context-mode"].value="ledger";
+fields["broker-layout-name"].value="Invalid date";
+fields["broker-start"].value="01/01/2026";
+fields["broker-layout-save"].fire();
+assert.match(fields["broker-layout-status"].textContent,/invalid date/i);
+assert.equal(JSON.parse(store.get("nepse.broker.research-layouts.v1")).length,1);
+fields["broker-start"].value="2026-01-01";
+
 fields["broker-symbol"].value="ADBL";
 fields["broker-context-symbol"].value="ADBL";
 fields["broker-layout-list"].value=raw[0].id;

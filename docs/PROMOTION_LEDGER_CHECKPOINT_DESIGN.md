@@ -121,9 +121,10 @@ implementation or test addition as test acceptance.
 
 ## Remaining operational protocol
 
-After every successful pin advance, the publisher validates the proposed
-provider configuration before replacing the working pin and validates the
-installed pin afterward. This is not a hot reload of an already-running API
+Before every pin advance, the publisher validates the proposed provider
+configuration from a private temporary file, then atomically replaces and
+fsyncs the working pin. The API startup loader independently validates the
+installed pin before exposing the provider. This is not a hot reload of an already-running API
 process: the process manager must reload/restart the reviewed-risk provider,
 then verify that its active generation and manifest digest match the new
 configuration before any recommendation workflow resumes. Keep production

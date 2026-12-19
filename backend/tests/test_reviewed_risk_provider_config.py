@@ -506,7 +506,7 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         # A provider-valid configured basename such as rotation.json must
         # remain discoverable after generation 1 becomes a predecessor.
         first_manifest = Path(first["manifest_path"])
-        legacy_manifest = rotation_root / "rotation.json"
+        legacy_manifest = rotation_root / "legacy"
         first_manifest.rename(legacy_manifest)
         config = json.loads(self.config.read_text())
         config["rotation_manifest_path"] = str(legacy_manifest)

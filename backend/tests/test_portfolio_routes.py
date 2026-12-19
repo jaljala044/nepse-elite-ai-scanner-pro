@@ -493,6 +493,14 @@ class PortfolioRouteTests(unittest.TestCase):
         self.assertIs(created.json()["notification_delivery_enabled"], False)
         rule_id = created.json()["id"]
 
+        archived = self.client.get("/v1/portfolios/archived", headers=self.headers)
+        self.assertEqual(archived.status_code, 200)
+        self.assertEqual([item["id"] for item in archived.json()["portfolios"]], [portfolio_id])
+        other_archived = self.client.get(
+            "/v1/portfolios/archived",
+            headers={"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "other-user"},
+        )
+        self.assertEqual(other_archived.json()["portfolios"], [])
         listed = self.client.get(
             f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
         )

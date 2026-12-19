@@ -14,6 +14,7 @@ const periodDefaults=Object.freeze({"ema9":9,"ema21":21,"ema200":200,"ema55":55,
 let periods={...periodDefaults},colors={...colorDefaults},bandMultiplier=2,supertrendMultiplier=3,rsiSmoothing="SMMA",psarStep=.02,psarMax=.2,lineWidth=1.7,lineStyle="solid",lineOpacity=1,panelHeight=125;
 const settingsKey="nepse-chart-indicator-settings-v1";
 const syncStateKey="nepse.chart.account-sync.v1";
+const ownerBindingKey="nepse.chart.account-owner.v1";
 const visibilityIds=["chart-price-markers","chart-ema9","chart-ema21","chart-ema200","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-adx","chart-supertrend","chart-psar","chart-swings","chart-levels","chart-profile"];
 const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked])));
 const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,supertrendMultiplier:3,visibility:{...visibilityDefaults},rsiSmoothing:"SMMA",psarStep:.02,psarMax:.2,lineWidth:1.7,lineStyle:"solid",lineOpacity:1,panelHeight:125});
@@ -204,7 +205,7 @@ function refreshLayouts(){
  list.value=entries.some(e=>e.id===selected)?selected:"";
 }
 function validPreferenceIdentity(value,max){
- return typeof value==="string"&&value.length>0&&value.length<=max&&value===value.trim()&&![...value].some(ch=>ch.charCodeAt(0)<32||ch.charCodeAt(0)===127);
+ return typeof value==="string"&&[...value].length>0&&[...value].length<=max&&value===value.trim()&&![...value].some(ch=>ch.charCodeAt(0)<32||ch.charCodeAt(0)===127);
 }
 function remoteLayoutsValid(layouts){
  if(!Array.isArray(layouts)||layouts.length>20)return false;
@@ -221,16 +222,16 @@ async function remoteRequest(method,payload){
  if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
  return fetch("/v1/chart-preferences",options);
 }
-let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve();
+let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve(),currentOwnerKey="";
 function readRemoteDirty(){
  try{const raw=localStorage.getItem(syncStateKey);if(!raw)return null;const state=JSON.parse(raw);return state&&state.dirty===true&&Number.isInteger(state.baseRevision)&&state.baseRevision>=0?state:null;}catch{return null;}
 }
 function markRemoteDirty(){
- try{localStorage.setItem(syncStateKey,JSON.stringify({dirty:true,baseRevision:remoteRevision}));}catch{}
+ try{localStorage.setItem(syncStateKey,JSON.stringify({dirty:true,baseRevision:remoteRevision,ownerKey:currentOwnerKey||null}));}catch{}
 }
 function clearRemoteDirty(){try{localStorage.removeItem(syncStateKey);}catch{}}
 async function syncRemotePreferences(){
- if(!remoteReady)return false;
+ if(!remoteReady||!currentOwnerKey)return false;
  if(remoteConflict)return false;
  const generationAtStart=localChangesSinceLoad;
  try{
@@ -249,6 +250,7 @@ async function syncRemotePreferences(){
   const saved=await response.json();
   if(!Number.isInteger(saved.revision)||saved.revision!==remoteRevision+1)throw Error("Account preference revision could not be verified");
   remoteRevision=saved.revision;remoteSyncMessage="Account preferences synchronized.";
+  localStorage.setItem(ownerBindingKey,currentOwnerKey);
   if(localChangesSinceLoad===generationAtStart)clearRemoteDirty();else markRemoteDirty();
   const panel=el("chart-sync-conflict");if(panel)panel.hidden=true;
   return true;
@@ -272,19 +274,21 @@ async function resolveRemoteConflict(choice){
    const response=await remoteRequest("GET");
    if(!response.ok)throw Error("Could not load the latest account preferences.");
    const latest=await response.json();
-   if(!Number.isInteger(latest.revision)||!normalizeSettings(latest.settings)||!remoteLayoutsValid(latest.layouts))throw Error("Latest account preferences are invalid.");
+   if(!Number.isInteger(latest.revision)||!normalizeSettings(latest.settings)||!remoteLayoutsValid(latest.layouts)||typeof latest.owner_key!=="string"||!/^[a-f0-9]{64}$/.test(latest.owner_key))throw Error("Latest account preferences are invalid.");
    if(choice==="account"){
     if(localChangesSinceLoad!==generationAtStart)throw Error("This device changed while loading the account version. Choose again to avoid losing those edits.");
     settingsDraftVersions.clear();unsavedSettingsPatch={};
     localStorage.setItem(settingsKey,JSON.stringify(latest.settings));
     localStorage.setItem(layoutKey,JSON.stringify(latest.layouts));
     syncSettings(latest.settings,true);refreshLayouts();draw();
-    remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;clearRemoteDirty();
+    remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;currentOwnerKey=latest.owner_key;
+    localStorage.setItem(ownerBindingKey,currentOwnerKey);clearRemoteDirty();
     remoteSyncMessage="Loaded the latest account preferences.";
     return true;
    }
    if(choice==="local"){
-    remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
+    remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;currentOwnerKey=latest.owner_key;
+    localStorage.setItem(ownerBindingKey,currentOwnerKey);markRemoteDirty();
     const committed=await syncRemotePreferences();
     if(!committed)throw Error(remoteSyncMessage||"This device's version could not be saved.");
     remoteSyncMessage="This device's preferences replaced the previous account version.";
@@ -308,41 +312,47 @@ function queueRemoteSync(task=syncRemotePreferences){
 async function initializeRemotePreferences(){
  const startingGeneration=localChangesSinceLoad;
  try{
-  let response=await remoteRequest("GET");
+  const response=await remoteRequest("GET");
   if(!response.ok){remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";status("chart-settings-status",remoteSyncMessage);status("chart-layout-status",remoteSyncMessage);return false;}
   let remote=await response.json();
-  if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts))throw Error("Invalid account preference snapshot");
-  const dirty=readRemoteDirty();
+  if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts)||typeof remote.owner_key!=="string"||!/^[a-f0-9]{64}$/.test(remote.owner_key))throw Error("Invalid account preference snapshot");
+  const storedOwner=localStorage.getItem(ownerBindingKey),dirty=readRemoteDirty();
+  const localRaw=localStorage.getItem(settingsKey),layoutRaw=localStorage.getItem(layoutKey);
+  const hasLocal=localRaw!==null||layoutRaw!==null;
   if(dirty){
-   if(remote.revision!==dirty.baseRevision){
-    remoteConflict=true;remoteSyncMessage="Unsynchronized browser changes conflict with a newer account revision. Choose which version to keep.";showRemoteConflict(remoteSyncMessage);return false;
+   if(dirty.ownerKey!==remote.owner_key||storedOwner&&storedOwner!==remote.owner_key||remote.revision!==dirty.baseRevision){
+    remoteConflict=true;remoteSyncMessage="This browser has unsynchronized preferences from a different account or revision. Choose the account version or explicitly import this device's version.";showRemoteConflict(remoteSyncMessage);return false;
    }
-   remoteRevision=dirty.baseRevision;remoteReady=true;remoteConflict=false;
+   currentOwnerKey=remote.owner_key;remoteRevision=dirty.baseRevision;remoteReady=true;remoteConflict=false;
    const synced=await queueRemoteSync();
    return synced===true&&!remoteConflict;
   }
-  if(remote.revision===0){
-   const localRaw=localStorage.getItem(settingsKey),layoutRaw=localStorage.getItem(layoutKey);
-   if(localRaw!==null||layoutRaw!==null){
-    markRemoteDirty();
-    const localSettings=localRaw===null?defaultSettings():(normalizeSettings(JSON.parse(localRaw))||defaultSettings());
-    let localLayouts=[];try{localLayouts=readLayouts();}catch{localLayouts=[];}
-    const migration=await remoteRequest("PUT",{expected_revision:0,snapshot:{schema_version:1,settings:localSettings,layouts:localLayouts}});
-    if(migration.status===409){
-     remoteRevision=0;remoteReady=true;remoteConflict=true;
-     remoteSyncMessage="Account preferences were created during migration. Choose which version to keep.";
-     markRemoteDirty();showRemoteConflict(remoteSyncMessage);return false;
-    }
-    else if(!migration.ok)throw Error("Could not migrate browser-local chart preferences");
-    else remote=await migration.json();
-    if(localChangesSinceLoad!==startingGeneration){
-     remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;markRemoteDirty();
-     void queueRemoteSync();return true;
-    }
-    clearRemoteDirty();
+  if(hasLocal&&(!storedOwner||storedOwner!==remote.owner_key)){
+   remoteRevision=remote.revision;remoteReady=true;remoteConflict=true;
+   remoteSyncMessage="Existing browser preferences are not linked to this account. Choose the account version or explicitly import this device's version.";
+   showRemoteConflict(remoteSyncMessage);return false;
+  }
+  currentOwnerKey=remote.owner_key;
+  if(remote.revision===0&&hasLocal&&storedOwner===remote.owner_key){
+   markRemoteDirty();
+   const localSettings=localRaw===null?defaultSettings():(normalizeSettings(JSON.parse(localRaw))||defaultSettings());
+   let localLayouts=[];try{localLayouts=readLayouts();}catch{localLayouts=[];}
+   const migration=await remoteRequest("PUT",{expected_revision:0,snapshot:{schema_version:1,settings:localSettings,layouts:localLayouts}});
+   if(migration.status===409){
+    remoteRevision=0;remoteReady=true;remoteConflict=true;
+    remoteSyncMessage="Account preferences were created during migration. Choose which version to keep.";
+    markRemoteDirty();showRemoteConflict(remoteSyncMessage);return false;
    }
+   if(!migration.ok)throw Error("Could not migrate browser-local chart preferences");
+   remote=await migration.json();
+   if(localChangesSinceLoad!==startingGeneration){
+    remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;markRemoteDirty();
+    void queueRemoteSync();return true;
+   }
+   clearRemoteDirty();
   }else if(localChangesSinceLoad>startingGeneration){
-   remoteConflict=true;remoteSyncMessage="Local edits made during account loading conflict with a saved account revision. Choose which version to keep.";showRemoteConflict(remoteSyncMessage);return false;
+   remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;markRemoteDirty();
+   void queueRemoteSync();return true;
   }
   if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts))throw Error("Invalid account preference response");
   if(localChangesSinceLoad!==startingGeneration){
@@ -350,6 +360,7 @@ async function initializeRemotePreferences(){
   }
   localStorage.setItem(settingsKey,JSON.stringify(remote.settings));
   localStorage.setItem(layoutKey,JSON.stringify(remote.layouts));
+  localStorage.setItem(ownerBindingKey,currentOwnerKey);
   remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;
   syncSettings(remote.settings,true);refreshLayouts();draw();
   remoteSyncMessage="Account preferences synchronized.";

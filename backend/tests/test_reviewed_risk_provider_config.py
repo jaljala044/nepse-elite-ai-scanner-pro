@@ -831,6 +831,41 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)
         self.assertEqual(provider._config["ledger_head"], result["ledger_head"])
 
+    def test_orphan_small_files_are_included_in_discovery_scan_preflight(self):
+        import app.promotion_ledger_rotation as rotation
+
+        rotation_root = self.root / "rotation-orphan-scan-budget"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        # These files are not rotation artifacts, but continuation discovery
+        # inspects every small direct-child regular file. Three orphan files
+        # plus the three proposed generation artifacts exceed a one-generation
+        # scan allowance (3 * MAX_ROTATION_HISTORY_GENERATIONS).
+        for index in range(3):
+            (rotation_root / f"orphan-{index}.txt").write_text("orphan\n")
+        before_config = self.config.read_bytes()
+        with patch.object(rotation, "MAX_ROTATION_HISTORY_GENERATIONS", 1):
+            with self.assertRaisesRegex(
+                ValueError, "rotation_history_scan_limit_exceeded",
+            ):
+                append_promotion_event(
+                    self.ledger,
+                    {
+                        "decision_id": "orphan-scan-budget-decision",
+                        "action": "promote", "record_id": "orphan-scan-budget",
+                        "accepted": True,
+                    },
+                    rotation_config_path=self.config,
+                    rotation_root=rotation_root,
+                    rotation_signer_id="orphan-scan-budget",
+                    rotation_signing_key=b"orphan-scan-budget-signing-key-material-at-least-32-bytes",
+                )
+        self.assertEqual(self.config.read_bytes(), before_config)
+        self.assertEqual(
+            sorted(path.name for path in rotation_root.iterdir()),
+            ["orphan-0.txt", "orphan-1.txt", "orphan-2.txt"],
+        )
+
     def test_compact_pair_byte_budget_is_preflighted_before_either_generation_is_written(self):
         import app.promotion_ledger_rotation as rotation
         from app.promotion_ledger_checkpoint import build_rollback_compatible_checkpoint, build_signed_rotation_manifest

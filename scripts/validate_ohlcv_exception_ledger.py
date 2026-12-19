@@ -155,7 +155,7 @@ def main()->int:
         print("FAIL")
         for error in errors: print(f"- {error}")
         return 1
-    print(f"PASS: {args.profile} profile; {PROFILES[args.profile]["total"]} unique exceptions; {PROFILES[args.profile]["unresolved"]} unresolved.")
+    print(f"PASS: {args.profile} profile; {policy['total']} unique exceptions; {policy['unresolved']} unresolved.")
     return 0
 
 if __name__=="__main__": raise SystemExit(main())

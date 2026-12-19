@@ -39,6 +39,24 @@
 <label for="portfolio-pref-horizon">Investment horizon<select id="portfolio-pref-horizon"><option value="short_term">Short term</option><option value="one_to_three_months">1–3 months</option><option value="three_to_six_months">3–6 months</option><option value="long_term">Long term</option></select></label>
 <label for="portfolio-pref-risk">Risk preference<select id="portfolio-pref-risk"><option value="capital_protection">Capital protection</option><option value="balanced">Balanced</option><option value="aggressive_growth">Aggressive growth</option></select></label>
 </div><button type="submit">Save holding preferences</button><button type="reset" class="secondary-button">Discard draft</button></form>
+<form id="portfolio-alert-form" class="portfolio-form" hidden novalidate>
+<h3>Configure an alert rule</h3>
+<p class="portfolio-help">Rules are saved privately for an open holding. Enabling a rule records your preference only: evaluation and notifications remain disabled until a verified market feed is approved.</p>
+<div class="portfolio-form-grid">
+<label for="portfolio-alert-symbol">Holding symbol<input id="portfolio-alert-symbol" maxlength="20" required autocomplete="off" placeholder="CFCL"></label>
+<label for="portfolio-alert-type">Rule type<select id="portfolio-alert-type"><option value="price_above">Price above</option><option value="price_below">Price below</option><option value="volume_above">Volume above</option><option value="indicator_cross">Indicator cross</option><option value="level_touch">Level touch</option></select></label>
+<label id="portfolio-alert-threshold-wrap" for="portfolio-alert-threshold">Price threshold (NPR)<input id="portfolio-alert-threshold" inputmode="decimal" placeholder="600"></label>
+<label id="portfolio-alert-volume-wrap" for="portfolio-alert-volume" hidden>Minimum volume (whole shares)<input id="portfolio-alert-volume" inputmode="numeric" pattern="[0-9]+" placeholder="10000"></label>
+<label id="portfolio-alert-indicator-wrap" for="portfolio-alert-indicator" hidden>Indicator<select id="portfolio-alert-indicator"><option>RSI</option><option>EMA</option><option>SMA</option><option>MACD</option></select></label>
+<label id="portfolio-alert-period-wrap" for="portfolio-alert-period" hidden>Indicator period<input id="portfolio-alert-period" type="number" min="1" max="500" step="1" value="14"></label>
+<label id="portfolio-alert-direction-wrap" for="portfolio-alert-direction" hidden>Direction<select id="portfolio-alert-direction"><option value="cross_above">Cross above</option><option value="cross_below">Cross below</option><option value="touch">Touch</option></select></label>
+<label id="portfolio-alert-level-wrap" for="portfolio-alert-level" hidden>Level (NPR)<input id="portfolio-alert-level" inputmode="decimal" placeholder="580"></label>
+<label id="portfolio-alert-indicator-threshold-wrap" for="portfolio-alert-indicator-threshold" hidden>Indicator threshold<input id="portfolio-alert-indicator-threshold" inputmode="decimal" placeholder="50"></label>
+<label class="portfolio-checkbox" for="portfolio-alert-enabled"><input id="portfolio-alert-enabled" type="checkbox"> Save as enabled (evaluation still disabled)</label>
+</div>
+<button type="submit">Save alert rule</button><button type="reset" class="secondary-button">Discard draft</button>
+</form>
+<h3>Alert rules</h3><p class="portfolio-help">Stored rules only. Evaluation status: DISABLED. Notification delivery: DISABLED.</p><div id="portfolio-alert-rules" role="region" aria-label="Portfolio alert rules"></div>
 <p id="portfolio-form-status" role="status" aria-live="polite"></p>
 <h3>Positions</h3><div id="portfolio-positions"></div><h3>Ledger cost-basis allocation</h3><p>Share of recorded acquisition cost only. This is not current market exposure, sector allocation or a risk score.</p><div id="portfolio-allocation"></div>
 <section class="portfolio-break-even" aria-labelledby="portfolio-break-even-title"><h3 id="portfolio-break-even-title">Break-even price scenario</h3><p class="portfolio-help">Estimate the minimum gross sale price needed to recover recorded ledger cost under assumptions you enter. Rates are scenario inputs, not current statutory tax or broker tariffs; they are not saved or applied to the ledger.</p>

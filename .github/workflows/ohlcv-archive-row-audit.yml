@@ -58,6 +58,15 @@ on:
     paths:
       - "backend/crosscheck_ohlcv_socrateai.py"
       - "backend/tests/test_crosscheck_ohlcv_socrateai.py"
+      - "backend/crosscheck_ohlcv_sarojrana.py"
+      - "backend/tests/test_crosscheck_ohlcv_sarojrana.py"
+      - "backend/audit_ohlcv_open_previous_close.py"
+      - "backend/tests/test_audit_ohlcv_open_previous_close.py"
+      - "backend/smoke_merolagani_floorsheet.py"
+      - "backend/tests/test_smoke_merolagani_floorsheet.py"
+      - "backend/build_ohlcv_recovery_overlay.py"
+      - "backend/tests/test_build_ohlcv_recovery_overlay.py"
+      - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
       - "backend/build_ohlcv_third_party_correction_overlay.py"
       - "backend/tests/test_build_ohlcv_third_party_correction_overlay.py"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
@@ -133,6 +142,7 @@ jobs:
             data/UNHPL_2000-01-01_2021-12-31.csv
       - name: Check out pinned Merolagani historical scraper
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        continue-on-error: true
         with:
           repository: vuwon/NEPSEAPI
           ref: ae8c1ded3007d8105be6ba987734994ea7f56eac

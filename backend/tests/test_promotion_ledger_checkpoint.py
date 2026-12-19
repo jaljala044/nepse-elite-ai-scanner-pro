@@ -524,6 +524,53 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             self.assertEqual({item.name for item in root.iterdir()}, {".rotation-tmp"})
             self.assertEqual(list((root / ".rotation-tmp").iterdir()), [])
 
+    def test_history_discovery_allows_unrelated_0644_file_but_not_manifest_archive(self):
+        from app.promotion_ledger_checkpoint import build_signed_rotation_manifest
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "source.jsonl"
+            append_promotion_event(source_path, {
+                "decision_id": "history-fixture", "action": "promote",
+                "record_id": "A", "accepted": True,
+            })
+            archive = source_path.read_bytes()
+            source_audit = verify_promotion_ledger_text(archive.decode("utf-8"))
+            checkpoint = build_rollback_compatible_checkpoint(
+                archive, expected_source_head=source_audit["last_event_sha256"],
+            )
+            checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+            archive_path = root / "legacy-flat-ledger.jsonl"
+            checkpoint_path = root / "checkpoint-g1.jsonl"
+            manifest_path = root / "manifest-g1.json"
+            archive_path.write_bytes(archive)
+            archive_path.chmod(0o644)
+            checkpoint_path.write_bytes(checkpoint)
+            checkpoint_path.chmod(0o600)
+            key = b"rotation-signing-key-material-32-bytes-minimum"
+            manifest = build_signed_rotation_manifest(
+                generation=1, archive_name=archive_path.name, archive_bytes=archive,
+                source_head=source_audit["last_event_sha256"],
+                checkpoint_name=checkpoint_path.name, checkpoint_bytes=checkpoint,
+                checkpoint_head=checkpoint_audit["last_event_sha256"],
+                previous_manifest_sha256=None, signer_id="legacy-permission-test",
+                signing_key=key,
+            )
+            manifest_path.write_bytes(manifest)
+            manifest_path.chmod(0o600)
+            current = {
+                "rotation_generation": 1,
+                "rotation_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+                "rotation_previous_manifest_sha256": None,
+                "rotation_manifest_path": str(manifest_path),
+            }
+            with self.assertRaisesRegex(
+                ValueError, "rotation_history_artifact_permissions_invalid",
+            ):
+                _find_historical_decision(
+                    current, root, {"legacy-permission-test": key}, "not-present",
+                )
+
     def test_rotation_budget_ignores_orphan_staging_files_and_accepts_readable_legacy_file(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

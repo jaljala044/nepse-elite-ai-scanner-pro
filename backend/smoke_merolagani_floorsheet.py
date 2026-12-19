@@ -47,10 +47,38 @@ def aggregate_transactions(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def counts_reconcile(
+    parsed_count: int | None,
+    expected_count: int | None,
+    database_count: int | None,
+    stored_count: int | None,
+) -> bool:
+    """Require explicit source, parser, persisted-row and metadata agreement."""
+    return (
+        expected_count is not None
+        and parsed_count is not None
+        and database_count is not None
+        and stored_count is not None
+        and int(parsed_count) == int(expected_count) == int(database_count) == int(stored_count)
+    )
+
+
 def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
     sys.path.insert(0, str(scraper_root))
     from merolagani.db import open_db
-    from merolagani.scraper import scrape_day
+    from merolagani import scraper
+
+    expected_counts: dict[str, int | None] = {}
+    original_get_total_records = scraper.get_total_records
+
+    def capture_expected_count(soup):
+        expected = original_get_total_records(soup)
+        expected_counts[current_day[0]] = expected
+        return expected
+
+    current_day = [""]
+    scraper.get_total_records = capture_expected_count
+    scrape_day = scraper.scrape_day
 
     output_dir.mkdir(parents=True, exist_ok=True)
     transaction_rows: list[dict[str, Any]] = []
@@ -63,6 +91,7 @@ def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
         try:
             for day, symbols in TARGETS.items():
                 try:
+                    current_day[0] = day
                     captured_out, captured_err = StringIO(), StringIO()
                     with redirect_stdout(captured_out), redirect_stderr(captured_err):
                         parsed_count = scrape_day(
@@ -73,8 +102,20 @@ def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
                     stored = conn.execute(
                         "SELECT row_count FROM scraped_days WHERE trade_date = ?", (day,)
                     ).fetchone()
-                    daily_count_matches = stored is not None and int(stored[0]) == int(parsed_count)
-                    page_count_warning = "[warn]" in warning_text
+                    actual_daily_count = conn.execute(
+                        "SELECT COUNT(*) FROM transactions WHERE trade_date = ?", (day,)
+                    ).fetchone()[0]
+                    stored_count = int(stored[0]) if stored is not None else None
+                    expected_count = expected_counts.get(day)
+                    daily_count_matches = (
+                        stored_count is not None
+                        and int(stored_count) == int(parsed_count)
+                        and int(actual_daily_count) == int(parsed_count)
+                    )
+                    page_count_reconciled = counts_reconcile(
+                        parsed_count, expected_count, actual_daily_count, stored_count
+                    )
+                    page_count_warning = "[warn]" in warning_text or not page_count_reconciled
                     for symbol in symbols:
                         rows = conn.execute(
                             """SELECT transaction_no, trade_date, symbol,
@@ -100,12 +141,16 @@ def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
                                 "warning": warning_text[-2000:],
                             })
                             continue
-                        aggregate = aggregate_transactions(records)
+                        complete = page_count_reconciled and daily_count_matches
+                        aggregate = aggregate_transactions(records) if complete else None
                         results.append({
                             "date": day, "symbol": symbol,
-                            "status": ("candidate_reconstructed_incomplete" if page_count_warning or not daily_count_matches else "candidate_reconstructed"),
+                            "status": "candidate_reconstructed" if complete else "rejected_incomplete_evidence",
                             "parsed_daily_rows": parsed_count,
+                            "expected_daily_rows": expected_count,
+                            "actual_database_daily_rows": int(actual_daily_count),
                             "database_daily_count_matches": daily_count_matches,
+                            "page_count_reconciled": page_count_reconciled,
                             "page_count_warning": page_count_warning,
                             "symbol_trade_count": len(records),
                             "aggregate": aggregate,
@@ -153,7 +198,8 @@ def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
     )
     print(json.dumps({
         "results": [{"date": r["date"], "symbol": r["symbol"], "status": r["status"],
-                     "aggregate": r.get("aggregate")} for r in results],
+                     **({"aggregate": r["aggregate"]} if r.get("status") == "candidate_reconstructed" else {})}
+                    for r in results],
         "errors": errors,
         "filtered_transaction_count": len(transaction_rows),
         "filtered_transaction_csv_sha256": csv_sha,
@@ -166,8 +212,9 @@ def main() -> int:
     parser.add_argument("--scraper-root", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
-    run_smoke(args.scraper_root, args.output_dir)
-    return 0
+    report = run_smoke(args.scraper_root, args.output_dir)
+    rejected = any(item.get("status") != "candidate_reconstructed" for item in report["results"])
+    return 1 if rejected or report["errors"] else 0
 
 
 if __name__ == "__main__":

@@ -178,6 +178,10 @@ def build_overlay(
         if verification.get("source_repository") == "rajeevpaudel/nepse-history":
             if verification.get("source_commit_sha") != history_pin or history_pin != expected_pins["history"]:
                 raise ValueError(f"historical floorsheet commit mismatch for {floor.get('symbol')} {floor.get('date')}")
+            if floor.get("source_row", {}).get("commit_sha") != expected_pins["smc"]:
+                raise ValueError(f"historical reconstruction raw-source pin mismatch for {floor.get('symbol')} {floor.get('date')}")
+            if len(str(verification.get("source_git_blob_sha", ""))) != 40:
+                raise ValueError(f"historical floorsheet Git blob pin missing for {floor.get('symbol')} {floor.get('date')}")
             if verification.get("duplicate_transaction_ids") != 0:
                 raise ValueError(f"duplicate transaction IDs in historical floorsheet for {floor.get('symbol')} {floor.get('date')}")
             if verification.get("matched_trade_count") != reconstructed.get("trades"):
@@ -195,8 +199,16 @@ def build_overlay(
         if date_type.fromisoformat(key[1]).weekday() != 5:
             raise ValueError(f"non-trading exclusion is not a Saturday: {key}")
         evidence = item.get("history_source", {})
-        if evidence.get("commit_sha") != history_pin or evidence.get("floorsheet_transaction_count") != 0 or evidence.get("daily_ohlcv_record_count") != 0:
+        if evidence.get("repository") != "rajeevpaudel/nepse-history" or evidence.get("commit_sha") != history_pin:
+            raise ValueError(f"non-trading-session source pin mismatch: {key}")
+        if evidence.get("floorsheet_transaction_count") != 0 or evidence.get("daily_ohlcv_record_count") != 0:
             raise ValueError(f"non-trading-session evidence is incomplete: {key}")
+        if len(str(evidence.get("floorsheet_git_blob_sha", ""))) != 40 or len(str(evidence.get("daily_ohlcv_git_blob_sha", ""))) != 40:
+            raise ValueError(f"non-trading-session file hashes are missing: {key}")
+        if item.get("status") != "no_trading_session_evidenced" or item.get("canonical_action") != "exclude_from_trading_sessions":
+            raise ValueError(f"non-trading-session disposition is invalid: {key}")
+        if key in floors:
+            raise ValueError(f"non-trading session also has floor transactions: {key}")
         non_trading_by_key[key] = item
 
     output: list[dict[str, Any]] = []

@@ -46,6 +46,7 @@ on:
       - "backend/tests/test_smoke_merolagani_floorsheet.py"
       - "backend/build_ohlcv_recovery_overlay.py"
       - "backend/tests/test_build_ohlcv_recovery_overlay.py"
+      - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
       - "backend/app/promotion_ledger_checkpoint.py"
       - "backend/app/promotion_ledger_rotation.py"

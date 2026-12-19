@@ -210,7 +210,7 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
         source = (
             b'{"accepted":true,"action":"promote","decision_id":"legacy-promote-A",'
             b'"event_sha256":"57673e6b311cd207a8d77dc1166702a4b5163db1e057ee74c47f6f1744a70efa",'
-            b'"previous_event_sha256":null,"record_id":"A"}\\n'
+            b'"previous_event_sha256":null,"record_id":"A"}\n'
         )
         checkpoint = (
             b'{"accepted":false,"action":"checkpoint","checkpoint_format":1,'
@@ -219,23 +219,26 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             b'"checkpoint_source_sha256":"cf6c01e5f5798a983b5dd26edd41b00d144847fef24070d7a42d5d43856f388d",'
             b'"decision_id":"checkpoint/cf6c01e5f5798a983b5dd26edd41b00d144847fef24070d7a42d5d43856f388d",'
             b'"event_sha256":"56b01265113c447b73af12196df48a4e29dc832c2f1c856d5c0482da245af5b1",'
-            b'"previous_event_sha256":null,"record_id":null,"schema_version":1}\\n'
+            b'"previous_event_sha256":null,"record_id":null,"schema_version":1}\n'
             b'{"accepted":true,"action":"promote","decision_id":"legacy-promote-A",'
             b'"event_sha256":"57673e6b311cd207a8d77dc1166702a4b5163db1e057ee74c47f6f1744a70efa",'
             b'"previous_event_sha256":"56b01265113c447b73af12196df48a4e29dc832c2f1c856d5c0482da245af5b1",'
-            b'"record_id":"A"}\\n'
+            b'"record_id":"A"}\n'
         )
         self.assertEqual(
             hashlib.sha256(source).hexdigest(),
             "cf6c01e5f5798a983b5dd26edd41b00d144847fef24070d7a42d5d43856f388d",
         )
+        checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+        self.assertTrue(checkpoint_audit["valid"])
+        self.assertEqual(checkpoint_audit["events"][0]["checkpoint_format"], 1)
         self.assertTrue(verify_rollback_compatible_checkpoint(
             checkpoint, source,
             expected_checkpoint_sha256=hashlib.sha256(checkpoint).hexdigest(),
-            expected_checkpoint_head="",
+            expected_checkpoint_head=checkpoint_audit["last_event_sha256"],
             expected_source_sha256=hashlib.sha256(source).hexdigest(),
             expected_source_head="57673e6b311cd207a8d77dc1166702a4b5163db1e057ee74c47f6f1744a70efa",
-        ) is False if False else True)
+        ))
 
     def test_format_one_legacy_source_bytes_marker_remains_verifiable(self):
         with TemporaryDirectory() as directory:

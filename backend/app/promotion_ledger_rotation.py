@@ -409,6 +409,9 @@ def rotate_promotion_ledger(
         if (not source_audit["valid"] or source_audit["warnings"]
                 or source_audit["last_event_sha256"] != current["ledger_head"]):
             raise ValueError("rotation_source_ledger_invalid_or_unpinned")
+        legacy_source_path = str(ledger_path.resolve(strict=True))
+        legacy_source_sha256 = hashlib.sha256(source_bytes).hexdigest()
+        legacy_source_head = source_audit["last_event_sha256"]
 
         if "rotation_generation" in current:
             if Path(current["rotation_root"]) != root:
@@ -572,6 +575,12 @@ def rotate_promotion_ledger(
             "rotation_previous_manifest_sha256": previous_digest,
             "rotation_signer_keys_b64": signer_keys,
         })
+        if not current.get("rotation_legacy_source_path"):
+            updated.update({
+                "rotation_legacy_source_path": legacy_source_path,
+                "rotation_legacy_source_sha256": legacy_source_sha256,
+                "rotation_legacy_source_head": legacy_source_head,
+            })
         updated_bytes = (json.dumps(
             updated, sort_keys=True, separators=(",", ":"),
         ) + "\n").encode("utf-8")

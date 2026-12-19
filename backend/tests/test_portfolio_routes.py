@@ -449,6 +449,7 @@ class PortfolioRouteTests(unittest.TestCase):
 
         paths = [
             "/v1/portfolios",
+            "/v1/portfolios/archived",
             f"/v1/portfolios/{portfolio_id}",
             f"/v1/portfolios/{portfolio_id}/positions",
             f"/v1/portfolios/{portfolio_id}/transactions",

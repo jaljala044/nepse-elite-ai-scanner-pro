@@ -25,7 +25,7 @@ from .source_trust_registry import (
     MAX_PROMOTION_LEDGER_BYTES, _event_hash, verify_promotion_ledger_text,
 )
 
-MAX_ROTATION_HISTORY_GENERATIONS = 1024
+MAX_ROTATION_HISTORY_GENERATIONS = 65536
 MAX_ROTATION_HISTORY_BYTES = 512 * 1024 * 1024
 
 
@@ -121,10 +121,13 @@ def _find_historical_decision(
         else:
             matches = []
             for item in root.iterdir():
-                if (item.name.startswith(f"manifest-g{gen}-")
-                        and item.name.endswith(".json")
-                        and item.parent == root and not item.is_symlink()):
+                if (item.suffix.lower() == ".json"
+                        and item.parent == root and not item.is_symlink()
+                        and item.is_file()):
                     raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
+                    scanned_bytes += len(raw)
+                    if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
+                        raise ValueError("rotation_history_scan_limit_exceeded")
                     if hashlib.sha256(raw).hexdigest() == expected_digest:
                         matches.append(item)
             if len(matches) != 1:
@@ -337,9 +340,9 @@ def rotate_promotion_ledger(
     if not ledger_path.is_absolute() or ledger_path.is_symlink():
         raise ValueError("rotation_ledger_path_invalid")
 
-    # Stable sidecar lock is shared with append_promotion_event. Locking only
-    # the replaceable ledger inode would allow stale-descriptor writer races.
-    lock_path = ledger_path.with_name(ledger_path.name + ".rotation.lock")
+    # The config path is stable across generations; deriving this lock from
+    # ledger_path would create a new lock after every atomic pin replacement.
+    lock_path = config.with_name(config.name + ".rotation.lock")
     lock_fd = os.open(
         str(lock_path), os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
         0o600,
@@ -371,8 +374,8 @@ def rotate_promotion_ledger(
             object_pairs_hook=_unique_json_object,
         )
         ledger_path = Path(current["ledger_path"])
-        if ledger_path.with_name(ledger_path.name + ".rotation.lock") != lock_path:
-            raise ValueError("rotation_ledger_path_changed")
+        if config.with_name(config.name + ".rotation.lock") != lock_path:
+            raise ValueError("rotation_config_lock_path_changed")
         source_bytes = _read_regular_file(
             str(ledger_path), limit=MAX_PROMOTION_LEDGER_BYTES,
         )
@@ -389,6 +392,14 @@ def rotate_promotion_ledger(
             generation = current["rotation_generation"] + 1
             previous_digest = current["rotation_manifest_sha256"]
             signer_keys = dict(current["rotation_signer_keys_b64"])
+            existing_signer_key = signer_keys.get(signer_id)
+            if existing_signer_key is not None:
+                try:
+                    decoded_existing_key = base64.b64decode(existing_signer_key, validate=True)
+                except (ValueError, base64.binascii.Error) as exc:
+                    raise ValueError("rotation_history_signer_keys_invalid") from exc
+                if decoded_existing_key != signing_key:
+                    raise ValueError("rotation_signer_id_key_material_changed")
             signer_keys[signer_id] = base64.b64encode(signing_key).decode("ascii")
         else:
             generation = 1

@@ -10,6 +10,7 @@ class DecisionEngineTests(unittest.TestCase):
             "session_valid": True, "source_valid": True,
             "corporate_actions_clear": True, "point_in_time_valid": True,
             "liquidity_pass": True, "market_tradeable": True,
+            "stage2_calibration_approved": True,
         }
         self.stage2 = {
             "components": {
@@ -42,6 +43,19 @@ class DecisionEngineTests(unittest.TestCase):
         self.assertEqual(result["action"], "BUY")
         self.assertEqual(result["subtype"], "BUY_AFTER_RETEST")
         self.assertEqual(result["reward_risk"], 2.0)
+
+    def test_unapproved_stage2_calibration_blocks_buy_and_hides_levels(self):
+        stage1 = dict(self.stage1)
+        stage1["stage2_calibration_approved"] = False
+        result = evaluate_horizon(
+            "TEST", "SWING", stage1, self.stage2, self.plan,
+            ["ohlcv:1", "stage2:1"],
+        )
+        self.assertEqual(result["action"], "NO_TRADE")
+        self.assertIn("stage2_calibration_not_approved", result["reasons"])
+        self.assertIsNone(result["entry_zone"])
+        self.assertIsNone(result["stop_loss"])
+        self.assertIsNone(result["targets"]["t1"])
 
     def test_missing_stage1_evidence_never_buys(self):
         result = evaluate_horizon("TEST", "SWING", {"eligible": False},

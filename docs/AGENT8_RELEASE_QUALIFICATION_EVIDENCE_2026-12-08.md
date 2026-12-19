@@ -179,3 +179,53 @@ This is synthetic code qualification only. The earlier 22/22 result applies only
 The segment evaluator now supplies an explicit empty periodic-return series when a segment context omits `returns`, preventing `evaluate_trades` from falling back to irregular per-trade outcomes for annualized Sharpe/Sortino. An equity curve may support drawdown/CAGR, but does not by itself establish a periodic return series. Explicit periodic returns plus `periods_per_year` remain supported. Two regression tests cover withholding ratios without periodic returns and allowing them when explicit observations are supplied.
 
 This code and its tests are committed on the working follow-up branch; exact-head hosted CI, incremental CodeRabbit review, and independent Agent 8/11 acceptance remain pending. The prior 22/22 and 2,515-suite results above are historical only.
+
+
+## Claim corrections and current qualification boundary — 2026-12-19
+
+This section supersedes any broader or conflicting wording above.
+
+- The focused 22/22 test result belongs only to commit
+  `9048a5df42589c12e6c963bce1261e6dcd47698b` / workflow
+  `48338176505`. The 24/24 browser result is a separate frontend result
+  and is not an Agent 8 scanner-test count.
+- The 2,521-test backend run belongs to
+  `072afd665a95d5ee6df6026f68ebd8d45b4d4735` /
+  workflow `50105817089`: 2,506 passed and 15 failed. The 15 failures
+  were portfolio freshness fixtures. Do not label that full suite green.
+- The current PR #623 temporary base is PR #717's fixture-fix branch at
+  `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4`. The original historical
+  merge base is not the current PR base. Code, tests and docs changed after
+  the old 072afd6 run; none of its results qualify the later tree.
+- Trade-plan geometry accepts caller-provided `level_status` and
+  `evidence_dates`; it does not authenticate source provenance. A
+  `plan_ready` result is not a verified-lineage receipt.
+- The canonical OHLCV admission validator checks its documented manifest,
+  source/rights/finality fields, timestamps when supplied, calendar, row
+  schema, OHLCV/turnover constraints, duplicate keys and coverage. It does
+  not enforce the separate segment-eligibility gate or the ledger's
+  `point_in_time` label. The backtest dataset stage must not be described
+  as rejecting every unauthorized or ineligible dataset.
+- `published_at` is cutoff-checked only when the field is present. The
+  timestamp helper rejects a future timestamp only when an explicit
+  decision cutoff is supplied. The `eligible_as_of` helper checks
+  `available_at`; it does not enforce the ledger's `point_in_time` label.
+- Duplicate-key and coverage guarantees require canonical date strings.
+  Noncanonical date encodings must not be described as safely deduplicated
+  unless normalized before key comparison.
+- The scoring engine derives coverage from the supplied component values
+  and their weights; coverage is not a caller-supplied input field.
+  Reward/risk qualification tests cover the supplied scalar threshold only,
+  not net-after-cost reward/risk calculation.
+- The earlier turnover decomposition's four primary categories sum to
+  127,777. The additional 8 rounding-variance and 2 floorsheet-conflict
+  annotations are overlapping/unverified annotations, not additional
+  unique missing-turnover rows.
+- The earlier 24/24 and 22/22 figures must remain attached to their own
+  test suites, commits and workflow IDs. They are not interchangeable.
+
+Current PR #623 head after the 2026-12-19 follow-up integration is
+`d81e142cc0fc525c82488134a3cd9d8dacbcfb3f`. It contains the segmented
+metric context and additional date/curve/baseline regressions. Exact-head
+hosted CI and independent acceptance for this SHA are pending; no prior
+workflow is claimed for it.

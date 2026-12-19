@@ -85,6 +85,13 @@ def _merge_raw_open_high_with_secondary(raw: dict[str, Any], secondary: dict[str
     return merged if _valid_candidate_ohlcv(merged) else None
 
 
+def _raw_non_open_matches_secondary(raw: dict[str, Any], secondary: dict[str, Any]) -> bool:
+    return all(
+        dec(raw.get(source_field)) == dec(secondary.get(field))
+        for field, source_field in (("high", "High"), ("low", "Low"), ("close", "Close"), ("volume", "Volume"))
+    )
+
+
 def _candidate_matches_raw_non_open(candidate: dict[str, Any], raw: dict[str, Any]) -> bool:
     values = candidate.get("candidate_evidence", {}).get("values", {})
     return all(
@@ -152,7 +159,13 @@ def build_overlay(
 
         if status in ("secondary_non_open_fields_match_open_unresolved", "secondary_duplicate_identical_rows", "secondary_date_duplicate_ambiguous"):
             if candidate is None:
-                disposition = "candidate_missing_despite_secondary_field_match"
+                raw = row.get("smc_raw_ohlcv") or {}
+                merged = _merge_secondary_with_open(raw.get("Open"), secondary)
+                if merged:
+                    disposition = "secondary_archive_resolves_missing_candidate_with_raw_open"
+                    selected_values = merged
+                else:
+                    disposition = "candidate_missing_despite_secondary_field_match"
             else:
                 secondary_rows = row.get("secondary_rows") or [secondary]
                 candidate_values = candidate.get("candidate_evidence", {}).get("values", {})
@@ -168,7 +181,7 @@ def build_overlay(
                 elif status != "secondary_date_duplicate_ambiguous":
                     raw = row.get("smc_raw_ohlcv") or {}
                     merged = _merge_secondary_with_open(candidate_values.get("open"), secondary)
-                    if merged and _candidate_matches_raw_non_open(candidate, raw):
+                    if merged and _raw_non_open_matches_secondary(raw, secondary):
                         disposition = "secondary_fields_override_candidate_non_open_conflict"
                         selected_values = merged
                     else:

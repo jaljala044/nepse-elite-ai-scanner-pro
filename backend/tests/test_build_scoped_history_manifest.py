@@ -65,6 +65,7 @@ class ScopedHistoryManifestTests(unittest.TestCase):
                          ["NABIL", "NICA"])
         self.assertEqual(manifest["summary"], {
             "total": 2, "eligible_for_independent_review": 1, "blocked": 1})
+        self.assertEqual(manifest["universe"]["snapshot_date"], "2026-11-26")
         self.assertEqual(manifest["records"][0]["blockers"],
                          ["scoped_history_evidence_unavailable"])
         self.assertEqual(manifest["records"][1]["segment"]["rows"][0]["classification"],
@@ -98,6 +99,28 @@ class ScopedHistoryManifestTests(unittest.TestCase):
             "total": 2, "eligible_for_independent_review": 0, "blocked": 2})
         self.assertTrue(all(row["status"] == "blocked"
                             for row in manifest["records"]))
+
+    def test_missing_evaluator_identity_is_not_misreported_as_mismatch(self):
+        def evaluator(symbol, cutoff, years):
+            return {
+                "status": "blocked",
+                "review_candidate": False,
+                "symbol": symbol,
+                "security_id": None,
+                "blockers": ["lifecycle_primary_evidence_or_event_coverage_unverified"],
+                "scope": None,
+                "coverage": None,
+                "evidence_sha256": None,
+                "review": None,
+            }
+        manifest = build_manifest(
+            self.universe, "2026-11-26T12:00:00Z", 3, evaluator=evaluator)
+        self.assertTrue(all(
+            "evaluated_security_identity_unavailable" in row["blockers"]
+            for row in manifest["records"]))
+        self.assertTrue(all(
+            "evaluated_security_identity_mismatch" not in row["blockers"]
+            for row in manifest["records"]))
 
     def test_evaluator_symbol_mismatch_blocks_evidence(self):
         def evaluator(symbol, cutoff, years):

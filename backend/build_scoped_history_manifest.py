@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from app.historical_scope import EXCHANGE_ZONE
 from app.scoped_history_api import (
     InvalidScopedCutoff,
     ScopedEvidenceUnavailable,
@@ -122,6 +123,10 @@ def build_manifest(
         raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware")
 
     universe, universe_sha, universe_snapshot_date = _read_universe(universe_path)
+    snapshot_date = datetime.strptime(universe_snapshot_date, "%Y-%m-%d").date()
+    cutoff_exchange_date = cutoff.astimezone(EXCHANGE_ZONE).date()
+    if snapshot_date > cutoff_exchange_date:
+        raise ValueError("universe_snapshot_date_after_available_as_of")
     records = []
     for security in universe:
         symbol = security["symbol"]

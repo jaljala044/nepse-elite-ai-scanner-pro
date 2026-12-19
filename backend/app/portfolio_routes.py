@@ -2,7 +2,7 @@
 from decimal import Decimal
 import hashlib
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from .private_accounts import principal
 from . import portfolio_service as service
@@ -154,12 +154,12 @@ class PortfolioAlertRuleCreate(BaseModel):
     symbol: str = Field(min_length=1, max_length=20)
     rule_type: str
     config: dict
-    enabled: bool = False
+    enabled: StrictBool = False
 
 
 class PortfolioAlertRuleEnabled(BaseModel):
     model_config = {"extra": "forbid"}
-    enabled: bool
+    enabled: StrictBool
 
 
 @router.get("/{portfolio_id}/preferences")

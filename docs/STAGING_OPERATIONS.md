@@ -24,22 +24,64 @@ expose operational detail publicly — keep checks loopback/VPN-only.
 ## Data refresh (T07)
 
 Canonical market data is produced by the master-data release pipeline
-(`Nepse-master-data`, release manifests + hashes). Staging NEVER imports
-unapproved records as production data.
+(`Nepse-master-data`, release manifests + hashes). Staging NEVER creates
+canonical admissions or promotes research-only/quarantined rows.
 
-Controlled refresh procedure:
-1. Obtain the approved release manifest (versioned, hashed) from the
-   release owner (Agent 8 pipeline).
-2. Verify manifest hash against the published digest.
-3. Copy only `admitted` rows into the staging DuckDB via the existing
-   import path (`/v1/imports`, admin subject only) or offline ETL.
-4. Record manifest version + hash + timestamp in `deploy/staging/` notes.
-5. Rows with admission state other than `admitted` stay quarantined —
-   staging may display them only under research labels.
+The supported refresh is an **offline, hash-bound import**. Do not use
+`/v1/imports` as a release shortcut. The API must be stopped for the entire
+apply and readback operation.
 
-Until a manifest integration exists, staging serves the snapshot baked
-into the image (`data/reference/`) — honest `insufficient_evidence`
-statuses, not fabricated live data.
+1. Obtain the exact immutable release manifest and CSV payload, plus the
+   independently published SHA-256 of the manifest, from the release owner.
+   The digest must arrive through a separate trusted channel; never calculate
+   the expected digest from the manifest being checked.
+2. Configure the staging database path and the independently pinned quarantine
+   ledger path, SHA-256 and source commit pins. The refresh refuses an apply
+   when the quarantine ledger is not pinned.
+3. Run a dry run with the separate digest:
+   ```sh
+   export RELEASE_MANIFEST_SHA256='<independently published manifest SHA-256>'
+   export NEPSE_API_DATABASE=/srv/private/market.duckdb
+   python3 scripts/staging_release_refresh.py \
+     --manifest /srv/releases/release.json \
+     --expected-manifest-sha256 "$RELEASE_MANIFEST_SHA256" --dry-run
+   ```
+4. Stop the staging stack, then apply only after confirming the service is
+   offline. Keep the exact same manifest and digest for any retry:
+   ```sh
+   docker compose -f deploy/staging/compose.staging.yaml stop
+   python3 scripts/staging_release_refresh.py \
+     --manifest /srv/releases/release.json \
+     --expected-manifest-sha256 "$RELEASE_MANIFEST_SHA256" --offline-confirmed
+   docker compose -f deploy/staging/compose.staging.yaml start
+   ```
+5. The importer verifies the manifest bytes, CSV payload digest, exact
+   manifest-to-payload row coverage, server-owned canonical approvals,
+   reviewed row values, point-in-time eligibility and the pinned quarantine
+   ledger before writing. It then reads back each persisted OHLCV row, the
+   deterministic ingestion batch and runtime-visible state. A digest-bound
+   readback receipt is published only after every readback succeeds.
+6. The database batch identity is derived from the manifest digest. Re-running
+   the exact same release is idempotent, including after restoring a database
+   backup taken before the release. A receipt is historical evidence, not proof
+   that the current restored database contains the release. A different
+   manifest digest cannot reuse an already receipted release version.
+7. The refresh serializes operations for a release version across processes.
+   If any validation or readback fails, no success receipt is published.
+   Preserve the manifest, payload, database and logs; investigate, then retry
+   with the exact same bytes and digest. Do not delete receipts or edit the
+   database manually to force a retry.
+
+The healthcheck validates a configured release only when both
+`RELEASE_MANIFEST` and the independently supplied
+`RELEASE_MANIFEST_SHA256` are present. A manifest without its trusted digest
+is a failed integrity check, not a skipped check.
+
+Until a real certified release is supplied and independently approved,
+staging continues to serve the snapshot baked into the image
+(`data/reference/`) — honest `insufficient_evidence` statuses, not
+fabricated live data. No live staging host or persistent release target is
+implied by CI acceptance.
 
 ## Backup & recovery (T08)
 

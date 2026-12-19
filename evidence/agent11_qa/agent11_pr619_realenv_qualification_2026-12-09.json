@@ -1,0 +1,65 @@
+{
+  "qualification": "PR #619 real-environment fault injection (native-process equivalents)",
+  "repository": "jaljala044/nepse-elite-ai-scanner-pro",
+  "pr": 619,
+  "head_sha": "544ddb608360d9b210e16dc19e535ec5b6008799",
+  "head_verified": "git rev-parse HEAD in /tmp/pr619-wt == requested SHA",
+  "date_utc": "2026-12-09",
+  "harness": "evidence/agent11_qa/test_agent11_pr619_fault_injection.py",
+  "environment": {
+    "host": "macOS (Darwin), Python 3.15",
+    "container_runtime": "NONE — docker, docker-compose, podman, colima, orbstack all absent",
+    "backend_under_test": "/tmp/pr619-wt/backend @ 544ddb60"
+  },
+  "results": {
+    "S1a_prelease_upgrade_crash": {
+      "status": "FAIL",
+      "defect": "QA-619-UPGRADE-01",
+      "severity": "HIGH",
+      "detail": "_ensure_schema executescript creates idx_notification_outbox_claim ON notification_outbox(status, claimed_until) BEFORE _migrate_outbox runs. On a DB carrying the actual pre-lease table (DDL from commit 5f6840d5, no lease columns), every notification entry point raises OperationalError('no such column: claimed_until'). _migrate_outbox itself works when invoked directly, so this is an ordering bug, not a migration-logic bug. Queued rows are stranded and the notification subsystem is down after upgrade.",
+      "reproduction": "python3 evidence/agent11_qa/test_agent11_pr619_fault_injection.py -> FAIL S1a"
+    },
+    "S1d_migrate_outbox_standalone": {"status": "PASS", "detail": "direct _migrate_outbox on pre-lease table succeeds"},
+    "S1e_leaseera_upgrade": {"status": "PASS", "detail": "lease-era schema (253debc7, lacks recovery_scope/recovery_due_at) upgrades via per-column ALTER; row preserved"},
+    "S1f_leaseera_columns": {"status": "PASS"},
+    "S2a_foreign_scope_fencing": {"status": "PASS", "detail": "crashed provider_pending row with foreign recovery_scope -> delivery_state=recovery_required, zero adapter calls, held across repeat dispatches"},
+    "S2b_owned_scope_recovery": {"status": "PASS", "detail": "matching recovery_scope routes to adapter.recover() exactly once; never adapter.send()"},
+    "S2c_pending_single_delivery": {"status": "PASS"},
+    "S2d_abrupt_death_reconcile": {"status": "PASS", "detail": "simulated kill-9 (committed claim, dead worker, expired lease) reconciled via recover(); status=sent/provider_accepted"},
+    "S3_cross_process_contention": {"status": "PASS", "detail": "4 processes x 25 create_portfolio via verified _bound_session path: rc=0 all, 100 rows, no SQLITE_BUSY failures"},
+    "S4_substitution_refusal": {"status": "PASS", "detail": "FIFO refused (not S_ISREG), symlinked parent refused, hardlink refused (st_nlink!=1) at both prepare_private_sqlite and service session; inode substitution detectable via identity tuple (dev,ino,ctime_ns,nlink) even when inode number is reused"},
+    "S5_permissions": {"status": "PASS", "detail": "DB file 0600, store dir 0700"},
+    "integrity": {"status": "PASS", "detail": "PRAGMA integrity_check = ok after all fault injection"},
+    "repeat_dispatch_fencing": {"status": "PASS", "detail": "unresolved recovery_required row stayed fenced; 0 adapter calls; dispatch latency 7-13ms"}
+  },
+  "blocked_container_only": [
+    "real Docker/Compose container persistence and restart",
+    "abrupt docker kill / compose down -t0 termination semantics",
+    "volume ownership/permissions inside container image",
+    "cgroup resource-constrained runtime tests",
+    "docker compose config validation",
+    "reason": "no container runtime installed on qualification host; $0 budget precludes installation"
+  ],
+  "observations": [
+    "On non-POSIX volumes (this QA drive reports mode 0777 on all dirs), _audit_ancestors correctly fails closed: private store cannot be created. Container deployments must use a POSIX-permission volume.",
+    "Process-level kill-9 semantics for the outbox are equivalent to container SIGKILL for DB state (lease expiry + recovery_scope fencing); container-level test still recommended for volume/fsync behavior.",
+    "macOS native concurrency repeat: covered by S3 (4-process verified-session contention on macOS host)."
+  ],
+  "defects_for_owners": [
+    {
+      "id": "QA-619-UPGRADE-01",
+      "severity": "HIGH",
+      "owner": "Agent 9 / PR #619 implementer",
+      "summary": "Pre-lease notification_outbox upgrade crashes _ensure_schema before _migrate_outbox runs (index on claimed_until precedes migration)",
+      "fix_direction": "run _migrate_outbox before the executescript index creation, or create the claim index after migration / tolerate missing column"
+    }
+  ],
+  "constraints": {
+    "cost_usd": 0,
+    "admitted_records": 0,
+    "production": "HOLD",
+    "ai_buy": "DISABLED",
+    "merges": "none",
+    "final_acceptance": "NOT issued — evidence submitted to Agents 9 and 11 per assignment"
+  }
+}

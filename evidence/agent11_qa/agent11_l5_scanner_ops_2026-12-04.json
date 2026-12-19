@@ -1,0 +1,37 @@
+{
+ "artifact": "agent11_l5_scanner_ops_2026-12-04",
+ "auditor": "agent11",
+ "target": "Agent 9 application @ c878e291 (PR #566, agent9/l3-final-application-qualification)",
+ "suite": "evidence/agent11_qa/test_agent11_l5_scanner_ops.py",
+ "result": "17/17 PASS",
+ "admitted_records": 0,
+ "cases": {
+  "corrupted_bundle_sha": "consume() rejects sha mismatch, emits nothing",
+  "artifact_payload_corruption": "pinned artifact sha mismatch fails closed",
+  "interrupted_import_prior_output": "failed re-import leaves emitted payloads byte-identical; consumer_report.json records errors (by design)",
+  "disk_write_failure": "QA-A9-01 LOW: main() uncaught NotADirectoryError on unwritable output-dir; crash precedes writes so no partial output \u2014 data safety holds, error handling cosmetic",
+  "restart_recovery": "two fresh main() runs produce byte-identical output trees (deterministic idempotent re-import)",
+  "concurrent_import": "4 threads same output-dir: no exceptions, all published JSON parses (atomic os.replace)",
+  "generation_revoked/superseded/expired/corrupt_sha": "load_generation fails closed all cases",
+  "mixed_generation": "tampered pinned artifact -> artifact_authorized False",
+  "untracked_env": "env var not in manifest -> unauthorized",
+  "service_worker": "STATIC contract verified only (no JS runtime): API outside scope never cached, versioned nepse-shell-v7 cache, activate deletes stale caches, navigate network-first w/ cached-shell offline fallback, all 24 SHELL entries exist \u2014 executed offline/SW-update behavior deferred to browser acceptance (Q04)"
+ },
+ "new_defects": {
+  "QA-A9-01": {
+   "severity": "LOW",
+   "owner": "Agent 9",
+   "detail": "consume_scanner_reference_bundle.main() does not catch OSError from output_dir.mkdir \u2014 unwritable output dir crashes with traceback instead of clean exit 2"
+  }
+ },
+ "ops_mapping": {
+  "disk-write": "OPS-22/OPS-25 partial",
+  "interrupted+concurrent import": "OPS-24/OPS-26 area",
+  "restart": "OPS-25",
+  "rollback": "OPS-26",
+  "stale dataset": "OPS-27 (expired valid_until)",
+  "unauthorized+revoked activation": "OPS-31",
+  "evidence corruption recovery": "OPS-32",
+  "offline PWA/SW/cache": "OPS-28/29/30 STATIC only"
+ }
+}

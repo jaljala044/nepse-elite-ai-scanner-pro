@@ -1,0 +1,126 @@
+{
+  "qualification": "Agent 11 — Independent Integrated Release Qualification",
+  "date": "2026-12-06",
+  "budget_usd": 0,
+  "admitted_records": 0,
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED",
+  "pinned_heads": {
+    "a8_turnover_candidate": {
+      "repo": "jaljala044/Nepse-master-data",
+      "branch": "agent8/l4-canonical-release-integration",
+      "commit": "04618a69129bbfdfc8c60d1fa2f549536dddd382",
+      "candidate_id": "rel-2026-12-06a-turnover-candidate",
+      "candidate_dir": "/Volumes/Untitled 2/NEPSE/release-assets/generations/rel-2026-12-06a-turnover-candidate"
+    },
+    "a9_pr566": {"commit": "3672c32d", "note": "staging compose/env wiring only beyond merge-base d2bd1be6"},
+    "chatgpt_pr595": {"commit": "d086e0f4", "reported_ci": "6/6", "reported_browser": "56/56"},
+    "a6_pr583": {"commit": "e274621f", "note": "T17 chart/PWA assertions; producer manifest NOT yet delivered"}
+  },
+  "a8_turnover_independent_validation": {
+    "verdict": "PASS",
+    "files_sha256": "3/3 MATCH candidate_manifest.json (candidates 187243b6, conflicts 735592cc, rounding 204bbd0c)",
+    "certification_keys": {
+      "total_keys": 211311,
+      "unique_keys": 211311,
+      "floorsheet_index_keys_agent3_declared": 208168,
+      "floorsheet_index_keys_recomputed": 208168,
+      "overlay_sha256": "4c5e84ecf74d097a578f6a1bd2c54c66a1f5eb6e39b7324db486395202809b9a",
+      "overlay_matches_agent3_declared": true,
+      "evidence": "agent8_p0_turnover_qualification_2026-12-06.json t01_reproduction_verification"
+    },
+    "candidate_separation": {
+      "total_candidates": 34362,
+      "research_only": 34100,
+      "flagged_review": 262,
+      "flag_reason": "TWO_SOURCE_NO_HF_IN_HF_ERA",
+      "verified_by": "independent CSV recount + disposition counter"
+    },
+    "conflicts_register": {"rows": 1712, "composition": "1434 chukul|kaggle + 278 chukul|hf|kaggle", "disposition": "RESTRICTED — no majority-vote resolution"},
+    "rounding_register": {"rows": 8, "disposition": "ROUNDING_EXPLAINED (<=0.10 NPR, multi-capture agreement)"},
+    "floorsheet_conflicts": {
+      "HRL_2025-07-30": "HF_COVERAGE_GAP_DOCUMENTED; residual 0.2 NPR rounding; ledger corroborated",
+      "APHL_2026-07-29": "VERIFIED_SINGLE_TRANSACTION_OMISSION_OFFICIAL_SIDE; remains restricted pending official NEPSE evidence"
+    },
+    "missing_subpopulations": {"conflicting_sources": 1712, "multi_source_exact_agreement": 34362, "single_source": 88560, "uncovered": 3143},
+    "restrictions": {"admitted_records": 0, "eligible_records": 0, "ai_buy": "DISABLED", "production": "HOLD", "note": "candidate only — not published, not release-qualified"}
+  },
+  "a9_runtime_evidence_bundle": {
+    "head_under_test": "3672c32d (PR #566)",
+    "verified_at": "ba761ce1..3672c32d lineage; 3672c32d adds only deploy/staging compose+env (AGENT6_MARKET_INTELLIGENCE_DIR)",
+    "live_endpoints_verified": [
+      "/health 200", "/consumer/status 401 unauth (D3 fixed)",
+      "/consumer/activate 401 no/bad auth", "/readiness 200",
+      "/market-health insufficient_evidence (honest)",
+      "/financial-evidence?as_of=... 200 (546 records, PIT enforced, 422 without as_of)",
+      "/v1/live/history/NABIL 200 provisional-labeled"
+    ],
+    "database_isolation": "GENERATION_DATA isolated dict (D7/D8 FIXED @ba761ce1); typed tables gen_import_verification/generation_state persist separately",
+    "backup_recovery_interrupted_import_rollback": "producer-side evidence exists (A9 ops harness 17/17 @c878e291 lineage: interrupted import preserves prior outputs byte-identical, atomic os.replace, restart idempotent, revoked/superseded/expired generation fail-closed); consumer-side activate/rollback now auth-gated (401 verified) but typed-persistence rollback path only fully exercisable under PR595 head"
+  },
+  "pr595_review": {
+    "head": "d086e0f4",
+    "scope": "77 files, +26043/-1751 vs merge-base 0bbb621e",
+    "key_commits_reviewed": [
+      "88f41487 security: _research_activation_guard — blocks activation AND research reads for legacy/unverified/tampered generations; rechecks gen_import_verification receipt vs generation_state identity/count vs recomputed typed_rows sha256; pops GENERATION_DATA cache on tamper",
+      "02af0fb0 security: typed readback bound to immutable verification receipt",
+      "3e9d86a8 typed OHLCV readback verified before commit; idempotent success",
+      "dfc1f819/5c6ef84b typed tables treated as zero-writes after rejected import",
+      "65f281a8 legacy-generation containment + reconciliation runbook doc",
+      "0747f1a3/162f2554 fail-closed tests: legacy activation blocked, tampered active research cache blocked, import proof required for activation, PIT + rollback preserved"
+    ],
+    "typed_readback": "VERIFIED at code level — _verified_typed_rows recomputes count+digest from persisted typed tables and compares to receipt; mismatch => blocked",
+    "legacy_containment": "VERIFIED at code level — generations without valid receipt return status=blocked reason=unverified_import_requires_reconciliation; no auto-activation",
+    "tampering": "VERIFIED at code level — receipt/state/digest triple-check; cache eviction on mismatch",
+    "local_tests": "50/50 backend tests pass @d086e0f4 (prior session)",
+    "defects_for_chatgpt": []
+  },
+  "pr566_pr595_compatibility": {
+    "merge_base": "d2bd1be6",
+    "pr566_delta_beyond_base": "3672c32d only — deploy/staging/compose.staging.yaml + env.staging.example (AGENT6_MARKET_INTELLIGENCE_DIR wiring)",
+    "file_overlap_with_pr595": "NONE (comm -12 empty)",
+    "verdict": "COMPATIBLE — clean merge expected; PR595 lineage contains all security/persistence work; PR566 adds only staging env wiring"
+  },
+  "a6_pr583": {
+    "head": "e274621f",
+    "content": "T17 chart/PWA assertions (history client in PWA shell, PIT identity before chart load, SW cache sync)",
+    "producer_manifest": "NOT DELIVERED — pending; continue unaffected tasks"
+  },
+  "defect_register_delta": {
+    "d2_auth": "FIXED in PR595 lineage — _operator_or_401 dual-auth (proxy principal + operator token scopes consumer:import|status|activate|rollback); 401 verified live",
+    "d3_status_auth": "FIXED — consumer:status scope required, 401 verified",
+    "d4_bundle_path": "PARTIALLY ADDRESSED — resolve_confined_bundle_path + NEPSE_BUNDLE_ROOT allowlist in 0bbb621e lineage; bundle_json path field retained for inline JSON",
+    "d5_typed_persistence": "ADDRESSED in PR595 — gen_import_verification receipt + typed OHLCV readback verified before commit",
+    "d6_approval_binding": "PARTIAL — approval↔bundle sha binding present; full replay-resistance under PR595 receipt model needs integrated retest",
+    "d7_d8_generation_isolation": "FIXED",
+    "d9_sanitized_errors": "FIXED — _sanitized_http_error (exception type only)",
+    "d10_cutoff": "FIXED — decision_cutoff mandatory TZ-aware",
+    "qa_a9_01": "FIX_VERIFIED @f051881f (A6, unmerged into candidate head)",
+    "qa_a9_02": "FIX_VERIFIED @7c3a7e69 (A5, unmerged into candidate head)",
+    "qa_a9_05": "FIXED @fc705fa2 lineage — generation_summary ensures table / status 401 path",
+    "open": ["A5/A6 patches unmerged into release-candidate head", "A3 adversarial test expectation review @9bd1f1da", "correction_impact still no runtime caller (QA-A9-03 residual)", "A6 producer manifest pending", "authenticated portfolio browser acceptance pending", "exact-head hosted CI green pending (no CI access locally)"]
+  },
+  "matrix_reconciliation": {
+    "baseline": "162 requirement IDs; L7 counts 88 SYNTHETIC_TEST_PASS / 17 VERIFIED_COMPLETE / 14 INTEGRATION_PASS / 17 PARTIAL / 26 BLOCKED_EXTERNAL / 0 NOT_STARTED",
+    "this_round": "A8 turnover candidate PASS; PR595 code-level PASS pending integrated runtime retest; API-SMOKE/DB-IMPORT-READBACK remain PARTIAL until PR595+PR566 integrated head is live-tested",
+    "denominator_change": "none — 162 preserved"
+  },
+  "final_verdict": {
+    "research_data": "CONDITIONAL — turnover candidate verified research-only, separation correct, admitted=0",
+    "domain_implementation": "CONDITIONAL",
+    "application_integration": "CONDITIONAL — PR595 code-verified, requires integrated-head live retest",
+    "staging": "HOLD — pending exact-head CI + staging deploy SHA",
+    "historical_backtesting": "CONDITIONAL",
+    "production_activation": "FAILED/DISABLED — HOLD; admitted_records=0; AI/BUY DISABLED"
+  },
+  "unresolved_blockers": [
+    "Exact-head hosted CI green for integrated candidate (PR595+PR566 merge or successor)",
+    "Integrated runtime live retest of typed-persistence activate/rollback/readback on merged head",
+    "Authenticated portfolio browser acceptance via proxy (56/56 claimed on PR595 CI; local playwright tooling broken)",
+    "A6 producer manifest delivery (PR583 forthcoming)",
+    "A5 perf + A6 fs patches merge into candidate head",
+    "correction_impact runtime caller (QA-A9-03 residual)",
+    "Owner approvals: release gate, physical devices, production activation"
+  ],
+  "constraints_held": ["$0 spend", "no merges", "no self-approval", "admitted_records=0", "production AI/BUY DISABLED", "no fabricated results"]
+}

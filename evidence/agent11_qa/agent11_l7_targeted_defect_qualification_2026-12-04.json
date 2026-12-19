@@ -1,0 +1,33 @@
+{
+ "artifact": "agent11_l7_targeted_defect_qualification",
+ "auditor": "agent11",
+ "date": "2026-12-04",
+ "base": "f6cecfe3",
+ "a9_head": "770fb311",
+ "QA-A9-04": {
+  "status": "OPEN @770fb311",
+  "severity": "CRITICAL",
+  "retest": "app.main still ImportError: consume_release_bundle/GenerationEligibilityError/GenerationIntegrityError absent from canonical_history_consumer; 770fb311 added activate/rollback endpoints but did NOT fix import \u2014 verified by direct import attempt",
+  "impact": "ALL runtime unreachable at head: consumer import/status/activate/rollback + canonical_runtime endpoints dead code; last-good 8156ef95",
+  "matrix_mapping": "API-SMOKE + DB-IMPORT-READBACK downgraded INTEGRATION_PASS->PARTIAL (runtime unreachable at latest head; prior evidence @8156ef95/584ee5a3 preserved in actual_result); no new requirement ID needed \u2014 consumer endpoints fall under existing api_database scope; denominator stays 162"
+ },
+ "QA-A9-01": "OPEN \u2014 consume_scanner_reference_bundle.py unchanged; Agent 6 patch not yet delivered",
+ "QA-A9-02": "OPEN improved \u2014 awaiting Agent 5 perf patch; last measurement @8156ef95 conc p50 1479ms vs seq 167ms",
+ "QA-A9-03": "PARTIAL \u2014 canonical_history_consumer wired via canonical_runtime (code-verified @770fb311); correction_impact still zero non-test callers; consumer/* endpoints unreachable until QA-A9-04 fixed",
+ "producer_deltas": {
+  "A2_77d06701": "PASS \u2014 docs/evidence-only delta (6 files, OCR summaries); no code change since 5c38e02d qualification",
+  "A3_9bd1f1da": "PASS \u2014 70/70 producer tests OK (7 env skips); correction_impact +52 lines adds membership_row_sha256 tamper evidence + full-membership digest binding (staged_ok requires all 1,397 rows hash to AGENT10_STAGED_MEMBERSHIP_SHA256); forged/suspended-fill corrections in runner; my stale adversarial fixtures fail as expected (pre-date stricter validator requiring admission_status+all restriction dims) \u2014 not regressions",
+  "A4_5ee68cc8": "INSPECTED \u2014 6,123-file delta mostly OCR payload data; tool changes = deterministic dedup winner + provenance (p_agent4_ca_unit_registry, date_context_resolution, ocr_ca_extract); full suite not rerun this pass",
+  "A6_1fc525ce": "PASS \u2014 odd-lot full census 6,148 keys: 5,882 ex-odd-lot min==hist low empirical confirmation; 32 residual CONFLICT; 17 unexplained outliers kept CONFLICT; 217 no-source UNAVAILABLE; honest lot-size caveat; nothing promoted; admitted=0",
+  "A7_4deac474": "PASS \u2014 t13 ledger 2.6.2 + t17 candles 1.3.0 regen; t33 render contract READY_FOR_CONSUMER_INTEGRATION; A9 consumer wiring now EXISTS (agent7_candle_runtime.py -> /v1/research/intraday/{symbol}, hash-pinned manifest + per-pair sha256) \u2014 prior BLOCKED_EXTERNAL-on-wiring resolved at code level (runtime unverifiable until QA-A9-04 fixed)",
+  "A8": "no successor beyond 8889ca95 \u2014 unchanged, prior qualification stands"
+ },
+ "a9_matrix_staleness": "INFO \u2014 A9 branch tree carries pre-reconciliation 156-row matrix (dup OPS-21, NOT_STARTED rows); QA branch f6cecfe3 retains authoritative 162-row version; consumer branch should not be used as matrix source",
+ "constraints": {
+  "admitted_records": 0,
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED",
+  "budget_usd": 0,
+  "merges": "none"
+ }
+}

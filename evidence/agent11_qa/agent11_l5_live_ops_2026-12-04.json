@@ -1,0 +1,14 @@
+{
+ "artifact": "agent11_l5_live_ops_2026-12-04",
+ "auditor": "agent11",
+ "target": "Agent 9 live_market @584ee5a3 (PR #566 successor)",
+ "suite": "test_agent11_l5_live_ops.py",
+ "result": "7/7 PASS",
+ "cases": {
+  "OPS-01_interrupted_acquisition": "subprocess TimeoutExpired -> error captured, _cache/_provenance untouched (atomic capture_output)",
+  "OPS-02/33_provider_unavailable": "dead port -> unavailable marker, refresh reports per-file errors, no exception, stale cache served with error surfaced",
+  "OPS-19_reconnection": "dead->real provider recovery verified live: payload returns, error cleared",
+  "malformed_provider": "local HTTP server invalid JSON -> fail-closed, cache unpolluted"
+ },
+ "admitted_records": 0
+}

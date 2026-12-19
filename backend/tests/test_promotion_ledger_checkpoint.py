@@ -586,7 +586,10 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             legacy = root / "legacy-flat-ledger.jsonl"
-            legacy.write_text("not a rotation manifest\\n", encoding="utf-8")
+            legacy.write_text(json.dumps({
+                "schema_version": 1, "archive_name": "archive.jsonl",
+                "checkpoint_name": "checkpoint.jsonl", "signature": "untrusted",
+            }), encoding="utf-8")
             legacy.chmod(0o644)
             staging = root / ".rotation-tmp"
             staging.mkdir(mode=0o700)

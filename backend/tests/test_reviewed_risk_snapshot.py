@@ -555,6 +555,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             self.assertEqual(gate["production_status"], "not_activated")
 
     def test_bound_gate_mapping_requires_exact_source_slots_and_current_history(self):
+        from app.buy_qualification import _REQUIRED_GATES
         from app.reviewed_risk_snapshot import (
             _GATE_SOURCE_SLOTS, _map_bound_named_gates,
         )

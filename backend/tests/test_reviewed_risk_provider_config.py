@@ -569,6 +569,30 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             third["ledger_head"],
         )
 
+    def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
+        rotation_root = self.root / "rotation-initial-path-retry"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"initial-path-retry-signing-key-material-at-least-32-bytes"
+        event = {
+            "decision_id": "initial-path-retry-decision",
+            "action": "revoke", "record_id": None, "accepted": False,
+        }
+        first = append_promotion_event(
+            self.ledger, event, rotation_config_path=self.config,
+            rotation_root=rotation_root, rotation_signer_id="initial-path-retry",
+            rotation_signing_key=key,
+        )
+        self.assertFalse(first["idempotent"])
+        self.assertEqual(first["generation"], 1)
+        retry = append_promotion_event(
+            self.ledger, event, rotation_config_path=self.config,
+            rotation_root=rotation_root, rotation_signer_id="initial-path-retry",
+            rotation_signing_key=key,
+        )
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(retry["generation"], 1)
+        self.assertEqual(retry["event"]["decision_id"], event["decision_id"])
     def test_continuation_crash_before_pin_keeps_previous_generation_authoritative(self):
         from app.promotion_ledger_rotation import (
             append_rotated_promotion_event, rotate_promotion_ledger,

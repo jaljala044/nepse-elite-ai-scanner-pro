@@ -579,6 +579,14 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         )
         config_lock = self.config.with_name(self.config.name + ".rotation.lock")
         self.assertTrue(config_lock.is_file())
+        legacy_retry = append_promotion_event(
+            self.ledger, initial_event,
+            rotation_config_path=self.config, rotation_root=rotation_root,
+            rotation_signer_id="continuation-test",
+            rotation_signing_key=key,
+        )
+        self.assertTrue(legacy_retry["idempotent"])
+        self.assertEqual(legacy_retry["generation"], 1)
 
         # Existing signed history may use a publisher-independent manifest name.
         # The predecessor must be found by its pinned digest, not a filename pattern.

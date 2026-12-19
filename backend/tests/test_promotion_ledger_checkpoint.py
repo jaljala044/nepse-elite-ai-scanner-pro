@@ -519,7 +519,19 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                         _write_immutable_at(root_fd, "archive-g1.jsonl", b"payload")
             finally:
                 os.close(root_fd)
-            self.assertEqual(list(root.iterdir()), [])
+            self.assertEqual({item.name for item in root.iterdir()}, {".rotation-tmp"})
+            self.assertEqual(list((root / ".rotation-tmp").iterdir()), [])
+
+    def test_rotation_budget_ignores_orphan_staging_files_and_accepts_readable_legacy_file(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            staging = root / ".rotation-tmp"
+            staging.mkdir(mode=0o700)
+            (staging / "manifest-g2-abandoned.tmp").write_bytes(b"x" * 1024)
+            legacy = root / "legacy-flat-ledger.jsonl"
+            legacy.write_bytes(b"legacy read-only ledger")
+            legacy.chmod(0o644)
+            _assert_history_budget(root, [])
 
     def test_rotation_budget_counts_legacy_named_large_artifacts(self):
         with TemporaryDirectory() as directory:

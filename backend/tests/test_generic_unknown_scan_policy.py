@@ -92,6 +92,7 @@ class GenericUnknownScanPolicyTests(unittest.TestCase):
             self.assertIsNone(decision["stop_loss"])
             self.assertIsNone(decision["targets"]["t1"])
             self.assertIn("stage2_calibration_not_approved", decision["reasons"])
+            self.assertNotIn("corporate_actions_clear_not_confirmed", decision["reasons"])
 
     def test_default_scan_includes_unloaded_candidate_unl_as_unknown(self):
         with patch.object(main, "DATA", {"ADBL": []}):

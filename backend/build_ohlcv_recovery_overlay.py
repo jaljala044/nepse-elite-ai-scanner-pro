@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+from datetime import date as date_type
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -108,6 +109,24 @@ def _matching_secondary_rows(candidate: dict[str, Any], rows: list[dict[str, Any
         and _matches_candidate_to_secondary(candidate, row)[1]
     ]
 
+def merge_floor_manifests(primary: dict[str, Any], additions: list[dict[str, Any]]) -> dict[str, Any]:
+    merged = dict(primary)
+    merged["source_repositories"] = dict(primary.get("source_repositories", {}))
+    merged["floorsheet_files"] = list(primary.get("floorsheet_files", []))
+    merged["records"] = list(primary.get("records", []))
+    merged["non_trading_sessions"] = list(primary.get("non_trading_sessions", []))
+    for addition in additions:
+        for name, source in addition.get("source_repositories", {}).items():
+            existing = merged["source_repositories"].get(name)
+            if existing is not None and existing != source:
+                raise ValueError(f"conflicting source repository pin for {name}")
+            merged["source_repositories"][name] = source
+        merged["floorsheet_files"].extend(addition.get("floorsheet_files", []))
+        merged["records"].extend(addition.get("records", []))
+        merged["non_trading_sessions"].extend(addition.get("non_trading_sessions", []))
+    return merged
+
+
 def build_overlay(
     saroj_report: dict[str, Any],
     candidate_report: dict[str, Any],
@@ -133,6 +152,7 @@ def build_overlay(
         "sarojrana": "244b9225ebf73bc84c043691f3ab9751e4415e69",
         "socrateai": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
         "samir": "c20b9980baab0ab92dbba8c269d24d302188bc3f",
+        "history": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
     }
     observed_pins = {
         "smc": saroj_report.get("source", {}).get("smc_commit")
@@ -142,22 +162,63 @@ def build_overlay(
         "floorsheet_socrateai": floor_manifest.get("source_repositories", {}).get("socrateai", {}).get("commit_sha"),
         "floorsheet_samir": floor_manifest.get("source_repositories", {}).get("samir", {}).get("commit_sha"),
     }
+    if floor_manifest.get("source_repositories", {}).get("history"):
+        observed_pins["history"] = floor_manifest["source_repositories"]["history"].get("commit_sha")
     for source, observed in observed_pins.items():
         expected = expected_pins["socrateai" if source == "floorsheet_socrateai" else "samir" if source == "floorsheet_samir" else source]
         if observed != expected:
             raise ValueError(f"{source} source commit mismatch: expected {expected}, got {observed}")
 
+    history_pin = floor_manifest.get("source_repositories", {}).get("history", {}).get("commit_sha")
+    for floor in floor_rows:
+        reconstructed = floor.get("reconstructed_from_floorsheets", {})
+        if not _valid_candidate_ohlcv(reconstructed):
+            raise ValueError(f"invalid floorsheet reconstruction geometry: {floor.get('symbol')} {floor.get('date')}")
+        verification = floor.get("verification", {})
+        if verification.get("source_repository") == "rajeevpaudel/nepse-history":
+            if verification.get("source_commit_sha") != history_pin or history_pin != expected_pins["history"]:
+                raise ValueError(f"historical floorsheet commit mismatch for {floor.get('symbol')} {floor.get('date')}")
+            if verification.get("duplicate_transaction_ids") != 0:
+                raise ValueError(f"duplicate transaction IDs in historical floorsheet for {floor.get('symbol')} {floor.get('date')}")
+            if verification.get("matched_trade_count") != reconstructed.get("trades"):
+                raise ValueError(f"historical floorsheet trade count mismatch for {floor.get('symbol')} {floor.get('date')}")
+            if verification.get("volume_sum") != reconstructed.get("volume"):
+                raise ValueError(f"historical floorsheet volume mismatch for {floor.get('symbol')} {floor.get('date')}")
+            if not verification.get("source_git_blob_sha") or not verification.get("source_path"):
+                raise ValueError(f"historical floorsheet file provenance missing for {floor.get('symbol')} {floor.get('date')}")
+
+    non_trading_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in floor_manifest.get("non_trading_sessions", []):
+        key = (str(item.get("symbol", "")).upper(), str(item.get("date", "")))
+        if not all(key) or key in non_trading_by_key:
+            raise ValueError(f"duplicate or invalid non-trading-session key: {key}")
+        if date_type.fromisoformat(key[1]).weekday() != 5:
+            raise ValueError(f"non-trading exclusion is not a Saturday: {key}")
+        evidence = item.get("history_source", {})
+        if evidence.get("commit_sha") != history_pin or evidence.get("floorsheet_transaction_count") != 0 or evidence.get("daily_ohlcv_record_count") != 0:
+            raise ValueError(f"non-trading-session evidence is incomplete: {key}")
+        non_trading_by_key[key] = item
+
     output: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
+    saroj_keys: set[tuple[str, str]] = set()
 
     for row in saroj_report.get("rows", []):
         key = (row["symbol"], row["trade_date"])
+        saroj_keys.add(key)
         candidate = candidates.get(key)
+        floor = floors.get(key)
+        non_trading = non_trading_by_key.get(key)
         secondary = row.get("secondary_values", {})
         status = row["status"]
         selected_values = None
 
-        if status in ("secondary_non_open_fields_match_open_unresolved", "secondary_duplicate_identical_rows", "secondary_date_duplicate_ambiguous"):
+        if floor is not None:
+            disposition = "floor_transaction_reconstructed"
+            selected_values = floor["reconstructed_from_floorsheets"]
+        elif non_trading is not None:
+            disposition = "non_trading_session_excluded"
+        elif status in ("secondary_non_open_fields_match_open_unresolved", "secondary_duplicate_identical_rows", "secondary_date_duplicate_ambiguous"):
             if candidate is None:
                 raw = row.get("smc_raw_ohlcv") or {}
                 merged = _merge_secondary_with_open(raw.get("Open"), secondary)
@@ -261,12 +322,18 @@ def build_overlay(
             else:
                 selected_field_sources = {"open": "socrateai_candidate", "high": "socrateai_candidate", "low": "socrateai_candidate", "close": "socrateai_candidate", "volume": "socrateai_candidate"}
 
+        if disposition == "floor_transaction_reconstructed":
+            verification = floor.get("verification", {})
+            selected_field_sources = {field: verification.get("source_repository", "SocrateAI and SamirWagle pinned floorsheets") for field in ("open", "high", "low", "close", "volume")}
+        elif disposition == "non_trading_session_excluded":
+            selected_field_sources = None
+
         output.append({
             "symbol": row["symbol"],
             "trade_date": row["trade_date"],
             "disposition": disposition,
             "selected_field_sources": selected_field_sources,
-            "raw_source": {
+            "raw_source": floor["source_row"] if floor is not None else {
                 "repository": "jaljala044/nepse-smc-data",
                 "commit_sha": row.get("smc_source_commit"),
                 "path": row.get("smc_source_path"),
@@ -274,18 +341,25 @@ def build_overlay(
                 "csv_line": row.get("smc_source_csv_line"),
                 "ohlcv": row.get("smc_raw_ohlcv"),
             },
-            "secondary_source": {
+            "secondary_source": ({
+                "repository": floor.get("verification", {}).get("source_repository"),
+                "commit_sha": floor.get("verification", {}).get("source_commit_sha"),
+                "path": floor.get("verification", {}).get("source_path"),
+                "git_blob_sha1": floor.get("verification", {}).get("source_git_blob_sha"),
+            } if floor is not None else {
                 "repository": row.get("secondary_source_repository"),
                 "commit_sha": row.get("secondary_source_commit"),
                 "path": row.get("secondary_source_path"),
                 "file_sha256": row.get("secondary_source_file_sha256"),
                 "git_blob_sha1": row.get("secondary_source_git_blob_sha1"),
                 "values": secondary,
-            },
+            }),
             "candidate_source": (
                 candidate.get("candidate_evidence") if candidate else None
             ),
             "research_candidate_ohlcv": selected_values,
+            "floorsheet_evidence": floor,
+            "non_trading_session_evidence": non_trading,
             "canonical_promotion_allowed": False,
             "training_use_allowed": False,
             "production_use_allowed": False,
@@ -293,17 +367,24 @@ def build_overlay(
         counts[disposition] = counts.get(disposition, 0) + 1
 
     for key, floor in floors.items():
+        if key in saroj_keys:
+            continue
         output.append({
             "symbol": floor["symbol"],
             "trade_date": floor["date"],
             "disposition": "floor_transaction_reconstructed",
+            "selected_field_sources": {field: floor.get("verification", {}).get("source_repository", "SocrateAI and SamirWagle pinned floorsheets") for field in ("open", "high", "low", "close", "volume")},
             "raw_source": floor["source_row"],
             "secondary_source": {
-                "repository": "socrateai-official/nepse-open-data",
-                "socrateai_commit": floor_manifest["source_repositories"]["socrateai"]["commit_sha"],
-                "samir_commit": floor_manifest["source_repositories"]["samir"]["commit_sha"],
+                "repository": floor.get("verification", {}).get("source_repository", "socrateai-official/nepse-open-data; SamirWagle/Nepse-All-Scraper"),
+                "commit_sha": floor.get("verification", {}).get("source_commit_sha"),
+                "path": floor.get("verification", {}).get("source_path"),
+                "git_blob_sha1": floor.get("verification", {}).get("source_git_blob_sha"),
+                "socrateai_commit": floor_manifest.get("source_repositories", {}).get("socrateai", {}).get("commit_sha"),
+                "samir_commit": floor_manifest.get("source_repositories", {}).get("samir", {}).get("commit_sha"),
             },
             "floorsheet_evidence": floor,
+            "non_trading_session_evidence": None,
             "research_candidate_ohlcv": floor["reconstructed_from_floorsheets"],
             "canonical_promotion_allowed": False,
             "training_use_allowed": False,
@@ -329,10 +410,11 @@ def build_overlay(
         "floor_transaction_reconstructed",
     }
     candidate_rows = sum(1 for item in output if item["disposition"] in candidate_dispositions)
-    unresolved_rows = len(output) - candidate_rows
+    non_trading_exclusions = sum(1 for item in output if item["disposition"] == "non_trading_session_excluded")
+    unresolved_rows = len(output) - candidate_rows - non_trading_exclusions
     if len(output) != 1331:
         raise ValueError(f"expected 1,331 unique invalid OHLC rows, got {len(output)}")
-    if candidate_rows + unresolved_rows != len(output):
+    if candidate_rows + non_trading_exclusions + unresolved_rows != len(output):
         raise ValueError("evidence disposition counts do not reconcile to unique invalid rows")
     return {
         "schema_version": "1.0",
@@ -348,6 +430,7 @@ def build_overlay(
             "invalid_rows": len(output),
             "evidence_backed_candidate_rows": candidate_rows,
             "unresolved_rows": unresolved_rows,
+            "non_trading_session_exclusions": non_trading_exclusions,
             "rows_by_disposition": dict(sorted(counts.items())),
         },
         "sources": {
@@ -356,10 +439,13 @@ def build_overlay(
             "socrateai_commit": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
             "floorsheet_socrateai_commit": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
             "floorsheet_samir_commit": "c20b9980baab0ab92dbba8c269d24d302188bc3f",
+            "historical_floorsheet_commit": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
         },
         "limitations": [
             "The 1,239 rows with secondary non-open-field agreement and 22 rows with two-source agreement still have candidate Open values, not historical transaction-level verification.",
-            "The 13 floor-sheet rows are reconstructed from exact matching transaction records across two pinned archives; the archives may share an upstream feed.",
+            "The 13 2026 floor-sheet rows are reconstructed from exact matching transaction records across two pinned archives; the archives may share an upstream feed.",
+            "The 10 historical rows are reconstructed from a single pinned third-party transaction archive; source commit and Git blob hashes are retained, but no exchange-origin attestation is claimed.",
+            "One Saturday row is excluded from trading sessions because both pinned daily and floorsheet files contain zero records.",
             f"The {unresolved_rows} unresolved rows require more evidence and are not filled.",
             "No raw source, canonical dataset, training dataset, or production dataset is modified.",
         ],
@@ -372,16 +458,20 @@ def main() -> int:
     parser.add_argument("--sarojrana-report", type=Path, required=True)
     parser.add_argument("--candidate-report", type=Path, required=True)
     parser.add_argument("--floor-manifest", type=Path, required=True)
+    parser.add_argument("--additional-floor-manifest", type=Path, action="append", default=[])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    floor_manifest = json.loads(args.floor_manifest.read_text(encoding="utf-8"))
+    additions = [json.loads(path.read_text(encoding="utf-8")) for path in args.additional_floor_manifest]
+    floor_manifest = merge_floor_manifests(floor_manifest, additions)
     report = build_overlay(
         json.loads(args.sarojrana_report.read_text(encoding="utf-8")),
         json.loads(args.candidate_report.read_text(encoding="utf-8")),
-        json.loads(args.floor_manifest.read_text(encoding="utf-8")),
+        floor_manifest,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    unresolved = [row for row in report["rows"] if row["research_candidate_ohlcv"] is None]
+    unresolved = [row for row in report["rows"] if row["research_candidate_ohlcv"] is None and row["disposition"] != "non_trading_session_excluded"]
     unresolved_path = args.output.with_name("ohlcv-recovery-unresolved.csv")
     with unresolved_path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=["symbol", "trade_date", "disposition"])

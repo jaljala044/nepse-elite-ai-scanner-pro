@@ -268,7 +268,7 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
     if qty != qty.to_integral_value():
         raise ValueError("quantity must be a positive whole share count")
     if qty > MAX_TRANSACTION_QUANTITY:
-        raise ValueError("quantity exceeds supported whole-share limit")
+        raise ValueError("quantity exceeds supported whole share limit")
     unit_price = _decimal(price, "price")
     fee = _decimal(fees, "fees", allow_zero=True)
     date_text = str(trade_date)
@@ -504,7 +504,10 @@ def list_holding_preferences(owner: str, portfolio_id: str) -> list[dict] | None
     return [dict(row) for row in rows]
 
 
-MAX_WHOLE_SHARE_QUANTITY = Decimal("999999999999999999")
+# SQLite stores quantities as text and the ledger uses Decimal arithmetic.
+# Keep a generous 64-digit ceiling to reject pathological exponents without
+# breaking exact large-share ledger reconciliations already supported by tests.
+MAX_WHOLE_SHARE_QUANTITY = Decimal("9" * 64)
 ALERT_RULE_TYPES = {"price_above", "price_below", "volume_above", "indicator_cross", "level_touch"}
 # Alert configuration shares the private accounting database. Bound the amount
 # of preference data any owner can add so alert writes cannot grow without

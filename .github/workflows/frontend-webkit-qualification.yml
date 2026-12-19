@@ -21,7 +21,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Build checked-out frontend
+        working-directory: frontend
+        run: npm run build
       - name: Install Playwright WebKit
+        working-directory: frontend
         run: |
           npm install --no-save --no-package-lock playwright@1.65.1
           npx playwright install --with-deps webkit

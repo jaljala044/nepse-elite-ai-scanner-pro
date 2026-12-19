@@ -427,6 +427,17 @@ def rotate_promotion_ledger(
         appended_event = None
         history_scan_bytes = 0
         historical_event = None
+        if "rotation_generation" not in current:
+            # Include pre-existing/orphan JSON candidates in the first
+            # generation's projected read budget as well.
+            for item in root.iterdir():
+                if (item.suffix.lower() == ".json" and item.parent == root
+                        and not item.is_symlink() and item.is_file()):
+                    history_scan_bytes += len(_read_regular_file(
+                        str(item), limit=256 * 1024, private=True,
+                    ))
+                    if history_scan_bytes > MAX_ROTATION_HISTORY_BYTES:
+                        raise ValueError("rotation_history_scan_limit_exceeded")
         if "rotation_generation" in current:
             signer_keys_decoded = {}
             for signer, encoded in current["rotation_signer_keys_b64"].items():

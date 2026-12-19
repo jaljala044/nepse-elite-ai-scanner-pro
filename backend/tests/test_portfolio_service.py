@@ -384,6 +384,13 @@ class PortfolioServiceTests(unittest.TestCase):
         self.assertEqual(created["symbol"], "CFCL")
         position = service.portfolio_positions(self.owner, self.portfolio["id"])
         self.assertEqual(position[0]["quantity"], remaining)
+        with service._connect() as con:
+            balance = con.execute(
+                """SELECT quantity FROM portfolio_position_balances
+                   WHERE owner=? AND portfolio_id=? AND symbol='CFCL'""",
+                (self.owner, self.portfolio["id"]),
+            ).fetchone()
+        self.assertEqual(balance["quantity"], remaining)
 
     def test_archived_portfolio_alerts_remain_owner_readable_and_deletable(self):
         self.tx("BUY", "2", "100", "0", "2026-01-01")

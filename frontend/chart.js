@@ -633,7 +633,7 @@ async function initializeRemotePreferences(){
   });
   if(installResult==="stale"){
    remoteRevision=staleInstalledRevision;remoteReady=true;remoteConflict=false;
-   const stored=normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)||"null"));
+   const stored=readLocalSettings();
    if(stored)syncSettings(stored,true);
    refreshLayouts();draw();
    remoteSyncMessage="Ignored an older account response; a newer revision is already installed in this browser.";
@@ -709,13 +709,27 @@ async function layoutAction(action){
     if(entries.length>=20)throw Error("Maximum 20 layouts");
     const layout=snapshotLayout();if(!validLayout(layout))throw Error("Invalid applied settings");
     let id=newLayoutId();while(entries.some(e=>e.id===id))id=newLayoutId();
-    const next=[...entries,{id,name,layout}];markRemoteDirty();localStorage.setItem(layoutKey,JSON.stringify(next));
+    const next=[...entries,{id,name,layout}];
+    const snapshot=readAccountSnapshot(),beforeSnapshot=localStorage.getItem(accountSnapshotKey),beforeLayout=localStorage.getItem(layoutKey);
+    if(snapshot)writeAccountSnapshot({...snapshot,layouts:next});
+    else localStorage.setItem(layoutKey,JSON.stringify(next));
+    try{markRemoteDirty();}catch(error){
+     try{if(snapshot)localStorage.setItem(accountSnapshotKey,beforeSnapshot);else if(beforeLayout===null)localStorage.removeItem(layoutKey);else localStorage.setItem(layoutKey,beforeLayout);}catch{}
+     throw error;
+    }
     if(!readLayouts().some(e=>e.id===id))throw Error("Layout save could not be verified; retry.");
     refreshLayouts();list.value=id;localChangesSinceLoad++;void queueRemoteSync();status("chart-layout-status","Saved layout on this browser; account sync queued.");
    }else if(action==="delete"){
     const entry=entries.find(e=>e.id===selected);
     if(!entry){refreshLayouts();throw Error("Saved layout changed in another tab or is no longer available. The list was refreshed; select it again.");}
-    const next=entries.filter(e=>e.id!==entry.id);markRemoteDirty();localStorage.setItem(layoutKey,JSON.stringify(next));
+    const next=entries.filter(e=>e.id!==entry.id);
+    const snapshot=readAccountSnapshot(),beforeSnapshot=localStorage.getItem(accountSnapshotKey),beforeLayout=localStorage.getItem(layoutKey);
+    if(snapshot)writeAccountSnapshot({...snapshot,layouts:next});
+    else localStorage.setItem(layoutKey,JSON.stringify(next));
+    try{markRemoteDirty();}catch(error){
+     try{if(snapshot)localStorage.setItem(accountSnapshotKey,beforeSnapshot);else if(beforeLayout===null)localStorage.removeItem(layoutKey);else localStorage.setItem(layoutKey,beforeLayout);}catch{}
+     throw error;
+    }
     if(readLayouts().some(e=>e.id===entry.id))throw Error("Layout deletion could not be verified; retry.");
     refreshLayouts();localChangesSinceLoad++;void queueRemoteSync();status("chart-layout-status","Deleted layout on this browser; account sync queued.");
    }

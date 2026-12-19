@@ -26,6 +26,8 @@ def review_scoped_history(records, *, calendar, symbol, lifecycle,
         else:
             selected.append(row)
     blockers = []
+    if scope["requested_scope_start"] != boundary:
+        blockers.append("rolling_window_predates_retained_scope")
     if scope["groups"]["unresolved"]:
         blockers.append("unresolved_calendar_dates")
     if future:

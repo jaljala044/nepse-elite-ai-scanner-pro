@@ -1,5 +1,6 @@
 """Authenticated CH07 chart preference API with explicit owner deletion."""
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+import json
 from pydantic import BaseModel, ConfigDict, Field
 import sqlite3
 
@@ -38,7 +39,7 @@ def get_chart_preferences(owner: str = Depends(_owner)):
     connection = _database()
     try:
         return Response(
-            content=__import__("json").dumps(cp.read(connection, owner), separators=(",", ":")),
+            content=json.dumps(cp.read(connection, owner), separators=(",", ":")),
             media_type="application/json", headers=NO_STORE,
         )
     except (OSError, sqlite3.Error, ValueError, TypeError) as exc:

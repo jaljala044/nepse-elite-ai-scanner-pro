@@ -60,7 +60,7 @@
   const state = {
     portfolios: [], positions: [], alerts: [], portfoliosLoaded: false, accountScope: "", legacyPendingIgnoredForScope: "",
     activeId: "", generation: 0, keyCounter: 0,
-    transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
+    transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "", alertDraftPortfolioId: "",
     pendingTransactions: readPendingTransactions(), pendingTransaction: null,
     // Forced privacy cleanup must bypass the user-discard guard without
     // retiring the opaque key needed for authenticated reconciliation.
@@ -345,6 +345,8 @@
     byId("portfolio-alert-level-wrap").hidden = type !== "level_touch";
     byId("portfolio-alert-indicator-threshold-wrap").hidden = type !== "indicator_cross";
     const direction = byId("portfolio-alert-direction");
+    const touchOption = direction.querySelector('option[value="touch"]');
+    if (touchOption) touchOption.hidden = type === "indicator_cross";
     if (type === "level_touch") direction.value = "touch";
     else if (type === "indicator_cross" && direction.value === "touch") direction.value = "cross_above";
   }
@@ -411,15 +413,25 @@
   }
 
   byId("portfolio-alert-type").addEventListener("change", alertTypeChanged);
+  byId("portfolio-alert-form").addEventListener("input", () => {
+    if (!state.alertDraftPortfolioId) state.alertDraftPortfolioId = state.activeId;
+  });
   byId("portfolio-alert-form").addEventListener("reset", () => {
+    state.alertDraftPortfolioId = "";
     window.setTimeout(alertTypeChanged, 0);
   });
   byId("portfolio-alert-form").addEventListener("submit", async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const target = state.activeId;
+    const generation = state.generation;
+    const draftPortfolio = state.alertDraftPortfolioId || target;
     if (!target) {
       setFormStatus("Select a portfolio before saving an alert rule.", true);
+      return;
+    }
+    if (draftPortfolio !== target) {
+      setFormStatus("Portfolio selection changed after this alert draft began. Re-enter the alert rule for the selected portfolio.", true);
       return;
     }
     const symbol = byId("portfolio-alert-symbol").value.trim().toUpperCase();
@@ -458,15 +470,20 @@
           || created.notification_delivery_enabled !== false) {
         throw new Error("Alert rule acknowledgement did not match the requested portfolio and disabled evaluator contract.");
       }
-      await refresh(target);
-      if (!state.alerts.some(rule => rule.id === created.id && rule.portfolio_id === target
+      if (state.activeId !== target || state.generation !== generation) return;
+      const refreshed = await refresh(target);
+      if (state.activeId !== target || state.generation !== generation + 1) return;
+      if (!refreshed || !state.alerts.some(rule => rule.id === created.id && rule.portfolio_id === target
           && rule.symbol === symbol && rule.rule_type === type)) {
         throw new Error("Alert rule was acknowledged but exact portfolio readback is not verified.");
       }
       form.reset();
       setFormStatus("Alert rule saved and verified. Evaluation and notification delivery remain disabled.");
     } catch (error) {
-      setFormStatus(error.message || "Could not save alert rule.", true);
+      if (state.activeId === target
+          && (state.generation === generation || state.generation === generation + 1)) {
+        setFormStatus(error.message || "Could not save alert rule.", true);
+      }
     } finally { setBusy(form, false); }
   });
   alertTypeChanged();

@@ -358,7 +358,7 @@ def append_promotion_event(
         from .promotion_ledger_rotation import append_rotated_promotion_event
         config_fd = os.open(
             str(rotation_config_path),
-            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0),
         )
         try:
             config_stat = os.fstat(config_fd)
@@ -388,8 +388,11 @@ def append_promotion_event(
             # only a real, direct-child checkpoint from the same private root;
             # the publisher always re-reads and writes the currently pinned path.
             rotation_root_value = config.get("rotation_root")
-            rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
-            if (rotation_root is None or requested_path.parent != rotation_root
+            configured_rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
+            supplied_rotation_root = Path(rotation_root) if rotation_root is not None else None
+            if (configured_rotation_root is None
+                    or supplied_rotation_root != configured_rotation_root
+                    or requested_path.parent != configured_rotation_root
                     or not requested_path.name.startswith("checkpoint-g")
                     or requested_path.is_symlink() or not requested_path.is_file()
                     or requested_path.resolve(strict=True) != requested_path):
@@ -420,19 +423,23 @@ def append_promotion_event(
         # before attempting a writable open (published checkpoints are 0400).
         try:
             probe_fd = os.open(
-                target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+                target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0),
             )
         except FileNotFoundError:
             probe_fd = None
         if probe_fd is not None:
             try:
                 first_line = bytearray()
-                while len(first_line) <= 65536:
-                    chunk = os.read(probe_fd, 1)
-                    if not chunk or chunk == b"\n":
+                while len(first_line) <= MAX_PROMOTION_LEDGER_BYTES:
+                    chunk = os.read(probe_fd, 65536)
+                    if not chunk:
                         break
-                    first_line.extend(chunk)
-                if len(first_line) > 65536:
+                    newline_at = chunk.find(b"\\n")
+                    first_line.extend(chunk if newline_at < 0 else chunk[:newline_at])
+                    if newline_at >= 0:
+                        break
+                if len(first_line) > MAX_PROMOTION_LEDGER_BYTES:
                     raise ValueError("promotion ledger first event exceeds limit")
                 try:
                     first_event = json.loads(first_line.decode("utf-8"))

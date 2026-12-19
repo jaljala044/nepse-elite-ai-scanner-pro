@@ -121,8 +121,7 @@ def _find_historical_decision(
     small_file_bytes: dict[Path, bytes] = {}
     scanned_file_count = 0
     for item in root.iterdir():
-        if (item.parent != root or item.is_symlink()
-                or item.name.endswith(".rotation.lock")):
+        if item.parent != root or item.is_symlink():
             continue
         try:
             item_info = item.lstat()
@@ -470,8 +469,6 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
     small_file_count = 0
     existing_names: set[str] = set()
     for item in root.iterdir():
-        if item.name.endswith(".rotation.lock"):
-            continue
         try:
             info = item.lstat()
         except FileNotFoundError:
@@ -555,6 +552,12 @@ def rotate_promotion_ledger(
         raise ValueError("rotation_root_must_be_canonical_directory")
     if stat.S_IMODE(root.stat().st_mode) & 0o077:
         raise ValueError("rotation_root_must_be_private")
+    try:
+        config.resolve(strict=True).relative_to(root)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("rotation_config_must_be_outside_rotation_root")
     if type(signing_key) is not bytes or len(signing_key) < 32:
         raise ValueError("rotation_signing_key_invalid")
     if not isinstance(signer_id, str) or not signer_id.strip() or len(signer_id) > 128:
@@ -572,9 +575,9 @@ def rotate_promotion_ledger(
     if not ledger_path.is_absolute() or ledger_path.is_symlink():
         raise ValueError("rotation_ledger_path_invalid")
 
-    # Stable sidecar lock is shared with append_promotion_event. Locking only
-    # the replaceable ledger inode would allow stale-descriptor writer races.
-    lock_path = ledger_path.with_name(ledger_path.name + ".rotation.lock")
+    # The config path remains stable across checkpoint generations. A lock
+    # derived from the replaceable ledger path would split cooperating writers.
+    lock_path = config.with_name(config.name + ".rotation.lock")
     lock_fd = os.open(
         str(lock_path), os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
         0o600,
@@ -606,8 +609,8 @@ def rotate_promotion_ledger(
             object_pairs_hook=_unique_json_object,
         )
         ledger_path = Path(current["ledger_path"])
-        if ledger_path.with_name(ledger_path.name + ".rotation.lock") != lock_path:
-            raise ValueError("rotation_ledger_path_changed")
+        if config.with_name(config.name + ".rotation.lock") != lock_path:
+            raise ValueError("rotation_config_lock_path_changed")
         source_bytes = _read_regular_file(
             str(ledger_path), limit=MAX_PROMOTION_LEDGER_BYTES,
         )
@@ -617,6 +620,8 @@ def rotate_promotion_ledger(
         if (not source_audit["valid"] or source_audit["warnings"]
                 or source_audit["last_event_sha256"] != current["ledger_head"]):
             raise ValueError("rotation_source_ledger_invalid_or_unpinned")
+        initial_ledger_path = str(ledger_path.resolve(strict=True))
+        initial_ledger_sha256 = hashlib.sha256(source_bytes).hexdigest()
 
         if "rotation_generation" in current:
             if Path(current["rotation_root"]) != root:
@@ -788,6 +793,11 @@ def rotate_promotion_ledger(
             "rotation_previous_manifest_sha256": previous_digest,
             "rotation_signer_keys_b64": signer_keys,
         })
+        if not current.get("rotation_initial_ledger_path"):
+            updated.update({
+                "rotation_initial_ledger_path": initial_ledger_path,
+                "rotation_initial_ledger_sha256": initial_ledger_sha256,
+            })
         updated_bytes = (json.dumps(
             updated, sort_keys=True, separators=(",", ":"),
         ) + "\n").encode("utf-8")

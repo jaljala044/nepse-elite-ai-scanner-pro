@@ -252,6 +252,7 @@ def build_overlay(
         floor = floors.get(key)
         non_trading = non_trading_by_key.get(key)
         secondary = row.get("secondary_values", {})
+        selected_secondary = secondary
         status = row["status"]
         selected_values = None
 
@@ -272,6 +273,7 @@ def build_overlay(
                     matching_secondary_rows = _matching_secondary_rows(candidate, secondary_rows)
                     if len(matching_secondary_rows) == 1:
                         disposition = "secondary_duplicate_ambiguous_candidate_disambiguated"
+                        selected_secondary = matching_secondary_rows[0]
                         selected_values = candidate_values
                     else:
                         disposition = "secondary_date_duplicate_ambiguous"
@@ -288,6 +290,7 @@ def build_overlay(
                 candidate_values = candidate.get("candidate_evidence", {}).get("values", {})
                 matching_secondary_rows = _matching_secondary_rows(candidate, secondary_rows)
                 if matching_secondary_rows:
+                    selected_secondary = matching_secondary_rows[0]
                     if status == "secondary_duplicate_identical_rows":
                         disposition = "secondary_duplicate_identical_candidate_open_in_range"
                     else:

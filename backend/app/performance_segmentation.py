@@ -19,6 +19,7 @@ real investment performance.
 from __future__ import annotations
 
 from datetime import date
+import math
 
 from . import performance_analytics as pa
 
@@ -121,8 +122,18 @@ def segment_performance(trades: list[dict], *,
         if curve is not None:
             if not isinstance(curve, (list, tuple)) or len(curve) < 2:
                 raise ValueError("equity_curve_requires_at_least_two_points")
-            if any(value is None for value in curve):
-                raise ValueError("incomplete_equity_curve_not_supported")
+            numeric = []
+            for value in curve:
+                try:
+                    number = float(value)
+                except (TypeError, ValueError):
+                    number = None
+                numeric.append(number if number is not None and math.isfinite(number) else None)
+            if numeric[0] is None or numeric[-1] is None:
+                raise ValueError("equity_curve_requires_valid_endpoints")
+            if any(value is None for value in numeric[1:-1]) and not (
+                    kwargs.get("start_date") and kwargs.get("end_date")):
+                raise ValueError("incomplete_undated_equity_curve_not_supported")
         benchmark_returns = kwargs.get("benchmark_returns")
         benchmark_dates = kwargs.get("benchmark_dates")
         if (benchmark_returns is not None and benchmark_dates is not None and
@@ -170,11 +181,32 @@ def segment_performance(trades: list[dict], *,
             if metric_context.get("returns") is None:
                 metric_context["returns"] = []
                 metric_context.pop("strategy_dates", None)
+            incomplete_curve = False
+            curve = metric_context.get("equity_curve")
+            if curve is not None:
+                incomplete_curve = any(
+                    not math.isfinite(float(value))
+                    for value in curve
+                    if value is not None
+                ) is False and False
+                # A dated curve with interior missing/invalid observations can
+                # still support endpoint CAGR, but not a trustworthy drawdown.
+                converted = []
+                for value in curve:
+                    try:
+                        number = float(value)
+                    except (TypeError, ValueError):
+                        number = None
+                    converted.append(number if number is not None and math.isfinite(number) else None)
+                incomplete_curve = any(value is None for value in converted)
             metrics = pa.evaluate_trades(
                 completed,
                 minimum_sample=minimum_sample,
                 cost_grid_pct=cost_grid_pct,
                 **metric_context)
+            if incomplete_curve:
+                metrics["max_drawdown_pct"] = None
+                metrics["equity_completeness"] = "incomplete"
             dim_report[label] = {
                 "trade_count": len(subset),
                 "completed_trade_count": len(completed),

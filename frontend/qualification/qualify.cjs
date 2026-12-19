@@ -409,6 +409,22 @@ async function main() {
         const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
         return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
       });
+      let fixture = null;
+      if (els.length === 0) {
+        fixture = document.createElement(tag);
+        fixture.setAttribute('aria-label', 'qualification focus fixture ' + tag);
+        if (tag === 'summary') {
+          const details = document.createElement('details');
+          details.open = true;
+          details.appendChild(fixture);
+          fixture.textContent = 'Keyboard focus fixture';
+          document.body.appendChild(details);
+        } else {
+          fixture.style.cssText = 'position:fixed;left:4px;top:4px;width:180px;height:36px;z-index:2147483647;background:white;color:black';
+          document.body.appendChild(fixture);
+        }
+        els.push(fixture);
+      }
       let checked = 0, missing = 0, missingFocusVisible = 0;
       for (const e of els.slice(0, 3)) {
         e.focus();
@@ -423,6 +439,7 @@ async function main() {
       }
       out[tag] = { present: els.length, checked, missingIndicator: missing,
         missingIndicatorWhileFocused: missingFocusVisible };
+      if (fixture) (tag === 'summary' ? fixture.parentElement.parentElement : fixture).remove();
     }
     return out;
   })()`);

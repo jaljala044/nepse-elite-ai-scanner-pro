@@ -94,6 +94,57 @@ class RecoveryOverlayTests(unittest.TestCase):
         ]
         self.assertEqual(_matching_secondary_rows(candidate, rows), [rows[1]])
 
+    def test_ambiguous_duplicate_producer_rows_flow_through_builder(self):
+        smc = "ef9e217cd143f840ab22521b51293284d8e7a063"
+        sarojrana = "244b9225ebf73bc84c043691f3ab9751e4415e69"
+        socrateai = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
+        samir = "c20b9980baab0ab92dbba8c269d24d302188bc3f"
+        candidate_values = {"open": "9", "high": "10", "low": "8", "close": "9", "volume": "100"}
+        report = build_overlay(
+            {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": [{
+                "symbol": "AAA", "trade_date": "2019-01-02",
+                "status": "secondary_date_duplicate_ambiguous",
+                "secondary_values": {"high": "11", "low": "8", "close": "9", "volume": "100"},
+                "secondary_rows": [
+                    {"high": "11", "low": "8", "close": "9", "volume": "100"},
+                    {"high": "10", "low": "8", "close": "9", "volume": "100"},
+                ],
+            }]},
+            {"external_source": {"commit_sha": socrateai}, "candidates": [{
+                "symbol": "AAA", "trade_date": "2019-01-02",
+                "candidate_evidence": {"values": candidate_values},
+            }]},
+            {"source_repositories": {"socrateai": {"commit_sha": socrateai},
+                                     "samir": {"commit_sha": samir}}, "records": []},
+        )
+        self.assertEqual(report["rows"][0]["disposition"],
+                         "secondary_duplicate_ambiguous_candidate_disambiguated")
+        self.assertEqual(report["rows"][0]["research_candidate_ohlcv"], candidate_values)
+
+    def test_ambiguous_duplicate_without_complete_rows_cannot_be_promoted(self):
+        smc = "ef9e217cd143f840ab22521b51293284d8e7a063"
+        sarojrana = "244b9225ebf73bc84c043691f3ab9751e4415e69"
+        socrateai = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
+        samir = "c20b9980baab0ab92dbba8c269d24d302188bc3f"
+        report = build_overlay(
+            {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": [{
+                "symbol": "AAA", "trade_date": "2019-01-02",
+                "status": "secondary_date_duplicate_ambiguous",
+                "secondary_values": {"high": "10", "low": "8", "close": "9", "volume": "100"},
+            }]},
+            {"external_source": {"commit_sha": socrateai}, "candidates": [{
+                "symbol": "AAA", "trade_date": "2019-01-02",
+                "candidate_evidence": {"values": {
+                    "open": "9", "high": "10", "low": "8", "close": "9", "volume": "100",
+                }},
+            }]},
+            {"source_repositories": {"socrateai": {"commit_sha": socrateai},
+                                     "samir": {"commit_sha": samir}}, "records": []},
+        )
+        self.assertEqual(report["rows"][0]["disposition"],
+                         "secondary_date_duplicate_ambiguous_evidence_incomplete")
+        self.assertIsNone(report["rows"][0]["research_candidate_ohlcv"])
+
     def test_secondary_archive_can_override_candidate_non_open_conflict(self):
         secondary = {"high": "480", "low": "474", "close": "474", "volume": "140"}
         merged = _merge_secondary_with_open("480", secondary)

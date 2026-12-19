@@ -78,6 +78,10 @@ async function persistSettingsPatch(patch){
    const verified=normalizeSettings(JSON.parse(verifyRaw));if(!verified)return false;
    syncSettings(verified,true);unsavedSettingsPatch={};return true;
   });
+  if(saved===true){
+   localChangesSinceLoad++;
+   await queueRemoteSync();
+  }
   return saved===true;
  }catch{return false;}
 }
@@ -197,6 +201,83 @@ function refreshLayouts(){
  catch(e){status("chart-layout-status","Cannot read layouts: "+e.message);}
  list.value=entries.some(e=>e.id===selected)?selected:"";
 }
+function remoteLayoutsValid(layouts){
+ if(!Array.isArray(layouts)||layouts.length>20)return false;
+ const ids=new Set(),names=new Set();
+ for(const entry of layouts){
+  if(!entry||typeof entry.id!=="string"||!entry.id.trim()||entry.id.length>128||typeof entry.name!=="string"||!entry.name.trim()||entry.name.length>40||!validLayout(normalizeLegacyLayout(entry.layout)))return false;
+  if(ids.has(entry.id)||names.has(entry.name))return false;
+  ids.add(entry.id);names.add(entry.name);
+ }
+ return true;
+}
+async function remoteRequest(method,payload){
+ const options={method,credentials:"same-origin",cache:"no-store",headers:{}};
+ if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
+ return fetch("/v1/chart-preferences",options);
+}
+let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve();
+async function syncRemotePreferences(){
+ if(!remoteReady)return false;
+ if(remoteConflict)return false;
+ try{
+  const raw=localStorage.getItem(settingsKey);
+  const settings=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
+  const layouts=readLayouts();
+  if(!settings||!remoteLayoutsValid(layouts))throw Error("Local preference snapshot is invalid");
+  const response=await remoteRequest("PUT",{expected_revision:remoteRevision,snapshot:{schema_version:1,settings,layouts}});
+  if(response.status===409){
+   remoteConflict=true;
+   remoteSyncMessage="Account sync conflict: a newer revision exists on another device. Reload this page to load the account copy; this device's local copy is retained.";
+   return false;
+  }
+  if(!response.ok)throw Error("Account preference save returned HTTP "+response.status);
+  const saved=await response.json();
+  if(!Number.isInteger(saved.revision)||saved.revision!==remoteRevision+1)throw Error("Account preference revision could not be verified");
+  remoteRevision=saved.revision;remoteSyncMessage="Account preferences synchronized.";
+  return true;
+ }catch{
+  remoteSyncMessage="Account sync unavailable; changes remain saved in this browser.";
+  return false;
+ }
+}
+function queueRemoteSync(){
+ remoteSyncQueue=remoteSyncQueue.then(()=>syncRemotePreferences()).catch(()=>false);
+ return remoteSyncQueue;
+}
+async function initializeRemotePreferences(){
+ try{
+  let response=await remoteRequest("GET");
+  if(!response.ok){remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";return false;}
+  let remote=await response.json();
+  if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts))throw Error("Invalid account preference snapshot");
+  if(remote.revision===0){
+   const localRaw=localStorage.getItem(settingsKey),layoutRaw=localStorage.getItem(layoutKey);
+   if(localRaw!==null||layoutRaw!==null){
+    const localSettings=localRaw===null?defaultSettings():(normalizeSettings(JSON.parse(localRaw))||defaultSettings());
+    let localLayouts=[];try{localLayouts=readLayouts();}catch{localLayouts=[];}
+    const migration=await remoteRequest("PUT",{expected_revision:0,snapshot:{schema_version:1,settings:localSettings,layouts:localLayouts}});
+    if(migration.status===409){response=await remoteRequest("GET");if(!response.ok)throw Error("Could not reload account preferences after migration conflict");remote=await response.json();}
+    else if(!migration.ok)throw Error("Could not migrate browser-local chart preferences");
+    else remote=await migration.json();
+   }
+  }else if(localChangesSinceLoad>0){
+   remoteConflict=true;
+   remoteSyncMessage="A saved account revision differs from changes made in this tab. Reload to use the account copy; local changes are not uploaded automatically.";
+   return false;
+  }
+  if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts))throw Error("Invalid account preference response");
+  localStorage.setItem(settingsKey,JSON.stringify(remote.settings));
+  localStorage.setItem(layoutKey,JSON.stringify(remote.layouts));
+  remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;
+  syncSettings(remote.settings,true);refreshLayouts();draw();
+  remoteSyncMessage="Account preferences synchronized.";
+  return true;
+ }catch{
+  remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";
+  return false;
+ }
+}
 function snapshotLayout(){return {version:1,frame:el("chart-frame").value,count:Number(el("chart-count").value),periods:{...periods},colors:{...colors},checks:Object.fromEntries(layoutChecks.map(k=>[k,!!el("chart-"+k)?.checked])),smoothing:rsiSmoothing,multiplier:bandMultiplier,supertrendMultiplier,step:psarStep,max:psarMax,width:lineWidth,opacity:lineOpacity,height:panelHeight,style:lineStyle};}
 async function restoreLayout(x){
  if(!validLayout(x))throw Error("Invalid layout");
@@ -228,7 +309,7 @@ async function layoutAction(action){
     let id=newLayoutId();while(entries.some(e=>e.id===id))id=newLayoutId();
     const next=[...entries,{id,name,layout}];localStorage.setItem(layoutKey,JSON.stringify(next));
     if(!readLayouts().some(e=>e.id===id))throw Error("Layout save could not be verified; retry.");
-    refreshLayouts();list.value=id;status("chart-layout-status","Saved applied settings on this browser only.");
+    refreshLayouts();list.value=id;await queueRemoteSync();status("chart-layout-status",remoteSyncMessage||"Saved layout on this browser.");
    }else{
     const entry=entries.find(e=>e.id===selected);
     if(!entry){refreshLayouts();throw Error("Saved layout changed in another tab or is no longer available. The list was refreshed; select it again.");}
@@ -236,7 +317,7 @@ async function layoutAction(action){
     else if(action==="delete"){
      const next=entries.filter(e=>e.id!==entry.id);localStorage.setItem(layoutKey,JSON.stringify(next));
      if(readLayouts().some(e=>e.id===entry.id))throw Error("Layout deletion could not be verified; retry.");
-     refreshLayouts();status("chart-layout-status","Deleted layout.");
+     refreshLayouts();await queueRemoteSync();status("chart-layout-status",remoteSyncMessage||"Deleted layout.");
     }
    }
   });
@@ -299,6 +380,7 @@ async function load(){const id=++generation;++structureGeneration;rows=[];events
 async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
 restoreIndicatorSettings();
+void initializeRemotePreferences();
 const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
 for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}
 for(const action of ["save","load","delete"])el("chart-layout-"+action)?.addEventListener("click",()=>{void layoutAction(action);});

@@ -47,6 +47,7 @@ on:
       - "backend/build_ohlcv_recovery_overlay.py"
       - "backend/tests/test_build_ohlcv_recovery_overlay.py"
       - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
+      - "data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
       - "backend/app/promotion_ledger_checkpoint.py"
       - "backend/app/promotion_ledger_rotation.py"
@@ -68,6 +69,7 @@ on:
       - "backend/build_ohlcv_recovery_overlay.py"
       - "backend/tests/test_build_ohlcv_recovery_overlay.py"
       - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
+      - "data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json"
       - "backend/build_ohlcv_third_party_correction_overlay.py"
       - "backend/tests/test_build_ohlcv_third_party_correction_overlay.py"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
@@ -269,6 +271,7 @@ jobs:
             --sarojrana-report data/reports/ohlcv-sarojrana-field-crosscheck.json \
             --candidate-report data/reports/ohlcv-third-party-correction-candidates.json \
             --floor-manifest data/reference/ohlcv_floorsheet_reconstruction_2026-04.json \
+            --additional-floor-manifest data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json \
             --output data/reports/ohlcv-recovery-evidence-overlay.json
           python - <<'PY'
           import json
@@ -276,8 +279,9 @@ jobs:
           report = json.loads(Path("data/reports/ohlcv-recovery-evidence-overlay.json").read_text())
           summary = report["summary"]
           assert summary["invalid_rows"] == 1331, summary
-          assert summary["evidence_backed_candidate_rows"] == 1275, summary
-          assert summary["unresolved_rows"] == 56, summary
+          assert summary["evidence_backed_candidate_rows"] == 1330, summary
+          assert summary["unresolved_rows"] == 0, summary
+          assert summary["non_trading_session_exclusions"] == 1, summary
           print(json.dumps(summary, indent=2))
           PY
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)

@@ -264,6 +264,48 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(result["reviewed_price_features"]["session_coverage_status"],
                          "stale_or_unverified")
 
+    def test_invalid_calendar_attestation_after_last_candle_blocks_current_coverage(self):
+        calendar = copy.deepcopy(self.session_calendar)
+        next_day = date.fromisoformat(self.latest_verified_session) + timedelta(days=1)
+        cutoff_day = datetime.fromisoformat(
+            self.cutoff.replace("Z", "+00:00")
+        ).astimezone(timezone(timedelta(hours=5, minutes=45))).date()
+        self.assertLess(next_day, cutoff_day)
+        calendar[next_day] = {
+            "status": "verified_open",
+            "source_id": "calendar-source",
+            "raw_evidence_sha256": "not-a-sha256",
+            "verified_at_utc": self.cutoff,
+        }
+        result = self.evaluate(
+            record_ids=[*self.ids, self.history_id],
+            session_calendar=calendar,
+        )
+        features = result["reviewed_price_features"]
+        self.assertEqual(features["last_session"], self.latest_verified_session)
+        self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
+        self.assertEqual(features["unresolved_open_sessions"], [next_day.isoformat()])
+        self.assertEqual(
+            result["named_gate_research"]["data_quality"]["research_status"],
+            "unavailable",
+        )
+
+    def test_malformed_open_session_calendar_date_fails_closed(self):
+        calendar = copy.deepcopy(self.session_calendar)
+        calendar["2026-02-30"] = {
+            "status": "verified_open",
+            "source_id": "calendar-source",
+            "raw_evidence_sha256": "a" * 64,
+            "verified_at_utc": self.cutoff,
+        }
+        result = self.evaluate(
+            record_ids=[*self.ids, self.history_id],
+            session_calendar=calendar,
+        )
+        self.assertEqual(result["reason"], "invalid_review_configuration_or_evidence")
+        self.assertFalse(result["production_eligible"])
+        self.assertFalse(result["buy_authorized"])
+
     def test_unresolved_open_session_inside_history_window_blocks_current_coverage(self):
         import importlib
         from unittest.mock import patch

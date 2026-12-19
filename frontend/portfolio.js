@@ -303,8 +303,10 @@
     if (concentrationStatus) {
       if (allocationRows === null) {
         concentrationStatus.textContent = "Concentration unavailable: ledger cost-basis validation failed.";
-      } else if (!concentration) {
+      } else if (allocationRows.length === 0) {
         concentrationStatus.textContent = "No positive recorded cost basis is available to calculate concentration.";
+      } else if (!concentration) {
+        concentrationStatus.textContent = "Concentration unavailable: allocation-share validation failed.";
       } else {
         concentrationStatus.textContent =
           "Largest holding: " + concentration.largest_symbol + " (" +

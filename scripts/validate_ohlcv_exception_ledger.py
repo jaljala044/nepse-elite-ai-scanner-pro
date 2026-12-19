@@ -151,6 +151,7 @@ def main()->int:
     parser.add_argument("--json",required=True,type=Path); parser.add_argument("--csv",required=True,type=Path)
     parser.add_argument("--profile",choices=sorted(PROFILES),default="historical")
     args=parser.parse_args(); errors=validate(args.json,args.csv,args.profile)
+    policy = PROFILES[args.profile]
     if errors:
         print("FAIL")
         for error in errors: print(f"- {error}")

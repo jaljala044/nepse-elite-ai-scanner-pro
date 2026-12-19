@@ -526,6 +526,42 @@ class PortfolioRouteTests(unittest.TestCase):
             f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
         ).json()["rules"], [])
 
+    def test_archived_portfolio_alert_cleanup_is_owner_scoped(self):
+        portfolio = self.client.post(
+            "/v1/portfolios", headers=self.headers, json={"name": "Archived alert cleanup"},
+        ).json()
+        portfolio_id = portfolio["id"]
+        self.client.post(
+            f"/v1/portfolios/{portfolio_id}/transactions", headers=self.headers,
+            json={"symbol": "CFCL", "side": "BUY", "quantity": "2",
+                  "price": "100", "fees": "0", "trade_date": "2026-01-01"},
+        )
+        created = self.client.post(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
+            json={"symbol": "CFCL", "rule_type": "price_above",
+                  "config": {"threshold": "125"}},
+        )
+        rule_id = created.json()["id"]
+        self.assertEqual(self.client.delete(
+            f"/v1/portfolios/{portfolio_id}", headers=self.headers,
+        ).status_code, 204)
+        listed = self.client.get(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
+        )
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual([r["id"] for r in listed.json()["rules"]], [rule_id])
+        self.assertEqual(self.client.get(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers={
+                "x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "other-user",
+            },
+        ).status_code, 404)
+        self.assertEqual(self.client.delete(
+            f"/v1/portfolios/{portfolio_id}/alerts/{rule_id}", headers=self.headers,
+        ).status_code, 204)
+        self.assertEqual(self.client.get(
+            f"/v1/portfolios/{portfolio_id}/alerts", headers=self.headers,
+        ).json()["rules"], [])
+
     def test_alert_api_rejects_closed_holding_without_changing_preferences(self):
         portfolio_id = self.client.post(
             "/v1/portfolios", headers=self.headers, json={"name": "Closed holding"},

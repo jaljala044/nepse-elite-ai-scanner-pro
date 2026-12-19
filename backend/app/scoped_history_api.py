@@ -383,6 +383,21 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
     }
 
 
+def _diagnostic_projection(value):
+    """Copy diagnostic data while removing every nested replay authorization flag."""
+    if isinstance(value, dict):
+        return {
+            key: _diagnostic_projection(item)
+            for key, item in value.items()
+            if key != "exploratory_replay_allowed"
+        }
+    if isinstance(value, list):
+        return [_diagnostic_projection(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_diagnostic_projection(item) for item in value)
+    return value
+
+
 def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -> dict:
     try:
         cutoff = datetime.fromisoformat(available_as_of.replace("Z", "+00:00"))
@@ -432,7 +447,7 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
             "lifecycle": inputs["lifecycle_sha256"],
             "canonical_rows": inputs["canonical_rows_sha256"],
         },
-        "review": review,
+        "review": _diagnostic_projection(review),
         "blockers": sorted(set(blockers)),
         "review_candidate": review_candidate,
         # This endpoint is diagnostic only. Even a future adapter implementation

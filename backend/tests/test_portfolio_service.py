@@ -385,6 +385,23 @@ class PortfolioServiceTests(unittest.TestCase):
         position = service.portfolio_positions(self.owner, self.portfolio["id"])
         self.assertEqual(position[0]["quantity"], remaining)
 
+    def test_archived_portfolio_alerts_remain_owner_readable_and_deletable(self):
+        self.tx("BUY", "2", "100", "0", "2026-01-01")
+        created = service.create_alert_rule(
+            self.owner, self.portfolio["id"], symbol="CFCL",
+            rule_type="price_above", config={"threshold": "125"},
+        )
+        self.assertTrue(service.delete_portfolio(self.owner, self.portfolio["id"]))
+        self.assertEqual(
+            service.list_alert_rules(self.owner, self.portfolio["id"]),
+            [created],
+        )
+        self.assertIsNone(service.list_alert_rules("other-owner", self.portfolio["id"]))
+        self.assertTrue(service.delete_alert_rule(
+            self.owner, self.portfolio["id"], created["id"],
+        ))
+        self.assertEqual(service.list_alert_rules(self.owner, self.portfolio["id"]), [])
+
     def test_alert_rule_capacity_is_bounded_per_portfolio(self):
         now = "2026-01-01T00:00:00+00:00"
         with service._connect() as con:

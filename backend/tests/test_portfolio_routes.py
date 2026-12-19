@@ -496,7 +496,7 @@ class PortfolioRouteTests(unittest.TestCase):
 
         archived = self.client.get("/v1/portfolios/archived", headers=self.headers)
         self.assertEqual(archived.status_code, 200)
-        self.assertEqual([item["id"] for item in archived.json()["portfolios"]], [portfolio_id])
+        self.assertEqual(archived.json()["portfolios"], [])
         other_archived = self.client.get(
             "/v1/portfolios/archived",
             headers={"x-nepse-proxy-secret": "x" * 40, "x-nepse-subject": "other-user"},

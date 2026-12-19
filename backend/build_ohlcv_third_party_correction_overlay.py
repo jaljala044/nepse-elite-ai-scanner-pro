@@ -93,7 +93,7 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
         if external is None:
             reason = "external_crosscheck_record_missing"
         elif external.get("external_status") != "matched_symbol" or not isinstance(external.get("external_row"), dict):
-            reason = str(external.get("classification") or external.get("external_status") or "external_row_unavailable")
+            reason = str(external.get("external_status") or external.get("classification") or "external_row_unavailable")
         elif not _source_matches_ledger(external, item):
             reason = "crosscheck_source_row_does_not_match_pinned_ledger_row"
         else:

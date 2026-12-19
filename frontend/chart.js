@@ -291,6 +291,11 @@ async function remoteRequest(method,payload){
 }
 let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve(),currentOwnerKey="";
 function readSyncGeneration(){
+ const stateRaw=localStorage.getItem(syncStateKey);
+ if(stateRaw!==null){
+  const state=JSON.parse(stateRaw);
+  if(Number.isSafeInteger(state?.generation)&&state.generation>=0)return state.generation;
+ }
  const raw=localStorage.getItem(syncGenerationKey);
  if(raw===null)return 0;
  const value=Number(raw);
@@ -301,23 +306,25 @@ function readRemoteDirty(){
  const raw=localStorage.getItem(syncStateKey);if(!raw)return null;
  const state=JSON.parse(raw);
  if(!state||state.dirty!==true||!Number.isInteger(state.baseRevision)||state.baseRevision<0)return null;
- const generation=Number.isSafeInteger(state.generation)&&state.generation>=0?state.generation:readSyncGeneration();
+ const generation=Number.isSafeInteger(state.generation)&&state.generation>=0?state.generation:Number(localStorage.getItem(syncGenerationKey)||0);
+ if(!Number.isSafeInteger(generation)||generation<0)throw Error("Invalid shared chart preference generation");
  return {...state,generation};
 }
 function markRemoteDirty(){
  const previous=readRemoteDirty();
  const generation=readSyncGeneration()+1;
  if(!Number.isSafeInteger(generation))throw Error("Chart preference generation exhausted");
- localStorage.setItem(syncGenerationKey,String(generation));
- const ownerKey=currentOwnerKey||localStorage.getItem(ownerBindingKey)||null;
+ const ownerKey=currentOwnerKey||readLocalOwner()||null;
  const baseRevision=previous&&previous.ownerKey===ownerKey?previous.baseRevision:remoteRevision;
+ // Generation and dirty intent share one atomic localStorage write. A refused
+ // marker write therefore cannot leave an advanced generation with no intent.
  localStorage.setItem(syncStateKey,JSON.stringify({dirty:true,baseRevision,ownerKey,generation}));
  return generation;
 }
 function clearRemoteDirty(expectedGeneration){
  const current=readRemoteDirty();
  if(!current||(expectedGeneration!==undefined&&current.generation!==expectedGeneration))return false;
- localStorage.removeItem(syncStateKey);
+ localStorage.setItem(syncStateKey,JSON.stringify({...current,dirty:false,blocked:false}));
  return true;
 }
 async function syncRemotePreferences(){

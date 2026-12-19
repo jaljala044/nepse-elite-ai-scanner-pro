@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Combine pinned OHLCV evidence into a row-level research recovery overlay.
+
+No raw source data is changed. Candidate rows remain non-canonical, non-training,
+and non-production until separately approved.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from typing import Any
+
+FIELDS = ("high", "low", "close", "volume")
+
+
+def dec(value: Any) -> Decimal | None:
+    try:
+        result = Decimal(str(value).strip())
+        return result if result.is_finite() else None
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
+
+def _matches_candidate_to_secondary(candidate: dict[str, Any], secondary: dict[str, Any]) -> tuple[bool, bool]:
+    values = candidate.get("candidate_evidence", {}).get("values", {})
+    field_match = all(dec(values.get(field)) == dec(secondary.get(field)) for field in FIELDS)
+    opening = dec(values.get("open"))
+    low, high = dec(secondary.get("low")), dec(secondary.get("high"))
+    open_in_range = opening is not None and low is not None and high is not None and low <= opening <= high
+    return field_match, open_in_range
+
+
+def build_overlay(
+    saroj_report: dict[str, Any],
+    candidate_report: dict[str, Any],
+    floor_manifest: dict[str, Any],
+) -> dict[str, Any]:
+    candidates = {
+        (row["symbol"], row["trade_date"]): row
+        for row in candidate_report.get("candidates", [])
+    }
+    floors = {
+        (row["symbol"], row["date"]): row
+        for row in floor_manifest.get("records", [])
+    }
+    output: list[dict[str, Any]] = []
+    counts: dict[str, int] = {}
+
+    for row in saroj_report.get("rows", []):
+        key = (row["symbol"], row["trade_date"])
+        candidate = candidates.get(key)
+        secondary = row.get("secondary_values", {})
+        status = row["status"]
+        selected_values = None
+
+        if status == "secondary_non_open_fields_match_open_unresolved":
+            if candidate is None:
+                disposition = "candidate_missing_despite_secondary_field_match"
+            else:
+                fields_match, open_in_range = _matches_candidate_to_secondary(candidate, secondary)
+                if fields_match and open_in_range:
+                    disposition = "secondary_fields_match_candidate_open_in_range"
+                    selected_values = candidate["candidate_evidence"]["values"]
+                else:
+                    disposition = "candidate_disagrees_with_secondary_fields"
+        elif status == "secondary_non_open_fields_conflict":
+            if candidate is None:
+                disposition = "conflict_without_socrateai_candidate"
+            else:
+                fields_match, open_in_range = _matches_candidate_to_secondary(candidate, secondary)
+                if fields_match and open_in_range:
+                    disposition = "two_secondary_sources_agree_on_candidate"
+                    selected_values = candidate["candidate_evidence"]["values"]
+                else:
+                    disposition = "mixed_secondary_conflict"
+        elif status == "secondary_date_row_missing":
+            disposition = "secondary_date_missing"
+        elif status == "secondary_date_duplicate_ambiguous":
+            disposition = "secondary_date_duplicate_ambiguous"
+        else:
+            disposition = "unclassified_secondary_status"
+
+        output.append({
+            "symbol": row["symbol"],
+            "trade_date": row["trade_date"],
+            "disposition": disposition,
+            "raw_source": {
+                "repository": "jaljala044/nepse-smc-data",
+                "commit_sha": row.get("smc_source_commit"),
+                "path": row.get("smc_source_path"),
+                "file_sha256": row.get("smc_source_file_sha256"),
+                "csv_line": row.get("smc_source_csv_line"),
+                "ohlcv": row.get("smc_raw_ohlcv"),
+            },
+            "secondary_source": {
+                "repository": row.get("secondary_source_repository"),
+                "commit_sha": row.get("secondary_source_commit"),
+                "path": row.get("secondary_source_path"),
+                "file_sha256": row.get("secondary_source_file_sha256"),
+                "git_blob_sha1": row.get("secondary_source_git_blob_sha1"),
+                "values": secondary,
+            },
+            "candidate_source": (
+                candidate.get("candidate_evidence") if candidate else None
+            ),
+            "research_candidate_ohlcv": selected_values,
+            "canonical_promotion_allowed": False,
+            "training_use_allowed": False,
+            "production_use_allowed": False,
+        })
+        counts[disposition] = counts.get(disposition, 0) + 1
+
+    for key, floor in floors.items():
+        output.append({
+            "symbol": floor["symbol"],
+            "trade_date": floor["date"],
+            "disposition": "floor_transaction_reconstructed",
+            "raw_source": floor["source_row"],
+            "secondary_source": {
+                "repository": "socrateai-official/nepse-open-data",
+                "commit_sha": floor["verification"]["source_a_commit"] if "source_a_commit" in floor["verification"] else floor["source_row"].get("commit_sha"),
+            },
+            "floorsheet_evidence": floor,
+            "research_candidate_ohlcv": floor["reconstructed_from_floorsheets"],
+            "canonical_promotion_allowed": False,
+            "training_use_allowed": False,
+            "production_use_allowed": False,
+        })
+        counts["floor_transaction_reconstructed"] = counts.get("floor_transaction_reconstructed", 0) + 1
+
+    output.sort(key=lambda item: (item["symbol"], item["trade_date"]))
+    candidate_dispositions = {
+        "secondary_fields_match_candidate_open_in_range",
+        "two_secondary_sources_agree_on_candidate",
+        "floor_transaction_reconstructed",
+    }
+    candidate_rows = sum(1 for item in output if item["disposition"] in candidate_dispositions)
+    unresolved_rows = len(output) - candidate_rows
+    if len(output) != 1331:
+        raise ValueError(f"expected 1,331 unique invalid OHLC rows, got {len(output)}")
+    if candidate_rows != 1274 or unresolved_rows != 57:
+        raise ValueError(
+            f"unexpected evidence disposition counts: candidates={candidate_rows}, unresolved={unresolved_rows}, details={counts}"
+        )
+    return {
+        "schema_version": "1.0",
+        "mode": "research_only_field_recovery_overlay",
+        "summary": {
+            "invalid_rows": len(output),
+            "evidence_backed_candidate_rows": candidate_rows,
+            "unresolved_rows": unresolved_rows,
+            "rows_by_disposition": dict(sorted(counts.items())),
+        },
+        "sources": {
+            "smc_commit": "ef9e217cd143f840ab22521b51293284d8e7a063",
+            "sarojrana_commit": "244b9225ebf73bc84c043691f3ab9751e4415e69",
+            "socrateai_commit": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
+            "floorsheet_socrateai_commit": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
+            "floorsheet_samir_commit": "c20b9980baab0ab92dbba8c269d24d302188bc3f",
+        },
+        "limitations": [
+            "The 1,239 rows with secondary non-open-field agreement and 22 rows with two-source agreement still have candidate Open values, not historical transaction-level verification.",
+            "The 13 floor-sheet rows are reconstructed from exact matching transaction records across two pinned archives; the archives may share an upstream feed.",
+            "The 57 unresolved rows require more evidence and are not filled.",
+            "No raw source, canonical dataset, training dataset, or production dataset is modified.",
+        ],
+        "rows": output,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sarojrana-report", type=Path, required=True)
+    parser.add_argument("--candidate-report", type=Path, required=True)
+    parser.add_argument("--floor-manifest", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    report = build_overlay(
+        json.loads(args.sarojrana_report.read_text(encoding="utf-8")),
+        json.loads(args.candidate_report.read_text(encoding="utf-8")),
+        json.loads(args.floor_manifest.read_text(encoding="utf-8")),
+    )
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    unresolved = [row for row in report["rows"] if row["research_candidate_ohlcv"] is None]
+    unresolved_path = args.output.with_name("ohlcv-recovery-unresolved.csv")
+    with unresolved_path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=["symbol", "trade_date", "disposition"])
+        writer.writeheader()
+        writer.writerows({k: row[k] for k in writer.fieldnames} for row in unresolved)
+    print(json.dumps(report["summary"], indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

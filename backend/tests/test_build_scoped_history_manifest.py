@@ -78,6 +78,25 @@ class ScopedHistoryManifestTests(unittest.TestCase):
             "decision": "NO_TRADE",
         })
 
+    def test_blockers_override_eligible_status(self):
+        def evaluator(symbol, cutoff, years):
+            return {
+                "status": "eligible_for_independent_review",
+                "review_candidate": True,
+                "blockers": ["evidence_incomplete"],
+                "scope": None,
+                "coverage": None,
+                "evidence_sha256": None,
+                "review": None,
+            }
+
+        manifest = build_manifest(
+            self.universe, "2026-11-26T12:00:00Z", 3, evaluator=evaluator)
+        self.assertEqual(manifest["summary"], {
+            "total": 2, "eligible_for_independent_review": 0, "blocked": 2})
+        self.assertTrue(all(row["status"] == "blocked"
+                            for row in manifest["records"]))
+
     def test_duplicate_symbol_or_security_id_is_rejected(self):
         with self.universe.open("a", encoding="utf-8") as stream:
             stream.write("NABIL,999,Equity,Active,2026-11-26\n")

@@ -343,6 +343,44 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
             )
 
+    def test_proposed_provider_pin_is_validated_before_live_config_replace(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        append_promotion_event(self.ledger, {
+            "decision_id": "proposed-pin-validation",
+            "action": "promote", "record_id": "record-validation",
+            "accepted": True,
+        })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+        before = self.config.read_bytes()
+        rotation_root = self.root / "rotation-proposed-pin"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        real_loader = load_reviewed_risk_provider
+
+        def reject_proposed(path):
+            if ".validate-" in Path(path).name:
+                return None
+            return real_loader(path)
+
+        with patch("app.promotion_ledger_rotation.load_reviewed_risk_provider",
+                   side_effect=reject_proposed):
+            with self.assertRaisesRegex(
+                ValueError, "rotation_proposed_provider_config_invalid",
+            ):
+                rotate_promotion_ledger(
+                    self.config, rotation_root=rotation_root,
+                    writers_quiesced=True,
+                    signer_id="validation-test",
+                    signing_key=b"validation-test-signing-key-material-at-least-32-bytes",
+                )
+        self.assertEqual(self.config.read_bytes(), before)
+
     def test_rotation_publisher_atomically_pins_and_supports_two_generations(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
         from app.source_trust_registry import active_promoted_record_ids

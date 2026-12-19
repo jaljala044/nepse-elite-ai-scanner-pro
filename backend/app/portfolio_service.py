@@ -418,6 +418,11 @@ def list_holding_preferences(owner: str, portfolio_id: str) -> list[dict] | None
 
 
 ALERT_RULE_TYPES = {"price_above", "price_below", "volume_above", "indicator_cross", "level_touch"}
+# Alert configuration shares the private accounting database. Bound the amount
+# of preference data any owner can add so alert writes cannot grow without
+# limit or monopolize the serialized SQLite writer.
+ALERT_RULES_PER_PORTFOLIO_LIMIT = 50
+ALERT_RULES_PER_OWNER_LIMIT = 200
 
 
 def _alert_config(rule_type: str, config: dict) -> dict:
@@ -483,8 +488,33 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
         ).fetchone()
         if exists is None:
             raise LookupError("portfolio not found")
-        holding = _calculate_positions(con, owner, portfolio_id).get(ticker)
-        if holding is None or Decimal(holding["quantity"]) <= 0:
+        portfolio_rule_count = con.execute(
+            "SELECT COUNT(*) FROM portfolio_alert_rules WHERE owner=? AND portfolio_id=?",
+            (owner, portfolio_id),
+        ).fetchone()[0]
+        owner_rule_count = con.execute(
+            "SELECT COUNT(*) FROM portfolio_alert_rules WHERE owner=?",
+            (owner,),
+        ).fetchone()[0]
+        if portfolio_rule_count >= ALERT_RULES_PER_PORTFOLIO_LIMIT:
+            raise ValueError("portfolio alert rule limit reached")
+        if owner_rule_count >= ALERT_RULES_PER_OWNER_LIMIT:
+            raise ValueError("owner alert rule limit reached")
+
+        # The alert write is serialized with ledger writes, but must not replay
+        # the entire portfolio ledger while holding SQLite's writer lock. The
+        # transaction contract admits positive whole-share quantities only;
+        # an indexed per-symbol net sum is sufficient to prove an open holding.
+        open_quantity = con.execute(
+            """SELECT COALESCE(SUM(
+                   CASE WHEN side='BUY' THEN CAST(quantity AS INTEGER)
+                        ELSE -CAST(quantity AS INTEGER) END
+               ), 0)
+               FROM portfolio_transactions
+               WHERE owner=? AND portfolio_id=? AND symbol=?""",
+            (owner, portfolio_id, ticker),
+        ).fetchone()[0]
+        if open_quantity is None or open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(
             """INSERT INTO portfolio_alert_rules

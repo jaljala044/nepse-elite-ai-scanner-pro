@@ -1,5 +1,6 @@
 import copy
 import csv
+from copy import deepcopy
 import hashlib
 import tempfile
 import unittest
@@ -86,6 +87,17 @@ class HistoricalFloorsheetManifestTests(unittest.TestCase):
                 "historical_rows_verified": 1, "transaction_records_verified": 2,
                 "duplicate_transaction_ids": 0, "non_trading_sessions_verified": 1,
             })
+
+            relabelled_trade = deepcopy(manifest)
+            relabelled_trade["records"][0]["date"] = "2016-09-13"
+            relabelled_trade["floorsheet_files"][0]["date"] = "2016-09-13"
+            with self.assertRaisesRegex(ValueError, "path/session mismatch"):
+                verify_manifest(relabelled_trade, root)
+
+            relabelled_exclusion = deepcopy(manifest)
+            relabelled_exclusion["non_trading_sessions"][0]["date"] = "2016-09-10"
+            with self.assertRaisesRegex(ValueError, "path/session mismatch"):
+                verify_manifest(relabelled_exclusion, root)
 
             wrong_record_day = copy.deepcopy(manifest)
             wrong_record_day["records"][0]["date"] = "2016-09-13"

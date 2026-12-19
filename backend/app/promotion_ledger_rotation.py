@@ -239,41 +239,49 @@ def _write_all(fd: int, payload: bytes) -> None:
 
 
 def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
+    """Publish complete immutable bytes atomically; never expose a partial final file."""
+    temp_name = f".{name}.{secrets.token_hex(12)}.tmp"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        fd = os.open(name, flags, 0o600, dir_fd=root_fd)
-    except FileExistsError:
-        # A retry may encounter a complete artifact set from a crash before
-        # the config pin. Reuse only byte-identical regular files; never replace
-        # or delete an existing signed artifact.
-        existing_fd = os.open(
-            name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
-        )
-        try:
-            info = os.fstat(existing_fd)
-            if (not stat.S_ISREG(info.st_mode) or info.st_size != len(payload)
-                    or stat.S_IMODE(info.st_mode) & 0o077):
-                raise ValueError("rotation_existing_artifact_conflict")
-            chunks = []
-            while True:
-                chunk = os.read(existing_fd, 65536)
-                if not chunk:
-                    break
-                chunks.append(chunk)
-            if b"".join(chunks) != payload:
-                raise ValueError("rotation_existing_artifact_conflict")
-            # A previous attempt may have written the complete bytes but failed
-            # its fsync. Retry the durability barrier before acknowledging reuse.
-            os.fsync(existing_fd)
-            return
-        finally:
-            os.close(existing_fd)
+    fd = os.open(temp_name, flags, 0o600, dir_fd=root_fd)
     try:
         _write_all(fd, payload)
         os.fchmod(fd, 0o400)
         os.fsync(fd)
     finally:
         os.close(fd)
+
+    try:
+        try:
+            # Hard-link publication is atomic and create-only. The temporary
+            # inode is on the same directory/filesystem as the final artifact.
+            os.link(
+                temp_name, name, src_dir_fd=root_fd, dst_dir_fd=root_fd,
+                follow_symlinks=False,
+            )
+        except FileExistsError:
+            # A retry may encounter a complete artifact set from a crash
+            # before the config pin. Reuse only byte-identical regular files.
+            existing_fd = os.open(
+                name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
+            )
+            try:
+                info = os.fstat(existing_fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_size != len(payload)
+                        or stat.S_IMODE(info.st_mode) & 0o077):
+                    raise ValueError("rotation_existing_artifact_conflict")
+                chunks = []
+                while True:
+                    chunk = os.read(existing_fd, 65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                if b"".join(chunks) != payload:
+                    raise ValueError("rotation_existing_artifact_conflict")
+                os.fsync(existing_fd)
+            finally:
+                os.close(existing_fd)
+    finally:
+        os.unlink(temp_name, dir_fd=root_fd)
 
 
 def _validate_candidate_config(config_path: Path, config_bytes: bytes) -> None:

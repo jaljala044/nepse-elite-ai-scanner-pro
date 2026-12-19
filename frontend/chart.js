@@ -19,12 +19,54 @@ const syncGenerationKey="nepse.chart.account-sync-generation.v1";
 const preferenceMutationLock="nepse.chart.preference-mutation.v1";
 const ownerBindingKey="nepse.chart.account-owner.v1";
 const accountRevisionKey="nepse.chart.account-revision.v1";
+const accountSnapshotKey="nepse.chart.account-snapshot.v1";
+function readAccountSnapshot(){
+ const raw=localStorage.getItem(accountSnapshotKey);if(raw===null)return null;
+ const value=JSON.parse(raw);
+ const ownerValid=value?.ownerKey===null||(typeof value?.ownerKey==="string"&&/^[a-f0-9]{64}$/.test(value.ownerKey));
+ const revisionValid=value?.revision===null||(Number.isInteger(value?.revision)&&value.revision>=0);
+ if(!value||value.version!==1||!normalizeSettings(value.settings)||!remoteLayoutsValid(value.layouts)
+    ||!ownerValid||!revisionValid||(value.ownerKey===null)!==(value.revision===null)){
+  throw Error("Invalid committed chart account snapshot.");
+ }
+ return value;
+}
+function writeAccountSnapshot(snapshot){
+ if(!snapshot||snapshot.version!==1||!normalizeSettings(snapshot.settings)||!remoteLayoutsValid(snapshot.layouts)
+    ||!(snapshot.ownerKey===null||(typeof snapshot.ownerKey==="string"&&/^[a-f0-9]{64}$/.test(snapshot.ownerKey)))
+    ||!(snapshot.revision===null||(Number.isInteger(snapshot.revision)&&snapshot.revision>=0))
+    ||((snapshot.ownerKey===null)!==(snapshot.revision===null))){
+  throw Error("Invalid chart account snapshot.");
+ }
+ const serialized=JSON.stringify(snapshot);
+ localStorage.setItem(accountSnapshotKey,serialized);
+ if(localStorage.getItem(accountSnapshotKey)!==serialized)throw Error("Committed chart account snapshot could not be verified.");
+ return snapshot;
+}
+function readLocalOwner(){
+ const snapshot=readAccountSnapshot();
+ return snapshot?snapshot.ownerKey:localStorage.getItem(ownerBindingKey);
+}
+function readLocalSettings(){
+ const snapshot=readAccountSnapshot();
+ if(snapshot)return normalizeSettings(snapshot.settings);
+ const raw=localStorage.getItem(settingsKey);
+ return raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
+}
 function readAccountRevision(){
- const raw=localStorage.getItem(accountRevisionKey);if(raw===null)return null;
- try{const value=JSON.parse(raw);if(!value||typeof value.ownerKey!=="string"||!/^[a-f0-9]{64}$/.test(value.ownerKey)||!Number.isInteger(value.revision)||value.revision<0)return {invalid:true};return value;}catch{return {invalid:true};}
+ try{
+  const snapshot=readAccountSnapshot();
+  if(snapshot)return snapshot.ownerKey===null?null:{ownerKey:snapshot.ownerKey,revision:snapshot.revision};
+  const raw=localStorage.getItem(accountRevisionKey);if(raw===null)return null;
+  const value=JSON.parse(raw);
+  if(!value||typeof value.ownerKey!=="string"||!/^[a-f0-9]{64}$/.test(value.ownerKey)||!Number.isInteger(value.revision)||value.revision<0)return {invalid:true};
+  return value;
+ }catch{return {invalid:true};}
 }
 function writeAccountRevision(ownerKey,revision){
  if(typeof ownerKey!=="string"||!/^[a-f0-9]{64}$/.test(ownerKey)||!Number.isInteger(revision)||revision<0)throw Error("Invalid account revision checkpoint.");
+ const snapshot=readAccountSnapshot();
+ if(snapshot){writeAccountSnapshot({...snapshot,ownerKey,revision});return;}
  localStorage.setItem(accountRevisionKey,JSON.stringify({ownerKey,revision}));
 }
 const visibilityIds=["chart-price-markers","chart-ema9","chart-ema21","chart-ema200","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-adx","chart-supertrend","chart-psar","chart-swings","chart-levels","chart-profile"];

@@ -556,9 +556,9 @@ def _alert_config(rule_type: str, config: dict) -> dict:
 
 def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
                       rule_type: str, config: dict, enabled: bool = False,
-                      idempotency_key: str) -> dict:
-    key = str(idempotency_key).strip().lower()
-    if not re.fullmatch(r"[0-9a-f]{64}", key):
+                      idempotency_key: str | None = None) -> dict:
+    key = None if idempotency_key is None else str(idempotency_key).strip().lower()
+    if key is not None and not re.fullmatch(r"[0-9a-f]{64}", key):
         raise ValueError("idempotency_key must be a 64-character lowercase hexadecimal token")
     ticker = str(symbol).strip().upper()
     if not _SYMBOL.fullmatch(ticker):
@@ -576,7 +576,7 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
             """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
                FROM portfolio_alert_rules WHERE owner=? AND idempotency_key=?""",
             (owner, key),
-        ).fetchone()
+        ).fetchone() if key is not None else None
         if prior is not None:
             same_request = (
                 prior["portfolio_id"] == portfolio_id

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "as_of": "2026-11-26",
-  "published_at": "2026-11-26T16:04:44Z",
-  "manifest_status": "review_only",
-  "purpose": "point-in-time identity lookup only; not canonical evidence admission",
+  "published_at": "2026-12-19T11:39:06Z",
+  "manifest_status": "retrospective_review_only",
+  "purpose": "retrospective identity reconciliation only; not valid for point-in-time decision lookup",
   "valid_from_semantics": "first verified snapshot observation date; not original listing date",
   "source_evidence": {
     "official_security_list": {
@@ -54,13 +54,14 @@
     }
   },
   "limitations": [
-    "Complete 328-instrument point-in-time identity snapshot for 2026-11-26 only.",
+    "This retrospective file contains a complete 328-instrument identity reconciliation using source observations dated 2026-11-26.",
+    "The manifest itself was first published on 2026-12-19T11:39:06Z, after the 2026-11-26 decision date. The pinned loader must reject it for a 2026-11-26 decision cutoff because publication was after the cutoff.",
+    "The manifest has as_of 2026-11-26 and therefore must also be rejected for every other decision date, including 2026-12-19.",
     "All valid_from dates are the first verified snapshot observation, not original listing dates.",
     "The 281-row equity classification capture contains repeated symbols; the 278 unique owner candidate equities plus three corroborated additions and the 281-row unique-ID crosswalk produce 281 unique equity identities.",
     "Historical stable-security-ID continuity is not established; do not backfill current IDs to earlier dates or splice predecessor/successor OHLCV.",
-    "The manifest is invalid for any other as_of date; the loader requires exact Nepal-local as_of matching and published_at no later than the decision cutoff.",
     "The three additional equities use credible-alternative corroboration. The overall manifest is identity-lookup only and promotion_allowed is false.",
-    "This manifest does not admit market data, authorize BUY, or enable production."
+    "This file is for retrospective review and reconciliation only. It is not pinned, cannot authorize point-in-time identity lookup, does not admit market data, does not authorize BUY, and does not enable production."
   ],
   "records": [
     {

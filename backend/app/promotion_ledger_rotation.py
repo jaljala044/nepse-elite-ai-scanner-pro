@@ -159,9 +159,13 @@ def _find_historical_decision(
         matches = manifest_index.get(expected_digest, [])
         if gen == generation:
             matches = [(path, raw) for path, raw in matches if path == manifest_path]
-        if len(matches) != 1:
+        # Private backup copies may contain the same signed predecessor
+        # manifest. They are one logical link only when their exact bytes match.
+        unique_bytes = {raw for _, raw in matches}
+        if len(unique_bytes) != 1:
             raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
-        candidate, manifest_bytes = matches[0]
+        manifest_bytes = next(iter(unique_bytes))
+        candidate = next(path for path, raw in matches if raw == manifest_bytes)
         if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
             raise ValueError("rotation_history_manifest_digest_mismatch")
         try:
@@ -258,6 +262,9 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
                 chunks.append(chunk)
             if b"".join(chunks) != payload:
                 raise ValueError("rotation_existing_artifact_conflict")
+            # A previous attempt may have written the complete bytes but failed
+            # its fsync. Retry the durability barrier before acknowledging reuse.
+            os.fsync(existing_fd)
             return
         finally:
             os.close(existing_fd)

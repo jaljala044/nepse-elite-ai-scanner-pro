@@ -106,11 +106,19 @@ def _connect():
             config_json TEXT NOT NULL,
             enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
             created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
+            updated_at TEXT NOT NULL,
+            idempotency_key TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_portfolio_alert_owner
             ON portfolio_alert_rules(owner, portfolio_id, created_at, id);
     """)
+    alert_columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolio_alert_rules)")}
+    if "idempotency_key" not in alert_columns:
+        con.execute("ALTER TABLE portfolio_alert_rules ADD COLUMN idempotency_key TEXT")
+    con.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_alert_idempotency "
+        "ON portfolio_alert_rules(owner, idempotency_key) WHERE idempotency_key IS NOT NULL"
+    )
     columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolios)")}
     if "deleted_at" not in columns:
         con.execute("ALTER TABLE portfolios ADD COLUMN deleted_at TEXT")
@@ -547,7 +555,11 @@ def _alert_config(rule_type: str, config: dict) -> dict:
 
 
 def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
-                      rule_type: str, config: dict, enabled: bool = False) -> dict:
+                      rule_type: str, config: dict, enabled: bool = False,
+                      idempotency_key: str) -> dict:
+    key = str(idempotency_key).strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError("idempotency_key must be a 64-character lowercase hexadecimal token")
     ticker = str(symbol).strip().upper()
     if not _SYMBOL.fullmatch(ticker):
         raise ValueError("symbol must be 1 to 20 uppercase letters or digits")
@@ -560,6 +572,22 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
         # Finish any additive migration, then serialize the open-holding check and insert.
         con.commit()
         con.execute("BEGIN IMMEDIATE")
+        prior = con.execute(
+            """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
+               FROM portfolio_alert_rules WHERE owner=? AND idempotency_key=?""",
+            (owner, key),
+        ).fetchone()
+        if prior is not None:
+            same_request = (
+                prior["portfolio_id"] == portfolio_id
+                and prior["symbol"] == ticker
+                and prior["rule_type"] == rule_type
+                and json.loads(prior["config_json"]) == normalized
+                and bool(prior["enabled"]) is enabled
+            )
+            if not same_request:
+                raise ValueError("idempotency_key already used for a different alert rule")
+            return _alert_rule(prior)
         exists = con.execute(
             "SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
             (portfolio_id, owner),
@@ -592,11 +620,11 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
             raise LookupError("open holding not found")
         con.execute(
             """INSERT INTO portfolio_alert_rules
-               (id,owner,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at)
-               VALUES (?,?,?,?,?,?,?,?,?)""",
+               (id,owner,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at,idempotency_key)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
             (rule_id, owner, portfolio_id, ticker, rule_type,
              json.dumps(normalized, sort_keys=True, separators=(",", ":")),
-             int(enabled), now, now),
+             int(enabled), now, now, key),
         )
         row = con.execute(
             """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at

@@ -581,7 +581,7 @@ def scan(request: ScanRequest):
             "identity_valid": not errors,
             "session_valid": not errors,
             "source_valid": not errors,
-            "corporate_actions_clear": False,  # no complete action-clearance contract
+            "corporate_actions_clear": not errors,  # assess() requires reviewed action status and evidence
             "point_in_time_valid": not errors,
             "liquidity_pass": False,  # execution depth/spread gate not connected
             "market_tradeable": False,  # market-regime approval not connected
@@ -599,7 +599,7 @@ def scan(request: ScanRequest):
         result["stage3_limitations"] = [
             "Stage 3 preview is not a production signal or order authorization.",
             "All eight weighted Stage 2 components are not integrated or calibrated.",
-            "Corporate-action, execution-liquidity and market-regime gates remain unapproved.",
+            "Execution-liquidity and market-regime gates remain unapproved.",
             "No evidence-backed horizon entry, stop or target plans are supplied.",
         ]
 

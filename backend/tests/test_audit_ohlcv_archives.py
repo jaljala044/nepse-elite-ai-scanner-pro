@@ -34,6 +34,13 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         self.assertEqual(nepse_weekly_calendar_classification(date(2024, 3, 9)), "weekly_closure")  # Saturday
         self.assertEqual(nepse_weekly_calendar_classification(date(2024, 3, 10)), "scheduled_trading_weekday")  # Sunday
 
+    def test_dated_friday_regimes_are_classified_correctly(self):
+        self.assertEqual(nepse_weekly_calendar_classification(date(2021, 6, 18)), "scheduled_trading_weekday")  # Friday odd-lot
+        self.assertEqual(nepse_weekly_calendar_classification(date(2022, 5, 13)), "scheduled_trading_weekday")  # Friday before new schedule
+        self.assertEqual(nepse_weekly_calendar_classification(date(2022, 6, 17)), "scheduled_trading_weekday")  # Friday half-day
+        self.assertEqual(nepse_weekly_calendar_classification(date(2022, 9, 23)), "weekly_closure")  # Friday closure restored
+        self.assertEqual(nepse_weekly_calendar_classification(date(2020, 4, 3)), "unclassified_calendar_day")  # COVID suspension
+
     def test_nepse_weekly_schedule_from_2026_04_06(self):
         self.assertEqual(nepse_weekly_calendar_classification(date(2026, 4, 5)), "scheduled_trading_weekday")  # Sunday, old schedule
         self.assertEqual(nepse_weekly_calendar_classification(date(2026, 4, 6)), "scheduled_trading_weekday")  # Monday, new schedule
@@ -52,6 +59,7 @@ class AuditOhlcvCsvTests(unittest.TestCase):
         self.assertEqual(result["repeated_adjacent_calendar_rows"], 3)
         self.assertEqual(result["repeated_weekly_closure_rows"], 2)
         self.assertEqual(result["repeated_scheduled_trading_weekday_rows"], 1)
+        self.assertEqual(result["unclassified_calendar_rows"], 0)
 
     def test_duplicate_date_and_out_of_order_are_detected(self):
         content = (

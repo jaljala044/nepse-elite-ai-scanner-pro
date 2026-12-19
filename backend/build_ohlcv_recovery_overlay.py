@@ -121,7 +121,8 @@ def build_overlay(
             "raw_source": floor["source_row"],
             "secondary_source": {
                 "repository": "socrateai-official/nepse-open-data",
-                "commit_sha": floor["verification"]["source_a_commit"] if "source_a_commit" in floor["verification"] else floor["source_row"].get("commit_sha"),
+                "socrateai_commit": floor_manifest["source_repositories"]["socrateai"]["commit_sha"],
+                "samir_commit": floor_manifest["source_repositories"]["samir"]["commit_sha"],
             },
             "floorsheet_evidence": floor,
             "research_candidate_ohlcv": floor["reconstructed_from_floorsheets"],
@@ -132,6 +133,9 @@ def build_overlay(
         counts["floor_transaction_reconstructed"] = counts.get("floor_transaction_reconstructed", 0) + 1
 
     output.sort(key=lambda item: (item["symbol"], item["trade_date"]))
+    unique_keys = {(item["symbol"], item["trade_date"]) for item in output}
+    if len(unique_keys) != len(output):
+        raise ValueError("duplicate symbol/date keys in combined evidence overlay")
     candidate_dispositions = {
         "secondary_fields_match_candidate_open_in_range",
         "two_secondary_sources_agree_on_candidate",
@@ -184,7 +188,7 @@ def main() -> int:
         json.loads(args.floor_manifest.read_text(encoding="utf-8")),
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     unresolved = [row for row in report["rows"] if row["research_candidate_ohlcv"] is None]
     unresolved_path = args.output.with_name("ohlcv-recovery-unresolved.csv")
     with unresolved_path.open("w", newline="", encoding="utf-8") as stream:

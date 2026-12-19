@@ -70,8 +70,8 @@ The current branch requires its own exact-head rerun.
   investment = 126–504 sessions.
 - Trade plans enforce entry/add-on zones, structural stop below entry,
   strictly increasing T1–T3 targets above entry, non-empty invalidation
-  conditions, chart-level provenance (`inferred_chart_level` +
-  evidence dates ≤ cutoff), min 2R at worst-case entry.
+  conditions, caller-supplied chart-level metadata (`inferred_chart_level` +
+  evidence dates ≤ cutoff); these fields are not source-authenticated by `build_trade_plan`, min 2R at worst-case entry.
 - Investment horizon additionally requires verified fundamental +
   valuation evidence (`investment_horizon.generate_investment_review`
   returns withheld without it).
@@ -130,7 +130,7 @@ appropriate date alignment. Missing inputs remain unavailable.
   walk-forward ordering, signal freeze/verify, metric correctness,
   segmentation determinism and unclassified bucketing).
 - Full suite: `python3 -m unittest discover -s tests` →
-  The exact PR #623 head `072afd665a95d5ee6df6026f68ebd8d45b4d4735`
+  The prior PR #623 head `072afd665a95d5ee6df6026f68ebd8d45b4d4735`
   ran in hosted workflow `50105817089`: 2,521 tests collected, 2,506
   passed and 15 failed. The Agent 8 qualification module itself passed
   28/28 tests on that same run. All 15 are in the portfolio evidence/analytics
@@ -175,3 +175,38 @@ appropriate date alignment. Missing inputs remain unavailable.
   Docker persistence and integrated evidence audit; staging acceptance and
   independent review remain pending. PR #623's latest docs-only head still
   requires a fresh exact-head run after these corrections.
+
+
+## Exact-head follow-up — 2026-12-19
+
+The earlier 22/22 focused result is historical only: it belongs to
+`9048a5df42589c12e6c963bce1261e6dcd47698b` / workflow
+`48338176505`. The 2,521-test full-suite result belongs to
+`072afd665a95d5ee6df6026f68ebd8d45b4d4735` / workflow
+`50105817089` (2,506 passed, 15 failed); it is not green qualification.
+The current PR head before this follow-up, `3d7ef504d439628f8dce41a6c2366ec0ed3208d1`,
+has five hosted acceptance workflows passing, but later commits below
+must be qualified separately.
+
+The segmented evaluator accepts context by exact `dimension:label`.
+It withholds Sharpe/Sortino without explicit periodic returns, validates
+return/date cardinality, and does not reuse an aggregate equity curve
+across segments. This follow-up additionally validates ISO date strings
+before benchmark alignment and rejects incomplete undated equity curves
+containing null observations; the evaluator otherwise compresses those
+observations and understates elapsed periods.
+
+The scoring BUY test exercises the supplied reward/risk scalar only;
+it does not establish net-after-cost reward/risk. The scoring function
+derives coverage from supplied component values/weights; callers do not
+supply a coverage field. `build_trade_plan` validates geometry and
+caller-supplied evidence metadata, not source provenance. Timestamp
+authentication rejects future timestamps only when an explicit decision
+cutoff is supplied. Dataset admission checks its documented manifest,
+row and calendar conditions; it does not enforce the separate segment
+eligibility or point_in_time ledger flags. Optional `published_at` is
+cutoff-checked only when present. These limits are not promoted as
+end-to-end production guarantees.
+
+Current-head hosted CI and independent acceptance must be evaluated
+against the final PR SHA, not inferred from any historical run.

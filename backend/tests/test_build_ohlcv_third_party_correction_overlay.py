@@ -8,7 +8,7 @@ SOURCE_COMMIT = "ef9e217cd143f840ab22521b51293284d8e7a063"
 EXTERNAL_COMMIT = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
 
 
-def fixture(raw, external, *, external_status="matched_symbol", source_row=None):
+def fixture(raw, external, *, external_status="matched_symbol", source_row=None,\n            classification="partial_or_conflicting"):
     source = source_row or {
         "open": raw["Open"], "high": raw["High"], "low": raw["Low"],
         "close": raw["Close"], "volume": raw["Volume"],
@@ -39,7 +39,7 @@ def fixture(raw, external, *, external_status="matched_symbol", source_row=None)
             "source_rows": {REPO: source},
             "external_row": external,
             "external_file_sha256": "b" * 64,
-            "classification": "partial_or_conflicting",
+            "classification": classification,
         }],
     }
     return ledger, external_report
@@ -86,11 +86,11 @@ class ThirdPartyCorrectionOverlayTests(unittest.TestCase):
     def test_missing_external_record_is_retained_as_unresolved(self):
         ledger, report = fixture(
             {"Date": "2009-11-25", "Open": "408", "High": "790", "Low": "790", "Close": "790", "Volume": "10"},
-            {}, external_status="not_published",
+            {}, external_status="not_published", classification="external_file_not_published",
         )
         result = build_overlay(ledger, report)
         self.assertEqual(result["counts"]["candidate_rows"], 0)
-        self.assertEqual(result["unresolved"][0]["reason"], "not_published")
+        self.assertEqual(result["unresolved"][0]["reason"], "external_file_not_published")
 
     def test_only_invalid_ohlc_records_enter_overlay(self):
         ledger, report = fixture(

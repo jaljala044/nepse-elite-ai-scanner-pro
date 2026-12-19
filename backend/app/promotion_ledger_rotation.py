@@ -114,30 +114,28 @@ def _find_historical_decision(
     manifest_path = Path(current.get("rotation_manifest_path", ""))
     found = None
     scanned_bytes = 0
+    # Index supported manifest names once. Discovery reads are charged to the
+    # same cumulative budget as archive/checkpoint verification, and the
+    # indexed bytes are reused rather than reopened on every predecessor hop.
+    manifest_index: dict[str, list[tuple[Path, bytes]]] = {}
+    indexed_count = 0
+    for item in root.iterdir():
+        if item.parent != root or item.suffix != ".json" or item.is_symlink():
+            continue
+        raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
+        scanned_bytes += len(raw)
+        indexed_count += 1
+        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or indexed_count > MAX_ROTATION_HISTORY_GENERATIONS:
+            raise ValueError("rotation_history_scan_limit_exceeded")
+        manifest_index.setdefault(hashlib.sha256(raw).hexdigest(), []).append((item, raw))
 
     for gen in range(generation, 0, -1):
+        matches = manifest_index.get(expected_digest, [])
         if gen == generation:
-            candidate = manifest_path
-        else:
-            matches = []
-            for item in root.iterdir():
-                # Accept legacy configured basenames (for example manifest-1.json)
-                # as well as generated manifest-gN-*.json.
-                if (item.name.startswith("manifest-") and item.name.endswith(".json")
-                        and item.parent == root and not item.is_symlink()):
-                    raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
-                    if hashlib.sha256(raw).hexdigest() == expected_digest:
-                        matches.append(item)
-            if len(matches) != 1:
-                raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
-            candidate = matches[0]
-
-        manifest_bytes = _read_regular_file(
-            str(candidate), limit=256 * 1024, private=True,
-        )
-        scanned_bytes += len(manifest_bytes)
-        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
-            raise ValueError("rotation_history_scan_limit_exceeded")
+            matches = [(path, raw) for path, raw in matches if path == manifest_path]
+        if len(matches) != 1:
+            raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
+        candidate, manifest_bytes = matches[0]
         if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
             raise ValueError("rotation_history_manifest_digest_mismatch")
         try:
@@ -207,7 +205,31 @@ def _write_all(fd: int, payload: bytes) -> None:
 
 def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(name, flags, 0o600, dir_fd=root_fd)
+    try:
+        fd = os.open(name, flags, 0o600, dir_fd=root_fd)
+    except FileExistsError:
+        # A retry may encounter a complete artifact set from a crash before
+        # the config pin. Reuse only byte-identical regular files; never replace
+        # or delete an existing signed artifact.
+        existing_fd = os.open(
+            name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
+        )
+        try:
+            info = os.fstat(existing_fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_size != len(payload)
+                    or stat.S_IMODE(info.st_mode) & 0o077):
+                raise ValueError("rotation_existing_artifact_conflict")
+            chunks = []
+            while True:
+                chunk = os.read(existing_fd, 65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            if b"".join(chunks) != payload:
+                raise ValueError("rotation_existing_artifact_conflict")
+            return
+        finally:
+            os.close(existing_fd)
     try:
         _write_all(fd, payload)
         os.fchmod(fd, 0o400)
@@ -241,14 +263,33 @@ def _validate_candidate_config(config_path: Path, config_bytes: bytes) -> None:
         if load_reviewed_risk_provider(candidate_path) is None:
             raise ValueError("rotation_candidate_provider_validation_failed")
     finally:
-        if fd is not None:
-            os.close(fd)
         try:
-            os.unlink(temp_name, dir_fd=directory_fd)
-            os.fsync(directory_fd)
-        except FileNotFoundError:
-            pass
+            if fd is not None:
+                os.close(fd)
+            try:
+                os.unlink(temp_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
+            else:
+                os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+
+
+def _fsync_config_directory(config_path: Path) -> None:
+    parent = config_path.parent
+    if parent.resolve(strict=True) != parent:
+        raise ValueError("rotation_config_parent_not_canonical")
+    directory_fd = os.open(
+        str(parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0),
+    )
+    try:
+        os.fsync(directory_fd)
+    finally:
         os.close(directory_fd)
+
+
 def _atomic_replace_config(config_path: Path, config_bytes: bytes,
                            expected_config_bytes: bytes,
                            failure_hook: Callable[[str], None] | None) -> None:
@@ -471,6 +512,10 @@ def rotate_promotion_ledger(
                 source_bytes, append_event, historical_event,
             )
             if was_idempotent:
+                # The previous call may have renamed the pin but failed while
+                # syncing its parent directory. Retry that durability barrier
+                # before acknowledging the already-visible generation.
+                _fsync_config_directory(config)
                 return {
                     "idempotent": True,
                     "event": appended_event,
@@ -561,6 +606,7 @@ def rotate_promotion_ledger(
                 intermediate["checkpoint_bytes"], append_event,
             )
             if was_idempotent:
+                _fsync_config_directory(config)
                 return {
                     "idempotent": True, "event": appended_event,
                     "generation": current.get("rotation_generation", 0),

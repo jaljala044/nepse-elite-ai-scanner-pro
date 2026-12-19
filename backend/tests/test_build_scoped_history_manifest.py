@@ -38,6 +38,7 @@ class ScopedHistoryManifestTests(unittest.TestCase):
             return {
                 "status": "eligible_for_independent_review",
                 "review_candidate": True,
+                "security_id": "200",
                 "blockers": [],
                 "scope": {"scope_start": "2023-11-26", "scope_end": "2026-11-26"},
                 "coverage": {"canonical_reviewed_rows": 120},
@@ -96,6 +97,41 @@ class ScopedHistoryManifestTests(unittest.TestCase):
             "total": 2, "eligible_for_independent_review": 0, "blocked": 2})
         self.assertTrue(all(row["status"] == "blocked"
                             for row in manifest["records"]))
+
+    def test_duplicate_headers_are_rejected(self):
+        self.universe.write_text(
+            "symbol,security_id,instrument_type,status,status,observed_on\\n"
+            "NABIL,100,equity,delisted,active,2026-11-26\\n",
+            encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "duplicate_headers"):
+            build_manifest(self.universe, "2026-11-26T12:00:00Z", 3,
+                           evaluator=lambda *args: {})
+
+    def test_mixed_snapshot_dates_are_rejected(self):
+        with self.universe.open("a", encoding="utf-8") as stream:
+            stream.write("NEPSE,999,equity,active,2026-11-27\\n")
+        with self.assertRaisesRegex(ValueError, "snapshot_date_inconsistent"):
+            build_manifest(self.universe, "2026-11-27T12:00:00Z", 3,
+                           evaluator=lambda *args: {})
+
+    def test_evaluator_identity_mismatch_blocks_evidence(self):
+        def evaluator(symbol, cutoff, years):
+            return {
+                "status": "eligible_for_independent_review",
+                "review_candidate": True,
+                "security_id": "999",
+                "blockers": [],
+                "scope": {"scope_start": "2023-11-26"},
+                "coverage": {"canonical_reviewed_rows": 120},
+                "evidence_sha256": {"calendar": "a" * 64},
+                "review": None,
+            }
+        manifest = build_manifest(
+            self.universe, "2026-11-26T12:00:00Z", 3, evaluator=evaluator)
+        self.assertEqual(manifest["summary"]["eligible_for_independent_review"], 0)
+        self.assertTrue(all(
+            "evaluated_security_identity_mismatch" in row["blockers"]
+            for row in manifest["records"]))
 
     def test_duplicate_symbol_or_security_id_is_rejected(self):
         with self.universe.open("a", encoding="utf-8") as stream:

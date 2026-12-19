@@ -73,14 +73,18 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
         raise ValueError("external source license must retain the MIT attribution")
     ledger_repositories = ledger.get("source_audit", {}).get("repositories", {})
     external_lookup: dict[tuple[str, str], dict[str, Any]] = {}
+    duplicate_external_rows: dict[tuple[str, str], list[dict[str, Any]]] = {}
     ambiguous_external_keys: set[tuple[str, str]] = set()
     for external_item in external_report.get("records", []):
         key = (
             str(external_item.get("symbol", "")).upper(),
             str(external_item.get("date", "")),
         )
-        if key in external_lookup:
+        if key in duplicate_external_rows:
+            duplicate_external_rows[key].append(external_item)
+        elif key in external_lookup:
             ambiguous_external_keys.add(key)
+            duplicate_external_rows[key] = [external_lookup.pop(key), external_item]
         else:
             external_lookup[key] = external_item
 
@@ -138,6 +142,8 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
                 "source_path": item.get("source_path"),
                 "source_file_sha256": item.get("source_file_sha256"),
                 "source_csv_line": item.get("source_csv_line"),
+                "external_duplicate_rows": duplicate_external_rows.get(key, []),
+                "external_duplicate_row_count": len(duplicate_external_rows.get(key, [])),
             })
             continue
 
@@ -196,6 +202,8 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
             "invalid_source_rows": len(invalid_records),
             "candidate_rows": len(candidates),
             "unresolved_rows": len(unresolved),
+            "external_duplicate_symbol_dates": len(ambiguous_external_keys),
+            "external_duplicate_rows": sum(len(rows) for rows in duplicate_external_rows.values()),
             "candidate_status_counts": dict(sorted(statuses.items())),
         },
         "candidates": candidates,

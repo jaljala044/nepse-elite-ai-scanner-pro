@@ -358,6 +358,12 @@ async function main() {
     },collisionPortfolio.id);
     assert.equal(collisionArchiveStatus,204);
     await collisionPage.close();
+    await page.locator("#portfolio-alert-symbol").fill("CFCL");
+    await page.locator("#portfolio-alert-type").selectOption("price_below");
+    await page.locator("#portfolio-alert-threshold").fill("500");
+    await page.locator("#portfolio-alert-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-alert-rules").textContent.includes("CFCL"));
+    assert.match(await page.locator("#portfolio-alert-rules").textContent(),/CFCL/);
     state.authDenied = true;
     state.authStatus = 401;
     // Authentication loss is a forced privacy boundary: clear entered private
@@ -367,6 +373,8 @@ async function main() {
     await page.waitForFunction(()=>document.querySelector("#portfolio-status").textContent.includes("Private session unavailable"));
     assert.equal(await page.locator("#portfolio-tx-symbol").inputValue(),"");
     assert.equal(await page.locator("#portfolio-tx-quantity").inputValue(),"");
+    assert.equal((await page.locator("#portfolio-alert-rules").textContent()).trim(),"",
+      "alert rules must be cleared when authentication is lost");
     const retainedAfterMutation401 = await pendingEntry(page);
     assert.equal(retainedAfterMutation401.key,pendingEnvelope.key);
     await page.reload();

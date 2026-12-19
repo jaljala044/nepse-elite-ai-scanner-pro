@@ -550,6 +550,8 @@ def rotate_promotion_ledger(
             generation += 1
             previous_digest = intermediate["manifest_sha256"]
 
+        if generation > MAX_ROTATION_HISTORY_GENERATIONS:
+            raise ValueError("rotation_history_generation_limit_reached")
         published = publish_generation(source_bytes, generation, previous_digest)
         checkpoint_bytes = published["checkpoint_bytes"]
         manifest_bytes = published["manifest_bytes"]

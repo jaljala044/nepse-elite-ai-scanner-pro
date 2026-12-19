@@ -215,6 +215,46 @@ class PromotionLedgerIntegrityTests(unittest.TestCase):
             self.assertEqual(len(verify_promotion_ledger(path)["events"]), 2)
 
 
+    def test_legacy_first_event_over_64kib_remains_appendable(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "ledger.jsonl"
+            append_promotion_event(path, {
+                "decision_id": "large-first-event", "action": "reject",
+                "record_id": None, "accepted": False, "legacy_payload": "x" * 70000,
+            })
+            result = append_promotion_event(path, {
+                "decision_id": "after-large-first-event", "action": "reject",
+                "record_id": None, "accepted": False,
+            })
+            self.assertFalse(result["idempotent"])
+            self.assertTrue(verify_promotion_ledger(path)["valid"])
+
+    def test_rotation_config_fifo_is_rejected_without_blocking(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            fifo = root / "rotation-config.fifo"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(ValueError, "promotion_ledger_rotation_config_invalid"):
+                append_promotion_event(
+                    root / "ledger.jsonl",
+                    {"decision_id": "fifo-config", "action": "reject",
+                     "record_id": None, "accepted": False},
+                    rotation_config_path=fifo,
+                    rotation_root=root,
+                    rotation_signer_id="fifo-test",
+                    rotation_signing_key=b"fifo-test-signing-key-material-at-least-32-bytes",
+                )
+
+    def test_legacy_ledger_fifo_probe_is_rejected_without_blocking(self):
+        with TemporaryDirectory() as directory:
+            fifo = Path(directory) / "ledger.fifo"
+            os.mkfifo(fifo)
+            with self.assertRaisesRegex(ValueError, "promotion ledger must be a bounded regular file"):
+                append_promotion_event(fifo, {
+                    "decision_id": "fifo-ledger", "action": "reject",
+                    "record_id": None, "accepted": False,
+                })
+
     def test_append_enforces_exact_reader_size_limit(self):
         from unittest.mock import patch
 

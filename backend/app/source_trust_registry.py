@@ -358,7 +358,7 @@ def append_promotion_event(
         from .promotion_ledger_rotation import append_rotated_promotion_event
         config_fd = os.open(
             str(rotation_config_path),
-            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0),
         )
         try:
             config_stat = os.fstat(config_fd)
@@ -383,17 +383,53 @@ def append_promotion_event(
         configured_path = Path(config.get("ledger_path", ""))
         requested_path = Path(path)
         if requested_path != configured_path:
-            # A writer may still hold the previous immutable checkpoint path
-            # after another cooperating writer advanced the generation. Accept
-            # only a real, direct-child checkpoint from the same private root;
-            # the publisher always re-reads and writes the currently pinned path.
+            # A retry may still present the original legacy path after generation 1 committed.
+            # Accept it only when the bytes match the original digest pinned at handoff.
             rotation_root_value = config.get("rotation_root")
-            rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
-            if (rotation_root is None or requested_path.parent != rotation_root
-                    or not requested_path.name.startswith("checkpoint-g")
-                    or requested_path.is_symlink() or not requested_path.is_file()
-                    or requested_path.resolve(strict=True) != requested_path):
+            configured_rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
+            supplied_rotation_root = Path(rotation_root) if rotation_root is not None else None
+            if configured_rotation_root is None or supplied_rotation_root != configured_rotation_root:
                 raise ValueError("promotion_ledger_rotation_path_mismatch")
+            initial_path_value = config.get("rotation_initial_ledger_path")
+            initial_digest = config.get("rotation_initial_ledger_sha256")
+            is_initial_alias = (
+                isinstance(initial_path_value, str)
+                and requested_path == Path(initial_path_value)
+                and isinstance(initial_digest, str)
+                and len(initial_digest) == 64
+            )
+            if is_initial_alias:
+                try:
+                    alias_fd = os.open(
+                        requested_path,
+                        os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                        | getattr(os, "O_NONBLOCK", 0),
+                    )
+                    try:
+                        alias_stat = os.fstat(alias_fd)
+                        if (not stat.S_ISREG(alias_stat.st_mode)
+                                or alias_stat.st_size > MAX_PROMOTION_LEDGER_BYTES):
+                            raise ValueError("promotion_ledger_rotation_path_mismatch")
+                        alias_bytes = bytearray()
+                        while True:
+                            chunk = os.read(alias_fd, 65536)
+                            if not chunk:
+                                break
+                            alias_bytes.extend(chunk)
+                            if len(alias_bytes) > MAX_PROMOTION_LEDGER_BYTES:
+                                raise ValueError("promotion_ledger_rotation_path_mismatch")
+                    finally:
+                        os.close(alias_fd)
+                except OSError as exc:
+                    raise ValueError("promotion_ledger_rotation_path_mismatch") from exc
+                if hashlib.sha256(alias_bytes).hexdigest() != initial_digest:
+                    raise ValueError("promotion_ledger_rotation_path_mismatch")
+            else:
+                if (requested_path.parent != configured_rotation_root
+                        or not requested_path.name.startswith("checkpoint-g")
+                        or requested_path.is_symlink() or not requested_path.is_file()
+                        or requested_path.resolve(strict=True) != requested_path):
+                    raise ValueError("promotion_ledger_rotation_path_mismatch")
         return append_rotated_promotion_event(
             rotation_config_path,
             event,
@@ -420,19 +456,27 @@ def append_promotion_event(
         # before attempting a writable open (published checkpoints are 0400).
         try:
             probe_fd = os.open(
-                target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+                target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0),
             )
         except FileNotFoundError:
             probe_fd = None
         if probe_fd is not None:
             try:
+                probe_stat = os.fstat(probe_fd)
+                if (not stat.S_ISREG(probe_stat.st_mode)
+                        or probe_stat.st_size > MAX_PROMOTION_LEDGER_BYTES):
+                    raise ValueError("promotion ledger must be a bounded regular file")
                 first_line = bytearray()
-                while len(first_line) <= 65536:
-                    chunk = os.read(probe_fd, 1)
-                    if not chunk or chunk == b"\n":
+                while len(first_line) <= MAX_PROMOTION_LEDGER_BYTES:
+                    chunk = os.read(probe_fd, 65536)
+                    if not chunk:
                         break
-                    first_line.extend(chunk)
-                if len(first_line) > 65536:
+                    newline_at = chunk.find(b"\n")
+                    first_line.extend(chunk if newline_at < 0 else chunk[:newline_at])
+                    if newline_at >= 0:
+                        break
+                if len(first_line) > MAX_PROMOTION_LEDGER_BYTES:
                     raise ValueError("promotion ledger first event exceeds limit")
                 try:
                     first_event = json.loads(first_line.decode("utf-8"))

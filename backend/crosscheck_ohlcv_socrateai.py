@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -124,6 +125,16 @@ def _external_commit(client: httpx.Client) -> str:
     return str(response.json()["sha"])
 
 
+def resolve_external_commit(client: httpx.Client | None, pinned: str | None) -> str:
+    if pinned is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", pinned):
+            raise ValueError("external commit must be a 40-character lowercase Git SHA")
+        return pinned
+    if client is None:
+        raise ValueError("a client is required when no external commit is pinned")
+    return _external_commit(client)
+
+
 def _fetch_external_day(
     client: httpx.Client, commit_sha: str, day: str
 ) -> dict[str, Any]:
@@ -149,7 +160,7 @@ def _fetch_external_day(
 
 
 def crosscheck(
-    audit: dict[str, Any], *, workers: int = 8
+    audit: dict[str, Any], *, workers: int = 8, external_commit_sha: str | None = None
 ) -> dict[str, Any]:
     candidates = load_candidates(audit)
     token = os.getenv("GITHUB_TOKEN", "").strip()
@@ -158,7 +169,7 @@ def crosscheck(
         headers["Authorization"] = f"Bearer {token}"
 
     with httpx.Client(timeout=TIMEOUT, headers=headers, follow_redirects=True) as client:
-        commit_sha = _external_commit(client)
+        commit_sha = resolve_external_commit(client, external_commit_sha)
         days = sorted({day for day, _ in candidates})
         day_results = {}
         errors = []
@@ -237,11 +248,12 @@ def main() -> None:
     parser.add_argument("--input", type=Path, default=Path("data/reports/ohlcv-archive-audit.json"))
     parser.add_argument("--output", type=Path, default=Path("data/reports/ohlcv-socrateai-crosscheck.json"))
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--external-commit", help="Pin SocrateAI data to an exact 40-character commit SHA")
     args = parser.parse_args()
     if not 1 <= args.workers <= 16:
         parser.error("--workers must be between 1 and 16")
     audit = json.loads(args.input.read_text(encoding="utf-8"))
-    result = crosscheck(audit, workers=args.workers)
+    result = crosscheck(audit, workers=args.workers, external_commit_sha=args.external_commit)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps({

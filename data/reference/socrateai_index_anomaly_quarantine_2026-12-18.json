@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "source_repo": "socrateai-official/nepse-open-data",
+  "source_commit_sha": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
+  "policy": "Exact-hash quarantine only. Source rows are retained unchanged, remain invalid/unverified, and are never promoted to canonical or exchange-certified data. Any source commit, path, or content hash change invalidates the quarantine.",
+  "quarantines": [
+    {
+      "date": "2026-07-03",
+      "source_repo": "socrateai-official/nepse-open-data",
+      "source_commit_sha": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
+      "path": "ohlc_index/adj_2026-07-03.csv",
+      "sha256": "6dd483796706f297b2c56b899a4dc58e0f4c68f22fa82fa55aec97f2059a2152",
+      "reason": "Third-party adjusted index CSV has high 2673.1493 below open 2673.15 by 0.0007. YONEPSE mirror reports open/high 2673.14 and matching close 2653.4, which corroborates rounded values but is not exchange-certified. Retain original row; do not round or rewrite."
+    },
+    {
+      "date": "2026-07-07",
+      "source_repo": "socrateai-official/nepse-open-data",
+      "source_commit_sha": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
+      "path": "ohlc_index/adj_2026-07-07.csv",
+      "sha256": "72f5a08886b0fa4c74a15f169ce06d95712d65f27c80e707d660a04c05591093",
+      "reason": "Third-party adjusted index CSV contains two conflicting NEPSE_INDEX rows. YONEPSE mirror values are near the second row but do not establish which row is authoritative. Retain both rows; do not deduplicate or select a winner."
+    }
+  ]
+}

@@ -5,7 +5,25 @@ import argparse, csv, json, re
 from collections import Counter
 from pathlib import Path
 
-EXPECTED = {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 8}
+PROFILES = {
+    "historical": {
+        "expected": {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 8},
+        "total": 1339, "unresolved": 1332, "user_resolved": 5, "nepse_resolved": 2,
+        "user_keys": {("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),("RHGCL","2025-07-28"),("ULHC","2025-07-28")},
+        "nepse_keys": {("API","2026-11-19"),("RHGCL","2026-11-19")},
+        "nepse_fields": {
+            ("API","2026-11-19"): {"high","low","close","volume"},
+            ("RHGCL","2026-11-19"): {"high","low","close","volume","trades"},
+        },
+    },
+    "snapshot-2026-12-18": {
+        "expected": {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 1},
+        "total": 1332, "unresolved": 1331, "user_resolved": 0, "nepse_resolved": 1,
+        "user_keys": set(),
+        "nepse_keys": {("RHGCL","2026-11-19")},
+        "nepse_fields": {("RHGCL","2026-11-19"): {"high","low","close","volume","trades"}},
+    },
+}
 USER_FINAL_KEYS = {
     ("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),
     ("RHGCL","2025-07-28"),("ULHC","2025-07-28"),
@@ -28,7 +46,14 @@ HRL_PROJECT_CONTEXT = {
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 COMMON = {"exception_id","exception_type","symbol","trade_date","source_repository","disposition","reviewer_rationale","evidence_pointer"}
 
-def validate(json_path: Path, csv_path: Path) -> list[str]:
+def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> list[str]:
+    if profile not in PROFILES:
+        return [f"unknown validation profile: {profile}"]
+    policy = PROFILES[profile]
+    expected = policy["expected"]
+    user_final_keys = policy["user_keys"]
+    nepse_field_keys = policy["nepse_keys"]
+    nepse_required_fields = policy["nepse_fields"]
     errors=[]
     data=json.loads(json_path.read_text(encoding="utf-8"))
     with csv_path.open(encoding="utf-8",newline="") as stream: rows=list(csv.DictReader(stream))
@@ -36,9 +61,9 @@ def validate(json_path: Path, csv_path: Path) -> list[str]:
     if not isinstance(records,list): return ["JSON exceptions must be a list"]
     if len(records)!=len(rows): errors.append(f"JSON/CSV row count differs: {len(records)} != {len(rows)}")
     counts=Counter(r.get("exception_type") for r in records)
-    if counts!=Counter(EXPECTED): errors.append(f"exception type counts differ: {dict(counts)}")
+    if counts!=Counter(expected): errors.append(f"exception type counts differ for {profile}: {dict(counts)}")
     summary=data.get("counts",{})
-    for key,value in (("total_exception_records",1339),("invalid_ohlc_rows",1331),("cross_source_conflict_keys",8)):
+    for key,value in (("total_exception_records",policy["total"]),("invalid_ohlc_rows",expected["invalid_ohlc"]),("cross_source_conflict_keys",expected["cross_source_ohlcv_conflict"])):
         if summary.get(key)!=value: errors.append(f"summary {key} must equal {value}")
     ids=[r.get("exception_id") for r in records]
     if len(ids)!=len(set(ids)): errors.append("duplicate exception_id values")
@@ -49,7 +74,7 @@ def validate(json_path: Path, csv_path: Path) -> list[str]:
         key=(r.get("symbol"),r.get("trade_date")); disposition=r.get("disposition")
         resolution=r.get("resolution_evidence") or {}
         if disposition=="resolved_with_user_authoritative_evidence":
-            if r.get("exception_type")!="cross_source_ohlcv_conflict" or key not in USER_FINAL_KEYS:
+            if r.get("exception_type")!="cross_source_ohlcv_conflict" or key not in user_final_keys:
                 errors.append(f"record {i} uses user-authoritative disposition outside the five approved July keys")
             if resolution.get("authority")!="explicit_user_designation_as_final_and_authoritative":
                 errors.append(f"record {i} lacks explicit user-authority resolution evidence")
@@ -59,12 +84,12 @@ def validate(json_path: Path, csv_path: Path) -> list[str]:
             if resolution.get("raw_source_rows_modified") is not False: errors.append(f"record {i} does not affirm source immutability")
             user_resolved.add(key)
         elif disposition=="resolved_with_nepse_field_evidence":
-            if r.get("exception_type")!="cross_source_ohlcv_conflict" or key not in NEPSE_FIELD_KEYS:
+            if r.get("exception_type")!="cross_source_ohlcv_conflict" or key not in nepse_field_keys:
                 errors.append(f"record {i} uses field-scoped NEPSE disposition outside approved keys")
             if resolution.get("authority")!="captured_nepse_source_field_scoped":
                 errors.append(f"record {i} lacks field-scoped NEPSE authority")
             fields=resolution.get("supported_fields")
-            if not isinstance(fields,dict) or set(fields)!=NEPSE_REQUIRED_FIELDS.get(key,set()):
+            if not isinstance(fields,dict) or set(fields)!=nepse_required_fields.get(key,set()):
                 errors.append(f"record {i} has incorrect supported NEPSE fields for {key}")
             if "open" not in resolution.get("omitted_fields",[]):
                 errors.append(f"record {i} must explicitly record that NEPSE response omits open")
@@ -96,18 +121,18 @@ def validate(json_path: Path, csv_path: Path) -> list[str]:
                     errors.append(f"record {i} HRL discrepancy must not carry resolution_evidence")
             elif r.get("project_owner_context") is not None:
                 errors.append(f"record {i} has project-owner context outside the approved HRL key")
-    if user_resolved!=USER_FINAL_KEYS: errors.append(f"user-authoritative conflict keys differ: {sorted(user_resolved)}")
-    if nepse_resolved!=NEPSE_FIELD_KEYS: errors.append(f"field-scoped NEPSE conflict keys differ: {sorted(nepse_resolved)}")
-    expected_unresolved=1332
+    if user_resolved!=user_final_keys: errors.append(f"user-authoritative conflict keys differ: {sorted(user_resolved)}")
+    if nepse_resolved!=nepse_field_keys: errors.append(f"field-scoped NEPSE conflict keys differ: {sorted(nepse_resolved)}")
+    expected_unresolved=policy["unresolved"]
     if summary.get("unresolved")!=expected_unresolved: errors.append(f"summary unresolved count must equal {expected_unresolved}")
-    if summary.get("resolved_with_user_authoritative_evidence")!=5: errors.append("summary user-authoritative resolution count must equal five")
-    if summary.get("resolved_with_nepse_field_evidence")!=2: errors.append("summary field-scoped NEPSE resolution count must equal two")
+    if summary.get("resolved_with_user_authoritative_evidence")!=policy['user_resolved']: errors.append(f"summary user-authoritative resolution count must equal {policy['user_resolved']}")
+    if summary.get("resolved_with_nepse_field_evidence")!=policy['nepse_resolved']: errors.append(f"summary field-scoped NEPSE resolution count must equal {policy['nepse_resolved']}")
     actual_unresolved=sum(r.get("disposition")=="quarantined_unresolved" for r in records)
     actual_user=sum(r.get("disposition")=="resolved_with_user_authoritative_evidence" for r in records)
     actual_nepse=sum(r.get("disposition")=="resolved_with_nepse_field_evidence" for r in records)
     if actual_unresolved!=expected_unresolved: errors.append(f"actual unresolved count must equal {expected_unresolved}, got {actual_unresolved}")
-    if actual_user!=5: errors.append(f"actual user-authoritative resolution count must equal five, got {actual_user}")
-    if actual_nepse!=2: errors.append(f"actual field-scoped NEPSE resolution count must equal two, got {actual_nepse}")
+    if actual_user!=policy['user_resolved']: errors.append(f"actual user-authoritative resolution count must equal {policy['user_resolved']}, got {actual_user}")
+    if actual_nepse!=policy['nepse_resolved']: errors.append(f"actual field-scoped NEPSE resolution count must equal {policy['nepse_resolved']}, got {actual_nepse}")
     csv_ids=[r.get("exception_id") for r in rows]
     if len(csv_ids)!=len(set(csv_ids)): errors.append("duplicate CSV exception_id values")
     csv_by_id={r.get("exception_id"):r for r in rows}
@@ -124,12 +149,14 @@ def validate(json_path: Path, csv_path: Path) -> list[str]:
 def main()->int:
     parser=argparse.ArgumentParser()
     parser.add_argument("--json",required=True,type=Path); parser.add_argument("--csv",required=True,type=Path)
-    args=parser.parse_args(); errors=validate(args.json,args.csv)
+    parser.add_argument("--profile",choices=sorted(PROFILES),default="historical")
+    args=parser.parse_args(); errors=validate(args.json,args.csv,args.profile)
+    policy = PROFILES[args.profile]
     if errors:
         print("FAIL")
         for error in errors: print(f"- {error}")
         return 1
-    print("PASS: 1,339 unique exceptions; 1,332 unresolved; five user-authoritative and two field-scoped NEPSE resolutions.")
+    print(f"PASS: {args.profile} profile; {policy['total']} unique exceptions; {policy['unresolved']} unresolved.")
     return 0
 
 if __name__=="__main__": raise SystemExit(main())

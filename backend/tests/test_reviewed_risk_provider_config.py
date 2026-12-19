@@ -569,6 +569,24 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             third["ledger_head"],
         )
 
+    def test_invalid_candidate_provider_config_never_replaces_active_pin(self):
+        import app.promotion_ledger_rotation as rotation
+        real_loader = rotation.load_reviewed_risk_provider
+        rotation_root = self.root / "rotation-candidate-validation"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        before_config = self.config.read_bytes()
+        with patch.object(rotation, "load_reviewed_risk_provider", side_effect=[
+            real_loader(self.config), ValueError("candidate rejected"),
+        ]):
+            with self.assertRaisesRegex(ValueError, "candidate rejected"):
+                rotation.rotate_promotion_ledger(
+                    self.config, rotation_root=rotation_root, writers_quiesced=True,
+                    signer_id="candidate-validation",
+                    signing_key=b"candidate-validation-signing-key-material-32-bytes",
+                )
+        self.assertEqual(self.config.read_bytes(), before_config)
+        self.assertFalse(list(self.root.glob(".*.candidate-*.tmp")))
     def test_rotation_signer_id_length_is_rejected_before_publication(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
         rotation_root = self.root / "rotation-oversized-signer"

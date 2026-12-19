@@ -160,7 +160,7 @@ class PortfolioAlertRuleCreate(BaseModel):
     rule_type: str
     config: dict
     enabled: StrictBool = False
-    idempotency_key: str = Field(pattern=r"^[0-9a-f]{64}$")
+    idempotency_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class PortfolioAlertRuleEnabled(BaseModel):

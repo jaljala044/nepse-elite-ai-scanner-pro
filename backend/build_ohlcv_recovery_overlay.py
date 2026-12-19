@@ -33,6 +33,29 @@ def _matches_candidate_to_secondary(candidate: dict[str, Any], secondary: dict[s
     return field_match, open_in_range
 
 
+
+
+def _valid_candidate_ohlcv(values: dict[str, Any]) -> bool:
+    numbers = {field: dec(values.get(field)) for field in ("open", "high", "low", "close", "volume")}
+    if any(value is None for value in numbers.values()):
+        return False
+    open_, high, low, close, volume = (numbers[field] for field in ("open", "high", "low", "close", "volume"))
+    return (
+        min(open_, high, low, close) > 0
+        and volume >= 0
+        and low <= min(open_, close)
+        and max(open_, close) <= high
+    )
+
+
+def _matching_secondary_rows(candidate: dict[str, Any], rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    values = candidate.get("candidate_evidence", {}).get("values", {})
+    return [
+        row for row in rows
+        if all(dec(values.get(field)) == dec(row.get(field)) for field in FIELDS)
+        and _matches_candidate_to_secondary(candidate, row)[1]
+    ]
+
 def build_overlay(
     saroj_report: dict[str, Any],
     candidate_report: dict[str, Any],
@@ -88,15 +111,8 @@ def build_overlay(
             else:
                 secondary_rows = row.get("secondary_rows") or [secondary]
                 candidate_values = candidate.get("candidate_evidence", {}).get("values", {})
-                matching_secondary_rows = [
-                    item for item in secondary_rows
-                    if all(dec(candidate_values.get(field)) == dec(item.get(field)) for field in FIELDS)
-                ]
-                open_in_range = any(
-                    _matches_candidate_to_secondary(candidate, item)[1]
-                    for item in matching_secondary_rows
-                )
-                if matching_secondary_rows and open_in_range:
+                matching_secondary_rows = _matching_secondary_rows(candidate, secondary_rows)
+                if matching_secondary_rows:
                     if status == "secondary_date_duplicate_ambiguous":
                         disposition = "secondary_duplicate_ambiguous_candidate_disambiguated"
                     elif status == "secondary_duplicate_identical_rows":
@@ -121,16 +137,7 @@ def build_overlay(
         elif status == "secondary_date_row_missing":
             if candidate is not None:
                 values = candidate.get("candidate_evidence", {}).get("values", {})
-                numbers = {field: dec(values.get(field)) for field in ("open", "high", "low", "close", "volume")}
-                open_, high, low, close, volume = (numbers[field] for field in ("open", "high", "low", "close", "volume"))
-                valid_geometry = (
-                    all(value is not None for value in numbers.values())
-                    and min(open_, high, low, close) > 0
-                    and volume >= 0
-                    and low <= min(open_, close)
-                    and max(open_, close) <= high
-                )
-                if valid_geometry:
+                if _valid_candidate_ohlcv(values):
                     disposition = "owner_approved_secondary_date_missing_candidate"
                     selected_values = values
                 else:

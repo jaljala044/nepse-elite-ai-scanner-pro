@@ -741,9 +741,6 @@ def rotate_promotion_ledger(
         checkpoint_head = published["checkpoint_head"]
         checkpoint_sha256 = published["checkpoint_sha256"]
         updated = dict(current)
-        if "rotation_generation" not in current:
-            updated["rotation_initial_ledger_path"] = str(ledger_path)
-            updated["rotation_initial_ledger_sha256"] = current["ledger_sha256"]
         updated.update({
             "ledger_path": str(root / checkpoint_name),
             "ledger_head": checkpoint_head,

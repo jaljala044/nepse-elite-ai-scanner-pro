@@ -22,7 +22,7 @@ const accountRevisionKey="nepse.chart.account-revision.v1";
 const accountSnapshotKey="nepse.chart.account-snapshot.v1";
 function readAccountSnapshot(){
  const raw=localStorage.getItem(accountSnapshotKey);if(raw===null)return null;
- const value=JSON.parse(raw);
+ let value;try{value=JSON.parse(raw);}catch{throw Error("Invalid committed chart account snapshot.");}
  const ownerValid=value?.ownerKey===null||(typeof value?.ownerKey==="string"&&/^[a-f0-9]{64}$/.test(value.ownerKey));
  const revisionValid=value?.revision===null||(Number.isInteger(value?.revision)&&value.revision>=0);
  if(!value||value.version!==1||!normalizeSettings(value.settings)||!remoteLayoutsValid(value.layouts)
@@ -398,6 +398,7 @@ async function syncRemotePreferences(){
   }
   return true;
  }catch(error){
+  if(String(error?.message||"").includes("Invalid committed chart account snapshot"))remoteConflict=true;
   remoteSyncMessage="Account sync unavailable; changes remain saved in this browser.";
   status("chart-settings-status",remoteSyncMessage);
   status("chart-layout-status",remoteSyncMessage);
@@ -793,7 +794,7 @@ async function load(){const id=++generation;++structureGeneration;rows=[];events
 async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
 let accountBoundAtStartup=false;
-try{accountBoundAtStartup=!!localStorage.getItem(ownerBindingKey);}catch{accountBoundAtStartup=true;}
+try{accountBoundAtStartup=!!readLocalOwner();}catch{accountBoundAtStartup=true;remoteConflict=true;}
 if(accountBoundAtStartup){
  syncSettings(defaultSettings(),true);
  const list=el("chart-layout-list");
@@ -802,7 +803,14 @@ if(accountBoundAtStartup){
  restoreIndicatorSettings();
  refreshLayouts();
 }
-void initializeRemotePreferences();
+void initializeRemotePreferences().finally(()=>{
+ // Keep owner-bound data hidden until the owner check completes. If the
+ // endpoint is unavailable, preserve the existing browser-local fallback.
+ if(!remoteConflict){
+  try{restoreIndicatorSettings();refreshLayouts();}
+  catch{status("chart-settings-status","Browser preferences could not be restored safely.");}
+ }
+});
 const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
 for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}
 for(const action of ["save","load","delete"])el("chart-layout-"+action)?.addEventListener("click",()=>{void layoutAction(action);});

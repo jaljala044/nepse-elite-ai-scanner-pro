@@ -113,9 +113,16 @@ signed history. At either ceiling, continuation fails closed with the prior
 config pin and all existing artifacts preserved. Raising capacity or moving
 history requires a separately provisioned, independently reviewed archival
 trust anchor; operators must not delete artifacts or reset the counter to
-bypass the limit. The exact-head
-backend test run for these latest additions is pending; do not treat
-implementation or test addition as test acceptance.
+bypass the limit.
+
+Exact-head validation for PR #735 commit
+`2f47e5f6aa23fd46ceccf53437ab5d8ad30c12be` completed on 2026-12-19:
+all nine required workflow groups passed, including backend tests, backend
+contract tests, OHLCV exception-ledger validation, repeated-adjacent candidate
+audit, archive-row audit, integrated evidence audit, Docker persistence,
+dependency governance, and staging deployment acceptance. The backend suite
+reported 2,583 passing tests. This records CI evidence only; it does not replace
+independent security acceptance or operational rollout gates.
 
 ## Remaining operational protocol
 

@@ -172,6 +172,8 @@ because their old Desktop path is absent.
   Production HOLD; AI/BUY disabled; canonical admissions zero unless separately
   authorized under the existing release policy.
 
+For command-line downloads, use the shared master-data helper documented in [the owner archive policy PR](https://github.com/jaljala044/Nepse-master-data/pull/155). Do not duplicate download implementations in the application repository. Browser downloads require explicit destination selection.
+
 ## Change log
 
 - 2026-11-29: Project owner clarified that evidence may come from any credible source;

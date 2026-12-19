@@ -303,6 +303,23 @@ class PortfolioServiceTests(unittest.TestCase):
                 rule_type="price_above", config={"threshold": "120"},
             )
 
+    def test_closed_holding_preference_remains_supported_and_reopened_alert_is_allowed(self):
+        self.tx("BUY", "2", "100", "0", "2026-01-01")
+        self.tx("SELL", "2", "110", "0", "2026-01-02")
+        preference = service.set_holding_preference(
+            self.owner, self.portfolio["id"], symbol="CFCL",
+            horizon="short_term", risk_preference="balanced",
+        )
+        self.assertEqual(preference["symbol"], "CFCL")
+        self.assertEqual(service.list_alert_rules(self.owner, self.portfolio["id"]), [])
+        self.tx("BUY", "3", "105", "0", "2026-01-03")
+        self.tx("SELL", "1", "110", "0", "2026-01-04")
+        created = service.create_alert_rule(
+            self.owner, self.portfolio["id"], symbol="CFCL",
+            rule_type="price_above", config={"threshold": "120"},
+        )
+        self.assertFalse(created["enabled"])
+
     def test_alert_rule_configuration_is_strict_and_typed(self):
         self.tx("BUY", "1", "100", "0", "2026-01-01")
         cases = [

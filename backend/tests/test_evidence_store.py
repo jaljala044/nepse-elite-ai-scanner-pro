@@ -1,8 +1,10 @@
 import hashlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
+from app import evidence_store
 from app.evidence_store import load_evidence_records, persist_evidence_batch
 from app.raw_capture import build_capture_manifest
 

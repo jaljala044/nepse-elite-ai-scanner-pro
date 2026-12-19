@@ -76,3 +76,12 @@ assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML/,
   "portfolio and alert content must be rendered through text-safe DOM APIs");
 
 console.log("Private portfolio web contract checks passed.");
+
+assert.match(js, /touchOption\.hidden = type === "indicator_cross"/,
+  "indicator-cross rules must not expose the unsupported Touch direction");
+assert.match(js, /alertDraftPortfolioId/,
+  "alert drafts must remain bound to the portfolio selected when editing began");
+assert.match(js, /const refreshed = await refresh\(target\)/,
+  "alert toggle/delete/create must check the post-write portfolio readback result");
+assert.match(js, /state\.generation !== generation \+ 1/,
+  "stale alert completions must not update a newer portfolio selection");

@@ -53,13 +53,25 @@ def reconstruct_records(rows: list[dict[str, str]]) -> dict[str, Any]:
     }
 
 
+def _require_session_path(path: str, day: str, label: str) -> Path:
+    resolved = Path(path)
+    if resolved.name != f"{day}.csv" or resolved.parent.name != day[:4]:
+        raise ValueError(f"{label} path/session mismatch: {path} != {day}")
+    return resolved
+
+
 def verify_manifest(manifest: dict[str, Any], source_root: Path) -> dict[str, int]:
     source = manifest["source_repositories"]["history"]
     commit = source["commit_sha"]
     if commit != "c87b9d774fdd3ee46c3e96af9b72c810347ef47":
         raise ValueError(f"unexpected historical source commit: {commit}")
 
-    files = {item["date"]: item["history"] for item in manifest["floorsheet_files"]}
+    files = {}
+    for item in manifest["floorsheet_files"]:
+        day = item["date"]
+        if day in files:
+            raise ValueError(f"duplicate floorsheet manifest date: {day}")
+        files[day] = item["history"]
     for record in manifest["records"]:
         day = record["date"]
         verification = record["verification"]

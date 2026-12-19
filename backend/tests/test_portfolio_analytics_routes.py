@@ -209,9 +209,9 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         self.assertEqual(evaluated.json()["results"][0]["status"], "unavailable")
         # admitted server-side evidence resolves and can trigger
         rid = self._seed_admitted_mark("NABIL", "200")
-        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
-                                     headers=self.headers,
-                                     json={"marks": {"NABIL": rid}})
+        evaluated = self.client.post(
+            f"/v1/portfolios/{self.pid}/alerts/evaluate?as_of=2026-11-30",
+            headers=self.headers, json={"marks": {"NABIL": rid}})
         self.assertEqual(evaluated.json()["results"][0]["status"], "triggered")
 
     def test_holding_plan_and_sizing_routes(self):

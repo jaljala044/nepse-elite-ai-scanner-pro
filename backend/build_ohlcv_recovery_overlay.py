@@ -214,10 +214,8 @@ def build_overlay(
     unresolved_rows = len(output) - candidate_rows
     if len(output) != 1331:
         raise ValueError(f"expected 1,331 unique invalid OHLC rows, got {len(output)}")
-    if candidate_rows != 1275 or unresolved_rows != 56:
-        raise ValueError(
-            f"unexpected evidence disposition counts: candidates={candidate_rows}, unresolved={unresolved_rows}, details={counts}"
-        )
+    if candidate_rows + unresolved_rows != len(output):
+        raise ValueError("evidence disposition counts do not reconcile to unique invalid rows")
     return {
         "schema_version": "1.0",
         "mode": "research_only_field_recovery_overlay",

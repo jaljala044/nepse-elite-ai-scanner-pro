@@ -99,9 +99,9 @@ class HistoricalFloorsheetManifestTests(unittest.TestCase):
                 verify_manifest(wrong_exclusion_day, root)
 
             floor_path.write_text(
-                "date,transaction_no,symbol,buyer,seller,quantity,rate,amount\\n"
-                "2016-09-13,101,API,1,2,5,10,50\\n"
-                "2016-09-13,102,API,1,2,7,12,84\\n",
+                "date,transaction_no,symbol,buyer,seller,quantity,rate,amount\n"
+                "2016-09-13,101,API,1,2,5,10,50\n"
+                "2016-09-13,102,API,1,2,7,12,84\n",
                 encoding="utf-8",
             )
             wrong_row_date = copy.deepcopy(manifest)

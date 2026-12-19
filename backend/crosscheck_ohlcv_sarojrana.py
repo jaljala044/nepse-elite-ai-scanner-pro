@@ -43,7 +43,7 @@ def _decimal(value: Any):
 
 
 def git_blob_sha1(content: bytes) -> str:
-    header = f"blob {len(content)}\\0".encode("ascii")
+    header = f"blob {len(content)}\0".encode("ascii")
     return hashlib.sha1(header + content).hexdigest()
 
 
@@ -203,7 +203,7 @@ def main() -> int:
     args = parser.parse_args()
     report = reconcile(json.loads(args.audit_report.read_text(encoding="utf-8")), args.source_root)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(report["counts"], indent=2))
     return 0
 

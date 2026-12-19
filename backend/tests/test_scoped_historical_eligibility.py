@@ -51,3 +51,30 @@ class ScopedEligibilityTests(unittest.TestCase):
                              lifecycle={"listing_date": "2026-11-30"})
         self.assertEqual(result["pre_window_traded_warmup_count"], 0)
         self.assertFalse(result["review_candidate"])
+
+    @patch("app.scoped_historical_eligibility.audit_scope")
+    def test_coverage_excludes_prelisting_and_warmup(self, audit):
+        audit.return_value = {"audit_start": "2023-11-29", "scope_start": "2023-11-30",
+            "scope_end": "2026-11-30", "groups": {"verified_open": [
+                "2023-11-29", "2023-11-30", "2026-11-29", "2026-11-30"],
+            "verified_closed": [], "unresolved": []}}
+        result = self.review([record("2026-11-30")],
+                             lifecycle={"listing_date": "2026-11-29"})
+        self.assertEqual(result["in_window_expected_active_sessions"], 2)
+        self.assertEqual(result["in_window_classified_active_sessions"], 1)
+        self.assertEqual(result["in_window_classified_coverage"], 0.5)
+        self.assertFalse(result["review_candidate"])
+        self.assertFalse(result["training_allowed"])
+
+    def test_empty_denominator_is_unknown(self):
+        result = self.review([])
+        self.assertIsNone(result["in_window_classified_coverage"])
+
+    def test_bad_record_fails_closed(self):
+        for value in (None, {}, "bad"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.review([value])
+
+    def test_extended_window_not_operational_review(self):
+        with self.assertRaises(ValueError):
+            self.review([], years=None)

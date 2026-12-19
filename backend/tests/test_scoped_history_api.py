@@ -101,6 +101,26 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertIsNone(
             _warmup_start(calendar, "2025-02-01", "2026-11-30T12:00:00Z", 1))
 
+    def test_legacy_dates_do_not_satisfy_warmup(self):
+        calendar = {
+            day: {"status": "verified_open", "verified_at_utc": day + "T08:00:00Z"}
+            for day in ("2014-12-31", "2015-01-01")
+        }
+        cutoff = "2018-01-02T00:00:00Z"
+        self.assertIsNone(api._warmup_start(calendar, "2015-01-02", cutoff, 2))
+        self.assertEqual(api._warmup_start(calendar, "2015-01-02", cutoff, 1),
+                         date(2015, 1, 1))
+
+    def test_early_cutoffs_respect_exchange_local_scope(self):
+        with patch.object(api, "_load_inputs") as load:
+            with self.assertRaisesRegex(api.InvalidScopedCutoff, "predates_retained_scope"):
+                api.evaluate_scoped_history("NABIL", "2014-12-31T18:14:59Z")
+            load.assert_not_called()
+        result = api.evaluate_scoped_history("NABIL", "2014-12-31T18:15:00Z")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["scope"]["scope_start"], "2015-01-01")
+        self.assertIn("rolling_window_predates_retained_scope", result["blockers"])
+
     def test_point_in_time_availability_rejects_naive_and_late_evidence(self):
         from app.scoped_history_api import _available_at_not_after
         cutoff = datetime.fromisoformat("2026-11-30T12:00:00+00:00")

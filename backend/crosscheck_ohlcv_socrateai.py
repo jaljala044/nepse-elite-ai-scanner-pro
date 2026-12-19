@@ -65,6 +65,7 @@ def unmatched_classification(status: str) -> str:
         "download_error": "external_download_error",
         "not_published": "external_file_not_published",
         "symbol_not_in_external_file": "symbol_not_in_external_file",
+        "duplicate_symbol_rows": "external_duplicate_symbol_ambiguous",
     }.get(status, "unclassified_external_status")
 
 
@@ -148,12 +149,18 @@ def _fetch_external_day(
     content = response.content
     reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
     rows = {}
+    duplicate_symbols: set[str] = set()
     for row in reader:
         symbol = str(row.get("symbol") or "").strip().upper()
-        if symbol:
-            rows[symbol] = {field: row.get(field) for field in FIELDS}
+        if not symbol:
+            continue
+        if symbol in rows:
+            duplicate_symbols.add(symbol)
+            continue
+        rows[symbol] = {field: row.get(field) for field in FIELDS}
     return {
         "date": day, "status": "downloaded", "rows": rows,
+        "duplicate_symbols": sorted(duplicate_symbols),
         "sha256": hashlib.sha256(content).hexdigest(),
         "bytes": len(content), "url": url,
     }
@@ -196,6 +203,12 @@ def crosscheck(
         elif external_day["status"] == "not_published":
             record = {**item, "external_status": "not_published",
                       "classification": unmatched_classification("not_published"), "source_comparisons": {}}
+        elif symbol in external_day.get("duplicate_symbols", []):
+            record = {
+                **item, "external_status": "duplicate_symbol_rows",
+                "classification": unmatched_classification("duplicate_symbol_rows"),
+                "source_comparisons": {},
+            }
         elif symbol not in external_day["rows"]:
             record = {**item, "external_status": "symbol_not_in_external_file",
                       "classification": unmatched_classification("symbol_not_in_external_file"), "source_comparisons": {}}

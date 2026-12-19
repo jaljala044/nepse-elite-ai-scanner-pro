@@ -590,7 +590,7 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                 WHERE id=? AND {_DUE_OUTBOX}""",
                 ("provider_pending" if recover else "claimed",
                  token, worker, None if recover else lease_until, lease_until if recover else None,
-                 cand["id"], moment_iso, moment_iso))
+                 cand["id"], moment_iso, moment_iso, moment_iso))
             if cur.rowcount == 1:
                 claimed.append({"id": cand["id"], "claim_token": token, "adapter": adapter,
                                 "recover": recover, "scope": cand["recovery_scope"] if recover else scope})

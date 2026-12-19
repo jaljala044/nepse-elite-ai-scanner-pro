@@ -218,9 +218,33 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
         os.close(fd)
 
 
+def _validate_proposed_provider_config(config_path: Path, config_bytes: bytes) -> None:
+    """Validate a proposed pin from a private temp file before replacing the live config."""
+    temp_path = config_path.with_name(
+        f".{config_path.name}.validate-{secrets.token_hex(12)}.tmp")
+    fd = os.open(
+        str(temp_path),
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
+        0o600,
+    )
+    try:
+        _write_all(fd, config_bytes)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    try:
+        if load_reviewed_risk_provider(temp_path) is None:
+            raise ValueError("rotation_proposed_provider_config_invalid")
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
 def _atomic_replace_config(config_path: Path, config_bytes: bytes,
                            expected_config_bytes: bytes,
                            failure_hook: Callable[[str], None] | None) -> None:
+    # rotate_promotion_ledger holds the stable <config>.rotation.lock for
+    # this entire read/compare/replace transaction. Operator tooling that edits
+    # this file must acquire that same sidecar lock before writing.
     parent = config_path.parent
     if parent.resolve(strict=True) != parent:
         raise ValueError("rotation_config_parent_not_canonical")
@@ -549,10 +573,16 @@ def rotate_promotion_ledger(
         updated_bytes = (json.dumps(
             updated, sort_keys=True, separators=(",", ":"),
         ) + "\n").encode("utf-8")
+        if len(manifest_bytes) > 256 * 1024:
+            raise ValueError("rotation_manifest_size_limit_exceeded")
+        if len(updated_bytes) > 1024 * 1024:
+            raise ValueError("rotation_provider_config_size_limit_exceeded")
+        _validate_proposed_provider_config(config, updated_bytes)
         _atomic_replace_config(
             config, updated_bytes, current_config_bytes, failure_hook,
         )
-        load_reviewed_risk_provider(config)
+        if load_reviewed_risk_provider(config) is None:
+            raise ValueError("rotation_provider_reload_failed")
         return {
             "generation": generation,
             "archive_path": str(root / archive_name),

@@ -70,11 +70,16 @@ create-only publication for archive, checkpoint, and manifest files. It writes
 with exclusive creation, sets artifacts read-only, fsyncs each file, and fsyncs
 the artifact directory before changing configuration. The provider config is
 written to a private temporary file, fsynced, atomically replaced, and followed
-by a parent-directory fsync. A stale-config comparison prevents overwriting a
-concurrent operator edit. No existing archive is overwritten or deleted.
+by a parent-directory fsync. A stale-config comparison and a stable config-sidecar lock protect the
+read/compare/replace transaction. The lock is
+`<rotation-config-filename>.rotation.lock`, independent of the changing
+ledger/checkpoint pin. Every automated or operator config edit must acquire
+that same lock; uncoordinated manual edits while rotation is active are
+unsupported. No existing archive is overwritten or deleted.
 
-A stable sidecar lock coordinates current appenders with rotation, and rotation
-also locks the current ledger inode for compatibility with older appenders.
+The stable config-sidecar lock coordinates current appenders with rotation,
+and rotation also locks the current ledger inode for compatibility with older
+appenders.
 For the initial handoff from a legacy ledger, the caller must explicitly attest
 that all writer/provider processes are quiesced and restarted/reloaded. The API
 refuses a maintenance rotation without that attestation. This remains an
@@ -97,13 +102,23 @@ Synthetic tests cover artifact tampering, provider startup, create-only
 publication, multi-generation active-set compatibility, signed continuation
 appends, idempotent retries from stale checkpoint paths and superseded decisions
 in prior generations, capacity-triggered two-generation revocation, pre-pin
-continuation crashes, and post-replacement crashes. The history verifier is
-bounded to 1,024 generations and 512 MiB of cumulative manifest/archive/
-checkpoint reads per retry; exceeding either limit fails closed. The exact-head
+continuation crashes, and post-replacement crashes. The history verifier is bounded to 65,536 generations and 512 MiB of cumulative
+manifest/archive/checkpoint reads per retry, including predecessor-manifest
+discovery; exceeding either limit fails closed. Predecessor lookup is by the
+pinned manifest digest across regular JSON manifests in the private root, not
+by a publisher-specific filename convention. The exact-head
 backend test run for these latest additions is pending; do not treat
 implementation or test addition as test acceptance.
 
 ## Remaining operational protocol
+
+After every successful pin advance, the publisher validates the proposed
+provider configuration before replacing the working pin and validates the
+installed pin afterward. This is not a hot reload of an already-running API
+process: the process manager must reload/restart the reviewed-risk provider,
+then verify that its active generation and manifest digest match the new
+configuration before any recommendation workflow resumes. Keep production
+admission and AI/BUY activation disabled until that runtime read-back succeeds.
 
 - The signed continuation-generation path is implemented. Every configured
   post-handoff append publishes a new immutable generation and atomically

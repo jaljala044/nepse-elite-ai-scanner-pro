@@ -570,8 +570,20 @@ def rotate_promotion_ledger(
         ) + "\n").encode("utf-8")
         if len(updated_bytes) > 1024 * 1024:
             raise ValueError("rotation_provider_config_size_limit_exceeded")
-        if len(updated_bytes) > 1024 * 1024:
-            raise ValueError("rotation_provider_config_size_limit_exceeded")
+        additions = []
+        if intermediate is not None:
+            additions.append((
+                intermediate["archive_bytes"], intermediate["checkpoint_bytes"],
+                intermediate["manifest_bytes"],
+            ))
+        additions.append((
+            published["archive_bytes"], published["checkpoint_bytes"],
+            published["manifest_bytes"],
+        ))
+        _assert_history_budget(root, additions)
+        if intermediate is not None:
+            write_generation(intermediate, "intermediate_")
+        write_generation(published)
         _atomic_replace_config(
             config, updated_bytes, current_config_bytes, failure_hook,
         )

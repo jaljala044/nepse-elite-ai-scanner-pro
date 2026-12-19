@@ -119,7 +119,12 @@ class BrokerDailyHistoryStore:
             con.close()
 
     def _connect(self):
-        return duckdb.connect(self.database_path)
+        con = duckdb.connect(self.database_path)
+        # Serialized TIMESTAMPTZ values are pinned to UTC. DuckDB otherwise
+        # renders them in the host timezone, making read-back depend on the
+        # machine's TZ (e.g. +04 or +05:45 instead of +00).
+        con.execute("SET TimeZone = 'UTC'")
+        return con
 
     def append_validated_daily_batch(
         self, report: IngestionReport, *, coverage_manifest: dict,

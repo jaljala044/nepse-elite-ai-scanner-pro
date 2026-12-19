@@ -21,6 +21,15 @@ class NabilStagingAuthProbeTests(unittest.TestCase):
             "valid_json": True, "status": 404, "payload": payload
         }))
 
+    def test_generic_not_found_does_not_prove_route_exists(self):
+        payload = PROBE._safe_payload({"detail": "Not Found"})
+        self.assertFalse(PROBE._route_contract("candidate_history", {
+            "valid_json": True, "status": 404, "payload": payload
+        }))
+        self.assertFalse(PROBE._route_contract("intraday_chart", {
+            "valid_json": True, "status": 404, "payload": payload
+        }))
+
     def test_daily_chart_unavailable_contract(self):
         payload = PROBE._safe_payload({"symbol": "NABIL", "status": "UNAVAILABLE"})
         self.assertTrue(PROBE._route_contract("daily_chart", {

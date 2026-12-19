@@ -393,7 +393,8 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
         if not item.name.startswith(("archive-", "checkpoint-", "manifest-")):
             continue
         info = item.lstat()
-        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
+                or stat.S_IMODE(info.st_mode) & 0o277):
             raise ValueError("rotation_history_artifact_type_invalid")
         if item.name not in proposed:
             total += info.st_size

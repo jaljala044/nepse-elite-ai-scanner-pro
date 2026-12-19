@@ -19,13 +19,15 @@ def _owner(request: Request):
 
 
 def _database():
-    connection = _connect()
+    connection = None
     try:
+        connection = _connect()
         cp.initialize(connection)
-    except BaseException:
-        connection.close()
-        raise
-    return connection
+        return connection
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        if connection is not None:
+            connection.close()
+        raise HTTPException(503, "Chart preferences unavailable", headers=NO_STORE) from exc
 
 
 class PreferenceReplacement(BaseModel):
@@ -60,7 +62,7 @@ def put_chart_preferences(payload: PreferenceReplacement, owner: str = Depends(_
         except ValueError as exc:
             raise HTTPException(422, "Invalid chart preference snapshot", headers=NO_STORE) from exc
         return Response(
-            content=__import__("json").dumps(result, separators=(",", ":")),
+            content=json.dumps(result, separators=(",", ":")),
             media_type="application/json", headers=NO_STORE,
         )
     except HTTPException:
@@ -75,10 +77,27 @@ def put_chart_preferences(payload: PreferenceReplacement, owner: str = Depends(_
 def delete_chart_preferences(owner: str = Depends(_owner)):
     connection = _database()
     try:
-        connection.execute("DELETE FROM chart_preferences WHERE owner=?", (owner,))
+        if connection.in_transaction:
+            raise ValueError("Chart preference deletion requires idle connection")
+        connection.execute("BEGIN IMMEDIATE")
+        current = cp.read(connection, owner)
+        if current["revision"] >= cp.MAX_REVISION:
+            raise ValueError("Chart preference revision exhausted")
+        tombstone = {"schema_version": 1, "settings": cp.factory_settings(), "layouts": []}
+        encoded = json.dumps(tombstone, sort_keys=True, separators=(",", ":"))
+        next_revision = current["revision"] + 1
+        updated_at = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+        connection.execute("""
+            INSERT INTO chart_preferences(owner, revision, snapshot, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(owner) DO UPDATE SET revision=excluded.revision,
+                snapshot=excluded.snapshot, updated_at=excluded.updated_at
+        """, (owner, next_revision, encoded, updated_at))
         connection.commit()
         return Response(status_code=204, headers=NO_STORE)
-    except (OSError, sqlite3.Error) as exc:
+    except (OSError, sqlite3.Error, ValueError) as exc:
+        if connection.in_transaction:
+            connection.rollback()
         raise HTTPException(503, "Chart preferences unavailable", headers=NO_STORE) from exc
     finally:
         connection.close()

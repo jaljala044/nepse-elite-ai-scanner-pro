@@ -366,9 +366,19 @@ async function resolveRemoteConflict(choice){
    }
    if(choice==="local"){
     await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
-     localStorage.setItem(ownerBindingKey,latest.owner_key);
-     currentOwnerKey=latest.owner_key;remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
-     markRemoteDirty();
+     const before={owner:localStorage.getItem(ownerBindingKey),dirty:localStorage.getItem(syncStateKey),generation:localStorage.getItem(syncGenerationKey)};
+     const runtime={remoteRevision,remoteReady,remoteConflict,currentOwnerKey};
+     try{
+      localStorage.setItem(ownerBindingKey,latest.owner_key);
+      currentOwnerKey=latest.owner_key;remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
+      markRemoteDirty();
+     }catch(error){
+      try{if(before.owner===null)localStorage.removeItem(ownerBindingKey);else localStorage.setItem(ownerBindingKey,before.owner);}catch{}
+      try{if(before.dirty===null)localStorage.removeItem(syncStateKey);else localStorage.setItem(syncStateKey,before.dirty);}catch{}
+      try{if(before.generation===null)localStorage.removeItem(syncGenerationKey);else localStorage.setItem(syncGenerationKey,before.generation);}catch{}
+      remoteRevision=runtime.remoteRevision;remoteReady=runtime.remoteReady;remoteConflict=runtime.remoteConflict;currentOwnerKey=runtime.currentOwnerKey;
+      throw error;
+     }
     });
     const committed=await syncRemotePreferences();
     if(!committed){

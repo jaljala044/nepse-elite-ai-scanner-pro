@@ -23,15 +23,8 @@ WEIGHTS = {
     "sector": 0.05,
     "smc": 0.05,
 }
-RATING_BANDS = (
-    (95, "Elite Opportunity"),
-    (90, "Potential Market Leader"),
-    (85, "Strong Buy Candidate"),
-    (80, "Buy Watchlist"),
-    (70, "Developing Setup"),
-    (60, "Monitor"),
-    (0, "Ignore"),
-)
+# These weights are experimental and have not been calibrated on untouched
+# out-of-sample data. Never turn this aggregate into an opportunity label.
 
 
 def _number(value):
@@ -64,9 +57,11 @@ def _score(components):
 
 
 def _rating(score, coverage):
-    if score is None or coverage < 0.75:
-        return "Unrated - insufficient component coverage"
-    return next(label for floor, label in RATING_BANDS if score >= floor)
+    # A descriptive-only status is deliberate even at 100% coverage: full
+    # coverage does not validate the weights or rating thresholds.
+    if score is None or coverage < 1.0:
+        return "Descriptive only - incomplete components; not rankable"
+    return "Descriptive only - uncalibrated; not a recommendation"
 
 
 def _valid_levels(plan):
@@ -110,13 +105,17 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
     stage2 = stage2 if isinstance(stage2, dict) else {}
     structure = stage2.get("structure") if isinstance(stage2.get("structure"), dict) else {}
     plan = plan if isinstance(plan, dict) else {}
-    raw_refs = evidence_refs if isinstance(evidence_refs, (list, tuple, set)) else []
-    refs = sorted({x.strip() for x in raw_refs if isinstance(x, str) and x.strip()})
+    raw_refs = evidence_refs if isinstance(evidence_refs, (list, tuple, set)) else None
+    refs_valid = raw_refs is not None and all(
+        isinstance(x, str) and bool(x.strip()) for x in raw_refs
+    )
+    refs = sorted({x.strip() for x in raw_refs if isinstance(x, str) and x.strip()}) if raw_refs is not None else []
     raw_level_refs = plan.get("evidence_refs", [])
-    if not isinstance(raw_level_refs, (list, tuple, set)):
-        raw_level_refs = []
+    level_refs_valid = isinstance(raw_level_refs, (list, tuple, set)) and all(
+        isinstance(x, str) and bool(x.strip()) for x in raw_level_refs
+    )
     level_refs = sorted({x.strip() for x in raw_level_refs
-                         if isinstance(x, str) and x.strip()})
+                         if isinstance(x, str) and x.strip()}) if level_refs_valid else []
     score, coverage, accepted, missing = _score(stage2.get("components"))
     rating = _rating(score, coverage)
     quality = str(stage1.get("data_quality", "LOW")).upper()
@@ -138,8 +137,12 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
         hard_failures.append("liquidity_gate_failed_or_unknown")
     if stage1.get("market_tradeable") is not True:
         hard_failures.append("market_gate_failed_or_unknown")
-    if not refs:
+    if not refs_valid:
+        hard_failures.append("malformed_stage_evidence_references")
+    elif not refs:
         hard_failures.append("missing_stage_evidence_references")
+    if not level_refs_valid:
+        hard_failures.append("malformed_level_evidence_references")
 
     if hard_failures:
         reasons.extend(hard_failures)
@@ -151,8 +154,8 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
             action, subtype = "NO_TRADE", "AVOID_NEW_ENTRY"
     elif levels is None or not level_refs:
         reasons.append("evidence_backed_entry_stop_t1_and_level_references_required")
-    elif coverage < 0.75:
-        reasons.append("stage2_component_coverage_below_75_percent")
+    elif coverage < 1.0:
+        reasons.append("all_eight_stage2_components_required_for_trade_decision")
     elif score is None or score < 70:
         reasons.append("score_below_developing_setup_threshold")
     elif rr < 2:
@@ -202,7 +205,7 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
         "missing_components": missing,
         "rating": rating,
         "data_quality": quality,
-        "confidence": "LOW" if hard_failures or coverage < 0.75 or action == "NO_TRADE" else (
+        "confidence": "LOW" if hard_failures or coverage < 1.0 or action == "NO_TRADE" else (
             "HIGH" if quality == "HIGH" and coverage == 1 and len(refs) >= 3 and len(level_refs) >= 1 else "MEDIUM"
         ),
         "entry_zone": (

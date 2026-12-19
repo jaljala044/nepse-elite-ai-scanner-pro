@@ -29,6 +29,8 @@ from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
 
 from .horizon_research_api import router as horizon_research_router
+from .chart_preferences_api import router as chart_preferences_router
+from .chart_preferences_security import ChartPreferencesSecurity
 from .reviewed_risk_provider import load_reviewed_risk_provider
 import logging
 import csv
@@ -59,7 +61,9 @@ async def horizon_validation_errors(request: Request, exc: RequestValidationErro
 
 
 app.add_middleware(BrokerResearchSecurity)
+app.add_middleware(ChartPreferencesSecurity)
 app.include_router(horizon_research_router)
+app.include_router(chart_preferences_router)
 
 # Install only an explicitly pinned, operator-provisioned evidence configuration.
 # Missing/invalid configuration leaves the authenticated research route NO_TRADE.

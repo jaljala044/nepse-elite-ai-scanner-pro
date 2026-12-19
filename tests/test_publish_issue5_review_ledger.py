@@ -16,11 +16,11 @@ class PublishIssue5ReviewLedgerTests(unittest.TestCase):
         source = root / "input.csv"
         fields = ["repository","commit_sha","path","file_sha256","symbol",
                   "previous_date","current_date","previous_csv_line","current_csv_line",
-                  "calendar_day_gap","ohlc_bounds_valid"]
+                  "calendar_day_gap","ohlc_bounds_valid","previous_calendar_status",\n                  "current_calendar_status","project_session_gap","session_join_classification"]
         rows = [
-            ["repo/a","a"*40,"x.csv","b"*64,"AAA","2024-01-01","2024-01-02","2","3","1","True"],
-            ["repo/a","a"*40,"x.csv","b"*64,"AAA","2024-01-03","2024-01-06","4","5","3","True"],
-            ["repo/b","c"*40,"y.csv","d"*64,"BBB","2024-01-01","2024-01-02","2","3","1","False"],
+            ["repo/a","a"*40,"x.csv","b"*64,"AAA","2024-01-01","2024-01-02","2","3","1","True","project_accepted_open","project_accepted_open","1","adjacent_project_sessions_review"],
+            ["repo/a","a"*40,"x.csv","b"*64,"AAA","2024-01-03","2024-01-06","4","5","3","True","project_accepted_open","project_accepted_open","3","intervening_project_sessions_missing_from_source_review"],
+            ["repo/b","c"*40,"y.csv","d"*64,"BBB","2014-12-29","2014-12-30","2","3","1","False","project_accepted_open","verified_closed","","explicit_closure_date_conflict_review"],
         ]
         with source.open("w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f); writer.writerow(fields); writer.writerows(rows)
@@ -44,6 +44,12 @@ class PublishIssue5ReviewLedgerTests(unittest.TestCase):
             self.assertEqual(manifest1["counts"]["candidate_rows"], 3)
             self.assertEqual(manifest1["counts"]["invalid_ohlc_geometry"], 1)
             self.assertEqual(manifest1["counts"]["multi_day_or_unparseable_date_gap"], 1)
+            self.assertEqual(manifest1["counts"]["in_scope_2015_plus_rows"], 2)
+            self.assertEqual(manifest1["counts"]["pre_2015_legacy_review_only_rows"], 1)
+            self.assertEqual(manifest1["counts"]["session_join_classification_counts"]["adjacent_project_sessions_review"], 1)
+            self.assertEqual(manifest1["counts"]["session_join_classification_counts"]["intervening_project_sessions_missing_from_source_review"], 1)
+            self.assertEqual(manifest1["counts"]["source_occurrence_disposition_counts"]["INVALID_OHLC_QUARANTINED"], 1)
+            self.assertEqual(manifest1["counts"]["source_occurrence_disposition_counts"]["MISSING_PROJECT_SESSIONS_REVIEW"], 1)
             self.assertFalse(manifest1["counts"]["canonical_promotion_allowed"])
 
     def test_unexpected_validator_findings_fail_closed(self):

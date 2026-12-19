@@ -1,0 +1,20 @@
+name: Issue 5 weekly closure selector tests
+on:
+  pull_request:
+    paths:
+      - "scripts/rank_issue5_weekly_closure_batches.py"
+      - "tests/test_issue5_weekly_closure_selector.py"
+      - ".github/workflows/issue5-weekly-closure-selector.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  selector-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Run focused selector tests
+        run: python -m unittest discover -s tests -p 'test_issue5_weekly_closure_selector.py' -v

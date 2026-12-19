@@ -1,7 +1,200 @@
+## November 30, 2026 integration checkpoint (second pass)
+
+Continuation of the morning checkpoint after dependency integration. All merges are squash merges on exact reviewed head SHAs with green required checks; no self-approval of own changes.
+
+### Integrated to main
+
+- **#488 P01 evidence readiness chain**: #488 merged as `ede9ca6a35` after #494, #495, #496, #497 and #510 merged into its branch. One semantic conflict (#494 scope-bound coverage vs #510 fail-closed unbound evidence) resolved conservatively: scope-bound computation retained for `unbound_subset_checks` diagnostics while all four training gates remain fail-closed pending authenticated scope inventory (`BLOCKED_AUTHENTICATED_SCOPE_INVENTORY_REQUIRED`). Two scope-bound positive tests updated to assert blocked-pending-authenticated-inventory. Local unittest 19/19; CI green on `11d0acf0`/`2064c0eb`.
+- **#486** floorsheet-file validation (2,471 files): rebased onto main, merged.
+- **#487** rolling 3–5 year historical scope policy: merged.
+- **#485** 229 calendar candidates review: merged.
+- **#479, #482, #484, #490, #491, #512, #513, #515**: merged (Issue #5 adjudication binding, shared-validation fix, Issue #20 listing triage, PIT feature-calendar gate, Ignore->NO_TRADE mapping, portfolio decimal idempotency, broker review validation, positive-volume eligibility).
+- **#514** this register: merged.
+- **#518** independent calendar review for 2016-09-03 (new work this session): merged. Verdict CONFIRM_PROPOSED_CLOSED with cross-source timestamp forensics (zeuton byte-identical 09-03/09-04 rows; chukul UTC->NPT mapping shows zero bars for trading 2016-09-03; srijan has bars for exactly one Saturday in 2016). Canonical calendar unchanged pending human approval.
+
+### Retargeted but still draft (need author completion/rebase)
+
+- P01 evidence drafts #498-#508 chain and #499-#502/#507: bases retargeted from merged evidence branches to `main`; now show conflicts and require author rebase. Left as drafts.
+- #503-#506 (OHLCV turnover separation, P01 research summary, first-trade audit/candidates): drafts on p01 branch (now merged); need retarget+rebase.
+- #511/#516 P0 historical integrity chain: draft on `research/p0-historical-integrity`.
+- #320 portfolio Slice A2: dirty draft on `feature/issue-85-portfolio-foundation`.
+- #471 lifecycle first-trade cohort, #474/#475/#477/#478/#480/#481/#483/#517: drafts to main.
+
+### Next ten priority tasks (updated)
+
+| Order | Work | Completion evidence |
+| --- | --- | --- |
+| 1 | Rebase and complete the P01 draft evidence chain (#498-#508, #499-#502, #503-#507) onto main | Green CI per head; independent review records |
+| 2 | Human decision on 2016-09-03 calendar correction (independent review now on file via #518) | Signed calendar change or retained-open rationale |
+| 3 | Recover April 5, 2016 primary trading activity and SKDBL/SAPDBL first-trade identity | Date-matched exchange summary or executed contract + stable security identity |
+| 4 | Adjudicate September 4, 2016 floorsheet 110-contract shortfall (five securities) | Original missing rows or authoritative scope explanation |
+| 5 | Recover March 6 and October 17, 2017 primary session controls | Authenticated daily activity + turnover reconciliation |
+| 6 | Resolve pending lifecycle identities (44 secondary / 237 undated starts) | Dated primary records for listing, first trade, boundaries |
+| 7 | Wire rolling 3–5y coverage (#487 policy) into historical eligibility runtime | Boundary tests + fail-closed integration evidence |
+| 8 | Finish P0 OHLCV integrity chain (#511/#516) and Issue #5 repeated-row adjudication | Field-level decisions with source hashes |
+| 9 | Broker ingestion/reconciliation under #90 and broker-context profiles under #106 | Effective-dated identity, rights, contract/share/NPR totals |
+| 10 | Portfolio foundation under #85 (#462-#466, #472 chain + #320) | Dependency-ordered review, owner-isolation, ledger regressions |
+
+Production recommendations and production backtesting remain gated.
+
+## November 30, 2026 development checkpoint
+
+Snapshot of `main` at `dbcd7d45619691383951ab2db2e00031d88be41b`. Reviewed the open inventory of 191 PRs and 10 standalone issues for overlap and dependencies.
+
+- P01 integration order: #485 → #486 → #487 → #488. No submitted GitHub reviews were recorded on these four PRs. At `92e01a5f0ae6b5d4de4de70c1dd7d3dce28e9bd5`, #488 passed Docker persistence acceptance, backend-tests and Backend contract tests. Each successive head diverges from its stated predecessor in Git ancestry. Compare patch equivalence after each dependency merge, then run CI on the resulting head before integration.
+- Four date dispositions remain pending. #495/#499/#507 provide secondary evidence for April 5, 2016 and SKDBL. #497/#500 document the September 3 date mismatch. #496/#501/#502 provide secondary comparisons for March 6 and October 17, 2017. The September 4 floorsheet completeness shortfall of 110 contracts is a separate reconciliation issue.
+- #505/#506 provide first-trade research leads. Require primary evidence for effective-dated lifecycle facts. Listing notices, trading commencement notices and proof of the first executed trade establish different facts.
+- #487 implements the rolling calendar audit. Runtime eligibility integration remains pending. #494/#498/#508/#510 cover readiness validation and approval binding.
+- #511 reports an exact aggregate match after recovering the 33 November 18 contracts and narrows the separate 110-contract shortfall to five securities. These are pending review. #503 separates OHLCV matching from turnover reconciliation. #515 excludes zero-volume rows marked traded from lifecycle eligibility. Issue #5 and PR #198 remain the repeated-row workstream. Keep unadjudicated rows in review.
+- Issue #90 tracks broker ingestion and reconciliation. #511 adds 50 SEBON roster observations without inferring effective dates. #513 validates broker review inputs. Effective dates, source authorization and full-session controls remain evidence gates.
+- Issue #85 portfolio dashboard stack: #462 → #464 → #465 → #466 → #472. #320 also remains open on its portfolio foundation base. #512 fixes idempotent retries with equivalent decimal formatting.
+
+### Next ten priority tasks
+
+| Order | Work | Completion evidence |
+| --- | --- | --- |
+| 1 | Obtain independent review for #485, then integrate #485–#488 in order | Review records and CI at each final head |
+| 2 | Recover April 5 primary trading activity and SKDBL first trade | Date-matched exchange summary or executed contract plus stable security identity |
+| 3 | Adjudicate September 3 and September 4 separately | Independent signed decisions with immutable evidence references |
+| 4 | Recover March 6 and October 17 primary session controls | Authenticated daily activity and turnover reconciliation |
+| 5 | Resolve pending security lifecycle identities | Dated primary records for listing, first trade and later boundaries |
+| 6 | Wire approved rolling coverage into historical eligibility | Three- and five-year boundary tests and fail-closed integration |
+| 7 | Reconcile invalid OHLCV and turnover exceptions | Field-level decisions with original rows and source hashes |
+| 8 | Resolve Issue #5 repeated rows | Endpoints joined to accepted session evidence, with unresolved rows retained |
+| 9 | Verify broker evidence and controls | Effective-dated identity links, source rights and contract/share/NPR totals |
+| 10 | Integrate the private portfolio foundation under #85 | Dependency-ordered review, owner-isolation and ledger regression tests |
+
+Production recommendations and production backtesting remain gated.
+
+## Latest whole-project live verification — 2026-11-28 (newest exact heads)
+
+This section supersedes earlier PR-head and workflow statements below where they differ. All ten active issue records and the listed active/secondary PRs were re-fetched. No submitted GitHub review/approval was present on the PRs listed here.
+
+### Priority 5 execution refresh
+- **Issue #5 / PR #198:** current PR head `c3d50e050c6729766403737ce68e0ac98f1b7690`, open/draft/mergeable. Exact-head workflows all pass: candidate audit `46065706773`, session join `46065706796`, backend contract `46065706743`, backend tests `46065706872`. Latest artifact `15231005676` is present and not expired; ZIP SHA-256 `a6173b021416da7543ea58bed75bf0fd37f5d6dfe1d1bc5ffd47001b1f29f555`. Downloaded CSV: 196,784 rows / 22 columns; CSV SHA-256 unchanged at `a343c1a4c87fb305415b0ce2b62427753250152e74d69dcb0558b13153cbef1`; four partitions unchanged (194 adjacent project sessions; 176 omitted project-session rows; 15,559 closure-overlap pairs; 180,855 pairs with at least one unlisted date). The explicit-closure partition was endpoint-triaged in Issue #5 comment 7228311263 and all 17 endpoint dates were matched to official NEPSE 2026 holiday descriptions and the pinned API-response hash in comment 7228332923; the latest exact-head reproduction is recorded in comment 7228327545. All pairs remain review-only pending row-level evidence and independent review.
+- **Issue #4 / PR #179:** current head `64c89570521f89b0f36d20ac13e1f66834541c6d`; ledger/backend/contract all pass (runs `46065613900`, `46065613854`, `46065613859`). Open/draft/mergeable; no submitted review. HRL 2026-11-19 remains quarantined unresolved; 1,331 invalid rows remain quarantined.
+- **Issue #20 / PR #177:** current head `86ad9200aa1a427bab3d03b2e25ddb8381ee81ea`; backend and contract pass (`45985035911`, `45985036013`). Open/draft, mergeable=false, no submitted review. The primary 616-date calendar and per-instrument lifecycle/120-session evidence remain incomplete.
+- **Issue #90 / PR #196:** current head `2c913c45835bada4b11f297d2e1dbc883ab78c31`; broker capture regression/backend/contract pass (`46040600783`, `46040600780`, `46040600691`). Open/draft/mergeable, no review. Written source rights and authorized capture remain hard gates.
+- **Issue #106 / PR #216:** current head `c5f1be4b8241475cc35982051437a97666a7d3e1`; backend and contract pass (`46046656739`, `46046656786`). Open/draft, mergeable=false, no review. Research-only; rights, effective-dated sector mapping and verified session/price inputs remain open.
+
+### Remaining project active/secondary items
+- **Issue #134:** still open; candidate index graph/history routes documented, but no reproducible authorized first-party historical payload/schema or verified coverage.
+- **Issue #146:** still open; official NEPSE classification PDF remains historical class evidence only, not an effective-dated sector-membership registry.
+- **Issue #6:** still open; 281 active-equity current snapshot and coverage evidence remain the working basis; lifecycle and rights boundaries unchanged.
+- **Issue #85:** PR #194 head `b086b87b7d672e318e55c915eed511dd0159e0b5` passes portfolio-slice/backend/contract (runs `46046696993`, `46046697027`, `46046697097`); PR #219 head `eb382425c52b96fe0138ab5ee5d225d73c5e47c8` has focused slice test pass but backend and contract fail (`46040258614`, `46040258676`). Both open/draft, no review.
+- **Issue #86:** PR #203 head `755a5cee80ef8c0851be8d1a1882a93f2ed64838`; backend passes (`46004961230`); open/draft, no review. Web/mobile parity, security/legal and operations gates remain.
+- **PR #143:** open, no longer draft, current head `e6313969e67201937df0720714bee70ce08a62bf`; backend and contract fail (`46005642706`, `46005642852`). Do not accept finality gate.
+- **PR #190:** open/draft, current head `90d1239fc9d716eb8211302674b5e917060b439d`; holiday ledger/backend/contract pass (`46063683199`, `46063683201`, `46063683216`); primary circulars and independent review remain.
+- **PR #233:** open/draft, current head `cca72bb96a33402b307451f6e4be112fc507c7b5`; backend passes (`46047709350`); 225/616 positive-activity overlap evidence remains corroborative only, 391 outside the rolling capture remain unknown.
+
+No PR in this refresh has a submitted GitHub approval. Green CI means only code/tests passed at the exact recorded SHA; it is not independent acceptance or permission to promote data. No source OHLCV mutation, forward-fill, canonical/training admission, production broker signal, historical backtest promotion or AI recommendation enablement is authorized.
+
+## Latest Issue #5 execution — explicit-closure endpoint triage (2026-11-28)
+
+After the previous full-artifact verification, the 15,559 explicit-closure candidate-pair partition was re-opened and endpoint-classified:
+- 15,559 unique pairs contain at least one explicit closure endpoint.
+- 18,186 closure-endpoint incidences across 17 distinct dates (all pinned as `verified_closed`); 399 distinct symbols across the two source repositories.
+- 2,627 pairs have both endpoints explicitly closed; 12,932 have exactly one closed endpoint.
+- Previous-endpoint status cross-tab: 7,160 closed, 6,487 project-accepted-open, 1,912 unlisted. Current-endpoint status: 11,026 closed, 4,533 unlisted.
+- Date incidence counts (not unique pair counts): 2026-01-11 632; 2026-01-15 1,232; 2026-01-19 646; 2026-01-30 1,224; 2026-02-15 646; 2026-02-18 1,360; 2026-02-19 1,360; 2026-03-04 1,268; 2026-03-05 1,268; 2026-03-06 1,268; 2026-03-08 634; 2026-03-18 651; 2026-03-27 1,314; 2026-04-14 657; 2026-05-01 1,310; 2026-05-28 1,358; 2026-05-29 1,358.
+- Issue #5 comment [7228311263](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/5#issuecomment-7228311263) records the breakdown and boundaries.
+
+This is triage only, not final disposition: closure on one endpoint does not prove carry-forward, and both-closed pairs remain unresolved as to exact source-row behavior. The 180,855 unlisted-calendar pairs remain unknown. No raw OHLCV edits, weekday inference, forward-fill or promotion. Next execution step is per-date/per-symbol source activity review for the 17 closure dates, then separate unlisted-date batches.
+
 > **2026-11-26 owner decision — current-universe merger identity:** Use the 2026-11-25 current snapshot IDs for surviving successor equities; former merger/acquisition tickers are retired aliases and excluded from current scans. Seven successor mappings are recorded in [the current-universe successor ID policy](CURRENT_UNIVERSE_SUCCESSOR_ID_POLICY_2026-11-26.md): SLBSL/2804, NMLBBL/396, MATRI/694, SMATA/2761, SMPDA/2896, GBLBS/583 and PFL/236. Historical predecessor IDs and validity intervals are **not required for current-universe scanning**; they remain unresolved only for historical research. This does not authorize price-history splicing, cross-boundary indicators/backtests, or training. All other data-integrity, calendar, provenance, licensing and CI gates remain unchanged.
 
 # NEPSE AI — Master Progress, Evidence and Roadmap Register
 **Report date:** 2026-11-25  
+
+## Latest execution refresh — 2026-11-28 (after Priority-5 recheck)
+
+This refresh supersedes earlier status lines below where they conflict. All statuses were re-fetched from GitHub during this work session.
+
+### Current ten active issues
+
+| Priority | Issue | Verified state after this refresh |
+|---:|---|---|
+| 1 | [#5 repeated-OHLCV session join](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/5) | PR #198 head `fc4e7b1fd689769c2efd99b81251264807e4dc0f`; exact-head session join, backend and contract workflows pass. Full 196,784-row artifact `15230486904` is confirmed present and was downloaded/inspected. ZIP SHA-256 `85a0b5750ab1b772aab12f4e55861106106ca76f9c49263c8c45bb6cfd3d8157`; CSV SHA-256 `a343c1a4c87fb305415b0ce2b62427753250152e74d69cdbb0558b13153cbef1`. Mechanical integrity complete; independent row-level dispositions remain open. |
+| 2 | [#4 OHLCV exception ledger](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/4) | PR #179 head `64c89570521f89b0f36d20ac13e1f66834541c6d`; ledger, backend and contract workflows pass (`46065613900`, `46065613854`, `46065613859`). Artifact `15230269033` independently inspected: 1,339 JSON/CSV rows, matching unique IDs, zero field mismatches; ZIP SHA-256 `c93ead6a5c6e605d7dbc0011e937e699a7bbae58ab692990076f09f207ef3685`. Five user-authoritative July keys + two field-scoped NEPSE keys are resolved within their stated scope; HRL 2026-11-19 remains unresolved with project 483.00/483.90 and observed 480.00 lows preserved side by side. No independent PR review. |
+| 3 | [#20 historical continuity/eligibility](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/20) | PR #177 head `86ad9200aa1a427bab3d03b2e25ddb8381ee81ea`; backend and contract runs `45985035911` and `45985036013` pass. PR remains draft, mergeable=false and unreviewed. PR #175 current head `7023664296fa3e9fa920c6cd94452c0408ea3eee` has no exact-head workflow runs; earlier success cited in its body is on a different SHA. Primary 616-date calendar and per-instrument evidence remain incomplete. |
+| 4 | [#90 broker ingestion](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/90) | PR #196 head `2c913c45835bada4b11f297d2e1dbc883ab78c31`; capture regression, backend and contract workflows pass (`46040600783`, `46040600780`, `46040600691`). Draft/unmerged/unreviewed. Written NEPSE source permission and authorized real capture remain blocking. |
+| 5 | [#106 broker price-volume context](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/106) | PR #216 head `c5f1be4b8241475cc35982051437a97666a7d3e1`; backend and contract workflows pass (`46046656739`, `46046656786`). Draft/unmerged/unreviewed; descriptive research-only. Rights, complete session evidence, effective-dated sector mapping and independent replay remain open. |
+| 6 | [#134 historical index endpoint](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/134) | Candidate routes and official datewise-index page schema documented; no reproducible authorized first-party historical response/schema or verified coverage. No index promotion. |
+| 7 | [#146 sector membership](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/146) | New official NEPSE-hosted eight-page classification PDF found for end of Poush 2080 (2024-02-15): 271 listed-company class rows (A 31, B 35, G 70, Z 135). It is historical class evidence, not sector membership or a current/effective-dated registry. Original bytes/hash still need repository preservation; no sector promotion. |
+| 8 | [#6 active equity universe](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/6) | Current 281-symbol snapshot and observed coverage audit remain the current basis. Historical identity/lifecycle, complete rights and per-security eligibility remain separate; supplementary mutual-fund/debenture count checks are not equity-scope blockers. |
+| 9 | [#85 Portfolio Intelligence](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/85) | PR #194 head `b086b87b7d672e318e55c915eed511dd0159e0b5`: portfolio slice A, backend, contract all pass (3/3), draft/unreviewed. PR #219 head `eb382425c52b96fe0138ab5ee5d225d73c5e47c8`: focused slice test passes; backend and contract fail (2 failures), draft/unreviewed. |
+| 10 | [#86 product roadmap/privacy](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/86) | PR #203 head `755a5cee80ef8c0851be8d1a1882a93f2ed64838`; backend workflow passes. Draft/unreviewed; web/mobile parity, full security/legal review and operational readiness remain. |
+
+### Secondary open PR recheck
+
+- PR #143 market-summary finality gate: current head `e6313969e67201937df0720714bee70ce08a62bf`; backend and contract workflows fail. Do not treat finality gate as accepted.
+- PR #190 holiday closure-candidate ledger: current head `90d1239fc9d716eb8211302674b5e917060b439d`; ledger, backend and contract workflows pass. Still draft/unreviewed; original 2022/2026 schedule circulars and complete primary session evidence remain.
+- PR #233 official positive-activity overlap: current head `cca72bb96a33402b307451f6e4be112fc507c7b5`; backend workflow passes. It supports 225/616 positive-activity matches in the rolling capture; 391 outside that capture remain unknown.
+- PR #177/#179, #190, #198, #196, #216, #194, #219 and #203 have no submitted GitHub approvals in the live review queries. Passing CI is not independent acceptance.
+
+### Next five active execution priorities (unchanged order)
+
+1. **#5:** independently disposition 196,784 candidates; review explicit closure, unlisted-calendar, omitted-session and data-quality partitions. Do not equate identical candles with carry-forward.
+2. **#4:** keep 1,331 invalid rows quarantined; retain HRL discrepancy; obtain independent review and dependency-safe integration of PR #179.
+3. **#20:** verify first-party session dates and per-instrument lifecycle/120-traded-session evidence; complete costs, liquidity, T+2 and out-of-sample gates.
+4. **#90:** obtain written source permission and an authorized real capture before any broker ingestion/admission.
+5. **#106:** complete source-rights, effective-dated sector mapping, verified OHLCV/session inputs and independent replay before broker-price confluence or scanner use.
+
+No raw OHLCV edits, forward-fills, canonical/training admissions, production broker signals, historical backtest promotions or AI recommendation enablement are authorized by this refresh.
+ 
+## Latest live recheck — 2026-11-28
+
+This section supersedes earlier status statements below where they conflict. It records a live GitHub recheck and the latest exact-head workflow evidence; historical audit facts below remain preserved.
+
+### Current open issue register (10 active issues)
+
+| Priority | Issue | Latest verified state |
+|---:|---|---|
+| 1 | [#5 repeated-OHLCV session join](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/5) | Full 196,784-row enriched candidate artifact generated and mechanically validated. PR #198 exact head `fc4e7b1fd689769c2efd99b81251264807e4dc0f`: archive extraction, session-join, backend and contract workflows all passed. Artifact/run details below. Row-level dispositions remain incomplete. |
+| 2 | [#4 OHLCV exception ledger](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/4) | Ledger artifact integrity verified; 1,331 structurally invalid rows remain quarantined. Seven conflict keys verified within documented/user-approved scope; HRL 2026-11-19 low discrepancy retained as user-authoritative project value vs observed NPR 480.00 source value. Independent review of PR #179 still absent. |
+| 3 | [#20 historical continuity/eligibility](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/20) | PR #177 exact head `86ad9200aa1a427bab3d03b2e25ddb8381ee81ea`; backend and contract workflows passed. The actual 616-date calendar, per-instrument lifecycle/session evidence and independent validation are not complete. |
+| 4 | [#90 broker ingestion](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/90) | PR #196 exact head `2c913c45835bada4b11f297d2e1dbc883ab78c31`; backend, contract and broker raw-capture regression workflows passed. Written source rights, authorized live captures and production admission remain blocked. |
+| 5 | [#106 broker price-volume context](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/106) | PR #216 exact head `c5f1be4b8241475cc35982051437a97666a7d3e1`; backend and contract workflows passed. Source rights, verified complete price/session context and effective-dated sector membership remain prerequisites. |
+| 6 | [#134 historical index endpoint](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/134) | Candidate routes documented; official first-party historical payload/schema and reproducible capture remain missing. |
+| 7 | [#146 sector membership](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/146) | Structural validator prerequisite complete in merged PR #139; official effective-dated membership evidence remains missing. |
+| 8 | [#6 active equity universe](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/6) | Current snapshot and observed coverage audit support 281 active equity symbols; historical identity/lifecycle eligibility and full source rights remain separate. The 47 mutual-fund and historical alias work is supplementary, not an equity-scope blocker. |
+| 9 | [#85 Portfolio Intelligence](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/85) | PR #194 Slice A exact head `b086b87b7d672e318e55c915eed511dd0159e0b5` passed 3/3 workflows. PR #219 Slice A2 focused test passed but broad backend and contract workflows failed on the shared evaluator dependency. |
+| 10 | [#86 product roadmap/privacy](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/86) | PR #203 backend workflow passed; cross-platform UI/API parity, security/legal review and operational readiness remain. |
+
+### Issue #5 — latest artifact verification
+
+- Workflow [46064698147](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46064698147), exact head `fc4e7b1fd689769c2efd99b81251264807e4dc0f`, completed successfully.
+- Artifact ID `15230486904`, 4,903,465 bytes; ZIP SHA-256 `85a0b5750ab1b772aab12f4e55861106106ca76f9c49263c8c45bb6cfd3d8157`.
+- CSV contains 196,784 rows and 22 columns; CSV SHA-256 `a343c1a4c87fb305415b0ce2b62427753250152e74d69cdbb0558b13153cbef1`. All candidate keys unique; zero duplicate keys.
+- Source counts: SMC 94,543; History Starter 102,241. Baseline-comparable 196,542; 240 date-gap/unparseable; two invalid-OHLC-bound repeated signatures.
+- Calendar: 3,671 rows (3,630 `project_accepted_open`, 40 `verified_closed`, one `verified_exceptional_closed`); SHA-256 `fd02700706be90524540bf06386376a5adecbe2c2f8e0e2db509a425944b93e5`.
+- Pair classifications: 194 adjacent project sessions; 176 pairs with intervening project sessions omitted from source rows; 15,559 pairs containing an explicit closure endpoint; 180,855 pairs with one or both dates not listed in the project calendar.
+- The 180,855 unlisted pairs are unresolved, not proof of valid/invalid sessions. The 15,559 closure-pair label means at least one endpoint is explicitly closed; it does not alone prove carry-forward. All 196,784 candidates remain review-only. No source OHLCV was changed or promoted.
+
+### Other exact-head CI and merge recheck
+
+- PR #190 holiday ledger: head `90d1239fc9d716eb8211302674b5e917060b439d`; dedicated ledger, backend and contract workflows passed (3/3).
+- PR #179 exception ledger: head `6473dfbd54a07b285405298daa2694aca6cdc543`; ledger, backend and contract workflows passed (3/3); no submitted PR review.
+- PR #182 broker dashboard adapter: backend and contract workflows passed; source rights/registry gates remain.
+- PR #185 IDPAT-3: backend and contract workflows failed because shared historical evaluator dependency is absent from its stacked base.
+- PR #202 shared evaluator dependency: open/draft; no workflow runs on checked head; reconcile its divergence with main before dependent integration.
+- PR #203 privacy/threat model: backend workflow passed; frontend/security/legal gates remain.
+- PR #214 point-in-time feature series and PR #215 IDPAT feature gates: backend and contract workflows passed on checked heads.
+- PR #219 portfolio Slice A2: focused test passed; broad backend and contract workflows failed on shared evaluator import.
+- PR #194 portfolio Slice A: all three workflows passed.
+- PR #222 risk dashboard/walk-forward diagnostics: merged. PRs #220 and #221 are closed duplicates; do not repeat.
+- No PR was merged during this recheck. Open/draft review boundaries remain.
+
+### Next five active execution priorities
+
+1. **#5:** independently disposition the 196,784 rows. Separate explicit closures, unlisted dates, duplicate-date/out-of-order/missing-row conditions and invalid OHLC. Do not infer a session or repair a candle from adjacency alone.
+2. **#4:** preserve all 1,331 invalid rows in quarantine; retain the HRL user-authoritative-vs-source-observation conflict; obtain independent review of PR #179 and reconcile the row-level ledger with the resolution package.
+3. **#20:** recover the actual 616-date calendar if possible; build per-instrument 120-session evidence, identity/lifecycle and corporate-action boundaries; validate warmup, costs, T+2, liquidity and out-of-sample rules.
+4. **#90:** obtain explicit written source permission and authorized capture evidence; only then validate real capture identity, parser output and session completeness.
+5. **#106:** resolve source rights, verified complete OHLCV/session inputs and effective-dated sector membership before any broker-price confluence or scanner admission.
+
+**Preservation rules remain:** no merges without authorization; no raw OHLCV mutation, forward-fill, canonical/training promotion or production signal admission from provisional/quarantined evidence. Green CI validates code/tests at the stated head only; it does not establish missing market-data evidence or rights.
+
 **Project:** NEPSE AI / broker-and-stock footprint intelligence  
 **Maintained in:** `jaljala044/nepse-elite-ai-scanner-pro`  
 **Status:** Active engineering and data-evidence preparation; canonical data promotion is blocked.
@@ -1686,3 +1879,618 @@ Added 13 unittest cases in `backend/tests/test_historical_identity_regression.py
 - Added [UNL historical coverage and alternate-source audit](https://github.com/jaljala044/nepse-smc-data/blob/main/reference/UNL_historical_coverage_alternate_source_audit_2026-11-26.md), commit `560ac404d6585f00fad4abbd4879def6c71de7ad`.
 - Disposition: historical source discovered, ingestion rejected pending source correction, independent validation and rights/provenance review. UNL remains historically incomplete; no raw data changed, no price splice, no canonical/training promotion.
 - Next: obtain independently documented valid daily OHLCV for UNL, then expand symbol-specific coverage reconciliation and run full row-level OHLCV validation across both archives.
+
+
+## 2026-11-26 — historical instrument identity gate hardening
+
+- Extended `backend/app/instrument_manifest.py` to reject overlapping effective-date intervals across the full validated lifecycle, not just currently active rows. Conflicts are reported with lifecycle row indexes and the duplicated security ID and/or symbol dimension.
+- Adjacent, non-overlapping effective-date intervals remain valid. Added regression tests for historical security-ID overlap, symbol reuse under a different ID, and valid adjacent intervals.
+- Updated `.github/workflows/historical-identity-regression.yml` to run both the historical identity regression and instrument-manifest regression suites on relevant pushes and pull requests.
+- Focused CI: [Historical identity regression run 45829193181](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45829193181) — SUCCESS; 14 historical identity tests and 14 instrument-manifest tests passed.
+- Full backend CI: [run 45829193192](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45829193192) — SUCCESS; 641 tests passed.
+- This closes an engineering validation gap only. It does not verify the 281-equity universe, certify primary exchange dates, adjudicate OHLCV/floorsheet exceptions, establish data rights, or authorize canonical/training promotion.
+
+
+## 2026-11-26 — Equity-only universe gate
+
+- Parsed `data/reference/nepse_active_equity_manifest_2026-11-26.csv`: 281 rows, 281 unique symbols and IDs, all explicitly `Equity` / `Active`, observed 2026-11-26, one NepseAlpha source snapshot hash.
+- Confirmed NESDO/8041, ULBSL/8063 and YMHL/9342 are included; NICEF is excluded because it is a mutual fund.
+- Added `backend/app/equity_universe_manifest.py` and `backend/tests/test_equity_universe_manifest.py`. The tests validate the actual checked-in CSV and reject duplicate IDs/symbols, non-equities, inactive records, mixed source hashes and count mismatch.
+- Added `docs/EQUITY_ONLY_UNIVERSE_GATE_2026-11-26.md`.
+- Important qualification: the file is a dated NepseAlpha **secondary-provider snapshot**. Structural validation passes, but official membership/effective-dated lifecycle is not yet authoritative; the validator explicitly keeps `membership_authoritatively_verified=false` and `promotion_allowed=false`.
+- Current 281-equity file may be used as a working candidate universe for equity-only scanner development and coverage reconciliation. Mutual funds, promoter shares, debentures, suspended and delisted instruments remain excluded.
+- Full backend CI passed: [run 45832163019](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45832163019), including full unittest discovery after the validator date-pattern fix. No canonical/training promotion is approved.
+
+
+### Equity universe scanner integration — 2026-11-26
+
+- Added the equity-manifest loader and wired it into the scanner API.
+- `GET /v1/universe` returns the validated 281-equity candidate manifest and explicitly marks it secondary / non-authoritative.
+- `GET /v1/symbols` is now scoped to loaded symbols within the active-equity candidate set.
+- `POST /v1/scan` rejects out-of-scope symbols (including mutual funds such as NICEF) before indicator computation; it fails closed if the candidate manifest cannot load.
+- Existing row-level reviewed-source, session, price-basis and point-in-time gates remain mandatory. Candidate-universe membership alone does not authorize a signal.
+- Added API regression tests and updated the market-structure API test fixture.
+- Latest full backend CI: [run 45832612455](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45832612455), **SUCCESS — 677 tests**.
+- Final API response hardening (no server-local manifest path exposure) also passed full backend CI: [run 45832850787](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45832850787).
+- Evidence/report: [EQUITY_ONLY_UNIVERSE_GATE_2026-11-26.md](EQUITY_ONLY_UNIVERSE_GATE_2026-11-26.md).
+- Remaining: primary-source membership/effective-dated lifecycle, official session calendar, OHLCV exceptions, corporate-action review, source rights and per-equity coverage remain separate data-promotion gates.
+
+
+### NEPSE official holiday API multi-year evidence review — 2026-11-26
+
+- Reviewed committed capture manifest `data/evidence/acquired/nepse-holiday-api-multiyear-audit-2015-2026.json`: 12 annual NEPSE-hosted holiday API captures (2015–2026), 499 raw records, 498 unique date keys summed within annual files, all 12 requests HTTP 200, no failed years. The workflow artifact is pinned by SHA-256 `ce8959b0f185d92c936a0c5e137cb2645b33c5d6d23b1ff38c15e2e1d68b7eec`.
+- Preserved annual response hashes and identified 2020-04-13 as a duplicate-date/two-description conflict; 2018 and 2019 annual response date ranges end early (Nov 9 and Oct 30), so completeness is not established.
+- All records have null instrumentTypeId and activeStatus. The endpoint is closure/holiday evidence, not a complete open-session calendar; absence from the endpoint is not proof of trading. 2015–2025 records remain source-evidence-only and are not bulk-promoted.
+- Added [NEPSE official holiday API multi-year review](NEPSE_OFFICIAL_HOLIDAY_API_MULTYEAR_REVIEW_2026-11-26.md), commit `456225a73eb6c53963a3c34deb524674a4b2b664`.
+- 2022-06-16 schedule change has an official NEPSE-hosted notice located and visually reviewed, but original bytes/hash are not archived. 2026-04-06 Monday–Friday transition has multiple secondary reports, but the original NEPSE notice remains uncaptured.
+- No date-level session calendar promotion, no OHLCV changes, and no repeated-row reclassification. Next: deterministic raw-payload audit and official date-level market-session evidence acquisition.
+- Downloaded workflow artifact `15027700386` and independently verified ZIP SHA-256 against the manifest; all 2015–2025 annual raw response bodies match both their capture-report and SHA256SUMS hashes, and independently parsed JSON exactly matches each stored parsed-response file. Duplicate scan reproduced the sole duplicate date 2020-04-13. This verifies artifact integrity, not API completeness or session status. Detailed verification appended in the report, commit `dc771fca1517345d086ba78405f5b4d6b5499500`.
+
+
+### UNL low-liquidity / no-trade hypothesis review — 2026-11-26
+
+- Reviewed public UNL chart and floorsheet-derived summaries. NEPSE Quant's "last 20 sessions to 2026-11-25" page lists positive UNL activity on only 10 dates in its recent-session table (2026-11-05, 06, 13, 17, 18, 19, 20, 23, 24, 25). These are confirmed positive-trade dates in the provider's NEPSE floorsheet-derived summary; dates omitted from the table are candidate no-trade dates only, not yet certified zero.
+- Direct NEPSE floorsheet rendering for 2026-11-25 shows UNL contract quantity 300 at Rs 47,800 (brokers 34/38); the daily summary reports 310 shares.
+- Punji reports 40 UNL shares on 2026-11-26; separate broker activity rendering shows five brokers / eight trade count entries. Third-party exchange-data representations, not project-captured raw official response.
+- NEPSE Analysis describes UNL settled daily bars; NEPSEDATA's datewise series is sparse. This supports the hypothesis that UNL's low-liquidity/no-trade sessions may explain some repeated project OHLCV rows. It does not prove every repeated row is a carry-forward.
+- Added [UNL low-liquidity chart and floorsheet review](https://github.com/jaljala044/nepse-smc-data/blob/main/reference/UNL_low_liquidity_floorsheet_vs_chart_review_2026-11-26.md), commit `afd47e3c59dd8d554a0cd4b238dd1783c1424123`.
+- Revised disposition: do not flag repeated rows as invalid solely because they occur on exchange-open weekdays. Reconcile every date against complete floorsheet records and official session status. If the full floorsheet is complete and has no UNL contract, label `NO_UNL_TRADE_CONFIRMED`; otherwise `UNVERIFIED`.
+- No raw rows changed, no synthetic bars, no historical splicing, and no canonical/training promotion.
+
+
+### Equity lifecycle and OHLCV coverage hardening — 2026-11-26
+
+- Reconciled the 281-symbol equity candidate set against the 2026-11-25 security-ID snapshot: **281/281 symbol-ID matches**, all marked active in that snapshot; no mismatch.
+- Confirmed the original target candidate file contains 278 equity rows plus 47 mutual funds. The additional equities are NESDO, ULBSL and YMHL, supported by the Priority 94 classification evidence.
+- Added `data/reference/nepse_equity_security_id_crosswalk_2026-11-26.csv`, a 281-row crosswalk. All 281 rows indicate an OHLCV file is present; this does not establish valid or complete date coverage.
+- Hardened `backend/build_security_coverage_report.py`: missing lifecycle start dates no longer crash the report, fabricate expected-session denominators, or create false missing-session claims. Per-source lifecycle-unverified counts are reported. Ambiguous overlapping symbols with missing start dates fail closed.
+- Added regression tests for missing lifecycle starts and ambiguous symbol overlap.
+- Full backend CI passed on crosswalk commit: [run 45833462850](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45833462850) — **736 tests passed**.
+- Report: [EQUITY_SECURITY_ID_CROSSWALK_AND_LIFECYCLE_COVERAGE_2026-11-26.md](EQUITY_SECURITY_ID_CROSSWALK_AND_LIFECYCLE_COVERAGE_2026-11-26.md).
+- Remaining blockers: effective listing/trading-start and delisting/suspension intervals for the 281 equities; fully verified official trading calendar; OHLCV row-level exceptions and source provenance; corporate-action/price-basis review; source rights. No canonical promotion or model training.
+
+- Added `data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv`: all 281 equities have explicit rows; YMHL first trading date 2026-06-22 is supported by its listing/trading notice, while the other 280 lifecycle starts remain blank/unverified rather than inferred.
+
+
+## UNL low-frequency execution review — 2026-11-26
+
+- Reviewed chart/history and available UNL-specific floorsheet summaries. UNL is thinly traded; recent sessions show sparse executed volume rather than a reliable continuous daily bar stream.
+- 2026-11-25: NepView reports 2 trades / 310 shares / NPR 1.48 crore and shows a 300-share broker-34/38 contract plus a 10-share broker-20 contract. NEPSE Quant's daily floorsheet page displays the 300-share contract; its UNL broker page summarizes 310 shares. Positive trading is established; the 300-vs-310 display reconciliation remains noted.
+- 2026-11-26: the accessible full-market floorsheet page excerpt does not expose a complete UNL-filtered contract set or auditable zero-result proof. UNL omission from a top-traded list is not evidence of no trade. Date-level result remains UNKNOWN.
+- Rule established: TRADED requires at least one valid contract in a complete date-matched floorsheet; NO_TRADE requires independently verified open session + complete floorsheet coverage + zero UNL contracts; otherwise UNKNOWN. Never infer no trade from flat charts, missing bars, top-N omission, or zero-volume rows alone.
+- Scanner API now returns UNL as `unknown_result`, `data_status=UNKNOWN`, `data_quality=LOW_CONFIDENCE`, with no scores/signals/metrics. This keeps UNL visible while excluding unsupported scoring.
+- Added focused API regression test: `backend/tests/test_unl_unknown_scan_policy.py`. Test execution/CI result is pending; do not claim it passed until workflow evidence is available.
+- Detailed evidence and acceptance criteria: [UNL low-frequency execution and unknown scan policy](UNL_LOW_FREQUENCY_EXECUTION_AND_UNKNOWN_SCAN_POLICY_2026-11-26.md).
+- Code commit: [8ac0403](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/8ac0403327d9fd230cbbab32260398a8ffbe4945); test commit: [7f7153c](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/7f7153c3456110ca7e37200d6926c317948b0b4f); evidence report commit: [268f3df](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/268f3fdfbecfd3ee2a56055af8800f3112508297).
+
+
+
+### Equity lifecycle provenance validation — 2026-11-26
+
+- Added `backend/validate_equity_lifecycle_input.py` and regression tests to validate the 281-row lifecycle input against the dated current-security-ID crosswalk.
+- Enforces unique symbol/ID rows, equity-only scope, current snapshot ID alignment, allowed evidence statuses, mandatory date+URI+note for verified starts, and blank/no-URI handling for unverified starts.
+- Current checked-in input validates with 281 rows, 1 verified-secondary first-trading date (YMHL, 2026-06-22), 280 explicitly unverified starts, and zero validation errors. This is a documentation coverage gap, not a claim those 280 securities lack listing dates.
+- Backend CI: [run 45834139262](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45834139262), **741 tests passed**.
+- Integrated evidence audit: [run 45834139271](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45834139271), success.
+- Historical data integrity: [run 45834139312](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45834139312), success.
+- Report: [EQUITY_LIFECYCLE_PROVENANCE_VALIDATOR_2026-11-26.md](EQUITY_LIFECYCLE_PROVENANCE_VALIDATOR_2026-11-26.md).
+- Remaining: independently sourced effective listing/trading starts and lifecycle end intervals for the remaining 280; verified exchange calendar; source-separated OHLCV row-level coverage; corporate-action/price-basis validation and data rights. No canonical promotion or training.
+
+
+### Generic UNKNOWN scan policy — 2026-11-26
+
+- Generalized the UNL fail-closed treatment to every in-scope equity when row validation/provenance/session/point-in-time eligibility fails, or when the observation history is insufficient for the basic screen.
+- Such results remain visible as `status=unknown_result`, `data_status=UNKNOWN`, `data_quality=LOW_CONFIDENCE`, `overall_rating=NOT_RATED`, with T+2, swing, positional and investment actions all `UNKNOWN`; signals, metrics and structure scores are withheld.
+- UNKNOWN is explicitly distinct from NO_TRADE. A no-trade conclusion still requires verified open-session status and complete date-matched floorsheet coverage with zero contracts.
+- Added API regression coverage for a candidate equity with no validated rows. Existing UNL-specific evidence reasons and policy remain intact.
+- Code commit: [c7d2ed6](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/c7d2ed657495b8fa1c3c89a386f5958c88f34a54); test commit: [82ba000](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/82ba000803eae8b6d13af4a3e2d7cc247ac0a9f9).
+- CI/test execution has not yet been verified for these commits. Do not treat the change as test-passed or production-ready until workflow evidence is available.
+
+- Follow-up schema alignment: the UNL-specific quarantine response now also exposes `overall_rating=NOT_RATED` and explicit UNKNOWN actions for all four horizons; its regression test asserts these fields. Commits: [ee7afb9](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/ee7afb965c384c1975149520f05f8740e3b01756) and [a0bf276](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/a0bf2760a0ab860027dee090227eb7e01af7d6ec). CI remains unverified.
+
+
+### 2026-11-26 follow-up — lifecycle and OHLCV audit
+- Added secondary-source first-trade dates for APHL, KHPL, SKHL, BJHL, SOHL, HFIN, SABBL and RSML with source URLs and provenance caveats. With YMHL, 9/281 lifecycle starts are populated; 272 remain unknown. Commit: [085e41a](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/085e41aaeb9f1f75e0edd6c1a1e67edb7eac2c12).
+- Expanded the data-repository OHLCV audit for hashes, schema/numeric checks, duplicate/order checks, OHLC bounds, volume, repeated-row flags and cautious calendar classifications. Commit: [711e4e2](https://github.com/jaljala044/nepse-smc-data/commit/711e4e2162c886bf1506f18967073dbc42bd30b9).
+- Existing archive comparison matches 276/281 current equities; missing files: NESDO, SYPNL, ULBSL, USLB and YMHL. Full workflow artifact still needs inspection.
+- Calendar remains incomplete for an expected-session denominator. Corporate-action register currently contains three adjustment events (LBBL, DORDI, BNHC); NLIC proposed split remains unverified and no split factor is applied.
+- Canonical promotion and model training remain blocked.
+
+
+### Correction — five-symbol OHLCV inventory, 2026-11-26
+- Direct repository checks found all five previously described as missing: NESDO, SYPNL, ULBSL, USLB and YMHL. The older rendered-company-list comparison is not a file inventory. It reports unmatched company-list rows or duplicate/multiple list entries, not absent OHLCV files.
+- Targeted audit found positive-volume rows and no duplicate dates or OHLC-bound violations for these five, but 81/76/81/81/3 rows respectively occur on dates marked verified-closed in the partial calendar; adjacent identical rows count 320/74/318/320/2. Trade validity remains unverified pending raw floorsheet reconciliation.
+- Corrected detailed report: [five-symbol archive reconciliation](https://github.com/jaljala044/nepse-smc-data/commit/75adc64db34029456a846bf5b001845d560fe5e0).
+- Corrected OHLCV file presence conclusion: all 281 current equities have files according to the dated inventory, with direct confirmation of the five previously disputed paths. Do not treat this as proof of valid trade history or session completeness.
+- Canonical promotion and training remain blocked.
+
+
+## 2026-11-26 — Generic UNKNOWN policy full-suite validation
+
+- Generic UNKNOWN handling remains fail-closed: missing or unvalidated evidence produces `UNKNOWN`, `NOT_RATED`, and UNKNOWN horizon actions; it is not converted to `NO_TRADE`.
+- Validated evidence with insufficient observation history remains `eligibility.eligible=true` while the scan result is `unknown_result`; verified market-structure observations are retained for research context, but ratings, metrics, and trade signals remain withheld.
+- UNL remains explicitly visible as `UNKNOWN` pending authoritative historical OHLCV and complete session-level floorsheet reconciliation.
+- Lifecycle validator now accepts `verified_secondary_first_trade_archive_match` as a distinct evidence status. Current 281-row input reports 9 verified starts and 272 unverified starts; this remains identity/lifecycle evidence only and does not authorize canonical promotion.
+- Full backend suite: **754 tests passed** on commit `c9c1adc5f771ec5931da2f85c9eec6a0bebfea6f` (GitHub Actions run [#1284](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45836505027)).
+- Backend contract tests [#732](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45836504981), historical data integrity [#150](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45836505013), and integrated evidence audit [#262](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45836504966) also succeeded on the same commit.
+- This closes the generic UNKNOWN policy regression-validation task only. Canonical data, full market calendar, floorsheet provenance/coverage, training, and production promotion gates remain open.
+
+
+### Five-symbol floorsheet spot reconciliation — 2026-11-26
+
+- Compared the available 2026-11-19 and 2026-11-20 floorsheet CSV samples with NESDO, SYPNL, ULBSL, USLB and YMHL.
+- Positive contract observations in the available 500-record files: NESDO 1 and SYPNL 38 on 2026-11-19; SYPNL 4 and YMHL 2 on 2026-11-20. These support TRADED for those symbol/date pairs within the supplied records.
+- Both files contain exactly 500 records; completeness/full-day coverage is not established. Missing symbols in these samples (including ULBSL and USLB) remain UNKNOWN, never NO_TRADE.
+- Updated data audit flags so rows on calendar-closed dates and adjacent identical OHLCV rows explicitly carry `resolution_status=UNKNOWN` and a reason. No raw OHLCV rows were altered.
+- Data repo commits: [audit flag semantics ee3ef59](https://github.com/jaljala044/nepse-smc-data/commit/ee3ef5944e1b89cc06918f5d005c8d5cdcd79940); [floorsheet reconciliation report 48aec5c](https://github.com/jaljala044/nepse-smc-data/commit/48aec5c6d7b8dbe5e48962c603f61b6176005667).
+- Remaining: complete day-wide floorsheets, source provenance, exchange-confirmed calendar and per-security contract-to-OHLCV reconciliation. Canonical promotion and training remain blocked.
+
+
+### Evidence-gated daily floorsheet-to-OHLCV reconciliation engine — 2026-11-26
+
+- Added `tools/reconcile_floorsheet_ohlcv.py` in the data repository. It aggregates date-matched contracts by symbol, calculates shares/turnover/VWAP, compares floorsheet shares with OHLCV volume, and emits explicit `TRADED`, `NO_TRADE` or `UNKNOWN`.
+- `TRADED` requires at least one valid date-matched contract. `NO_TRADE` requires verified-open session status, valid date-matched file, explicit full-day completeness evidence, source URI and exact SHA-256 match. Any missing/invalid evidence yields `UNKNOWN`.
+- Includes every archived equity symbol even when the OHLCV file has no row for that date. Rejects duplicate contract IDs, non-integral/non-positive quantities, non-positive rates, wrong-date rows and malformed records for negative conclusions.
+- Added regression tests and a dedicated GitHub Actions workflow. Test execution is **pending/unverified**; no CI pass is claimed.
+- Added runbook and blank completeness-manifest template. Existing 500-row 2026-11-19/20 floorsheet files must remain incomplete; they may support positive contract observations only, not `NO_TRADE`.
+- Data repo commits: engine [3672a2e](https://github.com/jaljala044/nepse-smc-data/commit/3672a2e229b764ee818c22cb18dd6c33cbf5237b), test workflow [edc5b85](https://github.com/jaljala044/nepse-smc-data/commit/edc5b85199e8587bef5a34b8bd27c4a7ac4cb594), hardening [2e7c779](https://github.com/jaljala044/nepse-smc-data/commit/2e7c779a498f5baa7893d1caaa98352a75eb35c9), tests [6fd862e](https://github.com/jaljala044/nepse-smc-data/commit/6fd862e259c5b7a17dc86ce894c2d6bcabd600a3), runbook [72c54b4](https://github.com/jaljala044/nepse-smc-data/commit/72c54b4c6ebbba4b1fba9ae4e703507de6eb9d98).
+- Canonical promotion and model training remain blocked until complete, independently evidenced daily floorsheets and exchange session data are available and reconciled across the universe.
+
+## 2026-11-26 — UNKNOWN ranking and scan-output integration
+
+- Default /v1/scan now selects the complete active equity candidate universe, not only symbols with locally loaded OHLCV. This ensures missing-data candidates such as UNL remain visible as UNKNOWN on a default scan.
+- API responses retain the complete results list and additionally expose unknown_results, ranked_results, buy_candidates, out_of_scope_results, and research_only_results.
+- UNKNOWN results carry result_bucket=unknown_results, ranking_eligible=false, buy_list_eligible=false, and an explicit evidence-based exclusion reason. They cannot enter ranked or BUY buckets.
+- Out-of-scope symbols are explicitly separated. If the universe manifest is unavailable, the API returns a dedicated fail-closed universe_unavailable_results bucket and empty ranking/BUY buckets.
+- A security that passes the evidence gate but has only research observations is labeled research_only; its horizon actions are NOT_ASSESSED, not NO TRADE. It is not ranked or presented as a BUY because the scoring/recommendation engine is not authorized by this API path.
+- Added regression tests for default-universe UNL visibility, mixed UNKNOWN/out-of-scope responses, UNKNOWN exclusion from rankings/BUY candidates, and preservation of valid research-only observations.
+- Full backend suite: 765 tests passed on commit 33991baca6b74990c49d9e2131099a1d8e4182ec (run #1302: https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45838083281).
+- Backend contract tests #759: https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45838083286
+- Historical data integrity #163: https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45838083343
+- Integrated evidence audit #270: https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45838083385
+- This completes UNKNOWN ranking/output integration only. No securities are yet eligible for production ranking/BUY recommendations through this research-only endpoint; data and release gates remain open.
+
+
+### Strict floorsheet-to-OHLCV reconciliation gate — 2026-11-26
+
+- Hardened `tools/reconcile_floorsheet_ohlcv.py`: `NO_TRADE` now requires verified-open session, valid file, HTTPS source reference, exact raw-file SHA-256 match, explicit completeness evidence and independently matching market-wide trades/shares/turnover/distinct-symbol totals. A positive or malformed OHLCV volume observation blocks `NO_TRADE`.
+- Positive contracts remain `TRADED`; OHLCV quantity disagreement is separately exposed as `ohlcv_reconciliation=CONFLICT` rather than concealed.
+- Added regression cases for market-total mismatch, positive OHLCV contradiction and traded-volume conflict. The existing workflow `.github/workflows/floorsheet-reconciliation-tests.yml` is configured to run on changes to the engine/tests.
+- Data repo commits: [strict completeness gate 23068a7](https://github.com/jaljala044/nepse-smc-data/commit/23068a77ce6de2346082801accbbbb4fc463a549); [test updates 2f1d420](https://github.com/jaljala044/nepse-smc-data/commit/2f1d4207ec907f3af0dc80f0129dee22fb372071); [OHLCV contradiction safeguards 39bc98c](https://github.com/jaljala044/nepse-smc-data/commit/39bc98cbfde984d03be58b5c6a9b2703427d2327); [expanded regression tests 757c61c](https://github.com/jaljala044/nepse-smc-data/commit/757c61c05b48eed7912fe64a7ec050de05c21450); [reconciliation contract e749a91](https://github.com/jaljala044/nepse-smc-data/commit/e749a916250c10d3d305c9ee5b1c4261ab0435a0).
+- CI status is not yet observable in the available commit status response; do not claim tests passed until the Actions run is inspected.
+- The two 500-record floorsheet samples remain incomplete/unverified, so no absence in those files can establish `NO_TRADE`. Canonical promotion and model training remain blocked.
+
+
+- Follow-up regression correction: the market-total-mismatch test now creates the zero-contract symbol in the archive universe, and malformed OHLCV volume is explicitly tested as UNKNOWN rather than NO_TRADE. Latest test commit: [937ef1b](https://github.com/jaljala044/nepse-smc-data/commit/937ef1b3324c4f576b8192309af55ddad64caf56).
+- Latest commit status query returned no status checks; CI execution remains unverified.
+
+
+- Final hardening pass: floorsheet input now requires recognized date/symbol/quantity/rate/contract headers; duplicate OHLCV rows for the same symbol/date are ambiguous and cannot support `NO_TRADE`. Added regression tests for invalid schema and duplicate OHLCV dates. Data repo commits: [schema/duplicate-bar guard 724d694](https://github.com/jaljala044/nepse-smc-data/commit/724d694a5367c96e7af7105608068c6d8456d3d9); [regression tests 37c8ba8](https://github.com/jaljala044/nepse-smc-data/commit/37c8ba86e379ad7c401f6881b026e2c9403c93d2).
+
+
+## 2026-11-26 — V3 feature-bundle scoring adapter (research-only)
+
+- Added `build_component_scores()` and `score_feature_bundle()` in `backend/app/scoring_engine.py`.
+- The adapter maps only upstream feature objects with `status="observed"` and a valid 0–100 score into the eight weighted components: Wyckoff 25, trend 25, relative strength 15, broker 10, volume 10, liquidity 5, sector 5 and SMC 5.
+- Missing features, missing scores, partial broker identity coverage, insufficient evidence and experimental SMC outputs remain unavailable; they are not imputed as neutral.
+- Added seven adapter regression tests in `backend/tests/test_scoring_feature_bundle.py`, including explicit rejection of experimental SMC as production evidence.
+- Backend unit workflow passed: 772 tests, run [#45839064611](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45839064611), commit `7b8ae438cbdd4f80b9948d94c5ab93078b6d7473`.
+- Backend contract workflow passed: [#45839064532](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45839064532).
+- Integrated evidence audit and historical integrity workflows were still running at the time of this register update.
+- This is an adapter milestone, **not live scanner integration**. `/v1/scan` remains research-only; no production feature bundle is currently assembled from canonical point-in-time inputs. No Top 20, Top 10, BUY, probabilities or live ranking are enabled by this change.
+- Next: construct and test a per-symbol, point-in-time feature bundle from canonical reviewed inputs; wire it into scan only after market regime, corporate-action, broker identity, liquidity execution and reward/risk gates are themselves evidence-backed. Until then keep ranked and BUY arrays empty.
+
+
+### Floorsheet reconciliation CI verified and third-party source audit — 2026-11-26
+
+- Cleared the previously unverified CI gate. Added `pull_request` path triggering to `.github/workflows/floorsheet-reconciliation-tests.yml` via [PR #11](https://github.com/jaljala044/nepse-smc-data/pull/11), merged as `ebcbab60df19c84e00afa4d8de9e6cc85e2a7fff`.
+- GitHub Actions run [45839148076](https://github.com/jaljala044/nepse-smc-data/actions/runs/45839148076) completed `success`. Job `test` ran 13 unittest regression tests; logs show `Ran 13 tests` and `OK`. This verifies the floorsheet reconciliation test suite at PR head `4576d71096c3f0315e2f643bdacb5d541fe391ca`; it does not verify upstream data completeness.
+- Investigated public candidate `socrateai-official/nepse-open-data`. Its 2026-11-20 floorsheet contains 39,966 rows, 352 symbols, zero duplicate transaction IDs, zero date/quantity/rate/amount-identity failures, 10,602,468 shares and NPR 3,887,563,470.82 turnover. Repository lacks a per-date upstream total/pagination completeness manifest, so classification remains third-party candidate, not verified complete.
+- Cross-check against existing local OHLCV for NESDO, SYPNL, ULBSL, USLB and YMHL found exact share-volume matches: 1,521; 32,947; 504; 1,595; 5,951 respectively (608 contracts, 42,518 shares). Positive corroboration only for those five symbol/date pairs.
+- Existing 500-row floorsheet extract for 2026-11-20 has no exact tuple overlap with the third-party candidate under symbol/buyer/seller/quantity/rate. This is unresolved source discrepancy; do not merge the files.
+- Detailed report: [third-party full-session floorsheet candidate audit](https://github.com/jaljala044/nepse-smc-data/commit/55ab5aca4b59c7581a4c085da78aca7ad0075a32).
+- Decision: candidate source may support cautiously validated positive trades, but absent symbols remain UNKNOWN. No NO_TRADE, canonical promotion, broker-flow scoring or model training from this source until source completeness and provenance are independently established.
+
+
+- Added and merged a third-party floorsheet CSV adapter after CI initially exposed a regex defect; corrected it and reran. PR #12 merged as `91cf082b53cb2ed3564d06c85cc08a7964a5eaee`. CI run [45839623070](https://github.com/jaljala044/nepse-smc-data/actions/runs/45839623070) passed all 16 tests. It accepts the alternate lower-case schema, parses K/lakh/crore display amounts with precision-aware tolerance, and rejects quantity × rate mismatches. Detailed source audit updated in [commit cf083be](https://github.com/jaljala044/nepse-smc-data/commit/cf083be7698d6c2c0704ff1cd506487f783398bc).
+
+
+### Follow-up provenance lead — independent capture pipeline (2026-11-26)
+
+- Inspected the public ANKITSANJYAL/nepse-pipeline source. Its floorsheet collector reads upstream totalElements, fetches all pages, archives raw payloads before parsing, upserts by contract ID, retries incomplete sweeps and applies uniqueness, required-field, positive-value, trade-date and amount-identity checks. The public workflow publishes the warehouse to Hugging Face after close.
+- This establishes a concrete capture methodology to test, NOT a link between that pipeline and the SocrateAI CSV. SocrateAI's public repository contains no capture workflow, raw page archive or per-date metadata manifest; its meta/ directory is empty apart from .gitkeep.
+- The published Hugging Face dataset card declares floorsheet coverage from 2026-08-19 with a gap 2026-08-26 through 2026-11-18. Therefore 2026-11-20 is a promising independent comparison date, but the page inspected did not expose date-specific contract rows/count, upstream totalElements or bronze evidence. Direct partition retrieval was unavailable in this execution environment; no cross-source row match is claimed.
+- Updated data-repo audit: https://github.com/jaljala044/nepse-smc-data/commit/65e8ac1e285934477938894c63fe0087bcae49cd
+- Still unresolved: 500-row vs 39,966-row extract mismatch; date-specific independent completeness proof; broader 281-equity floorsheet/OHLCV reconciliation. Keep absent symbols UNKNOWN and keep NO_TRADE, canonical promotion, broker-flow scoring and training disabled until evidence is recovered.
+- Next recovery attempt: obtain the Hugging Face 2026-11-20 floorsheet partition and compare normalized contract IDs/rows against both local extracts, then recover date-specific upstream totalElements and page-level bronze evidence.
+
+
+## 2026-11-26 — Per-symbol point-in-time feature bundles wired to V3 research scoring
+
+- Updated `backend/app/feature_pipeline.py` to retain an evidence-bearing feature bundle for every symbol and pass that bundle through `score_feature_bundle()` rather than passing naked scalar values to the legacy scorer.
+- Bundles now carry the upstream feature status, score, and selected provenance/context fields for Wyckoff, Minervini trend, relative strength, broker footprint (1W window), volume/VSA, liquidity, sector strength and SMC.
+- The adapter only admits `status="observed"` plus a valid numeric score. Missing or non-observed feature outputs remain unavailable and are reflected in component coverage.
+- **SMC score excluded intentionally:** current SMC feature output describes its score as an uncalibrated directional heuristic. The feature observations remain visible, but the weighted SMC component is marked `experimental_only` with no score until a reviewed/calibrated mapping exists. This corrected prior over-crediting of the SMC heuristic.
+- Added regression assertions for bundle retention, component evidence status, SMC exclusion and recalculated coverage.
+- Backend suite: **775 tests passed**, [run #45840667564](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45840667564).
+- Backend contract tests passed: [run #45840667450](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45840667450).
+- Integrated evidence audit passed: [run #45840668902](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45840668902).
+- Historical data integrity passed: [run #45840667505](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45840667505).
+- Tested code commit: `2898dcaf686fe828309c882fbebd9f22053b0617`.
+- This remains a research feature pipeline, not a production scan recommendation path. The top-level `/v1/scan` is still fail-closed/research-only because market-regime, Stage-1 data gates, execution liquidity, horizon trade geometry and complete canonical input assembly are not connected. No BUY, ranked results or probability claims are enabled.
+- Next: harden feature-input contracts (especially calendar alignment, exact session coverage and provenance for OHLCV/broker rows), then wire the research pipeline into an explicitly separate scan-preview endpoint without changing production ranking eligibility.
+
+
+### Date-specific archive recovery — 2026-11-20 partition located
+
+- Live Hugging Face repository tree inspection found `floorsheet/business_date=2026-11-20/part-0.parquet` in `AnkitSanjyal/nepse-market-data`.
+- File size 840,136 bytes; tree OID `0f58264637283ce959ed54837fd92518a5534cfa`; LFS SHA-256 `7f52d0004418a7aa82a5930e84438968022a14e3acf94ac9e3e51c431ccbc480`.
+- This confirms a date-specific partition exists, not that its contents or completeness have been verified. The dataset viewer's default tabular config is minute bars and does not expose this floorsheet parquet as its rows endpoint.
+- Binary retrieval/decoding was not completed in this environment; browser automation could not start because its external wallet was out of funds. No retry was made. Data-repo audit updated: https://github.com/jaljala044/nepse-smc-data/commit/4866c9cedfaea5e9e329ccbe4757a14fbce80487
+- Next: retrieve/decode this exact parquet file; compare contract IDs and normalized transaction fields against the 39,966-row SocrateAI file and 500-row local extract; then reconcile count, shares, turnover, distinct symbols and any upstream totalElements evidence. Current classification remains `INDEPENDENT_ARCHIVE_PARTITION_LOCATED_NOT_RECONCILED`; NO_TRADE, canonical promotion and broker scoring remain disabled.
+
+
+### I. Feature-input contract hardening — implemented; CI validated (2026-11-26)
+
+Final code/test commit: `ecda316910195b577a91ed0491419a38ca122b49`.
+
+Updated `backend/app/feature_pipeline.py` and its regression tests so feature values cannot enter weighted V3 scoring solely because a row exists or has a point-in-time timestamp.
+
+- **OHLCV scoring gate:** requires a supplied, unique, ascending canonical session list; each point-in-time OHLCV row must map to one of those sessions and carry `source_validation_status=verified`, a nonblank source ID, a valid SHA-256 payload digest, a verified adjusted/unadjusted price basis, and a clear/verified-adjusted corporate-action status.
+- **Broker footprint scoring gate:** requires exact canonical trade-date alignment, `session_calendar_status=confirmed_open`, `floorsheet_coverage_status=verified_complete`, verified source status, source ID and payload digest. Unqualified rows are excluded from broker footprint scoring; raw broker rows remain available for descriptive identity-coverage diagnostics.
+- **Sector scoring gate:** requires every expected sector member to have a verified, effective-dated membership record with explicit as-of verification, source ID and payload digest. Missing or ambiguous membership is not treated as neutral.
+- **Per-symbol isolation:** OHLCV and broker eligibility is now evaluated per symbol, so one bad symbol does not automatically withhold every other symbol's eligible component scores. Snapshot-wide coverage and exclusions remain visible.
+- **Coverage output:** the snapshot now exposes `input_contracts` with input/admitted/excluded row counts, per-row exclusion reasons, per-symbol eligibility and explicit snapshot-level score-eligibility flags.
+- **Fail-closed behaviour:** unverified OHLCV, broker or sector inputs have their weighted component score withheld. Raw point-in-time price observations can still be emitted as descriptive diagnostics. Existing production/recommendation hard blocks remain unchanged.
+- **Regression handling:** initial CI runs exposed two failures (broker identity diagnostics were inadvertently filtered with score inputs, and the OHLCV eligibility count was using the descriptive raw-row list). Both were corrected; the latest full run is green.
+
+Latest commit validation:
+- Backend unit tests: **776 passed**, [run 45842265582](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45842265582).
+- Backend contract tests: passed, [run 45842265641](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45842265641).
+- Integrated evidence audit: passed, [run 45842265609](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45842265609).
+- Historical data integrity workflow: passed, [run 45842265882](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45842265882).
+
+**Limitations / next contract work:** the snapshot-wide OHLCV flag remains conservative for cross-sectional components such as sector rotation; per-symbol Wyckoff/trend/volume and broker scoring now have isolated eligibility. A separate independent date-level floorsheet coverage manifest is still required so an absent symbol/date can be distinguished from a genuinely complete zero-contract result. Broker input rows still need an independent date-level floorsheet coverage manifest so an absent symbol/date can be distinguished from a genuinely complete zero-contract result. Sector membership producers must populate the new effective-date/as-of fields. Canonical calendar authority and upstream source authenticity remain separate data-governance gates; these code checks do not prove source truth. No canonical data promotion or production BUY authorization is implied.
+
+
+### J. Date × security floorsheet coverage classifier — implemented; CI validated (2026-11-26)
+
+Code commits:
+- `ddb78c427d913ce7dbd46514a353d0325fdc3f2b` — `backend/app/floorsheet_coverage.py`
+- `551d31046782cb13fa1834c560322e4ef4971f44` — `backend/tests/test_floorsheet_coverage.py`
+
+Added a standalone evidence-gated classifier that produces one date × instrument cell with exactly one of:
+- `TRADED`: verified positive contract observation and all session, daily coverage and instrument lifecycle gates pass.
+- `NO_TRADE`: no contract observation, but the session is confirmed open, full daily capture is verified, daily controls reconcile, and the instrument is verified active on that date.
+- `UNKNOWN`: any required session, capture, control, provenance or lifecycle evidence is absent/ambiguous.
+
+Validation rules include unique session dates and instrument symbols, effective-dated instrument lifecycle, source IDs, SHA-256 payload digests, unique date × symbol observations, positive verified contract counts, and matching daily source-row/unique-contract controls. Output includes explicit reasons and evidence status per cell. Canonical promotion is hard-coded false.
+
+Regression coverage: seven tests cover confirmed trade vs zero, missing/partial capture, unverified session, inactive instrument, duplicate observations, invalid hashes and unverified contracts.
+
+CI on test commit `551d31046782cb13fa1834c560322e4ef4971f44`:
+- Backend tests: **783 passed**, [run 45842689286](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45842689286).
+- Backend contract tests: passed, [run 45842689315](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45842689315).
+- Integrated evidence audit: passed, [run 45842689356](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45842689356).
+- Historical data integrity: passed, [run 45842689311](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45842689311).
+
+**Important limitation:** this is a reusable classifier and schema contract, not a populated production coverage manifest. Existing public archives still lack proven full session coverage and independently verified daily exchange controls. The classifier is not yet connected to the live feature pipeline, and no real-world date × symbol cell is upgraded by this code alone. The broker scoring gate remains fail-closed. No zero-trade claims, canonical promotion, training or BUY authorization are inferred from these tests.
+
+
+### 2026-11-20 floorsheet — independent upstream capture count now verified
+
+- Retrieved the full log for independent NEPSE pipeline workflow run [44748903787](https://github.com/ANKITSANJYAL/nepse-pipeline/actions/runs/44748903787), job 136331336130, completed SUCCESS on 2026-11-20.
+- Collector recorded upstream totalElements=39,966; read 80/80 pages; parsed/held 39,966/39,966; 0 rejected rows; no empty pages; complete after one full sweep; published the Nov 20 Parquet partition.
+- All floorsheet quality checks passed: 0 duplicate contract IDs, 0 required nulls, 0 amount identity failures, 0 nonpositive rate/quantity, 0 date mismatches, 352 symbols. Companion EOD checks passed for 352 securities, 0 duplicate symbols, 0 invalid high/low, 4 bounded quality flags and 1% drift from trailing median.
+- SocrateAI candidate file independently has 39,966 rows and 352 symbols, with 10,602,468 shares and NPR 3,887,563,470.82 turnover; its row count and breadth match the independent capture log. Contract-level equality is not asserted because the Parquet rows were not decoded and compared.
+- Provenance caveat: the same run log says `HF_BRONZE_REPO not set - raw responses not archived this run`. Therefore upstream count/quality evidence is strong, but page-level raw replay evidence is missing.
+- Revised date status: `UPSTREAM_COUNT_RECONCILED_THIRD_PARTY_CAPTURE`; positive trades can be treated as third-party evidence, but symbol absence remains UNKNOWN until contract-level comparison or raw bronze recovery. Do not merge the 500-row extract or enable broker/manipulation scoring based on this alone.
+- Detailed audit updated: https://github.com/jaljala044/nepse-smc-data/commit/04b48672f7bb9631bbb414ef7e78b75d8876f3ee
+
+
+### 2026-11-20 floorsheet completeness — resolved by exact cross-source reconciliation
+
+- Independent NEPSE pipeline run [44748903787](https://github.com/ANKITSANJYAL/nepse-pipeline/actions/runs/44748903787): upstream total 39,966; 80/80 pages; held 39,966/39,966; zero rejected/empty; all quality checks PASS.
+- Downloaded the pipeline Parquet and SocrateAI CSV in data-repo CI. Exact normalized trade multiset match: **39,966/39,966, zero unmatched on either side**. Both have 352 symbols, 10,602,468 shares and NPR 3,887,563,470.82 turnover. Data audit workflow [45843030655](https://github.com/jaljala044/nepse-smc-data/actions/runs/45843030655) passed.
+- The apparent 500-row extract mismatch is explained: 500/500 trade identities are contained in the full session file, with 39,466 additional full-session rows and zero unmatched local identities. Amount field is abbreviated/rounded: 210 exact; 46 within NPR 1; 138 within NPR 10; 21 within NPR 100; 85 above NPR 100. It is a partial sample, not a conflicting full-session source.
+- **UNL on 2026-11-20: TRADED** — 4 contracts, 50 shares, NPR 2,408,700.00 turnover. Contract rows are recorded in the data-repo audit and machine-readable manifest. This does not resolve UNL on 2026-11-26 or other dates.
+- Date status: `VERIFIED_COMPLETE_BY_INDEPENDENT_UPSTREAM_CAPTURE`. Caveat: pipeline raw bronze repository was not configured for that run, so raw page replay is unavailable. Scope is one date only; other dates in the 281-equity completeness project remain to be audited. No global canonical promotion or model training.
+- Data audit report/manifest commit: https://github.com/jaljala044/nepse-smc-data/commit/53fbed2fee581c97822a6e3b90322719aacb656d and manifest commit 3de09c870c8d2f2618898072c2e029ff1f541743.
+
+
+### Reproducible Nov 20 cross-source audit merged
+
+- Added `tools/reconcile_nov20_independent_floorsheet.py` and extended the existing floorsheet CI workflow to download the independent Parquet + SocrateAI CSV, compare normalized trade multisets, report local partial-extract identity/amount deltas, emit per-symbol metrics and UNL contract detail, and upload the JSON artifact.
+- Clean PR #16 merged after both CI jobs passed: https://github.com/jaljala044/nepse-smc-data/pull/16
+- CI run: https://github.com/jaljala044/nepse-smc-data/actions/runs/45843631263 (audit job and existing reconciliation tests both SUCCESS).
+- Merge commit: `57ee5507bef77e457bdbbb75a0963c25786cdc25`.
+- Superseded stale PR #15 closed; no duplicate open implementation remains.
+
+
+### Recent floorsheet parity expanded to three dates
+
+- Merged PR #17: https://github.com/jaljala044/nepse-smc-data/pull/17, commit `ad79a4493ca69df4ed16c29401c8f0e12c09627c`.
+- CI matrix run [45844039616](https://github.com/jaljala044/nepse-smc-data/actions/runs/45844039616) passed all date jobs and regression tests.
+- 2026-11-19: 40,837 Parquet rows; exact multiset match to SocrateAI CSV; 347 symbols; 9,437,842 shares; NPR 3,877,645,728.62; UNL 8 contracts / 80 shares / NPR 3,854,360.
+- 2026-11-24: 52,387 rows; exact multiset match; 350 symbols; 14,670,177 shares; NPR 5,553,019,249.46; UNL 8 contracts / 72 shares / NPR 3,501,589.
+- These two dates are `CROSS_SOURCE_PARITY_CONFIRMED_COMPLETENESS_NOT_YET_VERIFIED`: no date-specific upstream totalElements/full-pagination capture logs recovered. Positive UNL trades are evidenced; absences remain UNKNOWN.
+- 2026-11-20 remains the only date in this batch with verified upstream totalElements=39,966, 80/80 pages and exact full-session cross-source match.
+- Detailed report and JSON manifest commits: https://github.com/jaljala044/nepse-smc-data/commit/fcb3ae9e534129d4469b5f1d863a096940f00069 and 96ed31e5db64d5b2b7202d821d51ea50c9f0aea4.
+
+
+## 2026-11-26 — floorsheet coverage integration readiness
+
+- Reviewed the current date × security classifier, its seven unit tests, explicit Urek/Samir source profiles, archive acquisition utility, 2026-11-24 Samir/Mero capture audit, SocrateAI same-day comparison and broker-code coverage review.
+- Added [FLOORSHEET_COVERAGE_INTEGRATION_READINESS_2026-11-26.md](FLOORSHEET_COVERAGE_INTEGRATION_READINESS_2026-11-26.md), commit `ef2cbb98098f6d2be359f249707ad84984ed182e`.
+- Confirmed the 2026-11-24 SocrateAI file has 52,387 unique contracts and contains all 52,369 Samir contracts plus 18 records that reconcile the published MeroLagani quantity/amount totals. This is same-day consistency evidence, not independent source lineage or an exchange completeness certificate.
+- Confirmed Samir's date field is generated from scraper `date.today()`; it must not be treated as an independently verified exchange trade date without page/date evidence.
+- Confirmed 91 observed broker codes match the current CDSC CM-number directory, but effective-dated historical broker entity identity remains unresolved. Broker codes are execution-channel identifiers, not beneficial-owner evidence.
+- **No archive-to-classifier adapter or populated 281-equity coverage matrix was claimed or promoted.** Current pinned sample does not justify setting `complete_verified` / `reconciled` daily evidence, and exact point-in-time instrument lifecycle plus primary session calendar remain incomplete.
+- Classifier remains review-only; unknown is mandatory when capture, controls, session or lifecycle evidence is incomplete. Canonical promotion, broker scoring and BUY authorization remain blocked.
+- Next implementation gate: resolve source-use rights and acquire reproducible pinned daily raw bytes; then parse source-specific schemas, reconcile contract IDs and daily controls, and join only to verified sessions and effective-dated instrument IDs.
+
+
+## 2026-11-26 — SocrateAI source-profile adapter
+
+- Added an explicit pinned SocrateAI 2026-11-24 CSV source profile in `backend/app/floorsheet_source_profiles.py`, commit `bbd65f9baa6063e561059c01485ea9574f0bf982`.
+- Added exact header review and explicit mapping for `transaction,symbol,buyer,seller,quantity,rate,amount,date`; recorded pinned commit, Git blob SHA-1 and expected byte size. Profile status explicitly says lineage and completeness are unverified.
+- Added parser/schema tests, including a test that parsing does not promote source trust; corrected CSV fixture line breaks in commit `630a05f6c82fc456b6b05402830cf9de7b95b57d`.
+- CI on `630a05f6c82fc456b6b05402830cf9de7b95b57d`: backend tests **786 passed** (run 45845056584); unit test workflow passed (45845056512); integrated evidence audit passed (45845056446); historical data integrity workflow passed (45845056635). Logs and job conclusions inspected.
+- The evidence audit's security-coverage report remains skipped because verified universe, calendar or OHLCV inputs are unavailable. Passing CI validates code and existing audits, not archive completeness.
+- This is a schema/parser adapter only. No raw SocrateAI archive was acquired into canonical storage; no date × security coverage cells were upgraded; no broker score or BUY authorization was enabled.
+
+
+## 2026-11-26 — cross-source contract reconciliation engine
+
+- Added `backend/app/floorsheet_cross_source.py` to compare two independently parsed source datasets by (trade date, contract ID), enumerate exact shared contracts, conflicting shared fields, and source-only contract keys, and calculate source-specific contract/quantity/gross-amount totals.
+- The comparator rejects empty or untyped inputs and duplicate date/contract keys. It explicitly sets `source_independence_verified=false`, `daily_capture_completeness_verified=false`, `coverage_admission_allowed=false` and `canonical_promotion_allowed=false`; matching rows do not certify completeness or independence.
+- Added five unit tests covering exact overlap, source-only records, field conflicts, totals, duplicate keys and invalid inputs.
+- CI on commit `5c79285099f42e93dcc7b3bf80bab513f7bc5c5f`: backend tests **797 passed** (run 45845284256); standard unit workflow **797 passed** (run 45845284092); integrated evidence audit passed (run 45845284090); historical data integrity passed (run 45845284193). Job conclusions and test logs inspected.
+- The historical integrity workflow's pinned inventory/coverage generation passed; this does not turn candidate archive inventory into verified exchange coverage.
+- Next: add a date/contract identity anomaly report for cases where the same contract ID appears under different trade dates across source files; then run the comparator on pinned raw files only when reproducible raw bytes are acquired and rights permit. Keep the 2026-11-24 pair review-only until lineage, trade-date semantics, rights and point-in-time universe/session controls are resolved.
+
+
+## 2026-11-26 — P4.14 contract-date identity audit
+
+- Added `backend/app/floorsheet_identity_audit.py` and `backend/tests/test_floorsheet_identity_audit.py`, commits `6b51623b5e3d7458ddf7bcd0b0a13f3a95b79fbd` and `8a43afaf8269532706934e40ed17f9af53076780`.
+- Audit reports (a) same contract ID on multiple dates within a source, (b) cross-source date disagreements for shared contract IDs, and (c) diagnostic YYYYMMDD-like contract-ID prefixes that disagree with the CSV date.
+- Prefix semantics are explicitly unverified and are never used to correct dates. Report is review-only; `trade_date_authority_verified=false`, `coverage_admission_allowed=false`, and `canonical_promotion_allowed=false`.
+- Five tests cover cross-source date conflict, within-source reuse, valid date-prefix disagreement, invalid/non-date prefixes, and invalid inputs.
+- CI on `8a43afaf8269532706934e40ed17f9af53076780`: backend tests **802 passed** (run 45845610879); standard unit tests **802 passed** (run 45845610858); integrated evidence audit passed (run 45845610874); historical data integrity passed (run 45845610982). Backend test logs and all workflow job conclusions inspected.
+- Historical data integrity workflow completed its pinned broker-party derivation, inventory generation and source-separated date-coverage report successfully. These remain candidate archive inventory/coverage artifacts, not primary exchange verification.
+- Next: compose a single reproducible report runner that applies cross-source comparison and identity anomaly checks to two locally acquired pinned CSV byte streams, validates each file SHA-256 against the pinned profile, and emits JSON only. Do not download or promote source data until rights and acquisition provenance are resolved.
+
+
+## 2026-11-26 — reproducible pinned archive-pair audit runner
+
+- Added `backend/app/floorsheet_archive_pair_audit.py`, commit `e50cae794863db455063f57140dd378ad2f8ff1e`.
+- Runner accepts two caller-supplied raw CSV byte payloads, source IDs, explicit source mappings and independently supplied expected SHA-256 digests. It verifies both exact payload hashes before parsing, then runs the cross-source contract comparator and contract-date identity audit.
+- Output includes per-file hash, parsed/rejected row counts, source comparison and identity findings. Rejected rows downgrade the result to `review_only_with_rejected_rows`; hash mismatch aborts before parsing.
+- Hard-coded fail-closed fields: source independence, daily completeness, source rights, coverage admission and canonical promotion all remain false. Runner performs no network fetch and does not imply permission to acquire/redistribute publisher data.
+- Added four tests for hash-checked parsing/comparison, cross-source date findings, rejected-row status and invalid payload/digest.
+- CI on `32efd5857ce2c287c3c0ffef86e5322ef6e3b4b9`: backend tests **806 passed** (run 45845827979); standard unit tests **806 passed** (run 45845828021); integrated evidence audit passed (run 45845828091); historical data integrity passed (run 45845828045). Test logs and completed job conclusions inspected.
+- Historical integrity workflow successfully generated its source-separated date-coverage and pinned inventory artifacts; those are still candidate archive outputs, not primary exchange calendar or daily completeness certification.
+- Next: add a documented CLI wrapper and run the pair audit on reproducibly acquired raw files only after rights/provenance approval; record exact file hashes and outputs. If raw bytes remain unavailable, do not substitute fabricated fixtures or source summaries for a real audit.
+
+
+## 2026-11-26 — pinned archive-pair CLI
+
+- Added `backend/audit_floorsheet_archive_pair.py`, commit `0448731fdfdd9df84df01914048c56da6e679cd6`.
+- CLI supports the explicit Samir, SocrateAI and Urek source profiles; validates the exact observed header schema, requires source IDs and caller-supplied expected SHA-256 digests, reads local raw bytes only, and writes a JSON report.
+- It performs no network fetch and has no option to promote data. The underlying audit hard-codes rights, source independence, daily completeness, coverage admission and canonical promotion to false.
+- CI on `0448731fdfdd9df84df01914048c56da6e679cd6`: backend tests **806 passed** (run 45846005770); standard unit tests **806 passed** (run 45846005736); integrated evidence audit passed (run 45846005989). Test logs and job conclusions inspected.
+- No actual source files were run through the CLI in this session because the raw pinned CSV byte payloads and their acquisition/right-to-use evidence have not been made available in the scanner repository. The CLI's correctness is covered by the underlying hash/parse/comparison unit tests; source-data findings remain ungenerated.
+- Next: obtain approved reproducible local source bytes and expected SHA-256 values, execute the CLI on the pinned pair, inspect its JSON and exception ledger, and then add verified date/session/instrument evidence only where independently supported. If access/rights remain unresolved, keep this integration at review-only status.
+
+
+## 2026-11-26 — P4.16 archive audit hardening
+
+- Hardened `backend/app/floorsheet_archive_pair_audit.py` to retain every rejected CSV row in a row-numbered exception ledger and to preserve exact/conflicting duplicate contract rows for review. Duplicate date/contract keys now block cross-source comparison until adjudicated; the audit does not silently deduplicate.
+- Hardened `backend/audit_floorsheet_archive_pair.py` to verify profile-pinned file byte size, Git blob SHA-1, and Samir's pinned raw SHA-256 before accepting a local file. JSON output includes repository, pinned revision/path, observed local size/hash, caller expected hash, header review and source evidence status.
+- Added regression coverage for empty parsed sides, rejected-row retention, duplicate-key blocking, CLI profile header review, source manifest construction and pinned-file mismatch rejection.
+- CI at commit `1197c24a2158822729a396036aee0ca9121bc697`: backend tests **821 passed** (run 45847568824); standard unit tests **821 passed** (run 45847568785); integrated evidence audit passed (run 45847568797). Logs and final job conclusions inspected.
+- Repository inspection found the smaller `02_floorsheet_daily` files use abbreviated amount strings (e.g. K/Lac) and are not accepted as exact canonical transaction inputs. A full-session CSV also exists in the data repository, but the available GitHub content interface did not provide its full raw bytes in this session. The SocrateAI and Samir source profiles pin different raw sizes/objects; similarly named files are not interchangeable.
+- **Real pair execution not yet performed.** No claim is made that the full Samir/SocrateAI archive pair was reconciled. The runner now refuses wrong pinned object hashes/sizes and preserves rejected/duplicate exceptions. Actual execution requires the exact pinned local bytes and acquisition/usage provenance.
+- All source independence, completeness, rights, coverage admission and canonical promotion gates remain false. No data was promoted and UNL remains governed by the generic UNKNOWN policy.
+
+
+### P4.16 follow-up — stricter archive acceptance and row-quality gate
+
+- CLI now validates exact pinned source-object metadata before parsing: expected byte size, Git blob SHA-1 for pinned Samir/SocrateAI objects, and pinned raw SHA-256 where available. Caller-supplied SHA-256 is still independently checked by the pair-audit runner.
+- Cross-source comparison is now withheld when either side has duplicate contract keys or any quantity × rate vs reported amount exception beyond the configured NPR 0.01 tolerance. All duplicate/rejected/amount-exception rows remain in the JSON review ledger.
+- Added CLI tests for source-profile header validation, manifest generation and pinned-object size rejection; added amount-arithmetic exception regression.
+- CI at commit `e92fa561f6217bcf09783ffc26f6676a83a64e83`: backend tests **822 passed** (run 45847792155); standard unit tests **822 passed** (run 45847792069); integrated evidence audit passed (run 45847792074); historical data integrity passed (run 45847792158). Test logs and completed workflow conclusions inspected.
+- Real Samir/SocrateAI pair execution remains pending exact local raw files; no synthetic substitute or summary-derived comparison was run.
+
+
+## P4.17 — actual pinned floorsheet archive reconciliation completed (2026-11-26)
+
+- Added reproducible GitHub Actions workflow `.github/workflows/p417-pinned-archive-reconciliation.yml`. Successful run: [#45849142578](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45849142578). Review-only JSON artifact ID `15132074862`.
+- Downloaded the exact SamirWagle commit/file and SocrateAI commit/file; both pinned Git blob SHA-1 and byte-size checks passed. Full payload SHA-256 values are recorded in `docs/P4.17_PINNED_FLOORSHEET_ARCHIVE_RECONCILIATION_2026-11-26.md`.
+- First real execution exposed a parser defect: Samir numeric fields use thousands separators. Corrected decimal parsing to accept only valid 3-digit grouping and reject malformed grouping. Added regression tests for grouped values, malformed groups and exact Decimal preservation.
+- Final execution: Samir **52,369/52,369** rows parsed; SocrateAI **52,387/52,387** parsed; zero rejected rows, duplicates or quantity × rate arithmetic exceptions.
+- Contract comparison: **52,369 exact shared records**, **0 shared-field conflicts**, **0 Samir-only**, **18 SocrateAI-only**. No same-contract date collisions or cross-source date disagreements were observed.
+- The 18 SocrateAI-only records sum to **7,831 shares / NPR 1,350,692.80**. Point-in-time 2026-11-25 security snapshot/candidate classifications identify 16 RSY2 mutual-fund trades, one NMLBBLP promoter-share trade and one ICFCD89 debenture trade. They are out of ordinary-equity scanner scope; retain in raw reconciliation, do not add to the equity universe.
+- SocrateAI totals match the indexed MeroLagani 2026-11-24 quantity and gross-amount controls exactly. This is same-day arithmetic/set consistency, not independent source-lineage or exchange completeness proof: Samir's scraper is MeroLagani-derived and SocrateAI's upstream capture route remains unverified.
+- **Disposition:** high-confidence one-day transaction-set consistency; LOW CONFIDENCE for source independence and daily completeness; review-only. Source rights, official session completeness, effective-dated 281-equity master, coverage admission, broker scoring and production BUY authorization remain blocked.
+- Detailed report: [P4.17 pinned floorsheet archive reconciliation](docs/P4.17_PINNED_FLOORSHEET_ARCHIVE_RECONCILIATION_2026-11-26.md).
+
+
+- Follow-up scope caveat: 52,369 is the cross-source shared-contract count, **not** a verified ordinary-equity contract count. The complete 52,369 shared rows have not yet been joined to the effective-dated 281-equity register; other shared records may also be out of scope. The 18 one-sided rows alone have been classified from the dated snapshot.
+- CI after the P4.17 report/progress commits: backend unit tests **836 passed** (run 45849859966; log inspected). P4.17 pinned archive workflow itself completed successfully (run 45849142578) and uploaded the JSON artifact.
+
+## 2026-11-26 — P4.18 floorsheet instrument-scope audit hardening
+
+- Added `backend/audit_floorsheet_symbol_scope.py` and focused tests to reconcile symbols observed in the pinned 2026-11-24 Samir/SocrateAI floorsheet pair against the dated equity crosswalk, target-universe candidate list and 2026-11-25 security snapshot.
+- Scope outcomes are explicitly review-only: ordinary-equity candidates, mutual funds, promoter shares, debentures, bonds, equity candidates absent from the crosswalk, snapshot-only unclassified instruments, and UNKNOWN symbols. Unknowns are not promoted; archive absence is not NO_TRADE.
+- Hardened the audit to require the exact trade date (2026-11-24), exact security-snapshot date (2026-11-25), and row-for-row symbol/ID/name/status/date agreement between the 281-row equity crosswalk and dated security snapshot. It fails closed on date drift, missing snapshot matches, crosswalk identity conflicts and duplicate contract keys.
+- Direct CSV reconciliation of the committed reference files: equity crosswalk **281 rows**, security snapshot **573 rows**, target candidates **325 rows** (278 Equity + 47 Mutual Fund); **zero crosswalk/snapshot identity conflicts** across the 281 crosswalk symbols.
+- Added regression cases for instrument classification including bonds, wrong trade date, crosswalk/snapshot identity conflict, equity candidate missing from crosswalk, and duplicate contract keys. The P4.17 workflow and historical integrity workflow now run the focused scope tests.
+- Latest implementation/test/workflow commits include `17241d8`, `4cde582`, `0c24d7b`, `a18da38`, `bb594d2`, `e713b1d`, `3c4353d` and `859d1f3`.
+- **Execution status:** no CI status or workflow-run result is visible through the currently available commit-status/workflow query. The audit has not yet been run on the real pinned pair after this hardening. No symbol scope is admitted to canonical coverage and no data is promoted.
+
+## 2026-11-26 — P5.2c official summary activity validation hardening
+
+- Extended `backend/capture_nepse_market_summary_history.py` to distinguish mere date-field presence from a validated activity record. A date is listed as activity-confirmed only when it has exactly one summary row and positive, parseable values for total turnover, traded shares, transaction count and traded scrip count.
+- Duplicate summary dates, missing/invalid/nonpositive activity metrics and invalid dates remain unverified. The report separately emits candidate dates with validated activity and dates without it. The canonical-calendar promotion flag remains hard-coded false.
+- Added regression tests for positive activity, zero-activity rows, duplicate-date rejection, missing activity metrics and list payloads with no recognized date field. The historical integrity and scheduled capture workflows now execute the focused parser tests before their other work.
+- Implementation commits: `eecb1aa` and `68ddb3a`; test commits: `1e90ea2` and `b7f24a2`; workflow commits: `8c6cc03` and `6e1bf85`.
+- **Execution status:** tests and live official API capture have not yet been observed passing in this work session. No candidate date has been promoted. The 616-date inventory remains `candidate_unverified` until date-by-date source evidence and review are complete.
+
+
+## P4.18 — dated instrument-scope reconciliation completed (2026-11-26)
+
+- Added `backend/audit_floorsheet_symbol_scope.py` and `backend/tests/test_floorsheet_symbol_scope.py`; integrated the audit into the pinned P4.17/P4.18 workflow.
+- The scope runner checks every row is dated 2026-11-24, validates the 281-row equity crosswalk against the 2026-11-25 security snapshot by ID/name/active status/snapshot date, and classifies every observed symbol without inferring scope from ticker spelling.
+- Successful workflow: [#45851300443](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45851300443), artifact ID `15132588935` (pair and symbol-scope JSON reports).
+- Across **350 unique observed symbols** in 52,369 Samir + 52,387 SocrateAI rows: 279 equity-crosswalk candidates, 43 mutual funds, 23 debentures, 4 promoter shares and 1 bond. Zero unknown or unclassified symbols after adding explicit bond-name handling.
+- **Two equity crosswalk symbols, BNL and NLO, were not observed** in these files. Four mutual-fund candidates (C30MF, NICEF, RMF2, SFMF) were also not observed. Absence is not proof of NO_TRADE; retain UNKNOWN until complete session/security capture and controls exist. Mutual funds remain excluded from the equity scanner.
+- The 52,369 shared contracts are a source-overlap count, not an equity-contract count. Shared rows also contain out-of-scope instruments. The 18 one-sided records are 16 mutual-fund RSY2 trades, one promoter-share NMLBBLP trade and one ICFCD89 debenture trade.
+- CI at commit `bbd19f9eed0651056acd75ba57b23367ccce4c66`: backend tests **845 passed** (run 45851300651; log inspected). P4.17/P4.18 archive + scope workflow passed (run 45851300443).
+- Detailed report: [P4.18 floorsheet symbol scope reconciliation](docs/P4.18_FLOORSHEET_SYMBOL_SCOPE_RECONCILIATION_2026-11-26.md).
+- **Disposition:** one-day instrument-scope partition is review-only. Official session completeness, source independence/rights, full 281-equity daily coverage, canonical promotion and production BUY authorization remain blocked.
+
+### P4.19 next
+
+Reconcile the 279 observed equity candidates against independently verified 2026-11-24 session status and per-security controls; investigate BNL/NLO absence without treating it as zero trades; then repeat on further overlapping dates.
+
+
+## P4.19 — 2026-11-24 session and security controls (initial investigation, 2026-11-26)
+
+- Date-level cross-check: the 2026-11-24 SocrateAI row set totals **52,387 transactions, 14,670,177 shares, NPR 5,553,019,249.46 and 350 unique symbols**. ShareSansar's contemporaneous report independently publishes 52,387 transactions, 14,670,177 shares and 350 companies, with turnover Rs 5.55 Arba; the MeroLagani indexed datewise page reports exact quantity and gross turnover. Treat these as secondary published controls, not official NEPSE raw-response evidence.
+- The 18 SocrateAI-only contracts exactly close the full difference between Samir's 52,369-row subset and the MeroLagani published quantity/turnover totals. This supports high-confidence arithmetic consistency, not source independence or exchange completeness.
+- BNL and NLO absence investigation: MeroLagani company detail currently reports BNL last traded 2026-11-23 and NLO last traded 2026-09-30, with NLO 30-day average volume 0. These support sparse/no recent execution but are third-party page fields, not primary per-security NO_TRADE controls. Both remain UNKNOWN in the canonical coverage matrix.
+- NLO bonus-share listing was announced/listed on 2026-11-25; retain this as a separate dated corporate-action event and do not treat it as a 2026-11-24 trade or apply an adjustment without the correct ex-date policy.
+- Detailed report: [P4.19 initial session and security control investigation](docs/P4.19_2026-11-24_SESSION_AND_SECURITY_CONTROLS_2026-11-26.md).
+- **Remaining:** capture immutable official NEPSE market-summary-history response; obtain date-specific per-security EOD volume/turnover controls for all 279 observed equities plus BNL/NLO; verify effective-dated lifecycle and repeat on additional overlapping dates. No coverage cells, source rows, broker scores or BUY signals admitted.
+- **Disposition:** P4.19 initial investigation complete; full P4.19 acceptance remains open and LOW CONFIDENCE for full-day/per-security completeness.
+
+### P5.2c execution note
+
+- The latest main-branch historical-integrity workflow [#45851207167](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45851207167) and the P4.17/P4.18 workflow [#45851300443](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45851300443) both completed successfully. The parser tests are included in the historical-integrity workflow; this does **not** mean the scheduled/live official market-summary capture has run or that any calendar dates were promoted.
+
+
+## P4.19 — three-date pinned archive comparison completed (2026-11-26)
+
+- Added `backend/audit_floorsheet_archive_window.py` and tests. The runner verifies exact Git blob SHA-1 + byte size for three pinned overlapping dates and computes full-file SHA-256 before parsing/comparison.
+- Dates: 2026-11-19, 2026-11-20 and 2026-11-24. Successful workflow: [#45851945767](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45851945767); artifact ID `15132514513`.
+- Across the three dates: **133,114 exact shared contracts**, **76 SocrateAI-only**, **0 Samir-only**, **0 shared-field conflicts**, **0 rejected rows** and **0 amount arithmetic exceptions**.
+- SocrateAI-only rows by date: 19 Nov 19 records / 2,450 shares / NPR 22,432.00; 20 Nov 39 records / 39,950 shares / NPR 4,814,040.21; 24 Nov 18 records / 7,831 shares / NPR 1,350,692.80. Aggregate: 76 records / 50,231 shares / NPR 6,187,165.01.
+- Do not generalize the P4.18 24-Nov out-of-scope classification to the 19-Nov and 20-Nov one-sided rows; P4.20 must classify those rows individually against dated scope evidence.
+- CI at commit `d3a391d1cd02ea9f35bb83864332103edbf96932`: backend tests **848 passed** (run 45851946021; log inspected). P4.17–P4.19 multi-date workflow passed (run 45851945767).
+- Detailed report: [P4.19 multi-date floorsheet reconciliation](docs/P4.19_MULTI_DATE_FLOORSHEET_ARCHIVE_RECONCILIATION_2026-11-26.md).
+- **Disposition:** three-date transaction-set consistency; source independence, official session status, per-security completeness and source rights remain unverified. Review-only; no canonical promotion.
+
+### P4.20 next
+
+Classify the 19-Nov and 20-Nov one-sided records by dated instrument scope, compare them with independent date-specific controls, and expand the overlap sample without treating any source-only row as a missing equity trade until its instrument class and source lineage are established.
+
+
+## P4.20 — one-sided archive instrument-scope classification completed (2026-11-26)
+
+- Added `backend/audit_floorsheet_one_sided_scope.py` and focused regression tests; integrated the audit into the pinned three-date archive workflow.
+- Classified all **76 SocrateAI-only contracts** from 2026-11-19, 2026-11-20 and 2026-11-24 against the 2026-11-25 security snapshot, equity crosswalk and target-candidate registry.
+- Current-snapshot scope-hint results: **59 mutual-fund**, **11 promoter-share**, **6 debenture** contracts; **0 ordinary-equity candidates**, **0 unclassified snapshot-only**, **0 unknown**.
+- Date partitions: 19-Nov = 19 RSY2 mutual-fund contracts; 20-Nov = 24 RSY2 mutual-fund, 10 ILBSP promoter-share and 5 debenture contracts (ICFCD89 and NBLD87); 24-Nov = 16 RSY2 mutual-fund, 1 NMLBBLP promoter-share and 1 ICFCD89 debenture contract.
+- Aggregate one-sided rows: **50,231 shares / NPR 6,187,165.01**. The 20-Nov variance is 39,950 shares / NPR 4,814,040.21.
+- Successful P4.20 workflow: [#45853427659](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45853427659), artifact ID `15135245912`. All substantive workflow steps passed, including pinned fetches, three-date reconciliation, one-sided classification and upload.
+- Full backend suite: **854 tests passed**, run [#45853295329](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45853295329). The later workflow-only summary enhancement was followed by backend suite success [#45853428193](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45853428193).
+- Detailed report: [P4.20 one-sided instrument-scope reconciliation](P4.20_ONE_SIDED_INSTRUMENT_SCOPE_RECONCILIATION_2026-11-26.md).
+- **Critical limitation:** the 2026-11-25 registry is a current snapshot scope hint, not an effective-dated historical instrument master for 19/20/24-Nov. Historical identity remains unverified. This does not prove source independence, daily completeness, official session status or source rights.
+- **Disposition:** classification passed, review-only. No coverage admission, canonical promotion, broker scoring, training promotion or BUY authorization.
+
+### P4.21 next
+
+Obtain historical effective-dated security identity/lifecycle evidence for the 19/20-Nov one-sided symbols; reconcile date-specific aggregate controls for all three dates using genuinely independent evidence; investigate the 20-Nov 39-contract / NPR 4.814m variance; then expand the pinned overlap window. Keep source rights, official session verification and per-security coverage fail-closed.
+
+## P4.21 — date-specific daily-control cross-check (initial review, 2026-11-26)
+
+- Added [P4.21 daily-control cross-check report](P4.21_DAILY_CONTROL_CROSSCHECK_2026-11-26.md) for 19, 20 and 24 November.
+- 19-Nov ShareSansar and HamroShare published counts align with SocrateAI (40,837 contracts / 9,437,842 shares); NepseAlpha's published turnover aligns exactly at NPR 3,877,645,728.62.
+- 20-Nov HamroShare and NepseTrading align with SocrateAI (39,966 contracts / 10,602,468 shares); NepseAlpha turnover aligns exactly at NPR 3,887,563,470.82. ShareSansar 20-Nov article repeats 19-Nov's share/transaction counts and is flagged as a likely stale/cross-date duplicate.
+- 20-Nov Nepse Decode publishes a conflicting summary (37,740 transactions / 9,998,302 shares / NPR 3,691,342,187.97). Raw payload, capture time and aggregation scope remain unverified; preserved as an unresolved exception.
+- 24-Nov ShareSansar/MeroLagani published controls and NepseAlpha turnover align numerically with SocrateAI, as previously recorded.
+- Numerical alignment is **not** proof of independent source lineage. No immutable raw official NEPSE daily-summary responses or complete per-security official controls were acquired. Source independence, session completeness, historical security identity and rights remain unverified.
+- **Disposition:** secondary-control comparison only, LOW CONFIDENCE for independence and completeness. No canonical promotion or coverage admission.
+
+### P4.21 remaining
+
+Acquire date-matched raw official NEPSE summary responses and per-security controls, establish publisher/source lineage, and resolve the Nepse Decode 20-Nov discrepancy. Continue historical lifecycle verification for one-sided instrument symbols before using any classification as historical fact.
+
+
+
+## P4.21 — three-date per-symbol floorsheet/EOD controls completed (2026-11-26)
+
+- Added `backend/audit_floorsheet_eod_controls.py` and focused tests; integrated pinned EOD retrieval and reconciliation into the P4.17 archive workflow.
+- Compared SocrateAI transaction-level floorsheet aggregates against pinned EOD volume and turnover from `srijankarki07/nepse-data@688d59c03915dcee73ecad4230d2083a41c61764`.
+- Results: **1,049 / 1,049 symbol-date pairs exact** — 347 on 19-Nov, 352 on 20-Nov and 350 on 24-Nov. Zero mismatches, zero floorsheet-only symbols, zero EOD-only symbols; total volume and turnover differences were exactly zero on each date.
+- Date-level totals: 19-Nov 9,437,842 shares / NPR 3,877,645,728.62; 20-Nov 10,602,468 / NPR 3,887,563,470.82; 24-Nov 14,670,177 / NPR 5,553,019,249.46.
+- This independently validates arithmetic agreement between transaction aggregates and a pinned third-party EOD dataset for the three observed dates. It does **not** prove source independence, exchange authority or daily completeness; the source chains may share upstream data.
+- Successful workflow: [#45854170918](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45854170918), artifact ID `15136360063`; focused EOD control suite **5 tests passed**.
+- Detailed report: [P4.21 three-date floorsheet/EOD control reconciliation](docs/P4.21_THREE_DATE_FLOORSHEET_EOD_CONTROL_RECONCILIATION_2026-11-26.md).
+- **Disposition:** exact third-party arithmetic control, review-only. No canonical promotion, broker scoring, training admission or BUY authorization.
+
+### P4.22 next
+
+Extend the pinned floorsheet/EOD comparison to additional overlapping dates, preferably a 20–30 session sample; add an effective-dated historical instrument registry rather than relying on current-snapshot hints; investigate whether the EOD and floorsheet datasets share upstream lineage; preserve official NEPSE raw daily controls where accessible. Continue to fail closed on source independence, rights and completeness.
+
+## P4.21 — official NEPSE aggregate capture and reconciliation completed (2026-11-26)
+
+- Strengthened `backend/capture_nepse_market_summary_history.py` to require HTTPS, approved NEPSE hostname, expected endpoint path and HTTP 200 before accepting a response as official. Added a negative-origin regression test. Capture workflow now triggers on capture-code/test/workflow changes and uses Nepal local date for the evidence directory.
+- Successful official capture: [workflow #45854574932](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45854574932), artifact ID `15134617498`. NEPSE endpoint returned HTTP 200; raw response 31,150 bytes; SHA-256 `74165b75b936a920f83ee1d3dc21955a50ef1afaac43e569c719d79d665fb95f`; 229 unique dated summary rows from 2025-11-26 to 2026-11-26, zero duplicate/invalid dates and 229 rows with positive daily activity metrics.
+- Immutable raw response and metadata committed at `data/evidence/raw/nepse/market-summary-history/2026-11-26/`, commit `043344174e7f048560a112c294d11a727289ac87`.
+- Added `backend/audit_official_market_summary_reconciliation.py` and tests. The audit verifies the raw response SHA-256 against its capture report, validates official endpoint host/path/status, and compares transaction count, shares, turnover and traded-scrip count for 19, 20 and 24 Nov.
+- **SocrateAI matches all 12/12 official aggregate controls exactly** across the three dates. Samir mismatches all four metrics on all three dates, with deficits matching the 19/39/18 one-sided contract variances already recorded. This is official daily aggregate corroboration only; it does not establish individual-contract accuracy, per-security completeness, source independence or historical instrument identity.
+- P4.17 reconciliation workflow [#45854828580](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45854828580) succeeded, including the new official aggregate comparison step. Artifact ID `15134937413`. Full backend suite [#45854828626](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45854828626): **864 tests passed**.
+- Detailed report: [P4.21 official NEPSE aggregate reconciliation](P4.21_OFFICIAL_NEPSE_AGGREGATE_RECONCILIATION_2026-11-26.md).
+- **Disposition:** official aggregate controls verified for these three dates. Per-security completeness, official full floorsheet, source rights and source lineage remain unverified. No canonical floorsheet promotion, coverage admission, broker scoring, training/backtest promotion or BUY authorization.
+
+### P4.22 next
+
+Investigate official NEPSE `securityDailyTradeStat` historical date support and capture a raw, immutable date-specific response for 19/20/24-Nov if the endpoint permits. If it only returns current-session data or historical dates are rejected, preserve the exact response and keep per-security controls UNKNOWN. Compare symbol-level totals only after historical instrument identity and instrument-class scope are independently validated.
+
+## P4.22 — official per-security history and 281-equity reconciliation completed (2026-11-26)
+
+- Captured NEPSE bulk daily price-volume rows for 19/20/24-Nov via `/api/nots/nepse-data/today-price`: 347, 352 and 350 unique symbols respectively, one page each. These match official market-summary-history `tradedScrips` exactly.
+- Captured per-security history via `/api/nots/market/history/security/{security_id}` for all 281 equity crosswalk candidates over 19–24 Nov. **281/281** current security IDs match the 2026-11-25 crosswalk; all 281 symbols returned rows for 19, 20, 23 and 24 Nov, one page per symbol. Historical effective-dated identity remains unverified.
+- Reconciled all 281 current equity candidates against both pinned floorsheet archives:
+  - 19-Nov: 280 exact positive-activity matches + one official-zero/no-floorsheet row.
+  - 20-Nov: 279 exact positive-activity matches + two official-zero/no-floorsheet rows.
+  - 24-Nov: 279 exact positive-activity matches + two official-zero/no-floorsheet rows.
+  - Same counts for Samir and SocrateAI; no other per-symbol mismatches.
+- Official zero-activity symbols: NLO (all three dates) and BNL (20/24-Nov; positive activity 19-Nov). Status is `OFFICIAL_ZERO_ACTIVITY_NO_FLOORSHEET_ROW`, **not** `NO_TRADE`; full session and floorsheet completeness gates still apply.
+- Capture workflows succeeded: bulk daily rows [#45855624574](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45855624574), artifact `15135926661`; 281-symbol history [#45855303233](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45855303233), artifact `15134658233`.
+- Integrated three-date reconciliation [#45856360530](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45856360530) passed all steps, artifact `15135807711`. Full backend suite [#45856360382](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45856360382): **879 tests passed**.
+- Detailed report: [P4.22 official per-security history reconciliation](P4.22_OFFICIAL_PER_SECURITY_HISTORY_RECONCILIATION_2026-11-26.md).
+- **Disposition:** official per-security cross-check completed for 281 current equity candidates and three dates, review-only. Historical IDs, full session/floorsheet completeness, source lineage and rights remain unverified. No canonical promotion, coverage admission, broker scoring, training/backtest promotion or BUY authorization.
+
+### P4.23 — 29-date official per-security history window completed (2026-11-26)
+
+- Added `backend/audit_official_security_history_window.py` and five focused regression tests. The audit validates the official market-summary raw-body hash, official endpoint/origin metadata, history response URL and date parameters, current security-ID mapping, unique symbols/dates, nonnegative activity metrics and bounded subset totals. Missing rows remain UNKNOWN; explicit zero rows remain separate evidence.
+- Fixed the history-capture workflow's output/commit path and extended the requested range to **2026-10-05 through 2026-11-26**. The immutable official market-summary history contains **29 dated positive-activity summary rows** in this range; these are not independently certified session-calendar rows.
+- Captured **281 / 281** current equity crosswalk candidates, with **281 / 281** current security-list IDs matching the 2026-11-25 snapshot and **281 accepted official history responses**.
+- Of 8,149 possible candidate/date cells, **8,142 rows returned**: **8,079 positive-activity**, **63 explicit zero-activity**, and **7 missing**. All seven missing cells are BENH on 2026-10-05, 06, 07, 08, 09, 12 and 13. The lifecycle-aware audit finds **44 secondary dated starts, 0 primary dated starts and 237 undated starts** across the 281 equities. All seven BENH cells precede its secondary-evidence first-trade date of 2026-10-15, so they are classified as `pre_valid_from_missing`; **0 unexplained missing rows** remain. Missing rows were never converted to zero or NO_TRADE.
+- Raw responses, SHA-256 manifest and capture report are immutable under `data/evidence/raw/nepse/security-history/2026-10-05_to_2026-11-26/`, commit [13a4dbfa978d0affd82692c1b621e9297b5ab2ec](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/13a4dbfa978d0affd82692c1b621e9297b5ab2ec). Lifecycle-aware audit workflow [#45861518248](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45861518248) succeeded with artifact ID `15138007916`; derived `window-audit.json` update committed separately in [0c22daaed4f5f64c1e0c71b19b0b3f52e300aae6](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/0c22daaed4f5f64c1e0c71b19b0b3f52e300aae6). Backend suite [#45861451148](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45861451148): **892 tests passed**.
+- A duplicate queued capture [#45857826871](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45857826871) initially failed on a second write to the immutable data path. Workflow hardening in [7ce4790](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/commit/7ce4790ab9533481e2e700cdcdad21e5f91f05a2) now reuses raw evidence and commits only derived audit changes; idempotent rerun [#45858760669](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45858760669) and lifecycle-aware rerun [#45861518248](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45861518248) both succeeded.
+- Detailed report: [P4.23 29-date official security history window](docs/P4.23_29_DATE_OFFICIAL_SECURITY_HISTORY_WINDOW_2026-11-26.md).
+- BENH context: ShareSansar reports listing on 2026-10-13 and scheduled trading from 2026-10-14. The pinned official history response (`symbols/BENH/response-01.bin`, SHA-256 `76e420614abd0a095bb6b3954d16b2ef4bb758b592d47b0cd999eda8d93215cb`) records 14-Oct as 0 trades/0 shares/NPR 0 and 15-Oct as 9 trades/90 shares/NPR 26,634. The seven earlier missing cells are pre-first-trade by secondary lifecycle evidence, not unexplained gaps; contract-level floorsheet and the linked official listing PDF remain outstanding.
+- **Disposition:** 29-date official per-security capture and lifecycle-aware bounded validation completed, review-only. Historical stable IDs remain unverified; 237 equities have no dated start evidence; official session calendar, full-market completeness, source lineage and rights remain unresolved. No canonical promotion, coverage admission, broker scoring, training/backtest promotion or BUY authorization.
+
+
+## P4.24 — official bulk traded-symbol scope reconciliation completed (2026-11-26)
+
+- Added `backend/audit_official_bulk_symbol_scope.py` and seven focused tests; integrated raw official bulk-response verification and dated instrument-scope classification into the P4.17 workflow.
+- Verified pinned official NEPSE bulk response bodies and capture manifest for 19/20/24-Nov against the official market-summary response. Raw/parsed symbol sets, transaction count, quantity, turnover and traded-scrip count match exactly on all three dates.
+- Classified **1,049 / 1,049 symbol-date rows** against the 2026-11-25 security snapshot, 2026-11-26 equity crosswalk and target-candidate registry:
+  - 19-Nov: 347 = 280 ordinary-equity candidates + 44 mutual funds + 20 debentures + 2 promoter shares + 1 bond.
+  - 20-Nov: 352 = 279 ordinary-equity candidates + 45 mutual funds + 22 debentures + 6 promoter shares.
+  - 24-Nov: 350 = 279 ordinary-equity candidates + 43 mutual funds + 23 debentures + 4 promoter shares + 1 bond.
+  - Aggregate: 838 equity, 132 mutual fund, 65 debenture, 12 promoter-share and 2 bond symbol-date rows; **zero UNKNOWN after normalized name checks**.
+- The bulk endpoint has trailing whitespace in security names for eight symbols (CKHL, GMLI, MLBSL, NWCL, PBLD84, SGHC, TVCL, VLUCL), producing 22 exact-string differences across the three dates. All 1,049 names match the dated snapshot after trimming leading/trailing whitespace. Raw names and exact-match flags remain preserved; semantic name mismatches remain UNKNOWN.
+- Successful integrated workflow [#45861384270](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45861384270), artifact ID `15137892681`; the compact summary also removes the prior GitHub step-summary size warning. Backend suite [#45861451148](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/45861451148): **892 tests passed**.
+- Detailed report: [P4.24 official bulk symbol-scope reconciliation](docs/P4.24_OFFICIAL_BULK_SYMBOL_SCOPE_RECONCILIATION_2026-11-26.md).
+- **Disposition:** current-snapshot instrument scope classification is review-only. Effective-dated historical identity, corporate actions, full session completeness, source independence and rights remain unverified. No canonical promotion, coverage admission, broker scoring, training/backtest promotion or BUY authorization.
+
+### P4.25 next
+
+Build and validate the effective-dated security identity and corporate-action registry using the existing 36-record historical identity evidence set, six typed lifecycle events and 281-row lifecycle coverage input. Preserve the current coverage: 44 secondary dated-start records, 237 undated, zero primary dated-start evidence; historical stable security IDs remain unresolved for the predecessor set. For BENH, preserve the ShareSansar listing notice, official per-security 14-Oct zero / 15-Oct first-positive rows and secondary first-trade archive match, while obtaining and pinning the underlying NEPSE listing PDF and contract-level floorsheet. Validate symbol/ID changes, mergers, delistings, bonus/rights, splits and instrument-class transitions before historical joins or scanner admission.

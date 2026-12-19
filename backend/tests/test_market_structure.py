@@ -29,6 +29,20 @@ class MarketStructureTests(unittest.TestCase):
         rows[0]["high"]=7
         self.assertEqual(detect_structure(rows)["status"],"data_quality_failed")
 
+    def test_failed_breakout_derived_error_does_not_discard_structure(self):
+        from unittest.mock import patch
+        from app.market_structure import FailedBreakoutEngine
+
+        rows = bars([(10,8,9),(12,9,11),(11,8,10),(14,11,13)])
+        with patch.object(FailedBreakoutEngine, "process", side_effect=OverflowError("derived value overflow")):
+            result = detect_structure(rows, 1)
+
+        self.assertEqual(result["status"], "screened")
+        self.assertTrue(any(event["type"] == "swing_high" for event in result["events"]))
+        self.assertTrue(any(event["type"] == "bos" for event in result["events"]))
+        self.assertFalse(any(event["type"] == "failed_breakout" for event in result["events"]))
+        self.assertTrue(any("derived value overflow" in item for item in result["limitations"]))
+
 
 class ZoneTests(unittest.TestCase):
     def test_order_block_forms_after_break_and_retests_once(self):
@@ -87,26 +101,36 @@ class MarketStructureAPITests(unittest.TestCase):
         from app import main
         from app.scanner_eligibility import load_reviewed_rows
 
-        rows = bars([(10, 8, 9), (11, 8.5, 10), (13, 10, 12),
-                     (12, 9, 10), (11, 9.5, 10), (15, 11, 14)])
-        rows[3]["open"] = 11.5
+        prefix = [
+            dict(date=date(2024, 12, 17) + timedelta(days=i),
+                 open=8, high=9, low=7, close=8, volume=100)
+            for i in range(15)
+        ]
+        event_rows = bars([(10, 8, 9), (11, 8.5, 10), (13, 10, 12),
+                           (12, 9, 10), (11, 9.5, 10), (15, 11, 14)])
+        rows = prefix + event_rows
+        for i, candle in enumerate(event_rows):
+            candle["date"] = date(2025, 1, 1) + timedelta(days=i)
+        rows[18]["open"] = 11.5
         manifest = []
         for i, candle in enumerate(rows):
             day = candle["date"].isoformat()
             manifest.append(dict(
                 candle, symbol="TEST", date=day, instrument_type="equity",
                 security_status="active", session_status="verified_open",
-                source_id="sharehub", evidence_id=f"fixture-{i}",
+                source_id="sharehub", evidence_id=f"fixture-{i}", source_payload_sha256="a"*64,
                 available_at=f"{day}T11:00:00Z", security_id="fixture-security",
                 lifecycle_evidence_id="fixture-lifecycle", session_evidence_id=f"fixture-session-{i}",
-                price_basis_reviewed=True, canonical_promotion_allowed=True,
+                price_basis_reviewed=True, price_basis_status="verified_unadjusted_no_actions",
+                corporate_action_status="clear", corporate_action_evidence_id="fixture-action-review",
+                canonical_promotion_allowed=True,
             ))
-        manifest[1]["available_at"] = "2025-01-06T14:00:00Z"
+        manifest[1]["available_at"] = "2025-01-06T12:00:00Z"
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "rows.json"
             path.write_text(json.dumps({"schema_version": 1, "records": manifest}), encoding="utf-8")
             reviewed = load_reviewed_rows(path)
-        with patch.dict(main.DATA, {"TEST": rows}, clear=True), patch.object(main, "REVIEWED_ROWS", reviewed):
+        with patch.dict(main.DATA, {"TEST": rows}, clear=True), patch.object(main, "REVIEWED_ROWS", reviewed), patch.object(main, "EQUITY_UNIVERSE", {"symbols": ["TEST"]}):
             with TestClient(main.app) as client:
                 unavailable = client.post("/v1/scan", json={"symbols": ["TEST"], "as_of": "2025-01-05"})
                 early = unavailable.json()["results"][0]
@@ -120,9 +144,9 @@ class MarketStructureAPITests(unittest.TestCase):
                 events = result["market_structure"]["events"]
                 swing = next(e for e in events if e["type"] == "swing_high")
                 self.assertEqual(swing["date"], "2025-01-05")
-                self.assertEqual(swing["available_at"], "2025-01-06T14:00:00+00:00")
+                self.assertEqual(swing["available_at"], "2025-01-06T12:00:00+00:00")
                 order_block = next(e for e in events if e["type"] == "order_block")
-                self.assertIn("fixture-3", {item["evidence_id"] for item in order_block["evidence"]})
+                self.assertIn("fixture-18", {item["evidence_id"] for item in order_block["evidence"]})
 
 
 class LiquidityRangeTests(unittest.TestCase):
@@ -153,3 +177,50 @@ class LiquidityRangeTests(unittest.TestCase):
         for value in (-0.1,0.1,float("nan")):
             with self.assertRaises(ValueError):
                 detect_structure([],1,value)
+
+
+class FailedBreakoutTests(unittest.TestCase):
+    def test_strict_reentry_is_causal_and_emitted_once(self):
+        for side in ("high", "low"):
+            with self.subTest(side=side):
+                values = [(10,8,9),(12,9,11),(11,8,10),
+                          (12.3,11,12.2),(12.3,11,12),(12.3,10,11),(12,9,10)]
+                if side == "low":
+                    values = [(24-l,24-h,24-c) for h,l,c in values]
+                rows = bars(values)
+                full = detect_structure(rows,1)["events"]
+                failed = [e for e in full if e["type"] == "failed_breakout"
+                          and e["side"] == side]
+                self.assertEqual(len(failed), 1)
+                self.assertEqual(failed[0]["breakout_date"], "2025-01-04")
+                self.assertEqual(failed[0]["date"], "2025-01-06")
+                self.assertEqual(failed[0]["pivot_date"], "2025-01-02")
+                self.assertIn("2025-01-04", failed[0]["evidence_dates"])
+                for n in range(1,len(rows)+1):
+                    cutoff = str(rows[n-1]["date"])
+                    self.assertEqual(detect_structure(rows[:n],1)["events"],
+                                     [e for e in full if e["date"] <= cutoff])
+
+
+class SharedBreakoutLifecycleTests(unittest.TestCase):
+    def test_v2_parity_for_both_directions_and_terminal_states(self):
+        from app.failed_breakout import Candle, FailedBreakoutConfig, FailedBreakoutEngine
+        for bearish in (False, True):
+            for tail in ([12.1,11.9], [12.5,11.9], [12.1]*5+[11.9],
+                         [12.1]*4+[11.9], [12,12,11.9]):
+                values = [(10,8,9),(12,9,11),(11,8,10),(12.3,11,12.2)]
+                values += [(c+0.05,c-0.05,c) for c in tail]
+                if bearish:
+                    values = [(24-l,24-h,24-c) for h,l,c in values]
+                rows = bars(values)
+                engine = FailedBreakoutEngine(FailedBreakoutConfig(pivot_width=1))
+                for row in rows:
+                    engine.process(Candle(str(row["date"]),float(row["open"]),
+                        float(row["high"]),float(row["low"]),float(row["close"]),
+                        float(row["volume"])))
+                expected = {(c.candidate_id,c.resolution_session) for c in engine.candidates.values()
+                            if c.state.value == "failure_confirmed"}
+                events = [e for e in detect_structure(rows,1)["events"] if e["type"]=="failed_breakout"]
+                self.assertEqual({(e["candidate_id"],e["date"]) for e in events},expected)
+                self.assertEqual(len(events),len(expected))
+                self.assertTrue(all(e["calendar_verified"] is False for e in events))

@@ -4,7 +4,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from app.session_calendar import audit_ohlcv, classify_date, load_calendar, schedule_candidate
+from app.session_calendar import audit_ohlcv, classify_date, load_calendar, load_calendar_bytes, schedule_candidate
 
 
 class SessionCalendarTests(unittest.TestCase):
@@ -47,6 +47,14 @@ class SessionCalendarTests(unittest.TestCase):
         self.assertEqual(classify_date(date(2026, 11, 23), {})["classification"],
                          "unverified_session_candidate")
 
+    def test_user_approved_2020_lockdown_and_exceptional_sessions(self):
+        self.assertFalse(schedule_candidate(date(2020, 4, 1))[0])
+        self.assertTrue(schedule_candidate(date(2020, 5, 12))[0])
+        self.assertTrue(schedule_candidate(date(2020, 5, 13))[0])
+        self.assertFalse(schedule_candidate(date(2020, 5, 14))[0])
+        self.assertFalse(schedule_candidate(date(2020, 6, 28))[0])
+        self.assertTrue(schedule_candidate(date(2020, 6, 29))[0])
+
     def test_weekly_regime_transitions_are_explicit(self):
         self.assertFalse(schedule_candidate(date(2022, 4, 29))[0]) # Friday odd-lot period
         self.assertFalse(schedule_candidate(date(2022, 5, 6))[0]) # Before two-day weekend starts
@@ -63,6 +71,19 @@ class SessionCalendarTests(unittest.TestCase):
         self.assertTrue(schedule_candidate(date(2026, 4, 6))[0])    # Monday under new regime
         self.assertTrue(schedule_candidate(date(2026, 4, 10))[0])   # First Friday under new regime
         self.assertFalse(schedule_candidate(date(2026, 4, 12))[0])  # Sunday under new regime
+
+    def test_duplicate_calendar_headers_are_rejected_before_dict_reader_rows(self):
+        payload = (
+            b"date,status,status,source_id,evidence_uri,raw_evidence_sha256,"
+            b"published_at,retrieved_at_utc,verified_at_utc,scope,notes\\n"
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate column names"):
+            load_calendar_bytes(payload)
+
+    def test_byte_parser_matches_path_parser_for_verified_calendar(self):
+        self.write_calendar([self.evidence()])
+        payload = self.calendar.read_bytes()
+        self.assertEqual(load_calendar_bytes(payload), load_calendar(self.calendar))
 
     def test_calendar_requires_evidence_fields(self):
         row = self.evidence()
@@ -118,8 +139,30 @@ class SessionCalendarTests(unittest.TestCase):
 
     def test_unsupported_calendar_status_is_rejected(self):
         self.write_calendar([self.evidence(status="candidate_open")])
-        with self.assertRaisesRegex(ValueError, "unsupported evidence-backed"):
+        with self.assertRaisesRegex(ValueError, "unsupported calendar status"):
             load_calendar(self.calendar)
+
+
+    def test_project_accepted_archive_session_is_accepted_without_exchange_hash(self):
+        row = self.evidence()
+        row.update({
+            "status": "project_accepted_open",
+            "source_id": "SHARESANSAR_DERIVED_ARCHIVE",
+            "evidence_uri": "https://github.com/srijankarki07/nepse-data",
+            "raw_evidence_sha256": "",
+            "retrieved_at_utc": "",
+            "verified_at_utc": "",
+            "published_at": "",
+            "scope": "project-accepted historical baseline",
+            "notes": "User-approved archive baseline; not exchange-certified",
+        })
+        self.write_calendar([row])
+        loaded = load_calendar(self.calendar)
+        self.assertEqual(classify_date(date(2026, 11, 23), loaded)["classification"], "project_accepted_open")
+        self.write_prices([self.row()])
+        report = audit_ohlcv([self.data], self.calendar)
+        self.assertEqual(report["rows_accepted"], 1)
+        self.assertTrue(report["gate_pass"])
 
     def test_only_explicit_open_dates_pass(self):
         self.write_calendar([self.evidence()])

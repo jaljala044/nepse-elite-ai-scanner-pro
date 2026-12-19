@@ -1,0 +1,30 @@
+{
+  "repository": "jaljala044/nepse-elite-ai-scanner-pro",
+  "commit": "0bab6fa0b20f874b0021e2b248bc331ea06af454",
+  "contributors": [
+    "jaljala044"
+  ],
+  "status": "PENDING_INDEPENDENT_REVIEW",
+  "canonical_admission_applied": false,
+  "calendar_blob": "c5fe82bea1796fd14a004878c1c7178a75c0bf31",
+  "floorsheet": {
+    "url": "https://github.com/rajeevpaudel/nepse-history/blob/adc277640ae5d6840eea59b3a134e4dd6b502d56/data/floorsheet/2016/2016-09-04.csv",
+    "git_blob_sha1": "39c24153be1cc36a592b91e8be1cfc503c2a6ac2",
+    "previously_reported_unique_contracts": 8972,
+    "reported_transactions": 9082,
+    "shortfall": 110,
+    "completeness": "UNRESOLVED_SEPARATE_ISSUE",
+    "prior_evidence_archive_sha256": "b235fa71033db46f2226b0c498726eac8c5233a017e7df0ae3f0b01a09c86119",
+    "hash_note": "Archive SHA256 reported in prior PR comment; not recomputed here. Git blob identity verified by connector."
+  },
+  "sources": [
+    "https://www.sharesansar.com/newsdetail/nepse-index-rises-by-14-65-with-turnover-of-rs-1-64-arba-banking-surges-by-double-digit",
+    "https://kathmandupost.com/money/2016/09/11/nepse-closes-week-322-pts-higher",
+    "https://github.com/jaljala044/nepse-elite-ai-scanner-pro/pull/497"
+  ],
+  "review_requirements": "Verify source rights, calendar blob, date-specific evidence, provenance and independent reviewer identity; no automatic admission.",
+  "date": "2016-09-03",
+  "prior": "ACCEPTED_OPEN",
+  "proposed": "CLOSED",
+  "caveat": "Saturday schedule and Sunday first-session report support exclusion; no date-specific exchange closure notice."
+}

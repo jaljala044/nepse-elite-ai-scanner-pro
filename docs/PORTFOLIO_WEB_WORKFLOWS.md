@@ -1,0 +1,46 @@
+# Portfolio web workflows — Slice A
+
+**Parent:** Issue #85  
+**Surface:** Responsive web terminal; shared authenticated portfolio API.  
+**Status:** Implementation branch; exact-head CI and independent privacy review pending.
+
+## Existing backend contract reused
+
+This UI extends the existing owner-scoped portfolio service. It does not create another database or submit owner identity from the browser.
+
+- `GET/POST /v1/portfolios`
+- `GET/PATCH/DELETE /v1/portfolios/{portfolio_id}`
+- `GET/POST /v1/portfolios/{portfolio_id}/transactions`
+- `GET /v1/portfolios/{portfolio_id}/positions`
+- `GET /v1/portfolios/{portfolio_id}/preferences`
+- `PUT /v1/portfolios/{portfolio_id}/preferences/{symbol}`
+
+Every request uses same-origin credentials and `cache: no-store`. Private account and portfolio responses are already marked private/no-store by the API middleware. Authentication failures clear the displayed private portfolio state.
+
+## User workflows
+
+1. Create a portfolio.
+2. Rename the selected portfolio.
+3. Archive a portfolio. The existing API soft-deletes it from the active list; the immutable transaction ledger is retained.
+4. Record BUY and SELL transactions as append-only ledger entries. Each BUY is an acquisition lot; SELL is constrained by server-side available shares and chronology checks.
+5. Save per-holding horizon and risk preferences using the backend's existing enum values.
+6. Review positions, weighted-average cost, cost basis, realized P&L, transaction history and recorded-cost-basis allocation.
+
+A browser-generated idempotency key is retained for a transaction retry until the API confirms success. Financial values are submitted as decimal strings, and share quantities as whole-share strings.
+
+## Explicit limitations
+
+- No market-value or unrealized-P&L estimate is calculated. These remain `UNKNOWN` until a verified, eligible and timestamped price-mark service is connected.
+- No corporate-action adjustment is inferred or applied by this UI.
+- Transaction history is append-only. A mistaken entry is not edited or deleted through the browser; any correction must use an explicitly reviewed compensating ledger workflow.
+- No fees/tax configuration, risk analytics, AI commentary, alerts, broker order placement or automated trading is added.
+- This is a responsive web UI, not a native Android/iOS application.
+- Passing synthetic browser fixtures does not qualify the real external identity gateway, deployment host, persistence, backup/restore or privacy review.
+
+## Regression coverage
+
+- `portfolio-contract.test.cjs`: form/API, privacy, UNKNOWN valuation and immutable-ledger contract checks.
+- `portfolio-browser.test.cjs`: desktop create/rename/BUY transaction/preferences/validation/401 state clearing/archive plus mobile viewport overflow check using a synthetic API fixture.
+- Existing backend portfolio accounting and authorization tests remain the source of truth for weighted average cost, fees, partial sells, oversell rejection, idempotency and owner isolation.
+
+All test data is synthetic. No real user portfolio is read or modified by the browser fixture.

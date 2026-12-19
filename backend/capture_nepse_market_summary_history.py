@@ -9,6 +9,7 @@ import json
 import logging
 from collections import Counter
 from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -16,6 +17,7 @@ SOURCE_ID = "NEPSE_OFFICIAL_MARKET_SUMMARY_HISTORY"
 ENDPOINT_PATH = "/api/nots/market-summary-history"
 SOURCE_URL = "https://nepalstock.com.np" + ENDPOINT_PATH  # fallback host: https://newweb.nepalstock.com
 DATE_FIELDS = ("businessDate", "business_date", "businessdate", "date")
+OFFICIAL_HOSTS = {"nepalstock.com.np", "www.nepalstock.com.np", "newweb.nepalstock.com"}
 
 
 def _as_date(value: object) -> str | None:
@@ -38,6 +40,25 @@ def load_candidate_dates(path: Path | None) -> set[str] | None:
         }
 
 
+SUMMARY_METRIC_FIELDS = {
+    "total_turnover": ("totalTurnover", "total_turnover"),
+    "total_traded_shares": ("totalTradedShares", "total_traded_shares"),
+    "total_transactions": ("totalTransactions", "total_transactions", "totalTransaction"),
+    "traded_scrips": ("tradedScrips", "traded_scrips"),
+}
+
+
+def _positive_decimal(row: dict, aliases: tuple[str, ...]) -> Decimal | None:
+    value = next((row[key] for key in aliases if key in row), None)
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return number if number.is_finite() and number > 0 else None
+
+
 def analyze_payload(payload: object, candidate_dates: set[str] | None = None) -> dict:
     if not isinstance(payload, list):
         return {
@@ -49,6 +70,11 @@ def analyze_payload(payload: object, candidate_dates: set[str] | None = None) ->
             "invalid_date_row_count": 0,
             "date_comparison": None,
             "canonical_calendar_promotion_allowed": False,
+            "activity_validated_record_count": 0,
+            "activity_confirmed_date_count": 0,
+            "activity_confirmed_dates": [],
+            "activity_unverified_rows": [],
+            "activity_duplicate_dates": [],
         }
 
     date_field = None
@@ -70,11 +96,38 @@ def analyze_payload(payload: object, candidate_dates: set[str] | None = None) ->
             "invalid_date_row_count": len(payload),
             "date_comparison": None,
             "canonical_calendar_promotion_allowed": False,
+            "activity_metric_fields": {name: list(aliases) for name, aliases in SUMMARY_METRIC_FIELDS.items()},
+            "activity_validated_record_count": 0,
+            "activity_confirmed_date_count": 0,
+            "activity_confirmed_dates": [],
+            "activity_unverified_rows": [
+                {"row_index": index, "date": None, "reason": "no_recognized_date_field"}
+                for index in range(len(payload))
+            ],
+            "activity_duplicate_dates": [],
         }
 
     dates = [value for value in parsed_values if value is not None]
     counts = Counter(dates)
     unique_dates = set(dates)
+    activity_by_date: dict[str, list[tuple[Decimal, ...]]] = {}
+    activity_unverified_rows: list[dict] = []
+    for index, row in enumerate(payload):
+        day = parsed_values[index]
+        if day is None or not isinstance(row, dict):
+            activity_unverified_rows.append({"row_index": index, "date": day, "reason": "invalid_date_or_row_shape"})
+            continue
+        metrics = tuple(_positive_decimal(row, aliases) for aliases in SUMMARY_METRIC_FIELDS.values())
+        if any(value is None for value in metrics):
+            missing = [name for (name, _), value in zip(SUMMARY_METRIC_FIELDS.items(), metrics) if value is None]
+            activity_unverified_rows.append({"row_index": index, "date": day, "reason": "missing_invalid_or_nonpositive_activity_metrics", "fields": missing})
+            continue
+        activity_by_date.setdefault(day, []).append(tuple(value for value in metrics if value is not None))
+    activity_duplicate_dates = sorted(day for day, rows_for_day in activity_by_date.items() if counts[day] > 1)
+    activity_confirmed_dates = sorted(
+        day for day, rows_for_day in activity_by_date.items()
+        if counts[day] == 1 and len(rows_for_day) == 1
+    )
     comparison = None
     if candidate_dates is not None:
         comparison = {
@@ -82,6 +135,8 @@ def analyze_payload(payload: object, candidate_dates: set[str] | None = None) ->
             "primary_summary_unique_date_count": len(unique_dates),
             "candidate_dates_with_primary_summary": len(candidate_dates & unique_dates),
             "candidate_dates_without_primary_summary": sorted(candidate_dates - unique_dates),
+            "candidate_dates_with_validated_activity": sorted(candidate_dates & set(activity_confirmed_dates)),
+            "candidate_dates_without_validated_activity": sorted(candidate_dates - set(activity_confirmed_dates)),
             "primary_summary_dates_outside_candidate_set": sorted(unique_dates - candidate_dates),
         }
 
@@ -97,6 +152,12 @@ def analyze_payload(payload: object, candidate_dates: set[str] | None = None) ->
             for day, count in sorted(counts.items()) if count > 1
         ],
         "invalid_date_row_count": len(payload) - len(dates),
+        "activity_metric_fields": {name: list(aliases) for name, aliases in SUMMARY_METRIC_FIELDS.items()},
+        "activity_validated_record_count": sum(len(rows_for_day) for rows_for_day in activity_by_date.values()),
+        "activity_confirmed_date_count": len(activity_confirmed_dates),
+        "activity_confirmed_dates": activity_confirmed_dates,
+        "activity_unverified_rows": activity_unverified_rows,
+        "activity_duplicate_dates": activity_duplicate_dates,
         "first_date": min(unique_dates) if unique_dates else None,
         "last_date": max(unique_dates) if unique_dates else None,
         "date_comparison": comparison,
@@ -107,6 +168,7 @@ def analyze_payload(payload: object, candidate_dates: set[str] | None = None) ->
 def capture(output_dir: Path, candidate_csv: Path | None = None) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     attempts: list[dict] = []
+    request_errors: list[dict] = []
     successful_payload = None
     successful_url = None
     successful_headers: dict = {}
@@ -124,12 +186,18 @@ def capture(output_dir: Path, candidate_csv: Path | None = None) -> dict:
         client.headers["Referer"] = base_url
 
         def preserve_response(response) -> None:
-            if urlparse(str(response.url)).path != ENDPOINT_PATH:
+            parsed_url = urlparse(str(response.url))
+            if parsed_url.path.rstrip("/") != ENDPOINT_PATH:
                 return
             response.read()
             captured["body"] = response.content
             captured["status"] = response.status_code
             captured["url"] = str(response.url)
+            captured["origin_verified"] = (
+                parsed_url.scheme == "https"
+                and parsed_url.hostname in OFFICIAL_HOSTS
+                and parsed_url.port in (None, 443)
+            )
             captured["headers"] = {
                 key: response.headers.get(key)
                 for key in ("date", "content-type", "content-length", "server")
@@ -154,9 +222,12 @@ def capture(output_dir: Path, candidate_csv: Path | None = None) -> dict:
             "response_bytes": len(body),
             "response_sha256": hashlib.sha256(body).hexdigest() if body else None,
             "response_preserved": bool(body),
+            "response_origin_verified": bool(captured.get("origin_verified", False)),
             "request_error": request_error,
         }
         attempts.append(attempt)
+        if request_error is not None:
+            request_errors.append({"attempt_number": attempt_number, **request_error})
         if body:
             prefix = f"attempt-{attempt_number:02d}"
             (output_dir / f"{prefix}-response-body.bin").write_bytes(body)
@@ -169,7 +240,7 @@ def capture(output_dir: Path, candidate_csv: Path | None = None) -> dict:
                 encoding="utf-8",
             )
 
-        if captured.get("status") == 200 and body:
+        if captured.get("status") == 200 and body and captured.get("origin_verified") is True:
             successful_payload = None
             try:
                 successful_payload = json.loads(body)
@@ -185,8 +256,9 @@ def capture(output_dir: Path, candidate_csv: Path | None = None) -> dict:
         "source_url": successful_url or attempts[-1]["source_url"],
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "attempts": attempts,
+        "request_errors": request_errors,
         "selected_attempt_number": next(
-            (item["attempt_number"] for item in attempts if item["http_status"] == 200 and item["response_preserved"]),
+            (item["attempt_number"] for item in attempts if item["http_status"] == 200 and item["response_preserved"] and item["response_origin_verified"]),
             None,
         ),
         "http_status": next(
@@ -197,6 +269,7 @@ def capture(output_dir: Path, candidate_csv: Path | None = None) -> dict:
         "response_bytes": len(successful_body or b""),
         "response_sha256": hashlib.sha256(successful_body).hexdigest() if successful_body else None,
         "response_preserved": bool(successful_body),
+        "response_origin_verified": bool(successful_body),
         "calendar_claims_promoted": False,
         "canonical_calendar_promotion_allowed": False,
         "policy": "raw primary-source capture only; review schema and date scope before any calendar promotion",
@@ -246,7 +319,7 @@ def main() -> int:
         "response_bytes": report["response_bytes"],
         "response_sha256": report["response_sha256"],
         "response_preserved": report["response_preserved"],
-        "request_error": report["request_error"],
+        "request_errors": report["request_errors"],
         "payload_analysis": report.get("payload_analysis"),
         "calendar_claims_promoted": False,
     }, indent=2))

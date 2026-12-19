@@ -1,7 +1,18 @@
 from datetime import date, datetime, timezone, time
+from pathlib import Path
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, ConfigDict
+from .broker_context_server import server_context
+from .broker_mode_research import mode_research
+from .broker_strategy_confluence import unified_research
+from .broker_research_leaderboards import research_leaderboards
+from .broker_ledger_profiles import ledger_profiles
+from .broker_research_security import BrokerResearchSecurity
+from .broker_context_metrics import concentration, sector_rotation
 from .market_structure import add_event_evidence, detect_structure
 from .scanner import analyze
 from .decision_engine import evaluate_all_horizons
@@ -9,21 +20,417 @@ from .structure_timeframes import evaluate_timeframes
 from .smc_confluence import evaluate_confluence
 from .idpat_v3 import evaluate_idpat_v3, evaluate_provisional
 from .scanner_eligibility import assess, REVIEWED_ROWS
+from .equity_universe_manifest import load_equity_universe_manifest
 from .storage import DATA, IMPORTS, store_rows, snapshot
+from .broker_intelligence_dashboard import build_broker_intelligence_dashboard
+from .early_entry_exit_signals import generate_early_entry_exit_signals
+from .broker_pattern_detector import detect_broker_patterns
+from .index_intelligence import build_verified_index_intelligence
+from .verified_sector_rotation import build_verified_sector_rotation
+from .sector_intelligence_confluence import build_sector_intelligence_confluence
+
+from .horizon_research_api import router as horizon_research_router
+from .reviewed_risk_provider import load_reviewed_risk_provider
+import logging
+import csv
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
+
+@app.middleware("http")
+async def horizon_private_response_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/v1/research/horizon-screen":
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def horizon_validation_errors(request: Request, exc: RequestValidationError):
+    if request.url.path != "/v1/research/horizon-screen":
+        return await request_validation_exception_handler(request, exc)
+    details = [{
+        "loc": [str(part) for part in error.get("loc", ())],
+        "msg": str(error.get("msg", "Invalid request")),
+        "type": str(error.get("type", "value_error")),
+    } for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": details},
+        headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"})
+
+
+app.add_middleware(BrokerResearchSecurity)
+app.include_router(horizon_research_router)
+
+# Install only an explicitly pinned, operator-provisioned evidence configuration.
+# Missing/invalid configuration leaves the authenticated research route NO_TRADE.
+try:
+    app.state.reviewed_risk_provider = load_reviewed_risk_provider()
+except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError, csv.Error):
+    app.state.reviewed_risk_provider = None
+    logging.getLogger(__name__).error("Reviewed-risk provider disabled: deployment trust configuration invalid")
+
+from .scoped_history_api import router as scoped_history_router
+app.include_router(scoped_history_router)
+
+_UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
+try:
+    EQUITY_UNIVERSE = load_equity_universe_manifest(_UNIVERSE_PATH)
+    UNIVERSE_LOAD_ERROR = None
+except (OSError, ValueError) as exc:
+    # Fail closed: no scan is permitted when the candidate universe is absent or invalid.
+    EQUITY_UNIVERSE = None
+    UNIVERSE_LOAD_ERROR = str(exc)
 class ScanRequest(BaseModel):
     symbols: list[str] | None = None
     as_of: date | None = None
+
+class BrokerDashboardRequest(BaseModel):
+    as_of_date: date
+    as_of_timestamp: str
+    rolling_profiles: dict
+    source_manifest: dict
+    sector_rotation_by_window: dict = Field(default_factory=dict)
+    candidates: list[dict] = Field(default_factory=list)
+
+
+class BrokerContextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    snapshot: dict
+    prices: list[dict] = Field(max_length=100000)
+    memberships: list[dict] = Field(max_length=10000)
+    sector_prices: list[dict] = Field(max_length=100000)
+    decision_time: str
+    expected_sessions: list[str] = Field(min_length=5, max_length=252)
+
+
+@app.post("/v1/research/broker-context")
+def broker_context_research(request: BrokerContextRequest):
+    """Research-only context. Calendar and quarantine are server-owned."""
+    try:
+        return server_context(
+            request.snapshot, request.prices, request.memberships, request.sector_prices,
+            decision_time=request.decision_time, expected_sessions=request.expected_sessions,
+        )
+    except OSError as exc:
+        raise HTTPException(503, "Server evidence unavailable") from exc
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise HTTPException(422, "Invalid broker context evidence") from exc
+
+
+@app.post("/v1/research/broker-leaderboards")
+def broker_leaderboards(request: BrokerContextRequest):
+    try:
+        return research_leaderboards(broker_context_research(request))
+    except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+        raise HTTPException(422, "Invalid leaderboard evidence") from exc
+
+
+class BrokerModeRequest(BrokerContextRequest):
+    mode: str
+
+
+@app.post("/v1/research/broker-mode")
+def broker_mode(request: BrokerModeRequest):
+    try:
+        return mode_research(
+            request.snapshot, request.prices, request.memberships, request.sector_prices,
+            mode=request.mode, decision_time=request.decision_time,
+            expected_sessions=request.expected_sessions,
+        )
+    except OSError as exc:
+        raise HTTPException(503, "Server evidence unavailable") from exc
+    except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+        raise HTTPException(422, "Invalid broker mode evidence") from exc
+
+
+class UnifiedResearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str
+    as_of: date
+    mode: str
+    ohlcv: list[dict] = Field(max_length=10000)
+    smc_result: dict
+    ict_result: dict
+    idpat_result: dict
+    broker_result: dict
+
+
+@app.post("/v1/research/unified-broker-confluence")
+def unified_broker_confluence(request: UnifiedResearchRequest):
+    try:
+        return unified_research(
+            symbol=request.symbol, as_of=request.as_of.isoformat(), mode=request.mode,
+            ohlcv=request.ohlcv, smc_result=request.smc_result,
+            ict_result=request.ict_result, idpat_result=request.idpat_result,
+            broker_result=request.broker_result,
+        )
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(422, "Invalid unified research evidence") from exc
+
+
+class BrokerConcentrationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    rows: list[dict] = Field(max_length=1000)
+    matched_turnover: str
+
+
+class BrokerRotationContextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prior: BrokerContextRequest
+    current: BrokerContextRequest
+
+
+@app.post("/v1/research/broker-concentration")
+def broker_concentration_research(request: BrokerConcentrationRequest):
+    try:
+        result = concentration(request.rows, matched_turnover=request.matched_turnover)
+        return {**result, "source_authentication_performed": False, "signals_enabled": False}
+    except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+        raise HTTPException(422, "Invalid concentration evidence") from exc
+
+
+@app.post("/v1/research/broker-context-rotation")
+def broker_context_rotation_research(request: BrokerRotationContextRequest):
+    try:
+        prior = broker_context_research(request.prior)
+        current = broker_context_research(request.current)
+        if not prior.get("profiles") or not current.get("profiles"):
+            return {
+                "status": "insufficient_evidence", "reason": "context_unavailable",
+                "production_eligible": False, "signals_enabled": False,
+            }
+        return sector_rotation(prior, current)
+    except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+        raise HTTPException(422, "Invalid rotation evidence") from exc
+
+
+class BrokerLedgerRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    as_of_date: date
+    decision_time: str
+    window: str = "weekly"
+
+
+@app.post("/v1/research/broker-ledger-profiles")
+def broker_ledger_research(request: BrokerLedgerRequest):
+    try:
+        return ledger_profiles(
+            as_of_date=request.as_of_date.isoformat(),
+            decision_time=request.decision_time, window=request.window,
+        )
+    except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+        raise HTTPException(422, "Invalid ledger evidence") from exc
+    except OSError as exc:
+        raise HTTPException(503, "Ledger evidence unavailable") from exc
+
+class EarlySignalRequest(BaseModel):
+    as_of_date: date
+    as_of_timestamp: str
+    snapshot: dict
+
+class BrokerPatternRequest(BaseModel):
+    symbol: str
+    broker_rows: list[dict]
+    price_rows: list[dict]
+    market_context: list[dict]
+    expected_sessions: list[str]
+    complete_broker_sessions: list[str]
+    decision_at: str
+
+class IndexIntelligenceRequest(BaseModel):
+    rows: list[dict]
+    verified_session_dates: list[str]
+    session_calendar_evidence: list[dict]
+    session_calendar_manifest: dict
+    decision_time: str
+    index_code: str = "NEPSE"
+
+class SectorRotationRequest(BaseModel):
+    stock_rows: list[dict]
+    benchmark_rows: list[dict]
+    expected_sector_members: dict[str, list[str]]
+    sector_membership: dict[str, dict]
+    verified_session_dates: list[str]
+    decision_time: str
+
+class SectorConfluenceRequest(BaseModel):
+    market_rotation: dict
+    broker_rotation: dict
+    decision_time: str
+    minimum_broker_count: int = 1
 
 @app.get("/health")
 def health():
     return {"status": "ok", "version": app.version, "mode": "research_only"}
 
+@app.get("/v1/market-health")
+def market_health():
+    """Expose readiness without fabricating a live market regime.
+
+    The integrated calculator is not connected to a trusted persistent store
+    for index, market-summary, mature-equity and sector evidence.
+    """
+    return {
+        "status": "insufficient_evidence",
+        "decision_session": None,
+        "market_health_score": None,
+        "regime": "unknown",
+        "trading_posture": "preserve_capital",
+        "confidence": "LOW",
+        "coverage_pct": 0.0,
+        "coverage_status": "insufficient",
+        "component_scores": {
+            "trend": None, "breadth": None, "turnover": None,
+            "sector_participation": None, "volatility": None,
+        },
+        "missing_components": [
+            "trend", "breadth", "turnover", "sector_participation", "volatility"
+        ],
+        "readiness": {
+            "calculator_integrated": True,
+            "production_source_store_connected": False,
+            "canonical_session_calendar": "unavailable_to_market_health",
+            "verified_nepse_index_ohlcv": "not_connected",
+            "verified_market_summary_turnover": "not_connected",
+            "verified_mature_equity_ohlcv": "not_connected",
+            "verified_sector_membership": "not_authoritatively_verified",
+            "verified_sector_price_evidence": "not_connected",
+        },
+        "probability": None,
+        "action": "PRESERVE_CAPITAL",
+        "note": (
+            "No live market-health score is published. Existing CSV imports "
+            "do not retain the complete record-level source, finality, "
+            "availability and payload-hash evidence required by the market "
+            "adapters. The secondary candidate universe is not authoritative "
+            "sector membership evidence."
+        ),
+    }
+
+@app.post("/v1/research/broker-dashboard")
+def broker_dashboard(request: BrokerDashboardRequest):
+    """Read-only broker dashboard; upstream provenance is not independently re-attested."""
+    try:
+        return build_broker_intelligence_dashboard(
+            as_of_date=request.as_of_date.isoformat(),
+            as_of_timestamp=request.as_of_timestamp,
+            rolling_profiles=request.rolling_profiles,
+            source_manifest=request.source_manifest,
+            sector_rotation_by_window=request.sector_rotation_by_window,
+            candidates=request.candidates,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/early-signals")
+def early_signals(request: EarlySignalRequest):
+    """Conservative research-only signals; no orders or confirmed fills."""
+    try:
+        return generate_early_entry_exit_signals(
+            request.snapshot, as_of_date=request.as_of_date.isoformat(),
+            as_of_timestamp=request.as_of_timestamp,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/broker-patterns")
+def broker_patterns(request: BrokerPatternRequest):
+    """Point-in-time accumulation/distribution candidates, never trading instructions."""
+    try:
+        return detect_broker_patterns(
+            request.symbol, request.broker_rows, request.price_rows, request.market_context,
+            expected_sessions=request.expected_sessions,
+            complete_broker_sessions=request.complete_broker_sessions,
+            decision_at=request.decision_at,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/index-intelligence")
+def index_intelligence_research(request: IndexIntelligenceRequest):
+    """Verified-input research calculator; caller-supplied rows are not independently sourced here."""
+    try:
+        return build_verified_index_intelligence(
+            request.rows, verified_session_dates=request.verified_session_dates,
+            session_calendar_evidence=request.session_calendar_evidence,
+            session_calendar_manifest=request.session_calendar_manifest,
+            index_code=request.index_code, decision_time=request.decision_time,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/sector-rotation")
+def sector_rotation_research(request: SectorRotationRequest):
+    """Verified-input sector rotation calculator; no BUY/SELL actions."""
+    try:
+        return build_verified_sector_rotation(
+            request.stock_rows, request.benchmark_rows,
+            expected_sector_members=request.expected_sector_members,
+            sector_membership=request.sector_membership,
+            verified_session_dates=request.verified_session_dates,
+            decision_time=request.decision_time,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@app.post("/v1/research/sector-confluence")
+def sector_confluence_research(request: SectorConfluenceRequest):
+    """Join price and broker-sector outputs descriptively; never infer ownership or intent."""
+    try:
+        return build_sector_intelligence_confluence(
+            request.market_rotation, request.broker_rotation,
+            decision_time=request.decision_time,
+            minimum_broker_count=request.minimum_broker_count,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+@app.get("/v1/research/readiness")
+def research_readiness():
+    """Read-only UI contract. Never exposes uploaded data or authorizes recommendations."""
+    return {
+        "mode": "research_only",
+        "candidate_equities": len(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else None,
+        "canonical_reviewed_rows": len(REVIEWED_ROWS),
+        "universe_available": EQUITY_UNIVERSE is not None,
+        "independent_strategy_validation": False,
+        "production_recommendations_enabled": False,
+        "ai_recommendations_enabled": False,
+        "ranking_enabled": False,
+        "modules": {
+            "market_structure": "research_only",
+            "ipda": "implemented_not_production_certified",
+            "zone_lifecycle": "implemented_not_production_certified",
+            "multitimeframe": "implemented_not_production_certified",
+            "broker_confluence": "implemented_not_production_certified",
+            "combined_strategy": "research_test_not_approved",
+        },
+        "missing_evidence_policy": "UNKNOWN",
+    }
+
 @app.get("/v1/symbols")
 def symbols():
-    return {"symbols": sorted(DATA.keys()), "count": len(DATA)}
+    candidate_symbols = set(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else set()
+    loaded = sorted(set(DATA.keys()) & candidate_symbols)
+    return {
+        "symbols": loaded,
+        "count": len(loaded),
+        "candidate_universe_count": len(candidate_symbols),
+        "universe_status": "secondary_candidate_manifest_validated" if EQUITY_UNIVERSE else "unavailable",
+    }
+
+@app.get("/v1/universe")
+def universe():
+    if EQUITY_UNIVERSE is None:
+        raise HTTPException(503, "Equity candidate universe unavailable; scanner is fail-closed")
+    return {
+        key: value for key, value in EQUITY_UNIVERSE.items()
+        if key not in {"security_ids_by_symbol", "manifest_path"}
+    } | {
+        "membership_authoritatively_verified": False,
+        "promotion_allowed": False,
+    }
 
 @app.get("/v1/imports")
 def imports():
@@ -44,9 +451,84 @@ async def ingest_csv(file: UploadFile = File(...), x_source_label: str = Header(
 
 @app.post("/v1/scan")
 def scan(request: ScanRequest):
-    selected = request.symbols or sorted(DATA.keys())
+    selected = request.symbols
     results = []
+    if EQUITY_UNIVERSE is None:
+        unavailable = [{
+            "symbol": symbol.upper(),
+            "status": "universe_unavailable",
+            "result_bucket": "universe_unavailable",
+            "ranking_eligible": False,
+            "buy_list_eligible": False,
+            "eligibility": {"eligible": False, "reasons": ["candidate_universe_unavailable"]},
+            "signals": [],
+            "metrics": {},
+        } for symbol in (selected or sorted(DATA.keys()))]
+        return {
+            "mode": "research_only",
+            "results": unavailable,
+            "unknown_results": [],
+            "ranked_results": [],
+            "buy_candidates": [],
+            "out_of_scope_results": [],
+            "research_only_results": [],
+            "universe_unavailable_results": unavailable,
+            "disclaimer": "Fail-closed: no equity universe manifest is available.",
+        }
+    candidate_symbols = set(EQUITY_UNIVERSE["symbols"])
+    selected = selected or sorted(candidate_symbols)
     for symbol in selected:
+        normalized_symbol = symbol.upper()
+        if normalized_symbol not in candidate_symbols:
+            results.append({
+                "symbol": normalized_symbol,
+                "status": "out_of_scope",
+                "result_bucket": "out_of_scope",
+                "ranking_eligible": False,
+                "buy_list_eligible": False,
+                "eligibility": {"eligible": False, "reasons": ["not_in_active_equity_candidate_universe"]},
+                "signals": [],
+                "metrics": {},
+            })
+            continue
+        symbol = normalized_symbol
+        if symbol == "UNL":
+            results.append({
+                "symbol": "UNL",
+                "status": "unknown_result",
+                "result_bucket": "unknown_results",
+                "ranking_eligible": False,
+                "buy_list_eligible": False,
+                "ranking_exclusion_reason": "insufficient_validated_evidence",
+                "eligibility": {
+                    "eligible": False,
+                    "reasons": [
+                        "unl_historical_ohlcv_quarantined",
+                        "session_level_trade_vs_no_trade_not_reconciled",
+                        "complete_primary_floorsheet_coverage_not_verified",
+                        "historical_source_lineage_and_ohlcv_integrity_unresolved",
+                    ],
+                },
+                "signals": [],
+                "metrics": {},
+                "data_quality": "LOW_CONFIDENCE",
+                "data_status": "UNKNOWN",
+                "overall_rating": "NOT_RATED",
+                "horizon_actions": {
+                    "t_plus_2": "UNKNOWN",
+                    "swing": "UNKNOWN",
+                    "positional": "UNKNOWN",
+                    "investment": "UNKNOWN",
+                },
+                "scan_note": (
+                    "UNL is retained in scan output as UNKNOWN, not excluded and not "
+                    "treated as a no-trade security. A session is a verified no-trade "
+                    "only when the exchange session is confirmed open and complete "
+                    "floorsheet coverage contains zero UNL contracts. Do not carry "
+                    "forward OHLCV or score missing evidence as neutral."
+                ),
+            })
+            continue
         rows = DATA.get(symbol.upper(), [])
         if request.as_of:
             rows = [r for r in rows if r["date"] <= request.as_of]
@@ -82,8 +564,8 @@ def scan(request: ScanRequest):
         result["structure_timeframes"] = timeframes
         result["smc_confluence"] = evaluate_confluence(result["market_structure"], timeframes, eligible=not errors)
 
-        # Preview only: current Stage 1/2 modules do not certify all Stage 3
-        # gates or provide the eight-component score and horizon trade plans.
+        # Stage 3 is a separate, fail-closed research preview. It must not
+        # alter the top-level UNKNOWN / ranking / BUY-list eligibility policy.
         reviewed_for_stage3 = [
             REVIEWED_ROWS[(symbol.upper(), str(row["date"]))]
             for row in rows if not errors
@@ -114,14 +596,96 @@ def scan(request: ScanRequest):
         )
         result["stage3_status"] = "fail_closed_preview"
         result["stage3_limitations"] = [
-            "No BUY/HOLD/SELL action is activated by this preview.",
-            "The eight weighted Stage 2 components are not yet integrated.",
+            "Stage 3 preview is not a production signal or order authorization.",
+            "All eight weighted Stage 2 components are not integrated or calibrated.",
             "Corporate-action, execution-liquidity and market-regime gates remain unapproved.",
             "No evidence-backed horizon entry, stop or target plans are supplied.",
         ]
+
+        # Unknown is a first-class scan outcome for every equity whose evidence
+        # is incomplete, not a special case for UNL. A structurally plausible
+        # chart is not enough to authorize scoring when provenance/session/
+        # point-in-time review is absent, and short history is not a no-trade.
+        if errors or result.get("status") != "screened":
+            unknown_reasons = list(errors)
+            if result.get("status") == "data_quality_failed":
+                unknown_reasons.extend(result.get("limitations", []))
+            elif result.get("status") == "insufficient_data":
+                unknown_reasons.append("insufficient_validated_observation_history")
+            if not unknown_reasons:
+                unknown_reasons.append("validated_scan_evidence_unavailable")
+            result["status"] = "unknown_result"
+            result["result_bucket"] = "unknown_results"
+            result["ranking_eligible"] = False
+            result["buy_list_eligible"] = False
+            result["ranking_exclusion_reason"] = "insufficient_validated_evidence"
+            result["data_status"] = "UNKNOWN"
+            result["data_quality"] = "LOW_CONFIDENCE"
+            result["overall_rating"] = "NOT_RATED"
+            result["horizon_actions"] = {
+                "t_plus_2": "UNKNOWN",
+                "swing": "UNKNOWN",
+                "positional": "UNKNOWN",
+                "investment": "UNKNOWN",
+            }
+            result["eligibility"] = {"eligible": not errors, "reasons": unknown_reasons}
+            result["signals"] = []
+            result["metrics"] = {}
+            if errors:
+                result["market_structure"] = {
+                    "status": "unknown", "bias": "unavailable", "events": []
+                }
+            result["idpat_v3"] = {"status": "unavailable", "score": None}
+            result["provisional_research"] = {"status": "unavailable", "score": None}
+            result["structure_timeframes"] = {
+                "status": "unavailable",
+                "t_plus_2": {"action": "UNKNOWN"},
+                "swing": {"action": "UNKNOWN"},
+                "positional": {"action": "UNKNOWN"},
+                "investment": {"action": "UNKNOWN"},
+            }
+            result["smc_confluence"] = {"status": "unavailable", "score": None}
+            result["scan_note"] = (
+                "Insufficient validated evidence: result is UNKNOWN, not BUY, SELL, "
+                "HOLD or NO_TRADE. No rating or horizon action is assigned. "
+                "NO_TRADE requires verified open-session status and complete "
+                "date-matched floorsheet coverage with zero contracts."
+            )
+        else:
+            result["data_status"] = "VALIDATED_FOR_RESEARCH_SCREEN"
+            result["data_quality"] = "MEDIUM_CONFIDENCE"
+            result["overall_rating"] = "NOT_RATED"
+            result["horizon_actions"] = {
+                "t_plus_2": "NOT_ASSESSED",
+                "swing": "NOT_ASSESSED",
+                "positional": "NOT_ASSESSED",
+                "investment": "NOT_ASSESSED",
+            }
+            result["result_bucket"] = "research_only"
+            result["ranking_eligible"] = False
+            result["buy_list_eligible"] = False
+            result["ranking_exclusion_reason"] = "scoring_and_recommendation_engine_not_authorized"
         results.append(result)
-    return {"mode": "research_only", "results": results,
-            "disclaimer": "Rule-based observations only; not investment advice or a guaranteed signal."}
+    unknown_results = [item for item in results if item.get("status") == "unknown_result"]
+    ranked_results = [
+        item for item in results
+        if item.get("ranking_eligible") is True and item.get("overall_rating") != "NOT_RATED"
+    ]
+    buy_candidates = [
+        item for item in ranked_results
+        if item.get("buy_list_eligible") is True
+        and any(str(action).upper() == "BUY" for action in item.get("horizon_actions", {}).values())
+    ]
+    return {
+        "mode": "research_only",
+        "results": results,
+        "unknown_results": unknown_results,
+        "ranked_results": ranked_results,
+        "buy_candidates": buy_candidates,
+        "out_of_scope_results": [item for item in results if item.get("status") == "out_of_scope"],
+        "research_only_results": [item for item in results if item.get("result_bucket") == "research_only"],
+        "disclaimer": "Rule-based observations only; not investment advice or a guaranteed signal.",
+    }
 
 @app.get("/v1/data/{symbol}")
 def history(symbol: str):
@@ -129,3 +693,169 @@ def history(symbol: str):
     if rows is None:
         raise HTTPException(404, "Symbol not found")
     return {"symbol": symbol.upper(), "rows": rows}
+
+@app.get("/v1/volume-profile/{symbol}")
+def volume_profile(symbol: str, start: date, end: date):
+    from .volume_profile_store import load_profile
+    symbol=symbol.upper()
+    if EQUITY_UNIVERSE is None or symbol not in EQUITY_UNIVERSE["symbols"]:
+        return {"status":"unavailable","symbol":symbol,"levels":[],"reason":"equity_universe_gate"}
+    return load_profile(symbol,start,end)
+
+
+@app.get("/v1/broker/summary/{symbol}")
+def broker_summary(symbol: str, start: date, end: date):
+    from decimal import Decimal
+    from .volume_profile_store import load_profile
+    symbol = symbol.upper()
+    if EQUITY_UNIVERSE is None or symbol not in EQUITY_UNIVERSE["symbols"]:
+        return {"status":"unavailable","reason":"equity_universe_gate"}
+    profile = load_profile(symbol, start, end)
+    if profile.get("status") != "research_only":
+        return {"status":profile.get("status","unavailable"),"reason":profile.get("reason"),"symbol":symbol}
+    brokers = {}
+    for level in profile["levels"]:
+        for side in ("buyer","seller"):
+            for code, qty in level[side+"_broker_quantity"].items():
+                b = brokers.setdefault(code, {"buy_qty":Decimal(0),"sell_qty":Decimal(0),"buy_amount":Decimal(0),"sell_amount":Decimal(0)})
+                prefix = "buy" if side=="buyer" else "sell"
+                b[prefix+"_qty"] += Decimal(qty)
+                b[prefix+"_amount"] += Decimal(qty)*Decimal(level["price"])
+    rows = []
+    for code, b in brokers.items():
+        rows.append({"broker_code":code, **{k:str(v) for k,v in b.items()},
+                     "net_qty":str(b["buy_qty"]-b["sell_qty"]),
+                     "net_amount":str(b["buy_amount"]-b["sell_amount"])})
+    rows.sort(key=lambda x:(-Decimal(x["net_amount"]),x["broker_code"]))
+    total = Decimal(profile["total_amount"])*2
+    gross = sorted((b["buy_amount"]+b["sell_amount"] for b in brokers.values()),reverse=True)
+    return {"status":"research_only","symbol":symbol,"start":str(start),"end":str(end),
+            "brokers":rows,"top3_gross_share_pct":str(sum(gross[:3])/total*100) if total else None,
+            "control_evidence_ids":profile["control_evidence_ids"],
+            "limitations":["Broker codes are execution channels, not verified beneficial owners.",
+                           "Net buying is not proof of accumulation or future return."]}
+
+@app.get("/v1/research/strategy-modes")
+def strategy_modes():
+    return {"status":"research_only","production_recommendations_enabled":False,
+            "modes":{"swing":{"holding_days":[3,15],"broker_confirmation_sessions":5},
+                     "positional":{"holding_weeks":[2,8],"broker_confirmation_sessions":21}},
+            "minimum_reward_risk":2,"short_selling_enabled":False,
+            "parameters_status":"research_policy_not_validated"}
+
+
+@app.get("/v1/research/reliability")
+def reliability():
+    return {"status":"research_only","independent_validation":False,
+            "production_recommendations_enabled":False,
+            "experiments":[{"id":"P7.10.9","classification":"exploratory_not_holdout",
+              "period":"2026","cost_percentage_points":1,
+              "strategy":"All four combined structural proxies",
+              "outcomes":[{"sessions":5,"n":93,"mean_net_pct":-1.530,"win_pct":29.03,"profit_factor":0.392},
+                          {"sessions":20,"n":76,"mean_net_pct":-0.835,"win_pct":32.89,"profit_factor":0.746},
+                          {"sessions":40,"n":66,"mean_net_pct":-1.916,"win_pct":33.33,"profit_factor":0.574}],
+              "decision":"not_approved","limitations":["Uncertified session calendar and historical data",
+              "No independent holdout; incomplete broker, sector and corporate-action evidence",
+              "Overlapping research observations, not portfolio performance"]}]}
+
+
+from fastapi import Request, Depends
+from .private_accounts import principal, watchlist, set_watchlist
+
+class WatchlistRequest(BaseModel):
+    symbols: list[str] = Field(max_length=300)
+
+@app.get("/v1/account/watchlist")
+def account_watchlist(owner: str = Depends(principal)):
+    return {"symbols":watchlist(owner)}
+
+@app.put("/v1/account/watchlist")
+def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(principal)):
+    try:
+        return {"symbols":set_watchlist(owner,payload.symbols)}
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+
+@app.middleware("http")
+async def private_deployment_gate(request: Request, call_next):
+    # Portfolio and account payloads contain private financial information.
+    # Apply no-store to successful and rejected responses, including auth failures.
+    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios"))
+    def protect_private_response(response):
+        if private_path:
+            response.headers["Cache-Control"] = "private, no-store, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
+    # Opt-in development API only. A deployed service must authenticate all non-health routes.
+    if os.getenv("NEPSE_DEPLOYMENT_MODE") == "private" and request.url.path != "/health":
+        try:
+            owner = principal(request)
+            if request.url.path in {"/v1/ingest/csv","/v1/imports"}:
+                admins = {s.strip() for s in os.getenv("NEPSE_ADMIN_SUBJECTS","").split(",") if s.strip()}
+                if owner not in admins:
+                    from fastapi.responses import JSONResponse
+                    return protect_private_response(JSONResponse({"detail":"Administrator required"},status_code=403))
+        except HTTPException:
+            from fastapi.responses import JSONResponse
+            return protect_private_response(JSONResponse({"detail":"Authentication required"},status_code=401))
+    response=await call_next(request)
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["Referrer-Policy"]="no-referrer"
+    return protect_private_response(response)
+
+
+@app.get("/v1/research/unified-coverage")
+def unified_coverage():
+    import json
+    import csv
+    root = Path(os.getenv("NEPSE_UNIFIED_RESEARCH_DIR", "/srv/private/unified-research"))
+    unavailable = {"status":"unavailable","production_eligible":False,"rows":[]}
+    try:
+        summary = json.loads((root/"summary.json").read_text())
+        if summary.get("production_eligible") is not False or summary.get("symbols") != 281:
+            return dict(unavailable,reason="invalid_research_summary")
+        with (root/"stock_coverage.csv").open(newline="") as f:
+            rows = list(csv.DictReader(f))
+        if len(rows)!=281 or len({r["symbol"] for r in rows})!=281 or any(r.get("production_score") or r.get("action")!="UNKNOWN" or r.get("as_of")!=summary.get("as_of") for r in rows):
+            return dict(unavailable,reason="invalid_research_rows")
+        fields=("symbol","as_of","historical_rows","contiguous_observed_rows","trend_status","wyckoff_status","volume_status","smc_status","broker_status","broker_net_buy_profiles","broker_net_sell_profiles","relative_strength_status","sector_status","liquidity_status")
+        return {"status":"archive_research_only","production_eligible":False,
+                "independent_validation":False,"summary":summary,
+                "rows":[{k:r.get(k) for k in fields} for r in rows]}
+    except (OSError,ValueError,TypeError,KeyError):
+        return dict(unavailable,reason="research_artifact_missing_or_invalid")
+
+# Mount only the built public frontend, never the repository or raw data.
+from fastapi.staticfiles import StaticFiles
+import os
+_public_frontend = Path(os.environ.get("NEPSE_PUBLIC_FRONTEND", str(Path(__file__).resolve().parents[2] / "frontend" / "public-build")))
+if (_public_frontend / "index.html").is_file():
+    app.mount("/terminal", StaticFiles(directory=str(_public_frontend), html=True), name="terminal")
+
+
+# Private portfolio accounting remains separate from market-data and signal routes.
+from . import portfolio_routes as _portfolio_routes
+app.add_api_route("/v1/portfolios", _portfolio_routes.portfolios, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios", _portfolio_routes.create_portfolio, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.get_portfolio, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.update_portfolio, methods=["PATCH"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.delete_portfolio, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/positions", _portfolio_routes.positions, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_routes.transactions, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_routes.add_transaction, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/transactions/reconcile", _portfolio_routes.transaction_by_idempotency_key_body, methods=["POST"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/transactions/reconcile-ledger", _portfolio_routes.transaction_reconciliation_by_idempotency_key_body, methods=["POST"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
+
+# CH09 publisher-linked headline feed; public metadata only, no article-body storage.
+from .news_feed import router as news_router
+for _news_route in news_router.routes:
+    app.add_api_route(
+        _news_route.path, _news_route.endpoint,
+        methods=sorted(_news_route.methods),
+        status_code=_news_route.status_code,
+        tags=_news_route.tags,
+        name=_news_route.name,
+    )

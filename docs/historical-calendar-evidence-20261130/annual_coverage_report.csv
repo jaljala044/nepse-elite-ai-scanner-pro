@@ -1,0 +1,17 @@
+year,required,original_files,alternate_files_listed,files_content_checked,positive_trade_evidence,official_evidence,multi_source,canonical_approved,valid_contracts,missing_original_archive,conflicts,unknown,evidence_supported_percent,approved_percent,remaining_blocker
+2011,223,0,0,0,0,0,0,0,0,223,0,223,0.0,0,Independent review and qualifying evidence
+2012,230,0,0,0,0,0,0,0,0,230,0,230,0.0,0,Independent review and qualifying evidence
+2013,230,0,0,0,0,0,0,0,0,230,0,230,0.0,0,Independent review and qualifying evidence
+2014,227,0,0,0,4,0,0,0,0,227,0,223,1.76,0,Independent review and qualifying evidence
+2015,217,217,0,217,216,0,0,0,472518,0,0,1,99.54,0,Independent review and qualifying evidence
+2016,232,232,0,232,225,0,0,0,1084394,0,1,6,96.98,0,Independent review and qualifying evidence
+2017,230,230,0,230,216,0,0,0,1269506,0,0,14,93.91,0,Independent review and qualifying evidence
+2018,240,240,0,240,235,0,0,0,1114642,0,0,5,97.92,0,Independent review and qualifying evidence
+2019,245,244,0,244,241,0,0,0,1561158,1,0,4,98.37,0,Independent review and qualifying evidence
+2020,184,173,0,173,170,0,0,0,5026992,11,0,14,92.39,0,Independent review and qualifying evidence
+2021,239,235,0,235,235,0,0,0,19328299,4,0,4,98.33,0,Independent review and qualifying evidence
+2022,242,242,0,242,242,0,0,0,9014017,0,0,0,100.0,0,Independent review and qualifying evidence
+2023,227,223,0,223,222,0,0,0,10784496,4,0,5,97.8,0,Independent review and qualifying evidence
+2024,232,168,64,232,232,0,0,0,21220089,64,0,0,100.0,0,Independent review and qualifying evidence
+2025,225,197,6,203,225,23,0,0,16169963,6,0,0,100.0,0,Independent review and qualifying evidence
+2026,207,0,0,0,207,207,0,0,0,0,0,0,100.0,0,Independent review and qualifying evidence

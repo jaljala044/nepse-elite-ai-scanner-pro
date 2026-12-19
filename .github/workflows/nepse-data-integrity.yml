@@ -6,10 +6,26 @@ on:
     paths:
       - "backend/app/hf_dataset_collector.py"
       - "backend/app/coverage_matrix.py"
+      - "backend/app/session_candidate_audit.py"
+      - "backend/audit_floorsheet_symbol_scope.py"
+      - "backend/tests/test_floorsheet_symbol_scope.py"
+      - "backend/capture_nepse_market_summary_history.py"
+      - "backend/tests/test_nepse_market_summary_history_capture.py"
+      - "backend/audit_session_candidates.py"
+      - "data/evidence/candidates/nepse-616-session-date-candidates-2024-2026.csv"
+      - "data/reference/nepse_session_calendar.csv"
       - "backend/derive_broker_party_observations.py"
       - "backend/tests/test_derive_broker_party_observations.py"
       - "data/raw/acquired/rajeevpaudel-nepse-history/2026/2026-11-19-floorsheet.csv"
       - "backend/run_hf_inventory.py"
+      - "backend/audit_historical_identity_readiness.py"
+      - "backend/tests/test_historical_identity_readiness.py"
+      - "backend/app/temporal_registry.py"
+      - "backend/app/corporate_action_policy.py"
+      - "backend/app/versioned_feature_store.py"
+      - "data/reference/nepse_security_lifecycle_events_2026-11-26.csv"
+      - "data/reference/nepse_historical_identity_evidence_2026-11-26.json"
+      - "data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv"
       - "backend/tests/**"
       - ".github/workflows/nepse-data-integrity.yml"
 
@@ -22,9 +38,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Checkout pinned candidate source archive
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: srijankarki07/nepse-data
+          ref: e6e6fe77cd3378204c7938e66601cee2339a8b7a
+          path: external-nepse-data
+          persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.11"
       - name: Install collector dependency
@@ -52,6 +75,39 @@ jobs:
             --expected-rows 40818 \
             --party-output ../artifacts/broker-derivation-2026-11-19/broker-party-observations.csv \
             --aggregate-output ../artifacts/broker-derivation-2026-11-19/broker-aggregates.json
+      - name: Test floorsheet symbol scope audit
+        working-directory: backend
+        run: python -m unittest discover -s tests -p 'test_floorsheet_symbol_scope.py' -v
+      - name: Test official NEPSE market-summary activity validation
+        working-directory: backend
+        run: python -m unittest discover -s tests -p 'test_nepse_market_summary_history_capture.py' -v
+      - name: Test NEPSE session candidate audit
+        working-directory: backend
+        run: python -m unittest discover -s tests -p 'test_session_candidate_audit.py' -v
+      - name: Audit recovered 616-session candidate inventory
+        working-directory: backend
+        run: |
+          python audit_session_candidates.py \
+            --candidates ../data/evidence/candidates/nepse-616-session-date-candidates-2024-2026.csv \
+            --calendar ../data/reference/nepse_session_calendar.csv \
+            --source-root ../external-nepse-data \
+            --source-repository srijankarki07/nepse-data \
+            --source-revision e6e6fe77cd3378204c7938e66601cee2339a8b7a \
+            --output ../data/reports/nepse-616-session-candidate-audit.json
+      - name: Test historical identity readiness audit
+        working-directory: backend
+        run: python -m unittest discover -s tests -p 'test_historical_identity_readiness.py' -v
+      - name: Audit historical identity and corporate-action readiness
+        working-directory: backend
+        run: |
+          python audit_historical_identity_readiness.py \
+            --lifecycle ../data/reference/nepse_equity_lifecycle_coverage_input_2026-11-26.csv \
+            --events ../data/reference/nepse_security_lifecycle_events_2026-11-26.csv \
+            --identity-evidence ../data/reference/nepse_historical_identity_evidence_2026-11-26.json \
+            --crosswalk ../data/reference/nepse_equity_security_id_crosswalk_2026-11-26.csv \
+            --snapshot ../data/reference/nepse_security_id_snapshot_2026-11-25.csv \
+            --history-window-dir ../data/evidence/raw/nepse/security-history/2026-10-05_to_2026-11-26 \
+            --output ../data/reports/historical-identity-readiness-2026-11-26.json
       - name: Generate pinned Hugging Face inventory
         working-directory: backend
         run: python run_hf_inventory.py --max-files 10000
@@ -65,12 +121,14 @@ jobs:
             --manifest "$manifest" \
             --output ../data/reports/hf-source-coverage-candidates.json
       - name: Upload inventory and coverage reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: nepse-historical-data-audit
           path: |
             data/raw/huggingface/manifests/*.json
             data/reports/hf-source-coverage-candidates.json
+            data/reports/nepse-616-session-candidate-audit.json
+            data/reports/historical-identity-readiness-2026-11-26.json
             artifacts/broker-derivation-2026-11-19/*
           if-no-files-found: error
           retention-days: 30

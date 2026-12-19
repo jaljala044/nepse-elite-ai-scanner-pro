@@ -76,7 +76,7 @@ def reconcile_broker_source_name(observed_name: str, as_of: date,
     """Return review candidates only; a name match never creates a verified link."""
     if not _nonblank(observed_name):
         raise ValueError("observed_name is required")
-    if not isinstance(as_of, date):
+    if not isinstance(as_of, date) or isinstance(as_of, datetime):
         raise ValueError("as_of must be a date")
     if not isinstance(known_names, list) or any(not isinstance(item, BrokerEntityName) for item in known_names):
         raise ValueError("known_names must be a list of BrokerEntityName records")
@@ -140,6 +140,8 @@ def validate_identity_link(link: BrokerIdentityLink) -> None:
         raise ValueError("source_id and source_broker_code are required")
     if not isinstance(link.link_status, str) or link.link_status not in VALID_LINK_STATUSES:
         raise ValueError(f"invalid link_status: {link.link_status}")
+    if link.evidence_id is not None and not _nonblank(link.evidence_id):
+        raise ValueError("evidence_id must be a nonblank string or None")
     if link.link_status == "verified":
         if not _nonblank(link.broker_entity_id) or not _nonblank(link.evidence_id):
             raise ValueError("verified links require broker_entity_id and evidence_id")

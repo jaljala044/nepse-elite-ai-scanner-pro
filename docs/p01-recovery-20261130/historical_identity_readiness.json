@@ -1,0 +1,103 @@
+{
+  "BENH_first_trade_reconciliation": {
+    "2026-10-14": {
+      "shares": "0",
+      "status": "EXPLICIT_ZERO_ACTIVITY",
+      "trades": "0",
+      "turnover": "0"
+    },
+    "2026-10-15": {
+      "shares": "90",
+      "status": "FIRST_POSITIVE_ACTIVITY_ROW",
+      "trades": "9",
+      "turnover": "26634"
+    },
+    "contract_level_floorsheet_verified": false,
+    "first_positive_activity_date": "2026-10-15",
+    "lifecycle_date_is_secondary": true,
+    "lifecycle_evidence_status": "verified_secondary_first_trade_archive_match",
+    "lifecycle_valid_from": "2026-10-15",
+    "raw_file": "symbols/BENH/response-01.bin",
+    "response_row_count": 22,
+    "response_sha256": "76e420614abd0a095bb6b3954d16b2ef4bb758b592d47b0cd999eda8d93215cb"
+  },
+  "audit_status": "historical_identity_readiness_review_only",
+  "canonical_universe_promotion_allowed": false,
+  "corporate_action_adjustment_admission_allowed": false,
+  "corporate_action_evidence": {
+    "adjustment_admission_allowed": false,
+    "evidence_file_supplied": false,
+    "reason": "no dated primary corporate-action evidence dataset supplied to this audit",
+    "record_count": 0
+  },
+  "crosswalk_date": "2026-11-26",
+  "current_equity_count": 281,
+  "current_snapshot_date": "2026-11-25",
+  "current_snapshot_id_matches": 281,
+  "historical_identity_admission_allowed": false,
+  "historical_identity_evidence": {
+    "effective_date_verified_count": 0,
+    "identity_or_event_supported_count": 28,
+    "predecessor_id_status": "unresolved",
+    "probable_alias_only_count": 1,
+    "provider_lead_status": "not_acquired",
+    "record_count": 36,
+    "stable_id_present_count": 0,
+    "successor_snapshot_scope": "current snapshot observation only; not a historical validity interval",
+    "unresolved_predecessor_symbols": [
+      "BPW",
+      "JALPA",
+      "KLBSL",
+      "MKLB",
+      "MMFDB",
+      "NLBBL",
+      "SABSL",
+      "SDLBSL",
+      "SAMAJ",
+      "SFCL"
+    ]
+  },
+  "historical_join_admission_allowed": false,
+  "lifecycle_start_evidence": {
+    "dated_start_count": 44,
+    "primary_start_evidence_count": 0,
+    "row_count": 281,
+    "secondary_start_evidence_count": 44,
+    "sha256": "52249d6f7caa03d4210bbdefbe152a272824a277177b6bc14ca83bfc913a44d8",
+    "status_counts": {
+      "unverified": 237,
+      "verified_secondary_first_trade_archive_match": 30,
+      "verified_secondary_notice": 14
+    },
+    "undated_start_count": 237
+  },
+  "policy": "current_snapshot_and_secondary_lifecycle_evidence_are_context_only_no_historical_id_or_adjustment_without_primary_effective_date_and_stable_id_proof",
+  "runtime_gates": {
+    "corporate_action_adjustment_requires_primary_source_factor_and_independent_review": true,
+    "raw_ohlcv_adjustment_applied": false,
+    "secondary_lifecycle_dates_are_context_only": true,
+    "security_resolution_requires_primary_nepse_or_cdsc_evidence": true,
+    "stable_id_and_effective_date_both_required": true
+  },
+  "schema_version": "1.0",
+  "training_promotion_allowed": false,
+  "typed_security_lifecycle_events": {
+    "event_count": 6,
+    "event_type_counts": {
+      "merger_joint_operations_start": 2,
+      "original_listing_date": 1,
+      "post_merger_shares_listed": 2,
+      "post_merger_shares_listed_and_trading_released": 1
+    },
+    "evidence_tier_counts": {
+      "primary_nepse_notice": 2,
+      "secondary_company_metadata": 1,
+      "secondary_nepse_listing_report": 1,
+      "secondary_notice": 2
+    },
+    "first_executed_trade_dates_verified_by_event_ledger": false,
+    "historical_security_ids_verified": false,
+    "primary_notice_count": 2,
+    "raw_event_source_bytes_archived_count": 0
+  }
+}

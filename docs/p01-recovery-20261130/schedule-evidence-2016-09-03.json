@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "date": "2016-09-03",
+  "weekday": "Saturday",
+  "classification": "proposed_non_session_schedule_corroborated_pending_independent_approval",
+  "canonical_calendar_change": false,
+  "source_records": [
+    {
+      "publisher": "Central Department of Statistics, Tribhuvan University",
+      "work": "Risk Behavior of Different Weekdays in NEPSE Index",
+      "authors": [
+        "Kiran Kumar Shrestha",
+        "Rabindra Kayastha"
+      ],
+      "publication": "Nepalese Journal of Statistics, Vol. 8, pp. 1–16 (2024)",
+      "doi": "10.3126/njs.v8i1.73159",
+      "url": "https://tucds.edu.np/risk-behavior-of-different-weekdays-in-nepse-index/",
+      "source_basis": "Authors state that closing-index data were taken from the official NEPSE website, covering 1997-07-20 through 2024-07-04.",
+      "relevant_finding": "States NEPSE trading activity runs Sunday through Thursday and the market is closed Friday and Saturday.",
+      "independence": "Academic publication using official NEPSE closing-index data; upstream raw series not attached to this evidence package."
+    },
+    {
+      "publisher": "ShareSansar",
+      "author": "Sudarshan Kadariya",
+      "published_at": "2018-08-28T10:40",
+      "work": "Do you prefer any specific day of the week to buy/sell stocks?",
+      "url": "https://www.sharesansar.com/newsdetail/do-you-prefer-any-specific-day-of-the-week-to-buysell-stocks",
+      "source_basis": "Eight-year comparison covering August 2011 through July 2018.",
+      "relevant_finding": "Identifies Friday and Saturday as NEPSE weekend days and says regular market hours were Sunday through Thursday.",
+      "independence": "Separate publisher from the TU academic study; underlying data lineage is not established as independent."
+    },
+    {
+      "publisher": "The Kathmandu Post",
+      "published_at": "2017-02-04",
+      "work": "Small-volume trading on weekdays too",
+      "url": "https://kathmandupost.com/money/2017/02/04/small-volume-trading-on-weekdays-too",
+      "relevant_finding": "Contemporaneously describes regular trading days as Sunday through Thursday and Friday as the odd-lot day.",
+      "independence": "Separate news publisher; schedule corroboration, not a date-specific closure notice."
+    }
+  ],
+  "date_check": {
+    "gregorian_date": "2016-09-03",
+    "weekday": "Saturday",
+    "next_date": "2016-09-04",
+    "next_date_weekday": "Sunday"
+  },
+  "existing_anomaly": {
+    "description": "The pinned archive contains a 65-security adjacent-date HLCV match between 2016-09-03 and 2016-09-04; this is diagnostic only and does not prove a carry-forward or closure.",
+    "api_record": "2016-09-03 API row is independently flagged for invalid OHLC geometry and remains quarantined."
+  },
+  "limitations": [
+    "No date-specific NEPSE closure notice or original exchange response is attached.",
+    "A standard weekly schedule does not exclude an exceptional Saturday opening without checking primary notices.",
+    "The 65-security adjacent-date match cannot independently classify the date.",
+    "Do not delete or rewrite the existing calendar row until independent review and approval."
+  ],
+  "disposition": "Keep 2016-09-03 in the denominator and retain the current canonical calendar value pending independent approval."
+}

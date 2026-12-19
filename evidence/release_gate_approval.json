@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "release_gate": "human_review",
+  "status": "PENDING_HUMAN_APPROVAL",
+  "approved": false,
+  "review": {
+    "reviewer": null,
+    "reviewer_role": null,
+    "decision": null,
+    "reviewed_at": null,
+    "approval_reference": null
+  },
+  "target": {
+    "repository": "jaljala044/nepse-elite-ai-scanner-pro",
+    "commit": "2024592d33ad01f44fb9b3e75b7f75534d2942bf"
+  },
+  "conditions": {
+    "human_review_required": true,
+    "automated_checks_substitute_for_human_approval": false,
+    "approval_applies_only_to_target_commit": true
+  },
+  "notes": [
+    "This file is a review template, not an approval.",
+    "A designated human reviewer must complete the review fields and explicitly record the decision.",
+    "Do not set approved to true or change status to APPROVED without an actual authorized human decision.",
+    "Any change to the target commit requires a new review."
+  ]
+}

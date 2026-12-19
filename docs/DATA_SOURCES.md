@@ -1,9 +1,25 @@
 # NEPSE data-source register and collection plan
 
-Updated: 2026-11-23. This register separates observed public interfaces from feeds that
+Updated: 2026-11-29. This register separates observed public interfaces from feeds that
 need a provider account, a licence, or an exact endpoint supplied by the provider.
 
+**Open source-discovery rule:** This register is a snapshot of sources investigated, not
+an exhaustive allowlist. Agents may use evidence from any credible, traceable source
+that is relevant to the claim, including additional exchanges, regulators, issuers,
+brokers, providers, public datasets, archives, research and user-supplied records.
+NEPSE, Chukul, ShareHub, ShareSansar, NEPSE Alpha and the other listed providers are
+examples, not exclusive approved sources. No source is automatically approved by name;
+assess provenance, timing, lineage, completeness, claim-specific authority, validation
+and rights under [EVIDENCE_ACCEPTANCE_POLICY.md](EVIDENCE_ACCEPTANCE_POLICY.md).
+A third-party record must retain its third-party classification and must not be described
+as an official NEPSE attestation. If a source is not listed here, evaluate it rather than
+dismissing it solely for being absent from this register.
+
 ## Collection tiers
+
+For five-year floorsheet and chart collection across every equity, follow [Five-year all-equity historical evidence policy](FIVE_YEAR_HISTORICAL_EVIDENCE_POLICY.md). Two lineage-independent sources matching exactly can establish a COMPLETE_EVIDENCED historical record; NEPSE remains a reference source where available, and Mero Lagani is available for mismatch investigation. The prior three-source OHLCV-only policy is superseded.
+
+
 
 | Source | Data/use | Access status | Collector status |
 |---|---|---|---|
@@ -293,3 +309,37 @@ been copied into this private repository.
   and nepse.link still need direct confirmation before integration.
 - Unofficial clients and scraped archives can break, lag, or change schema without notice.
 - A broker represents many clients, so broker-level flow cannot identify the underlying investor.
+
+
+## Shared validation registry integration
+
+The main scanner's floorsheet normalizer accepts an optional `--validation-registry`
+argument. The package is published from `jaljala044/nepse-smc-data` and is pinned in
+CI to the tested source commit
+`edbdfcff33afe0b6711639a0a56cbce0d32ea9fb`.
+
+Install it in the scanner environment:
+
+```bash
+python -m pip install "git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb"
+```
+
+Then run normalization with a shared, durable registry path:
+
+```bash
+python normalize_floorsheet_csv.py <input-file-or-directory> \
+  --source <source-name> \
+  --validation-registry /shared/nepse/validation/registry.sqlite3
+```
+
+The registry reuses deterministic parsing results only when the file SHA-256, source/schema
+context and validator version match. The normalizer still performs the existing silver
+upsert/conflict checks and preserves source metadata. A cache hit does not establish source
+authorization, archive completeness, trading-session coverage, cross-source agreement or
+canonical promotion.
+
+A common SQLite path is required for actual cross-repository reuse. Separate hosted CI
+runners do not share local files automatically. Do not treat per-runner databases or
+evictable CI caches as a central evidence store. Production-wide reuse remains pending a
+durable shared filesystem or registry service with backup, access control and concurrency
+management.

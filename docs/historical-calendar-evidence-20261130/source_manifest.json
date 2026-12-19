@@ -1,0 +1,29 @@
+{
+  "archive_revision": "adc277640ae5d6840eea59b3a134e4dd6b502d56",
+  "alternate_archive_revision": "70324524df83eaa7c2964441ad4026d6ab00cc7e",
+  "archive_rights": "Underlying market-data redistribution and production-use rights unconfirmed",
+  "archive_lineage": "NEPSE or Merolagani capture claimed by publisher; per-session chain and completeness unverified",
+  "index_revision": "079ff0dc12c5b6d7d1ef268f57f78fa7e6ffc399",
+  "index_sha256": "266df558dc795a09345f662c3f47c2433fc67e1dda39ad90c04cdcfc340f1fc6",
+  "index_lineage": "Community index archive, date and close leads only",
+  "official_captures": {
+    "2026-11-26": {
+      "source_url": "https://nepalstock.com.np/api/nots/market-summary-history",
+      "retrieved_at_utc": "2026-11-26T16:00:20.300521Z",
+      "http_status": 200,
+      "response_bytes": 31150,
+      "response_sha256": "74165b75b936a920f83ee1d3dc21955a50ef1afaac43e569c719d79d665fb95f",
+      "content_type": "application/json",
+      "original_repository_path": "data/evidence/raw/nepse/market-summary-history/2026-11-26/response-body.bin"
+    },
+    "2026-11-27": {
+      "source_url": "https://nepalstock.com.np/api/nots/market-summary-history",
+      "retrieved_at_utc": "2026-11-27T10:45:17.238648Z",
+      "http_status": 200,
+      "response_bytes": 31150,
+      "response_sha256": "7165788ee78b0bfcb5cbcbc5f204120c258e67a5081fa61c9b4d78058c14a546",
+      "content_type": "application/json",
+      "original_repository_path": "data/evidence/raw/nepse/market-summary-history/2026-11-27/response-body.bin"
+    }
+  }
+}

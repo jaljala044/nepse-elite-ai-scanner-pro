@@ -1,0 +1,34 @@
+{
+  "task": "issue-633",
+  "source_pr": 624,
+  "source_commit": "d7c8c8e2069e291c1f7fe57b085230a75d913abe",
+  "execution_environment": "Google Colab free CPU",
+  "colab_execution_status": "NOT_EXECUTED",
+  "real_data_status": "BLOCKED_REAL_DATA",
+  "real_data_reviewed_rows": 0,
+  "real_data_admitted_symbols": 0,
+  "synthetic_fixtures_only": true,
+  "test_suites": [
+    "backend/tests/test_ema9_55_research.py",
+    "backend/tests/test_scanner_backtest_comparison.py"
+  ],
+  "historical_collection_performed": false,
+  "paid_services_used": false,
+  "strategy_modified": false,
+  "production_signals_enabled": false,
+  "performance_claims": false,
+  "exit_rules_status": "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT",
+  "outputs": [
+    "run_manifest.json",
+    "run_report.md",
+    "test-logs/",
+    "run_bundle.zip"
+  ],
+  "source_branch": "chatgpt/phase8-ema9-55-research",
+  "test_status": "NOT_RUN",
+  "source_commit_verified": false,
+  "run_id": null,
+  "run_started_utc": null,
+  "run_finished_utc": null,
+  "test_results": {}
+}

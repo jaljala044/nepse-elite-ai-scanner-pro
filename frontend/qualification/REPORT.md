@@ -102,7 +102,8 @@ runtime exception occurs. Full machine-readable output:
   `[192]`, `[204, 56]`, one 505 ms task or one 208 ms task; values vary per run,
   so only the recorded run is claimed.
 - Chart: 10 consecutive loads of exactly 400 synthetic candles —
-  991–1003 ms per render (SVG, 258 nodes); one post-load heap sample (2 MB).
+  991–1003 ms per render (SVG, 258 nodes); initial-load heap sample 2 MB
+  and post-chart heap sample 3 MB.
   **Leak qualification is unmeasured**: the harness captures only one heap
   sample after the load cycles, so it does not measure heap growth.
 - API inventory: ~16 distinct endpoints per load; `/v1/symbols` fetched by both

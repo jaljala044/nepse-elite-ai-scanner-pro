@@ -18,6 +18,15 @@ const syncStateKey="nepse.chart.account-sync.v1";
 const syncGenerationKey="nepse.chart.account-sync-generation.v1";
 const preferenceMutationLock="nepse.chart.preference-mutation.v1";
 const ownerBindingKey="nepse.chart.account-owner.v1";
+const accountRevisionKey="nepse.chart.account-revision.v1";
+function readAccountRevision(){
+ const raw=localStorage.getItem(accountRevisionKey);if(raw===null)return null;
+ try{const value=JSON.parse(raw);if(!value||typeof value.ownerKey!=="string"||!/^[a-f0-9]{64}$/.test(value.ownerKey)||!Number.isInteger(value.revision)||value.revision<0)return {invalid:true};return value;}catch{return {invalid:true};}
+}
+function writeAccountRevision(ownerKey,revision){
+ if(typeof ownerKey!=="string"||!/^[a-f0-9]{64}$/.test(ownerKey)||!Number.isInteger(revision)||revision<0)throw Error("Invalid account revision checkpoint.");
+ localStorage.setItem(accountRevisionKey,JSON.stringify({ownerKey,revision}));
+}
 const visibilityIds=["chart-price-markers","chart-ema9","chart-ema21","chart-ema200","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-adx","chart-supertrend","chart-psar","chart-swings","chart-levels","chart-profile"];
 const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked])));
 const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,supertrendMultiplier:3,visibility:{...visibilityDefaults},rsiSmoothing:"SMMA",psarStep:.02,psarMax:.2,lineWidth:1.7,lineStyle:"solid",lineOpacity:1,panelHeight:125});
@@ -296,23 +305,35 @@ async function syncRemotePreferences(){
   if(!response.ok)throw Error("Account preference save returned HTTP "+response.status);
   const saved=await response.json();
   if(!Number.isInteger(saved.revision)||saved.revision!==remoteRevision+1)throw Error("Account preference revision could not be verified");
-  remoteRevision=saved.revision;
-  localStorage.setItem(ownerBindingKey,currentOwnerKey);
+  const ownerAtSave=currentOwnerKey;
   const newerLocalChanges=await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
+   if(currentOwnerKey!==ownerAtSave)throw Error("Account ownership changed during synchronization.");
+   const installed=readAccountRevision();
+   if(installed?.invalid)throw Error("Stored account revision checkpoint is invalid; refusing to overwrite it.");
+   if(installed?.ownerKey===ownerAtSave&&installed.revision>saved.revision)throw Error("A newer account snapshot was installed in another tab.");
+   localStorage.setItem(ownerBindingKey,ownerAtSave);
+   writeAccountRevision(ownerAtSave,saved.revision);
    const current=readRemoteDirty();
    if(!current)return false;
+   if(current.blocked)throw Error("A refused device snapshot is blocked from automatic retry.");
+   if(current.ownerKey!==ownerAtSave)throw Error("Pending local changes changed account ownership during synchronization.");
    if(current.generation===captured.generation){clearRemoteDirty(captured.generation);return false;}
-   if(current.ownerKey!==currentOwnerKey)throw Error("Pending local changes changed account ownership during synchronization.");
-   localStorage.setItem(syncStateKey,JSON.stringify({...current,baseRevision:saved.revision}));
+   localStorage.setItem(syncStateKey,JSON.stringify({...current,baseRevision:saved.revision,blocked:false}));
    return true;
   });
+  remoteRevision=saved.revision;
   remoteSyncMessage=newerLocalChanges
-   ?"Account version synchronized; newer local edits are queued for synchronization."
+   ?"Account version synchronized; newer local edits are rebased and queued for synchronization."
    :"Account preferences synchronized.";
   status("chart-settings-status",remoteSyncMessage);
   status("chart-layout-status",remoteSyncMessage);
   const panel=el("chart-sync-conflict");if(panel)panel.hidden=true;
   if(newerLocalChanges)void queueRemoteSync();
+  else{
+   const stored=normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)||"null"));
+   if(stored)syncSettings(stored,true);
+   refreshLayouts();draw();
+  }
   return true;
  }catch(error){
   remoteSyncMessage="Account sync unavailable; changes remain saved in this browser.";

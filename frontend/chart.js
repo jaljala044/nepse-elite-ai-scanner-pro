@@ -424,22 +424,21 @@ async function resolveRemoteConflict(choice){
    if(choice==="account"){
     await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
      if(localChangesSinceLoad!==generationAtStart||readSyncGeneration()!==sharedGenerationAtStart)throw Error("This device changed in another tab while loading the account version. Choose again to avoid losing those edits.");
-     const keys=[settingsKey,layoutKey,ownerBindingKey,accountRevisionKey,syncStateKey,syncGenerationKey];
-     const before=Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)]));
+     const beforeSnapshot=localStorage.getItem(accountSnapshotKey);
+     const beforeSyncState=localStorage.getItem(syncStateKey);
      const runtime={remoteRevision,remoteReady,remoteConflict,currentOwnerKey};
      try{
-      localStorage.setItem(settingsKey,JSON.stringify(latest.settings));
-      localStorage.setItem(layoutKey,JSON.stringify(latest.layouts));
-      localStorage.setItem(ownerBindingKey,latest.owner_key);
-      writeAccountRevision(latest.owner_key,latest.revision);
-      if(JSON.stringify(JSON.parse(localStorage.getItem(settingsKey)))!==JSON.stringify(latest.settings)||JSON.stringify(JSON.parse(localStorage.getItem(layoutKey)))!==JSON.stringify(latest.layouts)||localStorage.getItem(ownerBindingKey)!==latest.owner_key||readAccountRevision()?.revision!==latest.revision)throw Error("The account version could not be verified in browser storage.");
+      // One localStorage value commits settings, layouts, owner and revision.
+      writeAccountSnapshot({
+       version:1,settings:latest.settings,layouts:latest.layouts,
+       ownerKey:latest.owner_key,revision:latest.revision,
+      });
       clearRemoteDirty(readSyncGeneration());
       settingsDraftVersions.clear();unsavedSettingsPatch={};
       remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;currentOwnerKey=latest.owner_key;
      }catch(error){
-      for(const key of keys){
-       try{if(before[key]===null)localStorage.removeItem(key);else localStorage.setItem(key,before[key]);}catch{}
-      }
+      try{if(beforeSnapshot===null)localStorage.removeItem(accountSnapshotKey);else localStorage.setItem(accountSnapshotKey,beforeSnapshot);}catch{}
+      try{if(beforeSyncState===null)localStorage.removeItem(syncStateKey);else localStorage.setItem(syncStateKey,beforeSyncState);}catch{}
       remoteRevision=runtime.remoteRevision;remoteReady=runtime.remoteReady;remoteConflict=runtime.remoteConflict;currentOwnerKey=runtime.currentOwnerKey;
       throw error;
      }
@@ -450,21 +449,18 @@ async function resolveRemoteConflict(choice){
    }
    if(choice==="local"){
     await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
-     const before={owner:localStorage.getItem(ownerBindingKey),revision:localStorage.getItem(accountRevisionKey),dirty:localStorage.getItem(syncStateKey),generation:localStorage.getItem(syncGenerationKey)};
+     const beforeSnapshot=localStorage.getItem(accountSnapshotKey);
+     const beforeSyncState=localStorage.getItem(syncStateKey);
      const runtime={remoteRevision,remoteReady,remoteConflict,currentOwnerKey};
      try{
-      localStorage.setItem(ownerBindingKey,latest.owner_key);
+      const settings=readLocalSettings(),layouts=readLayouts();
+      writeAccountSnapshot({version:1,settings,layouts,ownerKey:latest.owner_key,revision:latest.revision});
       currentOwnerKey=latest.owner_key;remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
-      writeAccountRevision(latest.owner_key,latest.revision);
       markRemoteDirty();
-      const rebased=readRemoteDirty();
-      if(!rebased)throw Error("The device snapshot could not be marked for an explicit account save.");
-      localStorage.setItem(syncStateKey,JSON.stringify({...rebased,baseRevision:latest.revision,blocked:false}));
+      if(!readRemoteDirty())throw Error("The device snapshot could not be marked for an explicit account save.");
      }catch(error){
-      try{if(before.owner===null)localStorage.removeItem(ownerBindingKey);else localStorage.setItem(ownerBindingKey,before.owner);}catch{}
-      try{if(before.revision===null)localStorage.removeItem(accountRevisionKey);else localStorage.setItem(accountRevisionKey,before.revision);}catch{}
-      try{if(before.dirty===null)localStorage.removeItem(syncStateKey);else localStorage.setItem(syncStateKey,before.dirty);}catch{}
-      try{if(before.generation===null)localStorage.removeItem(syncGenerationKey);else localStorage.setItem(syncGenerationKey,before.generation);}catch{}
+      try{if(beforeSnapshot===null)localStorage.removeItem(accountSnapshotKey);else localStorage.setItem(accountSnapshotKey,beforeSnapshot);}catch{}
+      try{if(beforeSyncState===null)localStorage.removeItem(syncStateKey);else localStorage.setItem(syncStateKey,beforeSyncState);}catch{}
       remoteRevision=runtime.remoteRevision;remoteReady=runtime.remoteReady;remoteConflict=runtime.remoteConflict;currentOwnerKey=runtime.currentOwnerKey;
       throw error;
      }

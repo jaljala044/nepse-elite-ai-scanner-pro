@@ -24,7 +24,7 @@ async function pendingStorageEmpty(page) {
     return !value || (value.version===2 && !value.legacy && Object.keys(value.entries||{}).length===0);
   });
 }
-const state = { accountScope, portfolios: [], archivedIds: [], transactions: [], preferences: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", failPreferenceReadback: false, forceIdempotencyConflict: false, forceValidationReject: false, nextId: 1 };
+const state = { accountScope, portfolios: [], archivedIds: [], transactions: [], preferences: [], alertRules: [], calls: [], requests: [], authDenied: false, authStatus: 401, holdNextTransactionResponse: false, pendingTransactionResponse: null, hideTransactionId: "", wrongReadbackFor: "", wrongTransactionPayloadFor: "", wrongPreferenceReadback: "", failPreferenceReadback: false, forceIdempotencyConflict: false, forceValidationReject: false, nextId: 1 };
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".mjs":"application/javascript", ".svg":"image/svg+xml" };
 function send(res, status, value) {
   res.writeHead(status, { "Content-Type":"application/json", "Cache-Control":"private, no-store" });
@@ -115,6 +115,32 @@ const server = http.createServer((req,res) => {
     if (parts[3]==="transactions" && method==="POST") {
       let body="";req.on("data",c=>body+=c);req.on("end",()=>{const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});if(state.forceValidationReject)return send(res,422,{detail:"sell quantity exceeds available shares"});if(state.forceIdempotencyConflict)return send(res,422,{detail:"idempotency_key already used for a different transaction"});const tx={...data,id:"tx"+(state.transactions.length+1),portfolio_id:id,created_at:"2026-12-16T10:00:00Z"};state.transactions.push(tx);if(state.holdNextTransactionResponse){state.holdNextTransactionResponse=false;state.pendingTransactionResponse=()=>{res.destroy();state.pendingTransactionResponse=null;};return;}send(res,201,tx);});return;
     }
+    if (parts[3]==="alerts" && parts.length===4 && method==="GET") {
+      return send(res,200,{portfolio_id:id,rules:state.alertRules.filter(x=>x.portfolio_id===id),
+        evaluation_status:"disabled_until_verified_market_feed",notification_delivery_enabled:false});
+    }
+    if (parts[3]==="alerts" && parts.length===4 && method==="POST") {
+      let body="";req.on("data",chunk=>body+=chunk);req.on("end",()=>{
+        const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});
+        const rule={...data,id:"rule"+(state.alertRules.length+1),portfolio_id:id,
+          created_at:"2026-12-19T00:00:00Z",updated_at:"2026-12-19T00:00:00Z"};
+        state.alertRules.push(rule);
+        send(res,201,{...rule,evaluation_status:"disabled_until_verified_market_feed",notification_delivery_enabled:false});
+      });return;
+    }
+    if (parts[3]==="alerts" && parts.length===5 && method==="PATCH") {
+      let body="";req.on("data",chunk=>body+=chunk);req.on("end",()=>{
+        const data=JSON.parse(body);state.calls.push({method,path:url.pathname,data});
+        const rule=state.alertRules.find(x=>x.id===parts[4]&&x.portfolio_id===id);
+        if(!rule)return send(res,404,{detail:"Alert rule not found"});
+        rule.enabled=data.enabled;send(res,200,rule);
+      });return;
+    }
+    if (parts[3]==="alerts" && parts.length===5 && method==="DELETE") {
+      state.calls.push({method,path:url.pathname});
+      state.alertRules=state.alertRules.filter(x=>!(x.id===parts[4]&&x.portfolio_id===id));
+      return send(res,204,null);
+    }
     if (parts[3]==="preferences" && parts.length===4 && method==="GET") {
       if (state.failPreferenceReadback) return send(res,503,{detail:"preferences temporarily unavailable"});
       return send(res,200,{portfolio_id:id,preferences:state.preferences.filter(x=>x.portfolio_id===id).map(x=>state.wrongPreferenceReadback===id?{...x,horizon:"short_term",risk_preference:"capital_protection"}:x)});
@@ -183,6 +209,21 @@ async function main() {
     assert.equal(tx.data.symbol,"CFCL");assert.ok(tx.data.idempotency_key);
     assert.match(await page.locator("#portfolio-positions").textContent(),/CFCL/);
     assert.match(await page.locator("#portfolio-positions").textContent(),/UNKNOWN/);
+
+    await page.locator("#portfolio-alert-symbol").fill("CFCL");
+    await page.locator("#portfolio-alert-type").selectOption("price_above");
+    await page.locator("#portfolio-alert-threshold").fill("600");
+    await page.locator("#portfolio-alert-form button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-alert-rules").textContent.includes("CFCL"));
+    const alertCreate=state.calls.find(x=>x.method==="POST"&&x.path.endsWith("/alerts"));
+    assert.deepEqual(alertCreate.data,{symbol:"CFCL",rule_type:"price_above",config:{threshold:"600"},enabled:false});
+    assert.match(await page.locator("#portfolio-alert-rules").textContent(),/Evaluation disabled; notifications disabled/);
+    await page.locator("#portfolio-alert-rules input[type=checkbox]").check();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-form-status").textContent.includes("Alert rule preference saved"));
+    assert.ok(state.calls.some(x=>x.method==="PATCH"&&x.path.endsWith("/alerts/rule1")&&x.data.enabled===true));
+    await page.locator("#portfolio-alert-rules button").click();
+    await page.waitForFunction(()=>document.querySelector("#portfolio-alert-rules").textContent.includes("No alert rules configured"));
+    assert.ok(state.calls.some(x=>x.method==="DELETE"&&x.path.endsWith("/alerts/rule1")));
     await page.locator("#portfolio-breakeven-symbol").selectOption("CFCL");
     await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 593.00"));
     await page.locator("#portfolio-sell-fee-bps").fill("1");

@@ -58,7 +58,7 @@
   }
 
   const state = {
-    portfolios: [], positions: [], portfoliosLoaded: false, accountScope: "", legacyPendingIgnoredForScope: "",
+    portfolios: [], positions: [], alerts: [], portfoliosLoaded: false, accountScope: "", legacyPendingIgnoredForScope: "",
     activeId: "", generation: 0, keyCounter: 0,
     transactionDraftPortfolioId: "", preferenceDraftPortfolioId: "",
     pendingTransactions: readPendingTransactions(), pendingTransaction: null,
@@ -205,9 +205,10 @@
     byId("portfolio-name").textContent = "No portfolio selected";
     byId("portfolio-valuation-note").textContent =
       "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
-    for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences"]) {
+    for (const id of ["portfolio-positions", "portfolio-allocation", "portfolio-transactions", "portfolio-preferences", "portfolio-alert-rules"]) {
       byId(id).replaceChildren();
     }
+    state.alerts = [];
   }
   function clearPrivateState(message) {
     // Invalidate every in-flight portfolio read before removing private data.
@@ -254,21 +255,27 @@
     byId("portfolio-management").hidden = !active;
     byId("portfolio-transaction-form").hidden = !active;
     byId("portfolio-preference-form").hidden = !active;
+    byId("portfolio-alert-form").hidden = !active;
     byId("portfolio-rename-name").value = active?.name || "";
   }
   async function loadPortfolio(id, generation, expectedTransaction = null, expectedPreference = null) {
     const encoded = encodeURIComponent(id);
-    const [detail, positions, transactions, preferences] = await Promise.all([
+    const [detail, positions, transactions, preferences, alerts] = await Promise.all([
       request("/v1/portfolios/" + encoded),
       request("/v1/portfolios/" + encoded + "/positions"),
       request("/v1/portfolios/" + encoded + "/transactions"),
-      request("/v1/portfolios/" + encoded + "/preferences")
+      request("/v1/portfolios/" + encoded + "/preferences"),
+      request("/v1/portfolios/" + encoded + "/alerts")
     ]);
     if (generation !== state.generation) return false;
     if (!detail || detail.id !== id
         || positions.portfolio_id !== id
         || transactions.portfolio_id !== id
         || preferences.portfolio_id !== id
+        || alerts.portfolio_id !== id
+        || alerts.evaluation_status !== "disabled_until_verified_market_feed"
+        || alerts.notification_delivery_enabled !== false
+        || !Array.isArray(alerts.rules)
         || !Array.isArray(positions.positions)
         || !Array.isArray(transactions.transactions)
         || !Array.isArray(preferences.preferences)) {
@@ -307,6 +314,8 @@
     table(byId("portfolio-preferences"),
       ["Symbol", "Investment horizon", "Risk preference", "Last updated"],
       preferenceRows, "No holding preferences recorded.");
+    state.alerts = alerts.rules;
+    renderAlertRules(alerts.rules);
     byId("portfolio-valuation-note").textContent =
       positions.valuation_note || "Market value and unrealized P&L remain UNKNOWN until eligible timestamped price evidence is connected.";
     const transactionReadback = !expectedTransaction
@@ -326,6 +335,142 @@
     setStatus("Private portfolio loaded. Values are ledger-derived; market valuation remains UNKNOWN without eligible timestamped prices.");
     return transactionReadback && preferenceReadback;
   }
+  function alertTypeChanged() {
+    const type = byId("portfolio-alert-type").value;
+    byId("portfolio-alert-threshold-wrap").hidden = !["price_above", "price_below"].includes(type);
+    byId("portfolio-alert-volume-wrap").hidden = type !== "volume_above";
+    byId("portfolio-alert-indicator-wrap").hidden = type !== "indicator_cross";
+    byId("portfolio-alert-period-wrap").hidden = type !== "indicator_cross";
+    byId("portfolio-alert-direction-wrap").hidden = !["indicator_cross", "level_touch"].includes(type);
+    byId("portfolio-alert-level-wrap").hidden = type !== "level_touch";
+    byId("portfolio-alert-indicator-threshold-wrap").hidden = type !== "indicator_cross";
+    const direction = byId("portfolio-alert-direction");
+    if (type === "level_touch") direction.value = "touch";
+    else if (type === "indicator_cross" && direction.value === "touch") direction.value = "cross_above";
+  }
+
+  function renderAlertRules(rules) {
+    const host = byId("portfolio-alert-rules");
+    host.replaceChildren();
+    if (!rules.length) {
+      host.append(node("p", "No alert rules configured for this portfolio.", "portfolio-empty"));
+      return;
+    }
+    for (const rule of rules) {
+      const card = node("article", undefined, "portfolio-alert-rule");
+      const title = node("strong", rule.symbol + " · " + rule.rule_type.replaceAll("_", " "));
+      const config = node("p", JSON.stringify(rule.config));
+      const stateLabel = node("label", undefined, "portfolio-alert-toggle");
+      const toggle = node("input");
+      toggle.type = "checkbox";
+      toggle.checked = rule.enabled === true;
+      toggle.setAttribute("aria-label", "Enable saved alert rule for " + rule.symbol);
+      stateLabel.append(toggle, document.createTextNode(" Saved rule enabled"));
+      const status = node("p", "Evaluation disabled; notifications disabled.", "portfolio-help");
+      const remove = node("button", "Delete rule", "danger-button");
+      remove.type = "button";
+      toggle.addEventListener("change", async () => {
+        const target = state.activeId;
+        const generation = state.generation;
+        toggle.disabled = true;
+        try {
+          const updated = await request("/v1/portfolios/" + encodeURIComponent(target)
+            + "/alerts/" + encodeURIComponent(rule.id), {
+            method: "PATCH", body: { enabled: toggle.checked }
+          });
+          if (updated.id !== rule.id || updated.portfolio_id !== target
+              || updated.enabled !== toggle.checked) throw new Error("Alert rule update readback did not match.");
+          if (state.activeId === target && state.generation === generation) {
+            await refresh(target);
+            setFormStatus("Alert rule preference saved. Evaluation and notification delivery remain disabled.");
+          }
+        } catch (error) {
+          toggle.checked = rule.enabled === true;
+          setFormStatus(error.message || "Could not update alert rule.", true);
+        } finally { toggle.disabled = false; }
+      });
+      remove.addEventListener("click", async () => {
+        const target = state.activeId;
+        const generation = state.generation;
+        remove.disabled = true;
+        try {
+          await request("/v1/portfolios/" + encodeURIComponent(target)
+            + "/alerts/" + encodeURIComponent(rule.id), { method: "DELETE" });
+          if (state.activeId === target && state.generation === generation) {
+            await refresh(target);
+            setFormStatus("Alert rule deleted. No alert evaluation or notification was performed.");
+          }
+        } catch (error) {
+          setFormStatus(error.message || "Could not delete alert rule.", true);
+          remove.disabled = false;
+        }
+      });
+      card.append(title, config, stateLabel, status, remove);
+      host.append(card);
+    }
+  }
+
+  byId("portfolio-alert-type").addEventListener("change", alertTypeChanged);
+  byId("portfolio-alert-form").addEventListener("reset", () => {
+    window.setTimeout(alertTypeChanged, 0);
+  });
+  byId("portfolio-alert-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const target = state.activeId;
+    if (!target) {
+      setFormStatus("Select a portfolio before saving an alert rule.", true);
+      return;
+    }
+    const symbol = byId("portfolio-alert-symbol").value.trim().toUpperCase();
+    const type = byId("portfolio-alert-type").value;
+    if (!/^[A-Z0-9]{1,20}$/.test(symbol)) {
+      setFormStatus("Enter a valid holding symbol.", true);
+      return;
+    }
+    let config;
+    if (type === "price_above" || type === "price_below") {
+      config = { threshold: byId("portfolio-alert-threshold").value.trim() };
+    } else if (type === "volume_above") {
+      config = { minimum_volume: byId("portfolio-alert-volume").value.trim() };
+    } else if (type === "indicator_cross") {
+      config = {
+        indicator: byId("portfolio-alert-indicator").value,
+        period: Number(byId("portfolio-alert-period").value),
+        direction: byId("portfolio-alert-direction").value,
+        threshold: byId("portfolio-alert-indicator-threshold").value.trim()
+      };
+    } else {
+      config = {
+        level: byId("portfolio-alert-level").value.trim(),
+        direction: byId("portfolio-alert-direction").value
+      };
+    }
+    setBusy(form, true);
+    try {
+      const created = await request("/v1/portfolios/" + encodeURIComponent(target) + "/alerts", {
+        method: "POST",
+        body: { symbol, rule_type: type, config, enabled: byId("portfolio-alert-enabled").checked }
+      });
+      if (created.portfolio_id !== target || created.symbol !== symbol
+          || created.rule_type !== type || !created.id
+          || created.evaluation_status !== "disabled_until_verified_market_feed"
+          || created.notification_delivery_enabled !== false) {
+        throw new Error("Alert rule acknowledgement did not match the requested portfolio and disabled evaluator contract.");
+      }
+      await refresh(target);
+      if (!state.alerts.some(rule => rule.id === created.id && rule.portfolio_id === target
+          && rule.symbol === symbol && rule.rule_type === type)) {
+        throw new Error("Alert rule was acknowledged but exact portfolio readback is not verified.");
+      }
+      form.reset();
+      setFormStatus("Alert rule saved and verified. Evaluation and notification delivery remain disabled.");
+    } catch (error) {
+      setFormStatus(error.message || "Could not save alert rule.", true);
+    } finally { setBusy(form, false); }
+  });
+  alertTypeChanged();
+
   async function refresh(preferredPortfolioId = "", expectedTransaction = null, expectedPreference = null) {
     const generation = ++state.generation;
     setStatus("Loading private portfolio data…");

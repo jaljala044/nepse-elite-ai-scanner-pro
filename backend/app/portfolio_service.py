@@ -517,9 +517,12 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
                ORDER BY trade_date,ledger_sequence""",
             (owner, portfolio_id, ticker),
         ).fetchall()
-        open_quantity = Decimal(0)
+        # Quantities are validated as whole shares at transaction admission.
+        # Use Python integers here: Decimal arithmetic obeys the ambient precision
+        # context and can round a large BUY/SELL pair into a false residual holding.
+        open_quantity = 0
         for quantity_row in quantity_rows:
-            quantity = Decimal(quantity_row["quantity"])
+            quantity = int(quantity_row["quantity"])
             if quantity_row["side"] == "BUY":
                 open_quantity += quantity
             else:
@@ -554,9 +557,11 @@ def _alert_rule(row) -> dict:
 
 
 def list_alert_rules(owner: str, portfolio_id: str) -> list[dict] | None:
+    # Archived portfolios remain owner-readable for alert cleanup. Rule listing
+    # does not make an archived portfolio writable or eligible for evaluation.
     with _connect() as con:
         exists = con.execute(
-            "SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
+            "SELECT 1 FROM portfolios WHERE id=? AND owner=?",
             (portfolio_id, owner),
         ).fetchone()
         if exists is None:
@@ -594,11 +599,12 @@ def set_alert_rule_enabled(owner: str, portfolio_id: str, rule_id: str,
 
 
 def delete_alert_rule(owner: str, portfolio_id: str, rule_id: str) -> bool:
+    # Permit the owner to reclaim quota after archiving a portfolio. The
+    # archived portfolio's immutable transaction ledger is not affected.
     with _connect() as con:
         return bool(con.execute(
             """DELETE FROM portfolio_alert_rules
                WHERE id=? AND owner=? AND portfolio_id=?
-               AND EXISTS (SELECT 1 FROM portfolios p WHERE p.id=? AND p.owner=?
-                           AND p.deleted_at IS NULL)""",
+               AND EXISTS (SELECT 1 FROM portfolios p WHERE p.id=? AND p.owner=?)""",
             (rule_id, owner, portfolio_id, portfolio_id, owner),
         ).rowcount)

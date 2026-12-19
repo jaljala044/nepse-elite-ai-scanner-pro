@@ -190,31 +190,47 @@ def build_overlay(
                     disposition = "secondary_date_duplicate_ambiguous"
         elif status == "secondary_non_open_fields_conflict":
             raw = row.get("smc_raw_ohlcv") or {}
-            merged = _merge_secondary_with_open(raw.get("Open"), secondary)
-            if merged:
-                disposition = "secondary_archive_resolves_mixed_conflict_with_raw_open"
-                selected_values = merged
-            elif candidate is not None and _candidate_matches_raw_non_open(candidate, raw):
-                values = candidate.get("candidate_evidence", {}).get("values", {})
-                secondary_hlv = all(
-                    dec(values.get(field)) == dec(secondary.get(field))
-                    for field in ("high", "low", "volume")
-                )
-                secondary_close = dec(secondary.get("close"))
-                if secondary_hlv and secondary_close is not None and secondary_close <= 0 and _valid_candidate_ohlcv(values):
-                    disposition = "candidate_matches_raw_secondary_close_is_invalid_sentinel"
-                    selected_values = values
+            if candidate is not None:
+                fields_match, open_in_range = _matches_candidate_to_secondary(candidate, secondary)
+                if fields_match and open_in_range:
+                    disposition = "two_secondary_sources_agree_on_candidate"
+                    selected_values = candidate["candidate_evidence"]["values"]
+                elif _candidate_matches_raw_non_open(candidate, raw):
+                    values = candidate.get("candidate_evidence", {}).get("values", {})
+                    secondary_hlv = all(
+                        dec(values.get(field)) == dec(secondary.get(field))
+                        for field in ("high", "low", "volume")
+                    )
+                    secondary_close = dec(secondary.get("close"))
+                    if secondary_hlv and secondary_close is not None and secondary_close <= 0 and _valid_candidate_ohlcv(values):
+                        disposition = "candidate_matches_raw_secondary_close_is_invalid_sentinel"
+                        selected_values = values
+                    else:
+                        merged = _merge_secondary_with_open(raw.get("Open"), secondary)
+                        if merged:
+                            disposition = "secondary_archive_resolves_mixed_conflict_with_raw_open"
+                            selected_values = merged
+                        else:
+                            disposition = "mixed_secondary_conflict"
                 else:
-                    disposition = "mixed_secondary_conflict"
-            elif candidate is None:
-                merged = _merge_raw_open_high_with_secondary(raw, secondary)
+                    merged = _merge_secondary_with_open(raw.get("Open"), secondary)
+                    if merged:
+                        disposition = "secondary_archive_resolves_mixed_conflict_with_raw_open"
+                        selected_values = merged
+                    else:
+                        disposition = "mixed_secondary_conflict"
+            else:
+                merged = _merge_secondary_with_open(raw.get("Open"), secondary)
                 if merged:
-                    disposition = "secondary_archive_and_raw_open_high_resolve_conflict"
+                    disposition = "secondary_archive_resolves_mixed_conflict_with_raw_open"
                     selected_values = merged
                 else:
-                    disposition = "conflict_without_socrateai_candidate"
-            else:
-                disposition = "mixed_secondary_conflict"
+                    merged = _merge_raw_open_high_with_secondary(raw, secondary)
+                    if merged:
+                        disposition = "secondary_archive_and_raw_open_high_resolve_conflict"
+                        selected_values = merged
+                    else:
+                        disposition = "conflict_without_socrateai_candidate"
         elif status == "secondary_date_row_missing":
             if candidate is not None:
                 values = candidate.get("candidate_evidence", {}).get("values", {})

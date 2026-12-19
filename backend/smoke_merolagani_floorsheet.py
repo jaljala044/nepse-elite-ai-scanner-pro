@@ -73,6 +73,11 @@ def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
                             max_retries=3, show_progress=False, verify=True,
                         )
                     warning_text = captured_out.getvalue() + captured_err.getvalue()
+                    stored = conn.execute(
+                        "SELECT row_count FROM scraped_days WHERE trade_date = ?", (day,)
+                    ).fetchone()
+                    daily_count_matches = stored is not None and int(stored[0]) == int(parsed_count)
+                    page_count_warning = "[warn]" in warning_text
                     for symbol in symbols:
                         rows = conn.execute(
                             """SELECT transaction_no, trade_date, symbol,
@@ -101,8 +106,10 @@ def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
                         aggregate = aggregate_transactions(records)
                         results.append({
                             "date": day, "symbol": symbol,
-                            "status": "candidate_reconstructed",
+                            "status": ("candidate_reconstructed_page_count_mismatch" if page_count_warning else "candidate_reconstructed"),
                             "parsed_daily_rows": parsed_count,
+                            "database_daily_count_matches": daily_count_matches,
+                            "page_count_warning": page_count_warning,
                             "symbol_trade_count": len(records),
                             "aggregate": aggregate,
                             "warning": warning_text[-2000:],

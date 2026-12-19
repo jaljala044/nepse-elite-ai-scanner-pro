@@ -247,7 +247,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         features = result["reviewed_price_features"]
         self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
         self.assertIn(missing_day.isoformat(), features["unverified_history_sessions"])
-        self.assertEqual(result["named_gate_research"]["trend_structure"]["research_status"],
+        self.assertEqual(result["named_gate_details"]["trend_structure"]["research_status"],
                          "unavailable")
 
     def test_session_calendar_verification_after_cutoff_is_not_eligible(self):
@@ -300,7 +300,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(features["missing_history_sessions"], [])
         self.assertEqual(features["unresolved_open_sessions"], [unresolved_day])
         self.assertEqual(features["session_coverage_status"], "stale_or_unverified")
-        self.assertEqual(result["named_gate_research"]["data_quality"]["research_status"],
+        self.assertEqual(result["named_gate_details"]["data_quality"]["research_status"],
                          "unavailable")
 
     def test_evidence_freshness_age_guard_with_matching_cutoff_and_manifest(self):
@@ -352,7 +352,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(features["research_checks"]["trend_structure"], "unavailable")
         self.assertEqual(features["research_checks"]["volume_confirmation"], "unavailable")
         for name in ("data_quality", "trend_structure", "volume_confirmation"):
-            self.assertEqual(result["named_gate_research"][name]["research_status"],
+            self.assertEqual(result["named_gate_details"][name]["research_status"],
                              "unavailable")
 
     def test_price_history_slot_rejects_non_ohlcv_record(self):
@@ -552,7 +552,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
 
     def test_named_research_gate_mapping_never_activates_production(self):
         result = self.evaluate()
-        gates = result["named_gate_research"]
+        gates = result["named_gate_details"]
         self.assertEqual(len(gates), 10)
         for name in ("data_quality", "trend_structure", "volume_confirmation"):
             self.assertEqual(gates[name]["research_status"], "unavailable")
@@ -745,7 +745,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         self.assertEqual(features["structure"]["status"], "screened")
         self.assertEqual(len(result["named_gate_research"]), 10)
         for name in ("data_quality", "trend_structure", "volume_confirmation"):
-            gate = result["named_gate_research"][name]
+            gate = result["named_gate_details"][name]
             self.assertEqual(gate["price_history_record_id"], self.history_id)
             self.assertEqual(gate["research_status"], features["research_checks"][name])
             expected_eligible = features["research_checks"][name] == "pass"

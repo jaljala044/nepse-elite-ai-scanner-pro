@@ -162,7 +162,12 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  await firstTab.settle();await secondTab.settle();
  firstTab.element("chart-period-rsi").value="21";
  await firstTab.fire("chart-settings-apply","click");
- await firstPutStarted;
+ let firstPutTimeout;
+ await Promise.race([
+  firstPutStarted,
+  new Promise((_,reject)=>{firstPutTimeout=setTimeout(()=>reject(new Error("first tab never started its account PUT")),5000);}),
+ ]);
+ clearTimeout(firstPutTimeout);
  secondTab.element("chart-period-rsi").value="23";
  await secondTab.fire("chart-settings-apply","click");
  await secondTab.settle();

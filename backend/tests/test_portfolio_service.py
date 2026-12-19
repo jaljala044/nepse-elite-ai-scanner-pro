@@ -253,6 +253,11 @@ class PortfolioServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.add_transaction(self.owner, self.portfolio["id"], symbol="bad symbol",
                                     side="BUY", quantity=1, price=1, trade_date="2026-01-01")
+        with self.assertRaisesRegex(ValueError, "quantity exceeds supported whole-share limit"):
+            service.add_transaction(
+                self.owner, self.portfolio["id"], symbol="CFCL", side="BUY",
+                quantity="1E+1000000", price="100", fees="0", trade_date="2026-01-01",
+            )
 
 
 

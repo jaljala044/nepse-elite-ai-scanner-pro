@@ -131,6 +131,8 @@ def build_overlay(
     saroj_report: dict[str, Any],
     candidate_report: dict[str, Any],
     floor_manifest: dict[str, Any],
+    *,
+    require_complete_inventory: bool = True,
 ) -> dict[str, Any]:
     candidate_rows = candidate_report.get("candidates", [])
     floor_rows = floor_manifest.get("records", [])
@@ -471,7 +473,7 @@ def build_overlay(
     candidate_rows = sum(1 for item in output if item["disposition"] in candidate_dispositions)
     non_trading_exclusions = sum(1 for item in output if item["disposition"] == "non_trading_session_excluded")
     unresolved_rows = len(output) - candidate_rows - non_trading_exclusions
-    if len(output) != 1331:
+    if require_complete_inventory and len(output) != 1331:
         raise ValueError(f"expected 1,331 unique invalid OHLC rows, got {len(output)}")
     if candidate_rows + non_trading_exclusions + unresolved_rows != len(output):
         raise ValueError("evidence disposition counts do not reconcile to unique invalid rows")

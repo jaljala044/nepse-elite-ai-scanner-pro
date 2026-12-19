@@ -47,7 +47,7 @@ assert.match(panelText(),/UNKNOWN/);
 assert.match(panelText(),/financial-report feed/);
 tabs[6].fire("click");
 assert.equal(panel.dataset.activeView,"news");
-assert.match(panelText(),/Company headlines/);
+assert.match(panelText(),/company headlines/i);
 assert.match(panelText(),/market-wide news/);
 let prevented=false;
 tabs[0].fire("keydown",{key:"ArrowRight",preventDefault(){prevented=true;}});

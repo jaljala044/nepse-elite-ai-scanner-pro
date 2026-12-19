@@ -114,7 +114,7 @@ jobs:
         if: always()
         run: |
           if test -f data/reports/ohlcv-archive-audit.json; then
-            python backend/crosscheck_ohlcv_socrateai.py --input data/reports/ohlcv-archive-audit.json --output data/reports/ohlcv-socrateai-crosscheck.json
+            python backend/crosscheck_ohlcv_socrateai.py --input data/reports/ohlcv-archive-audit.json --external-commit ffcc5c12f25a8344ec4e08fe1ff699301ead7c69 --output data/reports/ohlcv-socrateai-crosscheck.json
           else
             echo "No OHLCV audit report was produced; cannot cross-check."
             exit 1
@@ -137,7 +137,7 @@ jobs:
             --profile snapshot-2026-12-18
           touch data/reports/ohlcv-exception-ledger.validated
       - name: Build non-canonical third-party OHLCV correction candidate overlay
-        if: always() && hashFiles('data/reports/ohlcv-exception-ledger.validated', 'data/reports/ohlcv-socrateai-crosscheck.json') != ''
+        if: always() && hashFiles('data/reports/ohlcv-exception-ledger.validated') != '' && hashFiles('data/reports/ohlcv-socrateai-crosscheck.json') != ''
         run: |
           python backend/build_ohlcv_third_party_correction_overlay.py \\
             --ledger data/reports/ohlcv-exception-ledger.json \\

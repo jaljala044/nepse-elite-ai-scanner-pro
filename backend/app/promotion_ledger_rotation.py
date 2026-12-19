@@ -243,8 +243,10 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
     temp_name = f".{name}.{secrets.token_hex(12)}.tmp"
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     fd = None
+    created_temp = False
     try:
         fd = os.open(temp_name, flags, 0o600, dir_fd=root_fd)
+        created_temp = True
         try:
             _write_all(fd, payload)
             os.fchmod(fd, 0o400)
@@ -287,10 +289,11 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
         # private temporary name is removed; published final artifacts remain.
         if fd is not None:
             os.close(fd)
-        try:
-            os.unlink(temp_name, dir_fd=root_fd)
-        except FileNotFoundError:
-            pass
+        if created_temp:
+            try:
+                os.unlink(temp_name, dir_fd=root_fd)
+            except FileNotFoundError:
+                pass
 
 
 def _validate_candidate_config(config_path: Path, config_bytes: bytes) -> None:

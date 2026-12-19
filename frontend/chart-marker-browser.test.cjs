@@ -34,6 +34,20 @@ async function main(){
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
+  const zoom=page.locator("#chart-count");
+  await page.locator("#chart-zoom-in").click();
+  assert.equal(await zoom.inputValue(),"60","zoom in must reduce visible bars");
+  assert.match(await page.locator("#chart-zoom-status").textContent(),/60 visible bars/);
+  await page.locator("#chart-zoom-out").click();
+  assert.equal(await zoom.inputValue(),"80","zoom out must restore the previous visible range");
+  await zoom.evaluate(el=>{el.value="20";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  await page.locator("#chart-zoom-in").click();
+  assert.equal(await zoom.inputValue(),"20","zoom in must clamp at the minimum range");
+  await zoom.evaluate(el=>{el.value="200";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  await page.locator("#chart-zoom-out").click();
+  assert.equal(await zoom.inputValue(),"200","zoom out must clamp at the maximum range");
+  await page.locator("#chart-zoom-reset").click();
+  assert.equal(await zoom.inputValue(),"80","reset zoom must restore the factory visible-bar count");
   async function verify(target,frame,count){
    await target.locator("#chart-frame").selectOption(frame);
    await target.locator("#chart-count").evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},count);

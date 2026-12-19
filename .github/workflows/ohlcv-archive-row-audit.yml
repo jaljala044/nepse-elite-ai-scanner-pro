@@ -143,10 +143,10 @@ jobs:
       - name: Build non-canonical third-party OHLCV correction candidate overlay
         if: always() && hashFiles('data/reports/ohlcv-exception-ledger.validated') != '' && hashFiles('data/reports/ohlcv-socrateai-crosscheck.json') != ''
         run: |
-          python backend/build_ohlcv_third_party_correction_overlay.py \\
-            --ledger data/reports/ohlcv-exception-ledger.json \\
-            --external-report data/reports/ohlcv-socrateai-crosscheck.json \\
-            --json-output data/reports/ohlcv-third-party-correction-candidates.json \\
+          python backend/build_ohlcv_third_party_correction_overlay.py \
+            --ledger data/reports/ohlcv-exception-ledger.json \
+            --external-report data/reports/ohlcv-socrateai-crosscheck.json \
+            --json-output data/reports/ohlcv-third-party-correction-candidates.json \
             --csv-output data/reports/ohlcv-third-party-correction-candidates.csv
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()

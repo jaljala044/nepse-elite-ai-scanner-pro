@@ -78,7 +78,7 @@ class ThirdPartyCorrectionOverlayTests(unittest.TestCase):
                "Low": "790", "Close": "790", "Volume": "10"}
         ledger, report = fixture(raw, {
             "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10"
-        }, source_row={"open": "408", "high": "790", "low": "790", "close": "790", "volume": "10"})
+        }, source_row={"open": "407", "high": "790", "low": "790", "close": "790", "volume": "10"})
         result = build_overlay(ledger, report)
         self.assertEqual(result["counts"]["candidate_rows"], 0)
         self.assertEqual(result["unresolved"][0]["reason"], "crosscheck_source_row_does_not_match_pinned_ledger_row")

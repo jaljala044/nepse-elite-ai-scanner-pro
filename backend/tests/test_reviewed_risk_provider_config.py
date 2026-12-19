@@ -381,6 +381,65 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 )
         self.assertEqual(self.config.read_bytes(), before)
 
+    def test_legacy_first_event_larger_than_old_probe_limit_remains_appendable(self):
+        path = self.root / "large-first-event.jsonl"
+        append_promotion_event(path, {
+            "decision_id": "large-first-event",
+            "action": "promote", "record_id": "large-record", "accepted": True,
+            "source_metadata": "x" * 70000,
+        })
+        result = append_promotion_event(path, {
+            "decision_id": "after-large-first-event",
+            "action": "promote", "record_id": "next-record", "accepted": True,
+        })
+        self.assertFalse(result["idempotent"])
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(path.read_text())
+        self.assertTrue(audit["valid"])
+        self.assertEqual(len(audit["events"]), 2)
+
+    def test_history_generation_limit_does_not_publish_unreadable_generation(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        import app.promotion_ledger_rotation as rotation
+
+        initial_event = {
+            "decision_id": "history-limit-initial",
+            "action": "promote", "record_id": "history-limit-record",
+            "accepted": True,
+        }
+        append_promotion_event(self.ledger, initial_event)
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+        root = self.root / "history-limit"
+        root.mkdir(mode=0o700)
+        root.chmod(0o700)
+        key = b"history-limit-signing-key-material-at-least-32-bytes"
+        with patch.object(rotation, "MAX_ROTATION_HISTORY_GENERATIONS", 1):
+            first = rotate_promotion_ledger(
+                self.config, rotation_root=root, writers_quiesced=True,
+                signer_id="history-limit", signing_key=key,
+            )
+            with self.assertRaisesRegex(ValueError, "rotation_history_generation_limit_reached"):
+                append_promotion_event(
+                    Path(first["checkpoint_path"]),
+                    {"decision_id": "history-limit-overflow", "action": "promote",
+                     "record_id": "overflow", "accepted": True},
+                    rotation_config_path=self.config, rotation_root=root,
+                    rotation_signer_id="history-limit", rotation_signing_key=key,
+                )
+            retry = append_promotion_event(
+                Path(first["checkpoint_path"]), initial_event,
+                rotation_config_path=self.config, rotation_root=root,
+                rotation_signer_id="history-limit", rotation_signing_key=key,
+            )
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
+
     def test_rotation_publisher_atomically_pins_and_supports_two_generations(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
         from app.source_trust_registry import active_promoted_record_ids

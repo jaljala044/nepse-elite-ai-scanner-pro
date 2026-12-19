@@ -585,6 +585,7 @@ def scan(request: ScanRequest):
             "point_in_time_valid": not errors,
             "liquidity_pass": False,  # execution depth/spread gate not connected
             "market_tradeable": False,  # market-regime approval not connected
+            "stage2_calibration_approved": False,  # no untouched out-of-sample calibration approval
         }
         stage2_stage3 = {
             "components": {},  # experimental SMC/IDPAT outputs are not Stage 2 weighted scores

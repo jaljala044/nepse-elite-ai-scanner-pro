@@ -184,11 +184,6 @@ def segment_performance(trades: list[dict], *,
             incomplete_curve = False
             curve = metric_context.get("equity_curve")
             if curve is not None:
-                incomplete_curve = any(
-                    not math.isfinite(float(value))
-                    for value in curve
-                    if value is not None
-                ) is False and False
                 # A dated curve with interior missing/invalid observations can
                 # still support endpoint CAGR, but not a trustworthy drawdown.
                 converted = []

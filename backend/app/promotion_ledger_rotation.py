@@ -410,7 +410,6 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
     # discovery count or byte ceiling.
     discovery_scan_bytes = 0
     discovery_scan_files = 0
-    existing_small_names: set[str] = set()
     for item in root.iterdir():
         if item.name.endswith(".rotation.lock") or item.is_symlink():
             continue
@@ -421,7 +420,6 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
         if stat.S_ISREG(info.st_mode) and info.st_size <= 256 * 1024:
             discovery_scan_bytes += info.st_size
             discovery_scan_files += 1
-            existing_small_names.add(item.name)
 
     for name, payload in proposed.items():
         path = root / name

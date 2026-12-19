@@ -217,7 +217,7 @@ function remoteLayoutsValid(layouts){
  return true;
 }
 async function remoteRequest(method,payload){
- const options={method,credentials:"same-origin",cache:"no-store",headers:{}};
+ const options={method,credentials:"same-origin",cache:"no-store",headers:{},signal:AbortSignal.timeout(8000)};
  if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
  return fetch("/v1/chart-preferences",options);
 }
@@ -267,26 +267,32 @@ function showRemoteConflict(message){
 }
 async function resolveRemoteConflict(choice){
  try{
-  const response=await remoteRequest("GET");
-  if(!response.ok)throw Error("Could not load the latest account preferences.");
-  const latest=await response.json();
-  if(!Number.isInteger(latest.revision)||!normalizeSettings(latest.settings)||!remoteLayoutsValid(latest.layouts))throw Error("Latest account preferences are invalid.");
-  if(choice==="account"){
-   settingsDraftVersions.clear();unsavedSettingsPatch={};clearRemoteDirty();
-   localStorage.setItem(settingsKey,JSON.stringify(latest.settings));
-   localStorage.setItem(layoutKey,JSON.stringify(latest.layouts));
-   syncSettings(latest.settings,true);refreshLayouts();draw();
-   remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
-   remoteSyncMessage="Loaded the latest account preferences.";
-  }else if(choice==="local"){
-   await queueRemoteSync(async()=>{
+  const generationAtStart=localChangesSinceLoad;
+  const resolved=await queueRemoteSync(async()=>{
+   const response=await remoteRequest("GET");
+   if(!response.ok)throw Error("Could not load the latest account preferences.");
+   const latest=await response.json();
+   if(!Number.isInteger(latest.revision)||!normalizeSettings(latest.settings)||!remoteLayoutsValid(latest.layouts))throw Error("Latest account preferences are invalid.");
+   if(choice==="account"){
+    if(localChangesSinceLoad!==generationAtStart)throw Error("This device changed while loading the account version. Choose again to avoid losing those edits.");
+    settingsDraftVersions.clear();unsavedSettingsPatch={};
+    localStorage.setItem(settingsKey,JSON.stringify(latest.settings));
+    localStorage.setItem(layoutKey,JSON.stringify(latest.layouts));
+    syncSettings(latest.settings,true);refreshLayouts();draw();
+    remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;clearRemoteDirty();
+    remoteSyncMessage="Loaded the latest account preferences.";
+    return true;
+   }
+   if(choice==="local"){
     remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
-    const saved=await syncRemotePreferences();
-    if(!saved)throw Error(remoteSyncMessage||"This device's version could not be saved.");
-   });
-   if(remoteConflict)throw Error(remoteSyncMessage||"A newer account revision still conflicts.");
-   remoteSyncMessage="This device's preferences replaced the previous account version.";
-  }else return;
+    const committed=await syncRemotePreferences();
+    if(!committed)throw Error(remoteSyncMessage||"This device's version could not be saved.");
+    remoteSyncMessage="This device's preferences replaced the previous account version.";
+    return true;
+   }
+   return false;
+  });
+  if(resolved!==true||remoteConflict)throw Error(remoteSyncMessage||"Preference conflict could not be resolved.");
   const panel=el("chart-sync-conflict");if(panel)panel.hidden=true;
   status("chart-sync-conflict-status","");
   status("chart-settings-status",remoteSyncMessage);

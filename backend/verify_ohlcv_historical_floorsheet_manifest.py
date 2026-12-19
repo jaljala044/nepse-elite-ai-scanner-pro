@@ -23,6 +23,13 @@ def read_csv(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(stream))
 
 
+def assert_session_path(value: str, day: str, label: str) -> Path:
+    path = Path(value)
+    if path.name != f"{day}.csv" or path.parent.name != day[:4]:
+        raise ValueError(f"{label} path/session mismatch for {day}: {value}")
+    return path
+
+
 def reconstruct_records(rows: list[dict[str, str]]) -> dict[str, Any]:
     ids = [row["transaction_no"] for row in rows]
     if len(ids) != len(set(ids)):
@@ -61,10 +68,18 @@ def verify_manifest(manifest: dict[str, Any], source_root: Path) -> dict[str, in
         source_file = files[day]
         if source_file["path"] != verification["source_path"] or source_file["git_blob_sha"] != verification["source_git_blob_sha"]:
             raise ValueError(f"file pin mismatch for {record['symbol']} {day}")
-        path = source_root / source_file["path"]
+        dated_path = assert_session_path(source_file["path"], day, "floorsheet")
+        path = source_root / str(dated_path)
         if git_blob_sha(path) != source_file["git_blob_sha"]:
             raise ValueError(f"Git blob SHA mismatch: {source_file['path']}")
-        rows = [row for row in read_csv(path) if row["symbol"] == record["symbol"]]
+        source_rows = read_csv(path)
+        for source_row in source_rows:
+            source_day = (source_row.get("date") or source_row.get("Date") or source_row.get("trade_date") or "").strip()
+            if source_day and source_day != day:
+                raise ValueError(f"floorsheet row date mismatch for {record['symbol']} {day}: {source_day}")
+        rows = [row for row in source_rows if row["symbol"] == record["symbol"]]
+        if not rows:
+            raise ValueError(f"no floorsheet transactions for {record['symbol']} {day}")
         actual = reconstruct_records(rows)
         expected = record["reconstructed_from_floorsheets"]
         for field in ("open", "high", "low", "close"):
@@ -89,7 +104,8 @@ def verify_manifest(manifest: dict[str, Any], source_root: Path) -> dict[str, in
             ("floorsheet_path", "floorsheet_git_blob_sha", "floorsheet_transaction_count"),
             ("daily_ohlcv_path", "daily_ohlcv_git_blob_sha", "daily_ohlcv_record_count"),
         ):
-            path = source_root / evidence[path_key]
+            dated_path = assert_session_path(evidence[path_key], day, path_key)
+            path = source_root / str(dated_path)
             if git_blob_sha(path) != evidence[hash_key]:
                 raise ValueError(f"non-trading file Git blob SHA mismatch: {evidence[path_key]}")
             if read_csv(path) or evidence[count_key] != 0:

@@ -7,12 +7,18 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const os = require("node:os");
 
 const ROOT = path.resolve(__dirname, "..");
 const BUILD = path.join(ROOT, "public-build");
 const OUT = path.join(__dirname, "results");
+function currentHead() {
+  return execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: path.resolve(__dirname, "..", ".."), encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"]
+  }).trim();
+}
 fs.mkdirSync(OUT, { recursive: true });
 const QUICK = process.argv.includes("--quick");
 let chromeProc = null;
@@ -315,7 +321,7 @@ const OVERVIEW_STATE_JS = `(() => {
 })()`;
 
 /* ---------------- scenarios ---------------- */
-const results = { started: new Date().toISOString(), head: null, scenarios: [] };
+const results = { started: new Date().toISOString(), head: currentHead(), scenarios: [] };
 function rec(name, pass, metrics, notes = "") {
   results.scenarios.push({ name, pass, metrics, notes });
   console.log((pass ? "PASS" : "FAIL") + "  " + name + (notes ? "  — " + notes : ""));

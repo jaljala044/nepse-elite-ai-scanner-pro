@@ -311,8 +311,8 @@ async function initializeRemotePreferences(){
     remoteConflict=true;remoteSyncMessage="Unsynchronized browser changes conflict with a newer account revision. Choose which version to keep.";showRemoteConflict(remoteSyncMessage);return false;
    }
    remoteRevision=dirty.baseRevision;remoteReady=true;remoteConflict=false;
-   await queueRemoteSync();
-   return !remoteConflict;
+   const synced=await queueRemoteSync();
+   return synced===true&&!remoteConflict;
   }
   if(remote.revision===0){
    const localRaw=localStorage.getItem(settingsKey),layoutRaw=localStorage.getItem(layoutKey);
@@ -320,7 +320,11 @@ async function initializeRemotePreferences(){
     const localSettings=localRaw===null?defaultSettings():(normalizeSettings(JSON.parse(localRaw))||defaultSettings());
     let localLayouts=[];try{localLayouts=readLayouts();}catch{localLayouts=[];}
     const migration=await remoteRequest("PUT",{expected_revision:0,snapshot:{schema_version:1,settings:localSettings,layouts:localLayouts}});
-    if(migration.status===409){response=await remoteRequest("GET");if(!response.ok)throw Error("Could not reload account preferences after migration conflict");remote=await response.json();}
+    if(migration.status===409){
+     remoteRevision=0;remoteReady=true;remoteConflict=true;
+     remoteSyncMessage="Account preferences were created during migration. Choose which version to keep.";
+     markRemoteDirty();showRemoteConflict(remoteSyncMessage);return false;
+    }
     else if(!migration.ok)throw Error("Could not migrate browser-local chart preferences");
     else remote=await migration.json();
     if(localChangesSinceLoad!==startingGeneration){

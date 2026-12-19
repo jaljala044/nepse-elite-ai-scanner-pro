@@ -82,7 +82,7 @@ class RefreshTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             refresh.apply_release(self.path, "a"*64, manifest, parsed,
                                   Mock(return_value={"batch_id":"test"}), lambda:con, Mock())
-        self.assertFalse((self.root / ".last-applied-test-only").exists())
+        self.assertFalse((self.root / ".last-applied-test-only-" + "a"*64 + ".json").exists())
 
     def test_real_duckdb_round_trip(self):
         from unittest.mock import patch
@@ -104,7 +104,7 @@ class RefreshTests(unittest.TestCase):
                 refresh.apply_release(self.path, "b"*64, manifest, parsed,
                                       database.persist_reviewed_release, database.connect,
                                       lambda: ({}, []))
-            self.assertFalse((self.root / ".last-applied-test-only").exists())
+            self.assertFalse((self.root / ".last-applied-test-only-" + "b"*64 + ".json").exists())
             report = refresh.apply_release(self.path, "b"*64, manifest, parsed,
                                            database.persist_reviewed_release, database.connect, database.load_state)
             self.assertEqual(report["batch_id"], "release:" + "b"*64)
@@ -114,6 +114,79 @@ class RefreshTests(unittest.TestCase):
                 self.assertEqual(con.execute("SELECT count(*) FROM daily_ohlcv").fetchone(), (1,))
             finally:
                 con.close()
+
+    def test_existing_legacy_marker_does_not_block_import(self):
+        from unittest.mock import patch
+        from app import database
+        manifest, parsed = self.validate()
+        legacy = self.root / ".last-applied-test-only"
+        legacy.write_text(json.dumps({"version":"test-only","sha256":refresh.digest(self.path.read_bytes()),"rows":1}))
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "restored.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
+            report = refresh.apply_release(self.path, refresh.digest(self.path.read_bytes()), manifest, parsed,
+                                           database.persist_reviewed_release, database.connect, database.load_state)
+        self.assertEqual(report["status"], "readback_verified")
+        self.assertTrue(legacy.is_file())
+        self.assertTrue((self.root / (".last-applied-test-only-" + report["sha256"] + ".json")).is_file())
+
+    def test_existing_receipt_does_not_block_reimport_after_database_restore(self):
+        from unittest.mock import patch
+        from app import database
+        manifest, parsed = self.validate()
+        sha = refresh.digest(self.path.read_bytes())
+        db_path = self.root / "restore.duckdb"
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(db_path)}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
+            first = refresh.apply_release(self.path, sha, manifest, parsed,
+                                          database.persist_reviewed_release, database.connect, database.load_state)
+            self.assertTrue((self.root / (".last-applied-test-only-" + sha + ".json")).is_file())
+            # Simulate restoring a pre-release backup while the release-directory
+            # receipt remains outside the database volume.
+            db_path.unlink()
+            Path(str(db_path) + ".write.lock").unlink(missing_ok=True)
+            second = refresh.apply_release(self.path, sha, manifest, parsed,
+                                           database.persist_reviewed_release, database.connect, database.load_state)
+            self.assertEqual(first["batch_id"], second["batch_id"])
+            con = database.connect()
+            try:
+                self.assertEqual(con.execute("SELECT count(*) FROM ingestion_batches").fetchone(), (1,))
+                self.assertEqual(con.execute("SELECT count(*) FROM daily_ohlcv").fetchone(), (1,))
+            finally:
+                con.close()
+
+    def test_concurrent_same_release_has_one_idempotent_batch(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+        from app import database
+        manifest, parsed = self.validate()
+        sha = refresh.digest(self.path.read_bytes())
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "concurrent.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
+            def apply():
+                return refresh.apply_release(self.path, sha, manifest, parsed,
+                                             database.persist_reviewed_release, database.connect, database.load_state)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                reports = list(pool.map(lambda _: apply(), range(2)))
+            self.assertEqual(reports[0], reports[1])
+            con = database.connect()
+            try:
+                self.assertEqual(con.execute("SELECT count(*) FROM ingestion_batches").fetchone(), (1,))
+                self.assertEqual(con.execute("SELECT count(*) FROM daily_ohlcv").fetchone(), (1,))
+            finally:
+                con.close()
+
+    def test_version_cannot_be_rebound_to_different_manifest_digest(self):
+        from unittest.mock import patch
+        from app import database
+        manifest, parsed = self.validate()
+        sha = refresh.digest(self.path.read_bytes())
+        receipt = self.root / (".last-applied-test-only-" + "f"*64 + ".json")
+        receipt.write_text(json.dumps({"version":"test-only","sha256":"f"*64,
+                                       "dataset_sha256":self.manifest["dataset_sha256"],
+                                       "rows":1,"batch_id":"release:"+"f"*64,
+                                       "status":"readback_verified"}))
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "version.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
+            with self.assertRaisesRegex(ValueError, "different manifest digest"):
+                refresh.apply_release(self.path, sha, manifest, parsed,
+                                      database.persist_reviewed_release, database.connect, database.load_state)
+        self.assertFalse((self.root / "version.duckdb").exists())
 
     def test_reviewed_quarantine_metadata_rejected(self):
         self.reviewed[("TEST", "2020-01-02")]["quarantined"] = True

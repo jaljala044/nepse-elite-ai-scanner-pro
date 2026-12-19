@@ -5,8 +5,8 @@
   const panel = $("news-items");
   const status = $("news-status");
   if (!panel || !status) return;
-  const categories = ["Dividend / bonus","AGM / SGM","Rights shares","IPO / FPO",
-    "Financial results","Insurance","Banking","NEPSE / market","General market news"];
+  const categories = ["Book closure","Dividend / bonus","AGM / SGM","Rights shares","IPO / FPO",
+    "Financial reports","Financial results","Insurance","Banking","NEPSE / market","General market news"];
   const publishers = [
     ["artha_kendra","Artha Kendra"],["mero_lagani","Mero Lagani"],
     ["share_sansar","ShareSansar"],["nepali_paisa","Nepali Paisa"],

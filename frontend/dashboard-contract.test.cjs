@@ -46,6 +46,15 @@ assert.ok(
 assert.equal(html.split('href="phase1-shell.css"').length - 1, 1, "Phase 1 stylesheet must be loaded exactly once");
 assert.equal(html.split('src="phase1-shell.js"').length - 1, 1, "Phase 1 shell script must be loaded exactly once");
 
+const shellSource = fs.readFileSync(path.join(root, "phase1-shell.js"), "utf8");
+assert.match(shellSource, /for \(const target of \[chartInput, brokerInput, scanInput\]\)/,
+  "dashboard symbol handoff must update every dependent panel");
+assert.match(shellSource, /target\.dispatchEvent\(new Event\("input", \{bubbles:true\}\)\)/,
+  "dashboard symbol handoff must use input invalidation paths");
+assert.ok(shellSource.indexOf('target.dispatchEvent(new Event("input"') <
+  shellSource.indexOf('const load = document.getElementById("chart-load")'),
+  "dependent panels must invalidate before chart history loads");
+
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 assert.equal(
   packageJson.scripts.check.split("node --check phase1-shell.js").length - 1,

@@ -502,9 +502,14 @@ async function initializeRemotePreferences(){
   const response=await remoteRequest("GET");
   if(!response.ok){remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";status("chart-settings-status",remoteSyncMessage);status("chart-layout-status",remoteSyncMessage);return false;}
   let remote=await response.json();
-  if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts)||typeof remote.owner_key!=="string"||!/^[a-f0-9]{64}$/.test(remote.owner_key))throw Error("Invalid account preference snapshot");
-  const storedOwner=localStorage.getItem(ownerBindingKey),dirty=readRemoteDirty();
-  const localRaw=localStorage.getItem(settingsKey),layoutRaw=localStorage.getItem(layoutKey);
+  if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts)||typeof remote.owner_key!=="string"||!/^[a-f0-9]{64}$/.test(remote.owner_key)){
+   remoteConflict=true;remoteSyncMessage="The account returned an invalid preference snapshot. Account-bound browser values remain hidden.";
+   showRemoteConflict(remoteSyncMessage);return false;
+  }
+  const storedOwner=readLocalOwner(),dirty=readRemoteDirty();
+  const installedSnapshot=readAccountSnapshot();
+  const localRaw=installedSnapshot?JSON.stringify(installedSnapshot.settings):localStorage.getItem(settingsKey);
+  const layoutRaw=installedSnapshot?JSON.stringify(installedSnapshot.layouts):localStorage.getItem(layoutKey);
   const hasLocal=localRaw!==null||layoutRaw!==null;
   if(dirty){
    if(dirty.blocked){
@@ -527,7 +532,7 @@ async function initializeRemotePreferences(){
   }
   if(installedAtStart?.ownerKey===remote.owner_key&&remote.revision<installedAtStart.revision){
    currentOwnerKey=remote.owner_key;remoteRevision=installedAtStart.revision;remoteReady=true;remoteConflict=false;
-   const stored=normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)||"null"));
+   const stored=readLocalSettings();
    if(stored)syncSettings(stored,true);
    refreshLayouts();draw();
    remoteSyncMessage="Ignored an older account response; a newer revision is already installed in this browser.";
@@ -545,11 +550,17 @@ async function initializeRemotePreferences(){
    if(!locks||typeof locks.request!=="function")throw Error("Safe preference migration requires browser Web Locks.");
    const migrationSnapshot=await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
     if(readSyncGeneration()!==startingSharedGeneration||readRemoteDirty())return {changed:true};
-    const settingsRaw=localStorage.getItem(settingsKey),layoutsRaw=localStorage.getItem(layoutKey);
-    const localSettings=settingsRaw===null?defaultSettings():(normalizeSettings(JSON.parse(settingsRaw))||defaultSettings());
+    const localSettings=readLocalSettings()||defaultSettings();
     let localLayouts=[];try{localLayouts=readLayouts();}catch{localLayouts=[];}
-    const generation=markRemoteDirty();
-    return {generation,snapshot:{schema_version:1,settings:localSettings,layouts:localLayouts}};
+    const beforeSnapshot=localStorage.getItem(accountSnapshotKey);
+    writeAccountSnapshot({version:1,settings:localSettings,layouts:localLayouts,ownerKey:remote.owner_key,revision:remote.revision});
+    try{
+     const generation=markRemoteDirty();
+     return {generation,snapshot:{schema_version:1,settings:localSettings,layouts:localLayouts}};
+    }catch(error){
+     try{if(beforeSnapshot===null)localStorage.removeItem(accountSnapshotKey);else localStorage.setItem(accountSnapshotKey,beforeSnapshot);}catch{}
+     throw error;
+    }
    });
    if(migrationSnapshot.changed){
     remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;

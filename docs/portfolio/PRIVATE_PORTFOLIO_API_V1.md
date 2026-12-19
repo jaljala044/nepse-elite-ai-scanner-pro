@@ -57,6 +57,17 @@ Every `/v1/portfolios` response, including authentication failures and mutation 
 
 ## Portfolio alert-rule configuration
 
-Alert rules are private to the authenticated owner and an active portfolio. A rule can target only a symbol already present in that portfolio's ledger. Supported rule types are `price_above`, `price_below`, `volume_above`, `indicator_cross` (RSI, EMA, SMA or MACD), and `level_touch`. Each rule type accepts only its documented configuration fields; numeric values are finite positive Decimal strings except the non-negative indicator threshold.
+Alert rules are private to the authenticated owner and an active portfolio. A new rule can target only a symbol with a positive open quantity in that portfolio's ledger. A fully sold holding or missing symbol returns 404.
+
+POST accepts `symbol`, `rule_type`, `config`, and optional `enabled` (a JSON boolean). The configuration must have exactly the listed keys; missing or additional keys return 422. Serialize decimal fields as strings to preserve precision.
+
+| Rule type | Required configuration keys and types |
+|---|---|
+| `price_above`, `price_below` | `threshold`: finite positive Decimal string |
+| `volume_above` | `minimum_volume`: finite positive whole-share Decimal string |
+| `indicator_cross` | `indicator`: RSI, EMA, SMA or MACD; `period`: JSON integer 1–500 (not a string or boolean); `direction`: cross_above or cross_below; `threshold`: finite non-negative Decimal string |
+| `level_touch` | `level`: finite positive Decimal string; `direction`: touch, cross_above or cross_below |
+
+PATCH accepts exactly `{"enabled": true}` or `{"enabled": false}`; integer or string substitutes are rejected.
 
 Rules default to `enabled: false`. The owner may enable or disable a saved rule with PATCH and delete it with DELETE. Foreign-owner access returns 404. The API explicitly returns `evaluation_status: disabled_until_verified_market_feed` and `notification_delivery_enabled: false` for every rule response. This slice stores user intent only: it does not poll prices, evaluate indicators, generate notification history, or deliver notifications. Those actions remain disabled until an approved, fresh, independently eligible market-data evaluator is connected.

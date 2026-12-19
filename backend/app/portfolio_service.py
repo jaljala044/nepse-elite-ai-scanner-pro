@@ -71,6 +71,7 @@ def _connect():
         );
         CREATE INDEX IF NOT EXISTS idx_portfolio_tx_order
             ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, created_at, id);
+
         CREATE TABLE IF NOT EXISTS portfolio_holding_preferences (
             owner TEXT NOT NULL,
             portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
@@ -105,6 +106,10 @@ def _connect():
     tx_columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolio_transactions)")}
     if "ledger_sequence" not in tx_columns:
         con.execute("ALTER TABLE portfolio_transactions ADD COLUMN ledger_sequence INTEGER")
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_portfolio_tx_symbol_sequence "
+        "ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, ledger_sequence)"
+    )
     # Repair any rows left without a sequence by an interrupted additive
     # migration. BEGIN IMMEDIATE in writers serializes future sequence allocation.
     next_sequence = con.execute(
@@ -502,19 +507,26 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
             raise ValueError("owner alert rule limit reached")
 
         # The alert write is serialized with ledger writes, but must not replay
-        # the entire portfolio ledger while holding SQLite's writer lock. The
-        # transaction contract admits positive whole-share quantities only;
-        # an indexed per-symbol net sum is sufficient to prove an open holding.
-        open_quantity = con.execute(
-            """SELECT COALESCE(SUM(
-                   CASE WHEN side='BUY' THEN CAST(quantity AS INTEGER)
-                        ELSE -CAST(quantity AS INTEGER) END
-               ), 0)
-               FROM portfolio_transactions
-               WHERE owner=? AND portfolio_id=? AND symbol=?""",
+        # the entire portfolio ledger while holding SQLite's writer lock. Read
+        # only this symbol's indexed quantity history and sum with Decimal:
+        # SQLite INTEGER casts can saturate for very large valid whole-share
+        # quantities, producing a false zero or positive net position.
+        quantity_rows = con.execute(
+            """SELECT side,quantity FROM portfolio_transactions
+               WHERE owner=? AND portfolio_id=? AND symbol=?
+               ORDER BY trade_date,ledger_sequence""",
             (owner, portfolio_id, ticker),
-        ).fetchone()[0]
-        if open_quantity is None or open_quantity <= 0:
+        ).fetchall()
+        open_quantity = Decimal(0)
+        for quantity_row in quantity_rows:
+            quantity = Decimal(quantity_row["quantity"])
+            if quantity_row["side"] == "BUY":
+                open_quantity += quantity
+            else:
+                open_quantity -= quantity
+                if open_quantity < 0:
+                    raise ValueError("portfolio holding ledger is invalid")
+        if open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(
             """INSERT INTO portfolio_alert_rules

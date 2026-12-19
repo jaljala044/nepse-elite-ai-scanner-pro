@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -57,6 +58,11 @@ class PortfolioServiceTests(unittest.TestCase):
             with self.subTest(quantity=quantity):
                 with self.assertRaisesRegex(ValueError, "whole share count"):
                     self.tx("BUY", quantity, "100", "0", "2026-01-01")
+        self.assertEqual(service.portfolio_transactions(self.owner, self.portfolio["id"]), [])
+
+    def test_oversized_whole_share_quantity_is_rejected_before_write(self):
+        with self.assertRaisesRegex(ValueError, "supported whole share limit"):
+            self.tx("BUY", "1E+1000000", "1", "0", "2026-01-01")
         self.assertEqual(service.portfolio_transactions(self.owner, self.portfolio["id"]), [])
 
     def test_holding_preferences_are_owner_scoped_and_updatable(self):
@@ -253,7 +259,233 @@ class PortfolioServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.add_transaction(self.owner, self.portfolio["id"], symbol="bad symbol",
                                     side="BUY", quantity=1, price=1, trade_date="2026-01-01")
+        with self.assertRaisesRegex(ValueError, "quantity exceeds supported whole-share limit"):
+            service.add_transaction(
+                self.owner, self.portfolio["id"], symbol="CFCL", side="BUY",
+                quantity="1E+1000000", price="100", fees="0", trade_date="2026-01-01",
+            )
 
+
+
+    def test_alert_rules_are_owner_scoped_disabled_by_default_and_user_toggleable(self):
+        self.tx("BUY", "5", "100", "0", "2026-01-01")
+        created = service.create_alert_rule(
+            self.owner, self.portfolio["id"], symbol="cfcl",
+            rule_type="price_above", config={"threshold": "125.50"},
+        )
+        self.assertEqual(created["symbol"], "CFCL")
+        self.assertEqual(created["config"], {"threshold": "125.50"})
+        self.assertIs(created["enabled"], False)
+        self.assertEqual(service.list_alert_rules(self.owner, self.portfolio["id"]), [created])
+        self.assertIsNone(service.list_alert_rules("user-b", self.portfolio["id"]))
+        self.assertIsNone(service.set_alert_rule_enabled(
+            "user-b", self.portfolio["id"], created["id"], True,
+        ))
+        enabled = service.set_alert_rule_enabled(
+            self.owner, self.portfolio["id"], created["id"], True,
+        )
+        self.assertIs(enabled["enabled"], True)
+        self.assertTrue(service.delete_alert_rule(
+            self.owner, self.portfolio["id"], created["id"],
+        ))
+        self.assertEqual(service.list_alert_rules(self.owner, self.portfolio["id"]), [])
+
+    def test_alert_rules_require_an_existing_holding_and_active_owned_portfolio(self):
+        with self.assertRaisesRegex(LookupError, "holding not found"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "100"},
+            )
+        self.tx("BUY", "1", "100", "0", "2026-01-01")
+        self.assertIsNone(service.list_alert_rules("user-b", self.portfolio["id"]))
+        self.assertTrue(service.delete_portfolio(self.owner, self.portfolio["id"]))
+        with self.assertRaisesRegex(LookupError, "portfolio not found"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "100"},
+            )
+
+    def test_alert_rule_requires_positive_open_quantity_not_only_historical_ledger(self):
+        self.tx("BUY", "2", "100", "0", "2026-01-01")
+        self.tx("SELL", "2", "110", "0", "2026-01-02")
+        with self.assertRaisesRegex(LookupError, "open holding not found"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "120"},
+            )
+
+    def test_closed_holding_preference_remains_supported_and_reopened_alert_is_allowed(self):
+        self.tx("BUY", "2", "100", "0", "2026-01-01")
+        self.tx("SELL", "2", "110", "0", "2026-01-02")
+        preference = service.set_holding_preference(
+            self.owner, self.portfolio["id"], symbol="CFCL",
+            horizon="short_term", risk_preference="balanced",
+        )
+        self.assertEqual(preference["symbol"], "CFCL")
+        self.assertEqual(service.list_alert_rules(self.owner, self.portfolio["id"]), [])
+        self.tx("BUY", "3", "105", "0", "2026-01-03")
+        self.tx("SELL", "1", "110", "0", "2026-01-04")
+        created = service.create_alert_rule(
+            self.owner, self.portfolio["id"], symbol="CFCL",
+            rule_type="price_above", config={"threshold": "120"},
+        )
+        self.assertFalse(created["enabled"])
+
+    def test_alert_rule_configuration_is_strict_and_typed(self):
+        self.tx("BUY", "1", "100", "0", "2026-01-01")
+        cases = [
+            ("price_above", {"threshold": "0"}),
+            ("price_below", {"threshold": "-1"}),
+            ("volume_above", {"minimum_volume": "1.5"}),
+            ("indicator_cross", {"indicator": "RSI", "period": 0,
+                                 "direction": "cross_above", "threshold": "50"}),
+            ("indicator_cross", {"indicator": "UNSUPPORTED", "period": 14,
+                                 "direction": "cross_above", "threshold": "50"}),
+            ("level_touch", {"level": "100", "direction": "up"}),
+            ("price_above", {"threshold": "100", "unexpected": True}),
+        ]
+        for rule_type, config in cases:
+            with self.subTest(rule_type=rule_type, config=config):
+                with self.assertRaises(ValueError):
+                    service.create_alert_rule(
+                        self.owner, self.portfolio["id"], symbol="CFCL",
+                        rule_type=rule_type, config=config,
+                    )
+        with self.assertRaises(ValueError):
+            service.set_alert_rule_enabled(
+                self.owner, self.portfolio["id"], "missing", 1,
+            )
+
+
+    def test_alert_open_holding_check_rejects_corrupt_chronological_ledger(self):
+        # Recreate a pre-backfill legacy database with a corrupt chronological
+        # ledger. Use sqlite3 directly so service._connect does not run the
+        # migration before the legacy fixture is fully assembled.
+        database = Path(self.tmp.name) / "portfolio.sqlite3"
+        with sqlite3.connect(database) as con:
+            con.execute(
+                "DELETE FROM portfolio_metadata WHERE key='position_balances_v1'"
+            )
+            con.execute("DELETE FROM portfolio_position_balances")
+            con.executemany(
+                """INSERT INTO portfolio_transactions
+                   (id,owner,portfolio_id,symbol,side,quantity,price,fees,trade_date,
+                    idempotency_key,created_at,ledger_sequence)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                [
+                    ("corrupt-alert-sell", self.owner, self.portfolio["id"],
+                     "CFCL", "SELL", "2", "100", "0", "2026-01-01",
+                     None, "2026-01-01T00:00:00+00:00", 1),
+                    ("corrupt-alert-buy", self.owner, self.portfolio["id"],
+                     "CFCL", "BUY", "3", "100", "0", "2026-01-02",
+                     None, "2026-01-02T00:00:00+00:00", 2),
+                ],
+            )
+        with self.assertRaisesRegex(ValueError, "historical sells exceed buys for CFCL"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "125"},
+            )
+
+    def test_whole_share_decimal_format_updates_exact_position_balance(self):
+        self.tx("BUY", "2.0", "100", "0", "2026-01-01")
+        position = service.portfolio_positions(self.owner, self.portfolio["id"])
+        self.assertEqual(position[0]["quantity"], "2")
+        with service._connect() as con:
+            balance = con.execute(
+                """SELECT quantity FROM portfolio_position_balances
+                   WHERE owner=? AND portfolio_id=? AND symbol='CFCL'""",
+                (self.owner, self.portfolio["id"]),
+            ).fetchone()
+        self.assertEqual(balance["quantity"], "2")
+
+    def test_alert_open_holding_check_preserves_large_decimal_share_quantities(self):
+        huge = "999999999999999999999999999999"
+        remaining = "1"
+        sold = str(int(huge) - int(remaining))
+        self.tx("BUY", huge, "100", "0", "2026-01-01")
+        self.tx("SELL", sold, "100", "0", "2026-01-02")
+        created = service.create_alert_rule(
+            self.owner, self.portfolio["id"], symbol="CFCL",
+            rule_type="price_above", config={"threshold": "125"},
+        )
+        self.assertEqual(created["symbol"], "CFCL")
+        position = service.portfolio_positions(self.owner, self.portfolio["id"])
+        self.assertEqual(position[0]["quantity"], remaining)
+        with service._connect() as con:
+            balance = con.execute(
+                """SELECT quantity FROM portfolio_position_balances
+                   WHERE owner=? AND portfolio_id=? AND symbol='CFCL'""",
+                (self.owner, self.portfolio["id"]),
+            ).fetchone()
+        self.assertEqual(balance["quantity"], remaining)
+
+    def test_archived_portfolio_alerts_remain_owner_readable_and_deletable(self):
+        self.tx("BUY", "2", "100", "0", "2026-01-01")
+        created = service.create_alert_rule(
+            self.owner, self.portfolio["id"], symbol="CFCL",
+            rule_type="price_above", config={"threshold": "125"},
+        )
+        self.assertTrue(service.delete_portfolio(self.owner, self.portfolio["id"]))
+        self.assertEqual(
+            service.list_alert_rules(self.owner, self.portfolio["id"]),
+            [created],
+        )
+        self.assertIsNone(service.list_alert_rules("other-owner", self.portfolio["id"]))
+        self.assertTrue(service.delete_alert_rule(
+            self.owner, self.portfolio["id"], created["id"],
+        ))
+        self.assertEqual(service.list_alert_rules(self.owner, self.portfolio["id"]), [])
+
+    def test_alert_rule_capacity_is_bounded_per_portfolio(self):
+        now = "2026-01-01T00:00:00+00:00"
+        with service._connect() as con:
+            con.executemany(
+                """INSERT INTO portfolio_alert_rules
+                   (id,owner,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                [
+                    (f"portfolio-cap-{i}", self.owner, self.portfolio["id"],
+                     "CFCL", "price_above", '{"threshold":"100"}', 0, now, now)
+                    for i in range(service.ALERT_RULES_PER_PORTFOLIO_LIMIT)
+                ],
+            )
+        with self.assertRaisesRegex(ValueError, "portfolio alert rule limit reached"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "125"},
+            )
+
+    def test_alert_rule_capacity_is_bounded_across_owner_portfolios(self):
+        now = "2026-01-01T00:00:00+00:00"
+        portfolios = [
+            service.create_portfolio(self.owner, f"Capacity portfolio {i}")
+            for i in range(4)
+        ]
+        with service._connect() as con:
+            con.executemany(
+                """INSERT INTO portfolio_alert_rules
+                   (id,owner,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                [
+                    (f"owner-cap-{portfolio_index}-{rule_index}", self.owner,
+                     portfolio["id"], "CFCL", "price_above",
+                     '{"threshold":"100"}', 0, now, now)
+                    for portfolio_index, portfolio in enumerate(portfolios)
+                    for rule_index in range(
+                        service.ALERT_RULES_PER_PORTFOLIO_LIMIT
+                    )
+                ],
+            )
+        self.assertEqual(
+            service.ALERT_RULES_PER_OWNER_LIMIT,
+            service.ALERT_RULES_PER_PORTFOLIO_LIMIT * len(portfolios),
+        )
+        with self.assertRaisesRegex(ValueError, "owner alert rule limit reached"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "125"},
+            )
 
 if __name__ == "__main__":
     unittest.main()

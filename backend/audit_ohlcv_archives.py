@@ -275,6 +275,9 @@ def audit_repositories(
                 "repeated_adjacent_calendar_rows": sum(item["repeated_adjacent_calendar_rows"] for item in audited),
                 "repeated_weekly_closure_rows": sum(item["repeated_weekly_closure_rows"] for item in audited),
                 "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in audited),
+                "repeated_restricted_odd_lot_rows": sum(item["repeated_restricted_odd_lot_rows"] for item in audited),
+                "repeated_restricted_half_day_rows": sum(item["repeated_restricted_half_day_rows"] for item in audited),
+                "repeated_restricted_exceptional_session_rows": sum(item["repeated_restricted_exceptional_session_rows"] for item in audited),
                 "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in audited),
                 "files": [
                     {key: value for key, value in item.items() if key != "observations"}

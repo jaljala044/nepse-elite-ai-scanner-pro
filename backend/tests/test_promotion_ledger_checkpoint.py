@@ -74,6 +74,10 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
             self.assertTrue(checkpoint_audit["valid"])
             self.assertEqual(len(checkpoint_audit["events"]), 3)  # marker + A + B
+            self.assertEqual(
+                checkpoint_audit["events"][0]["decision_id"],
+                "checkpoint/" + hashlib.sha256(source).hexdigest(),
+            )
             self.assertEqual(current_active_record_ids(source), {"B"})
             self.assertEqual(legacy_active_record_ids(checkpoint), {"B"})
 

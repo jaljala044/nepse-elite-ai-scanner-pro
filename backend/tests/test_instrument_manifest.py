@@ -35,11 +35,56 @@ class InstrumentManifestTests(unittest.TestCase):
                                               require_primary_evidence=False)
         self.assertTrue(result["duplicate_active_symbols"])
 
-    def test_non_primary_evidence_blocks_promotion(self):
+    def test_non_primary_evidence_allows_identity_but_not_promotion(self):
+        records = [row(i) for i in range(281)] + [
+            row(1000+i, "mutual_fund") for i in range(47)]
+        records[0]["source_tier"] = "credible_alternative"
+        result = validate_instrument_manifest(records, as_of="2026-11-25")
+        self.assertTrue(result["manifest_verified"])
+        self.assertTrue(result["identity_lookup_allowed"])
+        self.assertFalse(result["promotion_allowed"])
+        self.assertEqual(result["identity_source_tiers"], ["credible_alternative", "primary"])
+
+    def test_secondary_identity_source_tier_is_rejected(self):
         r = row(1)
         r["source_tier"] = "secondary"
         result = validate_instrument_manifest([r], as_of="2026-11-25")
+        self.assertIn("unsupported_identity_source_tier",
+                      [e["error"] for e in result["errors"]])
+        self.assertFalse(result["identity_lookup_allowed"])
         self.assertFalse(result["promotion_allowed"])
+
+    def test_primary_only_mode_remains_available_when_explicitly_required(self):
+        records = [row(i) for i in range(281)] + [
+            row(1000+i, "mutual_fund") for i in range(47)]
+        records[0]["source_tier"] = "owner_provided"
+        result = validate_instrument_manifest(
+            records, as_of="2026-11-25", require_primary_evidence=True)
+        self.assertFalse(result["identity_lookup_allowed"])
+        self.assertFalse(result["promotion_allowed"])
+        self.assertIn("active_rows_lack_primary_source_tier",
+                      [e["error"] for e in result["errors"]])
+
+    def test_padded_source_record_locator_is_rejected(self):
+        r = row(1)
+        r["source_record_id"] = " R1 "
+        result = validate_instrument_manifest([r], as_of="2026-11-25")
+        self.assertIn("identity_evidence_locator_has_surrounding_whitespace",
+                      [e["error"] for e in result["errors"]])
+
+    def test_missing_source_record_locator_is_rejected(self):
+        r = row(1)
+        del r["source_record_id"]
+        result = validate_instrument_manifest([r], as_of="2026-11-25")
+        self.assertIn("missing_or_invalid_required_fields",
+                      [e["error"] for e in result["errors"]])
+
+    def test_unknown_identity_source_tier_is_rejected(self):
+        r = row(1)
+        r["source_tier"] = "unverified_guess"
+        result = validate_instrument_manifest([r], as_of="2026-11-25")
+        self.assertIn("unsupported_identity_source_tier",
+                      [e["error"] for e in result["errors"]])
 
     def test_promoter_share_is_retained_but_excluded_from_equity_targets(self):
         r = row(900, "promoter_share")
@@ -141,7 +186,11 @@ class PinnedIdentityLookupTests(unittest.TestCase):
 
     def test_pinned_manifest_resolves_immutable_identity(self):
         lookup = self.lookup()
-        self.assertEqual(lookup("SYM1")["security_id"], "SEC1")
+        identity = lookup("SYM1")
+        self.assertEqual(identity["security_id"], "SEC1")
+        self.assertTrue(identity["identity_lookup_allowed"])
+        # The identity resolver never authorizes market-data promotion.
+        self.assertFalse(identity["promotion_allowed"])
         self.assertIsNone(lookup("UNKNOWN"))
         with self.assertRaises(TypeError):
             lookup("SYM1")["security_id"] = "forged"
@@ -154,7 +203,22 @@ class PinnedIdentityLookupTests(unittest.TestCase):
 
     def test_secondary_evidence_denies_entire_snapshot(self):
         self.manifest["records"][0]["source_tier"] = "secondary"
-        self.assertIsNone(self.lookup()("SYM1"))
+        self.assertIsNone(self.lookup()("SYM0"))
+
+    def test_owner_provided_identity_is_accepted_when_manifest_is_pinned(self):
+        self.manifest["records"][0]["source_tier"] = "owner_provided"
+        identity = self.lookup()("SYM0")
+        self.assertEqual(identity["source_tier"], "owner_provided")
+        self.assertTrue(identity["identity_lookup_allowed"])
+        self.assertFalse(identity["promotion_allowed"])
+        self.assertTrue(identity["source_record_id"])
+
+    def test_credible_alternative_identity_is_accepted_when_manifest_is_pinned(self):
+        self.manifest["records"][0]["source_tier"] = "credible_alternative"
+        identity = self.lookup()("SYM0")
+        self.assertEqual(identity["source_tier"], "credible_alternative")
+        self.assertTrue(identity["identity_lookup_allowed"])
+        self.assertFalse(identity["promotion_allowed"])
 
     def test_wrong_decision_date_denies_identity(self):
         self.manifest["as_of"] = "2000-01-01"

@@ -458,6 +458,21 @@ async function initializeRemotePreferences(){
    const synced=await queueRemoteSync();
    return synced===true&&!remoteConflict;
   }
+  const installedAtStart=readAccountRevision();
+  if(installedAtStart?.invalid){
+   remoteConflict=true;remoteReady=false;
+   showRemoteConflict("The shared account revision checkpoint is invalid. No account snapshot was installed; reload after repairing browser storage.");
+   return false;
+  }
+  if(installedAtStart?.ownerKey===remote.owner_key&&remote.revision<installedAtStart.revision){
+   currentOwnerKey=remote.owner_key;remoteRevision=installedAtStart.revision;remoteReady=true;remoteConflict=false;
+   const stored=normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)||"null"));
+   if(stored)syncSettings(stored,true);
+   refreshLayouts();draw();
+   remoteSyncMessage="Ignored an older account response; a newer revision is already installed in this browser.";
+   status("chart-settings-status",remoteSyncMessage);status("chart-layout-status",remoteSyncMessage);
+   return true;
+  }
   if(hasLocal&&(!storedOwner||storedOwner!==remote.owner_key)){
    remoteRevision=remote.revision;remoteReady=true;remoteConflict=true;
    remoteSyncMessage="Existing browser preferences are not linked to this account. Choose the account version or explicitly import this device's version.";
@@ -524,15 +539,43 @@ async function initializeRemotePreferences(){
   if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts))throw Error("Invalid account preference response");
   const locks=globalThis.navigator?.locks;
   if(!locks||typeof locks.request!=="function")throw Error("Safe account preference loading requires browser Web Locks.");
-  const installed=await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
-   if(readSyncGeneration()!==startingSharedGeneration||readRemoteDirty()||localChangesSinceLoad!==startingGeneration)return false;
-   localStorage.setItem(settingsKey,JSON.stringify(remote.settings));
-   localStorage.setItem(layoutKey,JSON.stringify(remote.layouts));
-   localStorage.setItem(ownerBindingKey,currentOwnerKey);
-   if(!normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)))||!remoteLayoutsValid(JSON.parse(localStorage.getItem(layoutKey))))throw Error("Account preferences could not be verified in browser storage.");
-   return true;
+  let staleInstalledRevision=null;
+  const installResult=await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
+   const currentRevision=readAccountRevision();
+   if(currentRevision?.invalid)return "invalid";
+   if(currentRevision?.ownerKey===remote.owner_key&&remote.revision<currentRevision.revision){
+    staleInstalledRevision=currentRevision.revision;return "stale";
+   }
+   if(readSyncGeneration()!==startingSharedGeneration||readRemoteDirty()||localChangesSinceLoad!==startingGeneration)return "changed";
+   const keys=[settingsKey,layoutKey,ownerBindingKey,accountRevisionKey];
+   const before=Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)]));
+   try{
+    localStorage.setItem(settingsKey,JSON.stringify(remote.settings));
+    localStorage.setItem(layoutKey,JSON.stringify(remote.layouts));
+    localStorage.setItem(ownerBindingKey,currentOwnerKey);
+    writeAccountRevision(currentOwnerKey,remote.revision);
+    if(!normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)))||!remoteLayoutsValid(JSON.parse(localStorage.getItem(layoutKey)))||localStorage.getItem(ownerBindingKey)!==currentOwnerKey)throw Error("Account preferences could not be verified in browser storage.");
+    return "installed";
+   }catch(error){
+    for(const key of keys){try{if(before[key]===null)localStorage.removeItem(key);else localStorage.setItem(key,before[key]);}catch{}}
+    throw error;
+   }
   });
-  if(!installed){
+  if(installResult==="stale"){
+   remoteRevision=staleInstalledRevision;remoteReady=true;remoteConflict=false;
+   const stored=normalizeSettings(JSON.parse(localStorage.getItem(settingsKey)||"null"));
+   if(stored)syncSettings(stored,true);
+   refreshLayouts();draw();
+   remoteSyncMessage="Ignored an older account response; a newer revision is already installed in this browser.";
+   status("chart-settings-status",remoteSyncMessage);status("chart-layout-status",remoteSyncMessage);
+   return true;
+  }
+  if(installResult==="invalid"){
+   remoteConflict=true;remoteReady=false;
+   showRemoteConflict("The shared account revision checkpoint is invalid. No account snapshot was installed.");
+   return false;
+  }
+  if(installResult==="changed"){
    remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;
    await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
     const current=readRemoteDirty();

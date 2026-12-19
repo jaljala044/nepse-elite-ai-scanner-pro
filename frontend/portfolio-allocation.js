@@ -52,5 +52,45 @@
     return Math.floor(shareBps / 100) + "." + String(shareBps % 100).padStart(2, "0") + "%";
   }
 
-  return Object.freeze({ allocation, percent });
+  // Descriptive concentration of recorded acquisition cost, not market-value
+  // exposure, volatility, suitability or an investment-risk score.
+  function concentration(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const seen = new Set();
+    let totalBps = 0;
+    let squares = 0n;
+    let largest = null;
+    for (const row of rows) {
+      const symbol = String(row?.symbol || "").trim().toUpperCase();
+      const share = row?.share_bps;
+      if (!/^[A-Z0-9]{1,20}$/.test(symbol) || seen.has(symbol)
+          || !Number.isInteger(share) || share <= 0 || share > 10000) return null;
+      seen.add(symbol);
+      totalBps += share;
+      const value = BigInt(share);
+      squares += value * value;
+      if (!largest || share > largest.share_bps
+          || (share === largest.share_bps && symbol.localeCompare(largest.symbol) < 0)) {
+        largest = { symbol, share_bps: share };
+      }
+    }
+    if (totalBps !== 10000 || squares <= 0n) return null;
+    const hhiBps = Number((squares + 5000n) / 10000n);
+    const effectivePositionsCenti = Number((10000000000n + squares / 2n) / squares);
+    if (!Number.isSafeInteger(hhiBps) || !Number.isSafeInteger(effectivePositionsCenti)) return null;
+    return {
+      position_count: rows.length,
+      largest_symbol: largest.symbol,
+      largest_share_bps: largest.share_bps,
+      hhi_bps: hhiBps,
+      effective_positions_centi: effectivePositionsCenti
+    };
+  }
+
+  function effectivePositions(value) {
+    if (!Number.isSafeInteger(value) || value < 100 || value > 10000) return "UNKNOWN";
+    return Math.floor(value / 100) + "." + String(value % 100).padStart(2, "0");
+  }
+
+  return Object.freeze({ allocation, percent, concentration, effectivePositions });
 });

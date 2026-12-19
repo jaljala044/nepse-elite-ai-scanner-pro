@@ -87,7 +87,7 @@ class ThirdPartyCorrectionOverlayTests(unittest.TestCase):
     def test_missing_external_record_is_retained_as_unresolved(self):
         ledger, report = fixture(
             {"Date": "2009-11-25", "Open": "408", "High": "790", "Low": "790", "Close": "790", "Volume": "10"},
-            {}, external_status="not_published", classification="external_file_not_published", classification="external_file_not_published",
+            {}, external_status="not_published", classification="external_file_not_published",
         )
         result = build_overlay(ledger, report)
         self.assertEqual(result["counts"]["candidate_rows"], 0)

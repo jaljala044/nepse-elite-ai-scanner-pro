@@ -649,7 +649,18 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                     rotation_config_path=self.config, rotation_root=rotation_root,
                     rotation_signer_id="byte-budget", rotation_signing_key=key,
                 )
-        self.assertEqual({item.name for item in rotation_root.iterdir()}, before_names)
+        # A refused append may still leave the zero-byte flock sidecar created
+        # before the budget check; it is coordination metadata, not a
+        # generation payload, and is excluded from byte accounting above.
+        lock_name = Path(first["checkpoint_path"]).name + ".rotation.lock"
+        lock_path = rotation_root / lock_name
+        if lock_path.exists():
+            self.assertEqual(lock_path.stat().st_size, 0)
+        current_names = {item.name for item in rotation_root.iterdir()}
+        self.assertEqual(
+            {name for name in current_names if name != lock_name},
+            {name for name in before_names if name != lock_name},
+        )
         self.assertEqual(self.config.read_bytes(), before_config)
     def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
         rotation_root = self.root / "rotation-initial-path-retry"

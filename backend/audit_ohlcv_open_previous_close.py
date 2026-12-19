@@ -28,7 +28,7 @@ def number(value: Any) -> Decimal | None:
 
 
 def git_blob_sha1(content: bytes) -> str:
-    return hashlib.sha1(f"blob {len(content)}\\0".encode("ascii") + content).hexdigest()
+    return hashlib.sha1(f"blob {len(content)}\0".encode("ascii") + content).hexdigest()
 
 
 def analyze(audit: dict[str, Any], source_root: Path) -> dict[str, Any]:
@@ -118,7 +118,7 @@ def main() -> int:
     args = parser.parse_args()
     result = analyze(json.loads(args.audit_report.read_text(encoding="utf-8")), args.source_root)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps(result["summary"], indent=2))
     return 0
 

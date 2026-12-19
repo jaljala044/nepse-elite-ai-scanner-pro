@@ -281,10 +281,10 @@ def _atomic_replace_config(config_path: Path, config_bytes: bytes,
         os.close(directory_fd)
 
 
-def _assert_history_budget(root: Path, archive_bytes: bytes,
-                          checkpoint_bytes: bytes, manifest_bytes: bytes) -> None:
-    """Fail before publication if the retained artifact set would exceed its scan budget."""
-    total = len(archive_bytes) + len(checkpoint_bytes) + len(manifest_bytes)
+def _assert_history_budget(root: Path, additions: list[tuple[bytes, bytes, bytes]]) -> None:
+    """Fail before publication if all proposed generations exceed the retained scan budget."""
+    total = sum(len(archive) + len(checkpoint) + len(manifest)
+                for archive, checkpoint, manifest in additions)
     for item in root.iterdir():
         if not item.name.startswith(("archive-", "checkpoint-", "manifest-")):
             continue
@@ -296,6 +296,7 @@ def _assert_history_budget(root: Path, archive_bytes: bytes,
             raise ValueError("rotation_history_byte_budget_exhausted")
     if total > MAX_ROTATION_HISTORY_BYTES:
         raise ValueError("rotation_history_byte_budget_exhausted")
+
 
 def rotate_promotion_ledger(
     config_path: str | Path,
@@ -447,9 +448,8 @@ def rotate_promotion_ledger(
                 }
             source_audit = verify_promotion_ledger_text(source_bytes.decode("utf-8"))
 
-        def publish_generation(archive_bytes: bytes, gen: int,
-                               prior_manifest_digest: str | None,
-                               prefix: str = "") -> dict:
+        def prepare_generation(archive_bytes: bytes, gen: int,
+                               prior_manifest_digest: str | None) -> dict:
             archive_audit = verify_promotion_ledger_text(archive_bytes.decode("utf-8"))
             if not archive_audit["valid"] or archive_audit["warnings"]:
                 raise ValueError("rotation_source_ledger_invalid_or_unpinned")
@@ -477,26 +477,6 @@ def rotate_promotion_ledger(
             )
             if len(manifest) > 256 * 1024:
                 raise ValueError("rotation_manifest_size_limit_exceeded")
-            _assert_history_budget(root, archive_bytes, checkpoint, manifest)
-            root_fd = os.open(
-                str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-                | getattr(os, "O_NOFOLLOW", 0),
-            )
-            try:
-                _write_immutable_at(root_fd, archive_name, archive_bytes)
-                if failure_hook:
-                    failure_hook(prefix + "archive_fsync")
-                _write_immutable_at(root_fd, checkpoint_name, checkpoint)
-                if failure_hook:
-                    failure_hook(prefix + "checkpoint_fsync")
-                _write_immutable_at(root_fd, manifest_name, manifest)
-                if failure_hook:
-                    failure_hook(prefix + "manifest_fsync")
-                os.fsync(root_fd)
-                if failure_hook:
-                    failure_hook(prefix + "artifact_directory_fsync")
-            finally:
-                os.close(root_fd)
             return {
                 "generation": gen,
                 "archive_name": archive_name,
@@ -513,31 +493,47 @@ def rotate_promotion_ledger(
                 "manifest_sha256": hashlib.sha256(manifest).hexdigest(),
             }
 
+        def write_generation(prepared: dict, prefix: str = "") -> None:
+            root_fd = os.open(
+                str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+                | getattr(os, "O_NOFOLLOW", 0),
+            )
+            try:
+                _write_immutable_at(root_fd, prepared["archive_name"], prepared["archive_bytes"])
+                if failure_hook:
+                    failure_hook(prefix + "archive_fsync")
+                _write_immutable_at(root_fd, prepared["checkpoint_name"], prepared["checkpoint_bytes"])
+                if failure_hook:
+                    failure_hook(prefix + "checkpoint_fsync")
+                _write_immutable_at(root_fd, prepared["manifest_name"], prepared["manifest_bytes"])
+                if failure_hook:
+                    failure_hook(prefix + "manifest_fsync")
+                os.fsync(root_fd)
+                if failure_hook:
+                    failure_hook(prefix + "artifact_directory_fsync")
+            finally:
+                os.close(root_fd)
+
         intermediate = None
         if append_event is not None and len(source_bytes) > MAX_PROMOTION_LEDGER_BYTES:
             if generation + 1 > MAX_ROTATION_HISTORY_GENERATIONS:
                 raise ValueError("rotation_history_generation_budget_exhausted")
-            # The full source is already at the reader limit. First publish a
-            # compact generation without the new event, then append the event
-            # to that bounded checkpoint and publish the next generation.
+            # Prepare both linked generations entirely in memory. Neither is
+            # written until the combined history and final config budgets pass.
             original_source = _read_regular_file(
                 str(ledger_path), limit=MAX_PROMOTION_LEDGER_BYTES,
             )
-            intermediate = publish_generation(
-                original_source, generation, previous_digest, "intermediate_",
-            )
+            intermediate = prepare_generation(original_source, generation, previous_digest)
             source_bytes, was_idempotent, appended_event = _append_event_to_bytes(
                 intermediate["checkpoint_bytes"], append_event,
             )
             if was_idempotent:
                 return {
                     "idempotent": True, "event": appended_event,
-                    "generation": intermediate["generation"],
-                    "ledger_path": intermediate["checkpoint_path"],
-                    "ledger_head": verify_promotion_ledger_text(
-                        intermediate["checkpoint_bytes"].decode("utf-8")
-                    )["last_event_sha256"],
-                    "ledger_sha256": intermediate["checkpoint_sha256"],
+                    "generation": current.get("rotation_generation", 0),
+                    "ledger_path": str(ledger_path),
+                    "ledger_head": current["ledger_head"],
+                    "ledger_sha256": current["ledger_sha256"],
                 }
             if len(source_bytes) > MAX_PROMOTION_LEDGER_BYTES:
                 raise ValueError("promotion ledger size limit exceeded after checkpoint")
@@ -546,7 +542,7 @@ def rotate_promotion_ledger(
 
         if generation > MAX_ROTATION_HISTORY_GENERATIONS:
             raise ValueError("rotation_history_generation_budget_exhausted")
-        published = publish_generation(source_bytes, generation, previous_digest)
+        published = prepare_generation(source_bytes, generation, previous_digest)
         checkpoint_bytes = published["checkpoint_bytes"]
         manifest_bytes = published["manifest_bytes"]
         archive_name = published["archive_name"]

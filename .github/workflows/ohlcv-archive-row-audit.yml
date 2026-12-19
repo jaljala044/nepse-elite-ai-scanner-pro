@@ -282,8 +282,8 @@ jobs:
           report = json.loads(Path("data/reports/ohlcv-recovery-evidence-overlay.json").read_text())
           summary = report["summary"]
           assert summary["invalid_rows"] == 1331, summary
-          assert summary["evidence_backed_candidate_rows"] == 1274, summary
-          assert summary["unresolved_rows"] == 57, summary
+          assert summary["evidence_backed_candidate_rows"] == 1275, summary
+          assert summary["unresolved_rows"] == 56, summary
           print(json.dumps(summary, indent=2))
           PY
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)

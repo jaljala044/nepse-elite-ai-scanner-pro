@@ -52,7 +52,8 @@ def aggregate_transactions(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
     sys.path.insert(0, str(scraper_root))
-    from merolagani import open_db, scrape_day
+    from merolagani.db import open_db
+    from merolagani.scraper import scrape_day
 
     output_dir.mkdir(parents=True, exist_ok=True)
     transaction_rows: list[dict[str, Any]] = []

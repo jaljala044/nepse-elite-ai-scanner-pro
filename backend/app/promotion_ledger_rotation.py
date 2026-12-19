@@ -557,6 +557,8 @@ def rotate_promotion_ledger(
         ) + "\n").encode("utf-8")
         if len(updated_bytes) > 1024 * 1024:
             raise ValueError("rotation_provider_config_size_limit_exceeded")
+        if len(updated_bytes) > 1024 * 1024:
+            raise ValueError("rotation_provider_config_size_limit_exceeded")
         _atomic_replace_config(
             config, updated_bytes, current_config_bytes, failure_hook,
         )

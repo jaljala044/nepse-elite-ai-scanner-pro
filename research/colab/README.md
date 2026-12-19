@@ -19,7 +19,7 @@ This notebook is an execution wrapper for the existing, pinned implementation an
 - A run outside Google Colab is explicitly marked NOT_EXECUTED_IN_COLAB; a local run is not accepted as the required Colab execution evidence.
 - The user's recoverable chat-specified EMA 9/55 rules are documented in `docs/PHASE8_2_EMA9_55_RESEARCH_2026-12-14.md`; the original prompt artifact itself remains missing. The manifest therefore records `CHAT_SPECIFICATION_RECONCILED_ORIGINAL_ARTIFACT_MISSING`, not source-artifact recovery.
 - Real-data qualification remains BLOCKED_REAL_DATA (zero reviewed rows and zero admitted symbols).
-- The original full strategy prompt was not recovered. PR #624 deliberately keeps exit/stop/target rules blocked and always returns NO TRADE. Synthetic tests are not a backtest, performance result or evidence of profitability.
+- The pinned implementation reports three research-only exit triggers: first resistance reached, trailing stop hit, and a completed daily close below EMA 9. It records `stop_target_status=NOT_REQUIRED_BY_BASELINE` and returns `NO TRADE`. Synthetic tests do not establish historic or expected performance.
 - A failed suite still writes the manifest, report and logs before the notebook raises an error.
 
 Do not change the pinned commit without recording and reviewing a new source SHA. Do not use the notebook to authorize trades, change the strategy, or enable production signals.

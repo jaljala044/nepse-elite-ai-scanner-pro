@@ -1,3 +1,4 @@
+import ast
 import json
 import re
 import unittest
@@ -51,6 +52,23 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
         self.assertIn("source_commit_verified", source)
         self.assertIn("EXECUTION_ENVIRONMENT", source)
         self.assertIn("NON_COLAB_LOCAL_NOT_ACCEPTED", source)
+
+    def test_emitted_manifest_matches_template_rule_provenance(self):
+        notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+        template = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        statements = [
+            stmt for cell in notebook["cells"] if cell["cell_type"] == "code"
+            for stmt in ast.parse("".join(cell["source"])).body
+        ]
+        assignment = next(
+            stmt for stmt in statements if isinstance(stmt, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "run_manifest"
+                    for target in stmt.targets)
+        )
+        values = {ast.literal_eval(key): value
+                  for key, value in zip(assignment.value.keys, assignment.value.values)}
+        for field in ("exit_rules_status", "original_prompt_artifact_status", "rule_source"):
+            self.assertEqual(ast.literal_eval(values[field]), template[field], field)
 
     def test_runner_persists_manifest_report_logs_and_bundle(self):
         notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))

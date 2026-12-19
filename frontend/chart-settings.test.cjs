@@ -6,7 +6,7 @@ const I=require("./indicators.js");
 const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8");
 const chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
 const key="nepse-chart-indicator-settings-v1",layoutKey="nepse.chart.layouts.v1";
-function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()}){
+function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()},network=async()=>{throw Error('unexpected fetch');}){
  const failures={read:failRead,write:failWrite},elements=new Map(),listeners=new Map(),globalListeners=new Map();
  for(const m of chartHtml.matchAll(/<(?:input|select)\b[^>]*id="(chart-[^"]+)"[^>]*>/g)){
   const tag=m[0];elements.set(m[1],{value:tag.match(/\bvalue="([^"]*)"/)?.[1]||"",checked:/\bchecked\b/.test(tag)});
@@ -24,7 +24,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  element("chart-frame").value="daily";element("chart-count").value="80";
  const document={getElementById:element,createElement:()=>({append(){},setAttribute(){}}),createElementNS:()=>({setAttribute(){},append(){}}),addEventListener:(type,fn)=>listeners.set("document:"+type,[...(listeners.get("document:"+type)||[]),fn]),dispatchEvent:()=>{}};
  const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{if(failures.write)throw Error("quota");store.set(k,v);}};
- vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},Event:class{constructor(type){this.type=type;}},console,I,NepseIndicators:I,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
+ vm.runInNewContext(chartSource,{document,localStorage,CustomEvent:class{},Event:class{constructor(type){this.type=type;}},console,I,NepseIndicators:I,fetch:network,AbortSignal,confirm:()=>true,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
  return {element,fire:async(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])await fn(event);},emit:async(type,event={})=>{for(const fn of globalListeners.get(type)||[])await fn(event);},setWriteAllowed:allowed=>{failures.write=!allowed;}};
 }
 (async()=>{
@@ -81,5 +81,34 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  const noLocks=boot(new Map(),false,false,{});
  await noLocks.fire("chart-layout-save","click");
  assert.match(noLocks.element("chart-layout-status").textContent,/Web Locks/);
- console.log("NEPSE chart settings, storage isolation and saved-layout tests passed");
+ const privateStore=new Map([[key,JSON.stringify(defaults)]]);
+ const accountA={account_scope:"a".repeat(64),revision:"1".repeat(32),settings:{...defaults,periods:{...defaults.periods,rsi:33}},layouts:[]};
+ const accountB={account_scope:"b".repeat(64),revision:null,settings:null,layouts:[]};
+ let response=accountA, pending=null, writes=0;
+ const privateApp=boot(privateStore,false,false,undefined,async(url,options)=>{
+  assert.equal(url,"/v1/account/chart-preferences");
+  assert.equal(options.credentials,"same-origin");assert.equal(options.cache,"no-store");
+  if(options.method!=="GET")writes++;
+  if(pending)return await pending;
+  return {ok:true,json:async()=>response};
+ });
+ await privateApp.fire("chart-sync-pull","click");
+ assert.equal(Number(privateApp.element("chart-period-rsi").value),33);
+ privateApp.element("chart-period-rsi").value="44";
+ await privateApp.fire("chart-period-rsi","input");await privateApp.fire("chart-settings-apply","click");
+ assert.equal(Number(privateApp.element("chart-period-rsi").value),44);
+ assert.equal(JSON.parse(privateStore.get(key)).periods.rsi,14);
+ response=accountB;
+ await privateApp.fire("chart-sync-push","click");
+ assert.equal(writes,0);assert.equal(Number(privateApp.element("chart-period-rsi").value),14);
+ let release;pending=new Promise(resolve=>{release=resolve;});
+ const stale=privateApp.fire("chart-sync-pull","click");
+ await privateApp.emit("nepse-account-changed");
+ release({ok:true,json:async()=>accountA});await stale;pending=null;
+ assert.equal(Number(privateApp.element("chart-period-rsi").value),14);
+ response=accountA;await privateApp.fire("chart-sync-pull","click");
+ await privateApp.emit("nepse-account-changed");
+ assert.equal(Number(privateApp.element("chart-period-rsi").value),14);
+ assert.equal(JSON.parse(privateStore.get(key)).periods.rsi,14);
+ console.log("NEPSE chart settings, storage isolation, saved-layout and remote account tests passed");
 })().catch(error=>{console.error(error);process.exitCode=1;});

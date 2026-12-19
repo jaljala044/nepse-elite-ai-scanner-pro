@@ -63,11 +63,14 @@ function applySettingsPatch(record,patch){
  return merged;
 }
 async function persistSettingsPatch(patch){
+ if(remoteReady){const next=applySettingsPatch(savedSettings,patch);if(!validSettings(next))return false;syncSettings(next,true);return true;}
+ const startingGeneration=remoteGeneration;
  unsavedSettingsPatch=mergeSettingsPatch(unsavedSettingsPatch,patch);
  try{
   const locks=globalThis.navigator?.locks;
   if(!locks||typeof locks.request!=="function")return false;
   const saved=await locks.request(settingsKey,{mode:"exclusive"},async()=>{
+   if(remoteReady||startingGeneration!==remoteGeneration)return false;
    const raw=localStorage.getItem(settingsKey),latest=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
    if(!latest)return false;
    const merged=applySettingsPatch(latest,unsavedSettingsPatch);
@@ -81,6 +84,7 @@ async function persistSettingsPatch(patch){
  }catch{return false;}
 }
 async function reconcileSettingsFromStorage(){
+ if(remoteReady)return;
  try{
   const raw=localStorage.getItem(settingsKey),record=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
   if(!record)return;
@@ -101,13 +105,14 @@ function restoreIndicatorSettings(){
 }
 async function visibilityChanged(id){
  const saved=await persistSettingsPatch({visibility:{[id]:!!el(id)?.checked}});
- status("chart-settings-status",saved?"Chart visibility saved without replacing other tabs' settings.":"Chart visibility applied in memory; browser storage unavailable.");draw();
+ status("chart-settings-status",remoteReady?"Account visibility is in memory; explicitly upload to save.":saved?"Chart visibility saved without replacing other tabs' settings.":"Chart visibility applied in memory; browser storage unavailable.");draw();
 }
 if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",async event=>{
  if(event.key===settingsKey||event.key===null)await reconcileSettingsFromStorage();
  if(event.key===layoutKey||event.key===null)refreshLayouts();
 });
 async function applyIndicatorSettings({fullSnapshot=false}={}){
+ const startingGeneration=remoteGeneration,startingRemote=remoteReady;
  const appliedDrafts=captureSettingsDrafts();
  const next={...periods};
  for(const key of Object.keys(periodDefaults)){const input=el("chart-period-"+key),raw=input?.value,v=input&&raw!==""?Number(raw):periods[key];if(!Number.isInteger(v)||v<1||v>1000){status("chart-settings-status","Invalid period: "+key+". Previous settings retained.");return false;}next[key]=v;}
@@ -137,8 +142,9 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  for(const [key,value] of Object.entries(scalar))if(fullSnapshot||value!==savedSettings[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,key)||settingsDraftVersions.has(scalarControlIds[key]))patch[key]=value;
  periods=next;colors=nextColors;bandMultiplier=m;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
  const saved=await persistSettingsPatch(patch);
+ if(startingGeneration!==remoteGeneration||startingRemote!==remoteReady)return false;
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
- status("chart-settings-status",saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
+ status("chart-settings-status",remoteReady?"Account settings are in memory; explicitly upload to save.":saved?"Chart-only settings saved and merged with the latest browser state. Scanner strategy unchanged.":"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
 }
 async function resetIndicatorSettings(){
  const resetDraftIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
@@ -153,7 +159,7 @@ async function resetIndicatorSettings(){
  periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=2;rsiSmoothing="SMMA";psarStep=.02;psarMax=.2;lineWidth=1.7;lineStyle="solid";lineOpacity=1;panelHeight=125;
  const saved=await persistSettingsPatch(defaults);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
- status("chart-settings-status",saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
+ status("chart-settings-status",remoteReady?"Account defaults are in memory; explicitly upload to save.":saved?"Factory defaults restored and saved.":"Factory defaults restored in memory; browser storage unavailable.");draw();
 }
 // Saved layouts use stable IDs and an exclusive browser lock; unsafe concurrent writes are refused.
 const layoutKey="nepse.chart.layouts.v1";
@@ -197,8 +203,9 @@ async function restoreLayout(x){
  const controls={"rsi-smoothing-type":x.smoothing,"band-multiplier":x.multiplier,"psar-step":x.step,"psar-max":x.max,"line-width":x.width,"line-opacity":x.opacity,"panel-height":x.height,"line-style":x.style};
  for(const [id,value] of Object.entries(controls)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const k of layoutChecks){const input=el("chart-"+k);if(input)input.checked=x.checks[k];}
- const previousFrame=el("chart-frame").value;el("chart-frame").value=x.frame;el("chart-count").value=x.count;
- if(await applyIndicatorSettings({fullSnapshot:true})!==true)throw Error("Saved layout could not be applied; previous applied settings remain active.");
+ const previousFrame=el("chart-frame").value;
+ if(await applyIndicatorSettings({fullSnapshot:true})!==true)throw Error("Saved layout could not be applied; account mode may have changed.");
+ el("chart-frame").value=x.frame;el("chart-count").value=x.count;draw();
  if(previousFrame!==x.frame)el("chart-frame").dispatchEvent(new Event("change",{bubbles:true}));
 }
 async function withLayoutLock(task){
@@ -207,8 +214,10 @@ async function withLayoutLock(task){
  return locks.request(layoutKey,{mode:"exclusive"},task);
 }
 async function layoutAction(action){
+ if(remoteReady){status("chart-layout-status","Clear the account view before editing browser-local layouts.");return;}
  try{
   await withLayoutLock(async()=>{
+   if(remoteReady){status("chart-layout-status","Clear the account view before editing browser-local layouts.");return;}
    const entries=readLayouts(),list=el("chart-layout-list"),selected=list.value;
    if(action==="save"){
     const name=el("chart-layout-name").value.trim();if(!name||name.length>40)throw Error("Use a name of 1–40 characters");
@@ -288,6 +297,84 @@ const cross=node("line",{x1:0,x2:0,y1:10,y2:410,stroke:"#98a8bc","stroke-dasharr
 async function load(){const id=++generation;++structureGeneration;rows=[];events=[];symbol="";reviewed=false;drawings=[];anchor=null;draw();status("structure-status","Structural evidence not loaded.");const s=el("chart-symbol").value.trim().toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}status("chart-status","Loading historical observations…");try{const response=await fetch("/v1/data/"+encodeURIComponent(s),{cache:"no-store",signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("History unavailable");const d=await response.json();if(id!==generation)return;if(!Array.isArray(d.rows))throw Error("Invalid history");const seen=new Set();const normalized=d.rows.map(r=>{const a={date:String(r.date)};for(const k of ["open","high","low","close","volume"])a[k]=r[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(a.date)||seen.has(a.date)||!["open","high","low","close","volume"].every(k=>Number.isFinite(a[k]))||a.low<=0||a.volume<0||a.high<Math.max(a.open,a.close,a.low)||a.low>Math.min(a.open,a.close))throw Error("Invalid or duplicate OHLCV");seen.add(a.date);return a;}).sort((a,b)=>a.date.localeCompare(b.date));if(!normalized.length)throw Error("No historical data");rows=normalized;symbol=s;status("chart-status",s+" · "+rows.length+" raw observed candles · not independently certified");draw();}catch(e){if(id===generation){status("chart-status",e.message);document.dispatchEvent(new CustomEvent("nepse-chart-data-error",{detail:{symbol:s,message:e.message}}));}}}
 async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
+
+// Remote snapshots are opt-in and kept in memory, never copied to shared localStorage.
+let remoteScope=null, remoteRevision=null, remoteReady=false, remoteBusy=false, remoteGeneration=0;
+let remoteLayouts=null, browserViewport=null;
+function clearRemote(){
+ if(browserViewport){el("chart-frame").value=browserViewport.frame;el("chart-count").value=browserViewport.count;browserViewport=null;}
+ ++remoteGeneration;settingsDraftVersions.clear();unsavedSettingsPatch={};remoteScope=null;remoteRevision=null;remoteReady=false;remoteLayouts=null;
+ const list=el("chart-remote-layouts");if(list)list.replaceChildren();
+}
+function remoteStatus(message){status("chart-sync-status",message);}
+function renderRemoteLayouts(){
+ const list=el("chart-remote-layouts");if(!list)return;
+ list.replaceChildren();for(const entry of remoteLayouts||[]){const option=document.createElement("option");option.value=entry.id;option.textContent=entry.name;list.append(option);}
+}
+async function remoteRequest(method,body){
+ const res=await fetch("/v1/account/chart-preferences",{method,credentials:"same-origin",cache:"no-store",redirect:"error",headers:body?{"Content-Type":"application/json"}:{},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
+ if(!res.ok){const error=Error("Synchronization unavailable ("+res.status+").");error.status=res.status;throw error;}
+ const d=await res.json();
+ if(!d||typeof d.account_scope!=="string"||!/^[0-9a-f]{64}$/.test(d.account_scope)||!(d.revision===null||typeof d.revision==="string"&&/^[0-9a-f]{32}$/.test(d.revision))||!Array.isArray(d.layouts)||d.layouts.length>20||!d.layouts.every(e=>e&&typeof e.id==="string"&&typeof e.name==="string"&&validLayout(e.layout))||!(d.settings===null||validSettings(d.settings))||(d.revision===null)!==(d.settings===null))throw Error("Invalid account snapshot.");
+ return d;
+}
+async function remoteAction(action){
+ if(remoteBusy)return;
+ remoteBusy=true;const generation=remoteGeneration;
+ try{
+  const d=await remoteRequest("GET");
+  if(generation!==remoteGeneration)return;
+  if(remoteReady&&remoteScope!==d.account_scope){clearRemote();restoreIndicatorSettings();draw();remoteStatus("Account changed. Retrieve again before synchronizing.");return;}
+  if(action==="pull"){
+   if(!remoteReady)browserViewport={frame:el("chart-frame").value,count:el("chart-count").value};
+   remoteScope=d.account_scope;remoteRevision=d.revision;remoteReady=true;remoteLayouts=d.layouts;renderRemoteLayouts();
+   settingsDraftVersions.clear();unsavedSettingsPatch={};
+   if(d.settings){syncSettings(cloneSettings(d.settings),true);draw();}else{restoreIndicatorSettings();draw();}
+   remoteStatus(d.settings?"Account snapshot retrieved in memory. Browser-local storage unchanged.":"No account snapshot. You may explicitly upload browser settings.");return;
+  }
+  if(!remoteReady||remoteRevision!==d.revision){remoteStatus("Retrieve current account snapshot first; no write performed.");return;}
+  const body={account_scope:remoteScope,revision:remoteRevision};
+  if(action==="push"){
+   if(!globalThis.confirm(remoteRevision===null?"Upload current chart display settings and browser-local layouts to this account?":"Upload current chart display settings and retain the existing account layouts? Browser-local layouts are not included."))return;
+   body.settings=cloneSettings(savedSettings);body.layouts=(remoteRevision===null?readLayouts():remoteLayouts).map(e=>({id:e.id,name:e.name,layout:e.layout}));
+  }else if(!globalThis.confirm("Delete the saved account chart snapshot?"))return;
+  const result=await remoteRequest(action==="push"?"PUT":"DELETE",body);
+  if(generation!==remoteGeneration)return;
+  if(result.account_scope!==remoteScope)throw Error("Account changed.");
+  remoteRevision=result.revision;remoteLayouts=result.layouts;renderRemoteLayouts();
+  if(action==="delete"){clearRemote();restoreIndicatorSettings();draw();}
+  remoteStatus(action==="push"?"Account snapshot saved with its submitted layouts.":"Account snapshot deleted.");
+ }catch(e){
+  if(generation!==remoteGeneration)return;
+  clearRemote();restoreIndicatorSettings();draw();
+  remoteStatus(e.status===409?"Conflict or account changed. Retrieve again; no automatic retry.":"Synchronization unavailable. Retrieve again to verify state.");
+ }finally{remoteBusy=false;}
+}
+function leaveRemote(){clearRemote();restoreIndicatorSettings();draw();remoteStatus("Account snapshot cleared from this view.");}
+for(const action of ["pull","push","delete"])el("chart-sync-"+action)?.addEventListener("click",()=>remoteAction(action));
+el("chart-sync-clear")?.addEventListener("click",leaveRemote);
+el("chart-remote-layout-load")?.addEventListener("click",async()=>{
+ if(remoteBusy||!remoteReady)return;
+ remoteBusy=true;const generation=remoteGeneration;
+ try{
+  const d=await remoteRequest("GET");
+  if(generation!==remoteGeneration)return;
+  if(d.account_scope!==remoteScope||d.revision!==remoteRevision){leaveRemote();return;}
+  const e=d.layouts.find(x=>x.id===el("chart-remote-layouts").value);
+  if(!e)return;
+  const x=e.layout;
+  const next={version:1,periods:x.periods,colors:x.colors,visibility:Object.fromEntries(Object.entries(x.checks).map(([k,v])=>["chart-"+k,v])),bandMultiplier:x.multiplier,rsiSmoothing:x.smoothing,psarStep:x.step,psarMax:x.max,lineWidth:x.width,lineStyle:x.style,lineOpacity:x.opacity,panelHeight:x.height};
+  if(!validSettings(next))throw Error("Invalid layout.");
+  settingsDraftVersions.clear();syncSettings(cloneSettings(next),true);el("chart-frame").value=x.frame;el("chart-count").value=x.count;draw();remoteStatus("Account layout loaded in memory.");
+ }catch{if(generation===remoteGeneration)leaveRemote();}finally{remoteBusy=false;}
+});
+if(typeof globalThis.addEventListener==="function"){
+ globalThis.addEventListener("pagehide",()=>{if(remoteReady||remoteBusy){clearRemote();restoreIndicatorSettings();draw();}else ++remoteGeneration;});
+ globalThis.addEventListener("pageshow",event=>{if(event.persisted&&(remoteReady||remoteBusy))leaveRemote();});
+ globalThis.addEventListener("nepse-account-changed",leaveRemote);
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden"&&(remoteReady||remoteBusy))leaveRemote();});
+}
+
 restoreIndicatorSettings();
 const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
 for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}

@@ -579,18 +579,23 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             (staging / "manifest-g2-abandoned.tmp").write_bytes(b"x" * 1024)
             archive = root / "ledger-generation-1.jsonl"
             checkpoint = root / "snapshot-generation-1.jsonl"
-            archive.write_bytes(b"a" * 30)
-            checkpoint.write_bytes(b"c" * 30)
+            archive.write_bytes(b"a" * 20)
+            checkpoint.write_bytes(b"c" * 20)
             archive.chmod(0o600)
             checkpoint.chmod(0o600)
+            legacy = root / "legacy-flat-ledger.jsonl"
+            legacy.write_bytes(b"l" * 20)
+            legacy.chmod(0o644)
             proposed = [{
-                "archive_name": archive.name, "archive_bytes": b"a" * 30,
-                "checkpoint_name": checkpoint.name, "checkpoint_bytes": b"c" * 30,
+                "archive_name": archive.name, "archive_bytes": b"a" * 20,
+                "checkpoint_name": checkpoint.name, "checkpoint_bytes": b"c" * 20,
                 "manifest_name": "manifest-generation-2.json", "manifest_bytes": b"m" * 4,
             }]
-            with patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_BYTES", 64):
-                # Existing immutable artifacts plus the pending manifest exactly
-                # fill the admission ceiling; the orphan temp file is not history.
+            with patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_BYTES", 64), \
+                    patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_GENERATIONS", 1):
+                # Three existing small files plus the pending manifest exactly
+                # fill the four-file/64-byte admission limits; the orphan temp
+                # file is staged outside the signed-history inventory.
                 _assert_history_budget(root, proposed)
 
     def test_history_discovery_ignores_legacy_0644_flat_file_and_orphan_staging(self):

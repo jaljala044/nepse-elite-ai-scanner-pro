@@ -39,8 +39,19 @@ class ChartPreferencesSecurity:
             except ValueError:
                 return await deny(403, "Same-origin request required")
 
+        async def private_send(message):
+            if message["type"] == "http.response.start":
+                kept = [(key, value) for key, value in message.get("headers", [])
+                        if key.lower() not in {b"cache-control", b"pragma"}]
+                kept.extend([
+                    (b"cache-control", b"private, no-store, max-age=0"),
+                    (b"pragma", b"no-cache"),
+                ])
+                message = {**message, "headers": kept}
+            await send(message)
+
         if method != "PUT":
-            return await self.app(scope, receive, send)
+            return await self.app(scope, receive, private_send)
 
         lengths = [v for k, v in headers if k.lower() == b"content-length"]
         try:
@@ -77,4 +88,4 @@ class ChartPreferencesSecurity:
                 return await receive()
             delivered = True
             return {"type": "http.request", "body": bytes(body), "more_body": False}
-        await self.app(scope, replay, send)
+        await self.app(scope, replay, private_send)

@@ -294,6 +294,15 @@ class PortfolioServiceTests(unittest.TestCase):
                 rule_type="price_above", config={"threshold": "100"},
             )
 
+    def test_alert_rule_requires_positive_open_quantity_not_only_historical_ledger(self):
+        self.tx("BUY", "2", "100", "0", "2026-01-01")
+        self.tx("SELL", "2", "110", "0", "2026-01-02")
+        with self.assertRaisesRegex(LookupError, "open holding not found"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "120"},
+            )
+
     def test_alert_rule_configuration_is_strict_and_typed(self):
         self.tx("BUY", "1", "100", "0", "2026-01-01")
         cases = [

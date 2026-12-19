@@ -86,7 +86,9 @@ def build_rollback_compatible_checkpoint(
     source_sha256 = hashlib.sha256(source_ledger_bytes).hexdigest()
     # Bind the marker ID to exact source bytes so a later checkpoint generation
     # cannot collide with the marker from the archived previous generation.
-    marker_identity = source_head if checkpoint_format == 1 else source_sha256
+    # Format 1 is the published legacy encoding: its marker identifies the
+    # exact source bytes. Format 2 retains the same byte-derived identity.
+    marker_identity = source_sha256
     marker_id = f"{_CHECKPOINT_PREFIX}{marker_identity}"
     if any(event.get("decision_id") == marker_id for event in audit["events"]):
         raise ValueError("checkpoint_marker_decision_id_collision")

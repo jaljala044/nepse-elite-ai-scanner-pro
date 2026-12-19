@@ -8,6 +8,12 @@ from app.raw_capture import build_capture_manifest
 
 
 class EvidenceStoreTests(unittest.TestCase):
+    def test_default_database_path_preserves_existing_evidence_catalog(self):
+        from unittest.mock import patch
+        expected = Path(__file__).resolve().parents[1] / "data" / "evidence.duckdb"
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(evidence_store._database_path(None), expected)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "raw"

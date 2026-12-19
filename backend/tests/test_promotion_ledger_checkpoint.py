@@ -571,16 +571,27 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                     current, root, {"legacy-permission-test": key}, "not-present",
                 )
 
-    def test_rotation_budget_ignores_orphan_staging_files_and_accepts_readable_legacy_file(self):
+    def test_rotation_budget_ignores_orphan_staging_at_exact_admission_limit(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             staging = root / ".rotation-tmp"
             staging.mkdir(mode=0o700)
             (staging / "manifest-g2-abandoned.tmp").write_bytes(b"x" * 1024)
-            legacy = root / "legacy-flat-ledger.jsonl"
-            legacy.write_bytes(b"legacy read-only ledger")
-            legacy.chmod(0o644)
-            _assert_history_budget(root, [])
+            archive = root / "ledger-generation-1.jsonl"
+            checkpoint = root / "snapshot-generation-1.jsonl"
+            archive.write_bytes(b"a" * 30)
+            checkpoint.write_bytes(b"c" * 30)
+            archive.chmod(0o600)
+            checkpoint.chmod(0o600)
+            proposed = [{
+                "archive_name": archive.name, "archive_bytes": b"a" * 30,
+                "checkpoint_name": checkpoint.name, "checkpoint_bytes": b"c" * 30,
+                "manifest_name": "manifest-generation-2.json", "manifest_bytes": b"m" * 4,
+            }]
+            with patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_BYTES", 64):
+                # Existing immutable artifacts plus the pending manifest exactly
+                # fill the admission ceiling; the orphan temp file is not history.
+                _assert_history_budget(root, proposed)
 
     def test_history_discovery_ignores_legacy_0644_flat_file_and_orphan_staging(self):
         with TemporaryDirectory() as directory:

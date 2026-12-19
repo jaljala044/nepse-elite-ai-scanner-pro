@@ -435,8 +435,9 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
         "review": review,
         "blockers": sorted(set(blockers)),
         "review_candidate": review_candidate,
-        "exploratory_replay_allowed": bool(
-            review_candidate and review and review["exploratory_replay_allowed"]),
+        # This endpoint is diagnostic only. Even a future adapter implementation
+        # that offers exploratory replay must not expose authorization here.
+        "exploratory_replay_allowed": False,
         "approved_backtest": False,
         "canonical_promotion_allowed": False,
         "training_allowed": False,

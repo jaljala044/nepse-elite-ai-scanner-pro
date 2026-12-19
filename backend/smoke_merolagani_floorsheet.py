@@ -24,9 +24,6 @@ MEROLAGANI_COMMIT = "ae8c1ded3007d8105be6ba987734994ea7f56eac"
 FLOORSHEET_URL = "https://merolagani.com/Floorsheet.aspx"
 TARGETS = {
     "2019-09-04": ["AHPC"],
-    "2020-01-16": ["AHPC"],
-    "2017-03-20": ["MERO"],
-    "2020-06-29": ["MERO", "SPDL", "UNHPL"],
 }
 
 

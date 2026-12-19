@@ -371,6 +371,18 @@ class PortfolioServiceTests(unittest.TestCase):
                 rule_type="price_above", config={"threshold": "125"},
             )
 
+    def test_whole_share_decimal_format_updates_exact_position_balance(self):
+        self.tx("BUY", "2.0", "100", "0", "2026-01-01")
+        position = service.portfolio_positions(self.owner, self.portfolio["id"])
+        self.assertEqual(position[0]["quantity"], "2")
+        with service._connect() as con:
+            balance = con.execute(
+                """SELECT quantity FROM portfolio_position_balances
+                   WHERE owner=? AND portfolio_id=? AND symbol='CFCL'""",
+                (self.owner, self.portfolio["id"]),
+            ).fetchone()
+        self.assertEqual(balance["quantity"], "2")
+
     def test_alert_open_holding_check_preserves_large_decimal_share_quantities(self):
         huge = "999999999999999999999999999999"
         remaining = "1"

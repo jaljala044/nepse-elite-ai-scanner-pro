@@ -119,6 +119,16 @@ class ThirdPartyCorrectionOverlayTests(unittest.TestCase):
             result["unresolved"][0]["reason"],
             "external_crosscheck_duplicate_symbol_date_ambiguous",
         )
+        self.assertEqual(result["counts"]["external_duplicate_symbol_dates"], 1)
+        self.assertEqual(result["counts"]["external_duplicate_rows"], 2)
+        self.assertEqual(
+            result["unresolved"][0]["external_duplicate_row_count"], 2,
+        )
+        self.assertEqual(
+            [row["external_row"]["close"] for row in
+             result["unresolved"][0]["external_duplicate_rows"]],
+            ["790", "790"],
+        )
 
     def test_missing_source_pins_stay_unresolved(self):
         raw = {"Date": "2009-11-25", "Open": "408", "High": "790",

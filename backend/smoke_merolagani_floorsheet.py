@@ -144,7 +144,7 @@ def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
         ],
     }
     (output_dir / "merolagani-targeted-floorsheet-smoke.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8"
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
     print(json.dumps({
         "results": [{"date": r["date"], "symbol": r["symbol"], "status": r["status"],

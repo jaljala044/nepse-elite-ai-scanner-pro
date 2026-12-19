@@ -1,9 +1,8 @@
-"""CH07 chart preference snapshot validation and revision fencing.
+"""CH07 chart preference snapshot validation, revision fencing and storage.
 
-This module is deliberately not mounted on an HTTP route. The eventual
-authenticated route must derive owner from private_accounts.principal, enforce
-same-origin/CSRF and bounded request decoding, and use the approved private
-account database. No client-supplied owner field is accepted in a snapshot.
+The authenticated HTTP boundary derives ownership from private_accounts.principal.
+Its perimeter enforces same-origin writes and bounded request decoding. Preferences
+remain until explicit owner-authorized deletion; no automatic expiry is applied.
 """
 from __future__ import annotations
 

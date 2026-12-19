@@ -125,14 +125,26 @@ async function persistSettingsPatch(patch){
   const locks=globalThis.navigator?.locks;
   if(!locks||typeof locks.request!=="function")return false;
   const saved=await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
-   const raw=localStorage.getItem(settingsKey),latest=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
+   const snapshot=readAccountSnapshot();
+   const latest=snapshot?snapshot.settings:readLocalSettings();
    if(!latest)return false;
    const merged=applySettingsPatch(latest,unsavedSettingsPatch);
    if(!validSettings(merged))return false;
-   markRemoteDirty();
-   localStorage.setItem(settingsKey,JSON.stringify(merged));
-   const verifyRaw=localStorage.getItem(settingsKey);if(verifyRaw===null)return false;
-   const verified=normalizeSettings(JSON.parse(verifyRaw));if(!verified)return false;
+   const beforeSnapshot=localStorage.getItem(accountSnapshotKey);
+   const beforeSettings=localStorage.getItem(settingsKey);
+   if(snapshot)writeAccountSnapshot({...snapshot,settings:merged});
+   else localStorage.setItem(settingsKey,JSON.stringify(merged));
+   try{
+    markRemoteDirty();
+   }catch(error){
+    try{
+     if(snapshot)localStorage.setItem(accountSnapshotKey,beforeSnapshot);
+     else if(beforeSettings===null)localStorage.removeItem(settingsKey);
+     else localStorage.setItem(settingsKey,beforeSettings);
+    }catch{}
+    throw error;
+   }
+   const verified=readLocalSettings();if(!verified||!validSettings(verified))return false;
    syncSettings(verified,true);unsavedSettingsPatch={};return true;
   });
   if(saved===true){

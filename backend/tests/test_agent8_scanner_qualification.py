@@ -429,6 +429,34 @@ class TestPerformanceMetricsAndSegmentation(unittest.TestCase):
         with self.assertRaises(ValueError):
             segment_performance([], segment_context={"horizon:x": {"bogus": 1}})
 
+    def test_invalid_benchmark_dates_rejected(self):
+        with self.assertRaisesRegex(ValueError, "strategy_dates_contains_invalid_iso_date"):
+            segment_performance([], segment_context={"horizon:x": {
+                "returns": [0.01, 0.02], "strategy_dates": ["invalid-A", "invalid-B"]}})
+        with self.assertRaisesRegex(ValueError, "benchmark_dates_contains_invalid_iso_date"):
+            segment_performance([], segment_context={"horizon:x": {
+                "returns": [0.01], "strategy_dates": ["2026-01-01"],
+                "benchmark_returns": [0.005], "benchmark_dates": ["20260101"]}})
+
+    def test_incomplete_equity_curve_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "incomplete_equity_curve_not_supported"):
+            segment_performance([], segment_context={"horizon:x": {
+                "equity_curve": [100.0, None, 110.0], "periods_per_year": 1}})
+
+    def test_walk_forward_baseline_uses_training_outcomes_only(self):
+        rows = [{"observation_date": f"2026-01-{i:02d}",
+                 "actual": i % 2, "probability": 0.5}
+                for i in range(1, 11)]
+        first = build_walk_forward_report(rows, min_train_dates=3, test_dates=2)["folds"][0]
+        self.assertAlmostEqual(first["train_prevalence_baseline"], 2 / 3)
+        self.assertAlmostEqual(first["baseline_brier_score"], 5 / 18)
+        changed = [dict(row) for row in rows]
+        for row in changed[5:]:
+            row["actual"] = 1 - row["actual"]
+        second = build_walk_forward_report(changed, min_train_dates=3, test_dates=2)["folds"][0]
+        self.assertEqual(first["train_prevalence_baseline"], second["train_prevalence_baseline"])
+        self.assertEqual(first["baseline_brier_score"], second["baseline_brier_score"])
+
 
 if __name__ == "__main__":
     unittest.main()

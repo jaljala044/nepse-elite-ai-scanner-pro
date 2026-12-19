@@ -216,6 +216,39 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
         os.close(fd)
 
 
+def _validate_candidate_config(config_path: Path, config_bytes: bytes) -> None:
+    """Load the exact proposed provider config before replacing the active pin."""
+    parent = config_path.parent
+    if parent.resolve(strict=True) != parent:
+        raise ValueError("rotation_config_parent_not_canonical")
+    directory_fd = os.open(
+        str(parent), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0),
+    )
+    temp_name = f".{config_path.name}.candidate-{secrets.token_hex(12)}.tmp"
+    fd = None
+    try:
+        fd = os.open(
+            temp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            | getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=directory_fd,
+        )
+        _write_all(fd, config_bytes)
+        os.fchmod(fd, 0o600)
+        os.fsync(fd)
+        os.close(fd)
+        fd = None
+        candidate_path = parent / temp_name
+        if load_reviewed_risk_provider(candidate_path) is None:
+            raise ValueError("rotation_candidate_provider_validation_failed")
+    finally:
+        if fd is not None:
+            os.close(fd)
+        try:
+            os.unlink(temp_name, dir_fd=directory_fd)
+            os.fsync(directory_fd)
+        except FileNotFoundError:
+            pass
+        os.close(directory_fd)
 def _atomic_replace_config(config_path: Path, config_bytes: bytes,
                            expected_config_bytes: bytes,
                            failure_hook: Callable[[str], None] | None) -> None:
@@ -584,6 +617,7 @@ def rotate_promotion_ledger(
         if intermediate is not None:
             write_generation(intermediate, "intermediate_")
         write_generation(published)
+        _validate_candidate_config(config, updated_bytes)
         _atomic_replace_config(
             config, updated_bytes, current_config_bytes, failure_hook,
         )

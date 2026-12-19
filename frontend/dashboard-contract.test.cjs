@@ -6,6 +6,7 @@ const path = require("node:path");
 const root = __dirname;
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const build = fs.readFileSync(path.join(root, "build.mjs"), "utf8");
 
 for (const id of [
   "api-status",
@@ -45,6 +46,12 @@ assert.ok(
 
 assert.equal(html.split('href="phase1-shell.css"').length - 1, 1, "Phase 1 stylesheet must be loaded exactly once");
 assert.equal(html.split('src="phase1-shell.js"').length - 1, 1, "Phase 1 shell script must be loaded exactly once");
+assert.equal(html.split('src="broker-layouts.js"').length - 1, 1, "Broker layout module must be loaded exactly once");
+for (const id of ["broker-layout-name", "broker-layout-save", "broker-layout-list", "broker-layout-load", "broker-layout-delete", "broker-layout-status"]) {
+  assert.ok(html.includes('id="' + id + '"'), "broker research layout control is missing #" + id);
+}
+assert.ok(build.includes('"broker-layouts.js"'), "production build must include broker layouts");
+
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 assert.equal(

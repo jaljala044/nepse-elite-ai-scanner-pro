@@ -53,13 +53,6 @@ def reconstruct_records(rows: list[dict[str, str]]) -> dict[str, Any]:
     }
 
 
-def _require_session_path(path: str, day: str, label: str) -> Path:
-    resolved = Path(path)
-    if resolved.name != f"{day}.csv" or resolved.parent.name != day[:4]:
-        raise ValueError(f"{label} path/session mismatch: {path} != {day}")
-    return resolved
-
-
 def verify_manifest(manifest: dict[str, Any], source_root: Path) -> dict[str, int]:
     source = manifest["source_repositories"]["history"]
     commit = source["commit_sha"]

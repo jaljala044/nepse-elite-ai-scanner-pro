@@ -137,6 +137,8 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
         hard_failures.append("liquidity_gate_failed_or_unknown")
     if stage1.get("market_tradeable") is not True:
         hard_failures.append("market_gate_failed_or_unknown")
+    if stage1.get("stage2_calibration_approved") is not True:
+        hard_failures.append("stage2_calibration_not_approved")
     if not refs_valid:
         hard_failures.append("malformed_stage_evidence_references")
     elif not refs:

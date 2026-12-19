@@ -118,7 +118,7 @@ def _find_historical_decision(
     # same cumulative budget as archive/checkpoint verification, and the
     # indexed bytes are reused rather than reopened on every predecessor hop.
     manifest_index: dict[str, list[tuple[Path, bytes]]] = {}
-    indexed_count = 0
+    scanned_file_count = 0
     for item in root.iterdir():
         if item.parent != root or item.is_symlink():
             continue
@@ -134,8 +134,8 @@ def _find_historical_decision(
             continue
         raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
         scanned_bytes += len(raw)
-        indexed_count += 1
-        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or indexed_count > MAX_ROTATION_HISTORY_GENERATIONS:
+        scanned_file_count += 1
+        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 3:
             raise ValueError("rotation_history_scan_limit_exceeded")
         try:
             preview = json.loads(

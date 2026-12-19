@@ -236,6 +236,18 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _calendar_day(raw_day: Any) -> date:
+    if isinstance(raw_day, datetime):
+        return raw_day.date()
+    if isinstance(raw_day, date):
+        return raw_day
+    if isinstance(raw_day, str):
+        parsed = date.fromisoformat(raw_day)
+        if parsed.isoformat() == raw_day:
+            return parsed
+    raise ValueError("invalid_open_session_calendar_date")
+
+
 def _verified_open_session_days(session_calendar: Mapping | None,
                                   cutoff: datetime) -> set[str]:
     if not isinstance(session_calendar, Mapping):
@@ -248,18 +260,8 @@ def _verified_open_session_days(session_calendar: Mapping | None,
             "verified_open", "verified_exceptional_open",
         }:
             continue
-        day = None
+        day = _calendar_day(raw_day)
         try:
-            if isinstance(raw_day, datetime):
-                day = raw_day.date()
-            elif isinstance(raw_day, date):
-                day = raw_day
-            elif isinstance(raw_day, str):
-                day = date.fromisoformat(raw_day)
-                if day.isoformat() != raw_day:
-                    continue
-            else:
-                continue
             source_id = evidence.get("source_id")
             raw_digest = evidence.get("raw_evidence_sha256")
             verified_at = _utc(evidence.get("verified_at_utc"), "verified_at_utc")
@@ -268,6 +270,8 @@ def _verified_open_session_days(session_calendar: Mapping | None,
                     or verified_at > cutoff):
                 continue
         except (TypeError, ValueError, OverflowError):
+            # Invalid attestations are not eligible. The unresolved-session
+            # pass below will keep the claimed open date from being skipped.
             continue
         # Same-day sessions are not assumed complete without a trusted
         # exchange close timestamp; only prior verified sessions qualify.
@@ -276,10 +280,9 @@ def _verified_open_session_days(session_calendar: Mapping | None,
     return eligible
 
 
-
 def _unresolved_open_session_days(session_calendar: Mapping | None,
                                   cutoff: datetime) -> set[str]:
-    """Keep an open date unresolved when its evidence was not verified by cutoff."""
+    """Treat every unverified or malformed open-session attestation as unresolved."""
     if not isinstance(session_calendar, Mapping):
         return set()
     nepal_day = cutoff.astimezone(
@@ -291,28 +294,22 @@ def _unresolved_open_session_days(session_calendar: Mapping | None,
     for raw_day, evidence in session_calendar.items():
         if not isinstance(evidence, Mapping) or evidence.get("status") not in open_statuses:
             continue
+        day = _calendar_day(raw_day)
+        if day >= nepal_day:
+            continue
+        if evidence.get("status") == "project_accepted_open":
+            unresolved.add(day.isoformat())
+            continue
         try:
-            if isinstance(raw_day, datetime):
-                day = raw_day.date()
-            elif isinstance(raw_day, date):
-                day = raw_day
-            elif isinstance(raw_day, str):
-                day = date.fromisoformat(raw_day)
-                if day.isoformat() != raw_day:
-                    continue
-            else:
-                continue
-            if day >= nepal_day:
-                continue
-            if evidence.get("status") == "project_accepted_open":
-                unresolved.add(day.isoformat())
-                continue
+            source_id = evidence.get("source_id")
+            raw_digest = evidence.get("raw_evidence_sha256")
             verified_at = _utc(evidence.get("verified_at_utc"), "verified_at_utc")
-            if verified_at > cutoff:
+            if (not isinstance(source_id, str) or not source_id.strip()
+                    or not isinstance(raw_digest, str) or not _HEX.fullmatch(raw_digest)
+                    or verified_at > cutoff):
                 unresolved.add(day.isoformat())
         except (TypeError, ValueError, OverflowError):
-            if day is not None:
-                unresolved.add(day.isoformat())
+            unresolved.add(day.isoformat())
     return unresolved
 
 

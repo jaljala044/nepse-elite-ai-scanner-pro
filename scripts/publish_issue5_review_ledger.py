@@ -158,14 +158,15 @@ def build(source: Path, output: Path, validator_report: Path, schedule_review: P
                 reasons.append("candidate_date_absent_from_project_calendar")
             elif session_classification == "calendar_join_not_present_in_input":
                 reasons.append("calendar_join_not_present_in_input_artifact")
-            elif schedule_pair_disposition == "EXPECTED_OPEN_DATE_PRIMARY_SOURCE_REQUIRED":
+            else:
+                reasons.append("full_source_session_and_duplicate_date_review_pending")
+            # Schedule evidence supplements the calendar-join reason.
+            if schedule_pair_disposition == "EXPECTED_OPEN_DATE_PRIMARY_SOURCE_REQUIRED":
                 reasons.append("expected_open_schedule_date_requires_exchange_or_primary_source_evidence")
             elif schedule_pair_disposition == "EXPECTED_NON_SESSION_DATE_NOT_EXCHANGE_VERIFIED":
                 reasons.append("expected_non_session_schedule_only_not_verified_exchange_closure")
             elif schedule_pair_disposition == "MALFORMED_DATE_REVIEW":
                 reasons.append("malformed_candidate_date_requires_manual_reconciliation")
-            else:
-                reasons.append("full_source_session_and_duplicate_date_review_pending")
             rows.append({
                 "repository": row["repository"], "symbol": row["symbol"],
                 "previous_date": row["previous_date"], "current_date": row["current_date"],

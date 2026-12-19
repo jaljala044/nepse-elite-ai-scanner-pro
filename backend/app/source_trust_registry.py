@@ -382,14 +382,18 @@ def append_promotion_event(
             raise ValueError("promotion_ledger_rotation_config_invalid")
         configured_path = Path(config.get("ledger_path", ""))
         requested_path = Path(path)
+        configured_root_value = config.get("rotation_root")
+        configured_root = (Path(configured_root_value)
+                           if isinstance(configured_root_value, str) else None)
+        requested_root = Path(rotation_root)
+        if configured_root is not None and requested_root != configured_root:
+            raise ValueError("promotion_ledger_rotation_root_mismatch")
         if requested_path != configured_path:
             # A writer may still hold the previous immutable checkpoint path
             # after another cooperating writer advanced the generation. Accept
-            # only a real, direct-child checkpoint from the same private root;
+            # only a real, direct-child checkpoint from the caller-supplied root;
             # the publisher always re-reads and writes the currently pinned path.
-            rotation_root_value = config.get("rotation_root")
-            rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
-            if (rotation_root is None or requested_path.parent != rotation_root
+            if (configured_root is None or requested_path.parent != requested_root
                     or not requested_path.name.startswith("checkpoint-g")
                     or requested_path.is_symlink() or not requested_path.is_file()
                     or requested_path.resolve(strict=True) != requested_path):
@@ -427,12 +431,12 @@ def append_promotion_event(
         if probe_fd is not None:
             try:
                 first_line = bytearray()
-                while len(first_line) <= 65536:
+                while len(first_line) <= MAX_PROMOTION_LEDGER_BYTES:
                     chunk = os.read(probe_fd, 1)
                     if not chunk or chunk == b"\n":
                         break
                     first_line.extend(chunk)
-                if len(first_line) > 65536:
+                if len(first_line) > MAX_PROMOTION_LEDGER_BYTES:
                     raise ValueError("promotion ledger first event exceeds limit")
                 try:
                     first_event = json.loads(first_line.decode("utf-8"))

@@ -34,7 +34,7 @@ def _sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _read_universe(path: Path) -> tuple[list[dict], str]:
+def _read_universe(path: Path) -> tuple[list[dict], str, str]:
     raw = path.read_bytes()
     try:
         text = raw.decode("utf-8-sig")

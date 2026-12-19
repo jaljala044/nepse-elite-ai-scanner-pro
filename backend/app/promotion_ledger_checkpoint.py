@@ -80,11 +80,12 @@ def build_rollback_compatible_checkpoint(
             active_state[record_id] = False
             active_by_record.pop(record_id, None)
 
-    marker_id = f"{_CHECKPOINT_PREFIX}{source_head}"
+    source_sha256 = hashlib.sha256(source_ledger_bytes).hexdigest()
+    # Bind the marker ID to exact source bytes so a later checkpoint generation
+    # cannot collide with the marker from the archived previous generation.
+    marker_id = f"{_CHECKPOINT_PREFIX}{source_sha256}"
     if any(event.get("decision_id") == marker_id for event in audit["events"]):
         raise ValueError("checkpoint_marker_decision_id_collision")
-
-    source_sha256 = hashlib.sha256(source_ledger_bytes).hexdigest()
     marker = {
         "schema_version": 1,
         "decision_id": marker_id,

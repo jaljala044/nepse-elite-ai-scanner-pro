@@ -277,6 +277,7 @@ async function syncRemotePreferences(){
   const captured=await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
    const dirty=readRemoteDirty();
    if(!dirty)return null;
+   if(dirty.blocked)throw Error("A previous device-version save was refused. Choose Keep this device again to retry explicitly.");
    if(dirty.ownerKey!==currentOwnerKey||dirty.baseRevision!==remoteRevision)throw Error("Pending preference changes belong to a different account or base revision.");
    const raw=localStorage.getItem(settingsKey);
    const settings=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
@@ -335,32 +336,51 @@ async function resolveRemoteConflict(choice){
    if(!response.ok)throw Error("Could not load the latest account preferences.");
    const latest=await response.json();
    if(!Number.isInteger(latest.revision)||!normalizeSettings(latest.settings)||!remoteLayoutsValid(latest.layouts)||typeof latest.owner_key!=="string"||!/^[a-f0-9]{64}$/.test(latest.owner_key))throw Error("Latest account preferences are invalid.");
+   const locks=globalThis.navigator?.locks;
+   if(!locks||typeof locks.request!=="function")throw Error("Safe conflict resolution requires browser Web Locks.");
    if(choice==="account"){
-    const locks=globalThis.navigator?.locks;
-    if(!locks||typeof locks.request!=="function")throw Error("Safe conflict resolution requires browser Web Locks.");
     await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
      if(localChangesSinceLoad!==generationAtStart||readSyncGeneration()!==sharedGenerationAtStart)throw Error("This device changed in another tab while loading the account version. Choose again to avoid losing those edits.");
-     settingsDraftVersions.clear();unsavedSettingsPatch={};
-     localStorage.setItem(settingsKey,JSON.stringify(latest.settings));
-     localStorage.setItem(layoutKey,JSON.stringify(latest.layouts));
-     if(JSON.stringify(JSON.parse(localStorage.getItem(settingsKey)))!==JSON.stringify(latest.settings)||JSON.stringify(JSON.parse(localStorage.getItem(layoutKey)))!==JSON.stringify(latest.layouts))throw Error("The account version could not be verified in browser storage.");
-     remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;currentOwnerKey=latest.owner_key;
-     localStorage.setItem(ownerBindingKey,currentOwnerKey);clearRemoteDirty(readSyncGeneration());
+     const keys=[settingsKey,layoutKey,ownerBindingKey,syncStateKey,syncGenerationKey];
+     const before=Object.fromEntries(keys.map(key=>[key,localStorage.getItem(key)]));
+     const runtime={remoteRevision,remoteReady,remoteConflict,currentOwnerKey};
+     try{
+      localStorage.setItem(settingsKey,JSON.stringify(latest.settings));
+      localStorage.setItem(layoutKey,JSON.stringify(latest.layouts));
+      localStorage.setItem(ownerBindingKey,latest.owner_key);
+      if(JSON.stringify(JSON.parse(localStorage.getItem(settingsKey)))!==JSON.stringify(latest.settings)||JSON.stringify(JSON.parse(localStorage.getItem(layoutKey)))!==JSON.stringify(latest.layouts)||localStorage.getItem(ownerBindingKey)!==latest.owner_key)throw Error("The account version could not be verified in browser storage.");
+      clearRemoteDirty(readSyncGeneration());
+      settingsDraftVersions.clear();unsavedSettingsPatch={};
+      remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;currentOwnerKey=latest.owner_key;
+     }catch(error){
+      for(const key of keys){
+       try{if(before[key]===null)localStorage.removeItem(key);else localStorage.setItem(key,before[key]);}catch{}
+      }
+      remoteRevision=runtime.remoteRevision;remoteReady=runtime.remoteReady;remoteConflict=runtime.remoteConflict;currentOwnerKey=runtime.currentOwnerKey;
+      throw error;
+     }
     });
     syncSettings(latest.settings,true);refreshLayouts();draw();
     remoteSyncMessage="Loaded the latest account preferences.";
     return true;
    }
    if(choice==="local"){
-    const locks=globalThis.navigator?.locks;
-    if(!locks||typeof locks.request!=="function")throw Error("Safe conflict resolution requires browser Web Locks.");
-    remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;currentOwnerKey=latest.owner_key;
     await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
-     localStorage.setItem(ownerBindingKey,currentOwnerKey);
+     localStorage.setItem(ownerBindingKey,latest.owner_key);
+     currentOwnerKey=latest.owner_key;remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
      markRemoteDirty();
     });
     const committed=await syncRemotePreferences();
-    if(!committed)throw Error(remoteSyncMessage||"This device's version could not be saved.");
+    if(!committed){
+     await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
+      const current=readRemoteDirty();
+      if(current)localStorage.setItem(syncStateKey,JSON.stringify({...current,blocked:true}));
+     });
+     remoteConflict=true;
+     remoteSyncMessage="The server did not accept this device's snapshot. It remains local and will not be retried automatically; choose Keep this device again to retry explicitly.";
+     showRemoteConflict(remoteSyncMessage);
+     throw Error(remoteSyncMessage);
+    }
     remoteSyncMessage="This device's preferences replaced the previous account version.";
     return true;
    }
@@ -392,6 +412,11 @@ async function initializeRemotePreferences(){
   const localRaw=localStorage.getItem(settingsKey),layoutRaw=localStorage.getItem(layoutKey);
   const hasLocal=localRaw!==null||layoutRaw!==null;
   if(dirty){
+   if(dirty.blocked){
+    currentOwnerKey=remote.owner_key;remoteRevision=remote.revision;remoteReady=true;remoteConflict=true;
+    remoteSyncMessage="A previous device-version save was refused. The browser snapshot is retained locally and will not be retried automatically. Choose Keep this device again to retry explicitly.";
+    showRemoteConflict(remoteSyncMessage);return false;
+   }
    if(dirty.ownerKey!==remote.owner_key||storedOwner&&storedOwner!==remote.owner_key||remote.revision!==dirty.baseRevision){
     remoteConflict=true;remoteSyncMessage="This browser has unsynchronized preferences from a different account or revision. Choose the account version or explicitly import this device's version.";showRemoteConflict(remoteSyncMessage);return false;
    }

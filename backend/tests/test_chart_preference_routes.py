@@ -39,6 +39,10 @@ class ChartPreferenceRouteTests(unittest.TestCase):
         response = self.client.get("/v1/chart-preferences", headers=self.headers)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["revision"], 0)
+        self.assertRegex(response.json()["owner_key"], r"^[a-f0-9]{64}$")
+        other = self.client.get("/v1/chart-preferences", headers={
+            **self.headers, "x-nepse-subject": "investor-2"})
+        self.assertNotEqual(response.json()["owner_key"], other.json()["owner_key"])
         self.assertIn("no-store", response.headers["cache-control"])
 
     def test_owner_scoped_read_write_and_delete(self):

@@ -173,7 +173,8 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  // Browser and server agree on Unicode code-point identity limits.
  const unicodeName="😀".repeat(40);
  const unicodeFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[{id:"unicode-layout",name:unicodeName,layout:trendLayout.layout}],owner_key:ownerB})});
- const unicodeApp=boot(new Map(),false,false,undefined,unicodeFetch);await unicodeApp.settle();
- assert.equal(JSON.parse([...new Map()][0]||"null"),null); // no-op guard for the empty local cache
+ const unicodeStore=new Map(),unicodeApp=boot(unicodeStore,false,false,undefined,unicodeFetch);await unicodeApp.settle();
+ assert.equal(JSON.parse(unicodeStore.get(layoutKey))[0].name,unicodeName);
+ assert.equal([...JSON.parse(unicodeStore.get(layoutKey))[0].name].length,40);
  console.log("NEPSE chart settings, storage isolation and saved-layout tests passed");
 })().catch(error=>{console.error(error);process.exitCode=1;});

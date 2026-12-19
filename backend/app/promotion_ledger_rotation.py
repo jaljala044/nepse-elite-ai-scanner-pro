@@ -156,8 +156,6 @@ def _find_historical_decision(
                 or not isinstance(preview.get("checkpoint_name"), str)
                 or not isinstance(preview.get("signature"), str)):
             continue
-        if stat.S_IMODE(item_info.st_mode) & 0o077:
-            raise ValueError("rotation_history_manifest_permissions_invalid")
         manifest_index.setdefault(hashlib.sha256(raw).hexdigest(), []).append((item, raw))
 
     for gen in range(generation, 0, -1):
@@ -171,6 +169,12 @@ def _find_historical_decision(
             raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
         manifest_bytes = next(iter(unique_bytes))
         candidate = next(path for path, raw in matches if raw == manifest_bytes)
+        for manifest_copy, _ in matches:
+            copy_info = manifest_copy.lstat()
+            if (stat.S_ISLNK(copy_info.st_mode)
+                    or not stat.S_ISREG(copy_info.st_mode)
+                    or stat.S_IMODE(copy_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_manifest_permissions_invalid")
         if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
             raise ValueError("rotation_history_manifest_digest_mismatch")
         try:

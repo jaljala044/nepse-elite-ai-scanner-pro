@@ -262,7 +262,16 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
         if (generation == 1) != (previous_digest is None):
             raise ValueError("provider_rotation_generation_link_invalid")
         if rotation_schema_with_initial_path:
-            _absolute_runtime_path(config["rotation_initial_ledger_path"])
+            # The initial ledger is a retry alias, not a startup dependency:
+            # after handoff its directory may legitimately be retired. Validate
+            # only the stored path syntax and digest here; append-time alias use
+            # still checks file type and exact bytes before accepting a retry.
+            initial_ledger_path = config["rotation_initial_ledger_path"]
+            if (not isinstance(initial_ledger_path, str) or not initial_ledger_path
+                    or not Path(initial_ledger_path).is_absolute()
+                    or ".." in Path(initial_ledger_path).parts
+                    or "\\x00" in initial_ledger_path):
+                raise ValueError("provider_rotation_initial_ledger_path_invalid")
             initial_ledger_sha256 = config["rotation_initial_ledger_sha256"]
             if not isinstance(initial_ledger_sha256, str) or not _SHA256.fullmatch(initial_ledger_sha256):
                 raise ValueError("provider_rotation_initial_ledger_pin_invalid")

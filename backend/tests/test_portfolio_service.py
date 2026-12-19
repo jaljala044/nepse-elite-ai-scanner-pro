@@ -346,6 +346,31 @@ class PortfolioServiceTests(unittest.TestCase):
             )
 
 
+    def test_alert_open_holding_check_rejects_corrupt_chronological_ledger(self):
+        with service._connect() as con:
+            next_sequence = con.execute(
+                "SELECT COALESCE(MAX(ledger_sequence),0)+1 FROM portfolio_transactions"
+            ).fetchone()[0]
+            con.executemany(
+                """INSERT INTO portfolio_transactions
+                   (id,owner,portfolio_id,symbol,side,quantity,price,fees,trade_date,
+                    idempotency_key,created_at,ledger_sequence)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                [
+                    ("corrupt-alert-sell", self.owner, self.portfolio["id"],
+                     "CFCL", "SELL", "2", "100", "0", "2026-01-01",
+                     None, "2026-01-01T00:00:00+00:00", next_sequence),
+                    ("corrupt-alert-buy", self.owner, self.portfolio["id"],
+                     "CFCL", "BUY", "3", "100", "0", "2026-01-02",
+                     None, "2026-01-02T00:00:00+00:00", next_sequence + 1),
+                ],
+            )
+        with self.assertRaisesRegex(ValueError, "portfolio holding ledger is invalid"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "125"},
+            )
+
     def test_alert_open_holding_check_preserves_large_decimal_share_quantities(self):
         huge = "999999999999999999999999999999"
         remaining = "1"

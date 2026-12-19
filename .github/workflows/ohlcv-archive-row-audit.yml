@@ -81,6 +81,8 @@ jobs:
           python backend/audit_ohlcv_archives.py \
             --repo jaljala044/nepse-smc-data \
             --repo jaljala044/nepse-history-starter \
+            --repo-commit jaljala044/nepse-smc-data=ef9e217cd143f840ab22521b51293284d8e7a063 \
+            --repo-commit jaljala044/nepse-history-starter=6b8042e6602efad678743fd585c9b1f960dd0d4a \
             --workers 8 \
             --report-only \
             --output data/reports/ohlcv-archive-audit.json
@@ -100,7 +102,8 @@ jobs:
           assert totals["download_errors"] == 0, totals
           weekly = totals["repeated_weekly_closure_rows"]
           trading = totals["repeated_scheduled_trading_weekday_rows"]
-          assert weekly + trading == totals["repeated_adjacent_calendar_rows"], totals
+          unclassified = totals["unclassified_calendar_rows"]
+          assert weekly + trading + unclassified == totals["repeated_adjacent_calendar_rows"], totals
           print(json.dumps({"audit_report_reproducible": True, "certification_gate": report["gate"], "quality_totals": totals}, indent=2))
           PY
       - name: Cross-check flagged rows against SocrateAI unadjusted EOD

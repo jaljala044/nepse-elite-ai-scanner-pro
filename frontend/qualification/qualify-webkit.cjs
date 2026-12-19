@@ -90,6 +90,15 @@ const FOCUS_CONTROLS_JS = `(async () => {
       const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
       return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
     });
+    let fixture = null, fixtureRoot = null;
+    if (tag === 'textarea' && els.length === 0) {
+      fixture = document.createElement('textarea');
+      fixture.setAttribute('aria-label', 'qualification focus fixture textarea');
+      fixture.style.cssText = 'position:fixed;left:4px;top:4px;width:180px;height:36px;z-index:2147483647;background:white;color:black';
+      document.body.appendChild(fixture);
+      fixtureRoot = fixture;
+      els.push(fixture);
+    }
     let checked = 0, missing = 0;
     for (const e of els.slice(0, 3)) {
       e.focus();
@@ -98,7 +107,8 @@ const FOCUS_CONTROLS_JS = `(async () => {
       const outlined = (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none';
       checked++; if (!outlined) missing++;
     }
-    out[tag] = { present: els.length, checked, missingIndicator: missing };
+    out[tag] = { present: els.length, checked, missingIndicator: missing, fixtureInjected: !!fixture };
+    if (fixtureRoot) fixtureRoot.remove();
   }
   return out;
 })()`;
@@ -209,12 +219,13 @@ async function main() {
     const controls = await page.evaluate(FOCUS_CONTROLS_JS);
     const controlsChecked = Object.values(controls).reduce((a, c) => a + c.checked, 0);
     const controlsMissing = Object.values(controls).reduce((a, c) => a + c.missingIndicator, 0);
+    const controlsExercised = ['select', 'textarea', 'summary'].every(tag => controls[tag]?.checked > 0);
     rec("webkit-a11y-keyboard-focus", stuckBody <= 2 && focusSeq.some(f => f !== "BODY") &&
-      noFocusStyle === 0 && controlsMissing === 0 && controlsChecked > 0,
+      noFocusStyle === 0 && controlsMissing === 0 && controlsExercised,
       { steps: focusSeq.length, stuckOnBody: stuckBody, withoutVisibleIndicator: noFocusStyle,
         nativeDateSegmentStops: nativeDateStops,
         changedControls: controls, changedControlsChecked: controlsChecked,
-        changedControlsMissingIndicator: controlsMissing, sequence: focusSeq },
+        changedControlsMissingIndicator: controlsMissing, changedControlTypesExercised: controlsExercised, sequence: focusSeq },
       "Tab traversal + focus visibility (incl. select/textarea/summary)");
 
     /* resilience: HTTP 500, malformed JSON, offline (the errors below are synthetic) */

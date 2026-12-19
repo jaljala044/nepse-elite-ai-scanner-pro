@@ -62,6 +62,7 @@ class RecoveryOverlayTests(unittest.TestCase):
                     },
                     "records": [floor],
                 },
+                require_complete_inventory=False,
             )
 
     def test_candidate_requires_all_non_open_fields_and_open_in_range(self):
@@ -126,6 +127,7 @@ class RecoveryOverlayTests(unittest.TestCase):
         self.assertTrue(all(
             value == "socrateai_candidate_plus_unique_sarojrana_secondary_match"
             for value in report["rows"][0]["selected_field_sources"].values()
+            require_complete_inventory=False,
         ))
 
     def test_ambiguous_duplicate_without_complete_rows_cannot_be_promoted(self):
@@ -147,6 +149,7 @@ class RecoveryOverlayTests(unittest.TestCase):
             }]},
             {"source_repositories": {"socrateai": {"commit_sha": socrateai},
                                      "samir": {"commit_sha": samir}}, "records": []},
+            require_complete_inventory=False,
         )
         self.assertEqual(report["rows"][0]["disposition"],
                          "secondary_date_duplicate_ambiguous_evidence_incomplete")

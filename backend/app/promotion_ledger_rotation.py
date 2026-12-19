@@ -118,9 +118,11 @@ def _find_historical_decision(
     # same cumulative budget as archive/checkpoint verification, and the
     # indexed bytes are reused rather than reopened on every predecessor hop.
     manifest_index: dict[str, list[tuple[Path, bytes]]] = {}
+    small_file_bytes: dict[Path, bytes] = {}
     scanned_file_count = 0
     for item in root.iterdir():
-        if item.parent != root or item.is_symlink():
+        if (item.parent != root or item.is_symlink()
+                or item.name.endswith(".rotation.lock")):
             continue
         try:
             item_info = item.lstat()
@@ -128,13 +130,15 @@ def _find_historical_decision(
             continue
         # The provider accepts any direct-child manifest basename, including
         # names without a .json suffix. Manifests are capped at 256 KiB, so
-        # inspect every small regular file and index only the signed-manifest
-        # schema. Large archive/checkpoint artifacts are verified separately.
+        # inspect every small regular file. Cache those exact bytes so archive
+        # and checkpoint verification can reuse discovery reads rather than
+        # reading the same files twice against the cumulative scan budget.
         if not stat.S_ISREG(item_info.st_mode) or item_info.st_size > 256 * 1024:
             continue
         raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
         scanned_bytes += len(raw)
         scanned_file_count += 1
+        small_file_bytes[item] = raw
         if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 3:
             raise ValueError("rotation_history_scan_limit_exceeded")
         try:
@@ -143,7 +147,8 @@ def _find_historical_decision(
             )
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
             continue
-        if (not isinstance(preview, dict) or preview.get("schema_version") != 1
+        if (not isinstance(preview, dict) or type(preview.get("schema_version")) is not int
+                or preview.get("schema_version") != 1
                 or not isinstance(preview.get("archive_name"), str)
                 or not isinstance(preview.get("checkpoint_name"), str)
                 or not isinstance(preview.get("signature"), str)):
@@ -179,13 +184,18 @@ def _find_historical_decision(
             raise ValueError("rotation_history_artifact_name_invalid")
         archive_path = root / archive_name
         checkpoint_path = root / checkpoint_name
-        archive_bytes = _read_regular_file(
-            str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
-        )
-        checkpoint_bytes = _read_regular_file(
-            str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
-        )
-        scanned_bytes += len(archive_bytes) + len(checkpoint_bytes)
+        archive_bytes = small_file_bytes.get(archive_path)
+        if archive_bytes is None:
+            archive_bytes = _read_regular_file(
+                str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
+            )
+            scanned_bytes += len(archive_bytes)
+        checkpoint_bytes = small_file_bytes.get(checkpoint_path)
+        if checkpoint_bytes is None:
+            checkpoint_bytes = _read_regular_file(
+                str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
+            )
+            scanned_bytes += len(checkpoint_bytes)
         if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
             raise ValueError("rotation_history_scan_limit_exceeded")
         verified = verify_rotation_artifacts(

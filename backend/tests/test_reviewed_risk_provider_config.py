@@ -171,6 +171,22 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         marker = json.loads(checkpoint[0])
         self.assertEqual(marker["checkpoint_format"], 1)
 
+    def test_rotation_append_derives_root_from_trusted_config(self):
+        self.enable_rotation()
+        checkpoint_path = Path(self.document["ledger_path"])
+        result = append_promotion_event(
+            checkpoint_path,
+            {
+                "decision_id": "append-without-caller-root",
+                "action": "reject", "record_id": None, "accepted": False,
+            },
+            rotation_config_path=self.config,
+            rotation_signer_id="synthetic-rotation",
+            rotation_signing_key=b"provider-rotation-test-key-material-32-bytes",
+        )
+        self.assertEqual(result["generation"], 2)
+        self.assertIsNotNone(load_reviewed_risk_provider(self.config))
+
     def test_provider_startup_does_not_require_retired_initial_ledger_alias(self):
         self.enable_rotation()
         config = json.loads(self.config.read_text())

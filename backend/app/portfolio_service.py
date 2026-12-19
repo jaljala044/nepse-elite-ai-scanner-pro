@@ -16,6 +16,7 @@ from uuid import uuid4
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
+MAX_TRANSACTION_QUANTITY = Decimal("1000000000000000")
 
 
 def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
@@ -145,29 +146,35 @@ def _connect():
     ).fetchone()
     if migrated is None:
         con.execute("BEGIN IMMEDIATE")
-        rows = con.execute(
-            """SELECT owner,portfolio_id,symbol,side,quantity
-               FROM portfolio_transactions
-               ORDER BY owner,portfolio_id,symbol,trade_date,ledger_sequence"""
-        ).fetchall()
-        balances = {}
-        for row in rows:
-            key = (row["owner"], row["portfolio_id"], row["symbol"])
-            quantity = int(Decimal(row["quantity"]))
-            balance = balances.get(key, 0)
-            balance = balance + quantity if row["side"] == "BUY" else balance - quantity
-            if balance < 0:
-                raise ValueError("historical sells exceed buys for " + row["symbol"])
-            balances[key] = balance
-        con.executemany(
-            """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
-               VALUES (?,?,?,?)""",
-            [(owner, portfolio_id, symbol, str(quantity))
-             for (owner, portfolio_id, symbol), quantity in balances.items()],
-        )
-        con.execute(
-            "INSERT INTO portfolio_metadata(key,value) VALUES ('position_balances_v1','complete')"
-        )
+        # Another connection may have completed the migration while this
+        # connection waited for the writer reservation. Recheck under the lock.
+        migrated = con.execute(
+            "SELECT 1 FROM portfolio_metadata WHERE key='position_balances_v1'"
+        ).fetchone()
+        if migrated is None:
+            rows = con.execute(
+                """SELECT owner,portfolio_id,symbol,side,quantity
+                   FROM portfolio_transactions
+                   ORDER BY owner,portfolio_id,symbol,trade_date,ledger_sequence"""
+            ).fetchall()
+            balances = {}
+            for row in rows:
+                key = (row["owner"], row["portfolio_id"], row["symbol"])
+                quantity = int(Decimal(row["quantity"]))
+                balance = balances.get(key, 0)
+                balance = balance + quantity if row["side"] == "BUY" else balance - quantity
+                if balance < 0:
+                    raise ValueError("historical sells exceed buys for " + row["symbol"])
+                balances[key] = balance
+            con.executemany(
+                """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
+                   VALUES (?,?,?,?)""",
+                [(owner, portfolio_id, symbol, str(quantity))
+                 for (owner, portfolio_id, symbol), quantity in balances.items()],
+            )
+            con.execute(
+                "INSERT INTO portfolio_metadata(key,value) VALUES ('position_balances_v1','complete')"
+            )
         con.commit()
     return con
 
@@ -260,6 +267,8 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
     qty = _decimal(quantity, "quantity")
     if qty != qty.to_integral_value():
         raise ValueError("quantity must be a positive whole share count")
+    if qty > MAX_TRANSACTION_QUANTITY:
+        raise ValueError("quantity exceeds supported whole-share limit")
     unit_price = _decimal(price, "price")
     fee = _decimal(fees, "fees", allow_zero=True)
     date_text = str(trade_date)

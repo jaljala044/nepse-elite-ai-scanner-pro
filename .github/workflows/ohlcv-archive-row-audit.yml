@@ -5,8 +5,16 @@ on:
     branches: [main]
     paths:
       - "backend/audit_ohlcv_archives.py"
+      - "backend/tests/test_audit_ohlcv_archives.py"
+      - "backend/build_market_date_crosscheck.py"
+      - "backend/tests/test_market_date_crosscheck.py"
+      - "scripts/validate_ohlcv_exception_ledger.py"
+      - "tests/test_ohlcv_exception_ledger.py"
+      - "data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json"
       - "backend/build_ohlcv_exception_ledger.py"
       - "backend/tests/test_build_ohlcv_exception_ledger.py"
+      - "scripts/validate_ohlcv_exception_ledger.py"
+      - "tests/test_ohlcv_exception_ledger.py"
       - "backend/app/session_calendar.py"
       - "backend/tests/test_session_calendar.py"
       - "backend/tests/test_audit_ohlcv_archives.py"
@@ -31,6 +39,19 @@ on:
       - "backend/tests/test_market_date_crosscheck.py"
       - "backend/tests/test_crosscheck_ohlcv_socrateai.py"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/ohlcv-archive-row-audit.yml"
+      - "backend/build_ohlcv_exception_ledger.py"
+      - "scripts/validate_ohlcv_exception_ledger.py"
+      - "tests/test_ohlcv_exception_ledger.py"
+      - "backend/tests/test_build_ohlcv_exception_ledger.py"
+      - "backend/audit_ohlcv_archives.py"
+      - "backend/tests/test_audit_ohlcv_archives.py"
+      - "backend/build_market_date_crosscheck.py"
+      - "backend/tests/test_market_date_crosscheck.py"
+      - "data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json"
   workflow_dispatch:
 
 permissions:
@@ -60,8 +81,31 @@ jobs:
           python backend/audit_ohlcv_archives.py \
             --repo jaljala044/nepse-smc-data \
             --repo jaljala044/nepse-history-starter \
+            --repo-commit jaljala044/nepse-smc-data=ef9e217cd143f840ab22521b51293284d8e7a063 \
+            --repo-commit jaljala044/nepse-history-starter=6b8042e6602efad678743fd585c9b1f960dd0d4a \
             --workers 8 \
+            --report-only \
             --output data/reports/ohlcv-archive-audit.json
+      - name: Verify audit findings remain visible and certification gate stays closed
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.json') != ''
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/reports/ohlcv-archive-audit.json").read_text())
+          totals = report["quality_totals"]
+          assert report["gate"] == "FAIL", "unresolved source data must not be certified"
+          assert totals["invalid_rows"] == 1331, totals
+          assert totals["repeated_adjacent_calendar_rows"] == 196542, totals
+          assert totals["cross_source_conflicts"] == 1, totals
+          assert totals["file_blob_differences"] == 25, totals
+          assert totals["download_errors"] == 0, totals
+          weekly = totals["repeated_weekly_closure_rows"]
+          trading = totals["repeated_scheduled_trading_weekday_rows"]
+          unclassified = totals["unclassified_calendar_rows"]
+          assert weekly + trading + unclassified == totals["repeated_adjacent_calendar_rows"], totals
+          print(json.dumps({"audit_report_reproducible": True, "certification_gate": report["gate"], "quality_totals": totals}, indent=2))
+          PY
       - name: Cross-check flagged rows against SocrateAI unadjusted EOD
         if: always()
         run: |
@@ -78,7 +122,16 @@ jobs:
             --input data/reports/ohlcv-archive-audit.json \
             --external-input data/reports/ohlcv-socrateai-crosscheck.json \
             --json-output data/reports/ohlcv-exception-ledger.json \
-            --csv-output data/reports/ohlcv-exception-ledger.csv
+            --csv-output data/reports/ohlcv-exception-ledger.csv \
+            --expected-conflicts 1
+      - name: Validate generated ledger against exact December 2026 snapshot profile
+        if: always() && hashFiles('data/reports/ohlcv-exception-ledger.json', 'data/reports/ohlcv-exception-ledger.csv') != ''
+        run: |
+          python scripts/validate_ohlcv_exception_ledger.py \
+            --json data/reports/ohlcv-exception-ledger.json \
+            --csv data/reports/ohlcv-exception-ledger.csv \
+            --profile snapshot-2026-12-18
+          touch data/reports/ohlcv-exception-ledger.validated
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()
         run: |
@@ -103,6 +156,7 @@ jobs:
               --recent-index-dates 120 \
               --workers 8 \
               "${args[@]}" \
+              --anomaly-quarantine data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json \
               --output data/reports/market-date-crosscheck.json
           else
             echo "No OHLCV audit report was produced; cannot build date cross-check."
@@ -137,15 +191,13 @@ jobs:
         run: |
           python backend/probe_nepse_public_notices.py \
             --output-dir data/reports/nepse-public-notices
-      - name: Upload OHLCV audit report
+      - name: Upload OHLCV audit diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: nepse-ohlcv-row-audit
+          name: nepse-ohlcv-row-audit-diagnostics
           path: |
             data/reports/ohlcv-archive-audit.json
-            data/reports/ohlcv-exception-ledger.json
-            data/reports/ohlcv-exception-ledger.csv
             data/reports/ohlcv-socrateai-crosscheck.json
             data/reports/market-date-crosscheck.json
             data/reports/yonepse-index-crosscheck.json
@@ -154,3 +206,13 @@ jobs:
             artifacts/source-manifests/*.jsonl
           if-no-files-found: warn
           retention-days: 30
+      - name: Upload validated OHLCV exception ledger
+        if: always() && hashFiles('data/reports/ohlcv-exception-ledger.validated') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nepse-ohlcv-exception-ledger-validated
+          path: |
+            data/reports/ohlcv-exception-ledger.json
+            data/reports/ohlcv-exception-ledger.csv
+          if-no-files-found: error
+          retention-days: 90

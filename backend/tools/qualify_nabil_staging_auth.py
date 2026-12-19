@@ -32,6 +32,12 @@ def _safe_payload(payload):
     status = payload.get("status")
     if isinstance(status, str) and status in {"OK", "ok", "UNAVAILABLE", "RESEARCH_ONLY", "RESEARCH_ONLY_UNAVAILABLE"}:
         safe["status"] = status
+    detail = payload.get("detail")
+    if isinstance(detail, str) and detail in {
+        "Candidate identity unavailable",
+        "Candidate identity source unavailable",
+    }:
+        safe["detail"] = detail
     if payload.get("symbol") == "NABIL":
         safe["symbol"] = "NABIL"
     for key in ("research_only", "certified", "production_eligible", "production_promotion_allowed"):
@@ -77,11 +83,16 @@ def _route_contract(name: str, result: dict) -> bool:
     if not isinstance(payload, dict):
         return False
     code = result.get("status")
-    keys = set(payload.get("body_keys", []))
-    # The staging image deliberately has no certified candidate identity/data.
-    # A sanitized 404/503 with a FastAPI detail field is a valid fail-closed
-    # route response, not an authentication failure.
-    unavailable = code in {404, 503} and "detail" in keys
+    detail = payload.get("detail")
+    # Accept only the route's known fail-closed identity responses. FastAPI's
+    # generic {"detail":"Not Found"} must not make an absent route pass.
+    unavailable = (
+        code in {404, 503}
+        and detail in {
+            "Candidate identity unavailable",
+            "Candidate identity source unavailable",
+        }
+    )
     if name == "candidate_history":
         if unavailable:
             return True

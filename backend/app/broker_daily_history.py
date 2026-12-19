@@ -370,9 +370,11 @@ class BrokerDailyHistoryStore:
                        CAST(amount AS VARCHAR), CAST(quantity AS VARCHAR), source_id,
                        evidence_id, source_payload_sha256, source_row_count,
                        CAST(coverage_ratio AS VARCHAR), batch_id,
-                       CAST(available_at AS VARCHAR), status, raw_capture_sha256,
-                       raw_capture_batch_id, CAST(raw_capture_captured_at AS VARCHAR),
-                       CAST(raw_capture_available_at AS VARCHAR), raw_record_lineage_json,
+                       CAST(available_at AT TIME ZONE 'UTC' AS VARCHAR) || '+00',
+                       status, raw_capture_sha256, raw_capture_batch_id,
+                       CAST(raw_capture_captured_at AT TIME ZONE 'UTC' AS VARCHAR) || '+00',
+                       CAST(raw_capture_available_at AT TIME ZONE 'UTC' AS VARCHAR) || '+00',
+                       raw_record_lineage_json,
                        parser_name, parser_version, reconciliation_sha256
                 FROM broker_daily_observations
                 WHERE session_date <= ? AND available_at <= ?

@@ -10,7 +10,9 @@ from unittest.mock import patch
 from app.source_trust_registry import (
     append_promotion_event, verify_promotion_ledger_text,
 )
-from app.promotion_ledger_rotation import _assert_history_budget, _write_immutable_at
+from app.promotion_ledger_rotation import (
+    _assert_history_budget, _find_historical_decision, _write_immutable_at,
+)
 from app.promotion_ledger_checkpoint import (
     build_rollback_compatible_checkpoint,
     verify_rollback_compatible_checkpoint,
@@ -532,6 +534,26 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             legacy.write_bytes(b"legacy read-only ledger")
             legacy.chmod(0o644)
             _assert_history_budget(root, [])
+
+    def test_history_discovery_ignores_legacy_0644_flat_file_and_orphan_staging(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            legacy = root / "legacy-flat-ledger.jsonl"
+            legacy.write_text("not a rotation manifest\\n", encoding="utf-8")
+            legacy.chmod(0o644)
+            staging = root / ".rotation-tmp"
+            staging.mkdir(mode=0o700)
+            (staging / "manifest-g1-abandoned.tmp").write_bytes(b"partial manifest")
+            current = {
+                "rotation_generation": 1,
+                "rotation_manifest_sha256": "a" * 64,
+                "rotation_previous_manifest_sha256": None,
+                "rotation_manifest_path": str(root / "manifest-g1.json"),
+            }
+            with self.assertRaisesRegex(
+                ValueError, "rotation_history_manifest_link_missing_or_ambiguous",
+            ):
+                _find_historical_decision(current, root, {}, "pending-revocation")
 
     def test_rotation_budget_counts_legacy_named_large_artifacts(self):
         with TemporaryDirectory() as directory:

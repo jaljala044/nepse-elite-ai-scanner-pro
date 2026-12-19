@@ -323,7 +323,7 @@ def rotate_promotion_ledger(
         raise ValueError("rotation_root_must_be_private")
     if type(signing_key) is not bytes or len(signing_key) < 32:
         raise ValueError("rotation_signing_key_invalid")
-    if not isinstance(signer_id, str) or not signer_id.strip():
+    if not isinstance(signer_id, str) or not signer_id.strip() or len(signer_id) > 128:
         raise ValueError("rotation_signer_id_invalid")
 
     config_snapshot = _read_regular_file(str(config), limit=1024 * 1024, private=True)
@@ -459,6 +459,8 @@ def rotate_promotion_ledger(
                 signer_id=signer_id,
                 signing_key=signing_key,
             )
+            if len(manifest) > 256 * 1024:
+                raise ValueError("rotation_manifest_size_limit_exceeded")
             root_fd = os.open(
                 str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
                 | getattr(os, "O_NOFOLLOW", 0),
@@ -496,6 +498,8 @@ def rotate_promotion_ledger(
 
         intermediate = None
         if append_event is not None and len(source_bytes) > MAX_PROMOTION_LEDGER_BYTES:
+            if generation + 1 > MAX_ROTATION_HISTORY_GENERATIONS:
+                raise ValueError("rotation_history_generation_budget_exhausted")
             # The full source is already at the reader limit. First publish a
             # compact generation without the new event, then append the event
             # to that bounded checkpoint and publish the next generation.
@@ -523,6 +527,8 @@ def rotate_promotion_ledger(
             generation += 1
             previous_digest = intermediate["manifest_sha256"]
 
+        if generation > MAX_ROTATION_HISTORY_GENERATIONS:
+            raise ValueError("rotation_history_generation_budget_exhausted")
         published = publish_generation(source_bytes, generation, previous_digest)
         checkpoint_bytes = published["checkpoint_bytes"]
         manifest_bytes = published["manifest_bytes"]

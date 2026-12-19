@@ -409,7 +409,17 @@ def evaluate_reviewed_risk_snapshot(
             if capture is None:
                 return _denied("reviewed_capture_unavailable")
             record, raw_payload = capture
-            envelope_records[rid] = {**deepcopy(record), "payload_bytes": raw_payload}
+            normalized_bytes = json.dumps(
+                record, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+            normalized_digest = normalized_record_sha256(record)
+            envelope_records[rid] = {
+                **deepcopy(record),
+                "payload_bytes": raw_payload,
+                "normalized_record_bytes": normalized_bytes,
+                "normalized_record_sha256": normalized_digest,
+            }
             if record.get("risk_gate_slot") != slot:
                 return _denied("signed_slot_mismatch")
             if slot == "price_history" and record.get("record_type") != "ohlcv":
@@ -487,6 +497,9 @@ def evaluate_reviewed_risk_snapshot(
                 "decision_cutoff": decision_cutoff, "policy_version": _ACTIVE_POLICY_VERSION,
                 "evidence_record_ids": tuple(record_ids),
                 "evidence_sha256s": tuple(r["source_payload_sha256"] for r in records),
+                "evidence_normalized_sha256s": tuple(
+                    r["normalized_record_sha256"] for r in records
+                ),
             }
             return {name: {**gate, **binding} for name, gate in named.items()}
 

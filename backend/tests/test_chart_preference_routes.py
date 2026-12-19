@@ -52,8 +52,15 @@ class ChartPreferenceRouteTests(unittest.TestCase):
         deleted = self.client.delete("/v1/chart-preferences", headers=self.write_headers)
         self.assertEqual(deleted.status_code, 204)
         self.assertIn("no-store", deleted.headers["cache-control"])
-        self.assertEqual(self.client.get("/v1/chart-preferences", headers=self.headers).json()["revision"], 0)
+        after_delete = self.client.get("/v1/chart-preferences", headers=self.headers).json()
+        self.assertEqual(after_delete["revision"], 2)
+        self.assertEqual(after_delete["layouts"], [])
+        self.assertEqual(after_delete["settings"], factory_settings())
         self.assertEqual(self.client.get("/v1/chart-preferences", headers=other).json()["revision"], 0)
+        stale = self.client.put("/v1/chart-preferences", headers=self.write_headers,
+                                json={"expected_revision": 1, "snapshot": self.snapshot()})
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(stale.json()["detail"]["current"]["revision"], 2)
 
     def test_stale_write_returns_current_snapshot_without_overwriting(self):
         first = self.client.put("/v1/chart-preferences", headers=self.write_headers,
@@ -67,6 +74,17 @@ class ChartPreferenceRouteTests(unittest.TestCase):
         self.assertEqual(stale.json()["detail"]["current"]["revision"], 1)
         self.assertEqual(self.client.get("/v1/chart-preferences", headers=self.headers)
                          .json()["settings"]["periods"]["rsi"], 14)
+
+    def test_delete_preserves_monotonic_revision_for_stale_clients(self):
+        saved = self.client.put("/v1/chart-preferences", headers=self.write_headers,
+            json={"expected_revision": 0, "snapshot": self.snapshot()})
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(self.client.delete("/v1/chart-preferences", headers=self.write_headers).status_code, 204)
+        current = self.client.get("/v1/chart-preferences", headers=self.headers).json()
+        self.assertEqual(current["revision"], 2)
+        stale = self.client.put("/v1/chart-preferences", headers=self.write_headers,
+            json={"expected_revision": 1, "snapshot": self.snapshot()})
+        self.assertEqual(stale.status_code, 409)
 
     def test_mutations_require_exact_same_origin(self):
         bad = {**self.headers, "Origin": "https://attacker.example"}

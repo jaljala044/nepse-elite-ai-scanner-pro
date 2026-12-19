@@ -215,7 +215,6 @@ def write_overlay(ledger_path: Path, external_path: Path, json_path: Path, csv_p
     overlay = build_overlay(ledger, external)
     json_path.parent.mkdir(parents=True, exist_ok=True)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
-    json_path.write_text(json.dumps(overlay, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     fields = [
         "exception_id", "symbol", "trade_date", "candidate_status",
         "source_repository", "source_commit_sha", "source_path", "source_file_sha256",
@@ -242,6 +241,8 @@ def write_overlay(ledger_path: Path, external_path: Path, json_path: Path, csv_p
                 "canonical_promotion_allowed": "false", "training_use_allowed": "false",
                 "production_use_allowed": "false",
             })
+    # Publish the JSON sidecar only after the CSV is fully written.
+    json_path.write_text(json.dumps(overlay, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return overlay
 
 

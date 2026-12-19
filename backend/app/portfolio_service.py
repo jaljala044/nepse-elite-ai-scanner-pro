@@ -579,15 +579,12 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
         if owner_rule_count >= ALERT_RULES_PER_OWNER_LIMIT:
             raise ValueError("owner alert rule limit reached")
 
-        # Exact whole-share balance is maintained transactionally with the
-        # immutable ledger. This constant-time lookup keeps alert creation's
-        # writer-held work independent of ledger history length.
-        balance_row = con.execute(
-            """SELECT quantity FROM portfolio_position_balances
-               WHERE owner=? AND portfolio_id=? AND symbol=?""",
-            (owner, portfolio_id, ticker),
-        ).fetchone()
-        open_quantity = int(Decimal(balance_row["quantity"])) if balance_row else 0
+        # Re-validate the immutable chronological ledger before trusting a
+        # cached balance. A corrupt/backdated ledger must fail closed rather
+        # than create an alert against a stale position projection.
+        positions = _calculate_positions(con, owner, portfolio_id)
+        position = positions.get(ticker)
+        open_quantity = int(Decimal(position["quantity"])) if position else 0
         if open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(

@@ -101,7 +101,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_analytics_endpoints_require_authentication(self):
-        for path in (f"/v1/portfolios/{self.pid}/dashboard",
+        for path in (f"/v1/portfolios/{self.pid}/dashboard?as_of=2026-11-30",
                      f"/v1/portfolios/{self.pid}/report",
                      f"/v1/portfolios/{self.pid}/alerts",
                      f"/v1/portfolios/{self.pid}/export/transactions"):
@@ -143,7 +143,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         listed = self.client.get(f"/v1/portfolios/{self.pid}/alerts",
                                  headers=self.headers).json()["alerts"]
         self.assertEqual(len(listed), 1)
-        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
+        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate?as_of=2026-11-30",
                                      headers=self.headers, json={})
         self.assertEqual(evaluated.status_code, 200)
         result = evaluated.json()["results"][0]

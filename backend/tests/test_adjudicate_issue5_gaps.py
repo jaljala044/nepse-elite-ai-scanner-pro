@@ -91,6 +91,28 @@ class Issue5EvidenceAdjudicationTests(unittest.TestCase):
         self.assertTrue(row["point_in_time_eligible_at_cutoff"])
         self.assertFalse(row["canonical_promotion_allowed"])
 
+    def test_legacy_input_does_not_enter_adjudication_totals_or_assign_no_trade(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            legacy_day = "2014-12-31"
+            retained_day = "2015-01-01"
+            legacy = self.evidence(
+                trade_date=legacy_day, effective_from=legacy_day, effective_to=legacy_day,
+            )
+            gaps = self.write(root / "gaps.csv", GAP_FIELDS,
+                              [self.gap(day=legacy_day), self.gap(day=retained_day)])
+            evidence = self.write(root / "evidence.csv", EVIDENCE_FIELDS, [legacy])
+            report = adjudicate(gaps, evidence)
+            self.assertEqual(report["gap_source_rows"], 1)
+            self.assertEqual(report["evidence_rows"], 0)
+            self.assertEqual(report["unique_symbol_date_keys"], 1)
+            self.assertEqual([row["trade_date"] for row in report["results"]], [retained_day])
+            self.assertNotIn("verified_no_trade", report["disposition_counts"])
+            self.assertEqual(report["legacy_audit_scope"], {
+                "end_exclusive": retained_day, "gap_source_rows": 1,
+                "unique_symbol_date_keys": 1, "evidence_rows": 1,
+            })
+
     def test_official_suspension_and_not_listed_are_distinct(self):
         suspended = self.run_case([self.evidence("official_suspension")])
         not_listed = self.run_case([self.evidence("official_not_listed")])

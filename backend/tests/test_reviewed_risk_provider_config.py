@@ -328,5 +328,400 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             load_reviewed_risk_provider(self.config)
 
 
+    def test_rotation_publisher_requires_writer_quiescence_attestation(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-not-quiesced"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        with self.assertRaisesRegex(
+            ValueError, "rotation_requires_all_ledger_writers_quiesced",
+        ):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root,
+                signer_id="publisher-test",
+                signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
+            )
+
+    def test_rotation_publisher_atomically_pins_and_supports_two_generations(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        from app.source_trust_registry import active_promoted_record_ids
+
+        # Add a real active record and update the operator's current ledger pins.
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-a",
+            "action": "promote", "record_id": "record-a", "accepted": True,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-b",
+            "action": "promote", "record_id": "record-b", "accepted": True,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-reject-b",
+            "action": "reject", "record_id": "record-b", "accepted": False,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-c",
+            "action": "promote", "record_id": "record-c", "accepted": True,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-revoke-c",
+            "action": "revoke", "record_id": "record-c", "accepted": False,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-d-1",
+            "action": "promote", "record_id": "record-d", "accepted": True,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-revoke-d",
+            "action": "revoke", "record_id": "record-d", "accepted": False,
+        })
+        append_promotion_event(self.ledger, {
+            "decision_id": "synthetic-rotation-promote-d-2",
+            "action": "promote", "record_id": "record-d", "accepted": True,
+        })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+        before = active_promoted_record_ids(self.ledger)
+        self.assertEqual(before, {"record-a", "record-d"})
+
+        def legacy_reader_active(path):
+            from app.source_trust_registry import verify_promotion_ledger_text
+            audit = verify_promotion_ledger_text(Path(path).read_text())
+            if not audit["valid"]:
+                raise ValueError("legacy reader rejected checkpoint")
+            active = set()
+            for event in audit["events"]:
+                record_id = event.get("record_id")
+                if event.get("action") == "promote" and event.get("accepted") is True:
+                    active.add(record_id)
+                elif event.get("action") == "revoke":
+                    active.discard(record_id)
+            return active
+
+        rotation_root = self.root / "rotation-published"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"publisher-test-signing-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="publisher-test", signing_key=key,
+        )
+        self.assertEqual(first["generation"], 1)
+        # A checkpoint is immutable after handoff until a continuation
+        # protocol can advance the signed generation and provider pins.
+        with self.assertRaisesRegex(
+            ValueError, "promotion_ledger_checkpoint_requires_continuation_protocol",
+        ):
+            append_promotion_event(Path(first["checkpoint_path"]), {
+                "decision_id": "must-not-append-after-rotation",
+                "action": "promote", "record_id": "record-e", "accepted": True,
+            })
+        self.assertEqual(
+            active_promoted_record_ids(Path(first["checkpoint_path"])), before,
+        )
+        self.assertEqual(legacy_reader_active(first["checkpoint_path"]), before)
+        self.assertEqual(
+            load_reviewed_risk_provider(self.config)._config["ledger_head"],
+            first["ledger_head"],
+        )
+
+        # The second generation archives the first checkpoint, not the
+        # original full ledger, while retaining the same active-record state.
+        second = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="publisher-test", signing_key=key,
+        )
+        self.assertEqual(second["generation"], 2)
+        self.assertEqual(
+            active_promoted_record_ids(Path(second["checkpoint_path"])), before,
+        )
+        self.assertEqual(legacy_reader_active(second["checkpoint_path"]), before)
+        self.assertTrue(Path(first["archive_path"]).is_file())
+        self.assertTrue(Path(first["checkpoint_path"]).is_file())
+        self.assertTrue(Path(second["archive_path"]).is_file())
+        self.assertEqual(
+            load_reviewed_risk_provider(self.config)._config["ledger_head"],
+            second["ledger_head"],
+        )
+        self.assertEqual(
+            (Path(second["archive_path"]).stat().st_mode & 0o777), 0o400,
+        )
+
+    def test_rotation_continuation_appends_revoke_and_retries_idempotently(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        from app.source_trust_registry import active_promoted_record_ids
+
+        append_promotion_event(self.ledger, {
+            "decision_id": "continuation-initial-promote",
+            "action": "promote", "record_id": "record-continuation",
+            "accepted": True,
+        })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+
+        rotation_root = self.root / "rotation-continuation"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"continuation-test-signing-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="continuation-test", signing_key=key,
+        )
+        self.assertEqual(
+            active_promoted_record_ids(Path(first["checkpoint_path"])),
+            {"record-continuation"},
+        )
+
+        event = {
+            "decision_id": "continuation-reject",
+            "action": "reject", "record_id": "record-continuation",
+            "accepted": False,
+        }
+        second = append_promotion_event(
+            Path(first["checkpoint_path"]), event,
+            rotation_config_path=self.config,
+            rotation_root=rotation_root,
+            rotation_signer_id="continuation-test",
+            rotation_signing_key=key,
+        )
+        self.assertFalse(second["idempotent"])
+        self.assertEqual(second["generation"], 2)
+        self.assertEqual(active_promoted_record_ids(Path(second["checkpoint_path"])), set())
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(provider._config["ledger_head"], second["ledger_head"])
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)
+
+        # A writer holding the prior immutable checkpoint path can safely
+        # continue: the config pin is authoritative and the publisher re-reads
+        # the current generation while holding the stable sidecar lock.
+        third = append_promotion_event(
+            Path(first["checkpoint_path"]),
+            {
+                "decision_id": "continuation-repromote",
+                "action": "promote", "record_id": "record-continuation",
+                "accepted": True,
+            },
+            rotation_config_path=self.config,
+            rotation_root=rotation_root,
+            rotation_signer_id="continuation-test",
+            rotation_signing_key=key,
+        )
+        self.assertEqual(third["generation"], 3)
+        self.assertEqual(
+            active_promoted_record_ids(Path(third["checkpoint_path"])),
+            {"record-continuation"},
+        )
+
+        retry = append_promotion_event(
+            Path(first["checkpoint_path"]), event,
+            rotation_config_path=self.config,
+            rotation_root=rotation_root,
+            rotation_signer_id="continuation-test",
+            rotation_signing_key=key,
+        )
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(retry["generation"], 3)
+        self.assertEqual(
+            load_reviewed_risk_provider(self.config)._config["ledger_head"],
+            third["ledger_head"],
+        )
+
+    def test_continuation_crash_before_pin_keeps_previous_generation_authoritative(self):
+        from app.promotion_ledger_rotation import (
+            append_rotated_promotion_event, rotate_promotion_ledger,
+        )
+        from app.source_trust_registry import active_promoted_record_ids
+
+        append_promotion_event(self.ledger, {
+            "decision_id": "crash-continuation-promote",
+            "action": "promote", "record_id": "record-crash",
+            "accepted": True,
+        })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+
+        rotation_root = self.root / "rotation-continuation-crash"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"continuation-crash-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="continuation-crash", signing_key=key,
+        )
+        before_config = self.config.read_bytes()
+
+        def crash(boundary):
+            if boundary == "manifest_fsync":
+                raise RuntimeError("simulated continuation crash before pin")
+
+        with self.assertRaisesRegex(RuntimeError, "continuation crash"):
+            append_rotated_promotion_event(
+                self.config,
+                {
+                    "decision_id": "crash-continuation-revoke",
+                    "action": "revoke", "record_id": "record-crash",
+                    "accepted": False,
+                },
+                rotation_root=rotation_root,
+                signer_id="continuation-crash",
+                signing_key=key,
+                failure_hook=crash,
+            )
+        self.assertEqual(self.config.read_bytes(), before_config)
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
+        self.assertEqual(
+            active_promoted_record_ids(Path(first["checkpoint_path"])),
+            {"record-crash"},
+        )
+
+    def test_rotation_continuation_compacts_before_capacity_blocked_revocation(self):
+        import app.promotion_ledger_rotation as rotation
+        from app.source_trust_registry import active_promoted_record_ids
+
+        for index in range(60):
+            append_promotion_event(self.ledger, {
+                "decision_id": f"capacity-fill-{index}",
+                "action": "promote", "record_id": "record-at-capacity",
+                "accepted": True,
+            })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+
+        rotation_root = self.root / "rotation-capacity"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"capacity-test-signing-key-material-at-least-32-bytes"
+        source_size = self.ledger.stat().st_size
+        with patch.object(rotation, "MAX_PROMOTION_LEDGER_BYTES", source_size + 1):
+            result = append_promotion_event(
+                self.ledger,
+                {
+                    "decision_id": "capacity-critical-revocation",
+                    "action": "revoke", "record_id": "record-at-capacity",
+                    "accepted": False,
+                },
+                rotation_config_path=self.config,
+                rotation_root=rotation_root,
+                rotation_signer_id="capacity-test",
+                rotation_signing_key=key,
+            )
+
+        self.assertFalse(result["idempotent"])
+        self.assertEqual(result["intermediate_generation"], 1)
+        self.assertEqual(result["generation"], 2)
+        self.assertEqual(active_promoted_record_ids(Path(result["checkpoint_path"])), set())
+        self.assertTrue(list(rotation_root.glob("archive-g1-*.jsonl")))
+        self.assertTrue(list(rotation_root.glob("archive-g2-*.jsonl")))
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 2)
+        self.assertEqual(provider._config["ledger_head"], result["ledger_head"])
+
+    def test_rotation_publisher_failure_before_pin_keeps_old_config(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-crash"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        original_config = self.config.read_bytes()
+
+        def crash(boundary):
+            if boundary == "manifest_fsync":
+                raise RuntimeError("simulated process crash")
+
+        with self.assertRaisesRegex(RuntimeError, "simulated process crash"):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
+                signer_id="publisher-test",
+                signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
+                failure_hook=crash,
+            )
+        self.assertEqual(self.config.read_bytes(), original_config)
+        self.assertEqual(
+            load_reviewed_risk_provider(self.config)._config["ledger_head"],
+            self.ledger_head,
+        )
+        self.assertTrue(list(rotation_root.glob("archive-g1-*.jsonl")))
+        self.assertTrue(list(rotation_root.glob("checkpoint-g1-*.jsonl")))
+
+    def test_rotation_publisher_failure_after_atomic_pin_keeps_new_config_valid(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-crash-after-pin"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+
+        def crash(boundary):
+            if boundary == "config_atomic_replace":
+                raise RuntimeError("simulated crash after replace")
+
+        with self.assertRaisesRegex(RuntimeError, "simulated crash after replace"):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
+                signer_id="publisher-test",
+                signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
+                failure_hook=crash,
+            )
+        provider = load_reviewed_risk_provider(self.config)
+        self.assertEqual(provider._config["ledger_path"].name.startswith("checkpoint-g1-"), True)
+
+    def test_rotation_failure_injection_at_each_publication_boundary(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        original = self.config.read_bytes()
+        boundaries = (
+            "archive_fsync", "checkpoint_fsync", "manifest_fsync",
+            "artifact_directory_fsync", "config_temp_fsync",
+            "config_atomic_replace",
+        )
+        key = b"publisher-test-signing-key-material-at-least-32-bytes"
+        for boundary in boundaries:
+            with self.subTest(boundary=boundary):
+                self.config.write_bytes(original)
+                self.config.chmod(0o600)
+                rotation_root = self.root / ("rotation-boundary-" + boundary)
+                rotation_root.mkdir(mode=0o700)
+                rotation_root.chmod(0o700)
+
+                def crash(observed):
+                    if observed == boundary:
+                        raise RuntimeError("injected:" + boundary)
+
+                with self.assertRaisesRegex(RuntimeError, "injected:"):
+                    rotate_promotion_ledger(
+                        self.config, rotation_root=rotation_root,
+                        writers_quiesced=True, signer_id="publisher-test",
+                        signing_key=key, failure_hook=crash,
+                    )
+                provider = load_reviewed_risk_provider(self.config)
+                if boundary == "config_atomic_replace":
+                    self.assertTrue(
+                        provider._config["ledger_path"].name.startswith("checkpoint-g1-"),
+                    )
+                else:
+                    self.assertEqual(
+                        self.config.read_bytes(), original,
+                    )
+                    self.assertEqual(
+                        provider._config["ledger_head"], self.ledger_head,
+                    )
+
 if __name__ == "__main__":
     unittest.main()

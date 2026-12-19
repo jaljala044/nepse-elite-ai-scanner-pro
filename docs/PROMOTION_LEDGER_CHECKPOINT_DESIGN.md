@@ -93,9 +93,11 @@ archives the currently pinned checkpoint, links to the previous manifest digest,
 and reprojects the active set. The provider pins the current generation and
 validates its archive/checkpoint pair. Idempotent decision lookup verifies the
 entire signed predecessor chain, including archives and checkpoints, using the
-configured signer-key history. Format-1 checkpoints retain their original source-byte SHA-256 marker
-derivation; new checkpoints use format 2 and the same source-byte marker
-encoding.
+configured signer-key history. New rotations continue to emit format-1 checkpoints with the original
+source-byte SHA-256 marker so the previously deployed provider can verify the
+signed archive and continue writing. Format 2 remains accepted by this version
+but is not emitted until a separately versioned rollback-compatibility contract
+is deployed across all supported writers and readers.
 
 Synthetic tests cover artifact tampering, provider startup, create-only
 publication, multi-generation active-set compatibility, signed continuation

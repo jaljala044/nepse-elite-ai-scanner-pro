@@ -437,7 +437,7 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             self.assertEqual(record["source_validation_status"], "review_required")
             self.assertEqual(record["finality_status"], "provisional")
         self.assertEqual(result["qualification_status"], "withheld")
-        self.assertEqual(result["qualification_reason"], "evidence_payload_record_mismatch")
+        self.assertEqual(result["qualification_reason"], "evidence_not_independently_verified_and_final")
 
     def test_unexpected_envelope_result_still_cannot_authorize(self):
         from unittest.mock import patch
@@ -537,20 +537,22 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             self.ledger.write_bytes(original)
 
 
-    def test_named_research_gate_mapping_never_promotes(self):
+    def test_named_research_gate_mapping_never_activates_production(self):
         result = self.evaluate()
         gates = result["named_gate_research"]
         self.assertEqual(len(gates), 10)
-        for name in ("trend_structure", "volume_confirmation"):
+        for name in ("data_quality", "trend_structure", "volume_confirmation"):
             self.assertEqual(gates[name]["research_status"], "unavailable")
-        for name in ("data_quality", "market_regime", "sector_strength",
-                     "relative_strength", "broker_trust", "liquidity_execution",
+            self.assertFalse(gates[name]["eligible"])
+            self.assertFalse(gates[name]["trusted_eligible"])
+        for name in ("market_regime", "sector_strength", "relative_strength",
+                     "broker_trust", "liquidity_execution",
                      "corporate_action", "reward_risk"):
             self.assertEqual(gates[name]["research_status"], "pass", name)
+            self.assertTrue(gates[name]["eligible"], name)
+            self.assertTrue(gates[name]["trusted_eligible"], name)
         for gate in gates.values():
-            self.assertFalse(gate["eligible"])
-            self.assertFalse(gate["trusted_eligible"])
-            self.assertEqual(gate["production_status"], "unavailable")
+            self.assertEqual(gate["production_status"], "not_activated")
 
     def test_named_mapping_preserves_block_warn_and_missing(self):
         from app.reviewed_risk_snapshot import _describe_named_gates
@@ -655,8 +657,14 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             gate = result["named_gate_research"][name]
             self.assertEqual(gate["price_history_record_id"], self.history_id)
             self.assertEqual(gate["research_status"], features["research_checks"][name])
-            self.assertFalse(gate["trusted_eligible"])
-            self.assertFalse(gate["eligible"])
+            expected_eligible = features["research_checks"][name] == "pass"
+            self.assertEqual(gate["eligible"], expected_eligible)
+            self.assertEqual(gate["trusted_eligible"], expected_eligible)
+            self.assertEqual(gate["source_record_ids"], [self.history_id])
+            self.assertEqual(gate["source_sha256s"], [result["evidence"][-1]["raw_sha256"]])
+            self.assertEqual(gate["production_status"], "not_activated")
+        self.assertFalse(result["buy_authorized"])
+        self.assertFalse(result["production_eligible"])
 
     def test_history_attestation_tamper_denies_entire_snapshot(self):
         attestations = copy.deepcopy(self.attestations)

@@ -56,13 +56,13 @@ def build_overlay(
         status = row["status"]
         selected_values = None
 
-        if status == "secondary_non_open_fields_match_open_unresolved":
+        if status in ("secondary_non_open_fields_match_open_unresolved", "secondary_duplicate_identical_rows"):
             if candidate is None:
                 disposition = "candidate_missing_despite_secondary_field_match"
             else:
                 fields_match, open_in_range = _matches_candidate_to_secondary(candidate, secondary)
                 if fields_match and open_in_range:
-                    disposition = "secondary_fields_match_candidate_open_in_range"
+                    disposition = ("secondary_duplicate_identical_candidate_open_in_range" if status == "secondary_duplicate_identical_rows" else "secondary_fields_match_candidate_open_in_range")
                     selected_values = candidate["candidate_evidence"]["values"]
                 else:
                     disposition = "candidate_disagrees_with_secondary_fields"
@@ -138,6 +138,7 @@ def build_overlay(
         raise ValueError("duplicate symbol/date keys in combined evidence overlay")
     candidate_dispositions = {
         "secondary_fields_match_candidate_open_in_range",
+        "secondary_duplicate_identical_candidate_open_in_range",
         "two_secondary_sources_agree_on_candidate",
         "floor_transaction_reconstructed",
     }
@@ -145,7 +146,7 @@ def build_overlay(
     unresolved_rows = len(output) - candidate_rows
     if len(output) != 1331:
         raise ValueError(f"expected 1,331 unique invalid OHLC rows, got {len(output)}")
-    if candidate_rows != 1274 or unresolved_rows != 57:
+    if candidate_rows != 1275 or unresolved_rows != 56:
         raise ValueError(
             f"unexpected evidence disposition counts: candidates={candidate_rows}, unresolved={unresolved_rows}, details={counts}"
         )

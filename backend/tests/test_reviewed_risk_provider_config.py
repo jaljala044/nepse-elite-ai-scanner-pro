@@ -569,6 +569,42 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
             third["ledger_head"],
         )
 
+    def test_rotation_signer_id_length_is_rejected_before_publication(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        rotation_root = self.root / "rotation-oversized-signer"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        with self.assertRaisesRegex(ValueError, "rotation_signer_id_invalid"):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
+                signer_id="x" * (256 * 1024),
+                signing_key=b"oversized-signer-test-key-material-at-least-32-bytes",
+            )
+        self.assertFalse(any(rotation_root.iterdir()))
+
+    def test_generation_budget_is_checked_before_publishing_next_generation(self):
+        from unittest.mock import patch
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        rotation_root = self.root / "rotation-generation-budget"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"generation-budget-test-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="generation-budget", signing_key=key,
+        )
+        original_config = self.config.read_bytes()
+        with patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_GENERATIONS", 1):
+            with self.assertRaisesRegex(ValueError, "rotation_history_generation_budget_exhausted"):
+                append_promotion_event(
+                    Path(first["checkpoint_path"]),
+                    {"decision_id": "beyond-generation-budget", "action": "revoke",
+                     "record_id": None, "accepted": False},
+                    rotation_config_path=self.config, rotation_root=rotation_root,
+                    rotation_signer_id="generation-budget", rotation_signing_key=key,
+                )
+        self.assertEqual(self.config.read_bytes(), original_config)
+        self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
     def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
         rotation_root = self.root / "rotation-initial-path-retry"
         rotation_root.mkdir(mode=0o700)

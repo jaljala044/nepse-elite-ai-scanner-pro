@@ -382,8 +382,9 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
         existing = _read_regular_file(str(path), limit=len(payload), private=True)
         if existing != payload:
             raise ValueError("rotation_retry_artifact_content_conflict")
-        # Byte-identical complete artifacts are reused and are already counted
-        # in the directory inventory below.
+        # Count an existing exact artifact once, but do not charge the proposed
+        # payload a second time. It will be skipped in the inventory below.
+        total += info.st_size
 
     for item in root.iterdir():
         if not item.name.startswith(("archive-", "checkpoint-", "manifest-")):

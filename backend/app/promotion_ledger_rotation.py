@@ -121,8 +121,9 @@ def _find_historical_decision(
         else:
             matches = []
             for item in root.iterdir():
-                if (item.name.startswith(f"manifest-g{gen}-")
-                        and item.name.endswith(".json")
+                # Accept legacy configured basenames (for example manifest-1.json)
+                # as well as generated manifest-gN-*.json.
+                if (item.name.startswith("manifest-") and item.name.endswith(".json")
                         and item.parent == root and not item.is_symlink()):
                     raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
                     if hashlib.sha256(raw).hexdigest() == expected_digest:
@@ -389,6 +390,13 @@ def rotate_promotion_ledger(
             generation = current["rotation_generation"] + 1
             previous_digest = current["rotation_manifest_sha256"]
             signer_keys = dict(current["rotation_signer_keys_b64"])
+            if signer_id in signer_keys:
+                try:
+                    prior_key = base64.b64decode(signer_keys[signer_id], validate=True)
+                except (ValueError, base64.binascii.Error) as exc:
+                    raise ValueError("rotation_history_signer_keys_invalid") from exc
+                if prior_key != signing_key:
+                    raise ValueError("rotation_signer_id_key_change_requires_new_id")
             signer_keys[signer_id] = base64.b64encode(signing_key).decode("ascii")
         else:
             generation = 1

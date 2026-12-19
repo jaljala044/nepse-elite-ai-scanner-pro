@@ -9,10 +9,16 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 
 const HERE = __dirname;
 const OUT = path.join(HERE, "results", "webkit");
+function currentHead() {
+  return execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: path.resolve(__dirname, "..", ".."), encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"]
+  }).trim();
+}
 fs.mkdirSync(OUT, { recursive: true });
 const PW_DIR = process.env.NEPSE_PLAYWRIGHT || path.resolve(HERE, "..", "..");
 const pw = require(require.resolve("playwright", { paths: [PW_DIR, process.cwd()] }));
@@ -113,7 +119,7 @@ const FOCUS_CONTROLS_JS = `(async () => {
   return out;
 })()`;
 
-const results = { browser: USE_CHROMIUM ? "chromium" : "webkit", started: new Date().toISOString(), scenarios: [] };
+const results = { browser: USE_CHROMIUM ? "chromium" : "webkit", started: new Date().toISOString(), head: currentHead(), scenarios: [] };
 function rec(name, pass, metrics, notes = "") {
   results.scenarios.push({ name, pass, metrics, notes });
   console.log((pass ? "PASS" : "FAIL") + "  " + name + (notes ? "  — " + notes : ""));

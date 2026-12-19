@@ -355,17 +355,44 @@ def _atomic_replace_config(config_path: Path, config_bytes: bytes,
         os.close(directory_fd)
 
 
-def _assert_history_budget(root: Path, additions: list[tuple[bytes, bytes, bytes]]) -> None:
-    """Fail before publication if all proposed generations exceed the retained scan budget."""
-    total = sum(len(archive) + len(checkpoint) + len(manifest)
-                for archive, checkpoint, manifest in additions)
+def _assert_history_budget(root: Path, additions: list[dict]) -> None:
+    """Budget new bytes while allowing exact, immutable pre-pin retry reuse."""
+    proposed: dict[str, bytes] = {}
+    for generation in additions:
+        for name_key, bytes_key in (
+            ("archive_name", "archive_bytes"),
+            ("checkpoint_name", "checkpoint_bytes"),
+            ("manifest_name", "manifest_bytes"),
+        ):
+            name, payload = generation[name_key], generation[bytes_key]
+            if name in proposed and proposed[name] != payload:
+                raise ValueError("rotation_retry_artifact_name_conflict")
+            proposed[name] = payload
+
+    total = 0
+    for name, payload in proposed.items():
+        path = root / name
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            total += len(payload)
+            continue
+        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+            raise ValueError("rotation_history_artifact_type_invalid")
+        existing = _read_regular_file(str(path), limit=len(payload), private=True)
+        if existing != payload:
+            raise ValueError("rotation_retry_artifact_content_conflict")
+        # Byte-identical complete artifacts are reused and are already counted
+        # in the directory inventory below.
+
     for item in root.iterdir():
         if not item.name.startswith(("archive-", "checkpoint-", "manifest-")):
             continue
         info = item.lstat()
         if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
             raise ValueError("rotation_history_artifact_type_invalid")
-        total += info.st_size
+        if item.name not in proposed:
+            total += info.st_size
         if total > MAX_ROTATION_HISTORY_BYTES:
             raise ValueError("rotation_history_byte_budget_exhausted")
     if total > MAX_ROTATION_HISTORY_BYTES:
@@ -537,7 +564,11 @@ def rotate_promotion_ledger(
             checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
             if not checkpoint_audit["valid"] or checkpoint_audit["warnings"]:
                 raise ValueError("rotation_checkpoint_self_verification_failed")
-            suffix = secrets.token_hex(8)
+            # Content-derived names make a retry after a pre-pin crash
+            # converge on the same immutable artifact set.
+            suffix = hashlib.sha256(
+                archive_bytes + b"\\0" + checkpoint
+            ).hexdigest()[:16]
             archive_name = f"archive-g{gen}-{suffix}.jsonl"
             checkpoint_name = f"checkpoint-g{gen}-{suffix}.jsonl"
             manifest_name = f"manifest-g{gen}-{suffix}.json"
@@ -649,16 +680,7 @@ def rotate_promotion_ledger(
         ) + "\n").encode("utf-8")
         if len(updated_bytes) > 1024 * 1024:
             raise ValueError("rotation_provider_config_size_limit_exceeded")
-        additions = []
-        if intermediate is not None:
-            additions.append((
-                intermediate["archive_bytes"], intermediate["checkpoint_bytes"],
-                intermediate["manifest_bytes"],
-            ))
-        additions.append((
-            published["archive_bytes"], published["checkpoint_bytes"],
-            published["manifest_bytes"],
-        ))
+        additions = ([intermediate] if intermediate is not None else []) + [published]
         _assert_history_budget(root, additions)
         if intermediate is not None:
             write_generation(intermediate, "intermediate_")

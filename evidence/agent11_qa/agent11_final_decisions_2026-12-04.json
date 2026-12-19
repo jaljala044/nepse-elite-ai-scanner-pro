@@ -1,0 +1,118 @@
+{
+ "artifact": "agent11_final_decisions_2026-12-04",
+ "auditor": "agent11",
+ "level": "6-incremental",
+ "budget_usd": 0,
+ "matrix": {
+  "rows": 162,
+  "unique_ids": 162,
+  "denominator_change": "156->162: +A8-D01..D06 documented",
+  "counts": {
+   "SYNTHETIC_TEST_PASS": 88,
+   "VERIFIED_COMPLETE": 17,
+   "INTEGRATION_PASS": 16,
+   "PARTIAL": 15,
+   "BLOCKED_EXTERNAL": 26,
+   "NOT_STARTED": 0
+  }
+ },
+ "producer_heads": {
+  "agent1": "05eeadee",
+  "agent2": "5c38e02d",
+  "agent3": "203717ff",
+  "agent4": "c27f02ab",
+  "agent5": "f3ef4208",
+  "agent6": "756f4b80+f1daba64",
+  "agent7": "035db3c1",
+  "agent8": "8889ca95",
+  "agent9": "263bcf79(broken)/8156ef95(last-good)",
+  "agent10": "caf43aae"
+ },
+ "consumer_heads": {
+  "agent11_qa_scanner": "agent11/l5-operational-release-qualification",
+  "agent11_qa_md": [
+   "agent11/l5-masterdata-qa",
+   "agent11/p322-qa",
+   "agent11/l5-a7-qa"
+  ]
+ },
+ "open_defects": {
+  "QA-A3-05": "FIXED@203717ff",
+  "QA-A7-01/02": "FIXED@035db3c1",
+  "QA-A8-04/05": "FIXED@280ba7c6",
+  "QA-A9-01": "OPEN LOW @263bcf79",
+  "QA-A9-02": "OPEN MEDIUM->LOW improved @8156ef95",
+  "QA-A9-03": "PARTIAL \u2014 consumer wired, correction_impact unwired; head broken",
+  "P313": "owner-blocked",
+  "physical_devices": "owner-dependent",
+  "QA-A9-04": "FIXED @9239c668",
+  "QA-A9-05": "OPEN MEDIUM @ba761ce1",
+  "D2": "OPEN HIGH \u2014 verify_operator_token absent",
+  "D3": "OPEN MEDIUM",
+  "D4": "OPEN MEDIUM",
+  "D7/D8": "FIXED @ba761ce1"
+ },
+ "decisions": {
+  "A": "CONDITIONAL",
+  "B": "CONDITIONAL",
+  "C": "CONDITIONAL",
+  "D": "HOLD",
+  "E": "FAILED/DISABLED",
+  "rationale": "L7: A9 head regressed further (QA-A9-04 unfixed @770fb311); two runtime requirements downgraded to PARTIAL; all other producer deltas verified PASS; decisions unchanged pending A9 fix"
+ },
+ "restrictions": "admitted_records=0; production AI recommendations DISABLED; no merges/activations; $0 spent",
+ "l6_update": {
+  "date": "2026-12-04",
+  "latest_heads": {
+   "agent1": "05eeadee",
+   "agent2": "5c38e02d",
+   "agent3": "203717ff",
+   "agent4": "c27f02ab",
+   "agent5": "f3ef4208",
+   "agent6": "756f4b80",
+   "agent7": "035db3c1",
+   "agent8": "8889ca95",
+   "agent9": "263bcf79 BROKEN / last-good 8156ef95",
+   "agent10": "caf43aae"
+  },
+  "new_defects": {
+   "QA-A9-04": "CRITICAL OPEN @263bcf79 \u2014 app.main ImportError (consume_release_bundle/GenerationEligibilityError/GenerationEligibilityError absent from canonical_history_consumer); application cannot start; /v1/research/consumer/* endpoints unreachable"
+  },
+  "defect_status": {
+   "QA-A9-01": "OPEN @263bcf79 (unchanged code, reproduced)",
+   "QA-A9-02": "OPEN improved @8156ef95 (conc p50 1479ms vs seq 167ms, no timeouts)",
+   "QA-A9-03": "PARTIAL \u2014 canonical consumer wired via canonical_runtime @8156ef95; correction_impact still test-only; 263bcf79 wiring attempt breaks app"
+  },
+  "t02_a1": "PASS (942 rows b494ce27; SFCL EQUITY; 8013 TRADED+BENH restricted; INFO stale hash in g11 acceptance block)",
+  "t03_a10": "PASS @caf43aae (667 records, 901 events, all admitted=0, 10/10 tests)",
+  "t04_a2": "PASS @5c38e02d (19/19 PIT service tests; 37 conflicts quarantined; manifest verified)",
+  "t06_a8": "PASS @8889ca95 (27/27 payload hashes, dataset_sha256 exact, eligible=0, unsigned stays BLOCKED)",
+  "t07": "41 rows registered (15 PARTIAL + 26 BLOCKED_EXTERNAL) in agent11_l6_t07_blocker_register_2026-12-04.json",
+  "t05_browser": "BLOCKED tooling \u2014 playwright driver broken; rendered offline/SW/reconnect unexecuted"
+ },
+ "l7_update": {
+  "date": "2026-12-04",
+  "a9_head": "770fb311",
+  "QA-A9-04": "OPEN CRITICAL @770fb311 \u2014 activate/rollback commit did NOT fix ImportError; app cannot start; all runtime unreachable",
+  "matrix": "API-SMOKE + DB-IMPORT-READBACK INTEGRATION_PASS->PARTIAL (runtime unreachable at head); counts now 162 rows: SYNTHETIC 88, VERIFIED 17, INTEGRATION 14, PARTIAL 17, BLOCKED_EXTERNAL 26, NOT_STARTED 0",
+  "producer_deltas": "A2 77d06701 docs-only PASS; A3 9bd1f1da 70/70 tests + tamper-evidence hardening PASS; A4 5ee68cc8 inspected (data-heavy, tools deterministic); A6 1fc525ce odd-lot census PASS; A7 4deac474 PASS + t33 consumer wiring now exists in A9 (agent7_candle_runtime); A8 unchanged 8889ca95",
+  "pending": "QA-A9-01 awaits Agent 6 patch; QA-A9-02 awaits Agent 5 perf; browser tests tooling-blocked; A10/A4 runtime security findings to consume when delivered"
+ },
+ "p0_update": {
+  "date": "2026-12-05",
+  "a9_head": "ba761ce1",
+  "QA-A9-04": "FIXED @9239c668 \u2014 app imports/starts/health/live endpoints verified",
+  "new_defects": {
+   "QA-A9-05": "MEDIUM OPEN \u2014 consumer/status 500 on missing generation_imports table (fresh DB)",
+   "D2/D3/D4/D9/D10": "OPEN per Agent-10 audit retest @ba761ce1 (verify_operator_token absent, status unauthenticated, arbitrary bundle path, exc disclosure, optional cutoff)",
+   "D5/D6": "PARTIAL",
+   "D7/D8": "FIXED @ba761ce1"
+  },
+  "patches_verified_unmerged": {
+   "QA-A9-01": "FIX_VERIFIED @f051881f (A6 branch)",
+   "QA-A9-02": "FIX_VERIFIED @7c3a7e69 (A5 branch) \u2014 cold provider calls 79->7, stampede 1 req/path"
+  },
+  "matrix": "162 rows; API-SMOKE+DB-IMPORT-READBACK remain PARTIAL (consumer endpoints 500); counts unchanged",
+  "decisions": "application_integration CONDITIONAL (D2 blocks all consumer mutations); staging HOLD; production FAILED/DISABLED"
+ }
+}

@@ -124,15 +124,12 @@ class ISABT004CorporateActionPITTests(unittest.TestCase):
 class ISABT008SettlementWindowTests(unittest.TestCase):
     """ISA-BT008 — settlement must advance through verified sessions.
 
-    D-A3-02 residual guard: proceeds whose verified settle_date passes
-    during sessions with no mark and no trade MUST settle. Currently
-    FAILS at 25880264/0ce793b4 — this test documents the defect; it is
-    expected to fail until Agent 3 extends the settlement driver beyond
-    order/mark dates. Marked expectedFailure so suite stays green while
-    preserving the reproduction.
+    D-A3-02 regression guard: proceeds whose verified settle_date passes
+    during sessions with no mark and no trade MUST settle. FIXED at
+    c60df885 — settlement driver now iterates union of valuation dates
+    and all verified session dates.
     """
 
-    @unittest.expectedFailure
     def test_settlement_advances_through_mark_free_verified_sessions(self):
         sess = _sess(n=15)
         orders = [_order("b1", "BUY", 100, 500, sess[0]),

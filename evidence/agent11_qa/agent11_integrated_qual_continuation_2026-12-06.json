@@ -1,0 +1,99 @@
+{
+  "qualification": "Agent 11 — Integrated Release Qualification continuation",
+  "date": "2026-12-06",
+  "budget_usd": 0,
+  "admitted_records": 0,
+  "production_ai": "DISABLED",
+  "production_buy": "DISABLED",
+  "pr562_sync": {
+    "branch": "agent11/final-release-qualification",
+    "previous_head": "6d89697d",
+    "new_head": "dc6bfe2b",
+    "method": "fast-forward push of agent11/l5-operational-release-qualification (26 commits ahead, 0 behind)",
+    "exact_head_ci": {"total": 4, "results": {"unit-tests": "success", "backend-unit-tests": "success", "restart-persistence": "success", "evidence-audit": "success"}, "verdict": "GREEN @dc6bfe2b"}
+  },
+  "coderabbit_pr595_findings": {
+    "head_reviewed": "d086e0f4",
+    "findings": [
+      {"id": "cr-1", "topic": "persist_rejects_unverified_placeholder fixture", "verdict": "ALREADY_FIXED", "evidence": "test queries information_schema.tables before gen_certification; unittest PASS locally"},
+      {"id": "cr-2", "topic": "evict GENERATION_DATA when activation guard blocks", "verdict": "VALID_UNADDRESSED", "severity": "minor", "evidence": "storage.py activate path returns blocked without cache pop (reads still guarded)"},
+      {"id": "cr-3", "topic": "research reads hold _GENERATION_LOCK during full typed-row scan", "verdict": "VALID_UNADDRESSED", "severity": "medium-perf", "evidence": "get_generation_data holds global lock for guard scan + cold _load_generation_from_db on every call incl. warm cache hits"},
+      {"id": "cr-4", "topic": "legacy containment doc inventory query fails without receipt table", "verdict": "VALID_UNADDRESSED", "severity": "minor-doc"},
+      {"id": "cr-5", "topic": "proof refusal evicts cutoff-filtered cache; recovery reloads unfiltered", "verdict": "VALID_UNADDRESSED_ESCALATED", "severity": "HIGH", "evidence": "independently reproduced — see pit_cutoff_bypass defect"},
+      {"id": "cr-6", "topic": "sw.js caches.match searches all same-origin caches after PR586 cache preservation", "verdict": "VALID_UNADDRESSED", "severity": "minor-medium", "evidence": "activate deletes only nepse-shell-* but fetch handler caches.match(req) is origin-wide"}
+    ],
+    "note": "5 of 6 actionable findings valid at d086e0f4; route to ChatGPT"
+  },
+  "new_defect_chatgpt": {
+    "id": "QA-595-PIT-01",
+    "severity": "HIGH",
+    "title": "decision_cutoff not persisted; cold reload bypasses PIT filtering",
+    "reproduction": "persist_generation(gen-qb, bars 2026-01-05 + 2026-06-01) -> activate_generation(decision_cutoff=2026-03-01) withheld=1 -> warm get_generation_data serves only 2026-01-05 -> GENERATION_DATA.pop (restart/eviction/tamper-recovery) -> cold get_generation_data serves BOTH rows incl. post-cutoff 2026-06-01",
+    "root_cause": "generation_state has no cutoff column; activate-time _load_generation_from_db(cutoff_day=...) filter is cache-only; get_generation_data cold path calls _load_generation_from_db(generation_id) with no cutoff; already_activated retry cannot rebuild filtered cache",
+    "impact": "any process restart or cache eviction serves post-cutoff rows to research readers — PIT violation",
+    "owner": "ChatGPT (PR #595)"
+  },
+  "d4_replay_resistance": {
+    "verdict": "FIX_VERIFIED",
+    "unit_cases": "7/7 fail-closed: traversal, abs-outside, abs-inside-ok, missing-file, dotdot-mid, symlink-escape, unset-root",
+    "api_cases_live": "POST /consumer/import via dual-auth: '../escape.json'->bundle_path_traversal; '/etc/passwd'->bundle_root_unavailable; reasons sanitized (no path leak)",
+    "code": "resolve_confined_bundle_path: NEPSE_BUNDLE_ROOT required, '..' rejected, intermediate+final symlink checks, resolve+is_relative_to, optional NEPSE_BUNDLE_SHA256 pin"
+  },
+  "d6_replay_resistance": {
+    "verdict": "VERIFIED_AT_STORAGE_AND_API_LAYER",
+    "evidence": [
+      "persist identical payload -> already_imported idempotent",
+      "persist different payload same generation_id -> rejected generation_payload_conflict",
+      "tamper gen_import_verification.typed_rows_sha256 -> read blocked typed_verification_receipt_mismatch",
+      "activate replay -> already_activated idempotent",
+      "rollback -> rolled_back, certified_data_preserved, post-rollback read not_activated",
+      "scope enforcement: consumer:status-only token -> 401 on import",
+      "dual-auth: operator token AND proxy principal both required (401 without either)"
+    ],
+    "residual": "full approval<->bundle HMAC replay across release-gate signing path not exercised end-to-end (requires signed bundle fixture)"
+  },
+  "a6_producer_manifest": {
+    "branch": "agent6/a9-rt02-artifact-manifest",
+    "head": "f6eb461a",
+    "based_on": "3672c32d (PR566 head)",
+    "verdict": "PASS",
+    "evidence": "agent6_artifact_manifest.json: 6/6 dataset sha256 independently recomputed MATCH; producer pinned (MD agent6/l4-market-intelligence-completion@f1daba64, engine 96265d39); certified=false, data_class=research_candidate, production_promotion_allowed=false, admitted_records=0; rows: breadth/exposure/regime/risk 2723 each, sector_rotation 35399, calendar 6968; test_agent6_artifact_package 7/7 PASS incl. tamper-stale-hash rejection"
+  },
+  "qa_a9_03_correction_impact": {
+    "verdict": "STILL_NO_RUNTIME_CALLER",
+    "evidence": "ca_runtime.py + correction_impact.py exist; zero imports/routes in main.py or any app module at d086e0f4; only test files reference them",
+    "status": "PARTIAL — remains open"
+  },
+  "authenticated_portfolio_acceptance": {
+    "method": "local reverse proxy :8942 injecting x-nepse-proxy-secret + x-nepse-subject (trusted deployment path), backend :8941 @d086e0f4",
+    "api_level": "PASS — POST /v1/portfolios create 200; POST transaction BUY NABIL 10@550 recorded; GET positions returns cost_basis 5510 avg 551 with market_value=null valuation_status=price_not_supplied (honest, no fabricated P&L); dashboard totals consistent; alerts create/list 200",
+    "negative_auth": "direct :8941 /v1/portfolios -> 401; proxy without operator token on consumer/status -> 401 Invalid operator authorization",
+    "rendered_dom": "PARTIAL — /terminal/ serves 200 full PWA shell; browser_tab unstable this session (pages close on inspect); node absent so *.test.cjs contract suite not runnable locally; PR595 CI claims 56/56 browser tests",
+    "operator_token": "minted locally via research_trust.issue_operator_token with out-of-repo keyring (usage=operator); scope enforcement verified (* scope not granted by scoped token)"
+  },
+  "integrated_head_status": {
+    "pr595_head": "d086e0f4 — 6/6 CI green per owner comment 2026-12-06T11:23Z",
+    "pr566_head": "3672c32d — staging env wiring only beyond merge-base",
+    "compatibility": "COMPATIBLE (zero file overlap)",
+    "blocker": "QA-595-PIT-01 must be fixed before integrated-head qualification can pass"
+  },
+  "matrix_register_update": {
+    "denominator": "162 preserved",
+    "changes": [
+      "D4 bundle confinement: PARTIAL->VERIFIED (live API + unit evidence)",
+      "D6 approval/replay: PARTIAL->VERIFIED at storage/API layer (residual: signed-bundle end-to-end)",
+      "QA-595-PIT-01: NEW HIGH defect -> ChatGPT",
+      "API-SMOKE/DB-IMPORT-READBACK: remain PARTIAL pending integrated-head retest after PIT fix",
+      "T10 browser acceptance: PARTIAL (API-level portfolio PASS; rendered DOM pending stable browser runtime)"
+    ]
+  },
+  "verdict": {
+    "research_data": "CONDITIONAL",
+    "domain_implementation": "CONDITIONAL",
+    "application_integration": "CONDITIONAL — blocked by QA-595-PIT-01",
+    "staging": "HOLD",
+    "historical_backtesting": "CONDITIONAL",
+    "production_activation": "FAILED/DISABLED"
+  },
+  "constraints_held": ["$0", "no merges", "no self-approval", "admitted_records=0", "production AI/BUY DISABLED"]
+}

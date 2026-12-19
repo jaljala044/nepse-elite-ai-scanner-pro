@@ -63,3 +63,30 @@ Honest denominators — untested/blocked items are NOT counted complete.
 
 A release recommendation is not authorization to deploy. Production BUY
 remains disabled. $0 expenditure maintained; no paid services activated.
+
+
+## Level-3 update (2026-12-03, branch agent11/final-release-qualification)
+
+- **Matrix expanded**: `evidence/nepse_v31_acceptance_matrix.csv` now 144
+  requirement-level rows across all 16 domains; no placeholders; statuses:
+  69 SYNTHETIC_TEST_PASS, 12 VERIFIED_COMPLETE, 10 INTEGRATION_PASS,
+  11 PARTIAL, 3 FAILED, 1 NOT_IMPLEMENTED, 3 BLOCKED_EXTERNAL, 35 NOT_STARTED.
+- **ISA-BT count corrected**: 23 PASS + 2 PARTIAL + 1 FAILED + 1
+  NOT_IMPLEMENTED = 27 (was misreported as 22 PASS).
+- **D-A3-02 persists at latest head `5a419d8e`**: settlement still
+  mark-bounded (final_settled_cash=50,000 vs true 105,000 on mark-free
+  verified settle session). Agent 3's new `test_settlement_after_last_valuation`
+  asserts the defective behavior — defect is now codified in their suite.
+  Actual accounting repair still required.
+- **New heads verified**: Agent 7 `adbea843` (R85–R89 identity evidence
+  inspected — honest restrictions preserved; independent bijection rerun
+  pending); Agent 10 `23eaa1d3` (44 tests green incl. ledger_v5 provenance).
+- **p99 reconciliation**: committed Agent 9 doc shows worst p99=101ms
+  (scan_post, 100 users, run 47080756039 @c304e196). The claimed 121ms
+  exists in NO committed artifact; CI logs need admin rights. Recorded
+  UNRESOLVED in release_decision.json — no silent selection.
+- **TASK04 resilience**: 20 ops cases now rows OPS-01..20 in matrix;
+  6 INTEGRATION_PASS via Agent 9 rehearsal evidence (tamper, bad sig,
+  revocation, digest, cross-gen, rollback), 1 VERIFIED_COMPLETE
+  (production restriction), 13 NOT_STARTED/PARTIAL pending dedicated
+  failure-injection runs.

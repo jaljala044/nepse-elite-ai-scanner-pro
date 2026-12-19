@@ -1,6 +1,7 @@
 """Private account records for a trusted reverse proxy authenticated deployment.
 No self-issued user identifiers are accepted. Proxy must strip incoming identity headers."""
 import os
+import hashlib
 import hmac
 import sqlite3
 import json
@@ -17,6 +18,14 @@ def principal(request: Request):
     if not re.fullmatch(r"[A-Za-z0-9_.:@-]{1,200}",subject):
         raise HTTPException(401,"Verified subject required")
     return subject
+
+def owner_fingerprint(owner):
+    """Opaque stable browser-binding token for one authenticated account."""
+    secret = os.getenv("NEPSE_PROXY_SECRET", "").encode()
+    if len(secret) < 32:
+        raise HTTPException(401, "Authentication required")
+    return hmac.new(secret, b"chart-preferences-owner:" + owner.encode(), hashlib.sha256).hexdigest()
+
 
 def _connect():
     path=Path(os.getenv("NEPSE_PRIVATE_DB","private/accounts.sqlite3"))

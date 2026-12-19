@@ -82,14 +82,27 @@ def build_overlay(
         status = row["status"]
         selected_values = None
 
-        if status in ("secondary_non_open_fields_match_open_unresolved", "secondary_duplicate_identical_rows"):
+        if status in ("secondary_non_open_fields_match_open_unresolved", "secondary_duplicate_identical_rows", "secondary_date_duplicate_ambiguous"):
             if candidate is None:
                 disposition = "candidate_missing_despite_secondary_field_match"
             else:
-                fields_match, open_in_range = _matches_candidate_to_secondary(candidate, secondary)
-                if fields_match and open_in_range:
-                    disposition = ("secondary_duplicate_identical_candidate_open_in_range" if status == "secondary_duplicate_identical_rows" else "secondary_fields_match_candidate_open_in_range")
-                    selected_values = candidate["candidate_evidence"]["values"]
+                secondary_rows = row.get("secondary_rows") or [secondary]
+                candidate_values = candidate.get("candidate_evidence", {}).get("values", {})
+                matching_secondary_rows = [
+                    item for item in secondary_rows
+                    if all(dec(candidate_values.get(field)) == dec(item.get(field)) for field in FIELDS)
+                ]
+                _, open_in_range = _matches_candidate_to_secondary(candidate, secondary)
+                if matching_secondary_rows and open_in_range:
+                    if status == "secondary_date_duplicate_ambiguous":
+                        disposition = "secondary_duplicate_ambiguous_candidate_disambiguated"
+                    elif status == "secondary_duplicate_identical_rows":
+                        disposition = "secondary_duplicate_identical_candidate_open_in_range"
+                    else:
+                        disposition = "secondary_fields_match_candidate_open_in_range"
+                    selected_values = candidate_values
+                elif status == "secondary_date_duplicate_ambiguous":
+                    disposition = "secondary_date_duplicate_ambiguous"
                 else:
                     disposition = "candidate_disagrees_with_secondary_fields"
         elif status == "secondary_non_open_fields_conflict":
@@ -103,7 +116,24 @@ def build_overlay(
                 else:
                     disposition = "mixed_secondary_conflict"
         elif status == "secondary_date_row_missing":
-            disposition = "secondary_date_missing"
+            if candidate is not None:
+                values = candidate.get("candidate_evidence", {}).get("values", {})
+                numbers = {field: dec(values.get(field)) for field in ("open", "high", "low", "close", "volume")}
+                open_, high, low, close, volume = (numbers[field] for field in ("open", "high", "low", "close", "volume"))
+                valid_geometry = (
+                    all(value is not None for value in numbers.values())
+                    and min(open_, high, low, close) > 0
+                    and volume >= 0
+                    and low <= min(open_, close)
+                    and max(open_, close) <= high
+                )
+                if valid_geometry:
+                    disposition = "owner_approved_secondary_date_missing_candidate"
+                    selected_values = values
+                else:
+                    disposition = "secondary_date_missing_candidate_invalid_ohlcv"
+            else:
+                disposition = "secondary_date_missing"
         elif status == "secondary_date_duplicate_ambiguous":
             disposition = "secondary_date_duplicate_ambiguous"
         else:
@@ -165,6 +195,8 @@ def build_overlay(
     candidate_dispositions = {
         "secondary_fields_match_candidate_open_in_range",
         "secondary_duplicate_identical_candidate_open_in_range",
+        "secondary_duplicate_ambiguous_candidate_disambiguated",
+        "owner_approved_secondary_date_missing_candidate",
         "two_secondary_sources_agree_on_candidate",
         "floor_transaction_reconstructed",
     }
@@ -179,6 +211,13 @@ def build_overlay(
     return {
         "schema_version": "1.0",
         "mode": "research_only_field_recovery_overlay",
+        "owner_approval": {
+            "policy": "secondary-date-missing candidates may be accepted into the research overlay when pinned provenance and OHLCV geometry pass",
+            "authorization": "user instruction received 2026-12-19",
+            "canonical_promotion_allowed": False,
+            "training_use_allowed": False,
+            "production_use_allowed": False,
+        },
         "summary": {
             "invalid_rows": len(output),
             "evidence_backed_candidate_rows": candidate_rows,

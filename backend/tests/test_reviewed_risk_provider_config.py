@@ -605,6 +605,34 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 )
         self.assertEqual(self.config.read_bytes(), original_config)
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
+    def test_history_byte_budget_is_checked_before_next_generation_publication(self):
+        from unittest.mock import patch
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        rotation_root = self.root / "rotation-byte-budget"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"byte-budget-test-signing-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="byte-budget", signing_key=key,
+        )
+        existing_bytes = sum(
+            item.stat().st_size for item in rotation_root.iterdir()
+            if item.name.startswith(("archive-", "checkpoint-", "manifest-"))
+        )
+        before_names = {item.name for item in rotation_root.iterdir()}
+        before_config = self.config.read_bytes()
+        with patch("app.promotion_ledger_rotation.MAX_ROTATION_HISTORY_BYTES", existing_bytes + 1):
+            with self.assertRaisesRegex(ValueError, "rotation_history_byte_budget_exhausted"):
+                append_promotion_event(
+                    Path(first["checkpoint_path"]),
+                    {"decision_id": "beyond-byte-budget", "action": "revoke",
+                     "record_id": None, "accepted": False},
+                    rotation_config_path=self.config, rotation_root=rotation_root,
+                    rotation_signer_id="byte-budget", rotation_signing_key=key,
+                )
+        self.assertEqual({item.name for item in rotation_root.iterdir()}, before_names)
+        self.assertEqual(self.config.read_bytes(), before_config)
     def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
         rotation_root = self.root / "rotation-initial-path-retry"
         rotation_root.mkdir(mode=0o700)

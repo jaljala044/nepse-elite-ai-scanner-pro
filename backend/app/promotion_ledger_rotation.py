@@ -410,6 +410,7 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
     # discovery count or byte ceiling.
     discovery_scan_bytes = 0
     discovery_scan_files = 0
+    small_artifact_bytes = 0
     for item in root.iterdir():
         if item.name.endswith(".rotation.lock") or item.is_symlink():
             continue
@@ -430,6 +431,7 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
             if len(payload) <= 256 * 1024:
                 discovery_scan_bytes += len(payload)
                 discovery_scan_files += 1
+                small_artifact_bytes += len(payload)
             continue
         if (stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode)
                 or stat.S_IMODE(info.st_mode) & 0o077):
@@ -450,11 +452,17 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
             raise ValueError("rotation_history_artifact_type_invalid")
         if item.name not in proposed:
             total += info.st_size
+        if info.st_size <= 256 * 1024:
+            small_artifact_bytes += info.st_size
         if total > MAX_ROTATION_HISTORY_BYTES:
             raise ValueError("rotation_history_byte_budget_exhausted")
     if total > MAX_ROTATION_HISTORY_BYTES:
         raise ValueError("rotation_history_byte_budget_exhausted")
-    if (discovery_scan_bytes > MAX_ROTATION_HISTORY_BYTES
+    # The retained-artifact budget includes large archived files; add only
+    # non-artifact small files to that total to conservatively bound the next
+    # chain traversal without double-counting small manifests/checkpoints.
+    effective_scan_bytes = total + discovery_scan_bytes - small_artifact_bytes
+    if (effective_scan_bytes > MAX_ROTATION_HISTORY_BYTES
             or discovery_scan_files > MAX_ROTATION_HISTORY_GENERATIONS * 3):
         raise ValueError("rotation_history_scan_limit_exceeded")
 

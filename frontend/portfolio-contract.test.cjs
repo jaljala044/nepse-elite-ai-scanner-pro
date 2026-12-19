@@ -65,7 +65,9 @@ for (const id of [
   "portfolio-alert-form", "portfolio-alert-symbol", "portfolio-alert-type",
   "portfolio-alert-threshold", "portfolio-alert-volume", "portfolio-alert-indicator",
   "portfolio-alert-period", "portfolio-alert-direction", "portfolio-alert-level",
-  "portfolio-alert-enabled", "portfolio-alert-rules"
+  "portfolio-alert-enabled", "portfolio-alert-rules",
+  "portfolio-archived-alerts-load", "portfolio-archived-alerts-select",
+  "portfolio-archived-alert-rules"
 ]) assert.match(html, new RegExp('id="' + id + '"'), "missing alert control #" + id);
 for (const contract of [
   '"/alerts"', 'method: "POST"', 'method: "PATCH"', 'method: "DELETE"',
@@ -93,6 +95,10 @@ assert.match(js, /alertCreateAttempt/,
   "uncertain alert creates must retain a retry identity until exact readback succeeds");
 assert.match(js, /idempotency_key: state\\.alertCreateAttempt\\.key/,
   "alert create requests must send the stable idempotency token");
+assert.match(js, /v1\\/portfolios\\/archived/,
+  "owners must be able to discover archived portfolios for alert cleanup");
+assert.match(js, /Delete archived alert rule/,
+  "owners must be able to reclaim alert quota from archived portfolios");
 assert.match(js, /"portfolio-alert-form"/,
   "authentication loss must reset unsaved private alert drafts");
 assert.match(html, /id="portfolio-alert-status"/,

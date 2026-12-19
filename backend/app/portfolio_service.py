@@ -391,22 +391,23 @@ def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:
     for row in rows:
         symbol = row["symbol"]
         position = state.setdefault(symbol, {
-            "quantity": Decimal(0), "cost_basis": Decimal(0), "realized_pnl": Decimal(0)
+            "quantity": 0, "cost_basis": Decimal(0), "realized_pnl": Decimal(0)
         })
         qty, price, fees = Decimal(row["quantity"]), Decimal(row["price"]), Decimal(row["fees"])
+        whole_shares = int(qty)
         if row["side"] == "BUY":
-            position["quantity"] += qty
+            position["quantity"] += whole_shares
             position["cost_basis"] += qty * price + fees
         else:
-            if qty > position["quantity"]:
+            if whole_shares > position["quantity"]:
                 raise ValueError(f"historical sells exceed buys for {symbol}")
-            average_cost = position["cost_basis"] / position["quantity"]
+            average_cost = position["cost_basis"] / Decimal(position["quantity"])
             position["realized_pnl"] += qty * price - fees - average_cost * qty
-            position["quantity"] -= qty
-            position["cost_basis"] = average_cost * position["quantity"]
+            position["quantity"] -= whole_shares
+            position["cost_basis"] = average_cost * Decimal(position["quantity"])
     result = {}
     for symbol, p in state.items():
-        avg = p["cost_basis"] / p["quantity"] if p["quantity"] else Decimal(0)
+        avg = p["cost_basis"] / Decimal(p["quantity"]) if p["quantity"] else Decimal(0)
         result[symbol] = {
             "symbol": symbol,
             "quantity": str(p["quantity"]),

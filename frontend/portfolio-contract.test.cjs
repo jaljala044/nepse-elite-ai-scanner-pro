@@ -85,6 +85,14 @@ assert.match(js, /const refreshed = await refresh\(target\)/,
   "alert toggle/delete/create must check the post-write portfolio readback result");
 assert.match(js, /state\.generation !== generation \+ 1/,
   "stale alert completions must not update a newer portfolio selection");
+assert.match(js, /alerts = await request\("\/v1\/portfolios\/" \+ encoded \+ "\/alerts"\)/,
+  "alert endpoint must be fetched separately from core portfolio readback");
+assert.match(js, /Alert settings are temporarily unavailable/,
+  "alert endpoint failure must not hide the ledger or other core portfolio data");
+assert.match(js, /"portfolio-alert-form"/,
+  "authentication loss must reset unsaved private alert drafts");
+assert.match(html, /id="portfolio-alert-status"/,
+  "alert endpoint availability must be communicated independently of ledger status");
 
 assert.match(html, /id="chart-period-supertrend"/,
   "portfolio UI changes must preserve the Supertrend period control used by saved layouts");

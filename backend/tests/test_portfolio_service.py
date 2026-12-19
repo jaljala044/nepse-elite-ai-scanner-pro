@@ -345,5 +345,56 @@ class PortfolioServiceTests(unittest.TestCase):
                 self.owner, self.portfolio["id"], "missing", 1,
             )
 
+
+    def test_alert_rule_capacity_is_bounded_per_portfolio(self):
+        now = "2026-01-01T00:00:00+00:00"
+        with service._connect() as con:
+            con.executemany(
+                """INSERT INTO portfolio_alert_rules
+                   (id,owner,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                [
+                    (f"portfolio-cap-{i}", self.owner, self.portfolio["id"],
+                     "CFCL", "price_above", '{"threshold":"100"}', 0, now, now)
+                    for i in range(service.ALERT_RULES_PER_PORTFOLIO_LIMIT)
+                ],
+            )
+        with self.assertRaisesRegex(ValueError, "portfolio alert rule limit reached"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "125"},
+            )
+
+    def test_alert_rule_capacity_is_bounded_across_owner_portfolios(self):
+        now = "2026-01-01T00:00:00+00:00"
+        portfolios = [
+            service.create_portfolio(self.owner, f"Capacity portfolio {i}")
+            for i in range(4)
+        ]
+        with service._connect() as con:
+            con.executemany(
+                """INSERT INTO portfolio_alert_rules
+                   (id,owner,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                [
+                    (f"owner-cap-{portfolio_index}-{rule_index}", self.owner,
+                     portfolio["id"], "CFCL", "price_above",
+                     '{"threshold":"100"}', 0, now, now)
+                    for portfolio_index, portfolio in enumerate(portfolios)
+                    for rule_index in range(
+                        service.ALERT_RULES_PER_PORTFOLIO_LIMIT
+                    )
+                ],
+            )
+        self.assertEqual(
+            service.ALERT_RULES_PER_OWNER_LIMIT,
+            service.ALERT_RULES_PER_PORTFOLIO_LIMIT * len(portfolios),
+        )
+        with self.assertRaisesRegex(ValueError, "owner alert rule limit reached"):
+            service.create_alert_rule(
+                self.owner, self.portfolio["id"], symbol="CFCL",
+                rule_type="price_above", config={"threshold": "125"},
+            )
+
 if __name__ == "__main__":
     unittest.main()

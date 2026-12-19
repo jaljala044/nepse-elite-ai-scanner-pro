@@ -7,11 +7,14 @@ Base: PR #608 head `05bd8932` (plus deterministic test-clock fixes `ea028015`,
 fixtures) + headless Firefox screenshots + `qualify-webkit.cjs` (Playwright
 WebKit, hosted Ubuntu job, 13/13 PASS on `4067aeb2`).
 
-**Result: 24/24 scenarios PASS, 0 uncaught runtime exceptions.** The
-`pageErrors` array in the results JSON holds expected console network-error
-entries from the injected synthetic HTTP 404/500/502 failures, not app
-exceptions. Full machine-readable output: `results/qualification-results.json`;
-screenshots in `results/` and `results/firefox/`.
+**Historical result: 24/24 scenarios PASS.** The historical results artifact
+does not separate `Runtime.exceptionThrown` events from console error entries,
+so it does **not** establish a zero uncaught-runtime-exception count. The
+updated harness now records the complete runtime-exception collection
+separately from console diagnostics and fails qualification if any uncaught
+runtime exception occurs. Full machine-readable output:
+`results/qualification-results.json`; screenshots in `results/` and
+`results/firefox/`.
 
 ## 1. Cross-browser / layout
 
@@ -105,8 +108,12 @@ screenshots in `results/` and `results/firefox/`.
 - API inventory: ~16 distinct endpoints per load; `/v1/symbols` fetched by both
   `app.js` and `phase1-shell.js` (duplicate call per load — observation only;
   phase1-shell is Agent-1 lane, not modified).
-- PWA: `caches` inspection — **0 API responses cached**; all fetches use
-  `cache:"no-store"` + `AbortSignal.timeout`.
+- PWA: the historical cache inspection did not require an active controlling
+  service worker or a populated versioned shell cache. It therefore does not
+  independently qualify service-worker cache isolation. The updated WebKit
+  harness requires a ready, controlling worker, populated `nepse-shell-*`
+  cache containing the app shell, and zero cached API responses; unsupported
+  or unexercised checks fail rather than pass.
 
 ## 5. Implementation changes
 
@@ -185,3 +192,29 @@ The latest harness change is at
 `f2a463dd246fce867a898af765b8a6eb4213c5a1`; its new hosted CI is required
 before treating the added textarea scenario as passed. Historical 24/24
 scenario evidence does not qualify that new head.
+
+
+## CodeRabbit follow-up — 2026-12-19
+
+The latest exact-head review exposed fixture and qualification-evidence gaps.
+Corrections are implemented on the follow-up branch; the new exact-head hosted
+checks are required before acceptance:
+
+- WebKit workflow now installs the checked-out frontend dependencies and
+  rebuilds `frontend/public-build` before running Playwright. It cannot qualify
+  stale generated assets.
+- WebKit's uncaught-error verdict now checks every page exception from the
+  complete run, including layout, accessibility and keyboard scenarios.
+- PWA cache isolation now requires a ready and controlling service worker,
+  a populated versioned shell cache with `index.html` and `styles.css`, and
+  zero API/health cache entries. Unsupported or unexercised states fail.
+- Chromium mock fixtures now keep `/v1/symbols` as flat strings while
+  `/v1/universe/symbols` returns object entries with the documented
+  candidate/history fields. Financial-symbol fixtures now return the
+  documented object shape and `symbol_count`.
+- The timeout scenario requires the timeout handler's unavailable message,
+  settled healthy overview requests, no remaining loading states and an
+  elapsed timeout interval; initial `UNKNOWN` placeholders alone cannot pass.
+- Runtime exceptions and console diagnostics are stored independently and
+  without truncating the exception collection. The historical report's
+  unsupported zero-exception claim is withdrawn pending the new run.

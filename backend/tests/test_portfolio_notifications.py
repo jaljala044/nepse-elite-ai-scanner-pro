@@ -509,6 +509,28 @@ class RealTransportTests(unittest.TestCase):
         finally:
             stub.close()
 
+    def test_explicit_smtp_recipient_refusal_is_retryable(self):
+        class RejectingSMTP:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def send_message(self, message):
+                raise notifications.smtplib.SMTPRecipientsRefused({
+                    "a@example.com": (550, b"recipient rejected")
+                })
+
+        cfg = {"host": "smtp.example", "port": 25,
+               "from_address": "bot@example.com"}
+        notification = {"destination": "a@example.com",
+                        "payload": {"alert_type": "test"}}
+        with patch.object(notifications.smtplib, "SMTP",
+                          return_value=RejectingSMTP()):
+            result = notifications._smtp_send(cfg, notification)
+        self.assertFalse(result["ok"])
+        self.assertIs(result["ambiguous"], False)
+        self.assertIn("smtp_rejected", result["error"])
+
     def test_smtp_provider_failure_retries_then_dead_letters(self):
         # Nothing listens on this port -> connection refused.
         os.environ["NEPSE_SMTP_CONFIG"] = json.dumps({

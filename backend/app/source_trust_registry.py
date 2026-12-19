@@ -472,7 +472,7 @@ def append_promotion_event(
                     chunk = os.read(probe_fd, 65536)
                     if not chunk:
                         break
-                    newline_at = chunk.find(b"\\n")
+                    newline_at = chunk.find(b"\n")
                     first_line.extend(chunk if newline_at < 0 else chunk[:newline_at])
                     if newline_at >= 0:
                         break

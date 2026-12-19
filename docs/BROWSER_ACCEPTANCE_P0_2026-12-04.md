@@ -44,9 +44,12 @@ GET/HEAD requests under `/terminal/` that resolve to a real file inside
 - API auth, private-data `no-store`, and per-profile cache isolation unchanged
 - SW fetch handler never intercepts `/v1/*` (outside `/terminal/` scope) — no private data enters the shell cache
 
-**Result: 56/56 Playwright tests PASS in private mode** (51 existing +
-5 PWA resilience) on desktop/tablet/mobile — evidence in
-`evidence/p0_browser/` (screenshots + console/network log).
+**Private-mode full-suite acceptance is NOT certified by this evidence.**
+The recorded run used the pre-fix backend commit and reports 4/5 PWA
+resilience tests failing in private mode. The shell-asset exemption is
+implemented in this branch, but it must be rerun against the exact PR
+head before any private-mode pass is claimed. The 51/51 existing suite
+and 5/5 PWA results below apply only to the documented open-mode run.
 
 Security review for Agent 10: the exemption exposes only the static
 public-build shell (JS/CSS/icons/manifest — no user data). If a stricter
@@ -91,10 +94,10 @@ Frontend build: `263bcf79` `frontend/public-build` (npm check + build clean).
 
 | Scenario | Evidence |
 |---|---|
-| Offline operation | pwa-resilience spec, open mode PASS |
-| Reconnection | pwa-resilience spec, open mode PASS |
-| Service-worker updates | single-cache + `registration.update()` assertions PASS; stale-cache deletion verified |
-| Stale-cache rendering | offline reload → cached shell + honest degraded labels PASS |
+| Offline operation | pwa-resilience spec, open mode PASS; private mode revalidation pending |
+| Reconnection | pwa-resilience spec, open mode PASS; private mode revalidation pending |
+| Service-worker updates | single-cache + `registration.update()` assertions PASS in open mode; private mode revalidation pending |
+| Stale-cache rendering | offline reload → cached shell + honest degraded labels PASS in open mode; private mode revalidation pending |
 | Mobile/desktop layouts | staging.spec + staging-sections.spec PASS (1440/768/390) |
 | Historical chart rendering | open-symbol candidate-history + intraday endpoint tests PASS |
 | Research-only / certified labels | pwa-resilience labels test + existing specs PASS |
@@ -111,5 +114,6 @@ the executed spec list.
 1. Implement `consume_release_bundle` + `GenerationEligibilityError` +
    `GenerationIntegrityError` in `canonical_history_consumer.py` (or
    correct the import) — app cannot boot at `263bcf79`.
-2. PWA shell/service-worker unreachable under private-mode header auth
-   on direct-backend deployments (incl. the CI browser job topology).
+2. Re-run the private-mode browser suite on the exact current PR head.
+   The static-shell exemption is present, but no new exact-head private
+   browser result is recorded in this document.

@@ -74,6 +74,42 @@ class DecisionEngineTests(unittest.TestCase):
         self.assertIn("evidence_backed_entry_stop_t1_and_level_references_required",
                       result["reasons"])
 
+    def test_missing_high_risk_components_cannot_produce_buy_or_opportunity_grade(self):
+        for missing in ("broker_footprint", "liquidity", "sector"):
+            with self.subTest(missing=missing):
+                components = dict(self.stage2["components"])
+                components.pop(missing)
+                stage2 = {
+                    "components": components,
+                    "score": 100,  # caller-supplied aggregate must be ignored
+                    "structure": self.stage2["structure"],
+                }
+                result = evaluate_horizon(
+                    "TEST", "SWING", self.stage1, stage2, self.plan,
+                    ["ohlcv:1", "stage2:1"],
+                )
+                self.assertEqual(result["action"], "NO_TRADE")
+                self.assertIn("all_eight_stage2_components_required_for_trade_decision",
+                              result["reasons"])
+                self.assertNotIn("Strong Buy Candidate", result["rating"])
+                self.assertIn("Descriptive only", result["rating"])
+
+    def test_full_component_coverage_never_claims_uncalibrated_opportunity_grade(self):
+        result = evaluate_horizon(
+            "TEST", "SWING", self.stage1, self.stage2, self.plan,
+            ["ohlcv:1", "stage2:1"],
+        )
+        self.assertNotIn("Strong Buy Candidate", result["rating"])
+        self.assertIn("uncalibrated", result["rating"])
+
+    def test_mixed_type_general_evidence_refs_fail_closed(self):
+        result = evaluate_horizon(
+            "TEST", "SWING", self.stage1, self.stage2, self.plan,
+            ["ohlcv:1", 123],
+        )
+        self.assertEqual(result["action"], "NO_TRADE")
+        self.assertIn("malformed_stage_evidence_references", result["reasons"])
+
     def test_no_trade_does_not_report_high_confidence(self):
         stage2 = {"components": self.stage2["components"], "structure": {}}
         result = evaluate_horizon("TEST", "SWING", self.stage1, stage2,

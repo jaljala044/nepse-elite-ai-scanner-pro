@@ -141,6 +141,12 @@ def apply_index_anomaly_quarantine(
     Quarantine never changes source values or makes an anomalous row valid.
     A date/path/hash/commit mismatch leaves the anomaly unquarantined.
     """
+    manifest_repo = str((manifest or {}).get("source_repo") or "").strip()
+    if manifest_repo and manifest_repo != repo:
+        raise ValueError("index anomaly quarantine manifest source_repo mismatch")
+    manifest_commit = str((manifest or {}).get("source_commit_sha") or "").strip()
+    if manifest_commit and manifest_commit != source_commit_sha:
+        raise ValueError("index anomaly quarantine manifest source_commit_sha mismatch")
     entries = (manifest or {}).get("quarantines", [])
     if not isinstance(entries, list):
         raise ValueError("index anomaly quarantine manifest must contain a list")
@@ -153,14 +159,19 @@ def apply_index_anomaly_quarantine(
             raise ValueError(f"duplicate index anomaly quarantine date: {day}")
         if not all(str(entry.get(key, "")).strip() for key in ("date", "path", "sha256", "reason", "source_commit_sha")):
             raise ValueError("incomplete index anomaly quarantine entry")
-        by_date[day] = entry
+        entry_repo = str(entry.get("source_repo") or manifest_repo).strip()
+        if not entry_repo:
+            raise ValueError("index anomaly quarantine entry requires source_repo or manifest source_repo")
+        if entry_repo != repo or (manifest_repo and entry_repo != manifest_repo):
+            raise ValueError("index anomaly quarantine source_repo mismatch")
+        by_date[day] = {**entry, "source_repo": entry_repo}
     unquarantined = []
     for day, row in sorted(index_rows.items()):
         if row.get("nepse_index_row_valid"):
             continue
         entry = by_date.get(day)
         matches = bool(entry) and (
-            entry.get("source_repo", repo) == repo
+            entry.get("source_repo") == repo
             and entry.get("source_commit_sha") == source_commit_sha
             and entry.get("path") == row.get("path")
             and entry.get("sha256") == row.get("file_sha256")

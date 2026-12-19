@@ -1,0 +1,12 @@
+{
+ "documents_processed": 491,
+ "status_counts": {
+  "no_metrics_found": 172,
+  "extracted": 317,
+  "text_garbled": 2
+ },
+ "documents_with_metrics": 317,
+ "output_ephemeral": "/tmp/p158_extractions_v2.jsonl",
+ "output_committed": "p158_financial_extractions.jsonl",
+ "output_sha256": "41378fa78feb6c53a34c8b07f6cf689cbcf62ca188657ebe383a6cf05f097a37"
+}

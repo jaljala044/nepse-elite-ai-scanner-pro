@@ -7,6 +7,7 @@ from .execution_constraints import settlement_date, price_band, exit_scenario
 from .execution_costs import round_trip, _number
 from .dated_execution_costs import dated_round_trip
 from .historical_fee_reference import brokerage_cap
+from .quarantine_guard import is_quarantined, runtime_quarantine_keys
 from .strategy_research import HORIZONS
 from .performance_statistics import summarize
 
@@ -39,6 +40,11 @@ def simulate(symbol, rows, observations, *, reviewed, sessions, settlement_days,
         if day in indexed or day not in days:
             raise ValueError("duplicate or non-calendar bar")
         indexed[day]=r
+    # Restricted evidence can never produce a hypothetical fill: explicit
+    # quarantine markers always reject; when the pinned runtime ledger is
+    # configured, (symbol, session) keys reject restricted bars. An
+    # invalid configured ledger fails closed via runtime_quarantine_keys.
+    qkeys = runtime_quarantine_keys()
     capital=initial_capital
     busy_until=date.min
     unresolved=False
@@ -46,7 +52,9 @@ def simulate(symbol, rows, observations, *, reviewed, sessions, settlement_days,
         base["excluded"].append({"decision_date":str(day),"reason":reason})
     def usable(d):
         r=indexed.get(d)
-        if r is None:
+        if r is None or is_quarantined(r):
+            return None,None
+        if qkeys is not None and (symbol.strip().upper(), str(d)) in qkeys:
             return None,None
         cutoff=datetime.combine(d,time.max,ZoneInfo("Asia/Kathmandu")).isoformat()
         if assess(symbol,[r],cutoff,reviewed):

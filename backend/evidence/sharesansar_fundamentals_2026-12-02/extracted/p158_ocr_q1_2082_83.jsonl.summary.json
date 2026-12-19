@@ -1,0 +1,11 @@
+{
+ "documents_processed": 31,
+ "status_counts": {
+  "no_metrics_found": 5,
+  "extracted": 26
+ },
+ "with_metrics": 26,
+ "output_ephemeral": "/tmp/p158_ocr_v2.jsonl",
+ "output_committed": "p158_ocr_q1_2082_83.jsonl",
+ "output_sha256": "030d14bfb11f82fa76403d0456c98c0ee07413c5c8f45eed97f9e4335642288a"
+}

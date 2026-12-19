@@ -7,6 +7,19 @@ const root = __dirname;
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 
+const portfolio = fs.readFileSync(path.join(root, "portfolio.js"), "utf8");
+const portfolioIds = new Set(
+  [...portfolio.matchAll(/byId\(["']([^"']+)["']\)/g)].map(match => match[1])
+);
+for (const id of ["portfolio-create-name", "portfolio-edit-name"]) portfolioIds.add(id);
+for (const id of portfolioIds) {
+  assert.match(html, new RegExp('id="' + id + '"'), "portfolio.js requires #" + id);
+}
+assert.match(html, /<div id="portfolio-entry" hidden>/,
+  "portfolio-only controls must remain hidden until an owner-scoped portfolio is selected");
+assert.ok(html.indexOf('id="portfolio-create"') < html.indexOf('id="portfolio-entry"'),
+  "portfolio creation must remain available when the account has no portfolios");
+
 for (const id of [
   "api-status",
   "market-health",

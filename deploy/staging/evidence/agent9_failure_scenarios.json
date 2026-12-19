@@ -1,0 +1,93 @@
+{
+ "kind": "agent9_failure_scenarios",
+ "workdir": "/private/tmp/p352-rehearsal",
+ "producer_root": "/Users/mac/Desktop/Nepse Elite V3.01/md-agent8-release",
+ "dataset_sha256_gen1": "e7a0a1920f66f43b26ffbd6e375213cd0d254ca43877b0e1f07d84cb4339283c",
+ "steps": [
+  {
+   "step": "missing_source_eligibility_collapses",
+   "ok": true,
+   "detail": "ok=True eligible_records=0"
+  },
+  {
+   "step": "invalid_signature_rejected",
+   "ok": true,
+   "detail": "authenticated=False errors=['admission_approval_sha256_mismatch']"
+  },
+  {
+   "step": "tampered_approval_chain_rejected",
+   "ok": true,
+   "detail": "['approval_artifact_hash_mismatch']"
+  },
+  {
+   "step": "signature_recovery_after_restore",
+   "ok": true,
+   "detail": "authenticated=True"
+  },
+  {
+   "step": "corrupted_artifact_rejected",
+   "ok": true,
+   "detail": [
+    "REJECT: sha256 mismatch: canonical/ohlcv_2015.csv \u2014 payload altered"
+   ]
+  },
+  {
+   "step": "corrupted_artifact_no_db_left",
+   "ok": true,
+   "detail": "db_exists=False"
+  },
+  {
+   "step": "wrong_generation_sidecar_rejected",
+   "ok": true,
+   "detail": [
+    "REJECT: sha256 mismatch: certification/canonical_record_turnover_2026-12-03a.csv \u2014 payload altered"
+   ]
+  },
+  {
+   "step": "duplicate_generation_no_corruption",
+   "ok": true,
+   "detail": "import2_rc=0 last=IDEMPOTENT staging_bundle_rel-2026-12-03a_2026-12-03a: identical generation already recorded; no cha"
+  },
+  {
+   "step": "db_write_failure_rejected",
+   "ok": true,
+   "detail": [
+    "_duckdb.IOException: IO Error: Cannot open file \"/private/var/folders/pr/6nq4yg0j4w7fbjwx8lr1g5d00000gn/T/agent9-fail-86_n3xt5/readonly/blocked.duckdb\": Permission denied"
+   ]
+  },
+  {
+   "step": "db_write_failure_no_partial",
+   "ok": true,
+   "detail": "no db file created in read-only dir"
+  },
+  {
+   "step": "wrong_expected_digest_rejected",
+   "ok": true,
+   "detail": [
+    "REJECT: dataset_sha256 does not match independently supplied expected digest"
+   ]
+  },
+  {
+   "step": "missing_payload_member_rejected",
+   "ok": true,
+   "detail": [
+    "REJECT: payload missing: canonical/ohlcv_2015.csv"
+   ]
+  }
+ ],
+ "all_ok": true,
+ "mapped_elsewhere": {
+  "stale_source": "orchestrator D68-D76 verified (calendar UNKNOWN -> BLOCKED)",
+  "malformed_calendar": "orchestrator D68-D76 case H verified live",
+  "freshness_write_failure": "orchestrator case F verified (rollback preserves gen)",
+  "failed_data_readback": "orchestrator case D + rehearsal readback gate",
+  "interrupted_import": "consumer import is transactional (single tx, ROLLBACK on error); consumer unit tests",
+  "concurrent_refresh": "orchestrator flock/mkdir-lock fail-closed (D59 case A)",
+  "restart_recovery": "orchestrator case K verified (committed checkpoint resume)",
+  "offline_startup": "pwa-contract.test.cjs + browser-acceptance CI (service worker shell)",
+  "service_worker_update": "versioned sw.js + pwa-contract tests",
+  "revoked_authorization": "release_rehearsal revocation step (producer refuses activation)",
+  "tampered_db": "release_rehearsal verify-db tamper step + this suite's consumer rejects",
+  "rollback": "release_rehearsal gen2->gen1 rollback + verify-db"
+ }
+}

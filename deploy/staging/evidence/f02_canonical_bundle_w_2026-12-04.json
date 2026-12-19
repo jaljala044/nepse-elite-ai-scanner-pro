@@ -1,0 +1,66 @@
+{
+  "kind": "agent9_f02_canonical_data_path_evidence",
+  "date_utc": "2026-12-04",
+  "consumer": {
+    "repo": "jaljala044/nepse-elite-ai-scanner-pro",
+    "branch": "agent9/l3-final-application-qualification",
+    "head_at_test": "83310d0f0c78c6b37fa39de2f52c2e8e7e9324ba",
+    "script": "scripts/staging_release_refresh.py"
+  },
+  "producer": {
+    "repo": "jaljala044/Nepse-master-data",
+    "head": "c3e68300372fc1691f7b420246d8da79fe0519fb",
+    "branch": "agent8/l4-canonical-release-integration",
+    "manifest": "evidence/staging_bundle_rel-2026-12-02n_2026-12-03w.json",
+    "payload_dir": "/private/tmp/f01_payload_w (agent8 F01 payload assembly; canonical CSVs carry session_date == trade_date)",
+    "payload_sha256_spot_check": "canonical/ohlcv_2015.csv = 10fbdee6aa8ab773c916c056061603e1ee786ed6d35b7f611611d86f7f4934a7 (matches manifest payload_sha256)"
+  },
+  "bundle": {
+    "bundle_id": "staging_bundle_rel-2026-12-02n_2026-12-03w",
+    "dataset_sha256": "d893e3d379f8e63ee4e32b0a3803b3a1cd8994ff0f0c3013d2a12ade18ee3872",
+    "release_manifest_sha256": "db7229d0b55231ee7f2dc6e6e03dbffc8360105e48a26fcfdeba7a8041670cf2",
+    "schema": "nepse-release-manifest/2",
+    "files": 24,
+    "manifest_declared_rows": 633339,
+    "typed_csv_tables": 21,
+    "typed_table_rows": 633338,
+    "row_accounting_note": "manifest files[].rows sums to 633,339 including certification summary JSON rows=1; consumer imports CSV files only (3 JSON files are hash-verified, not row-tables) -> 633,338 typed rows. Same rule explains prior 549,805 manifest vs 549,804 view rows on bundle s/q.",
+    "eligible_records": 0,
+    "admitted_records": 0,
+    "production_activation": false
+  },
+  "session_date_contract": {
+    "result": "COMPATIBLE",
+    "detail": "producer bundle_contract requires session_date==trade_date on every canonical OHLCV row when the column is present; consumer read_csv_auto+col_policy infers schema per file and stores the actual column set in the generation manifest, so session_date is preserved as an additional typed column alongside trade_date (verified: DESCRIBE ohlcv_2026 -> trade_date, session_date). No consumer change required; extra column cannot silently alter digests because digests are computed over the stored schema."
+  },
+  "row_inventory_reconciliation": {
+    "prior_discrepancy": "549,804 (agent9_release_integration_2026-12-02q.json view-row readback) vs 549,805 (p341_actual_import manifest total_rows)",
+    "resolution": "NOT A DEFECT. 549,805 = sum(files[].rows) including certification summary JSON rows=1; 549,804 = rows in the 20 typed CSV tables actually imported (3 JSON payloads are hash-verified only, line 'if not f[path].endswith(.csv): continue'). All three manifests q/r/s independently declare 549,805 file-rows.",
+    "w_bundle_equivalent": "w declares 633,339 file-rows -> 633,338 typed rows across 21 CSV tables (adds 83,534-row turnover sidecar vs s's 20 tables/549,804 typed rows; 549,804+83,534=633,338)"
+  },
+  "executed": [
+    {"step": "dry-run contract+hash verify", "command": "--dry-run", "result": "DRY-RUN OK files=24 rows=633339 aggregate=3262ace5f84041e9"},
+    {"step": "certified import w (fresh db /tmp/f02_w.duckdb)", "command": "--import-db --expected-digest d893e3d3...", "result": "IMPORTED+ACTIVATED 21 tables, previous=None"},
+    {"step": "post-import verify", "command": "--verify-db", "result": "VERIFY-OK 21 tables match stored schema+digests"},
+    {"step": "idempotent resubmit", "result": "IDEMPOTENT identical generation already recorded; no changes"},
+    {"step": "sequence import s->w on /tmp/f02_seq.duckdb", "result": "s IMPORTED+ACTIVATED 20 tables; w IMPORTED+ACTIVATED 21 tables previous=s obsolete_views_dropped=1"},
+    {"step": "rollback w->s", "result": "ROLLED BACK w->s; w-only turnover view dropped; state active=s previous=w"},
+    {"step": "rollback s->w", "result": "ROLLED BACK s->w; state active=w previous=s; turnover view restored 83,534 rows"},
+    {"step": "verify-db after rollback", "result": "VERIFY-OK generation w: 21 tables match stored schema+digests"},
+    {"step": "turnover payload inclusion (separate from hash verification)", "result": "view canonical_record_turnover_2026_12_03w count=83,534 rows typed-imported; certification ledger view=211,311 rows; ohlcv_2026=34,795 rows; eligible_records=0"}
+  ],
+  "restrictions": [
+    "research_only",
+    "admitted_records=0",
+    "production_activation=false",
+    "eligible_records=0 (all certification dimensions UNVERIFIED/BLOCKED by design)",
+    "no production path"
+  ],
+  "statuses": {
+    "canonical_data_path_consumption": "INTEGRATION_PASS",
+    "session_date_contract": "INTEGRATION_PASS",
+    "row_reconciliation": "RESOLVED (accounting rule documented, no defect)",
+    "turnover_payload_inclusion": "INTEGRATION_PASS",
+    "generation_switch_rollback": "INTEGRATION_PASS"
+  }
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # staging_healthcheck.sh — executable operational checks for NEPSE staging.
-# Prints one line per check: NAME=OK|FAIL detail. Exit 1 if any FAIL.
+# Prints NAME=OK|FAIL|SKIP|UNKNOWN. Exit 1 if any check FAILs.
+# UNKNOWN data freshness is not a service failure, but blocks data-release readiness.
 # Loopback/VPN only — never expose output publicly.
 set -uo pipefail
 
@@ -9,7 +10,9 @@ DOMAIN="${STAGING_DOMAIN:-}"
 DATA_DIR="${STAGING_DATA_DIR:-/srv/private}"
 BACKUP_DIR="${STAGING_BACKUP_DIR:-}"
 MAX_BACKUP_AGE_H="${STAGING_MAX_BACKUP_AGE_H:-26}"
+MAX_DATA_AGE_DAYS="${STAGING_MAX_DATA_AGE_DAYS:-10}"
 fails=0
+unknowns=0
 ck() { # ck NAME command...
   local name="$1"; shift
   if "$@" >/dev/null 2>&1; then echo "$name=OK"; else echo "$name=FAIL"; fails=$((fails+1)); fi
@@ -36,31 +39,42 @@ else
   echo "db_integrity=SKIP (no market.duckdb at $DATA_DIR)"
 fi
 
-# freshness: only FAIL when the API reports a session date older than the
-# threshold; SKIP when the endpoint honestly reports insufficient evidence.
-ck data_freshness bash -c "
-  resp=\$(curl -fsS --max-time 10 --connect-timeout 5 \
-    -H 'x-nepse-proxy-secret: ${NEPSE_PROXY_SECRET}' \
-    -H 'x-nepse-subject: monitor' '$BASE/v1/research/readiness' 2>/dev/null) || exit 1
-  python3 -c '
-import json,sys,datetime
-try: d=json.loads(sys.argv[1])
-except Exception: sys.exit(1)
-for k in (\"latest_session\",\"as_of\",\"last_session_date\",\"data_as_of\"):
-    v=d.get(k)
-    if isinstance(v,str) and v:
-        try:
-            dt=datetime.date.fromisoformat(v[:10])
-            sys.exit(0 if (datetime.date.today()-dt).days <= 10 else 1)
-        except Exception: pass
-# insufficient_evidence / no session field -> cannot verify freshness;
-# report as pass-with-skip semantics handled by caller (exit 0, marked UNKNOWN)
-sys.exit(0)
-' \"\$resp\""
+# Missing session evidence is UNKNOWN, never a freshness pass. This healthcheck
+# remains non-fatal for service liveness; release readiness must separately
+# require data_freshness=OK and checks_unknown=0.
+if resp=$(curl -fsS --max-time 10 --connect-timeout 5 \
+  -H "x-nepse-proxy-secret: ${NEPSE_PROXY_SECRET:?set NEPSE_PROXY_SECRET}" \
+  -H "x-nepse-subject: monitor" "$BASE/v1/research/readiness" 2>/dev/null); then
+  freshness=$(printf '%s' "$resp" | python3 scripts/staging_data_freshness.py \
+    --max-age-days "$MAX_DATA_AGE_DAYS" 2>/dev/null || true)
+else
+  freshness="INVALID"
+fi
+case "$freshness" in
+  FRESH)
+    echo "data_freshness=OK"
+    ;;
+  STALE)
+    echo "data_freshness=FAIL (session older than $MAX_DATA_AGE_DAYS days)"
+    fails=$((fails+1))
+    ;;
+  FUTURE)
+    echo "data_freshness=FAIL (future-dated session)"
+    fails=$((fails+1))
+    ;;
+  UNKNOWN)
+    echo "data_freshness=UNKNOWN (no verified session date)"
+    unknowns=$((unknowns+1))
+    ;;
+  *)
+    echo "data_freshness=FAIL (invalid readiness payload or session date)"
+    fails=$((fails+1))
+    ;;
+esac
 
 if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
   ck backup_age bash -c "
-    newest=\$(find '$BACKUP_DIR' -name MANIFEST.sha256 -printf '%T@\n' 2>/dev/null | sort -n | tail -1)
+    newest=\$(find '$BACKUP_DIR' -name MANIFEST.sha256 -printf '%T@\\n' 2>/dev/null | sort -n | tail -1)
     [ -n \"\$newest\" ] && [ \$(( $(date +%s) - ${newest%.*} )) -lt $((MAX_BACKUP_AGE_H*3600)) ]"
 else
   echo "backup_age=SKIP (STAGING_BACKUP_DIR unset)"
@@ -74,4 +88,5 @@ else
 fi
 
 echo "checks_failed=$fails"
+echo "checks_unknown=$unknowns"
 exit $((fails>0))

@@ -65,6 +65,32 @@ _REQUIRED_RECORD_FIELDS = {
 }
 
 
+def _prepare_output_dir(path: Path) -> str | None:
+    """Validate/create the consumer output directory.
+
+    Returns an error string on failure, None on success. Covers the
+    filesystem edge cases that previously surfaced as uncaught
+    NotADirectoryError/FileExistsError/PermissionError: a regular file
+    at the target or inside its parent chain, an existing non-directory
+    entry, and missing parents (created)."""
+    try:
+        if path.exists() and not path.is_dir():
+            return (f"output path exists and is not a directory: "
+                    f"{path}")
+        path.mkdir(parents=True, exist_ok=True)
+    except NotADirectoryError:
+        return (f"output path has a non-directory component: {path}")
+    except PermissionError:
+        return f"output directory not writable: {path}"
+    except FileExistsError:
+        return f"output path conflicts with existing entry: {path}"
+    except OSError as exc:
+        return f"cannot prepare output directory {path}: {exc}"
+    if not path.is_dir():
+        return f"output path is not a directory after create: {path}"
+    return None
+
+
 def _atomic_write(path: Path, text: str) -> None:
     tmp = path.with_name(f"{path.name}.tmp-{os.getpid()}")
     try:
@@ -586,6 +612,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: bundle root not found: {args.bundle_root}",
               file=sys.stderr)
         return 2
+    out_err = _prepare_output_dir(args.output_dir)
+    if out_err:
+        print(f"error: {out_err}", file=sys.stderr)
+        return 2
+    if args.report is not None:
+        emitted = {args.output_dir / n for n in (
+            "security_master.review-only.json",
+            "security_master.review-only.json.provenance.json",
+            "consumer_report.json")}
+        try:
+            if args.report.resolve() in {p.resolve() for p in emitted}:
+                print("error: --report collides with an emitted "
+                      "consumer artifact", file=sys.stderr)
+                return 2
+        except OSError:
+            pass
     admitted = None
     if args.admission is not None:
         if not args.admission.is_file():
@@ -621,7 +663,6 @@ def main(argv: list[str] | None = None) -> int:
         args.bundle, expected_sha256=args.expected_sha256,
         bundle_root=args.bundle_root, admitted=admitted,
         approval_registry=registry, approval_key=key)
-    args.output_dir.mkdir(parents=True, exist_ok=True)
     sm_path = args.output_dir / "security_master.review-only.json"
     if errors or records is None:
         report["errors"] = errors[:50]

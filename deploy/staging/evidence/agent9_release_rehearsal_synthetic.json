@@ -1,0 +1,142 @@
+{
+ "kind": "agent9_release_rehearsal_evidence",
+ "date_utc": "2026-12-03T10:45:58.924807+00:00",
+ "synthetic": true,
+ "admitted_records": 0,
+ "producer_root": "/private/tmp/md-agent9",
+ "producer_head": "7291ce412f8ae59f88adfcff1c81dd1f2fb341df",
+ "consumer_script": "/private/tmp/agent9-wt/scripts/staging_release_refresh.py",
+ "dataset_sha256_gen1": "e68bd9210fcb1fb666cd37dc814365016f36783b56ce013f539ef7f4ce2abe78",
+ "dataset_sha256_gen2": "6456ed21d82275d74f2e1057c699cce451463961f917553fa944458655ec4162",
+ "approval_sha256": "4ba722b3492fbf4948198aca5d22b2b1232e341d2f02b2e327bdfd774c538dba",
+ "workdir": "/var/folders/pr/6nq4yg0j4w7fbjwx8lr1g5d00000gn/T/agent9-rehearsal-htwhi1gs",
+ "steps": [
+  {
+   "step": "signed authorization (p166.v1 HMAC, synthetic key)",
+   "ok": true,
+   "detail": "key_id=k_425ed4e4a36b30\u2026 approval_sha256=4ba722b3492fbf49\u2026"
+  },
+  {
+   "step": "record admission artifact",
+   "ok": true,
+   "detail": "admitted=2 (fixture scope; dataset admitted_records stays 0)"
+  },
+  {
+   "step": "build generation rel-2026-12-03a",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "step": "verify generation rel-2026-12-03a",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "step": "certify rel-2026-12-03a",
+   "ok": true,
+   "detail": "eligible_records=0"
+  },
+  {
+   "step": "bundle rel-2026-12-03a",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "step": "bundle contract spot-check",
+   "ok": true,
+   "detail": "dataset_sha256=e68bd9210fcb1fb6\u2026 admitted_records=0"
+  },
+  {
+   "step": "activate generation rel-2026-12-03a",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "step": "consumer typed import gen1",
+   "ok": true,
+   "detail": [
+    "IMPORTED+ACTIVATED staging_bundle_rel-2026-12-03a_2026-12-03a: 4 tables, previous=None (transactional, views live, obsolete_views_dropped=0)"
+   ]
+  },
+  {
+   "step": "consumer verify-db gen1",
+   "ok": true,
+   "detail": "VERIFY-OK generation staging_bundle_rel-2026-12-03a_2026-12-03a: 4 tables match stored schema+digests"
+  },
+  {
+   "step": "database readback via generation views",
+   "ok": true,
+   "detail": "view=ohlcv_2015 rows=2 first_close=100.500000000"
+  },
+  {
+   "step": "API readback (app boots on imported DB, /health 200)",
+   "ok": true,
+   "detail": "/health 200 on imported research DB"
+  },
+  {
+   "step": "PWA shell assets served",
+   "ok": true,
+   "detail": "manifest=200 sw=200 index=200 (rendering covered by browser-acceptance CI)"
+  },
+  {
+   "step": "build generation rel-2026-12-03b",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "step": "verify generation rel-2026-12-03b",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "step": "certify rel-2026-12-03b",
+   "ok": true,
+   "detail": "eligible_records=0"
+  },
+  {
+   "step": "bundle rel-2026-12-03b",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "step": "activate generation rel-2026-12-03b",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "step": "consumer typed import gen2 (switch)",
+   "ok": true,
+   "detail": [
+    "IMPORTED+ACTIVATED staging_bundle_rel-2026-12-03b_2026-12-03b: 4 tables, previous=staging_bundle_rel-2026-12-03a_2026-12-03a (transactional, views live, obsolete_views_dropped=1)"
+   ]
+  },
+  {
+   "step": "verify-db gen2 active",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "consumer rollback to gen1",
+   "ok": true,
+   "detail": "ROLLED BACK active generation staging_bundle_rel-2026-12-03b_2026-12-03b -> staging_bundle_rel-2026-12-03a_2026-12-03a ("
+  },
+  {
+   "step": "verify-db after rollback (gen1 active)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "revocation blocks new activation",
+   "ok": true,
+   "detail": [
+    "approval_revoked:revocation_record:synthetic revocation test"
+   ]
+  },
+  {
+   "step": "tampered DB rejected by verify-db",
+   "ok": true,
+   "detail": "REJECT: post-import tampering detected: [('ohlcv_2015', 'digest mismatch')]\n"
+  }
+ ],
+ "all_ok": true
+}

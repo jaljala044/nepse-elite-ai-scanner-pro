@@ -106,3 +106,15 @@ class HistoricalTradeSimulationTests(unittest.TestCase):
         self.assertEqual(self.run_case()["cost_mode"],"flat_scenario")
     def test_invalid_cost_mode(self):
         with self.assertRaises(ValueError): self.run_case(cost_mode="unknown")
+
+    def test_agent6_research_rows_rejected_before_hypothetical_entry(self):
+        rows = [dict(row, data_class="research_candidate",
+                     eligibility_status="RESEARCH_ONLY", price_basis="raw",
+                     adjusted=False, restriction_flags=["CORPORATE_ACTION_PENDING"])
+                for row in self.rows]
+        result = simulate("TEST", rows, self.obs, reviewed={}, sessions=self.days,
+            settlement_days=self.days, session_controls=self.controls, costs=self.costs,
+            horizon="swing", holding_sessions=3, quantity=10, initial_capital=2000,
+            max_participation=.01, stop_fraction=.05, target_fraction=.08)
+        self.assertEqual(result["trades"], [])
+        self.assertTrue(result["excluded"])

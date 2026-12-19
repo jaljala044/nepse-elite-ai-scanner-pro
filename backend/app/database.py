@@ -49,6 +49,19 @@ def connect():
             PRIMARY KEY (symbol, trading_date)
         )
     """)
+    # Generation lifecycle state table
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS generation_state (
+            generation_id VARCHAR PRIMARY KEY,
+            release_id VARCHAR NOT NULL,
+            status VARCHAR NOT NULL,  -- 'imported', 'activated', 'rolled_back'
+            activated_at TIMESTAMPTZ,
+            rolled_back_at TIMESTAMPTZ,
+            symbol_count BIGINT,
+            record_count BIGINT,
+            created_at TIMESTAMPTZ NOT NULL
+        )
+    """)
     return con
 
 

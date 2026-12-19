@@ -37,8 +37,10 @@ def observation_item(rec: dict, prior: dict | None,
     cm = dict(rec.get("canonical_metrics") or {})
     if prior is None:
         return None
+    prov = rec.get("metric_provenance") or {}
     metrics = {k: v for k, v in cm.items()
-               if isinstance(v, (int, float)) and not isinstance(v, bool)}
+               if isinstance(v, (int, float)) and not isinstance(v, bool)
+               and not (prov.get(k) or {}).get("ambiguous")}
     if not metrics:
         return None
     period = normalize_reporting_period(prior.get("reporting_period"))
@@ -66,6 +68,9 @@ def observation_item(rec: dict, prior: dict | None,
         "isin": rec.get("isin"),
         "metric_provenance": rec.get("metric_provenance"),
         "quarantined_metrics": rec.get("quarantined_metrics"),
+        "verification_quarantined_metrics":
+            rec.get("verification_quarantined_metrics"),
+        "verification_coverage": rec.get("verification_coverage"),
         "unit_hint": rec.get("unit_hint"),
         "unit_normalization_factor":
             prior.get("unit_normalization_factor"),
@@ -94,6 +99,10 @@ def main() -> int:
     ap.add_argument("--storage-root", required=True)
     ap.add_argument("--database", required=True)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--capture-dates", default=None,
+                    help="JSON map capture_id -> {retrieved_at, "
+                         "effective_date} fallback when extraction "
+                         "records lack retrieval timestamps")
     args = ap.parse_args()
 
     priors = {}
@@ -101,6 +110,10 @@ def main() -> int:
         if line.strip():
             p = json.loads(line)
             priors[p.get("capture_id")] = p
+
+    cap_dates = {}
+    if args.capture_dates:
+        cap_dates = json.loads(Path(args.capture_dates).read_text())
 
     stored = skipped = errors = 0
     err_list = []
@@ -112,8 +125,10 @@ def main() -> int:
             break
         rec = json.loads(line)
         prior = priors.get(rec.get("capture_id"))
-        fetched_at = rec.get("retrieved_at") or \
-            (prior or {}).get("fetched_at")
+        cd = cap_dates.get(rec.get("capture_id")) or {}
+        fetched_at = (rec.get("retrieved_at")
+                      or (prior or {}).get("fetched_at")
+                      or cd.get("retrieved_at"))
         if not fetched_at:
             skipped += 1
             continue

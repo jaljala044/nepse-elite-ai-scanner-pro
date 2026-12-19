@@ -22,6 +22,18 @@ class ScannerQualityGateTests(unittest.TestCase):
         rows.append(dict(rows[-1]))
         self.assertEqual(analyze("TEST", rows)["status"], "data_quality_failed")
 
+    def test_research_only_and_restricted_rows_never_score(self):
+        for marker in (
+            {"data_class": "research_candidate", "eligibility_status": "RESEARCH_ONLY"},
+            {"eligibility_status": "EXCLUDED"},
+            {"eligibility_status": "ELIGIBLE", "restriction_flags": ["CORPORATE_ACTION_PENDING"]},
+        ):
+            rows = [dict(row, **marker) for row in self.rows()]
+            result = analyze("TEST", rows)
+            self.assertEqual(result["status"], "eligibility_failed")
+            self.assertEqual(result["signals"], [])
+            self.assertEqual(result["metrics"], {})
+
     def test_missing_field(self):
         rows = self.rows()
         del rows[0]["open"]

@@ -28,6 +28,18 @@ services:
       NEPSE_UNIFIED_RESEARCH_DIR: /srv/private/unified-research
       NEPSE_PROXY_SECRET: ${NEPSE_PROXY_SECRET:?set NEPSE_PROXY_SECRET in .env.staging}
       NEPSE_ADMIN_SUBJECTS: ${NEPSE_ADMIN_SUBJECTS:-}
+      # Release-generation read models: staging bundle DB written by
+      # scripts/staging_release_refresh.py, producer evidence dir for
+      # certification layers/owner decisions, and the hash-pinned
+      # canonical research bundle consumed by canonical_runtime.
+      # All optional — unset fields report UNKNOWN/UNAVAILABLE.
+      NEPSE_STAGING_DB: ${NEPSE_STAGING_DB:-/srv/private/staging_release.duckdb}
+      NEPSE_RELEASE_EVIDENCE_DIR: ${NEPSE_RELEASE_EVIDENCE_DIR:-}
+      AGENT6_MARKET_INTELLIGENCE_DIR: ${AGENT6_MARKET_INTELLIGENCE_DIR:-}
+      # NEPSE_CANONICAL_BUNDLE_ROOT/_MANIFEST/_SHA256 are intentionally NOT
+      # defaulted here: canonical_runtime treats their presence as an
+      # all-or-nothing pin, so empty values would disable the packaged
+      # research bundle. Set them in .env.staging (env_file) only.
     ports:
       # Bind to loopback; the reverse proxy (Caddy/nginx) terminates TLS
       # and injects identity headers. Do NOT publish 8000 publicly.

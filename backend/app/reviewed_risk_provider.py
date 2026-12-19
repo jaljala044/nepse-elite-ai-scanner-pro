@@ -74,7 +74,8 @@ _CONFIG_FIELDS = frozenset({
 _ROTATION_CONFIG_FIELDS = frozenset({
     "rotation_root", "rotation_manifest_path", "rotation_manifest_sha256",
     "rotation_generation", "rotation_previous_manifest_sha256",
-    "rotation_signer_keys_b64",
+    "rotation_signer_keys_b64", "rotation_initial_ledger_path",
+    "rotation_initial_ledger_sha256",
 })
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _MAX_CONFIG_BYTES = 1024 * 1024
@@ -254,6 +255,10 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
             raise ValueError("provider_rotation_previous_digest_invalid")
         if (generation == 1) != (previous_digest is None):
             raise ValueError("provider_rotation_generation_link_invalid")
+        _absolute_runtime_path(config["rotation_initial_ledger_path"])
+        initial_ledger_sha256 = config["rotation_initial_ledger_sha256"]
+        if not isinstance(initial_ledger_sha256, str) or not _SHA256.fullmatch(initial_ledger_sha256):
+            raise ValueError("provider_rotation_initial_ledger_pin_invalid")
         encoded_rotation_keys = config["rotation_signer_keys_b64"]
         if not isinstance(encoded_rotation_keys, dict) or not encoded_rotation_keys:
             raise ValueError("provider_rotation_signer_keys_invalid")

@@ -434,6 +434,19 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
             record = args["evidence_record_lookup"](rid)
             self.assertEqual(hashlib.sha256(record["payload_bytes"]).hexdigest(),
                              record["source_payload_sha256"])
+            normalized_record = {
+                key: value for key, value in record.items()
+                if key not in {
+                    "payload_bytes", "normalized_record_bytes",
+                    "normalized_record_sha256",
+                }
+            }
+            self.assertEqual(
+                hashlib.sha256(record["normalized_record_bytes"]).hexdigest(),
+                record["normalized_record_sha256"],
+            )
+            self.assertEqual(json.loads(record["normalized_record_bytes"]),
+                             normalized_record)
             self.assertEqual(record["source_validation_status"], "review_required")
             self.assertEqual(record["finality_status"], "provisional")
         self.assertEqual(result["qualification_status"], "withheld")
@@ -624,6 +637,12 @@ class ReviewedRiskSnapshotTests(unittest.TestCase):
         gates = _map_bound_named_gates(legacy, features, no_history)
         for name in ("data_quality", "trend_structure", "volume_confirmation"):
             self.assertEqual(gates[name]["research_status"], "unavailable")
+            self.assertFalse(gates[name]["trusted_eligible"])
+        features["session_coverage_status"] = "stale_or_unverified"
+        gates = _map_bound_named_gates(legacy, features, refs)
+        for name in ("data_quality", "trend_structure", "volume_confirmation"):
+            self.assertEqual(gates[name]["research_status"], "unavailable")
+            self.assertFalse(gates[name]["eligible"])
             self.assertFalse(gates[name]["trusted_eligible"])
 
     def test_named_mapping_preserves_block_warn_and_missing(self):

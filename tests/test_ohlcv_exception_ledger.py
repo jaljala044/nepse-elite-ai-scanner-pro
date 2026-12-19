@@ -2,7 +2,7 @@ import csv, json, tempfile, unittest, io
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
-from scripts.validate_ohlcv_exception_ledger import main, validate
+from scripts.validate_ohlcv_exception_ledger import HRL_PROJECT_CONTEXT, main, validate
 
 USER_KEYS=[("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),("RHGCL","2025-07-28"),("ULHC","2025-07-28")]
 NEPSE_KEYS=[("API","2026-11-19"),("RHGCL","2026-11-19")]
@@ -56,7 +56,11 @@ def write_fixture(root, records, counts=None):
 
 class LedgerValidationTests(unittest.TestCase):
     def fixture(self):
-        return [record("invalid_ohlc",i) for i in range(1331)]+[record("cross_source_ohlcv_conflict",i) for i in range(8)]
+        records = [record("invalid_ohlc",i) for i in range(1331)] + [record("cross_source_ohlcv_conflict",i) for i in range(8)]
+        for row in records:
+            if (row.get("symbol"), row.get("trade_date")) == ("HRL", "2026-11-19"):
+                row["project_owner_context"] = HRL_PROJECT_CONTEXT
+        return records
 
     def test_expected_ledger_passes_with_separate_user_and_nepse_field_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:

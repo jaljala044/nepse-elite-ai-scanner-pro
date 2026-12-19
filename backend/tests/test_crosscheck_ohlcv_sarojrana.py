@@ -60,6 +60,17 @@ class SarojranaCrosscheckTests(unittest.TestCase):
         }}]), self.root, expected_blob_shas={})
         self.assertEqual(report["rows"][0]["status"], "secondary_date_row_missing")
 
+    def test_preserves_multiple_invalid_source_lines_for_same_missing_date(self):
+        rows = [
+            {"line": 2, "row": {"Date": "2019-01-03", "Open": "7", "High": "10", "Low": "8", "Close": "9", "Volume": "100"}},
+            {"line": 3, "row": {"Date": "2019-01-03", "Open": "7", "High": "10", "Low": "8", "Close": "9", "Volume": "100"}},
+        ]
+        report = reconcile(self.audit(rows), self.root, expected_blob_shas={})
+        self.assertEqual(len(report["rows"]), 2)
+        self.assertEqual([row["smc_source_csv_line"] for row in report["rows"]], [2, 3])
+        self.assertEqual(report["counts"]["rows_by_status"]["secondary_date_row_missing"], 2)
+
+
     def test_identical_duplicate_secondary_rows_are_not_ambiguous(self):
         with self.path.open("a", newline="", encoding="utf-8") as stream:
             stream.write("2,2019-01-02,5,100,900,10,8,9\n")

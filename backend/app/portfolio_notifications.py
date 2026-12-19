@@ -82,87 +82,94 @@ def _ensure_schema(con) -> None:
 
 
 def _migrate_outbox(con) -> None:
-    """Upgrade pre-lease outbox tables in place; never lose queued rows."""
-    row = con.execute(
-        "SELECT sql FROM sqlite_master WHERE type='table' AND name='notification_outbox'"
-    ).fetchone()
-    if row is None:
-        return
-    sql = row[0] or ""
-    needs_rebuild = "'processing'" not in sql or "'simulated'" not in sql \
-        or "'cancelled'" not in sql or "claim_token" not in sql \
-        or "delivery_state" not in sql
-    if needs_rebuild:
-        existing = {r[1] for r in con.execute("PRAGMA table_info(notification_outbox)")}
-        scope_expr = "recovery_scope" if "recovery_scope" in existing else "NULL"
-        state_expr = "delivery_state" if "delivery_state" in existing else "'queued'"
-        # Rebuild atomically; legacy in-flight claims cannot prove delivery.
-        con.executescript(f"""
-            BEGIN IMMEDIATE;
-            CREATE TABLE notification_outbox_new (
-                id TEXT PRIMARY KEY,
-                owner TEXT NOT NULL,
-                portfolio_id TEXT NOT NULL,
-                alert_event_id TEXT NOT NULL,
-                alert_id TEXT NOT NULL,
-                channel TEXT NOT NULL,
-                destination TEXT NOT NULL,
-                payload TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'pending'
-                    CHECK(status IN ('pending','processing','sent','simulated','failed','dead','cancelled')),
-                delivery_state TEXT NOT NULL DEFAULT 'queued',
-                attempts INTEGER NOT NULL DEFAULT 0,
-                next_retry_at TEXT,
-                last_error TEXT,
-                receipt TEXT,
-                claim_token TEXT,
-                recovery_scope TEXT,
-                claimed_by TEXT,
-                claimed_until TEXT,
-                created_at TEXT NOT NULL,
-                sent_at TEXT,
-                UNIQUE(alert_event_id, channel, destination)
-            );
-            INSERT INTO notification_outbox_new
-                (id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
-                 payload,status,delivery_state,attempts,next_retry_at,last_error,receipt,
-                 recovery_scope,created_at,sent_at)
-            SELECT id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
-                   payload,status,
-                   CASE status WHEN 'sent' THEN 'provider_accepted'
-                               WHEN 'dead' THEN 'dead_lettered'
-                               WHEN 'failed' THEN 'failed'
-                               WHEN 'processing' THEN 'recovery_required'
-                               WHEN 'simulated' THEN 'simulated'
-                               WHEN 'cancelled' THEN 'cancelled'
-                               ELSE {state_expr} END,
-                   attempts,next_retry_at,last_error,receipt,{scope_expr},created_at,sent_at
-            FROM notification_outbox;
-            DROP TABLE notification_outbox;
-            ALTER TABLE notification_outbox_new RENAME TO notification_outbox;
-            CREATE INDEX IF NOT EXISTS idx_notification_outbox_pending
-                ON notification_outbox(status, next_retry_at);
-            CREATE INDEX IF NOT EXISTS idx_notification_outbox_claim
-                ON notification_outbox(status, claimed_until);
-            COMMIT;
-        """)
-        return
-    # Columns may be missing individually on partially migrated tables.
-    existing = {r[1] for r in con.execute("PRAGMA table_info(notification_outbox)")}
-    for column, ddl in (("delivery_state", "TEXT NOT NULL DEFAULT 'queued'"),
-                        ("claim_token", "TEXT"),
-                        ("recovery_scope", "TEXT"), ("claimed_by", "TEXT"),
-                        ("claimed_until", "TEXT")):
-        if column not in existing:
-            con.execute(f"ALTER TABLE notification_outbox ADD COLUMN {column} {ddl}")
-    # A partial migration may have lost its lease or delivery marker.
-    con.execute("""UPDATE notification_outbox
-        SET delivery_state='recovery_required', claim_token=NULL,
-            claimed_by=NULL, claimed_until=NULL
-        WHERE status='processing' AND (delivery_state NOT IN
-            ('claimed', 'provider_pending', 'processing', 'recovery_required')
-            OR (claimed_until IS NULL AND delivery_state != 'recovery_required'))""")
+    """Upgrade legacy outbox schemas under the same lock as schema inspection.
 
+    A second process must never rebuild from a stale pre-lock column snapshot:
+    that could erase a lease committed by the first upgrader.
+    """
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        row = con.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='notification_outbox'"
+        ).fetchone()
+        if row is None:
+            con.commit()
+            return
+        sql = row[0] or ""
+        existing = {r[1] for r in con.execute(
+            "PRAGMA table_info(notification_outbox)")}
+        needs_rebuild = ("'processing'" not in sql or "'simulated'" not in sql
+                         or "'cancelled'" not in sql or "claim_token" not in existing
+                         or "delivery_state" not in existing)
+        if needs_rebuild:
+            scope_expr = "recovery_scope" if "recovery_scope" in existing else "NULL"
+            state_expr = "delivery_state" if "delivery_state" in existing else "'queued'"
+            con.execute("""
+                CREATE TABLE notification_outbox_new (
+                    id TEXT PRIMARY KEY,
+                    owner TEXT NOT NULL,
+                    portfolio_id TEXT NOT NULL,
+                    alert_event_id TEXT NOT NULL,
+                    alert_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    destination TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending'
+                        CHECK(status IN ('pending','processing','sent','simulated','failed','dead','cancelled')),
+                    delivery_state TEXT NOT NULL DEFAULT 'queued',
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    next_retry_at TEXT,
+                    last_error TEXT,
+                    receipt TEXT,
+                    claim_token TEXT,
+                    recovery_scope TEXT,
+                    claimed_by TEXT,
+                    claimed_until TEXT,
+                    created_at TEXT NOT NULL,
+                    sent_at TEXT,
+                    UNIQUE(alert_event_id, channel, destination)
+                )
+            """)
+            con.execute(f"""
+                INSERT INTO notification_outbox_new
+                    (id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
+                     payload,status,delivery_state,attempts,next_retry_at,last_error,receipt,
+                     recovery_scope,created_at,sent_at)
+                SELECT id,owner,portfolio_id,alert_event_id,alert_id,channel,destination,
+                       payload,status,
+                       CASE status WHEN 'sent' THEN 'provider_accepted'
+                                   WHEN 'dead' THEN 'dead_lettered'
+                                   WHEN 'failed' THEN 'failed'
+                                   WHEN 'processing' THEN 'recovery_required'
+                                   WHEN 'simulated' THEN 'simulated'
+                                   WHEN 'cancelled' THEN 'cancelled'
+                                   ELSE {state_expr} END,
+                       attempts,next_retry_at,last_error,receipt,{scope_expr},created_at,sent_at
+                FROM notification_outbox
+            """)
+            con.execute("DROP TABLE notification_outbox")
+            con.execute("ALTER TABLE notification_outbox_new RENAME TO notification_outbox")
+            con.execute("CREATE INDEX idx_notification_outbox_pending "
+                        "ON notification_outbox(status, next_retry_at)")
+        else:
+            for column, ddl in (
+                ("delivery_state", "TEXT NOT NULL DEFAULT 'queued'"),
+                ("claim_token", "TEXT"), ("recovery_scope", "TEXT"),
+                ("claimed_by", "TEXT"), ("claimed_until", "TEXT"),
+            ):
+                if column not in existing:
+                    con.execute(
+                        f"ALTER TABLE notification_outbox ADD COLUMN {column} {ddl}")
+            con.execute("""UPDATE notification_outbox
+                SET delivery_state='recovery_required', claim_token=NULL,
+                    claimed_by=NULL, claimed_until=NULL
+                WHERE status='processing' AND (delivery_state NOT IN
+                    ('claimed', 'provider_pending', 'processing', 'recovery_required')
+                    OR (claimed_until IS NULL AND delivery_state != 'recovery_required'))""")
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
 
 def _valid_destination(channel: str, destination: str) -> bool:
     value = str(destination).strip()

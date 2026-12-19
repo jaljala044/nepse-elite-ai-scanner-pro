@@ -41,10 +41,12 @@ def _utc(value: object, field: str) -> str:
 def _database_path(path: str | Path | None) -> Path:
     if path is not None:
         return Path(path).expanduser()
-    # Default to fundamentals store for financial evidence, not trading catalog
-    # Path: backend/app/evidence_store.py -> backend/app -> backend -> backend/evidence/sharesansar_fundamentals_2026-12-02/fundamentals_store.duckdb
+    # Preserve the established append-only raw-evidence catalog by default.
+    # Financial/fundamental producers may opt into a separate database by
+    # passing an explicit path or NEPSE_EVIDENCE_DATABASE; changing this
+    # default would silently hide records already stored in backend/data.
     backend_root = Path(__file__).resolve().parents[1]
-    default_db = backend_root / "evidence" / "sharesansar_fundamentals_2026-12-02" / "fundamentals_store.duckdb"
+    default_db = backend_root / "data" / "evidence.duckdb"
     return Path(os.getenv(
         "NEPSE_EVIDENCE_DATABASE",
         str(default_db),

@@ -197,7 +197,7 @@ def reconcile(
     return {
         "schema_version": "1.0",
         "mode": "secondary_field_crosscheck_only_no_source_mutation",
-        "source": {"repository": SOURCE_REPOSITORY, "commit_sha": SOURCE_COMMIT},
+        "source": {"repository": SOURCE_REPOSITORY, "commit_sha": SOURCE_COMMIT, "smc_commit": source_commit},
         "counts": {
             "invalid_smc_rows": sum(len(item.get("invalid_rows", [])) for item in repository.get("files", [])),
             "rows_by_status": dict(sorted(counts.items())),

@@ -43,6 +43,7 @@ def valid_ohlcv(row: dict[str, Any]) -> bool:
     return (
         min(open_, high, low, close) > 0
         and volume >= 0
+        and volume == volume.to_integral_value()
         and low <= min(open_, close)
         and max(open_, close) <= high
     )
@@ -71,10 +72,17 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
     if "MIT" not in license_text:
         raise ValueError("external source license must retain the MIT attribution")
     ledger_repositories = ledger.get("source_audit", {}).get("repositories", {})
-    external_lookup = {
-        (str(item.get("symbol", "")).upper(), str(item.get("date", ""))): item
-        for item in external_report.get("records", [])
-    }
+    external_lookup: dict[tuple[str, str], dict[str, Any]] = {}
+    ambiguous_external_keys: set[tuple[str, str]] = set()
+    for external_item in external_report.get("records", []):
+        key = (
+            str(external_item.get("symbol", "")).upper(),
+            str(external_item.get("date", "")),
+        )
+        if key in external_lookup:
+            ambiguous_external_keys.add(key)
+        else:
+            external_lookup[key] = external_item
 
     candidates: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
@@ -90,7 +98,16 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
         key = (symbol, day)
         external = external_lookup.get(key)
         reason = ""
-        if external is None:
+        source_commit_pin = item.get("source_commit_sha")
+        source_file_pin = item.get("source_file_sha256")
+        if key in ambiguous_external_keys:
+            reason = "external_crosscheck_duplicate_symbol_date_ambiguous"
+        elif (not isinstance(source_commit_pin, str)
+                or not re.fullmatch(r"[0-9a-f]{40}", source_commit_pin)
+                or not isinstance(source_file_pin, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", source_file_pin)):
+            reason = "source_commit_or_file_hash_pin_missing_or_invalid"
+        elif external is None:
             reason = "external_crosscheck_record_missing"
         elif external.get("external_status") != "matched_symbol" or not isinstance(external.get("external_row"), dict):
             reason = str(external.get("classification") or external.get("external_status") or "external_row_unavailable")

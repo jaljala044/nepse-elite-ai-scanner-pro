@@ -16,7 +16,7 @@ from uuid import uuid4
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
-MAX_TRANSACTION_QUANTITY = Decimal("1000000000000000")
+MAX_TRANSACTION_QUANTITY = Decimal("9" * 64)
 
 
 def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
@@ -507,7 +507,7 @@ def list_holding_preferences(owner: str, portfolio_id: str) -> list[dict] | None
 # SQLite stores quantities as text and the ledger uses Decimal arithmetic.
 # Keep a generous 64-digit ceiling to reject pathological exponents without
 # breaking exact large-share ledger reconciliations already supported by tests.
-MAX_WHOLE_SHARE_QUANTITY = Decimal("9" * 64)
+MAX_WHOLE_SHARE_QUANTITY = MAX_TRANSACTION_QUANTITY
 ALERT_RULE_TYPES = {"price_above", "price_below", "volume_above", "indicator_cross", "level_touch"}
 # Alert configuration shares the private accounting database. Bound the amount
 # of preference data any owner can add so alert writes cannot grow without

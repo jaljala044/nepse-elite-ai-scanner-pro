@@ -90,6 +90,8 @@ class SarojranaCrosscheckTests(unittest.TestCase):
             "Close": "9", "Volume": "100",
         }}]), self.root, expected_blob_shas={})
         self.assertEqual(report["rows"][0]["status"], "secondary_date_duplicate_ambiguous")
+        self.assertEqual(len(report["rows"][0]["secondary_rows"]), 2)
+        self.assertNotEqual(report["rows"][0]["secondary_rows"][0]["volume"], report["rows"][0]["secondary_rows"][1]["volume"])
 
     def test_outside_date_coverage_is_not_misclassified_as_missing(self):
         report = reconcile(self.audit([{"line": 2, "row": {

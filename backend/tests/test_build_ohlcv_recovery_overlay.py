@@ -28,6 +28,42 @@ class RecoveryOverlayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "conflicting source repository pin"):
             merge_floor_manifests(primary, [additional])
 
+    def test_historical_record_cannot_fall_back_to_legacy_dual_archive_schema(self):
+        smc = "ef9e217cd143f840ab22521b51293284d8e7a063"
+        sarojrana = "244b9225ebf73bc84c043691f3ab9751e4415e69"
+        socrateai = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
+        samir = "c20b9980baab0ab92dbba8c269d24d302188bc3f"
+        history = "c87b9d774fdd3ee46c3e96af9b72c810347ef47"
+        floor = {
+            "symbol": "API", "date": "2016-11-13",
+            "source_row": {"commit_sha": smc},
+            "reconstructed_from_floorsheets": {
+                "open": "10", "high": "11", "low": "9", "close": "10",
+                "volume": 10, "trades": 1,
+            },
+            "verification": {
+                "source_commit_sha": history,
+                "source_path": "data/floorsheet/2016/2016-11-13.csv",
+                "source_git_blob_sha": "a" * 40,
+                "matched_trade_count": 1,
+                "duplicate_transaction_ids": 0,
+                "volume_sum": 10,
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "historical floorsheet repository identity missing"):
+            build_overlay(
+                {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": []},
+                {"external_source": {"commit_sha": socrateai}, "candidates": []},
+                {
+                    "source_repositories": {
+                        "socrateai": {"commit_sha": socrateai},
+                        "samir": {"commit_sha": samir},
+                        "history": {"commit_sha": history},
+                    },
+                    "records": [floor],
+                },
+            )
+
     def test_candidate_requires_all_non_open_fields_and_open_in_range(self):
         candidate = {"candidate_evidence": {"values": {
             "open": "9", "high": "10", "low": "8", "close": "9", "volume": "100",

@@ -504,6 +504,7 @@ def list_holding_preferences(owner: str, portfolio_id: str) -> list[dict] | None
     return [dict(row) for row in rows]
 
 
+MAX_WHOLE_SHARE_QUANTITY = Decimal("999999999999999999")
 ALERT_RULE_TYPES = {"price_above", "price_below", "volume_above", "indicator_cross", "level_touch"}
 # Alert configuration shares the private accounting database. Bound the amount
 # of preference data any owner can add so alert writes cannot grow without

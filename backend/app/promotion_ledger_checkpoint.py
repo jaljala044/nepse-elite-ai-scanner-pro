@@ -27,7 +27,7 @@ def _compact_json(value: dict[str, Any]) -> bytes:
 
 def build_rollback_compatible_checkpoint(
     source_ledger_bytes: bytes, *, expected_source_head: str,
-    checkpoint_format: int = 2,
+    checkpoint_format: int = 1,
 ) -> bytes:
     """Build a bounded state projection readable by legacy promote/revoke readers.
 

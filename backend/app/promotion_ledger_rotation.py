@@ -120,13 +120,34 @@ def _find_historical_decision(
     manifest_index: dict[str, list[tuple[Path, bytes]]] = {}
     indexed_count = 0
     for item in root.iterdir():
-        if item.parent != root or item.suffix != ".json" or item.is_symlink():
+        if item.parent != root or item.is_symlink():
+            continue
+        try:
+            item_info = item.lstat()
+        except FileNotFoundError:
+            continue
+        # The provider accepts any direct-child manifest basename, including
+        # names without a .json suffix. Manifests are capped at 256 KiB, so
+        # inspect every small regular file and index only the signed-manifest
+        # schema. Large archive/checkpoint artifacts are verified separately.
+        if not stat.S_ISREG(item_info.st_mode) or item_info.st_size > 256 * 1024:
             continue
         raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
         scanned_bytes += len(raw)
         indexed_count += 1
         if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or indexed_count > MAX_ROTATION_HISTORY_GENERATIONS:
             raise ValueError("rotation_history_scan_limit_exceeded")
+        try:
+            preview = json.loads(
+                raw.decode("utf-8"), object_pairs_hook=_unique_json_object,
+            )
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+            continue
+        if (not isinstance(preview, dict) or preview.get("schema_version") != 1
+                or not isinstance(preview.get("archive_name"), str)
+                or not isinstance(preview.get("checkpoint_name"), str)
+                or not isinstance(preview.get("signature"), str)):
+            continue
         manifest_index.setdefault(hashlib.sha256(raw).hexdigest(), []).append((item, raw))
 
     for gen in range(generation, 0, -1):

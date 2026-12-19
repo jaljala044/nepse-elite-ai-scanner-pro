@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -96,6 +97,23 @@ class ChartPreferenceRouteTests(unittest.TestCase):
             json={"expected_revision": 0, "snapshot": self.snapshot()}).status_code, 403)
         self.assertEqual(self.client.delete("/v1/chart-preferences", headers=self.headers).status_code, 403)
         self.assertEqual(self.client.get("/v1/chart-preferences", headers=self.headers).status_code, 200)
+        default_port = self.client.put("/v1/chart-preferences", headers={
+            **self.write_headers, "Origin": "http://testserver:80",
+        }, json={"expected_revision": 0, "snapshot": self.snapshot()})
+        self.assertEqual(default_port.status_code, 200)
+
+    def test_database_open_failures_return_private_503_for_every_method(self):
+        from unittest.mock import patch
+        with patch("app.chart_preferences_api._connect", side_effect=sqlite3.OperationalError("offline")):
+            responses = [
+                self.client.get("/v1/chart-preferences", headers=self.headers),
+                self.client.put("/v1/chart-preferences", headers=self.write_headers,
+                    json={"expected_revision": 0, "snapshot": self.snapshot()}),
+                self.client.delete("/v1/chart-preferences", headers=self.write_headers),
+            ]
+        for response in responses:
+            self.assertEqual(response.status_code, 503)
+            self.assertIn("no-store", response.headers.get("cache-control", ""))
 
     def test_oversized_body_rejected_before_json_parsing(self):
         response = self.client.put("/v1/chart-preferences", headers={

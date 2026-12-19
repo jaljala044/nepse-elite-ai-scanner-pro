@@ -131,8 +131,8 @@ This section supersedes the opening sentence's original proposal-only status for
 - Effective-dated cost-schedule resolution exists in `backend/app/effective_cost_schedule.py`; caller-supplied schedules are provenance-checked but outputs remain `production_eligible=false`.
 
 ### In review
-- PR #741 adds private alert-rule API/storage, exact share-balance admission, owner quotas, archived-rule cleanup and API regressions. Latest head: `8640a1f9bbee835bc1fff454813c1d99a72d5dba`; exact-head CI and independent review are pending.
-- PR #749 adds the responsive alert-rule UI and browser tests, stacked on #741. Latest head: `f451471c7c13292abdac9ce303cc08e9da5afc54`; exact-head CI and independent review are pending.
+- PR #741 adds private alert-rule API/storage, exact share-balance admission, owner quotas, archived-rule cleanup and API regressions. Initial implementation snapshot: `8640a1f9bbee835bc1fff454813c1d99a72d5dba` (historical, not the current branch head); exact-head CI and independent review are pending.
+- PR #749 adds the responsive alert-rule UI and browser tests, stacked on #741. Initial implementation snapshot: `f451471c7c13292abdac9ce303cc08e9da5afc54` (historical, not the current branch head); exact-head CI and independent review are pending.
 
 ### Explicitly not accepted for production
 - No approved, licensed and independently verified live market-price adapter is connected to portfolio valuation. Market value and unrealized P&L remain UNKNOWN.

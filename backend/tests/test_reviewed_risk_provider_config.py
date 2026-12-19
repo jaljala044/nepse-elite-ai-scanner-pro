@@ -492,10 +492,10 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 rotation_signing_key=b"different-continuation-signing-key-material-32-bytes",
             )
 
-        # Provider-accepted legacy manifest basenames must remain traversable
-        # after generation 1 becomes a predecessor of generation 2.
+        # A provider-valid configured basename such as rotation.json must
+        # remain discoverable after generation 1 becomes a predecessor.
         first_manifest = Path(first["manifest_path"])
-        legacy_manifest = rotation_root / "manifest-1.json"
+        legacy_manifest = rotation_root / "rotation.json"
         first_manifest.rename(legacy_manifest)
         config = json.loads(self.config.read_text())
         config["rotation_manifest_path"] = str(legacy_manifest)
@@ -737,6 +737,30 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertEqual(
             active_promoted_record_ids(Path(first["checkpoint_path"])),
             {"record-crash"},
+        )
+
+        # The retry must reuse the complete unpinned generation at the exact
+        # retained-history budget boundary instead of charging a second copy.
+        from unittest.mock import patch
+        event = {
+            "decision_id": "crash-continuation-revoke",
+            "action": "revoke", "record_id": "record-crash",
+            "accepted": False,
+        }
+        retained_bytes = sum(
+            item.stat().st_size for item in rotation_root.iterdir()
+            if item.name.startswith(("archive-", "checkpoint-", "manifest-"))
+        )
+        with patch.object(rotation, "MAX_ROTATION_HISTORY_BYTES", retained_bytes):
+            retried = append_rotated_promotion_event(
+                self.config, event, rotation_root=rotation_root,
+                signer_id="continuation-crash", signing_key=key,
+            )
+        self.assertFalse(retried["idempotent"])
+        self.assertEqual(retried["generation"], 2)
+        self.assertEqual(
+            active_promoted_record_ids(Path(retried["checkpoint_path"])),
+            set(),
         )
 
     def test_rotation_continuation_compacts_before_capacity_blocked_revocation(self):

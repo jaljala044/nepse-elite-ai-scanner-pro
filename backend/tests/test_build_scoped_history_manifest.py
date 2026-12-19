@@ -38,6 +38,7 @@ class ScopedHistoryManifestTests(unittest.TestCase):
             return {
                 "status": "eligible_for_independent_review",
                 "review_candidate": True,
+                "symbol": symbol,
                 "security_id": "200",
                 "blockers": [],
                 "scope": {"scope_start": "2023-11-26", "scope_end": "2026-11-26"},
@@ -98,6 +99,26 @@ class ScopedHistoryManifestTests(unittest.TestCase):
         self.assertTrue(all(row["status"] == "blocked"
                             for row in manifest["records"]))
 
+    def test_evaluator_symbol_mismatch_blocks_evidence(self):
+        def evaluator(symbol, cutoff, years):
+            return {
+                "status": "eligible_for_independent_review",
+                "review_candidate": True,
+                "symbol": "OTHER",
+                "security_id": "100" if symbol == "NABIL" else "200",
+                "blockers": [],
+                "scope": None,
+                "coverage": None,
+                "evidence_sha256": None,
+                "review": None,
+            }
+        manifest = build_manifest(
+            self.universe, "2026-11-26T12:00:00Z", 3, evaluator=evaluator)
+        self.assertEqual(manifest["summary"]["eligible_for_independent_review"], 0)
+        self.assertTrue(all(
+            "evaluated_security_identity_mismatch" in row["blockers"]
+            for row in manifest["records"]))
+
     def test_duplicate_headers_are_rejected(self):
         self.universe.write_text(
             "symbol,security_id,instrument_type,status,status,observed_on\\n"
@@ -119,6 +140,7 @@ class ScopedHistoryManifestTests(unittest.TestCase):
             return {
                 "status": "eligible_for_independent_review",
                 "review_candidate": True,
+                "symbol": symbol,
                 "security_id": "999",
                 "blockers": [],
                 "scope": {"scope_start": "2023-11-26"},

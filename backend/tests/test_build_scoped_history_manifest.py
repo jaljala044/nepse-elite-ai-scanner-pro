@@ -153,7 +153,7 @@ class ScopedHistoryManifestTests(unittest.TestCase):
 
     def test_mixed_snapshot_dates_are_rejected(self):
         with self.universe.open("a", encoding="utf-8") as stream:
-            stream.write("NEPSE,999,equity,active,2026-11-27\n")
+            stream.write("NEPSE,999,equity,active,2026-11-27" + chr(10))
         with self.assertRaisesRegex(ValueError, "snapshot_date_inconsistent"):
             build_manifest(self.universe, "2026-11-27T12:00:00Z", 3,
                            evaluator=lambda *args: {})

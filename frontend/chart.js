@@ -228,19 +228,53 @@ async function syncRemotePreferences(){
   const response=await remoteRequest("PUT",{expected_revision:remoteRevision,snapshot:{schema_version:1,settings,layouts}});
   if(response.status===409){
    remoteConflict=true;
-   remoteSyncMessage="Account sync conflict: a newer revision exists on another device. Reload this page to load the account copy; this device's local copy is retained.";
+   remoteSyncMessage="A newer account revision exists on another device. Choose which version to keep.";
+   showRemoteConflict(remoteSyncMessage);
    return false;
   }
   if(!response.ok)throw Error("Account preference save returned HTTP "+response.status);
   const saved=await response.json();
   if(!Number.isInteger(saved.revision)||saved.revision!==remoteRevision+1)throw Error("Account preference revision could not be verified");
   remoteRevision=saved.revision;remoteSyncMessage="Account preferences synchronized.";
+  const panel=el("chart-sync-conflict");if(panel)panel.hidden=true;
   return true;
  }catch{
   remoteSyncMessage="Account sync unavailable; changes remain saved in this browser.";
   status("chart-settings-status",remoteSyncMessage);
   status("chart-layout-status",remoteSyncMessage);
   return false;
+ }
+}
+function showRemoteConflict(message){
+ const panel=el("chart-sync-conflict");if(panel)panel.hidden=false;
+ status("chart-sync-conflict-status",message);
+ status("chart-settings-status",message);
+ status("chart-layout-status",message);
+}
+async function resolveRemoteConflict(choice){
+ try{
+  const response=await remoteRequest("GET");
+  if(!response.ok)throw Error("Could not load the latest account preferences.");
+  const latest=await response.json();
+  if(!Number.isInteger(latest.revision)||!normalizeSettings(latest.settings)||!remoteLayoutsValid(latest.layouts))throw Error("Latest account preferences are invalid.");
+  if(choice==="account"){
+   localStorage.setItem(settingsKey,JSON.stringify(latest.settings));
+   localStorage.setItem(layoutKey,JSON.stringify(latest.layouts));
+   syncSettings(latest.settings,true);refreshLayouts();draw();
+   remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
+   remoteSyncMessage="Loaded the latest account preferences.";
+  }else if(choice==="local"){
+   remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
+   const saved=await syncRemotePreferences();
+   if(!saved)throw Error(remoteSyncMessage||"This device's version could not be saved.");
+   remoteSyncMessage="This device's preferences replaced the previous account version.";
+  }else return;
+  const panel=el("chart-sync-conflict");if(panel)panel.hidden=true;
+  status("chart-sync-conflict-status","");
+  status("chart-settings-status",remoteSyncMessage);
+  status("chart-layout-status",remoteSyncMessage);
+ }catch(error){
+  showRemoteConflict(error.message||"Preference conflict could not be resolved.");
  }
 }
 function queueRemoteSync(){
@@ -265,7 +299,8 @@ async function initializeRemotePreferences(){
    }
   }else if(localChangesSinceLoad>0){
    remoteConflict=true;
-   remoteSyncMessage="A saved account revision differs from changes made in this tab. Reload to use the account copy; local changes are not uploaded automatically.";
+   remoteSyncMessage="A saved account revision differs from changes made in this tab. Choose which version to keep.";
+   showRemoteConflict(remoteSyncMessage);
    return false;
   }
   if(!Number.isInteger(remote.revision)||remote.revision<0||!normalizeSettings(remote.settings)||!remoteLayoutsValid(remote.layouts))throw Error("Invalid account preference response");
@@ -279,6 +314,8 @@ async function initializeRemotePreferences(){
   return true;
  }catch{
   remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";
+  status("chart-settings-status",remoteSyncMessage);
+  status("chart-layout-status",remoteSyncMessage);
   return false;
  }
 }
@@ -388,6 +425,8 @@ void initializeRemotePreferences();
 const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
 for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}
 for(const action of ["save","load","delete"])el("chart-layout-"+action)?.addEventListener("click",()=>{void layoutAction(action);});
+el("chart-sync-use-account")?.addEventListener("click",()=>{void resolveRemoteConflict("account");});
+el("chart-sync-keep-local")?.addEventListener("click",()=>{void resolveRemoteConflict("local");});
 refreshLayouts();
 el("chart-settings-apply").addEventListener("click",async()=>{await applyIndicatorSettings();});
 el("chart-settings-reset").addEventListener("click",async()=>{await resetIndicatorSettings();});

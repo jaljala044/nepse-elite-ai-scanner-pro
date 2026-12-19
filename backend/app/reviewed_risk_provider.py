@@ -270,7 +270,7 @@ def load_reviewed_risk_provider(config_path: str | Path | None = None):
             if (not isinstance(initial_ledger_path, str) or not initial_ledger_path
                     or not Path(initial_ledger_path).is_absolute()
                     or ".." in Path(initial_ledger_path).parts
-                    or "\\x00" in initial_ledger_path):
+                    or "\x00" in initial_ledger_path):
                 raise ValueError("provider_rotation_initial_ledger_path_invalid")
             initial_ledger_sha256 = config["rotation_initial_ledger_sha256"]
             if not isinstance(initial_ledger_sha256, str) or not _SHA256.fullmatch(initial_ledger_sha256):

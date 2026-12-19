@@ -106,7 +106,14 @@ in prior generations, capacity-triggered two-generation revocation, pre-pin
 continuation crashes, and post-replacement crashes. The history verifier is
 bounded to 1,024 generations and 512 MiB of cumulative manifest/archive/
 checkpoint reads per retry; the publisher rejects a continuation that would
-exceed the generation budget before publishing or pinning any new generation. The exact-head
+exceed either the generation or retained-byte budget before publishing or
+pinning any new generation. These are hard admission ceilings, not automatic
+rollover targets: the implementation deliberately does not prune or rewrite
+signed history. At either ceiling, continuation fails closed with the prior
+config pin and all existing artifacts preserved. Raising capacity or moving
+history requires a separately provisioned, independently reviewed archival
+trust anchor; operators must not delete artifacts or reset the counter to
+bypass the limit. The exact-head
 backend test run for these latest additions is pending; do not treat
 implementation or test addition as test acceptance.
 

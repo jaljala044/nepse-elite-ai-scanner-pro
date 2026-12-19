@@ -60,4 +60,19 @@ assert.match(html, /Market value and unrealized P&amp;L remain UNKNOWN/,
   "market valuation must remain UNKNOWN without eligible price evidence");
 assert.match(html, /Transactions are append-only/,
   "UI must explain the immutable transaction ledger");
+
+for (const id of [
+  "portfolio-alert-form", "portfolio-alert-symbol", "portfolio-alert-type",
+  "portfolio-alert-threshold", "portfolio-alert-volume", "portfolio-alert-indicator",
+  "portfolio-alert-period", "portfolio-alert-direction", "portfolio-alert-level",
+  "portfolio-alert-enabled", "portfolio-alert-rules"
+]) assert.match(html, new RegExp('id="' + id + '"'), "missing alert control #" + id);
+for (const contract of [
+  '"/alerts"', 'method: "POST"', 'method: "PATCH"', 'method: "DELETE"',
+  'disabled_until_verified_market_feed', 'notification_delivery_enabled !== false',
+  'Evaluation disabled; notifications disabled.'
+]) assert.ok(js.includes(contract), "missing alert UI safety contract: " + contract);
+assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML/,
+  "portfolio and alert content must be rendered through text-safe DOM APIs");
+
 console.log("Private portfolio web contract checks passed.");

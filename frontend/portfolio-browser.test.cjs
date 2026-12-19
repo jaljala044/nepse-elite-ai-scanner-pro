@@ -210,9 +210,9 @@ async function main() {
     assert.match(await page.locator("#portfolio-positions").textContent(),/CFCL/);
     assert.match(await page.locator("#portfolio-positions").textContent(),/UNKNOWN/);
     const concentrationText = await page.locator("#portfolio-concentration").textContent();
-    assert.match(concentrationText,/Largest holding: CFCL \\(100\\.00%\\)/);
-    assert.match(concentrationText,/HHI\\): 10,000 \\/ 10,000/);
-    assert.match(concentrationText,/Effective number of equally sized holdings: 1\\.00/);
+    assert.ok(concentrationText.includes("Largest holding: CFCL (100.00%)"));
+    assert.ok(concentrationText.includes("HHI): 10,000 / 10,000"));
+    assert.ok(concentrationText.includes("Effective number of equally sized holdings: 1.00"));
     assert.doesNotMatch(concentrationText,/market value|risk score/i);
 
     await page.setViewportSize({width:390,height:844});

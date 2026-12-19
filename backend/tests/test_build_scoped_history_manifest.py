@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.build_scoped_history_manifest import build_manifest
+from build_scoped_history_manifest import build_manifest
 from app.scoped_history_api import InvalidScopedCutoff, ScopedEvidenceUnavailable
 
 

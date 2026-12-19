@@ -440,6 +440,38 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         self.assertTrue(retry["idempotent"])
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
 
+    def test_history_scan_budget_prevents_unreadable_generation_publication(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        import app.promotion_ledger_rotation as rotation
+
+        append_promotion_event(self.ledger, {
+            "decision_id": "history-budget-initial",
+            "action": "promote", "record_id": "history-budget-record",
+            "accepted": True,
+        })
+        audit = __import__(
+            "app.source_trust_registry", fromlist=["verify_promotion_ledger_text"]
+        ).verify_promotion_ledger_text(self.ledger.read_text())
+        self.document["ledger_head"] = audit["last_event_sha256"]
+        self.document["ledger_sha256"] = self.digest(self.ledger)
+        self.write_config()
+        root = self.root / "history-budget"
+        root.mkdir(mode=0o700)
+        root.chmod(0o700)
+        (root / "orphan.json").write_text("{}")
+        before = self.config.read_bytes()
+        with patch.object(rotation, "MAX_ROTATION_HISTORY_BYTES", 1):
+            with self.assertRaisesRegex(
+                ValueError, "rotation_history_scan_limit_exceeded",
+            ):
+                rotate_promotion_ledger(
+                    self.config, rotation_root=root, writers_quiesced=True,
+                    signer_id="history-budget",
+                    signing_key=b"history-budget-signing-key-material-at-least-32-bytes",
+                )
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertEqual(list(root.glob("manifest*.json")), [])
+
     def test_rotation_publisher_atomically_pins_and_supports_two_generations(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
         from app.source_trust_registry import active_promoted_record_ids

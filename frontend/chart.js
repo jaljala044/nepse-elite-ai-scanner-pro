@@ -144,7 +144,7 @@ async function persistSettingsPatch(patch){
 }
 async function reconcileSettingsFromStorage(){
  try{
-  const raw=localStorage.getItem(settingsKey),record=raw===null?defaultSettings():normalizeSettings(JSON.parse(raw));
+  const record=readLocalSettings();
   if(!record)return;
   const current=applySettingsPatch(record,unsavedSettingsPatch);
   if(!validSettings(current))return;
@@ -154,9 +154,8 @@ async function reconcileSettingsFromStorage(){
 
 function restoreIndicatorSettings(){
  try{
-  const raw=localStorage.getItem(settingsKey);
-  if(raw===null){syncSettings(defaultSettings(),true);return;}
-  const record=normalizeSettings(JSON.parse(raw));
+  const record=readLocalSettings();
+  if(!record){syncSettings(defaultSettings(),true);return;}
   if(!record){syncSettings(defaultSettings(),true);status("chart-settings-status","Saved indicator settings invalid or unsupported; factory defaults retained.");return;}
   syncSettings(record,true);status("chart-settings-status","Saved browser indicator settings restored. Scanner strategy unchanged.");
  }catch{syncSettings(defaultSettings(),true);status("chart-settings-status","Saved indicator settings unavailable; factory defaults retained.");}
@@ -238,6 +237,8 @@ function normalizeLegacyLayout(layout){
 }
 function newLayoutId(){return globalThis.crypto?.randomUUID?.()||("layout-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));}
 function readLayouts(){
+ const snapshot=readAccountSnapshot();
+ if(snapshot)return snapshot.layouts;
  const raw=localStorage.getItem(layoutKey);if(!raw)return [];
  if(raw.length>100000)throw Error("Layout storage exceeds limit");
  const parsed=JSON.parse(raw);if(!Array.isArray(parsed)||parsed.length>20)throw Error("Invalid saved layouts");

@@ -415,6 +415,25 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 signing_key=b"publisher-test-signing-key-material-at-least-32-bytes",
             )
 
+    def test_rotation_config_inside_artifact_root_is_rejected_before_writes(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        root = self.root / "config-inside-artifact-root"
+        root.mkdir(mode=0o700)
+        root.chmod(0o700)
+        config_inside = root / "provider.json"
+        config_inside.write_bytes(self.config.read_bytes())
+        config_inside.chmod(0o600)
+        with self.assertRaisesRegex(
+            ValueError, "rotation_config_must_be_outside_rotation_root",
+        ):
+            rotate_promotion_ledger(
+                config_inside, rotation_root=root, writers_quiesced=True,
+                signer_id="inside-root",
+                signing_key=b"inside-root-signing-key-material-at-least-32-bytes",
+            )
+        self.assertEqual([item.name for item in root.iterdir()], ["provider.json"])
+
     def test_rotation_publisher_atomically_pins_and_supports_two_generations(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
         from app.source_trust_registry import active_promoted_record_ids
@@ -564,10 +583,10 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 rotation_signing_key=b"different-continuation-signing-key-material-32-bytes",
             )
 
-        # A provider-valid configured basename such as rotation.json must
-        # remain discoverable after generation 1 becomes a predecessor.
+        # A provider-valid manifest basename ending in .rotation.lock must
+        # remain discoverable; only the actual config-sidecar lock is special.
         first_manifest = Path(first["manifest_path"])
-        legacy_manifest = rotation_root / "legacy"
+        legacy_manifest = rotation_root / "manifest.saved.rotation.lock"
         first_manifest.rename(legacy_manifest)
         config = json.loads(self.config.read_text())
         config["rotation_manifest_path"] = str(legacy_manifest)
@@ -731,18 +750,13 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                     rotation_config_path=self.config, rotation_root=rotation_root,
                     rotation_signer_id="byte-budget", rotation_signing_key=key,
                 )
-        # A refused append may still leave the zero-byte flock sidecar created
-        # before the budget check; it is coordination metadata, not a
-        # generation payload, and is excluded from byte accounting above.
-        lock_name = Path(first["checkpoint_path"]).name + ".rotation.lock"
-        lock_path = rotation_root / lock_name
-        if lock_path.exists():
-            self.assertEqual(lock_path.stat().st_size, 0)
+        # The stable sidecar lock is derived from the config path, not the
+        # replaceable checkpoint path, and remains outside the artifact root.
+        config_lock = self.config.with_name(self.config.name + ".rotation.lock")
+        self.assertTrue(config_lock.is_file())
+        self.assertNotEqual(config_lock.parent, rotation_root)
         current_names = {item.name for item in rotation_root.iterdir()}
-        self.assertEqual(
-            {name for name in current_names if name != lock_name},
-            {name for name in before_names if name != lock_name},
-        )
+        self.assertEqual(current_names, before_names)
         self.assertEqual(self.config.read_bytes(), before_config)
     def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
         rotation_root = self.root / "rotation-initial-path-retry"

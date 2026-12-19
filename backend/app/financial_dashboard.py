@@ -201,7 +201,13 @@ def _financial_unit_view(payload: dict) -> dict[str, Any]:
         factor_status, factor_value = "source_declared_factor_not_reapplied", factor
     if not unit_declared or not trusted_source_class or not has_source_hash:
         unit_status = "unverified_or_missing_source_unit"
-    elif factor_status == "invalid_factor_withheld" or (factor_value is not None and factor_value != 1):
+    elif (factor_status == "invalid_factor_withheld"
+          or (factor_value is not None and factor_value != 1)
+          or (source_class == "third_party_republisher"
+              and factor_value is None)):
+        # Republisher-wide unit labels are not source-verbatim proof of
+        # each metric's scale. Require an explicit, valid factor before
+        # exposing the shared statement unit.
         unit_status = "normalization_mapping_unresolved"
     else:
         unit_status = "source_declared_manifest_bound_record"

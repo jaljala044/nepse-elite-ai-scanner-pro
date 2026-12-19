@@ -65,6 +65,8 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  const flakyStore=new Map(),flaky=boot(flakyStore,false,true);
  flaky.element("chart-period-rsi").value="19";await flaky.fire("chart-settings-apply","click");
  assert.match(flaky.element("chart-settings-status").textContent,/storage unavailable/);
+ assert.equal(flakyStore.has(key),false);
+ assert.equal(flakyStore.has("nepse.chart.account-sync.v1"),false);
  flaky.setWriteAllowed(true);flaky.element("chart-ema9").checked=true;await flaky.fire("chart-ema9","change");
  assert.equal(JSON.parse(flakyStore.get(key)).periods.rsi,19);
  assert.equal(JSON.parse(flakyStore.get(key)).visibility["chart-ema9"],true);
@@ -133,6 +135,44 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
  assert.match(pendingSecond.element("chart-settings-status").textContent,/synchronized/);
  assert.match(pendingSecond.element("chart-layout-status").textContent,/synchronized/);
+ // A second tab's edit advances the shared persisted generation while the first
+ // tab's PUT is in flight. The first acknowledgement must not clear that edit.
+ const multiStore=new Map();
+ let multiRevision=1,releaseFirstPut,signalFirstPut;
+ const firstPutStarted=new Promise(resolve=>{signalFirstPut=resolve;});
+ const firstPutGate=new Promise(resolve=>{releaseFirstPut=resolve;});
+ let accountSnapshot=defaults;
+ const firstTabFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:multiRevision,settings:accountSnapshot,layouts:[],owner_key:ownerA})};
+  const body=JSON.parse(options.body);
+  if(body.expected_revision!==multiRevision)return {ok:false,status:409,json:async()=>({})};
+  if(multiRevision===1){signalFirstPut();await firstPutGate;}
+  if(body.expected_revision!==multiRevision)return {ok:false,status:409,json:async()=>({})};
+  multiRevision++;accountSnapshot=body.snapshot.settings;
+  return {ok:true,status:200,json:async()=>({revision:multiRevision})};
+ };
+ const secondTabFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:multiRevision,settings:accountSnapshot,layouts:[],owner_key:ownerA})};
+  throw Error("second tab temporarily offline");
+ };
+ const sharedLocks={request:async(name,options,task)=>task()};
+ const firstTab=boot(multiStore,false,false,sharedLocks,firstTabFetch);
+ const secondTab=boot(multiStore,false,false,sharedLocks,secondTabFetch);
+ await firstTab.settle();await secondTab.settle();
+ firstTab.element("chart-period-rsi").value="21";
+ await firstTab.fire("chart-settings-apply","click");
+ await firstPutStarted;
+ secondTab.element("chart-period-rsi").value="23";
+ await secondTab.fire("chart-settings-apply","click");
+ await secondTab.settle();
+ const sharedDirty=JSON.parse(multiStore.get("nepse.chart.account-sync.v1"));
+ assert.equal(sharedDirty.generation,2);
+ releaseFirstPut();
+ for(let i=0;i<8;i++){await firstTab.settle();await secondTab.settle();}
+ assert.equal(multiRevision,3);
+ assert.equal(accountSnapshot.periods.rsi,23);
+ assert.equal(JSON.parse(multiStore.get(key)).periods.rsi,23);
+ assert.equal(multiStore.has("nepse.chart.account-sync.v1"),false);
  // A competing account revision prompts rather than replacing an unsynchronized local copy.
  const conflictStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:24}})],[layoutKey,"[]"],[ownerBindingKey,ownerA],["nepse.chart.account-sync.v1",JSON.stringify({dirty:true,baseRevision:0,ownerKey:ownerA})]]);
  const conflictFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerB})});

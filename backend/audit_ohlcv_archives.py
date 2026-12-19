@@ -48,10 +48,25 @@ NEPSE_WEEKLY_SCHEDULE_CHANGE = date(2026, 4, 6)
 
 
 def nepse_weekly_calendar_classification(day: date) -> str:
-    """Classify weekly closures only; public/exchange holidays are separate evidence."""
+    """Classify dated weekly regimes; suspension periods remain unclassified."""
+    weekday = day.weekday()
+    if day < date(2020, 3, 23):
+        return "weekly_closure" if weekday in (4, 5) else "scheduled_trading_weekday"
+    if date(2020, 3, 23) <= day <= date(2020, 5, 11):
+        return "unclassified_calendar_day"
+    if date(2020, 5, 12) <= day <= date(2020, 5, 13):
+        return "scheduled_trading_weekday"
+    if date(2020, 5, 14) <= day <= date(2020, 6, 28):
+        return "unclassified_calendar_day"
+    if date(2020, 6, 29) <= day <= date(2022, 5, 14):
+        return "weekly_closure" if weekday == 5 else "scheduled_trading_weekday"
+    if date(2022, 5, 15) <= day <= date(2022, 6, 14):
+        return "weekly_closure" if weekday in (5, 6) else "scheduled_trading_weekday"
+    if date(2022, 6, 15) <= day <= date(2022, 9, 16):
+        return "weekly_closure" if weekday == 5 else "scheduled_trading_weekday"
     if day < NEPSE_WEEKLY_SCHEDULE_CHANGE:
-        return "weekly_closure" if day.weekday() in (4, 5) else "scheduled_trading_weekday"
-    return "weekly_closure" if day.weekday() in (5, 6) else "scheduled_trading_weekday"
+        return "weekly_closure" if weekday in (4, 5) else "scheduled_trading_weekday"
+    return "weekly_closure" if weekday in (5, 6) else "scheduled_trading_weekday"
 
 
 def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None) -> dict[str, Any]:
@@ -108,8 +123,10 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
                 repeated_adjacent_calendar_rows += 1
                 if nepse_weekly_calendar_classification(trade_date) == "weekly_closure":
                     repeated_weekly_closure_rows += 1
-                else:
+                elif nepse_weekly_calendar_classification(trade_date) == "scheduled_trading_weekday":
                     repeated_scheduled_trading_weekday_rows += 1
+                else:
+                    unclassified_calendar_rows += 1
             previous = (trade_date, signature)
         except (ValueError, InvalidOperation, TypeError) as exc:
             invalid_rows.append({"line": line_no, "error": str(exc), "row": raw})
@@ -136,7 +153,7 @@ def audit_ohlcv_csv(content: bytes, path: str, *, start_date: date | None = None
         "invalid_rows": invalid_rows,
         "repeated_adjacent_calendar_rows": repeated_adjacent_calendar_rows,
         "repeated_weekly_closure_rows": repeated_weekly_closure_rows,
-        "repeated_scheduled_trading_weekday_rows": repeated_scheduled_trading_weekday_rows,
+        "repeated_scheduled_trading_weekday_rows": repeated_scheduled_trading_weekday_rows,\n        "unclassified_calendar_rows": unclassified_calendar_rows,
         "observations": dict(observations),
     }
 
@@ -248,7 +265,7 @@ def audit_repositories(
                 "invalid_row_count": sum(len(item["invalid_rows"]) for item in audited),
                 "repeated_adjacent_calendar_rows": sum(item["repeated_adjacent_calendar_rows"] for item in audited),
                 "repeated_weekly_closure_rows": sum(item["repeated_weekly_closure_rows"] for item in audited),
-                "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in audited),
+                "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in audited),\n                "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in audited),
                 "files": [
                     {key: value for key, value in item.items() if key != "observations"}
                     for item in audited
@@ -316,7 +333,7 @@ def audit_repositories(
             "out_of_order_transitions": order_total,
             "repeated_adjacent_calendar_rows": repeated_total,
             "repeated_weekly_closure_rows": sum(item["repeated_weekly_closure_rows"] for item in repo_results.values()),
-            "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in repo_results.values()),
+            "repeated_scheduled_trading_weekday_rows": sum(item["repeated_scheduled_trading_weekday_rows"] for item in repo_results.values()),\n            "unclassified_calendar_rows": sum(item["unclassified_calendar_rows"] for item in repo_results.values()),
             "cross_source_conflicts": conflict_total,
             "file_blob_differences": file_difference_total,
             "download_errors": error_total,
@@ -328,12 +345,16 @@ def audit_repositories(
             or conflict_total or file_difference_total or error_total
         ) else "PASS",
         "calendar_policy": {
-            "weekly_schedule_change_effective": NEPSE_WEEKLY_SCHEDULE_CHANGE.isoformat(),
-            "before_change_open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"],
-            "before_change_weekly_closures": ["Friday", "Saturday"],
-            "from_change_open_weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
-            "from_change_weekly_closures": ["Saturday", "Sunday"],
-            "basis": ["NEPSE historical Sunday-Thursday schedule", "NEPSE Board decision effective 2026-04-06 for Monday-Friday trading"],
+            "dated_weekly_regimes": [
+                {"through": "2020-03-22", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"], "weekly_closures": ["Friday", "Saturday"]},
+                {"from": "2020-03-23", "through": "2020-06-28", "classification": "unclassified COVID suspension and restricted-session period"},
+                {"from": "2020-06-29", "through": "2022-05-14", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday odd-lot"], "weekly_closures": ["Saturday"]},
+                {"from": "2022-05-15", "through": "2022-06-14", "open_weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "weekly_closures": ["Saturday", "Sunday"]},
+                {"from": "2022-06-15", "through": "2022-09-16", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday half-day"], "weekly_closures": ["Saturday"]},
+                {"from": "2022-09-17", "through": "2026-04-05", "open_weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"], "weekly_closures": ["Friday", "Saturday"]},
+                {"from": "2026-04-06", "open_weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], "weekly_closures": ["Saturday", "Sunday"]}
+            ],
+            "basis": ["Dated NEPSE schedule regimes recorded in backend/app/session_calendar.py", "NEPSE Board decision effective 2026-04-06 for Monday-Friday trading"],
             "holiday_closures": "not inferred; require dated exchange closure evidence",
         },
         "limitations": [

@@ -419,6 +419,8 @@ def _assert_history_budget(root: Path, additions: list[dict]) -> None:
         except FileNotFoundError:
             continue
         if stat.S_ISREG(info.st_mode) and info.st_size <= 256 * 1024:
+            if stat.S_IMODE(info.st_mode) & 0o077:
+                raise ValueError("configuration_file_permissions_invalid")
             discovery_scan_bytes += info.st_size
             discovery_scan_files += 1
 

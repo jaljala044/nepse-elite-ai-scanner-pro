@@ -106,7 +106,7 @@ def run_smoke(scraper_root: Path, output_dir: Path) -> dict[str, Any]:
                         aggregate = aggregate_transactions(records)
                         results.append({
                             "date": day, "symbol": symbol,
-                            "status": ("candidate_reconstructed_page_count_mismatch" if page_count_warning else "candidate_reconstructed"),
+                            "status": ("candidate_reconstructed_incomplete" if page_count_warning or not daily_count_matches else "candidate_reconstructed"),
                             "parsed_daily_rows": parsed_count,
                             "database_daily_count_matches": daily_count_matches,
                             "page_count_warning": page_count_warning,

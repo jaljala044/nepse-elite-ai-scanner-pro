@@ -91,6 +91,7 @@ def reconcile(
             continue
         source_path = source_root / f"{symbol}_2000-01-01_2021-12-31.csv"
         for invalid in invalid_rows:
+            emitted_detail = False
             raw_row = invalid.get("row") or {}
             day = str(raw_row.get("Date", ""))
             try:
@@ -171,10 +172,10 @@ def reconcile(
                             "training_use_allowed": False,
                             "production_use_allowed": False,
                         })
+                        emitted_detail = True
             counts[status] += 1
-            if status != "outside_secondary_source_date_coverage" and status != "invalid_source_date":
-                if not output or output[-1].get("symbol") != symbol or output[-1].get("trade_date") != day:
-                    output.append({
+            if status != "outside_secondary_source_date_coverage" and status != "invalid_source_date" and not emitted_detail:
+                output.append({
                         "symbol": symbol,
                         "trade_date": day,
                         "smc_source_commit": source_commit,

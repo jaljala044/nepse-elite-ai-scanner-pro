@@ -760,5 +760,51 @@ class ProviderSubmissionBoundaryTests(unittest.TestCase):
                 self.assertEqual(result["error"], "smtp_failed:" + type(error).__name__)
 
 
+    def test_cancellation_preserves_ambiguous_provider_outcomes(self):
+        destinations = ("pending@example.com", "held@example.com", "claimed@example.com")
+        for destination in destinations:
+            notifications.set_notification_preference(
+                self.owner, self.pid, channel="email", destination=destination)
+        with service._session() as con:
+            notifications.enqueue_alert_notification(
+                con, owner=self.owner, portfolio_id=self.pid,
+                alert_event_id="cancel-recovery", alert_id="al-cancel",
+                alert_type="data_staleness", symbol=None, payload={})
+            future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+            con.execute("""UPDATE notification_outbox
+                SET status='processing', delivery_state=CASE destination
+                    WHEN 'pending@example.com' THEN 'provider_pending'
+                    WHEN 'held@example.com' THEN 'recovery_required'
+                    ELSE 'claimed' END,
+                    recovery_due_at=CASE WHEN destination='pending@example.com' THEN ? END,
+                    claimed_until=CASE WHEN destination='claimed@example.com' THEN ? END,
+                    claim_token=CASE WHEN destination='claimed@example.com' THEN 'worker-token' END,
+                    claimed_by=CASE WHEN destination='claimed@example.com' THEN 'worker' END
+                WHERE portfolio_id=?""", (future, future, self.pid))
+
+        for destination in destinations:
+            notifications.set_notification_preference(
+                self.owner, self.pid, channel="email",
+                destination=destination, enabled=False)
+
+        with service._session() as con:
+            rows = con.execute("""SELECT destination,status,delivery_state
+                FROM notification_outbox ORDER BY destination""").fetchall()
+        self.assertEqual([tuple(row) for row in rows], [
+            ("claimed@example.com", "cancelled", "cancelled"),
+            ("held@example.com", "processing", "recovery_required"),
+            ("pending@example.com", "processing", "provider_pending"),
+        ])
+
+        notifications.cancel_pending_notifications(self.owner, self.pid)
+        with service._session() as con:
+            rows = con.execute("""SELECT destination,status,delivery_state
+                FROM notification_outbox ORDER BY destination""").fetchall()
+        self.assertEqual([tuple(row) for row in rows], [
+            ("claimed@example.com", "cancelled", "cancelled"),
+            ("held@example.com", "processing", "recovery_required"),
+            ("pending@example.com", "processing", "provider_pending"),
+        ])
+
 if __name__ == "__main__":
     unittest.main()

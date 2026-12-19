@@ -1,6 +1,7 @@
 """Authenticated CH07 chart preference API with explicit owner deletion."""
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 import json
+from datetime import datetime, timezone
 from pydantic import BaseModel, ConfigDict, Field
 import sqlite3
 
@@ -86,7 +87,7 @@ def delete_chart_preferences(owner: str = Depends(_owner)):
         tombstone = {"schema_version": 1, "settings": cp.factory_settings(), "layouts": []}
         encoded = json.dumps(tombstone, sort_keys=True, separators=(",", ":"))
         next_revision = current["revision"] + 1
-        updated_at = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+        updated_at = datetime.now(timezone.utc).isoformat()
         connection.execute("""
             INSERT INTO chart_preferences(owner, revision, snapshot, updated_at)
             VALUES (?, ?, ?, ?)

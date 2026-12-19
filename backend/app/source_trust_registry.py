@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import os
+import stat
 import fcntl
 from pathlib import Path
 from typing import Any, Iterable
@@ -330,8 +331,76 @@ def _event_hash(event: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str, Any]:
-    """Append an immutable hash-chained event within the provider's read limit."""
+def append_promotion_event(
+    path: str | Path,
+    event: dict[str, Any],
+    *,
+    rotation_config_path: str | Path | None = None,
+    rotation_root: str | Path | None = None,
+    rotation_signer_id: str | None = None,
+    rotation_signing_key: bytes | None = None,
+) -> dict[str, Any]:
+    """Append a promotion event, advancing an immutable generation when configured.
+
+    Rotation credentials are deployment-owned inputs. When supplied together,
+    every append uses the signed continuation-generation protocol; without them,
+    a checkpoint remains immutable and ordinary legacy appends retain their
+    existing bounded behavior.
+    """
+    if not isinstance(event, dict):
+        raise ValueError("invalid_promotion_event")
+    rotation_values = (
+        rotation_config_path, rotation_root, rotation_signer_id, rotation_signing_key,
+    )
+    if any(value is not None for value in rotation_values):
+        if any(value is None for value in rotation_values):
+            raise ValueError("incomplete_promotion_ledger_rotation_context")
+        from .promotion_ledger_rotation import append_rotated_promotion_event
+        config_fd = os.open(
+            str(rotation_config_path),
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+        )
+        try:
+            config_stat = os.fstat(config_fd)
+            if not stat.S_ISREG(config_stat.st_mode) or config_stat.st_size > 1024 * 1024:
+                raise ValueError("promotion_ledger_rotation_config_invalid")
+            config_bytes = bytearray()
+            while True:
+                chunk = os.read(config_fd, 65536)
+                if not chunk:
+                    break
+                config_bytes.extend(chunk)
+                if len(config_bytes) > 1024 * 1024:
+                    raise ValueError("promotion_ledger_rotation_config_invalid")
+        finally:
+            os.close(config_fd)
+        try:
+            config = json.loads(bytes(config_bytes).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("promotion_ledger_rotation_config_invalid") from exc
+        if not isinstance(config, dict):
+            raise ValueError("promotion_ledger_rotation_config_invalid")
+        configured_path = Path(config.get("ledger_path", ""))
+        requested_path = Path(path)
+        if requested_path != configured_path:
+            # A writer may still hold the previous immutable checkpoint path
+            # after another cooperating writer advanced the generation. Accept
+            # only a real, direct-child checkpoint from the same private root;
+            # the publisher always re-reads and writes the currently pinned path.
+            rotation_root_value = config.get("rotation_root")
+            rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
+            if (rotation_root is None or requested_path.parent != rotation_root
+                    or not requested_path.name.startswith("checkpoint-g")
+                    or requested_path.is_symlink() or not requested_path.is_file()
+                    or requested_path.resolve(strict=True) != requested_path):
+                raise ValueError("promotion_ledger_rotation_path_mismatch")
+        return append_rotated_promotion_event(
+            rotation_config_path,
+            event,
+            rotation_root=rotation_root,
+            signer_id=rotation_signer_id,
+            signing_key=rotation_signing_key,
+        )
     if not isinstance(event, dict):
         raise ValueError("invalid_promotion_event")
     decision_id = event.get("decision_id")
@@ -339,7 +408,51 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         raise ValueError("invalid_decision_id")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(target, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    # Stable sidecar lock coordinates appenders with atomic ledger rotation;
+    # the inode lock alone cannot coordinate writers holding stale descriptors.
+    lock_path = target.with_name(target.name + ".rotation.lock")
+    lock_fd = os.open(
+        lock_path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600,
+    )
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        # Check the immutable generation marker through a read-only descriptor
+        # before attempting a writable open (published checkpoints are 0400).
+        try:
+            probe_fd = os.open(
+                target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+            )
+        except FileNotFoundError:
+            probe_fd = None
+        if probe_fd is not None:
+            try:
+                first_line = bytearray()
+                while len(first_line) <= 65536:
+                    chunk = os.read(probe_fd, 1)
+                    if not chunk or chunk == b"\n":
+                        break
+                    first_line.extend(chunk)
+                if len(first_line) > 65536:
+                    raise ValueError("promotion ledger first event exceeds limit")
+                try:
+                    first_event = json.loads(first_line.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+                    first_event = None
+                if (isinstance(first_event, dict)
+                        and first_event.get("action") == "checkpoint"
+                        and str(first_event.get("decision_id", "")).startswith("checkpoint/")):
+                    raise ValueError(
+                        "promotion_ledger_checkpoint_requires_continuation_protocol"
+                    )
+            finally:
+                os.close(probe_fd)
+        fd = os.open(
+            target, os.O_RDWR | os.O_CREAT | os.O_APPEND
+            | getattr(os, "O_NOFOLLOW", 0), 0o600,
+        )
+    except BaseException:
+        os.close(lock_fd)
+        raise
     try:
         # Serialize writers so the size check, predecessor selection and append
         # operate on one stable ledger snapshot.
@@ -361,6 +474,16 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
         existing = verify_promotion_ledger_text(snapshot)
         if not existing["valid"]:
             raise ValueError("cannot append to an invalid promotion ledger")
+        if (existing["events"]
+                and existing["events"][0].get("action") == "checkpoint"
+                and str(existing["events"][0].get("decision_id", "")).startswith("checkpoint/")):
+            # A signed checkpoint is an immutable generation snapshot. Until
+            # a continuation journal can be authenticated and atomically
+            # advanced with its manifest, accepting an append would make the
+            # provider reject the exact checkpoint reconstruction on restart.
+            raise ValueError(
+                "promotion_ledger_checkpoint_requires_continuation_protocol"
+            )
         # Legacy malformed decision IDs remain auditable and withheld by the
         # active-record projection. They do not invalidate the hash chain and
         # must not prevent an independently valid, uniquely identified
@@ -418,6 +541,10 @@ def append_promotion_event(path: str | Path, event: dict[str, Any]) -> dict[str,
             fcntl.flock(fd, fcntl.LOCK_UN)
         finally:
             os.close(fd)
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            finally:
+                os.close(lock_fd)
 
 
 def verify_promotion_ledger_text(snapshot: str) -> dict[str, Any]:

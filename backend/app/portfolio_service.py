@@ -139,6 +139,7 @@ def _connect():
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_tx_sequence "
         "ON portfolio_transactions(ledger_sequence)"
     )
+    con.commit()
     migrated = con.execute(
         "SELECT 1 FROM portfolio_metadata WHERE key='position_balances_v1'"
     ).fetchone()
@@ -152,7 +153,7 @@ def _connect():
         balances = {}
         for row in rows:
             key = (row["owner"], row["portfolio_id"], row["symbol"])
-            quantity = int(row["quantity"])
+            quantity = int(Decimal(row["quantity"]))
             balance = balances.get(key, 0)
             balance = balance + quantity if row["side"] == "BUY" else balance - quantity
             if balance < 0:
@@ -304,7 +305,7 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
                WHERE owner=? AND portfolio_id=? AND symbol=?""",
             (owner, portfolio_id, symbol),
         ).fetchone()
-        balance = int(prior_balance["quantity"]) if prior_balance else 0
+        balance = int(Decimal(prior_balance["quantity"])) if prior_balance else 0
         balance = balance + int(qty) if side == "BUY" else balance - int(qty)
         if balance < 0:
             raise ValueError("portfolio holding ledger is invalid")
@@ -570,7 +571,7 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
                WHERE owner=? AND portfolio_id=? AND symbol=?""",
             (owner, portfolio_id, ticker),
         ).fetchone()
-        open_quantity = int(balance_row["quantity"]) if balance_row else 0
+        open_quantity = int(Decimal(balance_row["quantity"])) if balance_row else 0
         if open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(

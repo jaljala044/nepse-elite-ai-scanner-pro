@@ -175,12 +175,24 @@ def build_overlay(
         if not _valid_candidate_ohlcv(reconstructed):
             raise ValueError(f"invalid floorsheet reconstruction geometry: {floor.get('symbol')} {floor.get('date')}")
         verification = floor.get("verification", {})
-        if verification.get("source_repository") == "rajeevpaudel/nepse-history":
+        historical_markers = any(
+            verification.get(field) is not None
+            for field in ("source_commit_sha", "source_path", "source_git_blob_sha",
+                          "duplicate_transaction_ids", "volume_sum")
+        )
+        if historical_markers or verification.get("source_repository") == "rajeevpaudel/nepse-history":
+            if verification.get("source_repository") != "rajeevpaudel/nepse-history":
+                raise ValueError(f"historical floorsheet repository identity missing for {floor.get('symbol')} {floor.get('date')}")
             if verification.get("source_commit_sha") != history_pin or history_pin != expected_pins["history"]:
                 raise ValueError(f"historical floorsheet commit mismatch for {floor.get('symbol')} {floor.get('date')}")
             if floor.get("source_row", {}).get("commit_sha") != expected_pins["smc"]:
                 raise ValueError(f"historical reconstruction raw-source pin mismatch for {floor.get('symbol')} {floor.get('date')}")
-            if len(str(verification.get("source_git_blob_sha", ""))) != 40:
+            source_path = str(verification.get("source_path") or "")
+            session = str(floor.get("date") or "")
+            if Path(source_path).name != f"{session}.csv" or Path(source_path).parent.name != session[:4]:
+                raise ValueError(f"historical floorsheet path/session mismatch for {floor.get('symbol')} {session}")
+            blob = str(verification.get("source_git_blob_sha", ""))
+            if len(blob) != 40 or any(ch not in "0123456789abcdef" for ch in blob.lower()):
                 raise ValueError(f"historical floorsheet Git blob pin missing for {floor.get('symbol')} {floor.get('date')}")
             if verification.get("duplicate_transaction_ids") != 0:
                 raise ValueError(f"duplicate transaction IDs in historical floorsheet for {floor.get('symbol')} {floor.get('date')}")
@@ -188,8 +200,26 @@ def build_overlay(
                 raise ValueError(f"historical floorsheet trade count mismatch for {floor.get('symbol')} {floor.get('date')}")
             if verification.get("volume_sum") != reconstructed.get("volume"):
                 raise ValueError(f"historical floorsheet volume mismatch for {floor.get('symbol')} {floor.get('date')}")
-            if not verification.get("source_git_blob_sha") or not verification.get("source_path"):
-                raise ValueError(f"historical floorsheet file provenance missing for {floor.get('symbol')} {floor.get('date')}")
+        else:
+            if (
+                verification.get("source_a") != "SocrateAI floorsheet"
+                or verification.get("source_b") != "SamirWagle floorsheet"
+                or verification.get("exact_contract_id_match") is not True
+                or verification.get("missing_contract_ids") != 0
+                or verification.get("extra_contract_ids") != 0
+                or verification.get("field_mismatches") != 0
+                or verification.get("matched_trade_count") != reconstructed.get("trades")
+            ):
+                raise ValueError(f"dual-archive floorsheet verification schema incomplete for {floor.get('symbol')} {floor.get('date')}")
+            dated_files = {
+                item.get("date"): item for item in floor_manifest.get("floorsheet_files", [])
+            }
+            files_for_day = dated_files.get(floor.get("date"), {})
+            for source_name in ("socrateai", "samir"):
+                source_file = files_for_day.get(source_name, {})
+                source_path = str(source_file.get("path") or "")
+                if Path(source_path).name != f"floorsheet_{floor.get('date')}.csv":
+                    raise ValueError(f"{source_name} floorsheet path/session mismatch for {floor.get('symbol')} {floor.get('date')}")
 
     non_trading_by_key: dict[tuple[str, str], dict[str, Any]] = {}
     for item in floor_manifest.get("non_trading_sessions", []):

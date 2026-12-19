@@ -227,6 +227,7 @@ jobs:
           touch data/reports/ohlcv-sarojrana-crosscheck.completed
       - name: Probe Merolagani historical floorsheets for four affected dates
         if: always()
+        timeout-minutes: 15
         continue-on-error: true
         run: |
           python -m pip install "httpx[http2]" beautifulsoup4 tqdm

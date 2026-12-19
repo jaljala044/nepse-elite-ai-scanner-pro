@@ -842,7 +842,9 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         # plus the three proposed generation artifacts exceed a one-generation
         # scan allowance (3 * MAX_ROTATION_HISTORY_GENERATIONS).
         for index in range(3):
-            (rotation_root / f"orphan-{index}.txt").write_text("orphan\n")
+            orphan = rotation_root / f"orphan-{index}.txt"
+            orphan.write_text("orphan\n")
+            orphan.chmod(0o600)
         before_config = self.config.read_bytes()
         with patch.object(rotation, "MAX_ROTATION_HISTORY_GENERATIONS", 1):
             with self.assertRaisesRegex(

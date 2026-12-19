@@ -1,6 +1,9 @@
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from build_ohlcv_third_party_correction_overlay import build_overlay
+from build_ohlcv_third_party_correction_overlay import build_overlay, write_overlay
 
 
 REPO = "jaljala044/nepse-smc-data"
@@ -131,6 +134,25 @@ class ThirdPartyCorrectionOverlayTests(unittest.TestCase):
             result["unresolved"][0]["reason"],
             "source_commit_or_file_hash_pin_missing_or_invalid",
         )
+
+    def test_json_is_not_published_when_csv_write_fails(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, {
+            "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10"
+        })
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            ledger_path = root / "ledger.json"
+            external_path = root / "external.json"
+            json_path = root / "overlay.json"
+            csv_path = root / "csv-output-directory"
+            ledger_path.write_text(json.dumps(ledger), encoding="utf-8")
+            external_path.write_text(json.dumps(report), encoding="utf-8")
+            csv_path.mkdir()
+            with self.assertRaises(IsADirectoryError):
+                write_overlay(ledger_path, external_path, json_path, csv_path)
+            self.assertFalse(json_path.exists())
 
     def test_only_invalid_ohlc_records_enter_overlay(self):
         ledger, report = fixture(

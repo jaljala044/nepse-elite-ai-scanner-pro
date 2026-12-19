@@ -78,7 +78,7 @@ const STATE_JS = `(() => {
   const t = id => { const e = document.getElementById(id); return e ? e.textContent.trim().slice(0,60) : null; };
   return { indices: t('overview-indices'), breadth: t('overview-breadth'), tops: t('overview-tops'),
     sectors: t('overview-sectors'), api: t('api-status'), conn: t('connection'),
-    health: t('market-health'), freshness: t('market-data-freshness'),
+    health: t('market-health'), healthNote: t('market-health-note'), freshness: t('market-data-freshness'),
     liveStatus: t('live-status'),
     loadingLeft: [...document.querySelectorAll('[id^="overview-"]')].filter(e => /Loading/.test(e.textContent)).map(e => e.id) };
 })()`;
@@ -218,7 +218,6 @@ async function main() {
       "Tab traversal + focus visibility (incl. select/textarea/summary)");
 
     /* resilience: HTTP 500, malformed JSON, offline (the errors below are synthetic) */
-    const errStart = pageErrors.length;
     await controlSet(base, { fail: { path: "*", code: 500 } });
     await goto(1280);
     const s500 = await page.evaluate(STATE_JS);
@@ -251,20 +250,40 @@ async function main() {
 
     /* PWA cache isolation */
     const pwa = await page.evaluate(async () => {
-      if (!("caches" in window)) return { supported: false };
+      if (!("serviceWorker" in navigator) || !("caches" in window))
+        return { supported: false, exercised: false, reason: "service worker or Cache Storage unsupported" };
+      let ready = false;
+      try {
+        await Promise.race([navigator.serviceWorker.ready, new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("service worker readiness timeout")), 7000))]);
+        ready = true;
+      } catch (e) { return { supported: true, exercised: false, reason: e.message }; }
+      if (!navigator.serviceWorker.controller)
+        return { supported: true, exercised: false, ready, controlled: false, reason: "page has no controlling service worker" };
       const keys = await caches.keys();
+      const shellKey = keys.find(k => /^nepse-shell-/.test(k));
+      if (!shellKey)
+        return { supported: true, exercised: false, ready, controlled: true, caches: keys, reason: "versioned application shell cache missing" };
+      const shell = await caches.open(shellKey);
+      const entries = await shell.keys();
+      const shellUrls = entries.map(r => new URL(r.url).pathname);
+      const shellAssetsPresent = shellUrls.some(p => p.endsWith("/index.html")) &&
+        shellUrls.some(p => p.endsWith("/styles.css"));
       const apiCached = [];
-      for (const k of keys) { const c = await caches.open(k); const reqs = await c.keys();
+      for (const k of keys) { const cache = await caches.open(k); const reqs = await cache.keys();
         for (const r of reqs) if (r.url.includes("/v1/") || r.url.includes("/health")) apiCached.push(r.url); }
-      return { supported: true, caches: keys, apiCached };
+      return { supported: true, exercised: true, ready, controlled: true, caches: keys,
+        shellKey, shellEntryCount: entries.length, shellAssetsPresent, apiCached };
     });
-    rec("webkit-pwa-cache-isolation", pwa.supported === false || pwa.apiCached.length === 0,
-      pwa, "service-worker caches must not store API responses");
+    rec("webkit-pwa-cache-isolation",
+      pwa.supported === true && pwa.exercised === true && pwa.ready === true &&
+      pwa.controlled === true && pwa.shellAssetsPresent === true && pwa.apiCached.length === 0,
+      pwa, "requires active controller + populated versioned shell cache + zero cached API responses");
 
-    const unexpected = pageErrors.slice(errStart).filter(e => !/Failed to load resource|NetworkError|Load failed|offline/i.test(e));
+    const unexpected = [...pageErrors];
     rec("webkit-no-uncaught-errors", unexpected.length === 0,
-      { syntheticNetworkErrors: pageErrors.length - errStart - unexpected.length, unexpectedErrors: unexpected.slice(0, 5) },
-      "no uncaught page exceptions");
+      { totalUncaughtPageExceptions: unexpected.length, unexpectedErrors: unexpected },
+      "all uncaught page exceptions across every scenario must be absent");
   } finally {
     await browser.close().catch(() => {});
     proc.kill();

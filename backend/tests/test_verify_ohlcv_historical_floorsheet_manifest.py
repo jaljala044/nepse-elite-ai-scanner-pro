@@ -15,7 +15,7 @@ class HistoricalFloorsheetManifestTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sample.csv"
             path.write_bytes(b"abc")
-            expected = hashlib.sha1(b"blob 3\\0abc").hexdigest()
+            expected = hashlib.sha1(b"blob 3\0abc").hexdigest()
             self.assertEqual(git_blob_sha(path), expected)
 
     def test_reconstruct_records_orders_transactions_and_sums_volume(self):
@@ -43,16 +43,16 @@ class HistoricalFloorsheetManifestTests(unittest.TestCase):
             floor_path = root / "data/floorsheet/2016/2016-09-12.csv"
             floor_path.parent.mkdir(parents=True)
             floor_path.write_text(
-                "date,transaction_no,symbol,buyer,seller,quantity,rate,amount\\n"
-                "2016-09-12,101,API,1,2,5,10,50\\n"
-                "2016-09-12,102,API,1,2,7,12,84\\n",
+                "date,transaction_no,symbol,buyer,seller,quantity,rate,amount\n"
+                "2016-09-12,101,API,1,2,5,10,50\n"
+                "2016-09-12,102,API,1,2,7,12,84\n",
                 encoding="utf-8",
             )
             empty_floor = root / "data/floorsheet/2016/2016-09-03.csv"
-            empty_floor.write_text("date,transaction_no,symbol,buyer,seller,quantity,rate,amount\\n", encoding="utf-8")
+            empty_floor.write_text("date,transaction_no,symbol,buyer,seller,quantity,rate,amount\n", encoding="utf-8")
             empty_daily = root / "data/ohlcv/2016/2016-09-03.csv"
             empty_daily.parent.mkdir(parents=True)
-            empty_daily.write_text("date,symbol,open,high,low,close,volume,turnover,trades\\n", encoding="utf-8")
+            empty_daily.write_text("date,symbol,open,high,low,close,volume,turnover,trades\n", encoding="utf-8")
             blob = git_blob_sha(floor_path)
             empty_floor_blob = git_blob_sha(empty_floor)
             empty_daily_blob = git_blob_sha(empty_daily)

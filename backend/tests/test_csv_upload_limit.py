@@ -43,7 +43,9 @@ class CsvUploadLimitTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         env = patch.dict(os.environ, {
-            "NEPSE_API_DATABASE": str(Path(self.tmp.name) / "market.duckdb")
+            "NEPSE_API_DATABASE": str(Path(self.tmp.name) / "market.duckdb"),
+            "NEPSE_DEPLOYMENT_MODE": "development",
+            "NEPSE_ALLOW_INSECURE_DEVELOPMENT": "1"
         })
         env.start()
         self.addCleanup(env.stop)

@@ -86,22 +86,25 @@ class RefreshTests(unittest.TestCase):
         manifest, parsed = self.validate()
         con = Mock()
         con.execute.return_value.fetchone.return_value = None
-        with self.assertRaises(ValueError):
-            refresh.apply_release(self.path, "a"*64, manifest, parsed,
-                                  Mock(return_value={"batch_id":"release:" + "a"*64, "rows_accepted":1}), lambda:con, Mock())
-        self.assertFalse((self.root / (".last-applied-test-only-" + "a"*64 + ".json")).exists())
+        db_path = self.root / "no-marker.duckdb"
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(db_path)}):
+            with self.assertRaises(ValueError):
+                refresh.apply_release(self.path, "a"*64, manifest, parsed,
+                                      Mock(return_value={"batch_id":"release:" + "a"*64, "rows_accepted":1}), lambda:con, Mock())
+        receipt = db_path.parent / (db_path.name + ".release-receipts") / (".last-applied-test-only-" + "a"*64 + ".json")
+        self.assertFalse(receipt.exists())
 
     def test_real_duckdb_round_trip(self):
         from unittest.mock import patch
         from app import database
         manifest, parsed = self.validate()
         with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "test.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
-            report = refresh.apply_release(self.path, "a"*64, manifest, parsed,
+            report = refresh.apply_release(self.path, refresh.digest(self.path.read_bytes()), manifest, parsed,
                                             database.persist_reviewed_release, database.connect, database.load_state)
         self.assertEqual(report["status"],"readback_verified")
         self.assertEqual(report["rows"],1)
         self.assertEqual(report["sha256"], refresh.digest(self.path.read_bytes()))
-        self.assertTrue((self.root / (".last-applied-test-only-" + report["sha256"] + ".json")).is_file())
+        self.assertTrue(((self.root / "test.duckdb.release-receipts") / (".last-applied-test-only-" + report["sha256"] + ".json")).is_file())
 
     def test_committed_readback_failure_can_resume_without_duplicate_batch(self):
         from unittest.mock import patch
@@ -113,7 +116,7 @@ class RefreshTests(unittest.TestCase):
                 refresh.apply_release(self.path, sha, manifest, parsed,
                                       database.persist_reviewed_release, database.connect,
                                       lambda: ({}, []))
-            self.assertFalse((self.root / (".last-applied-test-only-" + sha + ".json")).exists())
+            self.assertFalse(((db_path.parent / (db_path.name + ".release-receipts")) / (".last-applied-test-only-" + sha + ".json")).exists())
             report = refresh.apply_release(self.path, sha, manifest, parsed,
                                            database.persist_reviewed_release, database.connect, database.load_state)
             self.assertEqual(report["batch_id"], "release:" + sha)
@@ -146,7 +149,7 @@ class RefreshTests(unittest.TestCase):
         with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(db_path)}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
             first = refresh.apply_release(self.path, sha, manifest, parsed,
                                           database.persist_reviewed_release, database.connect, database.load_state)
-            self.assertTrue((self.root / (".last-applied-test-only-" + sha + ".json")).is_file())
+            self.assertTrue(((db_path.parent / (db_path.name + ".release-receipts")) / (".last-applied-test-only-" + sha + ".json")).is_file())
             # Simulate restoring a pre-release backup while the release-directory
             # receipt remains outside the database volume.
             db_path.unlink()
@@ -186,7 +189,9 @@ class RefreshTests(unittest.TestCase):
         from app import database
         manifest, parsed = self.validate()
         sha = refresh.digest(self.path.read_bytes())
-        receipt = self.root / (".last-applied-test-only-" + "f"*64 + ".json")
+        receipt_dir = self.root / "version.duckdb.release-receipts"
+        receipt_dir.mkdir(mode=0o700)
+        receipt = receipt_dir / (".last-applied-test-only-" + "f"*64 + ".json")
         receipt.write_text(json.dumps({"version":"test-only","sha256":"f"*64,
                                        "dataset_sha256":self.manifest["dataset_sha256"],
                                        "rows":1,"batch_id":"release:"+"f"*64,

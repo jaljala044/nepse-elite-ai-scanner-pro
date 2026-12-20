@@ -144,7 +144,8 @@ def main() -> int:
     env["NEPSE_PRIVATE_DB"] = str(tmp / "private.sqlite3")
     env["NEPSE_PROXY_SECRET"] = SECRET
     env["NEPSE_UNIFIED_RESEARCH_DIR"] = str(tmp / "no-such-dir")
-    env.pop("NEPSE_DEPLOYMENT_MODE", None)
+    env["NEPSE_DEPLOYMENT_MODE"] = "development"
+    env["NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT"] = "1"
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",

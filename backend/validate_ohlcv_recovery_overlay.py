@@ -202,16 +202,15 @@ def validate_overlay(
         }:
             if not isinstance(candidate, dict) or candidate.get("values") != values:
                 errors.append(f"{label}: selected research values differ from pinned candidate values")
-            if disposition != OWNER_APPROVED:
+            for field in ("high", "low", "close", "volume"):
+                if _decimal(values[field], field) != _decimal(secondary_values.get(field), field):
+                    if not (disposition == "candidate_matches_raw_secondary_close_is_invalid_sentinel" and field == "close" and _decimal(secondary_values.get(field), field) <= 0):
+                        errors.append(f"{label}: candidate/secondary {field} does not reconcile")
+            if disposition == "candidate_matches_raw_secondary_close_is_invalid_sentinel":
                 for field in ("high", "low", "close", "volume"):
-                    if _decimal(values[field], field) != _decimal(secondary_values.get(field), field):
-                        if not (disposition == "candidate_matches_raw_secondary_close_is_invalid_sentinel" and field == "close" and _decimal(secondary_values.get(field), field) <= 0):
-                            errors.append(f"{label}: candidate/secondary {field} does not reconcile")
-                if disposition == "candidate_matches_raw_secondary_close_is_invalid_sentinel":
-                    for field in ("high", "low", "close", "volume"):
-                        raw_name = field.capitalize()
-                        if _decimal(values[field], field) != _decimal(raw_ohlcv.get(raw_name), raw_name):
-                            errors.append(f"{label}: sentinel candidate {field} does not match the raw source")
+                    raw_name = field.capitalize()
+                    if _decimal(values[field], field) != _decimal(raw_ohlcv.get(raw_name), raw_name):
+                        errors.append(f"{label}: sentinel candidate {field} does not match the raw source")
         elif disposition == "secondary_fields_override_candidate_non_open_conflict":
             if not isinstance(candidate, dict) or _decimal(values["open"], "open") != _decimal(candidate.get("values", {}).get("open"), "candidate open"):
                 errors.append(f"{label}: overridden candidate Open is not preserved")

@@ -83,6 +83,7 @@ class RefreshTests(unittest.TestCase):
             refresh.validate(self.path, "0"*64, self.reviewed, self.assess, self.quarantine, self.now)
 
     def test_no_marker_if_readback_fails(self):
+        from unittest.mock import patch
         manifest, parsed = self.validate()
         con = Mock()
         con.execute.return_value.fetchone.return_value = None
@@ -111,7 +112,8 @@ class RefreshTests(unittest.TestCase):
         from app import database
         manifest, parsed = self.validate()
         sha = refresh.digest(self.path.read_bytes())
-        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(self.root / "retry.duckdb")}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
+        db_path = self.root / "retry.duckdb"
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(db_path)}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
             with self.assertRaisesRegex(ValueError, "runtime readback mismatch"):
                 refresh.apply_release(self.path, sha, manifest, parsed,
                                       database.persist_reviewed_release, database.connect,
@@ -138,7 +140,7 @@ class RefreshTests(unittest.TestCase):
                                            database.persist_reviewed_release, database.connect, database.load_state)
         self.assertEqual(report["status"], "readback_verified")
         self.assertTrue(legacy.is_file())
-        self.assertTrue((self.root / (".last-applied-test-only-" + report["sha256"] + ".json")).is_file())
+        self.assertTrue(((self.root / "restored.duckdb.release-receipts") / (".last-applied-test-only-" + report["sha256"] + ".json")).is_file())
 
     def test_existing_receipt_does_not_block_reimport_after_database_restore(self):
         from unittest.mock import patch
@@ -150,8 +152,8 @@ class RefreshTests(unittest.TestCase):
             first = refresh.apply_release(self.path, sha, manifest, parsed,
                                           database.persist_reviewed_release, database.connect, database.load_state)
             self.assertTrue(((db_path.parent / (db_path.name + ".release-receipts")) / (".last-applied-test-only-" + sha + ".json")).is_file())
-            # Simulate restoring a pre-release backup while the release-directory
-            # receipt remains outside the database volume.
+            # Simulate restoring a pre-release backup while the target-scoped
+            # receipt remains outside the database file.
             db_path.unlink()
             Path(str(db_path) + ".write.lock").unlink(missing_ok=True)
             second = refresh.apply_release(self.path, sha, manifest, parsed,

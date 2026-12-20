@@ -1,0 +1,62 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const source = fs.readFileSync(path.join(__dirname, "stock-detail-tabs.js"), "utf8");
+const keys = ["overview", "chart", "fundamental", "technical", "ai", "broker", "news"];
+function node(tag) {
+  const listeners = {};
+  return {
+    tag, textContent: "", children: [], dataset: {}, attributes: {}, tabIndex: -1,
+    classList: {add(value){this[value]=true;}, remove(value){delete this[value];}},
+    addEventListener(type, fn){(listeners[type] ||= []).push(fn);},
+    fire(type, event={}){for(const fn of listeners[type] || [])fn(event);},
+    append(...children){this.children.push(...children);},
+    replaceChildren(...children){this.children=[...children];},
+    setAttribute(name,value){this.attributes[name]=value;},
+    focus(){this.focused=true;}
+  };
+}
+const root=node("tablist"), panel=node("tabpanel"), status=node("status");
+root.querySelectorAll=()=>root.children;
+const tabs=keys.map(key=>{const tab=node("button");tab.dataset.stockTab=key;root.children.push(tab);return tab;});
+const documentListeners={};
+const document={
+  getElementById(id){
+    if(id==="stock-detail-tabs")return root;
+    if(id==="stock-detail-tab-panel")return panel;
+    if(id==="stock-detail-selection-status")return status;
+    return null;
+  },
+  createElement:node,
+  addEventListener(type,fn){(documentListeners[type] ||= []).push(fn);}
+};
+vm.runInNewContext(source,{document});
+function panelText(){return panel.children.map(child=>child.textContent||"").join(" ");}
+assert.equal(tabs[0].attributes["aria-selected"],"true");
+assert.equal(panel.dataset.activeView,"overview");
+documentListeners["nepse:symbol-open"][0]({detail:{symbol:"NABIL"}});
+assert.match(status.textContent,/NABIL/);
+assert.match(panelText(),/NABIL/);
+tabs[2].fire("click");
+assert.equal(panel.dataset.activeView,"fundamental");
+assert.equal(tabs[2].attributes["aria-selected"],"true");
+assert.match(panelText(),/UNKNOWN/);
+assert.match(panelText(),/financial-report feed/);
+tabs[4].fire("click");
+assert.match(panelText(),/recommendations are disabled/);
+tabs[6].fire("click");
+assert.equal(panel.dataset.activeView,"news");
+assert.match(panelText(),/company headlines/i);
+assert.match(panelText(),/market headlines/i);
+let prevented=false;
+tabs[0].fire("keydown",{key:"ArrowRight",preventDefault(){prevented=true;}});
+assert.equal(prevented,true);
+assert.equal(panel.dataset.activeView,"chart");
+assert.equal(tabs[1].focused,true);
+tabs[1].fire("keydown",{key:"End",preventDefault(){}});
+assert.equal(panel.dataset.activeView,"news");
+documentListeners["nepse:symbol-open"][0]({detail:{symbol:"<invalid>"}});
+assert.doesNotMatch(panelText(),/NABIL/);
+console.log("Selected-stock tab and keyboard-navigation tests passed.");

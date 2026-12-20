@@ -128,7 +128,7 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
         symbol = row["symbol"].upper()
         day = row["trade_date"]
         _day(day, f"evidence line {line} trade_date")
-        if not symbol or row["evidence_kind"] not in OFFICIAL_KINDS | OBSERVATION_KINDS:
+        if not symbol or row["evidence_kind"] not in OFFICIAL_KINDS | OFFICIAL_POSITIVE_KINDS | OBSERVATION_KINDS:
             raise ValueError(f"invalid evidence identity or kind at line {line}")
         if not all(row[field] for field in (
             "authority", "source_id", "source_url", "evidence_sha256",

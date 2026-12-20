@@ -76,7 +76,7 @@ async function main(){
     await page.waitForFunction(()=>document.querySelector("#sd-news-status").textContent.includes("NABIL"));
     assert.equal(await page.locator("#chart-symbol").inputValue(),"NABIL");
     assert.equal(await page.locator("#news-symbol").inputValue(),"NABIL");
-    assert.equal(await page.locator("#stock-detail-selection-status").textContent().catch(()=>""),"");
+    assert.match(await page.locator("#stock-detail-selection-status").textContent(),/NABIL/);
     assert.equal(calls.length,callsBeforeGlobalSelection,"global symbol selection must not silently issue a company-news query");
     assert.match(await page.locator("#sd-news-status").textContent(),/load when Company News is opened/);
 

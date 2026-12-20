@@ -458,7 +458,7 @@ def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:
         result[symbol] = {
             "symbol": symbol,
             "quantity": str(p["quantity"]),
-            "cost_basis": str(p["cost_basis"]),
+            # The allocation parser consumes ordinary decimal notation; avoid\n            # scientific notation for extreme but valid legacy ledger values.\n            "cost_basis": format(p["cost_basis"], "f"),
             "average_cost": str(avg),
             "realized_pnl": str(p["realized_pnl"]),
             "market_value": None,

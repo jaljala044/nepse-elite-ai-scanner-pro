@@ -61,7 +61,7 @@ class PortfolioServiceTests(unittest.TestCase):
         self.assertEqual(service.portfolio_transactions(self.owner, self.portfolio["id"]), [])
 
     def test_oversized_whole_share_quantity_is_rejected_before_write(self):
-        with self.assertRaisesRegex(ValueError, "supported whole share limit"):
+        with self.assertRaisesRegex(ValueError, "supported whole-share limit"):
             self.tx("BUY", "1E+1000000", "1", "0", "2026-01-01")
         self.assertEqual(service.portfolio_transactions(self.owner, self.portfolio["id"]), [])
 

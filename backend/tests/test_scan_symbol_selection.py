@@ -4,6 +4,7 @@ Regression coverage for an explicit empty ``symbols`` list being silently
 expanded into a full-universe scan. ``null``/omitted symbols keeps the
 documented whole-universe behavior.
 """
+import os
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,12 @@ from app import main
 
 class ScanSymbolSelectionTests(unittest.TestCase):
     def setUp(self):
+        env = patch.dict(os.environ, {
+            "NEPSE_DEPLOYMENT_MODE": "development",
+            "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT": "1",
+        })
+        env.start()
+        self.addCleanup(env.stop)
         self.client = TestClient(main.app, raise_server_exceptions=False)
         self.data = patch.object(main, "DATA", {})
         self.data.start()

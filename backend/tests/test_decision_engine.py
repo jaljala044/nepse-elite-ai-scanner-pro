@@ -156,6 +156,71 @@ class DecisionEngineTests(unittest.TestCase):
         self.assertEqual(result["action"], "SELL")
         self.assertEqual(result["subtype"], "SELL_NOW")
 
+    def test_malformed_entry_trigger_type_fails_closed_without_exception(self):
+        stage2 = {"components": self.stage2["components"],
+                  "structure": {"confirmed_by_horizon": {"SWING": True},
+                                "entry_trigger": {"SWING": {"bad": "type"}}}}
+        result = evaluate_horizon("TEST", "SWING", self.stage1, stage2,
+                                  self.plan, ["ohlcv:1", "stage2:1"])
+        self.assertEqual(result["action"], "NO_TRADE")
+        self.assertIn("entry_trigger_not_confirmed", result["reasons"])
+
+    def test_raw_score_threshold_is_checked_before_rounding(self):
+        components = {name: 69.999 for name in self.stage2["components"]}
+        stage2 = {"components": components,
+                  "structure": self.stage2["structure"]}
+        result = evaluate_horizon("TEST", "SWING", self.stage1, stage2,
+                                  self.plan, ["ohlcv:1", "stage2:1"])
+        self.assertEqual(result["score"], 70.0)
+        self.assertEqual(result["action"], "NO_TRADE")
+        self.assertIn("score_below_developing_setup_threshold", result["reasons"])
+        self.assertIsNone(result["entry_zone"])
+
+    def test_raw_reward_risk_threshold_is_checked_before_rounding(self):
+        plan = dict(self.plan)
+        plan["targets"] = {"t1": 113.999, "t2": None, "t3": None}
+        result = evaluate_horizon("TEST", "SWING", self.stage1, self.stage2,
+                                  plan, ["ohlcv:1", "stage2:1"])
+        self.assertEqual(result["reward_risk"], None)
+        self.assertEqual(result["action"], "NO_TRADE")
+        self.assertIn("conservative_t1_reward_risk_below_2_to_1", result["reasons"])
+        self.assertIsNone(result["entry_zone"])
+
+    def test_sell_requires_all_eight_components(self):
+        stage2 = {"components": {"wyckoff": 80},
+                  "structure": {"distribution_confirmed": True}}
+        result = evaluate_horizon("TEST", "SWING", self.stage1, stage2,
+                                  self.plan, ["ohlcv:1"], holding=True)
+        self.assertEqual(result["action"], "NO_TRADE")
+        self.assertIn("all_eight_stage2_components_required_for_trade_decision",
+                      result["reasons"])
+
+    def test_horizon_scoped_exit_only_sells_affected_horizon(self):
+        stage2 = {"components": self.stage2["components"],
+                  "structure": {"exit_by_horizon": {
+                      "SWING": {"invalidation_triggered": True}
+                  }}}
+        plans = {key: self.plan for key in ("T+2", "SWING", "POSITIONAL", "INVESTMENT")}
+        results = evaluate_all_horizons("TEST", self.stage1, stage2, plans,
+                                        ["ohlcv:1", "stage2:1"], holding=True)
+        self.assertEqual(results["SWING"]["action"], "SELL")
+        self.assertNotEqual(results["T+2"]["action"], "SELL")
+        self.assertNotEqual(results["POSITIONAL"]["action"], "SELL")
+        self.assertNotEqual(results["INVESTMENT"]["action"], "SELL")
+
+    def test_no_trade_with_valid_plan_does_not_publish_trade_levels(self):
+        stage2 = {"components": self.stage2["components"],
+                  "structure": {"confirmed_by_horizon": {"SWING": True},
+                                "entry_trigger": {"SWING": "pullback"}}}
+        plan = dict(self.plan)
+        plan["targets"] = {"t1": 113.999, "t2": None, "t3": None}
+        result = evaluate_horizon("TEST", "SWING", self.stage1, stage2,
+                                  plan, ["ohlcv:1", "stage2:1"])
+        self.assertEqual(result["action"], "NO_TRADE")
+        self.assertIsNone(result["entry_zone"])
+        self.assertIsNone(result["stop_loss"])
+        self.assertIsNone(result["targets"]["t1"])
+
 
 if __name__ == "__main__":
     unittest.main()

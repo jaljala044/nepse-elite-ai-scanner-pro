@@ -109,7 +109,7 @@ class ChartPreferenceContractTests(unittest.TestCase):
         current = cp.replace(self.con, "alice", 0, snapshot())
         invalid = snapshot()
         invalid["layouts"] = [layout()]
-        invalid["layouts"][0]["name"] = "Swing\\tprivate"
+        invalid["layouts"][0]["name"] = "Swing\tprivate"
         with self.assertRaises(ValueError):
             cp.replace(self.con, "alice", 1, invalid)
         self.assertEqual(cp.read(self.con, "alice"), current)

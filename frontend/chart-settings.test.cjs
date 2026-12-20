@@ -97,7 +97,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  // a control-character layout by an escaped name and give a repair action.
  const strictLayoutStore=new Map([
   [key,JSON.stringify(defaults)],
-  [layoutKey,JSON.stringify([{id:"tab-layout",name:"Swing\\tprivate",layout:markerLayout.layout}])],
+  [layoutKey,JSON.stringify([{id:"tab-layout",name:"Swing\tprivate",layout:markerLayout.layout}])],
   [ownerBindingKey,ownerA],
   [syncStateKey,JSON.stringify({dirty:true,baseRevision:1,ownerKey:ownerA,generation:1})]
  ]);

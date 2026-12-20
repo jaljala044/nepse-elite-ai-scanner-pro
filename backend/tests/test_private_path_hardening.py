@@ -21,6 +21,7 @@ from app.private_paths import (
     ALLOW_SHARED_PARENT_ENV,
     PrivatePathError,
     prepare_private_sqlite,
+    private_file_identity,
     secure_sidecars,
     verify_private_sqlite,
 )
@@ -31,6 +32,24 @@ def mode_of(path):
 
 
 class PrivatePathHardeningTests(unittest.TestCase):
+    def test_parent_traversal_is_rejected_before_any_private_path_operation(self):
+        with private_temp_directory() as base:
+            root = Path(base)
+            nested = root / "nested"
+            traversal = nested / ".." / "accounts.sqlite3"
+            for operation in (
+                lambda: prepare_private_sqlite(traversal),
+                lambda: verify_private_sqlite(traversal),
+                lambda: private_file_identity(traversal),
+            ):
+                with self.subTest(operation=operation):
+                    with self.assertRaises(PrivatePathError):
+                        operation()
+            self.assertFalse(nested.exists(),
+                             "rejected traversal must not create path components")
+            self.assertFalse((root / "accounts.sqlite3").exists(),
+                             "rejected traversal must not create a database")
+
     def test_shared_owned_directory_is_not_silently_tightened(self):
         with private_temp_directory() as base:
             shared = Path(base) / "shared"

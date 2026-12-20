@@ -76,7 +76,7 @@ apply and readback operation.
    backup taken before the release. A receipt is historical evidence, not proof
    that the current restored database contains the release. A different
    manifest digest cannot reuse an already receipted release version.
-7. The refresh serializes operations for a release version across processes.
+7. The refresh serializes all release versions targeting the same database across processes.
    Its lock and digest-bound receipt live beside the exact target DuckDB file
    in a database-scoped sidecar directory on the same named volume, not beside
    the manifest. This prevents a second manifest directory from bypassing a
@@ -88,7 +88,9 @@ apply and readback operation.
 The healthcheck validates a configured release only when both
 `RELEASE_MANIFEST` and the independently supplied
 `RELEASE_MANIFEST_SHA256` are present. A manifest without its trusted digest
-is a failed integrity check, not a skipped check.
+is a failed integrity check, not a skipped check. The healthcheck also requires
+pinned quarantine evidence, even though the standalone diagnostic dry-run
+can run without those pins.
 
 Until a real certified release is supplied and independently approved,
 staging continues to serve the snapshot baked into the image

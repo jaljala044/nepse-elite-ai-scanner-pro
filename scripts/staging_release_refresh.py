@@ -120,9 +120,9 @@ def validate(path, expected_sha, reviewed, assess, quarantine_check, now):
 
 
 @contextmanager
-def _release_version_lock(directory, version):
-    """Serialize refreshes of one immutable release version across processes."""
-    lock_path = directory / (".staging-release-" + version + ".lock")
+def _database_refresh_lock(directory):
+    """Serialize all releases targeting the same database through readback."""
+    lock_path = directory / ".staging-refresh.lock"
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
@@ -174,7 +174,7 @@ def apply_release(path, expected_sha, manifest, parsed, persist, connect, load_s
     count = sum(map(len, parsed.values()))
     expected_batch_id = "release:" + expected_sha
 
-    with _release_version_lock(directory, version):
+    with _database_refresh_lock(directory):
         _check_prior_release_receipts(directory, version, expected_sha)
         result = persist(source, parsed)
         require(result.get("batch_id") == expected_batch_id,
@@ -235,6 +235,8 @@ def main():
     ap.add_argument("--manifest", required=True, type=Path)
     ap.add_argument("--expected-manifest-sha256", default=os.getenv("RELEASE_MANIFEST_SHA256"))
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--require-quarantine", action="store_true",
+                    help="Require pinned quarantine evidence even during dry-run.")
     ap.add_argument("--offline-confirmed", action="store_true")
     args = ap.parse_args()
     try:
@@ -243,7 +245,7 @@ def main():
         sys.path.insert(0, str(ROOT / "backend"))
         from app.scanner_eligibility import REVIEWED_ROWS, assess
         from app.quarantine_guard import runtime_quarantine_keys, ledger_blocked
-        keys = runtime_quarantine_keys(required=not args.dry_run)
+        keys = runtime_quarantine_keys(required=args.require_quarantine or not args.dry_run)
         manifest, parsed = validate(args.manifest, args.expected_manifest_sha256,
                                     REVIEWED_ROWS, assess,
                                     lambda row, symbol: ledger_blocked(row, keys, symbol),

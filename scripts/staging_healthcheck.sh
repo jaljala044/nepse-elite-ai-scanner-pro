@@ -56,7 +56,7 @@ if [ -n "${RELEASE_MANIFEST:-}" ]; then
     ck release_manifest_integrity python3 scripts/staging_release_refresh.py \
       --manifest "$RELEASE_MANIFEST" \
       --expected-manifest-sha256 "$RELEASE_MANIFEST_SHA256" \
-      --dry-run
+      --dry-run --require-quarantine
   fi
 else
   echo "release_manifest_integrity=SKIP (RELEASE_MANIFEST unset)"

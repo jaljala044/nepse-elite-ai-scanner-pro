@@ -43,6 +43,28 @@ class RefreshTests(unittest.TestCase):
         self.assertIn("RELEASE_MANIFEST_SHA256 is required", source)
         self.assertIn("--expected-manifest-sha256", source)
         self.assertIn('"$RELEASE_MANIFEST_SHA256"', source)
+        self.assertIn('--dry-run --require-quarantine', source)
+
+    def test_importer_is_packaged_in_research_image(self):
+        dockerfile = SCRIPT.parents[1] / "Dockerfile.research"
+        self.assertIn("COPY scripts/staging_release_refresh.py ./scripts/staging_release_refresh.py",
+                      dockerfile.read_text(encoding="utf-8"))
+
+    def test_different_release_versions_share_database_refresh_lock(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        entered, attempted = Event(), Event()
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            def other_release():
+                attempted.set()
+                with refresh._database_refresh_lock(self.root):
+                    entered.set()
+            with refresh._database_refresh_lock(self.root):
+                future = executor.submit(other_release)
+                self.assertTrue(attempted.wait(2))
+                self.assertFalse(entered.wait(0.1))
+            future.result(timeout=2)
+            self.assertTrue(entered.is_set())
 
     def test_valid_reviewed_payload(self):
         _, parsed = self.validate()

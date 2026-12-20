@@ -7,6 +7,7 @@ WORKDIR /srv
 COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./backend/app
+COPY scripts/staging_release_refresh.py ./scripts/staging_release_refresh.py
 COPY data/reference ./data/reference
 COPY --from=frontend /build/public-build ./public-build
 RUN mkdir -p /srv/private && chown -R 10001:10001 /srv/private

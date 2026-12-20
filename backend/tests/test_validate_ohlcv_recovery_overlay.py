@@ -71,8 +71,8 @@ def fixture():
                 "disposition": "floor_transaction_reconstructed",
                 "raw_source": {
                     **raw, "path": "03_stock_charts_ohlcv/BBB_OHLCV.csv", "csv_line": 3,
-                    "ohlcv": {"Open": "303", "High": "302", "Low": "295", "Close": "301", "Volume": "10"},
-                    "audited_trade_date": "2016-11-13",
+                    "ohlcv": {},
+                    "raw_ohlcv": {"Open": "303", "High": "302", "Low": "295", "Close": "301", "Volume": "10"},
                 },
                 "floorsheet_evidence": {
                     "symbol": "BBB", "date": "2016-11-13",
@@ -139,9 +139,18 @@ class RecoveryOverlayValidatorTests(unittest.TestCase):
         self.assertEqual(result["non_trading_session_exclusions"], 1)
         self.assertFalse(result["canonical_promotion_allowed"])
 
-    def test_rejects_mismatched_raw_source_date_when_present(self):
+    def test_date_less_floorsheet_raw_ohlcv_uses_manifest_trade_date(self):
         report = fixture()
-        report["rows"][1]["raw_source"]["ohlcv"]["Date"] = "2016-11-14"
+        self.assertNotIn("Date", report["rows"][1]["raw_source"]["raw_ohlcv"])
+        self.assertEqual(
+            report["rows"][1]["floorsheet_evidence"]["date"],
+            report["rows"][1]["trade_date"],
+        )
+        validate_overlay(report, expected_rows=3, expected_dispositions=report["summary"]["rows_by_disposition"])
+
+    def test_rejects_mismatched_raw_ohlcv_date_when_present(self):
+        report = fixture()
+        report["rows"][1]["raw_source"]["raw_ohlcv"]["Date"] = "2016-11-14"
         with self.assertRaisesRegex(ValueError, "raw source date does not match overlay date"):
             validate_overlay(report, expected_rows=3, expected_dispositions=report["summary"]["rows_by_disposition"])
 

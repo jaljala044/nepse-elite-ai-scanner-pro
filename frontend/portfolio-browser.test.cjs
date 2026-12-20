@@ -221,11 +221,13 @@ async function main() {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>document.documentElement.clientWidth),false,
       "alert workflow must not create horizontal overflow on mobile");
     await page.setViewportSize({width:1280,height:900});
+    const touchState = () => page.locator('#portfolio-alert-direction option[value="touch"]')
+      .evaluate(el => ({ hidden: el.hidden, disabled: el.disabled }));
     await page.locator("#portfolio-alert-type").selectOption("indicator_cross");
-    assert.equal(await page.locator('#portfolio-alert-direction option[value="touch"]').isHidden(), true,
+    assert.deepEqual(await touchState(), { hidden: true, disabled: true },
       "Touch must be unavailable for indicator-cross rules");
     await page.locator("#portfolio-alert-type").selectOption("level_touch");
-    assert.equal(await page.locator('#portfolio-alert-direction option[value="touch"]').isHidden(), false,
+    assert.deepEqual(await touchState(), { hidden: false, disabled: false },
       "Touch must remain available for level-touch rules");
     await page.locator("#portfolio-alert-type").selectOption("price_above");
     await page.locator("#portfolio-alert-symbol").fill("CFCL");

@@ -8,6 +8,7 @@ from .session_calendar import schedule_candidate
 OPEN = {"verified_open", "verified_exceptional_open"}
 CLOSED = {"verified_closed", "verified_exceptional_closed"}
 ARCHIVE_START = date(2015, 1, 1)
+EXCHANGE_ZONE = ZoneInfo("Asia/Kathmandu")
 
 
 def rolling_start(end: date, years: int) -> date:
@@ -34,11 +35,14 @@ def audit_scope(calendar, *, available_as_of: str, years: int | None = None,
     readiness is inferred from the resulting audit.
     """
     cutoff = _timestamp(available_as_of)
-    end = cutoff.astimezone(ZoneInfo("Asia/Kathmandu")).date()
-    start = ARCHIVE_START if years is None else rolling_start(end, years)
+    end = cutoff.astimezone(EXCHANGE_ZONE).date()
+    requested_start = ARCHIVE_START if years is None else rolling_start(end, years)
+    start = max(ARCHIVE_START, requested_start)
     if start > end:
         raise ValueError("scope starts after cutoff")
-    if warmup_start is not None and (type(warmup_start) is not date or warmup_start > start):
+    if warmup_start is not None and (
+        type(warmup_start) is not date or not ARCHIVE_START <= warmup_start <= start
+    ):
         raise ValueError("invalid warmup boundary")
     audit_start = warmup_start if warmup_start is not None else start
     groups = {"verified_open": [], "verified_closed": [], "unresolved": [],
@@ -72,6 +76,7 @@ def audit_scope(calendar, *, available_as_of: str, years: int | None = None,
         day += timedelta(days=1)
     return {"policy_version": "historical-scope-v1",
             "scope_start": start.isoformat(), "scope_end": end.isoformat(),
+            "requested_scope_start": requested_start.isoformat(),
             "audit_start": audit_start.isoformat(), "available_as_of": cutoff.isoformat(),
             "years": years, "groups": groups, "unresolved_reasons": reasons,
             "candidate_gaps_resolved": not groups["unresolved"],

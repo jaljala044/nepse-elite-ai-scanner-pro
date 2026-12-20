@@ -15,6 +15,8 @@ def _validated_rows(rows: list[dict], required: tuple[str, ...]) -> list[dict]:
     ordered = sorted(rows, key=lambda row: str(row.get("session_date", "")))
     dates = []
     for i, row in enumerate(ordered):
+        if any(isinstance(row.get(key), bool) for key in required):
+            raise ValueError(f"row {i}: boolean OHLCV values are invalid")
         try:
             session = date.fromisoformat(str(row["session_date"]))
             values = {key: float(row[key]) for key in required}

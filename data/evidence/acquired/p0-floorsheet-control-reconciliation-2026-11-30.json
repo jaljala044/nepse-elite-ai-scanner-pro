@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-18",
+  "left": {
+    "count": 41594,
+    "quantity": "10128483",
+    "turnover": "4151293957.04",
+    "inconsistent_amounts": 0,
+    "symbols": 344
+  },
+  "right": {
+    "count": 41627,
+    "quantity": "10162605.0",
+    "turnover": "4154925107.54",
+    "inconsistent_amounts": 0,
+    "symbols": 347
+  },
+  "recovered": {
+    "count": 33,
+    "quantity": "34122.0",
+    "turnover": "3631150.5",
+    "inconsistent_amounts": 0,
+    "symbols": 3
+  },
+  "left_only": 0,
+  "shared_conflicts": 0,
+  "official_control": {
+    "businessDate": "2026-11-18",
+    "totalTurnover": "4154925107.5400",
+    "totalTradedShares": 10162605,
+    "totalTransactions": 41627,
+    "tradedScrips": 347
+  },
+  "official_control_sha256": "383fd227ad95a87659d2b67b19a9d515391e1ea65ad67ca8dc74399acf16020a",
+  "left_sha256": "b216c08966bba55d25ff53bacb38fa73cc158dd8b66e62ed7791bebd725c82a7",
+  "right_sha256": "7473aeb4d9dd858769fa17a6e8f676b31766cac71e8c5f80ee2389e3ab33d028",
+  "january_exception": {
+    "sha256": "b5ec754b84c08dd64a44a1b83bbe557d70b9fb24eb604a77a6e8f531de110401",
+    "contract": "201501042415022",
+    "reported_amount": "28371.0",
+    "calculated_amount": "28370.70",
+    "status": "quarantined_pending_original_contract"
+  }
+}

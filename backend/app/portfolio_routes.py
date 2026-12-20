@@ -1,7 +1,8 @@
 """Authenticated HTTP routes for private portfolio accounting."""
 from decimal import Decimal
+import hashlib
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from .private_accounts import principal
 from . import portfolio_service as service
@@ -15,6 +16,10 @@ class PortfolioCreate(BaseModel):
 
 class PortfolioUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
+
+
+class PortfolioTransactionRecovery(BaseModel):
+    idempotency_key: str = Field(min_length=1, max_length=200)
 
 
 class PortfolioTransactionCreate(BaseModel):
@@ -33,7 +38,12 @@ def _owner(request: Request) -> str:
 
 @router.get("")
 def portfolios(request: Request):
-    return {"portfolios": service.list_portfolios(_owner(request))}
+    owner = _owner(request)
+    # Opaque stable account scope lets the browser isolate pending retry keys
+    # across account switches without exposing the authenticated subject.
+    account_scope = hashlib.sha256(owner.encode("utf-8")).hexdigest()
+    return {"account_scope": account_scope,
+            "portfolios": service.list_portfolios(owner)}
 
 
 @router.post("", status_code=201)
@@ -42,6 +52,39 @@ def create_portfolio(payload: PortfolioCreate, request: Request):
         return service.create_portfolio(_owner(request), payload.name)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.post("/transactions/reconcile")
+def transaction_by_idempotency_key_body(payload: PortfolioTransactionRecovery, request: Request):
+    """Resolve an uncertain write without placing its opaque key in access-log URLs."""
+    try:
+        result = service.transaction_by_idempotency_key(_owner(request), payload.idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Transaction not found")
+    return result
+
+
+@router.post("/transactions/reconcile-ledger")
+def transaction_reconciliation_by_idempotency_key_body(
+    payload: PortfolioTransactionRecovery, request: Request
+):
+    """Verify the owner's exact ledger snapshot without logging the retry key in a URL."""
+    try:
+        result = service.transaction_reconciliation_by_idempotency_key(
+            _owner(request), payload.idempotency_key
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Transaction not found")
+    return result
+
+
+@router.get("/archived")
+def archived_portfolios(request: Request):
+    return {"portfolios": service.list_archived_portfolios(_owner(request))}
 
 
 @router.get("/{portfolio_id}")
@@ -111,6 +154,19 @@ class HoldingPreferenceUpdate(BaseModel):
     risk_preference: str
 
 
+class PortfolioAlertRuleCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    symbol: str = Field(min_length=1, max_length=20)
+    rule_type: str
+    config: dict
+    enabled: StrictBool = False
+
+
+class PortfolioAlertRuleEnabled(BaseModel):
+    model_config = {"extra": "forbid"}
+    enabled: StrictBool
+
+
 @router.get("/{portfolio_id}/preferences")
 def holding_preferences(portfolio_id: str, request: Request):
     result = service.list_holding_preferences(_owner(request), portfolio_id)
@@ -131,3 +187,63 @@ def update_holding_preference(portfolio_id: str, symbol: str,
         raise HTTPException(404, "Portfolio not found") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+
+@router.get("/{portfolio_id}/alerts")
+def list_alert_rules(portfolio_id: str, request: Request):
+    result = service.list_alert_rules(_owner(request), portfolio_id)
+    if result is None:
+        raise HTTPException(404, "Portfolio not found")
+    return {
+        "portfolio_id": portfolio_id,
+        "rules": result,
+        "evaluation_status": "disabled_until_verified_market_feed",
+        "notification_delivery_enabled": False,
+    }
+
+
+@router.post("/{portfolio_id}/alerts", status_code=201)
+def create_alert_rule(portfolio_id: str, payload: PortfolioAlertRuleCreate,
+                      request: Request):
+    try:
+        result = service.create_alert_rule(
+            _owner(request), portfolio_id, symbol=payload.symbol,
+            rule_type=payload.rule_type, config=payload.config,
+            enabled=payload.enabled,
+        )
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {
+        **result,
+        "evaluation_status": "disabled_until_verified_market_feed",
+        "notification_delivery_enabled": False,
+    }
+
+
+@router.patch("/{portfolio_id}/alerts/{rule_id}")
+def update_alert_rule_enabled(portfolio_id: str, rule_id: str,
+                              payload: PortfolioAlertRuleEnabled,
+                              request: Request):
+    try:
+        result = service.set_alert_rule_enabled(
+            _owner(request), portfolio_id, rule_id, payload.enabled,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if result is None:
+        raise HTTPException(404, "Alert rule not found")
+    return {
+        **result,
+        "evaluation_status": "disabled_until_verified_market_feed",
+        "notification_delivery_enabled": False,
+    }
+
+
+@router.delete("/{portfolio_id}/alerts/{rule_id}", status_code=204)
+def delete_alert_rule(portfolio_id: str, rule_id: str, request: Request):
+    if not service.delete_alert_rule(_owner(request), portfolio_id, rule_id):
+        raise HTTPException(404, "Alert rule not found")
+    return None

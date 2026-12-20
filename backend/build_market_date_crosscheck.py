@@ -118,6 +118,72 @@ def load_floorsheet_dates(paths: list[str | Path]) -> dict[str, dict[str, int]]:
     return result
 
 
+def ohlcv_audit_scope_status(audit: dict[str, Any], day: str) -> str:
+    """Return whether a market date is covered by the supplied OHLCV audit."""
+    if "start_date" not in audit:
+        return "scope_not_recorded"
+    start_value = audit.get("start_date")
+    if not start_value:
+        return "within_audit_scope"
+    cutoff = date.fromisoformat(str(start_value))
+    return "before_audit_start_date" if date.fromisoformat(day) < cutoff else "within_audit_scope"
+
+
+def apply_index_anomaly_quarantine(
+    index_rows: dict[str, dict[str, Any]],
+    manifest: dict[str, Any] | None,
+    *,
+    source_commit_sha: str,
+    repo: str,
+) -> list[dict[str, str]]:
+    """Mark only exact, reviewed third-party source anomalies as quarantined.
+
+    Quarantine never changes source values or makes an anomalous row valid.
+    A date/path/hash/commit mismatch leaves the anomaly unquarantined.
+    """
+    manifest_repo = str((manifest or {}).get("source_repo") or "").strip()
+    if manifest_repo and manifest_repo != repo:
+        raise ValueError("index anomaly quarantine manifest source_repo mismatch")
+    # A stale manifest remains diagnostic input only: entry-level commit/path/hash
+    # checks below leave every anomaly unquarantined against a newer source commit.
+    entries = (manifest or {}).get("quarantines", [])
+    if not isinstance(entries, list):
+        raise ValueError("index anomaly quarantine manifest must contain a list")
+    by_date: dict[str, dict[str, Any]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("invalid index anomaly quarantine entry")
+        day = str(entry.get("date", ""))
+        if day in by_date:
+            raise ValueError(f"duplicate index anomaly quarantine date: {day}")
+        if not all(str(entry.get(key, "")).strip() for key in ("date", "path", "sha256", "reason", "source_commit_sha")):
+            raise ValueError("incomplete index anomaly quarantine entry")
+        entry_repo = str(entry.get("source_repo") or manifest_repo).strip()
+        if not entry_repo:
+            raise ValueError("index anomaly quarantine entry requires source_repo or manifest source_repo")
+        if entry_repo != repo or (manifest_repo and entry_repo != manifest_repo):
+            raise ValueError("index anomaly quarantine source_repo mismatch")
+        by_date[day] = {**entry, "source_repo": entry_repo}
+    unquarantined = []
+    for day, row in sorted(index_rows.items()):
+        if row.get("nepse_index_row_valid"):
+            continue
+        entry = by_date.get(day)
+        matches = bool(entry) and (
+            entry.get("source_repo") == repo
+            and entry.get("source_commit_sha") == source_commit_sha
+            and entry.get("path") == row.get("path")
+            and entry.get("sha256") == row.get("file_sha256")
+        )
+        if matches:
+            row["quarantine_status"] = "quarantined_exact_source_hash"
+            row["quarantine_reason"] = entry["reason"]
+        else:
+            row["quarantine_status"] = "unquarantined"
+            unquarantined.append({"date": day, "status": row["index_row_status"], "errors": row["validation_errors"]})
+    return unquarantined
+
+
 def build_crosscheck(
     audit: dict[str, Any],
     *,
@@ -125,6 +191,7 @@ def build_crosscheck(
     recent_index_dates: int = 120,
     floorsheet_manifests: list[str | Path] | None = None,
     workers: int = 8,
+    anomaly_quarantine: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if recent_index_dates < 1 or workers < 1 or workers > 16:
         raise ValueError("recent_index_dates must be positive and workers must be 1..16")
@@ -160,6 +227,10 @@ def build_crosscheck(
                 except Exception as exc:
                     errors.append({"date": day, "error": f"{type(exc).__name__}: {exc}"})
 
+    unquarantined_index_anomalies = apply_index_anomaly_quarantine(
+        index_rows, anomaly_quarantine, source_commit_sha=commit_sha, repo=repo,
+    )
+
     ohlcv_by_repo: dict[str, dict[str, Any]] = {}
     for source_repo, result in audit.get("repositories", {}).items():
         ohlcv_by_repo[source_repo] = {
@@ -169,10 +240,15 @@ def build_crosscheck(
     floorsheet = load_floorsheet_dates(floorsheet_manifests or [])
     rows = []
     for day in selected_dates:
-        per_repo = {source: dates[day] for source, dates in ohlcv_by_repo.items() if day in dates}
+        audit_scope_status = ohlcv_audit_scope_status(audit, day)
+        per_repo = (
+            {source: dates[day] for source, dates in ohlcv_by_repo.items() if day in dates}
+            if audit_scope_status == "within_audit_scope" else None
+        )
         fs = dict(floorsheet.get(day, {}))
         rows.append({
             "date": day,
+            "ohlcv_audit_scope_status": audit_scope_status,
             "classification": (
                 "observed_index_session_candidate"
                 if day in index_rows and index_rows[day]["nepse_index_row_valid"]
@@ -183,7 +259,7 @@ def build_crosscheck(
             "index_row": index_rows.get(day),
             "ohlcv_sources": per_repo,
             "floorsheet_sources_file_count": fs,
-            "cross_source_ohlcv_presence": len(per_repo),
+            "cross_source_ohlcv_presence": len(per_repo) if per_repo is not None else None,
         })
     return {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -200,6 +276,9 @@ def build_crosscheck(
             for day, row in sorted(index_rows.items()) if not row["nepse_index_row_valid"]
         ],
         "index_download_errors": errors,
+        "unquarantined_index_row_anomaly_dates": unquarantined_index_anomalies,
+        "ohlcv_audit_start_date": audit.get("start_date") if "start_date" in audit else None,
+        "ohlcv_audit_scope_status": "recorded" if "start_date" in audit else "not_recorded",
         "ohlcv_source_commits": {
             source: result.get("commit_sha") for source, result in audit.get("repositories", {}).items()
         },
@@ -221,12 +300,15 @@ def main() -> None:
     parser.add_argument("--floorsheet-manifest", action="append", default=[])
     parser.add_argument("--recent-index-dates", type=int, default=120)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--anomaly-quarantine", type=Path)
     parser.add_argument("--output", type=Path, default=Path("data/reports/market-date-crosscheck.json"))
     args = parser.parse_args()
     audit = json.loads(args.audit_report.read_text(encoding="utf-8"))
+    quarantine = json.loads(args.anomaly_quarantine.read_text(encoding="utf-8")) if args.anomaly_quarantine else None
     report = build_crosscheck(
         audit, recent_index_dates=args.recent_index_dates,
         floorsheet_manifests=args.floorsheet_manifest, workers=args.workers,
+        anomaly_quarantine=quarantine,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -236,10 +318,11 @@ def main() -> None:
         "selected_dates": report["selected_recent_index_file_dates"],
         "valid_index_rows": report["valid_index_rows"],
         "index_row_anomalies": len(report["index_row_anomaly_dates"]),
+        "unquarantined_index_row_anomalies": len(report["unquarantined_index_row_anomaly_dates"]),
         "index_download_errors": len(report["index_download_errors"]),
         "date_range": [report["selected_start_date"], report["selected_end_date"]],
     }, indent=2))
-    if report["index_download_errors"] or report["index_row_anomaly_dates"]:
+    if report["index_download_errors"] or report["unquarantined_index_row_anomaly_dates"]:
         raise SystemExit(2)
 
 

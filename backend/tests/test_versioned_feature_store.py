@@ -56,6 +56,106 @@ class VersionedFeatureStoreTests(unittest.TestCase):
         self.assertEqual(snapshot["input_lineage_status"], "incomplete")
         self.assertEqual(snapshot["input_lineage"][0]["record_id"], "r1")
 
+    def test_blank_quote_identity_cannot_certify_complete_lineage(self):
+        records = [{
+            "record_id": "   ", "source_id": "quote-source",
+            "source_payload_sha256": "b" * 64, "source_row_number": 1,
+            "record_type": "liquidity_quote", "symbol": "AAA",
+            "session_date": "2026-11-23", "available_at": "2026-11-23T16:00:00Z",
+            "observed_at": "2026-11-23T15:00:00Z", "turnover": 1000,
+            "trade_count": 10, "best_bid": 99, "best_ask": 101,
+            "bid_depth": 500, "ask_depth": 400,
+            "source_validation_status": "verified",
+        }]
+        securities = [SecurityMasterRecord("SEC-A", "AAA", "equity", "active",
+                                           date(2020, 1, 1), None, "security-registry-v1")]
+        snapshot = build_versioned_feature_snapshot(
+            records, "2026-11-24T12:00:00Z", securities, [], ["AAA"]
+        )
+        self.assertEqual(snapshot["input_lineage_status"], "incomplete")
+        self.assertEqual(snapshot["input_lineage"], [])
+        self.assertEqual(snapshot["input_lineage_exclusions"], [{
+            "row_index": 0, "record_type": "liquidity_quote",
+            "reason": "invalid_quote_record_id",
+        }])
+
+
+
+    def test_malformed_quote_does_not_abort_valid_ohlcv_lineage(self):
+        records = [
+            {"record_id": "ohlcv-1", "source_id": "eod-source",
+             "source_payload_sha256": "a" * 64, "source_row_number": 1,
+             "record_type": "ohlcv", "symbol": "AAA",
+             "session_date": "2026-11-23", "available_at": "2026-11-23T16:00:00Z",
+             "close": 11, "previous_close": 10, "volume": 100},
+            {"record_id": "quote-bad", "source_id": "quote-source",
+             "source_payload_sha256": "b" * 64, "source_row_number": 2,
+             "record_type": "liquidity_quote", "symbol": "AAA",
+             "session_date": "2026-11-23", "available_at": "not-a-timestamp",
+             "observed_at": "2026-11-23T15:00:00Z", "turnover": 1000,
+             "trade_count": 10, "best_bid": 99, "best_ask": 101,
+             "bid_depth": 500, "ask_depth": 400,
+             "source_validation_status": "verified"},
+        ]
+        securities = [SecurityMasterRecord("SEC-A", "AAA", "equity", "active",
+                                           date(2020, 1, 1), None, "security-registry-v1")]
+        snapshot = build_versioned_feature_snapshot(
+            records, "2026-11-24T12:00:00Z", securities, [], ["AAA"]
+        )
+        self.assertEqual([item["record_id"] for item in snapshot["input_lineage"]],
+                         ["ohlcv-1"])
+        self.assertEqual(snapshot["input_lineage_status"], "incomplete")
+        self.assertEqual(snapshot["input_lineage_exclusions"], [{
+            "row_index": 1, "record_type": "liquidity_quote",
+            "reason": "invalid_or_unrepresentable_quote_available_at",
+        }])
+
+    def test_unrepresentable_quote_availability_is_not_certified_in_lineage(self):
+        records = [{
+            "record_id": "quote-underflow", "source_id": "quote-source",
+            "source_payload_sha256": "c" * 64, "source_row_number": 1,
+            "record_type": "liquidity_quote", "symbol": "AAA",
+            "session_date": "2026-11-23",
+            "available_at": "0001-01-01T00:00:00+23:59",
+            "observed_at": "2026-11-23T15:00:00Z", "turnover": 1000,
+            "trade_count": 10, "best_bid": 99, "best_ask": 101,
+            "bid_depth": 500, "ask_depth": 400,
+            "source_validation_status": "verified",
+        }]
+        securities = [SecurityMasterRecord("SEC-A", "AAA", "equity", "active",
+                                           date(2020, 1, 1), None, "security-registry-v1")]
+        snapshot = build_versioned_feature_snapshot(
+            records, "2026-11-24T12:00:00Z", securities, [], ["AAA"]
+        )
+        self.assertEqual(snapshot["input_lineage"], [])
+        self.assertEqual(snapshot["input_lineage_status"], "incomplete")
+        self.assertEqual(snapshot["input_lineage_exclusions"], [{
+            "row_index": 0, "record_type": "liquidity_quote",
+            "reason": "invalid_or_unrepresentable_quote_available_at",
+        }])
+
+    def test_naive_quote_availability_is_not_certified_in_lineage(self):
+        records = [{
+            "record_id": "quote-naive", "source_id": "quote-source",
+            "source_payload_sha256": "d" * 64, "source_row_number": 1,
+            "record_type": "liquidity_quote", "symbol": "AAA",
+            "session_date": "2026-11-23",
+            "available_at": "2026-11-23T16:00:00",
+            "observed_at": "2026-11-23T15:00:00Z", "turnover": 1000,
+            "trade_count": 10, "best_bid": 99, "best_ask": 101,
+            "bid_depth": 500, "ask_depth": 400,
+            "source_validation_status": "verified",
+        }]
+        securities = [SecurityMasterRecord("SEC-A", "AAA", "equity", "active",
+                                           date(2020, 1, 1), None, "security-registry-v1")]
+        snapshot = build_versioned_feature_snapshot(
+            records, "2026-11-24T12:00:00Z", securities, [], ["AAA"]
+        )
+        self.assertEqual(snapshot["input_lineage"], [])
+        self.assertEqual(snapshot["input_lineage_status"], "incomplete")
+        self.assertEqual(snapshot["input_lineage_exclusions"][0]["reason"],
+                         "invalid_or_unrepresentable_quote_available_at")
+
     def test_snapshot_reports_complete_input_lineage(self):
         records = [{"record_id":"r1","source_id":"official-eod","source_payload_sha256":"a"*64,
                     "source_row_number":2,"record_type":"ohlcv","symbol":"AAA",

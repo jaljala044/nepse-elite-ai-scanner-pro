@@ -1,8 +1,8 @@
-FROM node:22-bookworm-slim AS frontend
+FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS frontend
 WORKDIR /build
 COPY frontend/ ./
-RUN npm install --ignore-scripts --no-audit --no-fund && npm run check && npm run build
-FROM python:3.12-slim
+RUN npm install --ignore-scripts --no-audit --no-fund && npm run build && npm run check
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 WORKDIR /srv
 COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
@@ -13,4 +13,5 @@ RUN mkdir -p /srv/private && chown -R 10001:10001 /srv/private
 USER 10001:10001
 ENV PYTHONPATH=/srv/backend NEPSE_PUBLIC_FRONTEND=/srv/public-build NEPSE_API_DATABASE=/srv/private/market.duckdb NEPSE_PRIVATE_DB=/srv/private/accounts.sqlite3 NEPSE_DEPLOYMENT_MODE=private
 EXPOSE 8000
-CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--workers","1"]
+# Explicit opt-in for the isolated Render preview. Existing proxy deployments unchanged.
+CMD ["sh","-c","if [ \"$NEPSE_RENDER_PREVIEW\" = 1 ]; then exec uvicorn app.render_preview:app --host 0.0.0.0 --port 8000 --workers 1; else exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1; fi"]

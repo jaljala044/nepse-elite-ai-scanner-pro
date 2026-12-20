@@ -2,10 +2,10 @@
   "source_id": "NEPSE_OFFICIAL_HOLIDAY_API",
   "source_url": "https://nepalstock.com.np/api/nots/holiday/list?year=2018",
   "requested_year": 2018,
-  "retrieved_at_utc": "2026-11-25T13:24:04.879049Z",
+  "retrieved_at_utc": "2026-12-16T17:00:48.869140Z",
   "http_status": 200,
   "response_headers": {
-    "date": "Wed, 25 Nov 2026 13:24:04 GMT",
+    "date": "Wed, 16 Dec 2026 17:00:48 GMT",
     "content-type": "application/json",
     "server": "nepse-website"
   },

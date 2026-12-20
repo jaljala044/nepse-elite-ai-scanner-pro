@@ -1,7 +1,10 @@
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 from .broker_context_server import server_context
 from .broker_mode_research import mode_research
@@ -25,9 +28,49 @@ from .index_intelligence import build_verified_index_intelligence
 from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
 
+from .horizon_research_api import router as horizon_research_router
+from .reviewed_risk_provider import load_reviewed_risk_provider
+import logging
+import csv
+
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
+
+@app.middleware("http")
+async def horizon_private_response_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/v1/research/horizon-screen":
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def horizon_validation_errors(request: Request, exc: RequestValidationError):
+    if request.url.path != "/v1/research/horizon-screen":
+        return await request_validation_exception_handler(request, exc)
+    details = [{
+        "loc": [str(part) for part in error.get("loc", ())],
+        "msg": str(error.get("msg", "Invalid request")),
+        "type": str(error.get("type", "value_error")),
+    } for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": details},
+        headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"})
+
+
 app.add_middleware(BrokerResearchSecurity)
+app.include_router(horizon_research_router)
+
+# Install only an explicitly pinned, operator-provisioned evidence configuration.
+# Missing/invalid configuration leaves the authenticated research route NO_TRADE.
+try:
+    app.state.reviewed_risk_provider = load_reviewed_risk_provider()
+except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError, csv.Error):
+    app.state.reviewed_risk_provider = None
+    logging.getLogger(__name__).error("Reviewed-risk provider disabled: deployment trust configuration invalid")
+
+from .scoped_history_api import router as scoped_history_router
+app.include_router(scoped_history_router)
 
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:
@@ -756,11 +799,30 @@ if (_public_frontend / "index.html").is_file():
 from . import portfolio_routes as _portfolio_routes
 app.add_api_route("/v1/portfolios", _portfolio_routes.portfolios, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios", _portfolio_routes.create_portfolio, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/archived", _portfolio_routes.archived_portfolios, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.get_portfolio, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.update_portfolio, methods=["PATCH"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.delete_portfolio, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/positions", _portfolio_routes.positions, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_routes.transactions, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/transactions", _portfolio_routes.add_transaction, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/transactions/reconcile", _portfolio_routes.transaction_by_idempotency_key_body, methods=["POST"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/transactions/reconcile-ledger", _portfolio_routes.transaction_reconciliation_by_idempotency_key_body, methods=["POST"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
+
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts", _portfolio_routes.list_alert_rules, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts", _portfolio_routes.create_alert_rule, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts/{rule_id}", _portfolio_routes.update_alert_rule_enabled, methods=["PATCH"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts/{rule_id}", _portfolio_routes.delete_alert_rule, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
+
+# CH09 publisher-linked headline feed; public metadata only, no article-body storage.
+from .news_feed import router as news_router
+for _news_route in news_router.routes:
+    app.add_api_route(
+        _news_route.path, _news_route.endpoint,
+        methods=sorted(_news_route.methods),
+        status_code=_news_route.status_code,
+        tags=_news_route.tags,
+        name=_news_route.name,
+    )

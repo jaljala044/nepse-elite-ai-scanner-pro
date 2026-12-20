@@ -1,0 +1,11 @@
+{
+  "package_name": "nepse-shared-validation",
+  "package_version": "0.1.0",
+  "repository": "https://github.com/jaljala044/nepse-smc-data.git",
+  "commit": "edbdfcff33afe0b6711639a0a56cbce0d32ea9fb",
+  "source": "git+https://github.com/jaljala044/nepse-smc-data.git@edbdfcff33afe0b6711639a0a56cbce0d32ea9fb",
+  "license_metadata": "Proprietary project component",
+  "license_file_present": false,
+  "source_pyproject_blob": "c08d35c2037fd6c987adcc7b9e6eeb58016a068b",
+  "status": "SOURCE_METADATA_VERIFIED; exact checkout qualification pending"
+}

@@ -25,6 +25,8 @@ def volume_vsa_features(rows: list[dict], lookback: int = 20) -> dict:
                 "score": None,
                 "history_sessions": len(rows),
             }
+        if any(isinstance(row[key], bool) for key in required[1:]):
+            raise ValueError(f"row {i}: boolean OHLCV values are invalid")
         try:
             day = date.fromisoformat(str(row["session_date"])).isoformat()
             values = {key: float(row[key]) for key in required[1:]}
@@ -65,6 +67,8 @@ def volume_vsa_features(rows: list[dict], lookback: int = 20) -> dict:
     prior_low = min(x["low"] for x in prior)
     previous_close = normalized[-2]["close"]
     price_change_pct = (current["close"] / previous_close - 1) * 100
+    prior_trend_change_pct = (prior[-1]["close"] / prior[0]["close"] - 1) * 100
+    prior_downtrend = prior_trend_change_pct < 0
 
     expansion = relative_volume is not None and relative_volume >= 1.5
     dry_up = relative_volume is not None and relative_volume <= 0.7
@@ -74,6 +78,31 @@ def volume_vsa_features(rows: list[dict], lookback: int = 20) -> dict:
     breakdown = current["close"] < prior_low
     strong_close = close_location is not None and close_location >= 0.70
     weak_close = close_location is not None and close_location <= 0.30
+
+    # Additional VSA context descriptors are candidates, not confirmed events.
+    # They deliberately do not alter the established directional score below.
+    volume_climax_candidate = (
+        relative_volume is not None and relative_volume >= 2.0
+        and relative_spread is not None and relative_spread >= 1.5
+        and close_location is not None
+    )
+    stopping_volume_candidate = (
+        volume_climax_candidate and prior_downtrend
+        and close_location is not None and close_location >= 0.50
+        and price_change_pct <= 0
+    )
+    if relative_volume is None:
+        effort_vs_result = "unavailable_volume_context"
+    elif expansion and relative_spread is None:
+        effort_vs_result = "unavailable_spread_context"
+    elif expansion and narrow_spread:
+        effort_vs_result = "high_effort_low_result_absorption_candidate"
+    elif expansion and wide_spread:
+        effort_vs_result = "high_effort_high_result"
+    elif expansion:
+        effort_vs_result = "high_effort_moderate_result"
+    else:
+        effort_vs_result = "no_high_effort_pattern"
 
     # Each observable condition contributes transparently; absence of a metric
     # does not receive a neutral point.
@@ -86,6 +115,8 @@ def volume_vsa_features(rows: list[dict], lookback: int = 20) -> dict:
         "close_near_low": weak_close,
         "close_breakout": breakout,
         "close_breakdown": breakdown,
+        "volume_climax_candidate": volume_climax_candidate,
+        "stopping_volume_candidate": stopping_volume_candidate,
     }
     bullish = (expansion and strong_close) or (breakout and expansion)
     bearish = (expansion and weak_close) or (breakdown and expansion)
@@ -121,6 +152,9 @@ def volume_vsa_features(rows: list[dict], lookback: int = 20) -> dict:
         "relative_spread": round(relative_spread, 4) if relative_spread is not None else None,
         "close_location_value": round(close_location, 4) if close_location is not None else None,
         "price_change_pct": round(price_change_pct, 4),
+        "prior_trend_change_pct": round(prior_trend_change_pct, 4),
+        "effort_vs_result": effort_vs_result,
+        "vsa_candidate_note": "volume climax and stopping volume are uncalibrated context candidates, not confirmed events or standalone signals",
         "prior_lookback_high": prior_high,
         "prior_lookback_low": prior_low,
         "checks": checks,

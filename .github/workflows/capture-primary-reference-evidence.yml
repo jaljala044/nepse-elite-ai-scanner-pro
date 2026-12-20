@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Capture official CDSC clearing-member CSV
         shell: bash
         run: |
@@ -178,7 +178,7 @@ jobs:
             echo "No new raw evidence bytes to commit."
           fi
       - name: Upload immutable capture artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: primary-reference-evidence-${{ github.run_id }}
           path: evidence/

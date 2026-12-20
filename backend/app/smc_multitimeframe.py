@@ -13,6 +13,8 @@ def week_key(day):
     return day - timedelta(days=day.weekday())
 
 def aggregate_complete(rows, sessions, as_of, period):
+    if period not in ("weekly", "monthly"):
+        raise ValueError("unsupported aggregation period")
     key = week_key if period == "weekly" else lambda d: d.replace(day=1)
     expected, actual = {}, {}
     for d in sessions:
@@ -20,14 +22,15 @@ def aggregate_complete(rows, sessions, as_of, period):
             expected.setdefault(key(d), set()).add(d)
     for row in rows:
         day = date.fromisoformat(str(row["date"]))
-        actual.setdefault(key(day), []).append(row)
+        if day <= as_of:
+            actual.setdefault(key(day), []).append(row)
     output, excluded = [], []
     for bucket, dates in sorted(expected.items()):
         if bucket == key(as_of):
             excluded.append(str(bucket))
             continue
-        group = actual.get(bucket, [])
-        if {date.fromisoformat(str(r["date"])) for r in group} != dates:
+        group = sorted(actual.get(bucket, []), key=lambda r: date.fromisoformat(str(r["date"])))
+        if len(group) != len(dates) or {date.fromisoformat(str(r["date"])) for r in group} != dates:
             output = []
             excluded.append(str(bucket))
             continue
@@ -44,10 +47,15 @@ def evaluate_multitimeframe(rows, *, eligible=False, verified_sessions=None, as_
     sessions = [date.fromisoformat(str(d)) for d in verified_sessions]
     if sessions != sorted(set(sessions)):
         raise ValueError("calendar must be unique and ascending")
-    if quality_errors(rows):
+    # Dates must be parseable to establish the cutoff. Validate OHLCV only
+    # within the observable prefix so later malformed bars cannot alter it.
+    try:
+        prefix = [r for r in rows if date.fromisoformat(str(r["date"])) <= cutoff]
+    except (TypeError, ValueError, KeyError):
         return dict(base, reason="invalid_history")
-    bars = sorted((r for r in rows if date.fromisoformat(str(r["date"])) <= cutoff),
-                  key=lambda r: str(r["date"]))
+    if quality_errors(prefix):
+        return dict(base, reason="invalid_history")
+    bars = sorted(prefix, key=lambda r: str(r["date"]))
     if not bars or cutoff not in sessions or str(bars[-1]["date"]) != str(cutoff):
         return dict(base, reason="missing_current_session")
     observed = {date.fromisoformat(str(r["date"])) for r in bars}
@@ -65,8 +73,9 @@ def evaluate_multitimeframe(rows, *, eligible=False, verified_sessions=None, as_
     frames = {"daily":daily}
     excluded = {}
     # Include the full first calendar bucket in expected coverage, never infer it.
-    relevant = [d for d in sessions if week_key(d) >= week_key(min(observed)) or d.replace(day=1) >= min(observed).replace(day=1)]
     for period in ("weekly","monthly"):
+        key = week_key if period == "weekly" else lambda d: d.replace(day=1)
+        relevant = [d for d in sessions if key(d) >= key(min(observed))]
         frames[period], excluded[period] = aggregate_complete(bars, relevant, cutoff, period)
     for name, series in frames.items():
         structure = detect_structure(series)

@@ -2,11 +2,19 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 from audit_sharesansar_equity_history import _git_blob_sha, classify_span, load_crosswalk, summarize_payload
 
 
 class ShareSansarEquityHistoryCoverageTests(unittest.TestCase):
+    def test_github_api_headers_use_optional_actions_token(self):
+        from audit_sharesansar_equity_history import _github_api_headers
+        with patch.dict("os.environ", {"GITHUB_TOKEN": "test-token"}):
+            self.assertEqual(_github_api_headers()["Authorization"], "Bearer test-token")
+        with patch.dict("os.environ", {}, clear=True):
+            self.assertNotIn("Authorization", _github_api_headers())
+
     def test_git_blob_sha_uses_git_object_header(self):
         self.assertEqual(_git_blob_sha(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a")
 

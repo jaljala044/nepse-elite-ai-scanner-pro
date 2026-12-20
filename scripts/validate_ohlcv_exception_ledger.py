@@ -14,7 +14,7 @@ PROFILES = {
         "nepse_fields": {
             ("API","2026-11-19"): {"high","low","close","volume"},
             ("RHGCL","2026-11-19"): {"high","low","close","volume","trades"},
-        },
+                },
     },
     "snapshot-2026-12-18": {
         "expected": {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 1},
@@ -32,13 +32,31 @@ NEPSE_FIELD_KEYS = {("API","2026-11-19"),("RHGCL","2026-11-19")}
 NEPSE_REQUIRED_FIELDS = {
     ("API","2026-11-19"): {"high","low","close","volume"},
     ("RHGCL","2026-11-19"): {"high","low","close","volume","trades"},
+    ("HRL","2026-11-19"): {"high","low","close","volume","trades"},
 }
 HRL_CONFLICT_KEY = ("HRL","2026-11-19")
 HRL_PROJECT_CONTEXT = {
-    "project_designated": {"open": "483.00", "low": "483.90"},
-    "exchange_observed": {"low": "480.00"},
-    "sharehub_observed": {"low": "480.00"},
-    "geometry_issue": "project_designated_low_above_open",
+    "historical_project_assertion": {"open": "483.00", "low": "483.90"},
+    "current_archive_values": {"open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184"},
+    "primary_nepse_values": {"high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420"},
+    "nepse_response_sha256": "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
+    "archive_sources": {
+        "jaljala044/nepse-history-starter": {
+            "commit_sha": "6b8042e6602efad678743fd585c9b1f960dd0d4a",
+            "file_sha256": "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
+            "csv_line": 935,
+        },
+        "jaljala044/nepse-smc-data": {
+            "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+            "file_sha256": "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
+            "csv_line": 654,
+        },
+    },
+    "nepse_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.response-body.bin",
+    "nepse_parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
+    "nepse_omitted_fields": ["open"],
+    "finding": "483.90 is the Close field, not the Low field",
+    "owner_decision_required": ["A: adopt raw Low 480.00", "B: retain 483.90 as a documented geometry exception", "C: keep quarantined"],
     "disposition": "quarantined_unresolved",
     "canonical_promotion_allowed": False,
     "raw_source_rows_modified": False,
@@ -114,11 +132,11 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
                     errors.append(f"conflict record {i} evidence {repository} has invalid source CSV line")
             if key==HRL_CONFLICT_KEY:
                 if disposition!="quarantined_unresolved":
-                    errors.append(f"record {i} HRL discrepancy must remain quarantined_unresolved")
+                    errors.append(f"record {i} HRL conflict must remain quarantined pending owner A/B/C decision")
                 if r.get("project_owner_context")!=HRL_PROJECT_CONTEXT:
-                    errors.append(f"record {i} HRL project and observed lows must be preserved side by side")
+                    errors.append(f"record {i} HRL source evidence and pending owner decision must be preserved")
                 if resolution:
-                    errors.append(f"record {i} HRL discrepancy must not carry resolution_evidence")
+                    errors.append(f"record {i} HRL must not carry resolution_evidence before owner decision")
             elif r.get("project_owner_context") is not None:
                 errors.append(f"record {i} has project-owner context outside the approved HRL key")
     if user_resolved!=user_final_keys: errors.append(f"user-authoritative conflict keys differ: {sorted(user_resolved)}")

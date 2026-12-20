@@ -1,0 +1,177 @@
+{
+  "artifact_type": "sector_reclassification_event_candidates",
+  "status": "review_only",
+  "issue": 146,
+  "checked_on": "2026-12-19",
+  "identity_reference": {
+    "path": "data/reference/nepse_active_equity_manifest_2026-11-26.csv",
+    "sha256": "80d8594ebc31643cd62c57c05f37d1f462523f5df749aea903959eef05577ff0",
+    "note": "ID is a present manifest cross-reference. Historical identity must be checked separately."
+  },
+  "scope_limits": [
+    "The 2021 newsroom reports trace to one exchange decision. The original 2021 circular was not recovered.",
+    "A dated change establishes an event only. No uninterrupted membership or end date is inferred.",
+    "Use as evidence leads for review. This is not a runtime membership manifest and authorizes no admission."
+  ],
+  "sources": {
+    "cit-exchange-notice": {
+      "publisher": "Nepal Stock Exchange",
+      "transport": "ShareSansar mirror",
+      "kind": "exchange_authored_notice_image",
+      "url": "https://content.sharesansar.com/photos/wp-content/uploads/2018/01/20180108_153610-768x1024.png",
+      "article_url": "https://www.sharesansar.com/newsdetail/citizen-investment-trust-moved-to-other-category-from-finance",
+      "sha256": "e7b9b3a53b450bd2b48458020aa616294e2cf1317c584fc60b458d6a9286f2ed",
+      "bytes": 237671,
+      "notice_date_bs": "2074-09-23",
+      "notice_date_ad": "2018-01-07",
+      "article_date_ad": "2018-01-08",
+      "note": "The notice identifies the decision date and the change. A separate effective date is not stated."
+    },
+    "arthabazar-2021": {
+      "publisher": "Arthabazar",
+      "kind": "secondary_news",
+      "url": "https://arthabazar.com/47928",
+      "raw_sha256": null
+    },
+    "karobar-2021": {
+      "publisher": "Karobar Daily",
+      "kind": "secondary_news",
+      "url": "https://www.karobardaily.com/news/130260",
+      "raw_sha256": null
+    },
+    "nepal-live-2021": {
+      "publisher": "Nepal Live",
+      "kind": "secondary_news",
+      "url": "https://nepallive.com/story/239539",
+      "raw_sha256": null
+    },
+    "calendar-2077": {
+      "publisher": "Nepal Rastra Bank",
+      "kind": "calendar_conversion_only",
+      "url": "https://www.nrb.org.np/contents/uploads/2020/05/Design-NRB-Calendar-2077-26.pdf",
+      "sha256": "dd92709f471264051d8cb37d0f15f15fe6673c99ca82f0b3c3b312924c3baf3c",
+      "bytes": 686345,
+      "page": 12
+    },
+    "calendar-2074-decision": {
+      "publisher": "Nepal Rastra Bank",
+      "kind": "calendar_conversion_only",
+      "url": "https://www.nrb.org.np/contents/uploads/2019/12/4_Auction_Notices-2074-09-17.pdf#page=1"
+    },
+    "calendar-2074-notice": {
+      "publisher": "Calendaw",
+      "kind": "calendar_conversion_only",
+      "url": "https://www.calendaw.com/ad/2018-01-07"
+    }
+  },
+  "events": [
+    {
+      "symbol": "CIT",
+      "current_manifest_security_id": "210",
+      "reported_from_sector": "Finance",
+      "reported_to_sector": "Others",
+      "decision_date_bs": "2074-09-17",
+      "decision_date_ad": "2018-01-01",
+      "reported_effective_from_bs": null,
+      "reported_effective_from_ad": null,
+      "effective_to_ad": null,
+      "source_refs": [
+        "cit-exchange-notice",
+        "calendar-2074-decision",
+        "calendar-2074-notice"
+      ],
+      "admission_allowed": false
+    },
+    {
+      "symbol": "CGH",
+      "current_manifest_security_id": "2917",
+      "reported_from_sector": "Others",
+      "reported_to_sector": "Hotels And Tourism",
+      "decision_date_bs": "2077-11-07",
+      "decision_date_ad": "2021-02-19",
+      "reported_effective_from_bs": "2077-11-16",
+      "reported_effective_from_ad": "2021-02-28",
+      "effective_to_ad": null,
+      "source_refs": [
+        "arthabazar-2021",
+        "karobar-2021",
+        "nepal-live-2021",
+        "calendar-2077"
+      ],
+      "admission_allowed": false
+    },
+    {
+      "symbol": "CIT",
+      "current_manifest_security_id": "210",
+      "reported_from_sector": "Others",
+      "reported_to_sector": "Investment",
+      "decision_date_bs": "2077-11-07",
+      "decision_date_ad": "2021-02-19",
+      "reported_effective_from_bs": "2077-11-16",
+      "reported_effective_from_ad": "2021-02-28",
+      "effective_to_ad": null,
+      "source_refs": [
+        "arthabazar-2021",
+        "karobar-2021",
+        "nepal-live-2021",
+        "calendar-2077"
+      ],
+      "admission_allowed": false
+    },
+    {
+      "symbol": "HIDCL",
+      "current_manifest_security_id": "2742",
+      "reported_from_sector": "Others",
+      "reported_to_sector": "Investment",
+      "decision_date_bs": "2077-11-07",
+      "decision_date_ad": "2021-02-19",
+      "reported_effective_from_bs": "2077-11-16",
+      "reported_effective_from_ad": "2021-02-28",
+      "effective_to_ad": null,
+      "source_refs": [
+        "arthabazar-2021",
+        "karobar-2021",
+        "nepal-live-2021",
+        "calendar-2077"
+      ],
+      "admission_allowed": false
+    },
+    {
+      "symbol": "NIFRA",
+      "current_manifest_security_id": "2919",
+      "reported_from_sector": "Others",
+      "reported_to_sector": "Investment",
+      "decision_date_bs": "2077-11-07",
+      "decision_date_ad": "2021-02-19",
+      "reported_effective_from_bs": "2077-11-16",
+      "reported_effective_from_ad": "2021-02-28",
+      "effective_to_ad": null,
+      "source_refs": [
+        "arthabazar-2021",
+        "karobar-2021",
+        "nepal-live-2021",
+        "calendar-2077"
+      ],
+      "admission_allowed": false
+    },
+    {
+      "symbol": "NRN",
+      "current_manifest_security_id": "2898",
+      "reported_from_sector": "Others",
+      "reported_to_sector": "Investment",
+      "decision_date_bs": "2077-11-07",
+      "decision_date_ad": "2021-02-19",
+      "reported_effective_from_bs": "2077-11-16",
+      "reported_effective_from_ad": "2021-02-28",
+      "effective_to_ad": null,
+      "source_refs": [
+        "arthabazar-2021",
+        "karobar-2021",
+        "nepal-live-2021",
+        "calendar-2077"
+      ],
+      "admission_allowed": false
+    }
+  ],
+  "admitted_records": 0
+}

@@ -134,19 +134,20 @@ class Issue5EvidenceAdjudicationTests(unittest.TestCase):
         self.assertNotEqual(report["results"][0]["disposition"], "verified_no_trade")
 
     def official_positive(self, **changes):
-        return self.evidence(
-            "official_positive_trade_observation",
-            security_id="8108",
-            security_identity_source_id="NEPSE_SECURITY_MASTER_SNAPSHOT",
-            security_identity_source_url="https://nepalstock.com.np/api/nots/security?nonDelisted=true",
-            security_identity_evidence_sha256="b" * 64,
-            security_identity_rights_status="approved",
-            security_valid_from="2025-01-01",
-            security_valid_to="",
-            observed_open="100", observed_high="105", observed_low="99",
-            observed_close="104", observed_volume="1250",
-            **changes,
-        )
+        row = self.evidence("official_positive_trade_observation")
+        row.update({
+            "security_id": "8108",
+            "security_identity_source_id": "NEPSE_SECURITY_MASTER_SNAPSHOT",
+            "security_identity_source_url": "https://nepalstock.com.np/api/nots/security?nonDelisted=true",
+            "security_identity_evidence_sha256": "b" * 64,
+            "security_identity_rights_status": "approved",
+            "security_valid_from": "2025-01-01",
+            "security_valid_to": "",
+            "observed_open": "100", "observed_high": "105", "observed_low": "99",
+            "observed_close": "104", "observed_volume": "1250",
+        })
+        row.update(changes)
+        return row
 
     def test_official_positive_trade_confirms_verified_missing_without_promoting(self):
         report = self.run_case([self.official_positive()])

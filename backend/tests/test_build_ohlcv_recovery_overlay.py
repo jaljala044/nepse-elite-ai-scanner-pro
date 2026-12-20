@@ -1,3 +1,6 @@
+import csv
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -297,6 +300,33 @@ class RecoveryOverlayTests(unittest.TestCase):
                 },
                 require_complete_inventory=False,
             )
+
+    def test_recovery_outputs_publish_complete_checksummed_pair_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "ohlcv-recovery-evidence-overlay.json"
+            unresolved_path = output.with_name("ohlcv-recovery-unresolved.csv")
+            manifest_path = output.with_name(output.stem + ".manifest.json")
+            report = {"rows": [
+                {"symbol": "AAA", "trade_date": "2026-04-24",
+                 "disposition": "unresolved", "research_candidate_ohlcv": None},
+                {"symbol": "BBB", "trade_date": "2026-04-27",
+                 "disposition": "candidate", "research_candidate_ohlcv": {"open": "1"}},
+            ]}
+            write_recovery_outputs(report, output)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["schema"], "nepse_ohlcv_recovery_artifact_manifest.v1")
+            self.assertIs(manifest["complete"], True)
+            self.assertEqual(manifest["row_count"], 2)
+            self.assertEqual(manifest["unresolved_row_count"], 1)
+            for path in (output, unresolved_path):
+                self.assertGreater(path.stat().st_size, 0)
+                entry = manifest["files"][path.name]
+                self.assertEqual(entry["size_bytes"], path.stat().st_size)
+                self.assertEqual(entry["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            with unresolved_path.open(newline="", encoding="utf-8") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([(row["symbol"], row["trade_date"]) for row in rows],
+                             [("AAA", "2026-04-24")])
 
     def test_recovery_csv_failure_does_not_leave_json_completion_marker(self):
         with tempfile.TemporaryDirectory() as temp:

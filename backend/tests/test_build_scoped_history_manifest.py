@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+from datetime import datetime, timedelta, timezone
 import tempfile
 import unittest
 from pathlib import Path
@@ -86,6 +87,8 @@ class ScopedHistoryManifestTests(unittest.TestCase):
             return {
                 "status": "eligible_for_independent_review",
                 "review_candidate": True,
+                "symbol": symbol,
+                "security_id": "100" if symbol == "NABIL" else "200",
                 "blockers": ["evidence_incomplete"],
                 "scope": None,
                 "coverage": None,
@@ -98,6 +101,8 @@ class ScopedHistoryManifestTests(unittest.TestCase):
         self.assertEqual(manifest["summary"], {
             "total": 2, "eligible_for_independent_review": 0, "blocked": 2})
         self.assertTrue(all(row["status"] == "blocked"
+                            for row in manifest["records"]))
+        self.assertTrue(all(row["blockers"] == ["evidence_incomplete"]
                             for row in manifest["records"]))
 
     def test_missing_evaluator_identity_is_not_misreported_as_mismatch(self):
@@ -204,6 +209,21 @@ class ScopedHistoryManifestTests(unittest.TestCase):
         called = []
         with self.assertRaises(InvalidScopedCutoff):
             build_manifest(self.universe, "2026-11-26", 3,
+                           evaluator=lambda *args: called.append(args))
+        self.assertEqual(called, [])
+
+    def test_retained_scope_cutoff_error_precedes_universe_snapshot_guard(self):
+        called = []
+        with self.assertRaisesRegex(InvalidScopedCutoff, "predates_retained_scope"):
+            build_manifest(self.universe, "2014-12-31T12:00:00Z", 3,
+                           evaluator=lambda *args: called.append(args))
+        self.assertEqual(called, [])
+
+    def test_future_cutoff_is_rejected_before_evaluation(self):
+        called = []
+        future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        with self.assertRaisesRegex(InvalidScopedCutoff, "cannot_be_in_future"):
+            build_manifest(self.universe, future, 3,
                            evaluator=lambda *args: called.append(args))
         self.assertEqual(called, [])
 

@@ -12,11 +12,11 @@ import hashlib
 import io
 import json
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from app.historical_scope import EXCHANGE_ZONE
+from app.historical_scope import ARCHIVE_START, EXCHANGE_ZONE
 from app.scoped_history_api import (
     InvalidScopedCutoff,
     ScopedEvidenceUnavailable,
@@ -121,6 +121,11 @@ def build_manifest(
         raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware") from exc
     if cutoff.tzinfo is None or cutoff.utcoffset() is None:
         raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware")
+
+    if cutoff.astimezone(timezone.utc) > datetime.now(timezone.utc):
+        raise InvalidScopedCutoff("available_as_of_cannot_be_in_future")
+    if cutoff.astimezone(EXCHANGE_ZONE).date() < ARCHIVE_START:
+        raise InvalidScopedCutoff("available_as_of_predates_retained_scope")
 
     universe, universe_sha, universe_snapshot_date = _read_universe(universe_path)
     snapshot_date = datetime.strptime(universe_snapshot_date, "%Y-%m-%d").date()

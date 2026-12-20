@@ -176,6 +176,7 @@
         state.activeId = "";
         renderPortfolioOptions();
         clearPortfolioView();
+        byId("portfolio-create").hidden = false;
         setStatus("No private portfolios found for this account.");
         return true;
       }

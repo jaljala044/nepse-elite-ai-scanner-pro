@@ -41,6 +41,8 @@ def record(kind, number):
                     "raw_source_rows_modified":False
                 }
             })
+        if number==7:
+            common["project_owner_context"]=HRL_PROJECT_CONTEXT
     return common
 
 def write_fixture(root, records, counts=None):
@@ -116,7 +118,7 @@ class LedgerValidationTests(unittest.TestCase):
         records[-1]["evidence_pointer"]="conversation-memory://user-final-authoritative-2025-07-28-records"
         with tempfile.TemporaryDirectory() as tmp:
             jp,cp=write_fixture(Path(tmp),records)
-            self.assertTrue(any("outside approved" in e for e in validate(jp,cp)))
+            self.assertTrue(any("user-authoritative disposition outside" in e for e in validate(jp,cp)))
 
     def test_csv_identity_fields_must_match_json_for_each_exception_id(self):
         records=self.fixture()

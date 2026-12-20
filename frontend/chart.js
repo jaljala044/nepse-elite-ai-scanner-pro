@@ -166,7 +166,22 @@ function restoreIndicatorSettings(){
  }catch{syncSettings(defaultSettings(),true);status("chart-settings-status","Saved indicator settings unavailable; factory defaults retained.");}
 }
 async function visibilityChanged(id){
+ const expected={};
+ for(const [key,value] of Object.entries(savedSettings.periods))expected["chart-period-"+key]=String(value);
+ for(const [key,value] of Object.entries(savedSettings.colors))expected["chart-color-"+key]=value;
+ const scalarIds={bandMultiplier:"chart-band-multiplier",supertrendMultiplier:"chart-supertrend-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height"};
+ for(const [key,controlId] of Object.entries(scalarIds))expected[controlId]=String(savedSettings[key]);
+ const drafts=[];
+ for(const controlId of draftSettingIds){
+  const control=el(controlId),version=settingsDraftVersions.get(controlId)||0;
+  if(control&&(version>0||control.value!==expected[controlId]))drafts.push({controlId,value:control.value,version});
+ }
  const saved=await persistSettingsPatch({visibility:{[id]:!!el(id)?.checked}});
+ // A visibility toggle is independent of unapplied form edits. Restore those
+ // drafts after persistence without overwriting edits made while it was pending.
+ for(const draft of drafts)if((settingsDraftVersions.get(draft.controlId)||0)===draft.version){
+  const control=el(draft.controlId);if(control)control.value=draft.value;
+ }
  status("chart-settings-status",saved?(remoteSyncMessage||"Chart visibility saved in this browser."):"Chart visibility applied in memory; browser storage unavailable.");draw();
 }
 if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",async event=>{

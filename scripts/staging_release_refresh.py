@@ -132,10 +132,27 @@ def _release_version_lock(directory, version):
         os.close(fd)
 
 
+def _release_receipt_directory():
+    """Use a stable sidecar for the exact target database, not the manifest folder."""
+    database = os.getenv("NEPSE_API_DATABASE")
+    require(database, "explicit staging database required")
+    target = Path(database).expanduser().resolve()
+    directory = target.parent / (target.name + ".release-receipts")
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory
+
+
 def _check_prior_release_receipts(directory, version, expected_sha):
-    """Treat only hash-bound readback receipts as release identity evidence."""
+    """Treat only exact-version hash-bound receipts as release identity evidence."""
     prefix = ".last-applied-" + version + "-"
-    for receipt in directory.glob(prefix + "*.json"):
+    for receipt in directory.iterdir():
+        name = receipt.name
+        if not (name.startswith(prefix) and name.endswith(".json")
+                and len(name) == len(prefix) + 64 + len(".json")):
+            continue
+        suffix = name[len(prefix):-len(".json")]
+        if any(ch not in "0123456789abcdef" for ch in suffix):
+            continue
         try:
             prior = json.loads(receipt.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -150,7 +167,7 @@ def apply_release(path, expected_sha, manifest, parsed, persist, connect, load_s
     # A marker is a receipt, not proof that the current restored database contains
     # the release. Reapply through the digest-idempotent database writer and
     # perform readback on every invocation, including after backup restoration.
-    directory = path.parent
+    directory = _release_receipt_directory()
     version = manifest["version"]
     marker = directory / (".last-applied-" + version + "-" + expected_sha + ".json")
     source = "reviewed-release:" + expected_sha

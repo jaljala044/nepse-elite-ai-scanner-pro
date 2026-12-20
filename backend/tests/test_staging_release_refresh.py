@@ -208,6 +208,25 @@ class RefreshTests(unittest.TestCase):
             finally:
                 con.close()
 
+    def test_version_binding_survives_readback_failure_and_blocks_rebinding(self):
+        from unittest.mock import patch
+        manifest, parsed = self.validate()
+        sha = refresh.digest(self.path.read_bytes())
+        db_path = self.root / "binding.duckdb"
+        with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(db_path)}):
+            with self.assertRaisesRegex(ValueError, "runtime readback mismatch"):
+                refresh.apply_release(self.path, sha, manifest, parsed,
+                                      Mock(return_value={"batch_id":"release:" + sha, "rows_accepted":1}),
+                                      lambda:Mock(execute=Mock(return_value=Mock(fetchone=Mock(return_value=None)))),
+                                      lambda: ({}, []))
+            receipt_dir = self.root / "binding.duckdb.release-receipts"
+            pins = list(receipt_dir.glob(".version-binding-test-only-*.json"))
+            self.assertEqual(len(pins), 1)
+            self.assertEqual(json.loads(pins[0].read_text())["sha256"], sha)
+            self.path.write_text(self.path.read_text().replace('"test-only"', '"test-only"'))
+            with self.assertRaisesRegex(ValueError, "different manifest digest"):
+                refresh._check_prior_release_receipts(receipt_dir, "test-only", "f" * 64)
+
     def test_version_cannot_be_rebound_to_different_manifest_digest(self):
         from unittest.mock import patch
         from app import database

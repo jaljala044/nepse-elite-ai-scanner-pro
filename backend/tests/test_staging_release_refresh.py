@@ -45,6 +45,13 @@ class RefreshTests(unittest.TestCase):
         self.assertIn('"$RELEASE_MANIFEST_SHA256"', source)
         self.assertIn('--dry-run --require-quarantine', source)
 
+    def test_restore_preserves_forward_release_identity_sidecar(self):
+        backup = SCRIPT.parents[1] / "scripts" / "staging_backup.sh"
+        source = backup.read_text(encoding="utf-8")
+        self.assertIn('/current/market.duckdb.release-receipts', source)
+        self.assertIn('/recovery/market.duckdb.release-receipts', source)
+        self.assertIn('cp -an "$src/." "$dst/"', source)
+
     def test_importer_is_packaged_in_research_image(self):
         dockerfile = SCRIPT.parents[1] / "Dockerfile.research"
         self.assertIn("COPY scripts/staging_release_refresh.py ./scripts/staging_release_refresh.py",

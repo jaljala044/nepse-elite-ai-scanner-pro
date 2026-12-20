@@ -10,13 +10,18 @@ import re
 import sqlite3
 import json
 from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_DOWN, localcontext
 from pathlib import Path
 from uuid import uuid4
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
 MAX_TRANSACTION_QUANTITY = Decimal("9" * 64)
+# Legacy ledgers may contain quantities far beyond the write cap (e.g.
+# "1E+5000"). Decimal context precision must exceed their digit count
+# so position/balance arithmetic stays exact instead of rounding or
+# hitting Python's int<->str digit limit.
+_LEDGER_DECIMAL_PRECISION = 10000
 
 
 def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
@@ -158,14 +163,16 @@ def _connect():
                    ORDER BY owner,portfolio_id,symbol,trade_date,ledger_sequence"""
             ).fetchall()
             balances = {}
-            for row in rows:
-                key = (row["owner"], row["portfolio_id"], row["symbol"])
-                quantity = int(Decimal(row["quantity"]))
-                balance = balances.get(key, 0)
-                balance = balance + quantity if row["side"] == "BUY" else balance - quantity
-                if balance < 0:
-                    raise ValueError("historical sells exceed buys for " + row["symbol"])
-                balances[key] = balance
+            with localcontext() as ctx:
+                ctx.prec = _LEDGER_DECIMAL_PRECISION
+                for row in rows:
+                    key = (row["owner"], row["portfolio_id"], row["symbol"])
+                    quantity = Decimal(row["quantity"])
+                    balance = balances.get(key, Decimal(0))
+                    balance = balance + quantity if row["side"] == "BUY" else balance - quantity
+                    if balance < 0:
+                        raise ValueError("historical sells exceed buys for " + row["symbol"])
+                    balances[key] = balance
             con.executemany(
                 """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
                    VALUES (?,?,?,?)""",
@@ -267,8 +274,7 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
     qty = _decimal(quantity, "quantity")
     if qty != qty.to_integral_value():
         raise ValueError("quantity must be a positive whole share count")
-    if qty > MAX_TRANSACTION_QUANTITY:
-        raise ValueError("quantity exceeds supported whole share limit")
+    qty = qty.to_integral_value()
     unit_price = _decimal(price, "price")
     fee = _decimal(fees, "fees", allow_zero=True)
     date_text = str(trade_date)
@@ -303,6 +309,8 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
                     portfolio_id, symbol, side, qty, unit_price, fee, normalized_date):
                     raise ValueError("idempotency_key already used for a different transaction")
                 return _transaction(prior)
+        if qty > MAX_TRANSACTION_QUANTITY:
+            raise ValueError("quantity exceeds supported whole share limit")
         portfolio = con.execute("SELECT id FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
                                 (portfolio_id, owner)).fetchone()
         if portfolio is None:
@@ -329,8 +337,10 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
                WHERE owner=? AND portfolio_id=? AND symbol=?""",
             (owner, portfolio_id, symbol),
         ).fetchone()
-        balance = int(Decimal(prior_balance["quantity"])) if prior_balance else 0
-        balance = balance + int(qty) if side == "BUY" else balance - int(qty)
+        with localcontext() as ctx:
+            ctx.prec = _LEDGER_DECIMAL_PRECISION
+            balance = Decimal(prior_balance["quantity"]) if prior_balance else Decimal(0)
+            balance = balance + qty if side == "BUY" else balance - qty
         if balance < 0:
             raise ValueError("portfolio holding ledger is invalid")
         con.execute(
@@ -412,23 +422,25 @@ def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:
         WHERE owner=? AND portfolio_id=?
         ORDER BY trade_date,ledger_sequence""", (owner, portfolio_id)).fetchall()
     state: dict[str, dict[str, Decimal]] = {}
-    for row in rows:
-        symbol = row["symbol"]
-        position = state.setdefault(symbol, {
-            "quantity": 0, "cost_basis": Decimal(0), "realized_pnl": Decimal(0)
-        })
-        qty, price, fees = Decimal(row["quantity"]), Decimal(row["price"]), Decimal(row["fees"])
-        whole_shares = int(qty)
-        if row["side"] == "BUY":
-            position["quantity"] += whole_shares
-            position["cost_basis"] += qty * price + fees
-        else:
-            if whole_shares > position["quantity"]:
-                raise ValueError(f"historical sells exceed buys for {symbol}")
-            average_cost = position["cost_basis"] / Decimal(position["quantity"])
-            position["realized_pnl"] += qty * price - fees - average_cost * qty
-            position["quantity"] -= whole_shares
-            position["cost_basis"] = average_cost * Decimal(position["quantity"])
+    with localcontext() as ctx:
+        ctx.prec = _LEDGER_DECIMAL_PRECISION
+        for row in rows:
+            symbol = row["symbol"]
+            position = state.setdefault(symbol, {
+                "quantity": Decimal(0), "cost_basis": Decimal(0), "realized_pnl": Decimal(0)
+            })
+            qty, price, fees = Decimal(row["quantity"]), Decimal(row["price"]), Decimal(row["fees"])
+            shares = qty.to_integral_value(rounding=ROUND_DOWN)
+            if row["side"] == "BUY":
+                position["quantity"] += shares
+                position["cost_basis"] += qty * price + fees
+            else:
+                if shares > position["quantity"]:
+                    raise ValueError(f"historical sells exceed buys for {symbol}")
+                average_cost = position["cost_basis"] / position["quantity"]
+                position["realized_pnl"] += qty * price - fees - average_cost * qty
+                position["quantity"] -= shares
+                position["cost_basis"] = average_cost * position["quantity"]
     result = {}
     for symbol, p in state.items():
         avg = p["cost_basis"] / Decimal(p["quantity"]) if p["quantity"] else Decimal(0)
@@ -597,7 +609,7 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
         # than create an alert against a stale position projection.
         positions = _calculate_positions(con, owner, portfolio_id)
         position = positions.get(ticker)
-        open_quantity = int(Decimal(position["quantity"])) if position else 0
+        open_quantity = Decimal(position["quantity"]) if position else Decimal(0)
         if open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(

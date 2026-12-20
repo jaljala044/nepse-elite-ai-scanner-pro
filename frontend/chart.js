@@ -171,14 +171,27 @@ async function visibilityChanged(id){
  for(const [key,value] of Object.entries(savedSettings.colors))expected["chart-color-"+key]=value;
  const scalarIds={bandMultiplier:"chart-band-multiplier",supertrendMultiplier:"chart-supertrend-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height"};
  for(const [key,controlId] of Object.entries(scalarIds))expected[controlId]=String(savedSettings[key]);
- const drafts=[];
+ const drafts=[],draftPatch={periods:{},colors:{}};
  for(const controlId of draftSettingIds){
   const control=el(controlId),version=settingsDraftVersions.get(controlId)||0;
   if(control&&(version>0||control.value!==expected[controlId]))drafts.push({controlId,value:control.value,version});
  }
- const saved=await persistSettingsPatch({visibility:{[id]:!!el(id)?.checked}});
- // A visibility toggle is independent of unapplied form edits. Restore those
- // drafts after persistence without overwriting edits made while it was pending.
+ // Include valid unapplied form values in the same atomic preference mutation
+ // as the visibility toggle, so a concurrent control refresh cannot discard them.
+ for(const key of Object.keys(periodDefaults)){
+  const id="chart-period-"+key,input=el(id),value=Number(input?.value);
+  if(input&&(settingsDraftVersions.has(id)||input.value!==expected[id])&&Number.isInteger(value)&&value>=1&&value<=1000)draftPatch.periods[key]=value;
+ }
+ for(const key of Object.keys(colorDefaults)){
+  const id="chart-color-"+key,input=el(id);
+  if(input&&(settingsDraftVersions.has(id)||input.value!==expected[id])&&/^#[0-9a-f]{6}$/i.test(input.value))draftPatch.colors[key]=input.value;
+ }
+ for(const [key,controlId] of Object.entries(scalarIds)){
+  const input=el(controlId);if(!input||(!settingsDraftVersions.has(controlId)&&input.value===expected[controlId]))continue;
+  const value=["rsiSmoothing","lineStyle"].includes(key)?input.value:Number(input.value);
+  draftPatch[key]=value;
+ }
+ const saved=await persistSettingsPatch({...draftPatch,visibility:{[id]:!!el(id)?.checked}});
  for(const draft of drafts)if((settingsDraftVersions.get(draft.controlId)||0)===draft.version){
   const control=el(draft.controlId);if(control)control.value=draft.value;
  }

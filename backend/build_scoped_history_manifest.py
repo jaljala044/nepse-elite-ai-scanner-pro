@@ -141,20 +141,32 @@ def build_manifest(
             elif (not isinstance(evaluated_security_id, (str, int))
                     or str(evaluated_security_id) != security["security_id"]):
                 blockers = sorted(set(blockers + ["evaluated_security_identity_mismatch"]))
+            evaluated_symbol = result.get("symbol")
+            evaluated_security_id = result.get("security_id")
+            identity_matches = (
+                evaluated_symbol == symbol
+                and isinstance(evaluated_security_id, (str, int))
+                and not isinstance(evaluated_security_id, bool)
+                and str(evaluated_security_id) == security["security_id"]
+            )
             status = result.get("status", "blocked")
-            if (status != "eligible_for_independent_review"
+            if (not identity_matches
+                    or status != "eligible_for_independent_review"
                     or result.get("review_candidate") is not True
                     or blockers):
                 status = "blocked"
-            review = result.get("review")
+            # Never attach diagnostics or evidence hashes to a different
+            # universe identity. A blocked identity conflict is not evidence
+            # about the requested security.
+            review = result.get("review") if identity_matches else None
             records.append({
                 **security,
                 "status": status,
                 "review_candidate": status == "eligible_for_independent_review",
                 "blockers": blockers,
-                "scope": result.get("scope"),
-                "coverage": result.get("coverage"),
-                "evidence_sha256": result.get("evidence_sha256"),
+                "scope": result.get("scope") if identity_matches else None,
+                "coverage": result.get("coverage") if identity_matches else None,
+                "evidence_sha256": result.get("evidence_sha256") if identity_matches else None,
                 "segment": _segment_projection(review),
             })
         except InvalidScopedCutoff:

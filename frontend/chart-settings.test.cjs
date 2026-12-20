@@ -263,7 +263,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  // An incomplete startup snapshot write rolls back all keys, not just the first setting.
  const startupRollbackStore=new Map();
  const startupRollbackFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerA})});
- const startupRollbackApp=boot(startupRollbackStore,false,false,undefined,startupRollbackFetch,2);
+ const startupRollbackApp=boot(startupRollbackStore,false,false,undefined,startupRollbackFetch,1);
  await startupRollbackApp.settle();await startupRollbackApp.settle();
  assert.equal(startupRollbackStore.has(key),false);
  assert.equal(startupRollbackStore.has(layoutKey),false);
@@ -334,7 +334,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  const rollbackLocal={...defaults,periods:{...defaults.periods,rsi:31}};
  const rollbackStore=new Map([[key,JSON.stringify(rollbackLocal)],[layoutKey,"[]"],[ownerBindingKey,ownerA]]);
  const rollbackFetch=async()=>({ok:true,status:200,json:async()=>({revision:4,settings:defaults,layouts:[],owner_key:ownerB})});
- const rollbackApp=boot(rollbackStore,false,false,undefined,rollbackFetch,2);
+ const rollbackApp=boot(rollbackStore,false,false,undefined,rollbackFetch,1);
  await rollbackApp.settle();
  await rollbackApp.fire("chart-sync-use-account","click");await rollbackApp.settle();await rollbackApp.settle();
  assert.equal(JSON.parse(rollbackStore.get(key)).periods.rsi,31);

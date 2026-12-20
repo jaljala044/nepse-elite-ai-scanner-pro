@@ -50,6 +50,19 @@ def record(kind, number):
                 common["resolution_evidence"].update({
                     "source_response_sha256":"5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
                     "archive_agreed_fields":{"open":"483.00"},
+                    "parsed_response_path":"data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
+                    "archive_sources":{
+                        "jaljala044/nepse-history-starter":{
+                            "commit_sha":"6b8042e6602efad678743fd585c9b1f960dd0d4a",
+                            "file_sha256":"2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
+                            "csv_line":935,
+                        },
+                        "jaljala044/nepse-smc-data":{
+                            "commit_sha":"ef9e217cd143f840ab22521b51293284d8e7a063",
+                            "file_sha256":"371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
+                            "csv_line":654,
+                        },
+                    },
                 })
                 common["project_owner_context"]=HRL_PROJECT_CONTEXT
     return common

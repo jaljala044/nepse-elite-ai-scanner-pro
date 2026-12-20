@@ -1043,6 +1043,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
     def sym_in(expr):
         vals = ",".join("'" + s.replace("'", "''") + "'" for s in cands)
         return f"{expr} IN ({vals})"
+    legacy_upload_fallback_allowed = False
     try:
         out["staging_db"] = "connected"
 
@@ -1050,11 +1051,14 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
         # to gen_* tables keyed by generation_id; generation_state records
         # which generation is active. Legacy daily_ohlcv is only the
         # interactive CSV-upload path and is used as a fallback.
+        has_generation_catalog = _table_exists(con, "generation_state")
+        has_staging_release_catalog = _table_exists(con, "staging_release_state")
         states = con.execute(
             "SELECT generation_id, release_id, status, symbol_count, "
             "record_count, activated_at FROM generation_state "
             "ORDER BY activated_at DESC NULLS LAST, created_at DESC"
-        ).fetchall() if _table_exists(con, "generation_state") else []
+        ).fetchall() if has_generation_catalog else []
+        legacy_upload_fallback_allowed = not states and not has_staging_release_catalog
         out["generation_states"] = [
             {"generation_id": s[0], "release_id": s[1], "status": s[2],
              "symbol_count": int(s[3]) if s[3] is not None else None,
@@ -1274,7 +1278,7 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
             # Fallback: legacy interactive-upload table (only when no
             # generation store reported price history).
             if (out["symbols_with_price_history"] is None
-                    and out["active_generation"] is None
+                    and legacy_upload_fallback_allowed
                     and _table_exists(con, "daily_ohlcv")):
                 cand_filter = sym_in("upper(symbol)") if cands else None
                 r = q("SELECT count(*), count(distinct upper(symbol)), "

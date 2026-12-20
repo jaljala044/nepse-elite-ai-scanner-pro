@@ -59,11 +59,11 @@
     state.activeId = "";
     state.pendingTrade = null;
     renderPortfolioOptions();
+    byId("portfolio-create").hidden = true;
     clearPortfolioView();
     setStatus("Private session unavailable. Sign in through the configured account gateway.");
   }
   function clearPortfolioView() {
-    byId("portfolio-create").hidden = true;
     byId("portfolio-edit").hidden = true;
     byId("portfolio-entry").hidden = true;
     byId("portfolio-edit-name").value = "";

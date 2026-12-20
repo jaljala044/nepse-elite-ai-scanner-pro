@@ -46,7 +46,7 @@
     }
   },
   "limitations": [
-    "Installed metadata from scoped PR #589, not current PR #587.",
+    "Installed metadata from PR #589 capture-time head ac7b11a35a29987ca61251d365b9619cea183282, not the later PR head or current PR #587.",
     "Debian inventories remain scoped to PR #589.",
     "Native ARM64 runtime, OS dependency graph, master-data script inventory and exact-head installed graph unqualified."
   ],

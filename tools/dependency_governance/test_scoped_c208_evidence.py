@@ -47,6 +47,10 @@ class ScopedC208EvidenceTests(unittest.TestCase):
                 self.assertGreaterEqual(scope["npm"], 0)
 
         self.assertTrue(doc["limitations"])
+        self.assertIn(
+            "capture-time head " + source["capture_time_head"],
+            " ".join(doc["limitations"]),
+        )
         self.assertEqual(doc["production"], {
             "status": "HOLD", "ai_buy": "DISABLED", "admitted_records": 0,
         })

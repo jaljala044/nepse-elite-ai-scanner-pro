@@ -48,9 +48,11 @@ class OwnerStagingProxySecurityTests(unittest.TestCase):
 
     def test_upstream_must_be_loopback(self):
         self.assertEqual(_upstream_target("127.0.0.1:8000"), ("127.0.0.1", 8000))
+        self.assertEqual(_upstream_target("127.0.0.1"), ("127.0.0.1", 80))
+        self.assertEqual(_upstream_target("[::1]"), ("::1", 80))
         self.assertEqual(_upstream_target("localhost:8000"), ("localhost", 8000))
         self.assertEqual(_upstream_target("[::1]:8000"), ("::1", 8000))
-        for value in ("example.com:8000", "192.168.1.5:8000", "127.0.0.1:0", "127.0.0.1:99999"):
+        for value in ("example.com:8000", "192.168.1.5:8000", "127.0.0.1:0", "[::1]:0", "localhost:0", "127.0.0.1:99999"):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     _upstream_target(value)

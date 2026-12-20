@@ -102,7 +102,8 @@ def _upstream_target(value: str) -> tuple[str, int]:
     if host not in {"127.0.0.1", "::1", "localhost"}:
         raise ValueError("staging upstream must be loopback; proxy secret is sent in cleartext HTTP")
     try:
-        port = parsed.port or 80
+        configured_port = parsed.port
+        port = 80 if configured_port is None else configured_port
     except ValueError as exc:
         raise ValueError("invalid staging upstream port") from exc
     if not 1 <= port <= 65535:

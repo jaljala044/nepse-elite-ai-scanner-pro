@@ -4,6 +4,7 @@ Production remains HOLD. These guards fail if a scan, readiness or research
 contract ever starts emitting a BUY/SELL action, a ranking, an AI
 recommendation or a production-eligible score.
 """
+import os
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,12 @@ from app import main
 
 class NoBuySignalActivationTests(unittest.TestCase):
     def setUp(self):
+        env = patch.dict(os.environ, {
+            "NEPSE_DEPLOYMENT_MODE": "development",
+            "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT": "1",
+        })
+        env.start()
+        self.addCleanup(env.stop)
         patcher = patch.object(main, "DATA", {})
         patcher.start()
         self.addCleanup(patcher.stop)

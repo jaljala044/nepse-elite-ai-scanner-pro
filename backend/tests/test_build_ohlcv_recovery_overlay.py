@@ -336,28 +336,39 @@ class RecoveryOverlayTests(unittest.TestCase):
             self.assertEqual([(row["symbol"], row["trade_date"]) for row in rows],
                              [("AAA", "2026-04-24")])
 
-    def test_recovery_csv_failure_does_not_leave_json_completion_marker(self):
+    def test_recovery_csv_staging_failure_preserves_previous_verified_pair(self):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "ohlcv-recovery-evidence-overlay.json"
             csv_output = output.with_name("ohlcv-recovery-unresolved.csv")
-            output.write_text("previous JSON", encoding="utf-8")
-            csv_output.write_text("previous CSV", encoding="utf-8")
+            manifest_output = output.with_name(output.stem + ".manifest.json")
+            previous_report = {"rows": [{
+                "symbol": "OLD", "trade_date": "2026-04-23",
+                "disposition": "unresolved", "research_candidate_ohlcv": None,
+            }]}
+            write_recovery_outputs(previous_report, output)
+            previous_json = output.read_bytes()
+            previous_csv = csv_output.read_bytes()
+            previous_manifest = manifest_output.read_bytes()
+
             report = {"rows": [{
-                "symbol": "AAA", "trade_date": "2026-04-24",
+                "symbol": "NEW", "trade_date": "2026-04-24",
                 "disposition": "unresolved", "research_candidate_ohlcv": None,
             }]}
             original_open = Path.open
 
             def fail_csv_temp(path, *args, **kwargs):
                 if path.name == "ohlcv-recovery-unresolved.csv.tmp":
-                    raise OSError("injected CSV publication failure")
+                    raise OSError("injected CSV staging failure")
                 return original_open(path, *args, **kwargs)
 
             with patch.object(Path, "open", new=fail_csv_temp):
-                with self.assertRaisesRegex(OSError, "injected CSV publication failure"):
+                with self.assertRaisesRegex(OSError, "injected CSV staging failure"):
                     write_recovery_outputs(report, output)
-            self.assertFalse(output.exists())
-            self.assertEqual(csv_output.read_text(encoding="utf-8"), "previous CSV")
+
+            # A failure before publication must not destroy the last verified pair.
+            self.assertEqual(output.read_bytes(), previous_json)
+            self.assertEqual(csv_output.read_bytes(), previous_csv)
+            self.assertEqual(manifest_output.read_bytes(), previous_manifest)
 
     def test_non_open_conflict_is_not_accepted(self):
         candidate = {"candidate_evidence": {"values": {

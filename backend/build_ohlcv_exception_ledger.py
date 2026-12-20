@@ -51,18 +51,37 @@ FIELD_SCOPED_NEPSE_RESOLUTIONS = {
         "source_reference": "NEPSE security-history raw capture, pinned in data/evidence/raw/nepse/security-history/2026-10-05_to_2026-11-26/symbols",
         "omitted_fields": ["open"],
     },
+    ("HRL", "2026-11-19"): {
+        "supported_fields": {"high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420"},
+        "source_reference": "NEPSE raw capture data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.response-body.bin; SHA-256 5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
+        "parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
+        "response_sha256": "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
+        "archive_agreed_fields": {"open": "483.00"},
+        "archive_sources": {
+            "jaljala044/nepse-history-starter": {
+                "commit_sha": "6b8042e6602efad678743fd585c9b1f960dd0d4a",
+                "file_sha256": "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
+                "csv_line": 935,
+            },
+            "jaljala044/nepse-smc-data": {
+                "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+                "file_sha256": "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
+                "csv_line": 654,
+            },
+        },
+        "omitted_fields": ["open"],
+    },
 }
 
-# HRL's retained project value is user-designated context, not a resolution.
-# Keep it beside the independently captured exchange/ShareHub observation so
-# reviewers can see the discrepancy without either value being overwritten.
-HRL_PROJECT_DISCREPANCY = {
+# Preserve the earlier project assertion separately from source facts. The
+# current pinned archives and NEPSE response establish that 483.90 is Close,
+# while the actual Low is 480.00; no source row is rewritten.
+HRL_PROJECT_ASSERTION_CONTEXT = {
     ("HRL", "2026-11-19"): {
-        "project_designated": {"open": "483.00", "low": "483.90"},
-        "exchange_observed": {"low": "480.00"},
-        "sharehub_observed": {"low": "480.00"},
-        "geometry_issue": "project_designated_low_above_open",
-        "disposition": "quarantined_unresolved",
+        "historical_project_assertion": {"open": "483.00", "low": "483.90"},
+        "corrected_field_mapping": {"open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184"},
+        "finding": "483.90 is the Close field, not the Low field",
+        "disposition": "resolved_with_nepse_field_evidence",
         "canonical_promotion_allowed": False,
         "raw_source_rows_modified": False,
     },
@@ -177,13 +196,15 @@ def build_ledger(report: dict[str, Any], *, external_report: dict[str, Any] | No
                 )
             ),
         }
-        project_discrepancy = HRL_PROJECT_DISCREPANCY.get((symbol, day))
+        project_discrepancy = HRL_PROJECT_ASSERTION_CONTEXT.get((symbol, day))
         if project_discrepancy:
             record["project_owner_context"] = project_discrepancy
             record["reviewer_rationale"] = (
-                "HRL project-designated low 483.90 is retained as user-final project context; "
-                "NEPSE and ShareHub observations both report 480.00. The designated open is 483.00, "
-                "so the project low violates OHLC geometry. Preserve both values and keep the conflict unresolved."
+                "The historical project assertion labelled 483.90 as Low. The current pinned "
+                "History Starter and SMC rows agree on Open 483.00, High 488.00, Low 480.00, "
+                "Close 483.90 and Volume 49184; the captured NEPSE response independently "
+                "confirms High, Low, Close, Volume and 420 trades. Preserve the earlier assertion "
+                "separately as a field-label correction; do not modify either source row."
             )
         if field_resolution:
             record["resolution_evidence"] = {
@@ -191,6 +212,11 @@ def build_ledger(report: dict[str, Any], *, external_report: dict[str, Any] | No
                 "source_reference": field_resolution["source_reference"],
                 "supported_fields": field_resolution["supported_fields"],
                 "omitted_fields": field_resolution["omitted_fields"],
+                **({"source_response_sha256": field_resolution["response_sha256"],
+                    "parsed_response_path": field_resolution["parsed_response_path"],
+                    "archive_agreed_fields": field_resolution["archive_agreed_fields"],
+                    "archive_sources": field_resolution["archive_sources"]}
+                   if "response_sha256" in field_resolution else {}),
                 "canonical_promotion_allowed": False,
                 "raw_source_rows_modified": False,
             }

@@ -87,6 +87,13 @@ class HistoricalFloorsheetManifestTests(unittest.TestCase):
                 "duplicate_transaction_ids": 0, "non_trading_sessions_verified": 1,
             })
 
+            same_source_role = copy.deepcopy(manifest)
+            same_source_role["non_trading_sessions"][0]["history_source"]["daily_ohlcv_path"] = (
+                "data/floorsheet/2016/2016-09-03.csv"
+            )
+            with self.assertRaisesRegex(ValueError, "daily OHLCV evidence path must be"):
+                verify_manifest(same_source_role, root)
+
             wrong_record_day = copy.deepcopy(manifest)
             wrong_record_day["records"][0]["date"] = "2016-09-13"
             wrong_record_day["floorsheet_files"][0]["date"] = "2016-09-13"

@@ -105,6 +105,15 @@ class ChartPreferenceContractTests(unittest.TestCase):
                     cp.replace(self.con, "alice", 1, s)
                 self.assertEqual(cp.read(self.con, "alice"), current)
 
+    def test_remote_layout_names_reject_control_characters_atomically(self):
+        current = cp.replace(self.con, "alice", 0, snapshot())
+        invalid = snapshot()
+        invalid["layouts"] = [layout()]
+        invalid["layouts"][0]["name"] = "Swing\\tprivate"
+        with self.assertRaises(ValueError):
+            cp.replace(self.con, "alice", 1, invalid)
+        self.assertEqual(cp.read(self.con, "alice"), current)
+
     def test_revision_type_and_subject_validation(self):
         for revision in (True, -1, 0.0, cp.MAX_REVISION):
             with self.assertRaises(ValueError):

@@ -36,7 +36,9 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  app.element("chart-band-multiplier").value="2.5";
  app.element("chart-color-bands").value="#123abc";
  for(const id of ["chart-period-rsi","chart-period-rsi-smoothing","chart-period-bands","chart-band-multiplier","chart-color-bands"])await app.fire(id,"input");
+ assert.equal(app.element("chart-period-bands").value,"30","test input draft is present before visibility change");
  app.element("chart-bands").checked=true;await app.fire("chart-bands","change");
+ assert.equal(app.element("chart-period-bands").value,"30","visibility save must preserve the unapplied period draft");
  await app.fire("chart-settings-apply","click");
  app.element("chart-rsi").checked=false;await app.fire("chart-rsi","change");
  const saved=JSON.parse(store.get(key));

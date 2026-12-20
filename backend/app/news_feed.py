@@ -65,7 +65,7 @@ DATE_PATTERNS = (
     re.compile(r"२०८[०-९]{1,2}\s+[^\s,]+(?:\s+\d{1,2}\s+गते)?(?:\s+\d{1,2}:\d{2})?"),
 )
 CATEGORY_RULES = (
-    ("Book closure", re.compile(r"book\\s+clos(?:ure|ing)|book-close|बुक\\s*क्लोज|बुक\\s*बन्द", re.I)),
+    ("Book closure", re.compile(r"book\s+clos(?:ure|ing)|book-close|बुक\s*क्लोज|बुक\s*बन्द", re.I)),
     ("Dividend / bonus", re.compile(r"dividend|लाभांश|बोनस", re.I)),
     ("AGM / SGM", re.compile(r"\bAGM\b|\bSGM\b|साधारण सभा", re.I)),
     ("Rights shares", re.compile(r"rights?\s+shares?|हकप्रद", re.I)),

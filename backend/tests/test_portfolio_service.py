@@ -95,6 +95,10 @@ class PortfolioServiceTests(unittest.TestCase):
             con.commit()
         positions = service.portfolio_positions(self.owner, self.portfolio["id"])
         self.assertEqual(Decimal(positions[0]["quantity"]), Decimal("1E+5000"))
+        # Allocation consumes cost_basis as plain decimal digits, even for
+        # legacy magnitudes that Decimal would otherwise stringify as 1E+5000.
+        self.assertEqual(positions[0]["cost_basis"], "1" + ("0" * 5000))
+        self.assertNotIn("E", positions[0]["cost_basis"].upper())
         self.assertEqual(self.tx("BUY", "5", "1", "0", "2026-01-02")["quantity"], "5")
 
     def test_exact_replay_of_pre_cap_oversized_transaction_is_preserved(self):

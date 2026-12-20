@@ -332,7 +332,7 @@ def assert_private_directory_boundary(path: Path) -> None:
     writable by other accounts without the sticky bit, because then another
     account could substitute the entry.
     """
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _audit_ancestors(absolute)
     info = _require_directory(absolute.parent)
     mode = stat.S_IMODE(info.st_mode)
@@ -588,7 +588,7 @@ def verify_private_sqlite(path: Path) -> Path:
 
 
 def prepare_private_sqlite(path: Path, *, create: bool = True) -> Path:
-    """Apply the private-file contract; guarded sessions can require an existing inode.""
+    """Apply the private-file contract; guarded sessions can require an existing inode."""
 
     path = Path(path)
     absolute = Path(os.path.abspath(path))

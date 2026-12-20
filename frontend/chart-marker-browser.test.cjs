@@ -101,7 +101,7 @@ async function main(){
     if(!Number.isFinite(min)||!Number.isFinite(max)||max<=min||price<min||price>max)throw new Error("110 is outside the expanded chart scale");
     const y=310-(price-min)/(max-min)*290;
     const screen=new DOMPoint(500,y).matrixTransform(overlay.getScreenCTM());
-    return {price,y,clientX:screen.x,clientY:screen.y};
+    const matrix=overlay.getScreenCTM(),rect=overlay.getBoundingClientRect();const result={price,y,clientX:screen.x,clientY:screen.y,matrix:{a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,e:matrix.e,f:matrix.f},rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},scrollY:window.scrollY};window.__drawingTarget=result;return result;
   });
   await page.locator("#price-chart").evaluate(svg=>{
     const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
@@ -110,6 +110,7 @@ async function main(){
       const matrix=overlay.getScreenCTM(),q=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
       window.__clickedPrice=min+(310-q.y)/290*(max-min);
       window.__clickedHalfPixelPrice=(max-min)/(290*Math.abs(matrix.d))/2;
+      const rect=overlay.getBoundingClientRect();window.__clickedCoordinate={clientX:event.clientX,clientY:event.clientY,qX:q.x,qY:q.y,matrix:{a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,e:matrix.e,f:matrix.f},rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},scrollY:window.scrollY};
     },{capture:true,once:true});
   });
   const chartTopBefore=await page.locator("#price-chart").evaluate(svg=>svg.getBoundingClientRect().top);
@@ -128,7 +129,7 @@ async function main(){
   await page.mouse.click(drawingPoint.clientX,drawingPoint.clientY);
   await page.waitForFunction(count=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").length===count+1,beforeOutsideRelease);
   const savedDrawing=await page.evaluate(()=>JSON.parse(localStorage.getItem("nepse-chart-drawings-v2:NABIL")||"[]").find(d=>d.tool==="horizontal"));
-  const actualClick=await page.evaluate(()=>({price:window.__clickedPrice,halfPixelPrice:window.__clickedHalfPixelPrice}));
+  const actualClick=await page.evaluate(()=>({price:window.__clickedPrice,halfPixelPrice:window.__clickedHalfPixelPrice,coordinate:window.__clickedCoordinate,target:window.__drawingTarget}));
   assert.ok(Math.abs(savedDrawing.points[0].price-actualClick.price)<1e-4,
     JSON.stringify({saved:savedDrawing.points[0].price,actualClick}));
   assert.ok(Math.abs(actualClick.price-110)<=actualClick.halfPixelPrice+0.05,

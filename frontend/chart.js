@@ -333,7 +333,7 @@ function remoteLayoutsError(layouts){
    return "Saved layout \""+escapedLayoutName(entry.name)+"\" contains an unsupported control character or name. Rename or delete it before syncing.";
   }
   if(!validPreferenceIdentity(entry.id,128)||!validStoredPreferenceIdentity(entry.name,40)||!validLayout(normalizeLegacyLayout(entry.layout))){
-   return "Saved layout \""+escapedLayoutName(entry.name??"")+" \" is invalid. Repair or delete it before syncing.";
+   return "Saved layout \""+escapedLayoutName(entry.name??"")+"\" is invalid. Repair or delete it before syncing.";
   }
   if(ids.has(entry.id))return "Saved chart layouts contain duplicate IDs.";
   if(names.has(entry.name))return "Saved chart layouts contain duplicate names.";

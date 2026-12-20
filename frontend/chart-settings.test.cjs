@@ -332,8 +332,9 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  const unicodeName="😀".repeat(40);
  const unicodeFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[{id:"unicode-layout",name:unicodeName,layout:trendLayout.layout}],owner_key:ownerB})});
  const unicodeStore=new Map(),unicodeApp=boot(unicodeStore,false,false,undefined,unicodeFetch);await unicodeApp.settle();
- assert.equal(JSON.parse(unicodeStore.get(layoutKey))[0].name,unicodeName);
- assert.equal([...JSON.parse(unicodeStore.get(layoutKey))[0].name].length,40);
+ const unicodeSnapshot=JSON.parse(unicodeStore.get(accountSnapshotKey));
+ assert.equal(unicodeSnapshot.layouts[0].name,unicodeName);
+ assert.equal([...unicodeSnapshot.layouts[0].name].length,40);
 
  // Legacy names containing an internal tab remain readable, but new saves reject it.
  const legacyNameStore=new Map([[layoutKey,JSON.stringify([{id:"legacy-layout",name:"Swing\tprivate",layout:trendLayout.layout}])]]);

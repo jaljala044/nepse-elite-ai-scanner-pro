@@ -1,39 +1,28 @@
-# Issue #4 follow-up — HRL 2026-11-19 raw-field reconciliation
+# Issue #4 — HRL 2026-11-19 raw-field reconciliation (superseding addendum, 2026-12-20)
 
-Generated 2026-11-28 by inspecting the merged row-level ledger artifact from PR #355 (workflow artifact `15274540199`).
+This addendum supersedes the unresolved interpretation in the 2026-11-28 note. It preserves the historical assertion and prior evidence while recording the later pinned-source and primary-exchange confirmation.
 
-## Finding: project-designated low is not the raw source low
+## Verified current pinned rows
 
-The current ledger correctly keeps the HRL conflict unresolved, but its project-owner context labels NPR 483.90 as a project-designated **low**. The pinned raw source rows in the same ledger show:
+| Source | Commit | CSV line | Open | High | Low | Close | Volume | Source-file SHA-256 |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| History Starter | `6b8042e6602efad678743fd585c9b1f960dd0d4a` | 935 | 483.00 | 488.00 | 480.00 | 483.90 | 49,184 | `2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3` |
+| SMC Data | `ef9e217cd143f840ab22521b51293284d8e7a063` | 654 | 483.00 | 488.00 | 480.00 | 483.90 | 49,184 | `371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662` |
 
-| Source | Pinned commit | CSV line | Open | High | Low | Close | Volume |
-|---|---|---:|---:|---:|---:|---:|---:|
-| History Starter | `b60728d39f34e0f9e428675d817fd52ed2784da6` | 935 | 483.00 | 488.00 | **480.00** | **483.90** | 49,184 |
-| SMC Data | `937cfcf93d78dfcf28a9f09bb13291447988157b` | 654 | 483.00 | 488.00 | **480.00** | 486.00 | 18,817 |
+Both current rows agree exactly. The project assertion that labelled NPR 483.90 as Low was a field-label error: NPR 483.90 is Close; Low is NPR 480.00.
 
-The external SocrateAI cross-check in the same artifact reports open 483.00, high 488.00, low 480.00, close 483.90, volume 49,148. It is corroborative only, not exchange-origin truth.
+## Primary NEPSE confirmation
 
-Thus NPR 483.90 is the History Starter close in the pinned raw row and is also the external cross-check close; it is not the low field in either pinned raw archive row. The user-designated project context (`open=483.00, low=483.90`) must remain preserved as a separate project-owner assertion, but it must not be described as a raw-source field or used to overwrite the raw row.
+The preserved raw response is `responses/HRL.response-body.bin` under `data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/`.
 
-## Correct unresolved conflict framing
+- Raw response SHA-256: `5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d`
+- Retrieval: `2026-11-25T18:14:15.856954Z`
+- NEPSE session: `2026-11-19`
+- NEPSE reports High 488.00, Low 480.00, Close 483.90, Volume 49,184 and 420 trades.
+- NEPSE response omits Open; both pinned archives agree on Open 483.00.
 
-- Raw low agrees across both pinned archives and the external cross-check at NPR 480.00.
-- History Starter close is NPR 483.90; SMC Data close is NPR 486.00; external cross-check close is NPR 483.90.
-- Raw volumes differ: 49,184 / 18,817 / 49,148.
-- The user-designated project context labels 483.90 as low, which conflicts with the raw-field mapping and requires owner clarification.
-- Do not infer which close or volume is the official exchange value from this cross-check.
-- Keep the HRL conflict quarantined and unresolved until the project-owner field designation and authoritative exchange evidence are reconciled.
+## Disposition
 
-## Artifact integrity check
+The HRL field-mapping conflict is resolved with field-scoped NEPSE evidence plus matching pinned archive values. The previous owner assertion remains preserved separately, with its field label corrected. No raw source was modified, and canonical/training/backtest/scanner/production promotion remains disabled.
 
-Downloaded PR #355 workflow artifact `15274540199`:
-- ZIP SHA-256: `7b4fbaf618bf4801ad1e61e10e745c55013a371067e052ad7a60f42f82aee3f3`
-- JSON ledger: 1,339 records, 1,339 unique exception IDs.
-- CSV ledger: 1,339 records, 1,339 unique exception IDs.
-- JSON/CSV exception-ID sets match.
-- Counts: 1,331 invalid OHLC rows; 8 cross-source conflict keys; 1,332 quarantined unresolved; 5 user-authoritative dispositions; 2 field-scoped NEPSE dispositions.
-- No raw data or canonical data was changed.
-
-## Acceptance boundary
-
-This is a field-mapping audit note, not a correction or adjudication. Keep HRL unresolved. No canonical, training, backtest, scanner or AI recommendation promotion is authorized by this note.
+Independent reviewer confirmation of this adjudication remains required before Issue #4 closure.

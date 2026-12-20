@@ -419,6 +419,7 @@ def build_overlay(
             # Normalize the historical manifest's raw_ohlcv key to the
             # overlay schema's single raw_source.ohlcv field.
             raw_source["ohlcv"] = raw_source.pop("raw_ohlcv", raw_source.get("ohlcv"))
+            raw_source["audited_trade_date"] = row["trade_date"]
         else:
             raw_source = {
                 "repository": "jaljala044/nepse-smc-data",

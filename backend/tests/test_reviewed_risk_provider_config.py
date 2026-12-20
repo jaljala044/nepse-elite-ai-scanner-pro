@@ -763,6 +763,27 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         current_names = {item.name for item in rotation_root.iterdir()}
         self.assertEqual(current_names, before_names)
         self.assertEqual(self.config.read_bytes(), before_config)
+    def test_rotation_config_sidecar_aliasing_ledger_is_rejected(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        import fcntl
+        rotation_root = self.root / "rotation-lock-alias"
+        rotation_root.mkdir(mode=0o700)
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        os.link(self.ledger, lock_path)
+        real_flock = fcntl.flock
+        acquisitions = []
+        def guarded_flock(fd, operation):
+            if operation == fcntl.LOCK_EX:
+                acquisitions.append(fd)
+                self.assertEqual(len(acquisitions), 1, "would deadlock on same inode")
+            return real_flock(fd, operation)
+        with patch("app.promotion_ledger_rotation.fcntl.flock", side_effect=guarded_flock):
+            with self.assertRaisesRegex(ValueError, "rotation_config_lock_aliases_ledger"):
+                rotate_promotion_ledger(
+                    self.config, rotation_root=rotation_root, writers_quiesced=True,
+                    signer_id="alias", signing_key=b"x" * 32,
+                )
+
     def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
         rotation_root = self.root / "rotation-initial-path-retry"
         rotation_root.mkdir(mode=0o700)

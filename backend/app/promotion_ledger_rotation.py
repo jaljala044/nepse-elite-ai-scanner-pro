@@ -595,6 +595,9 @@ def rotate_promotion_ledger(
         ledger_info = os.fstat(ledger_fd)
         if not stat.S_ISREG(ledger_info.st_mode):
             raise ValueError("rotation_ledger_must_be_regular_file")
+        lock_info = os.fstat(lock_fd)
+        if (lock_info.st_dev, lock_info.st_ino) == (ledger_info.st_dev, ledger_info.st_ino):
+            raise ValueError("rotation_config_lock_aliases_ledger")
         # Also acquire the replaceable inode lock for compatibility with
         # pre-sidecar appenders during the maintenance/quiescence window.
         fcntl.flock(ledger_fd, fcntl.LOCK_EX)

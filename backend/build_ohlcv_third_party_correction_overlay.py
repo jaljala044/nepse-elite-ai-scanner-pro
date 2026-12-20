@@ -88,6 +88,25 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
         else:
             external_lookup[key] = external_item
 
+    # The producer may represent multiple raw CSV rows in one ambiguity
+    # record rather than emit repeated report records.
+    for key, record in list(external_lookup.items()):
+        if record.get("external_status") == "duplicate_symbol_rows":
+            ambiguous_external_keys.add(key)
+            duplicate_external_rows[key] = [external_lookup.pop(key)]
+    for key, reports in duplicate_external_rows.items():
+        evidence = []
+        for report in reports:
+            embedded = report.get("duplicate_external_rows")
+            if (report.get("external_status") == "duplicate_symbol_rows"
+                    and isinstance(embedded, list) and embedded):
+                # Keep the raw rows and their report-level source provenance.
+                evidence.extend({**report, "duplicate_external_rows": None,
+                                 "external_row": row} for row in embedded)
+            else:
+                evidence.append(report)
+        duplicate_external_rows[key] = evidence
+
     candidates: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
     statuses: Counter[str] = Counter()
@@ -231,6 +250,12 @@ def write_overlay(ledger_path: Path, external_path: Path, json_path: Path, csv_p
         "volume", "changed_fields", "canonical_promotion_allowed",
         "training_use_allowed", "production_use_allowed",
     ]
+    if json_path.resolve() == csv_path.resolve():
+        raise ValueError("overlay JSON and CSV output paths must differ")
+    if json_path.resolve() in {ledger_path.resolve(), external_path.resolve()} or csv_path.resolve() in {ledger_path.resolve(), external_path.resolve()}:
+        raise ValueError("overlay outputs must not replace evidence inputs")
+    # A previous JSON receipt cannot remain visible while its CSV is replaced.
+    json_path.unlink(missing_ok=True)
     with csv_path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()

@@ -19,6 +19,11 @@ const item={
 const server=http.createServer((req,res)=>{
   const url=new URL(req.url,"http://127.0.0.1");
   if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
+  if(url.pathname==="/v1/universe"){
+    const payload={manifest_structurally_validated:true,promotion_allowed:false,membership_authoritatively_verified:false,record_count:1,symbols:["NABIL"]};
+    res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});
+    return res.end(JSON.stringify(payload));
+  }
   if(url.pathname==="/v1/news"){
     const query=Object.fromEntries(url.searchParams.entries());calls.push(query);
     const rows=query.symbol&&query.symbol!=="NABIL"?[]:[item];

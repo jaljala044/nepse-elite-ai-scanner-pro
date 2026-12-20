@@ -4,6 +4,9 @@
 inheritance: true
 
 reviews:
+  path_filters:
+    - "!docs/**"
+    - "!frontend/public-build/**"
   auto_review:
     enabled: true
     auto_incremental_review: true

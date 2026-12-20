@@ -800,8 +800,9 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         )
         self.assertFalse(first["idempotent"])
         self.assertEqual(first["generation"], 1)
+        configured_ledger = Path(json.loads(self.config.read_text())["ledger_path"])
         retry = append_promotion_event(
-            self.ledger, event, rotation_config_path=self.config,
+            configured_ledger, event, rotation_config_path=self.config,
             rotation_root=rotation_root, rotation_signer_id="initial-path-retry",
             rotation_signing_key=key,
         )

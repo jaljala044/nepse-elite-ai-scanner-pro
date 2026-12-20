@@ -142,8 +142,58 @@ def _release_receipt_directory():
     return directory
 
 
+def _bind_release_version(directory, version, expected_sha):
+    """Durably pin version identity before any database write.
+
+    This is deliberately a write-ahead binding: a failed import/readback keeps
+    the version reserved for the original bytes. A retry with those bytes is
+    safe; rebinding the version is never safe.
+    """
+    prefix = ".version-binding-" + version + "-"
+    bindings = []
+    for item in directory.iterdir():
+        if item.name.startswith(".version-binding-" + version + "-") and item.name.endswith(".json"):
+            try:
+                prior = json.loads(item.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise ValueError("existing release version binding is unreadable") from exc
+            require(isinstance(prior, dict)
+                    and prior.get("version") == version
+                    and HEX.fullmatch(str(prior.get("sha256", ""))),
+                    "existing release version binding is invalid")
+            bindings.append(prior["sha256"])
+    require(not bindings or all(value == expected_sha for value in bindings),
+            "release version is already bound to a different manifest digest")
+    binding = directory / (prefix + expected_sha + ".json")
+    payload = json.dumps({"version": version, "sha256": expected_sha},
+                         sort_keys=True, separators=(",", ":")).encode("utf-8")
+    if binding.exists():
+        require(binding.read_bytes() == payload, "existing release version binding differs")
+        return
+    temp = None
+    try:
+        with NamedTemporaryFile(mode="wb", dir=directory, delete=False) as stream:
+            temp = Path(stream.name)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(temp, binding)
+        except FileExistsError:
+            require(binding.read_bytes() == payload, "concurrent release version binding differs")
+        dir_fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
 def _check_prior_release_receipts(directory, version, expected_sha):
-    """Treat only exact-version hash-bound receipts as release identity evidence."""
+    """Validate immutable write-ahead binding and any successful receipts."""
+    _bind_release_version(directory, version, expected_sha)
     prefix = ".last-applied-" + version + "-"
     for receipt in directory.iterdir():
         name = receipt.name

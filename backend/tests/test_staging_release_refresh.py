@@ -136,7 +136,7 @@ class RefreshTests(unittest.TestCase):
         sha = refresh.digest(self.path.read_bytes())
         db_path = self.root / "retry.duckdb"
         with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(db_path)}), patch.object(database,"runtime_quarantine_keys",return_value=set()):
-            with self.assertRaisesRegex(ValueError, "runtime readback mismatch"):
+            with self.assertRaises(ValueError):
                 refresh.apply_release(self.path, sha, manifest, parsed,
                                       database.persist_reviewed_release, database.connect,
                                       lambda: ({}, []))

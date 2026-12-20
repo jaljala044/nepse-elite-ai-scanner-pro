@@ -8,12 +8,13 @@ from pathlib import Path
 PROFILES = {
     "historical": {
         "expected": {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 8},
-        "total": 1339, "unresolved": 1332, "user_resolved": 5, "nepse_resolved": 2,
+        "total": 1339, "unresolved": 1331, "user_resolved": 5, "nepse_resolved": 3,
         "user_keys": {("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),("RHGCL","2025-07-28"),("ULHC","2025-07-28")},
-        "nepse_keys": {("API","2026-11-19"),("RHGCL","2026-11-19")},
+        "nepse_keys": {("API","2026-11-19"),("RHGCL","2026-11-19"),("HRL","2026-11-19")},
         "nepse_fields": {
             ("API","2026-11-19"): {"high","low","close","volume"},
             ("RHGCL","2026-11-19"): {"high","low","close","volume","trades"},
+            ("HRL","2026-11-19"): {"high","low","close","volume","trades"},
         },
     },
     "snapshot-2026-12-18": {
@@ -28,18 +29,18 @@ USER_FINAL_KEYS = {
     ("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),
     ("RHGCL","2025-07-28"),("ULHC","2025-07-28"),
 }
-NEPSE_FIELD_KEYS = {("API","2026-11-19"),("RHGCL","2026-11-19")}
+NEPSE_FIELD_KEYS = {("API","2026-11-19"),("RHGCL","2026-11-19"),("HRL","2026-11-19")}
 NEPSE_REQUIRED_FIELDS = {
     ("API","2026-11-19"): {"high","low","close","volume"},
     ("RHGCL","2026-11-19"): {"high","low","close","volume","trades"},
+    ("HRL","2026-11-19"): {"high","low","close","volume","trades"},
 }
 HRL_CONFLICT_KEY = ("HRL","2026-11-19")
 HRL_PROJECT_CONTEXT = {
-    "project_designated": {"open": "483.00", "low": "483.90"},
-    "exchange_observed": {"low": "480.00"},
-    "sharehub_observed": {"low": "480.00"},
-    "geometry_issue": "project_designated_low_above_open",
-    "disposition": "quarantined_unresolved",
+    "historical_project_assertion": {"open": "483.00", "low": "483.90"},
+    "corrected_field_mapping": {"open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184"},
+    "finding": "483.90 is the Close field, not the Low field",
+    "disposition": "resolved_with_nepse_field_evidence",
     "canonical_promotion_allowed": False,
     "raw_source_rows_modified": False,
 }
@@ -113,12 +114,14 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
                 if not isinstance(item.get("source_csv_line"),int) or item["source_csv_line"]<2:
                     errors.append(f"conflict record {i} evidence {repository} has invalid source CSV line")
             if key==HRL_CONFLICT_KEY:
-                if disposition!="quarantined_unresolved":
-                    errors.append(f"record {i} HRL discrepancy must remain quarantined_unresolved")
+                if disposition!="resolved_with_nepse_field_evidence":
+                    errors.append(f"record {i} HRL field mapping must use captured NEPSE evidence")
                 if r.get("project_owner_context")!=HRL_PROJECT_CONTEXT:
-                    errors.append(f"record {i} HRL project and observed lows must be preserved side by side")
-                if resolution:
-                    errors.append(f"record {i} HRL discrepancy must not carry resolution_evidence")
+                    errors.append(f"record {i} HRL project assertion and corrected field mapping must be preserved")
+                if resolution.get("source_response_sha256")!="5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d":
+                    errors.append(f"record {i} HRL NEPSE response hash does not match the pinned capture")
+                if resolution.get("archive_agreed_fields")!={"open":"483.00"}:
+                    errors.append(f"record {i} HRL Open must be supported by both pinned archives")
             elif r.get("project_owner_context") is not None:
                 errors.append(f"record {i} has project-owner context outside the approved HRL key")
     if user_resolved!=user_final_keys: errors.append(f"user-authoritative conflict keys differ: {sorted(user_resolved)}")

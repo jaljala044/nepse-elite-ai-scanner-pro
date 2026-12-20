@@ -144,8 +144,8 @@ def main() -> int:
     env["NEPSE_PRIVATE_DB"] = str(tmp / "private.sqlite3")
     env["NEPSE_PROXY_SECRET"] = SECRET
     env["NEPSE_UNIFIED_RESEARCH_DIR"] = str(tmp / "no-such-dir")
-    env["NEPSE_DEPLOYMENT_MODE"] = "development"
-    env["NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT"] = "1"
+    env["NEPSE_DEPLOYMENT_MODE"] = "private"
+    env["NEPSE_ADMIN_SUBJECTS"] = "agent9-verify"
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
@@ -156,7 +156,7 @@ def main() -> int:
     try:
         for _ in range(120):
             try:
-                s, raw = req(base, "GET", "/v1/symbols", timeout=2)
+                s, raw = req(base, "GET", "/v1/symbols", headers=AUTH, timeout=2)
                 if s == 200 and b'"symbols"' in raw:
                     break
             except Exception:
@@ -169,7 +169,7 @@ def main() -> int:
         results = {}
 
         def probe(name, method, path, body=None, headers=None, expect=None):
-            s, raw = req(base, method, path, body, headers)
+            s, raw = req(base, method, path, body, {**AUTH, **(headers or {})})
             c = classify(s, raw)
             c["http"] = s
             try:
@@ -192,7 +192,7 @@ def main() -> int:
         csv_text += gen_bars("SYNB")[len("symbol,date,open,high,low,close,volume\n"):]
         body, ctype = multipart({}, "file", "agent9_verify.csv", csv_text.encode())
         s, raw = req(base, "POST", "/v1/ingest/csv", raw_body=body, content_type=ctype,
-                     headers={"x-source-label": "agent9-dfv-synthetic"})
+                     headers={**AUTH, "x-source-label": "agent9-dfv-synthetic"})
         ingest = classify(s, raw)
         results["ingest_csv"] = {**ingest, "http": s}
         n_bars = 60

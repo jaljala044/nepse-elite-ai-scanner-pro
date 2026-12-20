@@ -124,7 +124,7 @@
     sections.forEach(section => observer.observe(section));
   }
   links.forEach(link => link.addEventListener("click", () => activate(link.hash.slice(1))));
-  for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol"]) {
+  for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol"]) {
     const field = document.getElementById(id);
     field?.addEventListener("change", event => {
       if (synchronizingSymbol) return;

@@ -59,10 +59,10 @@ def _connect(path=None, *, session_identity=None, initialize=True):
             assert_private_file_identity(path, session_identity)
         con = sqlite3.connect(path)
         try:
-            # Force the database descriptor open before attribution; SQLite
-            # may defer it until the first btree access. This is a read-only
-            # schema read, so a substituted database is never written.
-            con.execute("PRAGMA schema_version").fetchone()
+            # Do not execute a PRAGMA before descriptor attribution: even a
+            # schema read can replay a hot rollback journal. If connect has not
+            # exposed a new descriptor for the pinned inode, fail closed without
+            # executing any statement.
             # Enforced boundary: the store's directory must still be private
             # and service-owned after the connect window.
             assert_private_directory_boundary(path)

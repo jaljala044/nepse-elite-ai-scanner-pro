@@ -15,6 +15,7 @@ from .broker_research_security import BrokerResearchSecurity
 from .broker_context_metrics import concentration, sector_rotation
 from .market_structure import add_event_evidence, detect_structure
 from .scanner import analyze
+from .decision_engine import evaluate_all_horizons
 from .structure_timeframes import evaluate_timeframes
 from .smc_confluence import evaluate_confluence
 from .idpat_v3 import evaluate_idpat_v3, evaluate_provisional
@@ -562,6 +563,42 @@ def scan(request: ScanRequest):
             ]
         result["structure_timeframes"] = timeframes
         result["smc_confluence"] = evaluate_confluence(result["market_structure"], timeframes, eligible=not errors)
+
+        # Stage 3 is a separate, fail-closed research preview. It must not
+        # alter the top-level UNKNOWN / ranking / BUY-list eligibility policy.
+        reviewed_for_stage3 = [
+            REVIEWED_ROWS[(symbol.upper(), str(row["date"]))]
+            for row in rows if not errors
+        ]
+        stage3_evidence_refs = [
+            f'{item["source_id"]}:{item["evidence_id"]}'
+            for item in reviewed_for_stage3
+            if item.get("source_id") and item.get("evidence_id")
+        ]
+        stage1_stage3 = {
+            "eligible": not errors,
+            "data_quality": "LOW",
+            "identity_valid": not errors,
+            "session_valid": not errors,
+            "source_valid": not errors,
+            "corporate_actions_clear": not errors,
+            "point_in_time_valid": not errors,
+            "liquidity_pass": False,
+            "market_tradeable": False,
+            "stage2_calibration_approved": False,
+        }
+        stage2_stage3 = {"components": {}, "structure": {}}
+        result["stage3_decisions"] = evaluate_all_horizons(
+            symbol.upper(), stage1_stage3, stage2_stage3, {},
+            evidence_refs=stage3_evidence_refs,
+        )
+        result["stage3_status"] = "fail_closed_preview"
+        result["stage3_limitations"] = [
+            "Stage 3 preview is not a production signal or order authorization.",
+            "All eight weighted Stage 2 components are not integrated or calibrated.",
+            "Execution-liquidity and market-regime gates remain unapproved.",
+            "No evidence-backed horizon entry, stop or target plans are supplied.",
+        ]
 
         # Unknown is a first-class scan outcome for every equity whose evidence
         # is incomplete, not a special case for UNL. A structurally plausible

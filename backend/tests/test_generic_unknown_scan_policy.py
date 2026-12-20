@@ -81,6 +81,18 @@ class GenericUnknownScanPolicyTests(unittest.TestCase):
         self.assertEqual(payload["unknown_results"], [])
         self.assertEqual(payload["ranked_results"], [])
         self.assertEqual(payload["buy_candidates"], [])
+        self.assertEqual(result["stage3_status"], "fail_closed_preview")
+        self.assertEqual(set(result["stage3_decisions"]), {
+            "T+2", "SWING", "POSITIONAL", "INVESTMENT",
+        })
+        for decision in result["stage3_decisions"].values():
+            self.assertEqual(decision["action"], "NO_TRADE")
+            self.assertEqual(decision["confidence"], "LOW")
+            self.assertIsNone(decision["entry_zone"])
+            self.assertIsNone(decision["stop_loss"])
+            self.assertIsNone(decision["targets"]["t1"])
+            self.assertIn("stage2_calibration_not_approved", decision["reasons"])
+            self.assertNotIn("corporate_actions_clear_not_confirmed", decision["reasons"])
 
     def test_default_scan_includes_unloaded_candidate_unl_as_unknown(self):
         with patch.object(main, "DATA", {"ADBL": []}):

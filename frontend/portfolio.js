@@ -19,14 +19,14 @@
       headers, body: payload === undefined ? undefined : JSON.stringify(payload),
       signal: AbortSignal.timeout(12000)
     });
-    if (response.status === 401 || response.status === 403) {
-      invalidatePrivateState();
-      throw new Error("Private session unavailable. Sign in through the configured account gateway.");
-    }
     if (epoch !== state.authEpoch) {
       // The session changed while this request was in flight. Its payload may
       // belong to the previous identity, so it must never reach the DOM.
       throw new Error("Private session changed. Reload the private view.");
+    }
+    if (response.status === 401 || response.status === 403) {
+      invalidatePrivateState();
+      throw new Error("Private session unavailable. Sign in through the configured account gateway.");
     }
     if (!response.ok) throw new Error("Portfolio API unavailable (HTTP " + response.status + ").");
     return response.status === 204 ? null : response.json();
@@ -63,6 +63,7 @@
     setStatus("Private session unavailable. Sign in through the configured account gateway.");
   }
   function clearPortfolioView() {
+    byId("portfolio-create").hidden = true;
     byId("portfolio-edit").hidden = true;
     byId("portfolio-entry").hidden = true;
     byId("portfolio-edit-name").value = "";

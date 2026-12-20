@@ -803,6 +803,7 @@ if (_public_frontend / "index.html").is_file():
 from . import portfolio_routes as _portfolio_routes
 app.add_api_route("/v1/portfolios", _portfolio_routes.portfolios, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios", _portfolio_routes.create_portfolio, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/archived", _portfolio_routes.archived_portfolios, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.get_portfolio, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.update_portfolio, methods=["PATCH"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.delete_portfolio, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
@@ -813,6 +814,11 @@ app.add_api_route("/v1/portfolios/transactions/reconcile", _portfolio_routes.tra
 app.add_api_route("/v1/portfolios/transactions/reconcile-ledger", _portfolio_routes.transaction_reconciliation_by_idempotency_key_body, methods=["POST"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
+
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts", _portfolio_routes.list_alert_rules, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts", _portfolio_routes.create_alert_rule, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts/{rule_id}", _portfolio_routes.update_alert_rule_enabled, methods=["PATCH"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts/{rule_id}", _portfolio_routes.delete_alert_rule, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
 
 # CH09 publisher-linked headline feed; public metadata only, no article-body storage.
 from .news_feed import router as news_router

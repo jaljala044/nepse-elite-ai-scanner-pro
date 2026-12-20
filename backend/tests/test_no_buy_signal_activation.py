@@ -17,6 +17,11 @@ class NoBuySignalActivationTests(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, {
             "NEPSE_DEPLOYMENT_MODE": "development",
+            "NEPSE_ENVIRONMENT": "test",
+            "NEPSE_ENV": "test",
+            "APP_ENV": "test",
+            "ENVIRONMENT": "test",
+            "NEPSE_PRODUCTION": "0",
             "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT": "1",
         })
         env.start()

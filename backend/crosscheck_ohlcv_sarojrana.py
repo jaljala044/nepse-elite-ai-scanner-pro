@@ -217,7 +217,7 @@ def reconcile(
                         })
                         emitted_detail = True
             counts[status] += 1
-            if status != "outside_secondary_source_date_coverage" and status != "invalid_source_date" and not emitted_detail:
+            if not emitted_detail:
                 output.append({
                         "symbol": symbol,
                         "trade_date": day,

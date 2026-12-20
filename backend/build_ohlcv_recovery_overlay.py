@@ -414,19 +414,27 @@ def build_overlay(
         elif disposition == "non_trading_session_excluded":
             selected_field_sources = None
 
-        output.append({
-            "symbol": row["symbol"],
-            "trade_date": row["trade_date"],
-            "disposition": disposition,
-            "selected_field_sources": selected_field_sources,
-            "raw_source": floor["source_row"] if floor is not None else {
+        if floor is not None:
+            raw_source = dict(floor["source_row"])
+            # Normalize the historical manifest's raw_ohlcv key to the
+            # overlay schema's single raw_source.ohlcv field.
+            raw_source["ohlcv"] = raw_source.pop("raw_ohlcv", raw_source.get("ohlcv"))
+        else:
+            raw_source = {
                 "repository": "jaljala044/nepse-smc-data",
                 "commit_sha": row.get("smc_source_commit"),
                 "path": row.get("smc_source_path"),
                 "file_sha256": row.get("smc_source_file_sha256"),
                 "csv_line": row.get("smc_source_csv_line"),
                 "ohlcv": row.get("smc_raw_ohlcv"),
-            },
+            }
+
+        output.append({
+            "symbol": row["symbol"],
+            "trade_date": row["trade_date"],
+            "disposition": disposition,
+            "selected_field_sources": selected_field_sources,
+            "raw_source": raw_source,
             "secondary_source": ({
                 "repository": floor.get("verification", {}).get("source_repository") or "socrateai-official/nepse-open-data; SamirWagle/Nepse-All-Scraper",
                 "commit_sha": floor.get("verification", {}).get("source_commit_sha") or None,

@@ -6,6 +6,7 @@ const path = require("node:path");
 const root = __dirname;
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const chart = fs.readFileSync(path.join(root, "chart.js"), "utf8");
 
 for (const id of [
   "api-status",
@@ -45,6 +46,10 @@ assert.ok(
 
 assert.equal(html.split('href="phase1-shell.css"').length - 1, 1, "Phase 1 stylesheet must be loaded exactly once");
 assert.equal(html.split('src="phase1-shell.js"').length - 1, 1, "Phase 1 shell script must be loaded exactly once");
+for (const id of ["chart-zoom-in", "chart-zoom-out", "chart-zoom-reset", "chart-zoom-status"]) {
+  assert.ok(html.includes('id="' + id + '"'), "chart navigation control is missing #" + id);
+}
+assert.ok(chart.includes("function zoomBy") && chart.includes("function resetZoom"), "chart zoom actions must be implemented");
 
 const shellSource = fs.readFileSync(path.join(root, "phase1-shell.js"), "utf8");
 assert.match(shellSource, /for \(const target of \[chartInput, brokerInput, scanInput\]\)/,

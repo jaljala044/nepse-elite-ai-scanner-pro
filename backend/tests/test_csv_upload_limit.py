@@ -45,7 +45,7 @@ class CsvUploadLimitTests(unittest.TestCase):
         env = patch.dict(os.environ, {
             "NEPSE_API_DATABASE": str(Path(self.tmp.name) / "market.duckdb"),
             "NEPSE_DEPLOYMENT_MODE": "development",
-            "NEPSE_ALLOW_INSECURE_DEVELOPMENT": "1"
+            "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT": "1"
         })
         env.start()
         self.addCleanup(env.stop)

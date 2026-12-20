@@ -1058,7 +1058,9 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
             "record_count, activated_at FROM generation_state "
             "ORDER BY activated_at DESC NULLS LAST, created_at DESC"
         ).fetchall() if has_generation_catalog else []
-        legacy_upload_fallback_allowed = not states and not has_staging_release_catalog
+        legacy_upload_fallback_allowed = (
+            not states and not has_staging_release_catalog
+            and not _table_exists(con, "gen_historical_ohlcv"))
         out["generation_states"] = [
             {"generation_id": s[0], "release_id": s[1], "status": s[2],
              "symbol_count": int(s[3]) if s[3] is not None else None,

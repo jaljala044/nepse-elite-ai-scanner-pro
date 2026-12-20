@@ -224,6 +224,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  const raceApp=boot(raceStore,false,false,undefined,raceFetch);
  await new Promise(resolve=>setImmediate(resolve));
  raceApp.element("chart-period-rsi").value="27";
+ await raceApp.fire("chart-period-rsi","input");
  await raceApp.fire("chart-settings-apply","click");
  releaseMigration();await raceApp.settle();await raceApp.settle();await raceApp.settle();
  assert.equal(raceRevision,2);

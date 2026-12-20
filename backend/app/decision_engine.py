@@ -53,7 +53,7 @@ def _score(components):
         return None, coverage, accepted, missing
     # Renormalize only observed components; coverage is always disclosed.
     score = sum(accepted[name] * WEIGHTS[name] for name in accepted) / coverage
-    return round(score, 2), round(coverage, 4), accepted, missing
+    return score, coverage, accepted, missing
 
 
 def _rating(score, coverage):
@@ -116,8 +116,10 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
     )
     level_refs = sorted({x.strip() for x in raw_level_refs
                          if isinstance(x, str) and x.strip()}) if level_refs_valid else []
-    score, coverage, accepted, missing = _score(stage2.get("components"))
-    rating = _rating(score, coverage)
+    raw_score, raw_coverage, accepted, missing = _score(stage2.get("components"))
+    score = round(raw_score, 2) if raw_score is not None else None
+    coverage = round(raw_coverage, 4)
+    rating = _rating(raw_score, raw_coverage)
     quality = str(stage1.get("data_quality", "LOW")).upper()
     reasons = []
     action, subtype = "NO_TRADE", "INSUFFICIENT_DATA"
@@ -148,6 +150,8 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
 
     if hard_failures:
         reasons.extend(hard_failures)
+    elif raw_coverage < 1.0:
+        reasons.append("all_eight_stage2_components_required_for_trade_decision")
     elif structure.get("distribution_confirmed") is True or structure.get("breakdown_confirmed") is True or structure.get("invalidation_triggered") is True:
         reasons.append("confirmed_distribution_breakdown_or_invalidation")
         if holding:
@@ -156,9 +160,7 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
             action, subtype = "NO_TRADE", "AVOID_NEW_ENTRY"
     elif levels is None or not level_refs:
         reasons.append("evidence_backed_entry_stop_t1_and_level_references_required")
-    elif coverage < 1.0:
-        reasons.append("all_eight_stage2_components_required_for_trade_decision")
-    elif score is None or score < 70:
+    elif raw_score is None or raw_score < 70:
         reasons.append("score_below_developing_setup_threshold")
     elif rr < 2:
         reasons.append("conservative_t1_reward_risk_below_2_to_1")
@@ -168,7 +170,7 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
             action, subtype = "HOLD", "HOLD_WAIT"
         elif score >= 70:
             action, subtype = "NO_TRADE", "WAIT_FOR_CONFIRMATION"
-    elif not isinstance(structure.get("entry_trigger"), dict) or structure["entry_trigger"].get(horizon) not in {
+    elif not isinstance(structure.get("entry_trigger"), dict) or not isinstance(structure["entry_trigger"].get(horizon), str) or structure["entry_trigger"].get(horizon) not in {
         "at_entry", "pullback", "breakout_confirmed", "retest_confirmed"
     }:
         reasons.append("entry_trigger_not_confirmed")
@@ -194,7 +196,11 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
     ):
         action, subtype = "HOLD", "HOLD_WITH_CAUTION"
 
-    publish_levels = levels if not hard_failures else None
+    publish_levels = (
+        levels if not hard_failures and action == "BUY" and level_refs
+        and raw_coverage == 1.0 and raw_score is not None and raw_score >= 70
+        and rr is not None and rr >= 2 else None
+    )
     return {
         "symbol": str(symbol).upper(),
         "horizon": horizon,
@@ -219,7 +225,7 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
         "stop_loss": publish_levels["stop_loss"] if publish_levels else None,
         "targets": publish_levels["targets"] if publish_levels else {"t1": None, "t2": None, "t3": None},
         "risk_percent": publish_levels["risk_percent"] if publish_levels else None,
-        "reward_risk": publish_levels["reward_risk"] if publish_levels else None,
+        "reward_risk": round(publish_levels["reward_risk"], 3) if publish_levels else None,
         "invalidation": plan.get("invalidation") if publish_levels else None,
         "buy_side_liquidity": plan.get("buy_side_liquidity", []) if publish_levels else [],
         "sell_side_liquidity": plan.get("sell_side_liquidity", []) if publish_levels else [],

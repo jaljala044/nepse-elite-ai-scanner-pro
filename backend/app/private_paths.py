@@ -169,7 +169,7 @@ def close_connection(connection) -> None:
         connection.close()
 
 
-class PrivatePathError(ValueError):
+class PrivatePathError(OSError):
     """Raised when a private store path would leak data or silently change sharing."""
 
 
@@ -462,7 +462,7 @@ def private_file_identity(path: Path) -> PrivateFileIdentity:
     """Return ``(st_dev, st_ino)`` of the verified database without following
     a final symlink. The caller re-checks this identity after SQLite has
     opened the path and before it executes any statement."""
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _reject_symlinked_ancestors(absolute)
     parent_fd = _open_parent_directory(absolute)
     try:
@@ -588,7 +588,7 @@ def verify_private_sqlite(path: Path) -> Path:
 
 
 def prepare_private_sqlite(path: Path, *, create: bool = True) -> Path:
-    """Apply the private-file contract; guarded sessions can require an existing inode."""
+    """Apply the private-file contract; guarded sessions can require an existing inode.""""
 
     path = Path(path)
     absolute = Path(os.path.abspath(path))

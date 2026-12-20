@@ -33,7 +33,7 @@ const document={
   addEventListener(type,fn){(documentListeners[type] ||= []).push(fn);}
 };
 vm.runInNewContext(source,{document});
-function panelText(){return panel.children.map(child=>child.textContent||"").join(" ");}
+function panelText(){const read=node=>String(node.textContent||"")+" "+(node.children||[]).map(read).join(" ");return panel.children.map(read).join(" ");}
 assert.equal(tabs[0].attributes["aria-selected"],"true");
 assert.equal(panel.dataset.activeView,"overview");
 documentListeners["nepse:symbol-open"][0]({detail:{symbol:"NABIL"}});

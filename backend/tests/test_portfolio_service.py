@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -57,6 +58,11 @@ class PortfolioServiceTests(unittest.TestCase):
             with self.subTest(quantity=quantity):
                 with self.assertRaisesRegex(ValueError, "whole share count"):
                     self.tx("BUY", quantity, "100", "0", "2026-01-01")
+        self.assertEqual(service.portfolio_transactions(self.owner, self.portfolio["id"]), [])
+
+    def test_oversized_whole_share_quantity_is_rejected_before_write(self):
+        with self.assertRaisesRegex(ValueError, "supported whole share limit"):
+            self.tx("BUY", "1E+1000000", "1", "0", "2026-01-01")
         self.assertEqual(service.portfolio_transactions(self.owner, self.portfolio["id"]), [])
 
     def test_holding_preferences_are_owner_scoped_and_updatable(self):
@@ -253,6 +259,11 @@ class PortfolioServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.add_transaction(self.owner, self.portfolio["id"], symbol="bad symbol",
                                     side="BUY", quantity=1, price=1, trade_date="2026-01-01")
+        with self.assertRaisesRegex(ValueError, "quantity exceeds supported whole-share limit"):
+            service.add_transaction(
+                self.owner, self.portfolio["id"], symbol="CFCL", side="BUY",
+                quantity="1E+1000000", price="100", fees="0", trade_date="2026-01-01",
+            )
 
 
 
@@ -347,10 +358,15 @@ class PortfolioServiceTests(unittest.TestCase):
 
 
     def test_alert_open_holding_check_rejects_corrupt_chronological_ledger(self):
-        with service._connect() as con:
-            next_sequence = con.execute(
-                "SELECT COALESCE(MAX(ledger_sequence),0)+1 FROM portfolio_transactions"
-            ).fetchone()[0]
+        # Recreate a pre-backfill legacy database with a corrupt chronological
+        # ledger. Use sqlite3 directly so service._connect does not run the
+        # migration before the legacy fixture is fully assembled.
+        database = Path(self.tmp.name) / "portfolio.sqlite3"
+        with sqlite3.connect(database) as con:
+            con.execute(
+                "DELETE FROM portfolio_metadata WHERE key='position_balances_v1'"
+            )
+            con.execute("DELETE FROM portfolio_position_balances")
             con.executemany(
                 """INSERT INTO portfolio_transactions
                    (id,owner,portfolio_id,symbol,side,quantity,price,fees,trade_date,
@@ -359,13 +375,13 @@ class PortfolioServiceTests(unittest.TestCase):
                 [
                     ("corrupt-alert-sell", self.owner, self.portfolio["id"],
                      "CFCL", "SELL", "2", "100", "0", "2026-01-01",
-                     None, "2026-01-01T00:00:00+00:00", next_sequence),
+                     None, "2026-01-01T00:00:00+00:00", 1),
                     ("corrupt-alert-buy", self.owner, self.portfolio["id"],
                      "CFCL", "BUY", "3", "100", "0", "2026-01-02",
-                     None, "2026-01-02T00:00:00+00:00", next_sequence + 1),
+                     None, "2026-01-02T00:00:00+00:00", 2),
                 ],
             )
-        with self.assertRaisesRegex(ValueError, "portfolio holding ledger is invalid"):
+        with self.assertRaisesRegex(ValueError, "historical sells exceed buys for CFCL"):
             service.create_alert_rule(
                 self.owner, self.portfolio["id"], symbol="CFCL",
                 rule_type="price_above", config={"threshold": "125"},

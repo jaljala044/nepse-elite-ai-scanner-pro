@@ -16,6 +16,7 @@ from uuid import uuid4
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
+MAX_TRANSACTION_QUANTITY = Decimal("1000000000000000")
 
 
 def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
@@ -153,29 +154,35 @@ def _connect():
     ).fetchone()
     if migrated is None:
         con.execute("BEGIN IMMEDIATE")
-        rows = con.execute(
-            """SELECT owner,portfolio_id,symbol,side,quantity
-               FROM portfolio_transactions
-               ORDER BY owner,portfolio_id,symbol,trade_date,ledger_sequence"""
-        ).fetchall()
-        balances = {}
-        for row in rows:
-            key = (row["owner"], row["portfolio_id"], row["symbol"])
-            quantity = int(Decimal(row["quantity"]))
-            balance = balances.get(key, 0)
-            balance = balance + quantity if row["side"] == "BUY" else balance - quantity
-            if balance < 0:
-                raise ValueError("historical sells exceed buys for " + row["symbol"])
-            balances[key] = balance
-        con.executemany(
-            """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
-               VALUES (?,?,?,?)""",
-            [(owner, portfolio_id, symbol, str(quantity))
-             for (owner, portfolio_id, symbol), quantity in balances.items()],
-        )
-        con.execute(
-            "INSERT INTO portfolio_metadata(key,value) VALUES ('position_balances_v1','complete')"
-        )
+        # Another connection may have completed the migration while this
+        # connection waited for the writer reservation. Recheck under the lock.
+        migrated = con.execute(
+            "SELECT 1 FROM portfolio_metadata WHERE key='position_balances_v1'"
+        ).fetchone()
+        if migrated is None:
+            rows = con.execute(
+                """SELECT owner,portfolio_id,symbol,side,quantity
+                   FROM portfolio_transactions
+                   ORDER BY owner,portfolio_id,symbol,trade_date,ledger_sequence"""
+            ).fetchall()
+            balances = {}
+            for row in rows:
+                key = (row["owner"], row["portfolio_id"], row["symbol"])
+                quantity = int(Decimal(row["quantity"]))
+                balance = balances.get(key, 0)
+                balance = balance + quantity if row["side"] == "BUY" else balance - quantity
+                if balance < 0:
+                    raise ValueError("historical sells exceed buys for " + row["symbol"])
+                balances[key] = balance
+            con.executemany(
+                """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
+                   VALUES (?,?,?,?)""",
+                [(owner, portfolio_id, symbol, str(quantity))
+                 for (owner, portfolio_id, symbol), quantity in balances.items()],
+            )
+            con.execute(
+                "INSERT INTO portfolio_metadata(key,value) VALUES ('position_balances_v1','complete')"
+            )
         con.commit()
     return con
 
@@ -268,6 +275,8 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
     qty = _decimal(quantity, "quantity")
     if qty != qty.to_integral_value():
         raise ValueError("quantity must be a positive whole share count")
+    if qty > MAX_TRANSACTION_QUANTITY:
+        raise ValueError("quantity exceeds supported whole share limit")
     unit_price = _decimal(price, "price")
     fee = _decimal(fees, "fees", allow_zero=True)
     date_text = str(trade_date)
@@ -503,6 +512,10 @@ def list_holding_preferences(owner: str, portfolio_id: str) -> list[dict] | None
     return [dict(row) for row in rows]
 
 
+# SQLite stores quantities as text and the ledger uses Decimal arithmetic.
+# Keep a generous 64-digit ceiling to reject pathological exponents without
+# breaking exact large-share ledger reconciliations already supported by tests.
+MAX_WHOLE_SHARE_QUANTITY = Decimal("9" * 64)
 ALERT_RULE_TYPES = {"price_above", "price_below", "volume_above", "indicator_cross", "level_touch"}
 # Alert configuration shares the private accounting database. Bound the amount
 # of preference data any owner can add so alert writes cannot grow without
@@ -607,15 +620,12 @@ def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
         if owner_rule_count >= ALERT_RULES_PER_OWNER_LIMIT:
             raise ValueError("owner alert rule limit reached")
 
-        # Exact whole-share balance is maintained transactionally with the
-        # immutable ledger. This constant-time lookup keeps alert creation's
-        # writer-held work independent of ledger history length.
-        balance_row = con.execute(
-            """SELECT quantity FROM portfolio_position_balances
-               WHERE owner=? AND portfolio_id=? AND symbol=?""",
-            (owner, portfolio_id, ticker),
-        ).fetchone()
-        open_quantity = int(Decimal(balance_row["quantity"])) if balance_row else 0
+        # Re-validate the immutable chronological ledger before trusting a
+        # cached balance. A corrupt/backdated ledger must fail closed rather
+        # than create an alert against a stale position projection.
+        positions = _calculate_positions(con, owner, portfolio_id)
+        position = positions.get(ticker)
+        open_quantity = int(Decimal(position["quantity"])) if position else 0
         if open_quantity <= 0:
             raise LookupError("open holding not found")
         con.execute(

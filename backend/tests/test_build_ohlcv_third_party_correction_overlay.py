@@ -1,6 +1,9 @@
+import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from build_ohlcv_third_party_correction_overlay import build_overlay
+from build_ohlcv_third_party_correction_overlay import build_overlay, write_overlay
 
 
 REPO = "jaljala044/nepse-smc-data"
@@ -92,6 +95,88 @@ class ThirdPartyCorrectionOverlayTests(unittest.TestCase):
         result = build_overlay(ledger, report)
         self.assertEqual(result["counts"]["candidate_rows"], 0)
         self.assertEqual(result["unresolved"][0]["reason"], "external_file_not_published")
+
+    def test_fractional_volume_is_rejected(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, {
+            "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10.5"
+        })
+        result = build_overlay(ledger, report)
+        self.assertEqual(result["counts"]["candidate_rows"], 0)
+        self.assertEqual(result["unresolved"][0]["reason"], "external_candidate_fails_ohlcv_geometry")
+
+    def test_duplicate_external_symbol_date_is_ambiguous(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, {
+            "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10"
+        })
+        report["records"].append(dict(report["records"][0]))
+        result = build_overlay(ledger, report)
+        self.assertEqual(result["counts"]["candidate_rows"], 0)
+        self.assertEqual(
+            result["unresolved"][0]["reason"],
+            "external_crosscheck_duplicate_symbol_date_ambiguous",
+        )
+        self.assertEqual(result["counts"]["external_duplicate_symbol_dates"], 1)
+        self.assertEqual(result["counts"]["external_duplicate_rows"], 2)
+        self.assertEqual(
+            result["unresolved"][0]["external_duplicate_row_count"], 2,
+        )
+        self.assertEqual(
+            [row["external_row"]["close"] for row in
+             result["unresolved"][0]["external_duplicate_rows"]],
+            ["790", "790"],
+        )
+
+    def test_single_ambiguity_record_preserves_embedded_csv_rows(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, None, external_status="duplicate_symbol_rows")
+        rows = [{"close": "790"}, {"close": "791"}]
+        report["records"][0]["duplicate_external_rows"] = rows
+        result = build_overlay(ledger, report)
+        self.assertEqual(result["counts"]["candidate_rows"], 0)
+        self.assertEqual(result["counts"]["external_duplicate_symbol_dates"], 1)
+        self.assertEqual(result["counts"]["external_duplicate_rows"], 2)
+        self.assertEqual([r["external_row"] for r in
+                          result["unresolved"][0]["external_duplicate_rows"]], rows)
+
+    def test_missing_source_pins_stay_unresolved(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, {
+            "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10"
+        })
+        ledger["exceptions"][0]["source_commit_sha"] = None
+        ledger["exceptions"][0]["source_file_sha256"] = None
+        result = build_overlay(ledger, report)
+        self.assertEqual(result["counts"]["candidate_rows"], 0)
+        self.assertEqual(
+            result["unresolved"][0]["reason"],
+            "source_commit_or_file_hash_pin_missing_or_invalid",
+        )
+
+    def test_json_is_not_published_when_csv_write_fails(self):
+        raw = {"Date": "2009-11-25", "Open": "408", "High": "790",
+               "Low": "790", "Close": "790", "Volume": "10"}
+        ledger, report = fixture(raw, {
+            "open": "790", "high": "790", "low": "790", "close": "790", "volume": "10"
+        })
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            ledger_path = root / "ledger.json"
+            external_path = root / "external.json"
+            json_path = root / "overlay.json"
+            csv_path = root / "csv-output-directory"
+            ledger_path.write_text(json.dumps(ledger), encoding="utf-8")
+            external_path.write_text(json.dumps(report), encoding="utf-8")
+            csv_path.mkdir()
+            json_path.write_text('{"old": true}', encoding="utf-8")
+            with self.assertRaises(IsADirectoryError):
+                write_overlay(ledger_path, external_path, json_path, csv_path)
+            self.assertFalse(json_path.exists())
 
     def test_only_invalid_ohlc_records_enter_overlay(self):
         ledger, report = fixture(

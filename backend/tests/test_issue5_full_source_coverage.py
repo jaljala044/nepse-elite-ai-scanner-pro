@@ -135,6 +135,29 @@ class Issue5FullSourceCoverageTests(unittest.TestCase):
         )
         return audit, audit_path, calendar_path, universe_path
 
+    def test_pre_2015_gaps_are_preserved_in_legacy_counts_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            audit, ap, cp, up = self._minimal_inputs(Path(tmp))
+            for source in audit["repositories"].values():
+                source["files"][0]["first_date"] = "2014-12-30"
+                source["date_coverage"][0]["date"] = "2014-12-30"
+            ap.write_text(json.dumps(audit), encoding="utf-8")
+            cp.write_text(
+                "date,status\n2014-12-31,project_accepted_open\n2015-01-01,verified_open\n",
+                encoding="utf-8",
+            )
+            report, gaps = build_report(ap, cp, up)
+            self.assertEqual(report["required_scope_start"], "2015-01-01")
+            self.assertEqual(report["calendar_row_count"], 2)
+            self.assertEqual(report["project_open_session_count"], 1)
+            self.assertEqual(report["unclassified_gap_count"], 2)
+            self.assertEqual({row["trade_date"] for row in gaps}, {"2015-01-01"})
+            legacy = report["legacy_audit_scope"]
+            self.assertEqual(legacy["project_open_session_count"], 1)
+            self.assertEqual(legacy["unclassified_gap_count"], 2)
+            self.assertEqual(legacy["unique_symbol_date_gap_keys"], 1)
+            self.assertEqual(report["gap_concordance"]["unique_symbol_date_gap_keys"], 1)
+
     def test_active_equity_count_must_match_expected_target(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

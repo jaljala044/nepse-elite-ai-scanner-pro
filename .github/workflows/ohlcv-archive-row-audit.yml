@@ -46,6 +46,8 @@ on:
       - "backend/tests/test_smoke_merolagani_floorsheet.py"
       - "backend/build_ohlcv_recovery_overlay.py"
       - "backend/tests/test_build_ohlcv_recovery_overlay.py"
+      - "backend/validate_ohlcv_recovery_overlay.py"
+      - "backend/tests/test_validate_ohlcv_recovery_overlay.py"
       - "backend/verify_ohlcv_historical_floorsheet_manifest.py"
       - "backend/tests/test_verify_ohlcv_historical_floorsheet_manifest.py"
       - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
@@ -70,6 +72,8 @@ on:
       - "backend/tests/test_smoke_merolagani_floorsheet.py"
       - "backend/build_ohlcv_recovery_overlay.py"
       - "backend/tests/test_build_ohlcv_recovery_overlay.py"
+      - "backend/validate_ohlcv_recovery_overlay.py"
+      - "backend/tests/test_validate_ohlcv_recovery_overlay.py"
       - "backend/verify_ohlcv_historical_floorsheet_manifest.py"
       - "backend/tests/test_verify_ohlcv_historical_floorsheet_manifest.py"
       - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
@@ -289,6 +293,14 @@ jobs:
           print(json.dumps(summary, indent=2))
           PY
           touch data/reports/ohlcv-recovery-evidence-overlay.validated
+      - name: Validate all 1,331 row-level recovery dispositions
+        if: always() && hashFiles('data/reports/ohlcv-recovery-evidence-overlay-validation.validated') != ''
+        run: |
+          PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_validate_ohlcv_recovery_overlay.py' -v
+          python backend/validate_ohlcv_recovery_overlay.py \
+            --input data/reports/ohlcv-recovery-evidence-overlay.json \
+            --output data/reports/ohlcv-recovery-evidence-overlay-validation.json
+          touch data/reports/ohlcv-recovery-evidence-overlay-validation.validated
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()
         run: |
@@ -376,6 +388,7 @@ jobs:
             data/reports/ohlcv-third-party-correction-candidates.csv
             data/reports/ohlcv-recovery-evidence-overlay.json
             data/reports/ohlcv-recovery-unresolved.csv
+            data/reports/ohlcv-recovery-evidence-overlay-validation.json
           if-no-files-found: error
           retention-days: 90
       - name: Upload validated OHLCV exception ledger

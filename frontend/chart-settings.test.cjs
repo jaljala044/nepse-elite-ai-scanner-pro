@@ -5,9 +5,9 @@ const vm=require("node:vm");
 const I=require("./indicators.js");
 const chartSource=fs.readFileSync(__dirname+"/chart.js","utf8");
 const chartHtml=fs.readFileSync(__dirname+"/index.html","utf8");
-const key="nepse-chart-indicator-settings-v1",layoutKey="nepse.chart.layouts.v1",ownerBindingKey="nepse.chart.account-owner.v1";
-function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()},fetcher=async()=>{throw Error("offline")},failOnceAt=null){
- const failures={read:failRead,write:failWrite},elements=new Map(),listeners=new Map(),globalListeners=new Map();
+const key="nepse-chart-indicator-settings-v1",layoutKey="nepse.chart.layouts.v1",ownerBindingKey="nepse.chart.account-owner.v1",accountSnapshotKey="nepse.chart.account-snapshot.v1",syncStateKey="nepse.chart.account-sync.v1";
+function boot(store,failRead=false,failWrite=false,lockManager={request:async(name,options,task)=>task()},fetcher=async()=>{throw Error("offline")},failOnceAt=null,failWriteKey=null){
+ const failures={read:failRead,write:failWrite},elements=new Map(),listeners=new Map(),globalListeners=new Map(),blockedWriteKeys=new Set(failWriteKey?[failWriteKey]:[]);
  let writeCount=0,failAt=failOnceAt;
  for(const m of chartHtml.matchAll(/<(?:input|select)\b[^>]*id="(chart-[^"]+)"[^>]*>/g)){
   const tag=m[0];elements.set(m[1],{value:tag.match(/\bvalue="([^"]*)"/)?.[1]||"",checked:/\bchecked\b/.test(tag)});
@@ -24,9 +24,9 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  }
  element("chart-frame").value="daily";element("chart-count").value="80";
  const document={getElementById:element,createElement:()=>({append(){},setAttribute(){}}),createElementNS:()=>({setAttribute(){},append(){}}),addEventListener:(type,fn)=>listeners.set("document:"+type,[...(listeners.get("document:"+type)||[]),fn]),dispatchEvent:()=>{}};
- const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{writeCount++;if(failures.write)throw Error("quota");if(failAt===writeCount){failAt=null;throw Error("quota");}store.set(k,v);},removeItem:k=>{if(failures.write)throw Error("quota");store.delete(k);}};
+ const localStorage={getItem:k=>{if(failures.read)throw Error("denied");return store.get(k)??null;},setItem:(k,v)=>{writeCount++;if(failures.write||blockedWriteKeys.has(k))throw Error("quota");if(failAt===writeCount){failAt=null;throw Error("quota");}store.set(k,v);},removeItem:k=>{if(failures.write)throw Error("quota");store.delete(k);}};
  vm.runInNewContext(chartSource,{document,localStorage,fetch:fetcher,AbortSignal,CustomEvent:class{},Event:class{constructor(type){this.type=type;}},console,I,NepseIndicators:I,navigator:{locks:lockManager},addEventListener:(type,fn)=>globalListeners.set(type,[...(globalListeners.get(type)||[]),fn])});
- return {element,fire:async(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])await fn(event);},emit:async(type,event={})=>{for(const fn of globalListeners.get(type)||[])await fn(event);},settle:()=>new Promise(resolve=>setImmediate(resolve)),setWriteAllowed:allowed=>{failures.write=!allowed;}};
+ return {element,fire:async(id,type,event={})=>{for(const fn of listeners.get(id+":"+type)||[])await fn(event);},emit:async(type,event={})=>{for(const fn of globalListeners.get(type)||[])await fn(event);},settle:()=>new Promise(resolve=>setImmediate(resolve)),setWriteAllowed:allowed=>{failures.write=!allowed;},setWriteKeyAllowed:(key,allowed)=>{if(allowed)blockedWriteKeys.delete(key);else blockedWriteKeys.add(key);}};
 }
 (async()=>{
  const store=new Map(),app=boot(store);
@@ -71,6 +71,29 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  flaky.setWriteAllowed(true);flaky.element("chart-ema9").checked=true;await flaky.fire("chart-ema9","change");
  assert.equal(JSON.parse(flakyStore.get(key)).periods.rsi,19);
  assert.equal(JSON.parse(flakyStore.get(key)).visibility["chart-ema9"],true);
+ // A refused dirty-marker write cannot publish local defaults or replace a
+ // fetched account snapshot. Only the marker key fails; other storage writes work.
+ const markerFailureStore=new Map();
+ let releaseMarkerGet,markerPuts=0;
+ const markerGetGate=new Promise(resolve=>{releaseMarkerGet=resolve;});
+ const markerLayout={id:"account-layout",name:"Account Swing",layout:{version:1,frame:"daily",count:80,periods:{...defaults.periods},colors:{...defaults.colors},checks:Object.fromEntries(["price-markers","ema9","ema21","ema200","ema55","ema20","ema50","sma50","bands","rsi","macd","atr","rvol","obv","mfi","adx","supertrend","psar","swings","levels","profile"].map(k=>[k,k==="rsi"])) ,smoothing:"SMMA",multiplier:2,supertrendMultiplier:3,step:.02,max:.2,width:1.7,opacity:1,height:125,style:"solid"}};
+ const markerFetch=async(url,options={})=>{
+  if(options.method==="GET"){await markerGetGate;return {ok:true,status:200,json:async()=>({revision:0,settings:defaults,layouts:[markerLayout],owner_key:"c".repeat(64)})};}
+  markerPuts++;return {ok:true,status:200,json:async()=>({revision:1})};
+ };
+ const markerFailureApp=boot(markerFailureStore,false,false,undefined,markerFetch,null,syncStateKey);
+ markerFailureApp.element("chart-period-rsi").value="23";
+ await markerFailureApp.fire("chart-period-rsi","input");
+ await markerFailureApp.fire("chart-settings-apply","click");
+ assert.equal(markerFailureStore.has(key),false);
+ assert.equal(markerFailureStore.has(accountSnapshotKey),false);
+ assert.equal(markerFailureStore.has(syncStateKey),false);
+ markerFailureApp.setWriteKeyAllowed(syncStateKey,true);
+ releaseMarkerGet();await markerFailureApp.settle();await markerFailureApp.settle();
+ assert.equal(markerPuts,0);
+ const markerInstalled=JSON.parse(markerFailureStore.get(accountSnapshotKey));
+ assert.equal(markerInstalled.settings.periods.rsi,14);
+ assert.equal(markerInstalled.layouts[0].name,"Account Swing");
  const layoutStore=new Map(),layout=boot(layoutStore);
  layout.element("chart-layout-name").value="Swing";
  await layout.fire("chart-layout-save","click");
@@ -129,9 +152,9 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  };
  const pendingFirst=boot(pendingStore,false,false,undefined,pendingFetch);await pendingFirst.settle();
  const pendingMarker=JSON.parse(pendingStore.get("nepse.chart.account-sync.v1"));assert.equal(pendingMarker.dirty,true);assert.equal(pendingMarker.baseRevision,0);assert.equal(pendingMarker.ownerKey,ownerA);assert.equal(pendingMarker.generation,1);
- assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
+ assert.equal(JSON.parse(pendingStore.get(accountSnapshotKey)).settings.periods.rsi,23);
  const pendingSecond=boot(pendingStore,false,false,undefined,pendingFetch);await pendingSecond.settle();await pendingSecond.settle();
- assert.equal(pendingRevision,1);assert.equal(pendingStore.has("nepse.chart.account-sync.v1"),false);
+ assert.equal(pendingRevision,1);assert.equal(JSON.parse(pendingStore.get(syncStateKey)).dirty,false);
  assert.equal(pendingStore.get(ownerBindingKey),ownerA);
  assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
  assert.match(pendingSecond.element("chart-settings-status").textContent,/synchronized/);
@@ -177,8 +200,8 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  for(let i=0;i<8;i++){await firstTab.settle();await secondTab.settle();}
  assert.equal(multiRevision,3);
  assert.equal(accountSnapshot.periods.rsi,23);
- assert.equal(JSON.parse(multiStore.get(key)).periods.rsi,23);
- assert.equal(multiStore.has("nepse.chart.account-sync.v1"),false);
+ assert.equal(JSON.parse(multiStore.get(accountSnapshotKey)).settings.periods.rsi,23);
+ assert.equal(JSON.parse(multiStore.get(syncStateKey)).dirty,false);
  // A competing account revision prompts rather than replacing an unsynchronized local copy.
  const conflictStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:24}})],[layoutKey,"[]"],[ownerBindingKey,ownerA],["nepse.chart.account-sync.v1",JSON.stringify({dirty:true,baseRevision:0,ownerKey:ownerA})]]);
  const conflictFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerB})});
@@ -204,8 +227,8 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  await raceApp.fire("chart-settings-apply","click");
  releaseMigration();await raceApp.settle();await raceApp.settle();await raceApp.settle();
  assert.equal(raceRevision,2);
- assert.equal(JSON.parse(raceStore.get(key)).periods.rsi,27);
- assert.equal(raceStore.has("nepse.chart.account-sync.v1"),false);
+ assert.equal(JSON.parse(raceStore.get(accountSnapshotKey)).settings.periods.rsi,27);
+ assert.equal(JSON.parse(raceStore.get(syncStateKey)).dirty,false);
  // Legacy browser data is not silently copied into a different account; import requires an explicit choice.
  const unboundStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:31}})],[layoutKey,"[]"],[ownerBindingKey,ownerA]]);
  let unboundPuts=0,unboundRevision=0;
@@ -216,7 +239,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  };
  const unboundApp=boot(unboundStore,false,false,undefined,unboundFetch);await unboundApp.settle();
  assert.equal(unboundPuts,0);assert.equal(unboundApp.element("chart-sync-conflict").hidden,false);
- assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
+ assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).settings.periods.rsi,31);
  await unboundApp.fire("chart-sync-keep-local","click");await unboundApp.settle();await unboundApp.settle();
  assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(unboundStore.get(ownerBindingKey),ownerB);
  assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
@@ -234,7 +257,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  await newSnapshotApp.settle();await newSnapshotApp.settle();
  assert.equal(JSON.parse(staleStore.get("nepse.chart.account-revision.v1")).revision,2);
  releaseOldSnapshot();await oldSnapshotApp.settle();await oldSnapshotApp.settle();
- assert.equal(JSON.parse(staleStore.get(key)).periods.rsi,32);
+ assert.equal(JSON.parse(staleStore.get(accountSnapshotKey)).settings.periods.rsi,32);
  assert.equal(JSON.parse(staleStore.get("nepse.chart.account-revision.v1")).revision,2);
 
  // An incomplete startup snapshot write rolls back all keys, not just the first setting.
@@ -272,8 +295,8 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(rebaseApp.element("chart-sync-conflict").hidden,false);
  await rebaseApp.fire("chart-sync-keep-local","click");await rebaseApp.settle();await rebaseApp.settle();
  assert.equal(rebasePutRevision,1);
- assert.equal(rebaseStore.has("nepse.chart.account-sync.v1"),false);
- assert.equal(JSON.parse(rebaseStore.get("nepse.chart.account-revision.v1")).revision,2);
+ assert.equal(JSON.parse(rebaseStore.get(syncStateKey)).dirty,false);
+ assert.equal(JSON.parse(rebaseStore.get(accountSnapshotKey)).revision,2);
  // Browser and server agree on Unicode code-point identity limits.
  assert.match(chartHtml, /id="chart-sync-use-account"/);
  assert.match(chartHtml, /id="chart-sync-keep-local"/);

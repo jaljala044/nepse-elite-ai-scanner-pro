@@ -46,15 +46,25 @@ apply and readback operation.
      --manifest /srv/releases/release.json \
      --expected-manifest-sha256 "$RELEASE_MANIFEST_SHA256" --dry-run
    ```
-4. Stop the staging stack, then apply only after confirming the service is
-   offline. Keep the exact same manifest and digest for any retry:
-   ```sh
-   docker compose -f deploy/staging/compose.staging.yaml stop
-   python3 scripts/staging_release_refresh.py \
-     --manifest /srv/releases/release.json \
-     --expected-manifest-sha256 "$RELEASE_MANIFEST_SHA256" --offline-confirmed
-   docker compose -f deploy/staging/compose.staging.yaml start
-   ```
+4. Stop the staging stack, then run the importer as a one-shot container so it
+   uses the actual nepse-staging-data named volume mounted at /srv/private.
+   Mount the immutable release directory read-only. Compose interpolation must
+   use the same env file for stop, run and start. The chained commands
+   intentionally leave staging stopped if stop or import fails:
+   ~~~sh
+   set -e
+   COMPOSE="docker compose -f deploy/staging/compose.staging.yaml --env-file deploy/staging/.env.staging"
+   $COMPOSE stop nepse-staging &&
+   $COMPOSE run --rm --no-deps \
+     --volume /srv/releases:/srv/releases:ro \
+     -e RELEASE_MANIFEST_SHA256="$RELEASE_MANIFEST_SHA256" \
+     nepse-staging python3 scripts/staging_release_refresh.py \
+       --manifest /srv/releases/release.json \
+       --expected-manifest-sha256 "$RELEASE_MANIFEST_SHA256" --offline-confirmed &&
+   $COMPOSE start nepse-staging
+   ~~~
+   Do not run the host-side importer against a guessed /srv/private path.
+   The one-shot container and serving container must use the same named volume.
 5. The importer verifies the manifest bytes, CSV payload digest, exact
    manifest-to-payload row coverage, server-owned canonical approvals,
    reviewed row values, point-in-time eligibility and the pinned quarantine
@@ -67,7 +77,10 @@ apply and readback operation.
    that the current restored database contains the release. A different
    manifest digest cannot reuse an already receipted release version.
 7. The refresh serializes operations for a release version across processes.
-   If any validation or readback fails, no success receipt is published.
+   Its lock and digest-bound receipt live beside the exact target DuckDB file
+   in a database-scoped sidecar directory on the same named volume, not beside
+   the manifest. This prevents a second manifest directory from bypassing a
+   version binding. If any validation or readback fails, no success receipt is published.
    Preserve the manifest, payload, database and logs; investigate, then retry
    with the exact same bytes and digest. Do not delete receipts or edit the
    database manually to force a retry.

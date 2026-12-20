@@ -755,7 +755,7 @@ async function withLayoutLock(task){
 }
 async function layoutAction(action){
  try{
-  if(!accountSnapshotVisible())throw Error("Account-bound chart preferences changed owner in another tab.");
+  if(remoteConflict||!accountSnapshotVisible())throw Error("Resolve the chart preference account conflict before editing layouts.");
   if(action==="load"){
    const selected=el("chart-layout-list").value;
    const layout=await withLayoutLock(async()=>{

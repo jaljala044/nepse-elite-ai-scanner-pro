@@ -267,8 +267,8 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
     qty = _decimal(quantity, "quantity")
     if qty != qty.to_integral_value():
         raise ValueError("quantity must be a positive whole share count")
-    if qty > MAX_TRANSACTION_QUANTITY:
-        raise ValueError("quantity exceeds supported whole share limit")
+    if qty > MAX_WHOLE_SHARE_QUANTITY:
+        raise ValueError("quantity exceeds supported whole-share limit")
     unit_price = _decimal(price, "price")
     fee = _decimal(fees, "fees", allow_zero=True)
     date_text = str(trade_date)

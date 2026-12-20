@@ -92,7 +92,7 @@ def _valid_levels(plan):
         "stop_loss": stop,
         "targets": {"t1": t1, "t2": t2, "t3": t3},
         "risk_percent": round(risk / entry_high * 100, 4),
-        "reward_risk": round(rr, 3),
+        "reward_risk": rr,
     }
 
 

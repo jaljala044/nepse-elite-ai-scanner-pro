@@ -46,6 +46,15 @@ assert.ok(
 assert.equal(html.split('href="phase1-shell.css"').length - 1, 1, "Phase 1 stylesheet must be loaded exactly once");
 assert.equal(html.split('src="phase1-shell.js"').length - 1, 1, "Phase 1 shell script must be loaded exactly once");
 
+const shellSource = fs.readFileSync(path.join(root, "phase1-shell.js"), "utf8");
+assert.match(shellSource, /for \(const target of \[chartInput, brokerInput, scanInput\]\)/,
+  "dashboard symbol handoff must update every dependent panel");
+assert.match(shellSource, /target\.dispatchEvent\(new Event\("input", \{bubbles:true\}\)\)/,
+  "dashboard symbol handoff must use input invalidation paths");
+assert.ok(shellSource.indexOf('target.dispatchEvent(new Event("input"') <
+  shellSource.indexOf('const load = document.getElementById("chart-load")'),
+  "dependent panels must invalidate before chart history loads");
+
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 assert.equal(
   packageJson.scripts.check.split("node --check phase1-shell.js").length - 1,
@@ -54,3 +63,32 @@ assert.equal(
 );
 
 console.log("Dashboard API contract smoke checks passed.");
+
+const vm = require("node:vm");
+const shell = fs.readFileSync(path.join(root, "phase1-shell.js"), "utf8");
+async function exerciseSearch(payload, expected, expectedMessage) {
+  const status = {textContent:"", hidden:true};
+  const options = {children:[], replaceChildren(fragment){this.children = fragment ? fragment.children : [];}};
+  const input = {value:""};
+  const form = {setAttribute(){}, querySelector(s){return s==="input"?input:s==="datalist"?options:status;}, addEventListener(){}};
+  let endpoint;
+  const document = {
+    querySelector(s){return s==="header"?{append(){}}:{querySelectorAll(){return [];}};},
+    body:{classList:{add(){}}},
+    createElement(tag){return tag==="form"?form:{};},
+    createDocumentFragment(){return {children:[],append(o){this.children.push(o);}};}
+  };
+  vm.runInNewContext(shell,{document,window:{},AbortSignal,fetch:async url=>{endpoint=url;return {ok:true,json:async()=>payload};}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(endpoint,"/v1/universe");
+  assert.deepEqual(options.children.map(x=>x.value),expected);
+  assert.match(status.textContent,expectedMessage);
+}
+(async()=>{
+  const valid={manifest_structurally_validated:true,promotion_allowed:false,membership_authoritatively_verified:false,record_count:2,symbols:["NABIL","CFCL"]};
+  await exerciseSearch(valid,["CFCL","NABIL"],/secondary snapshot; historical data may be unavailable/);
+  await exerciseSearch({...valid,promotion_allowed:true},[],/unavailable/);
+  await exerciseSearch({...valid,symbols:["NABIL","NABIL"]},[],/unavailable/);
+  await exerciseSearch({...valid,record_count:3},[],/unavailable/);
+  await exerciseSearch({...valid,symbols:["NABIL","<invalid>"]},[],/unavailable/);
+})().catch(error=>{console.error(error);process.exitCode=1;});

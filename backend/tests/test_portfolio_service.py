@@ -1,5 +1,6 @@
 import sqlite3
 import tempfile
+from decimal import Decimal
 import unittest
 from datetime import datetime, timezone
 from uuid import UUID
@@ -64,6 +65,36 @@ class PortfolioServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "supported whole share limit"):
             self.tx("BUY", "1E+1000000", "1", "0", "2026-01-01")
         self.assertEqual(service.portfolio_transactions(self.owner, self.portfolio["id"]), [])
+
+    def _insert_legacy_transaction(self, quantity, key=None):
+        with service._connect() as con:
+            con.execute(
+                """INSERT INTO portfolio_transactions
+                   (id,owner,portfolio_id,symbol,side,quantity,price,fees,trade_date,
+                    idempotency_key,created_at,ledger_sequence)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                ("legacy-tx", self.owner, self.portfolio["id"], "CFCL", "BUY",
+                 quantity, "1", "0", "2026-01-01", key,
+                 "2026-01-01T00:00:00+00:00", 1),
+            )
+            con.commit()
+
+    def test_legacy_extreme_quantity_does_not_break_database_access(self):
+        self._insert_legacy_transaction("1E+5000")
+        with service._connect() as con:
+            con.execute("DELETE FROM portfolio_metadata WHERE key='position_balances_v1'")
+            con.execute("DELETE FROM portfolio_position_balances")
+            con.commit()
+        positions = service.portfolio_positions(self.owner, self.portfolio["id"])
+        self.assertEqual(Decimal(positions[0]["quantity"]), Decimal("1E+5000"))
+        self.assertEqual(self.tx("BUY", "5", "1", "0", "2026-01-02")["quantity"], "5")
+
+    def test_exact_replay_of_pre_cap_oversized_transaction_is_preserved(self):
+        self._insert_legacy_transaction("1E+100", key="legacy-replay")
+        replay = self.tx("BUY", "1E+100", "1", "0", "2026-01-01", key="legacy-replay")
+        self.assertEqual(replay["id"], "legacy-tx")
+        with self.assertRaisesRegex(ValueError, "supported whole share limit"):
+            self.tx("BUY", "1E+100", "1", "0", "2026-01-01", key="new-oversized")
 
     def test_holding_preferences_are_owner_scoped_and_updatable(self):
         self.tx("BUY", "5", "100", "0", "2026-01-01")
@@ -259,7 +290,7 @@ class PortfolioServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             service.add_transaction(self.owner, self.portfolio["id"], symbol="bad symbol",
                                     side="BUY", quantity=1, price=1, trade_date="2026-01-01")
-        with self.assertRaisesRegex(ValueError, "quantity exceeds supported whole-share limit"):
+        with self.assertRaisesRegex(ValueError, "quantity exceeds supported whole share limit"):
             service.add_transaction(
                 self.owner, self.portfolio["id"], symbol="CFCL", side="BUY",
                 quantity="1E+1000000", price="100", fees="0", trade_date="2026-01-01",

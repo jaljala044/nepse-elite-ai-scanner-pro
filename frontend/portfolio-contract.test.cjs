@@ -60,4 +60,51 @@ assert.match(html, /Market value and unrealized P&amp;L remain UNKNOWN/,
   "market valuation must remain UNKNOWN without eligible price evidence");
 assert.match(html, /Transactions are append-only/,
   "UI must explain the immutable transaction ledger");
+
+for (const id of [
+  "portfolio-alert-form", "portfolio-alert-symbol", "portfolio-alert-type",
+  "portfolio-alert-threshold", "portfolio-alert-volume", "portfolio-alert-indicator",
+  "portfolio-alert-period", "portfolio-alert-direction", "portfolio-alert-level",
+  "portfolio-alert-enabled", "portfolio-alert-rules",
+  "portfolio-archived-alerts-load", "portfolio-archived-alerts-select",
+  "portfolio-archived-alert-rules"
+]) assert.match(html, new RegExp('id="' + id + '"'), "missing alert control #" + id);
+for (const contract of [
+  '"/alerts"', 'method: "POST"', 'method: "PATCH"', 'method: "DELETE"',
+  'disabled_until_verified_market_feed', 'notification_delivery_enabled !== false',
+  'Evaluation disabled; notifications disabled.'
+]) assert.ok(js.includes(contract), "missing alert UI safety contract: " + contract);
+assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML/,
+  "portfolio and alert content must be rendered through text-safe DOM APIs");
+
 console.log("Private portfolio web contract checks passed.");
+
+assert.match(js, /touchOption\.hidden = type === "indicator_cross"/,
+  "indicator-cross rules must not expose the unsupported Touch direction");
+assert.match(js, /alertDraftPortfolioId/,
+  "alert drafts must remain bound to the portfolio selected when editing began");
+assert.match(js, /const refreshed = await refresh\(target\)/,
+  "alert toggle/delete/create must check the post-write portfolio readback result");
+assert.match(js, /state\.generation !== generation \+ 1/,
+  "stale alert completions must not update a newer portfolio selection");
+assert.match(js, /alerts = await request\("\/v1\/portfolios\/" \+ encoded \+ "\/alerts"\)/,
+  "alert endpoint must be fetched separately from core portfolio readback");
+assert.match(js, /Alert settings are temporarily unavailable/,
+  "alert endpoint failure must not hide the ledger or other core portfolio data");
+assert.match(js, /alertCreateAttempt/,
+  "uncertain alert creates must retain a retry identity until exact readback succeeds");
+assert.match(js, /idempotency_key: state\.alertCreateAttempt\.key/,
+  "alert create requests must send the stable idempotency token");
+assert.match(js, /v1\/portfolios\/archived/,
+  "owners must be able to discover archived portfolios for alert cleanup");
+assert.match(js, /Delete archived alert rule/,
+  "owners must be able to reclaim alert quota from archived portfolios");
+assert.match(js, /"portfolio-alert-form"/,
+  "authentication loss must reset unsaved private alert drafts");
+assert.match(html, /id="portfolio-alert-status"/,
+  "alert endpoint availability must be communicated independently of ledger status");
+
+assert.match(html, /id="chart-period-supertrend"/,
+  "portfolio UI changes must preserve the Supertrend period control used by saved layouts");
+assert.match(html, /id="chart-supertrend-multiplier"/,
+  "portfolio UI changes must preserve the Supertrend multiplier control used by saved layouts");

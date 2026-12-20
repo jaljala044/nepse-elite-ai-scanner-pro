@@ -160,6 +160,7 @@ class PortfolioAlertRuleCreate(BaseModel):
     rule_type: str
     config: dict
     enabled: StrictBool = False
+    idempotency_key: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class PortfolioAlertRuleEnabled(BaseModel):
@@ -210,7 +211,7 @@ def create_alert_rule(portfolio_id: str, payload: PortfolioAlertRuleCreate,
         result = service.create_alert_rule(
             _owner(request), portfolio_id, symbol=payload.symbol,
             rule_type=payload.rule_type, config=payload.config,
-            enabled=payload.enabled,
+            enabled=payload.enabled, idempotency_key=payload.idempotency_key,
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc

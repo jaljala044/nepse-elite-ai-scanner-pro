@@ -214,7 +214,7 @@ class RecoveryOverlayTests(unittest.TestCase):
         socrateai = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
         samir = "c20b9980baab0ab92dbba8c269d24d302188bc3f"
         history = "c87b9d774fdd3ee46c3e96af9b72c810347ef47f"
-        raw = {"Date": "2016-11-13", "Open": "303", "High": "302", "Low": "295", "Close": "301", "Volume": "7990"}
+        raw = {"Open": "303", "High": "302", "Low": "295", "Close": "301", "Volume": "7990"}
         floor = {
             "symbol": "AHPC", "date": "2016-11-13",
             "source_row": {
@@ -256,7 +256,8 @@ class RecoveryOverlayTests(unittest.TestCase):
         self.assertEqual(row["disposition"], "floor_transaction_reconstructed")
         self.assertEqual(row["raw_source"]["ohlcv"], raw)
         self.assertNotIn("raw_ohlcv", row["raw_source"])
-        self.assertEqual(row["raw_source"]["ohlcv"]["Date"], row["trade_date"])
+        self.assertNotIn("Date", row["raw_source"]["ohlcv"])
+        self.assertEqual(row["raw_source"]["audited_trade_date"], row["trade_date"])
 
     def test_floor_reconstruction_must_match_an_audited_source_occurrence(self):
         smc = "ef9e217cd143f840ab22521b51293284d8e7a063"

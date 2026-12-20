@@ -92,6 +92,7 @@ class LedgerValidationTests(unittest.TestCase):
             "unresolved": 1331,
             "resolved_with_user_authoritative_evidence": 0,
             "resolved_with_nepse_field_evidence": 1,
+            "resolved_with_owner_authorized_field_mapping": 0,
         }
         with tempfile.TemporaryDirectory() as tmp:
             jp, cp = write_fixture(Path(tmp), records, counts)

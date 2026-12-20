@@ -279,6 +279,7 @@ def build_ledger(report: dict[str, Any], *, external_report: dict[str, Any] | No
             "unresolved": sum(row["disposition"] == "quarantined_unresolved" for row in records),
             "resolved_with_user_authoritative_evidence": sum(row["disposition"] == "resolved_with_user_authoritative_evidence" for row in records),
             "resolved_with_nepse_field_evidence": sum(row["disposition"] == "resolved_with_nepse_field_evidence" for row in records),
+            "resolved_with_owner_authorized_field_mapping": sum(row["disposition"] == "resolved_with_owner_authorized_field_mapping" for row in records),
         },
         "exceptions": records,
     }

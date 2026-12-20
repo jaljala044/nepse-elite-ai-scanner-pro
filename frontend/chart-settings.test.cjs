@@ -156,7 +156,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  const pendingSecond=boot(pendingStore,false,false,undefined,pendingFetch);await pendingSecond.settle();await pendingSecond.settle();
  assert.equal(pendingRevision,1);assert.equal(JSON.parse(pendingStore.get(syncStateKey)).dirty,false);
  assert.equal(pendingStore.get(ownerBindingKey),ownerA);
- assert.equal(JSON.parse(pendingStore.get(key)).periods.rsi,23);
+ assert.equal(JSON.parse(pendingStore.get(accountSnapshotKey)).settings.periods.rsi,23);
  assert.match(pendingSecond.element("chart-settings-status").textContent,/synchronized/);
  assert.match(pendingSecond.element("chart-layout-status").textContent,/synchronized/);
  // A second tab's edit advances the shared persisted generation while the first
@@ -242,7 +242,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).settings.periods.rsi,31);
  await unboundApp.fire("chart-sync-keep-local","click");await unboundApp.settle();await unboundApp.settle();
  assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(unboundStore.get(ownerBindingKey),ownerB);
- assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
+ assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).settings.periods.rsi,31);
 
  // A stale startup response from a slower tab cannot overwrite a newer installed account revision.
  const staleStore=new Map();
@@ -255,10 +255,10 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  await oldSnapshotStarted;
  const newSnapshotApp=boot(staleStore,false,false,undefined,newSnapshotFetch);
  await newSnapshotApp.settle();await newSnapshotApp.settle();
- assert.equal(JSON.parse(staleStore.get("nepse.chart.account-revision.v1")).revision,2);
+ assert.equal(JSON.parse(staleStore.get(accountSnapshotKey)).revision,2);
  releaseOldSnapshot();await oldSnapshotApp.settle();await oldSnapshotApp.settle();
  assert.equal(JSON.parse(staleStore.get(accountSnapshotKey)).settings.periods.rsi,32);
- assert.equal(JSON.parse(staleStore.get("nepse.chart.account-revision.v1")).revision,2);
+ assert.equal(JSON.parse(staleStore.get(accountSnapshotKey)).revision,2);
 
  // An incomplete startup snapshot write rolls back all keys, not just the first setting.
  const startupRollbackStore=new Map();

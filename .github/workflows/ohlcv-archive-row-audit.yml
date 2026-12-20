@@ -103,6 +103,7 @@ permissions:
 
 jobs:
   audit:
+    needs: historical-floorsheet-verify
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -379,7 +380,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Upload research-only OHLCV correction candidates
-        if: always() && hashFiles('data/reports/ohlcv-third-party-correction-candidates.json') != '' && hashFiles('data/reports/ohlcv-third-party-correction-candidates.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.json') != '' && hashFiles('data/reports/ohlcv-recovery-unresolved.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.validated') != ''
+        if: always() && hashFiles('data/reports/ohlcv-third-party-correction-candidates.json') != '' && hashFiles('data/reports/ohlcv-third-party-correction-candidates.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.json') != '' && hashFiles('data/reports/ohlcv-recovery-unresolved.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.validated') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay-validation.validated') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: nepse-ohlcv-third-party-correction-candidates

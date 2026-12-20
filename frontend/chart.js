@@ -318,16 +318,30 @@ function validStoredPreferenceIdentity(value,max){
 function validPreferenceIdentity(value,max){
  return validStoredPreferenceIdentity(value,max)&&![...value].some(ch=>ch.charCodeAt(0)<32||ch.charCodeAt(0)===127);
 }
-function remoteLayoutsValid(layouts){
- if(!Array.isArray(layouts)||layouts.length>20)return false;
+function escapedLayoutName(value){
+ return [...String(value)].map(ch=>{
+  const code=ch.charCodeAt(0);
+  return code<32||code===127?"\\\\u"+code.toString(16).padStart(4,"0"):ch;
+ }).join("");
+}
+function remoteLayoutsError(layouts){
+ if(!Array.isArray(layouts)||layouts.length>20)return "The saved chart layout list is invalid.";
  const ids=new Set(),names=new Set();
  for(const entry of layouts){
-  if(!entry||!validPreferenceIdentity(entry.id,128)||!validPreferenceIdentity(entry.name,40)||!validLayout(normalizeLegacyLayout(entry.layout)))return false;
-  if(ids.has(entry.id)||names.has(entry.name))return false;
+  if(!entry)return "A saved chart layout is invalid.";
+  if(typeof entry.name==="string"&&!validPreferenceIdentity(entry.name,40)){
+   return "Saved layout \""+escapedLayoutName(entry.name)+"\" contains an unsupported control character or name. Rename or delete it before syncing.";
+  }
+  if(!validPreferenceIdentity(entry.id,128)||!validStoredPreferenceIdentity(entry.name,40)||!validLayout(normalizeLegacyLayout(entry.layout))){
+   return "Saved layout \""+escapedLayoutName(entry.name??"")+" \" is invalid. Repair or delete it before syncing.";
+  }
+  if(ids.has(entry.id))return "Saved chart layouts contain duplicate IDs.";
+  if(names.has(entry.name))return "Saved chart layouts contain duplicate names.";
   ids.add(entry.id);names.add(entry.name);
  }
- return true;
+ return null;
 }
+function remoteLayoutsValid(layouts){return remoteLayoutsError(layouts)===null;}
 async function remoteRequest(method,payload){
  const options={method,credentials:"same-origin",cache:"no-store",headers:{},signal:AbortSignal.timeout(8000)};
  if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
@@ -401,7 +415,8 @@ async function syncRemotePreferences(){
    if(dirty.ownerKey!==currentOwnerKey||dirty.baseRevision!==remoteRevision)throw Error("Pending preference changes belong to a different account or base revision.");
    const settings=readLocalSettings();
    const layouts=readLayouts();
-   if(!settings||!remoteLayoutsValid(layouts))throw Error("Local preference snapshot is invalid");
+   const layoutsError=remoteLayoutsError(layouts);
+   if(!settings||layoutsError)throw Error(layoutsError||"Local preference settings snapshot is invalid");
    return {generation:dirty.generation,snapshot:{schema_version:1,settings,layouts}};
   });
   if(!captured)return true;
@@ -509,6 +524,8 @@ async function resolveRemoteConflict(choice){
      const runtime={remoteRevision,remoteReady,remoteConflict,currentOwnerKey};
      try{
       const settings=readLocalSettings(),layouts=readLayouts();
+      const layoutsError=remoteLayoutsError(layouts);
+      if(layoutsError)throw Error(layoutsError);
       currentOwnerKey=latest.owner_key;remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
       markRemoteDirty({baseRevision:latest.revision,clearBlocked:true});
       writeAccountSnapshot({version:1,settings,layouts,ownerKey:latest.owner_key,revision:latest.revision});
@@ -607,6 +624,8 @@ async function initializeRemotePreferences(){
     if(readSyncGeneration()!==startingSharedGeneration||readRemoteDirty())return {changed:true};
     const localSettings=readLocalSettings()||defaultSettings();
     let localLayouts=[];try{localLayouts=readLayouts();}catch{localLayouts=[];}
+    const layoutsError=remoteLayoutsError(localLayouts);
+    if(layoutsError)throw Error(layoutsError);
     const beforeSnapshot=localStorage.getItem(accountSnapshotKey);
     const beforeSyncState=localStorage.getItem(syncStateKey);
     const generation=markRemoteDirty({baseRevision:remote.revision});

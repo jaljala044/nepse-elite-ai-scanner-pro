@@ -96,6 +96,22 @@ def _valid_levels(plan):
     }
 
 
+def _exit_confirmed_for_horizon(structure, horizon):
+    """Read horizon-scoped exits; legacy top-level flags are symbol-wide."""
+    scoped = structure.get("exit_by_horizon")
+    if isinstance(scoped, dict):
+        horizon_exit = scoped.get(horizon)
+        if isinstance(horizon_exit, dict) and any(
+            horizon_exit.get(key) is True for key in (
+                "distribution_confirmed", "breakdown_confirmed", "invalidation_triggered"
+            )
+        ):
+            return True
+    return any(structure.get(key) is True for key in (
+        "distribution_confirmed", "breakdown_confirmed", "invalidation_triggered"
+    ))
+
+
 def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
                      holding=False):
     """Return one horizon decision. All missing/invalid gates fail closed."""
@@ -152,7 +168,7 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
         reasons.extend(hard_failures)
     elif raw_coverage < 1.0:
         reasons.append("all_eight_stage2_components_required_for_trade_decision")
-    elif structure.get("distribution_confirmed") is True or structure.get("breakdown_confirmed") is True or structure.get("invalidation_triggered") is True:
+    elif _exit_confirmed_for_horizon(structure, horizon):
         reasons.append("confirmed_distribution_breakdown_or_invalidation")
         if holding:
             action, subtype = "SELL", "SELL_NOW"
@@ -190,9 +206,7 @@ def evaluate_horizon(symbol, horizon, stage1, stage2, plan, evidence_refs=None,
         reasons.append("all_stage1_and_horizon_trade_gates_passed")
 
     if action == "NO_TRADE" and holding and not hard_failures and not (
-        structure.get("distribution_confirmed") is True
-        or structure.get("breakdown_confirmed") is True
-        or structure.get("invalidation_triggered") is True
+        _exit_confirmed_for_horizon(structure, horizon)
     ):
         action, subtype = "HOLD", "HOLD_WITH_CAUTION"
 

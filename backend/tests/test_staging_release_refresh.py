@@ -50,7 +50,8 @@ class RefreshTests(unittest.TestCase):
         source = backup.read_text(encoding="utf-8")
         self.assertIn('/current/market.duckdb.release-receipts', source)
         self.assertIn('/recovery/market.duckdb.release-receipts', source)
-        self.assertIn('cp -an "$src/." "$dst/"', source)
+        self.assertIn('cmp -s "$item" "$dst/$name"', source)
+        self.assertIn('cp -a "$item" "$dst/"', source)
 
     def test_importer_is_packaged_in_research_image(self):
         dockerfile = SCRIPT.parents[1] / "Dockerfile.research"

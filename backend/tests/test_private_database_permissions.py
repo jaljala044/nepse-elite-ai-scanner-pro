@@ -120,8 +120,8 @@ class PrivateDatabasePermissionTests(unittest.TestCase):
                     victim = Path(base) / "victim.sqlite3"
                     original = module.prepare_private_sqlite
 
-                    def prepare_then_swap(target, _original=original, _path=path, _victim=victim):
-                        prepared = _original(target)
+                    def prepare_then_swap(target, *args, _original=original, _path=path, _victim=victim, **kwargs):
+                        prepared = _original(target, *args, **kwargs)
                         if prepared.name == _path.name and prepared.parent == _path.parent:
                             prepared.unlink()
                             prepared.symlink_to(_victim)

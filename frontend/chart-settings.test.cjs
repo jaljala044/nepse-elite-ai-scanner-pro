@@ -30,12 +30,9 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
 }
 (async()=>{
  const store=new Map(),app=boot(store);
- app.element("chart-period-rsi").value="11";
- app.element("chart-period-rsi-smoothing").value="7";
- app.element("chart-period-bands").value="30";
- app.element("chart-band-multiplier").value="2.5";
- app.element("chart-color-bands").value="#123abc";
- for(const id of ["chart-period-rsi","chart-period-rsi-smoothing","chart-period-bands","chart-band-multiplier","chart-color-bands"])await app.fire(id,"input");
+ for(const [id,value] of [["chart-period-rsi","11"],["chart-period-rsi-smoothing","7"],["chart-period-bands","30"],["chart-band-multiplier","2.5"],["chart-color-bands","#123abc"]]){
+  app.element(id).value=value;await app.fire(id,"input");
+ }
  assert.equal(app.element("chart-period-bands").value,"30","test input draft is present before visibility change");
  app.element("chart-bands").checked=true;await app.fire("chart-bands","change");
  assert.equal(app.element("chart-period-bands").value,"30","visibility save must preserve the unapplied period draft");

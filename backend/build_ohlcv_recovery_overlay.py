@@ -379,15 +379,13 @@ def build_overlay(
                     else:
                         disposition = "conflict_without_socrateai_candidate"
         elif status == "secondary_date_row_missing":
-            if candidate is not None:
-                values = candidate.get("candidate_evidence", {}).get("values", {})
-                if _valid_candidate_ohlcv(values):
-                    disposition = "owner_approved_secondary_date_missing_candidate"
-                    selected_values = values
-                else:
-                    disposition = "secondary_date_missing_candidate_invalid_ohlcv"
-            else:
-                disposition = "secondary_date_missing"
+            # A valid third-party candle cannot replace missing same-session
+            # corroboration. Retain the candidate as evidence, but quarantine it.
+            disposition = (
+                "secondary_date_missing_candidate_quarantined"
+                if candidate is not None
+                else "secondary_date_missing"
+            )
         elif status == "secondary_date_duplicate_ambiguous":
             disposition = "secondary_date_duplicate_ambiguous"
         elif status == "secondary_symbol_file_missing":
@@ -490,7 +488,6 @@ def build_overlay(
         "secondary_fields_match_candidate_open_in_range",
         "secondary_duplicate_identical_candidate_open_in_range",
         "secondary_duplicate_ambiguous_candidate_disambiguated",
-        "owner_approved_secondary_date_missing_candidate",
         "secondary_archive_resolves_missing_candidate_with_raw_open",
         "secondary_fields_override_candidate_non_open_conflict",
         "secondary_archive_resolves_mixed_conflict_with_raw_open",
@@ -509,9 +506,9 @@ def build_overlay(
     return {
         "schema_version": "1.0",
         "mode": "research_only_field_recovery_overlay",
-        "owner_approval": {
-            "policy": "secondary-date-missing candidates may be accepted into the research overlay when pinned provenance and OHLCV geometry pass",
-            "authorization": "user instruction received 2026-12-19",
+        "disposition_policy": {
+            "secondary_date_missing": "unresolved_quarantined_even_if_third_party_candidate_geometry_is_valid",
+            "authority": "latest owner directive 2026-12-20",
             "canonical_promotion_allowed": False,
             "training_use_allowed": False,
             "production_use_allowed": False,

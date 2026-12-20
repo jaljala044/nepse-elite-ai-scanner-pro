@@ -164,9 +164,9 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         })
         self.assertEqual(conflict["resolution_evidence"]["archive_agreed_fields"], {"open": "483.00"})
         self.assertEqual(conflict["resolution_evidence"]["omitted_fields"], ["open"])
-        self.assertEqual(conflict["resolution_evidence"]["archive_sources"]["source-a"]["file_sha256"],
+        self.assertEqual(conflict["resolution_evidence"]["archive_sources"]["jaljala044/nepse-history-starter"]["file_sha256"],
                          "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3")
-        self.assertEqual(conflict["resolution_evidence"]["archive_sources"]["source-b"]["file_sha256"],
+        self.assertEqual(conflict["resolution_evidence"]["archive_sources"]["jaljala044/nepse-smc-data"]["file_sha256"],
                          "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662")
         self.assertEqual(conflict["resolution_evidence"]["source_response_sha256"],
                          "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d")

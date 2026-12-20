@@ -39,6 +39,10 @@ assert.deepEqual(allocation([
 ]), []);
 assert.equal(allocation([{ symbol: "INVALID_CLOSED", quantity: "0", cost_basis: "1" }]), null);
 assert.equal(allocation([{ symbol: "INVALID_OPEN", quantity: "2", cost_basis: "0" }]), null);
+assert.deepEqual(allocation([
+  { symbol: "CLOSEDNUM", quantity: 0, cost_basis: 0 },
+  { symbol: "OPENNUM", quantity: 10, cost_basis: "1000" }
+]), [{ symbol: "OPENNUM", cost_basis: "1000", share_bps: 10000 }]);
 const thirds = allocation([{symbol:"AAA",cost_basis:"1"},{symbol:"BBB",cost_basis:"1"},{symbol:"CCC",cost_basis:"1"}]);
 assert.deepEqual(thirds,[{symbol:"AAA",cost_basis:"1",share_bps:3334},{symbol:"BBB",cost_basis:"1",share_bps:3333},{symbol:"CCC",cost_basis:"1",share_bps:3333}]);
 assert.equal(thirds.reduce((sum,item)=>sum+item.share_bps,0),10000);

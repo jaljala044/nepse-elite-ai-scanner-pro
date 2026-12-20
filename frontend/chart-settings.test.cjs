@@ -243,7 +243,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(unboundPuts,0);assert.equal(unboundApp.element("chart-sync-conflict").hidden,false);
  assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).settings.periods.rsi,31);
  await unboundApp.fire("chart-sync-keep-local","click");await unboundApp.settle();await unboundApp.settle();
- assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(unboundStore.get(ownerBindingKey),ownerB);
+ assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).ownerKey,ownerB);
  assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).settings.periods.rsi,31);
 
  // A stale startup response from a slower tab cannot overwrite a newer installed account revision.
@@ -355,6 +355,12 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  await refusedApp.settle();await refusedApp.fire("chart-sync-keep-local","click");await refusedApp.settle();await refusedApp.settle();
  assert.equal(refusedPuts,1);
  assert.equal(JSON.parse(refusedStore.get("nepse.chart.account-sync.v1")).blocked,true);
+ // Ordinary edits cannot clear the explicit retry block after a refused save.
+ refusedApp.element("chart-period-rsi").value="12";
+ await refusedApp.fire("chart-period-rsi","input");
+ await refusedApp.fire("chart-settings-apply","click");
+ assert.equal(JSON.parse(refusedStore.get("nepse.chart.account-sync.v1")).blocked,true);
+ assert.equal(refusedPuts,1);
  const refusedReload=boot(refusedStore,false,false,undefined,refusedFetch);
  await refusedReload.settle();await refusedReload.settle();
  assert.equal(refusedPuts,1);

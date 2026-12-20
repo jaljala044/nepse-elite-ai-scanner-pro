@@ -564,9 +564,6 @@ def write_recovery_outputs(report: dict[str, Any], output_path: Path) -> None:
         if row["research_candidate_ohlcv"] is None
         and row["disposition"] != "non_trading_session_excluded"
     ]
-    # Invalidate any previous completion marker before replacing either member.
-    manifest_path.unlink(missing_ok=True)
-    output_path.unlink(missing_ok=True)
     try:
         with csv_temp.open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=["symbol", "trade_date", "disposition"])
@@ -595,7 +592,10 @@ def write_recovery_outputs(report: dict[str, Any], output_path: Path) -> None:
             },
         }
         manifest_temp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        # The manifest is published last and is the sole pair-completeness marker.
+        # Keep the previous checksummed pair intact until every replacement member
+        # has been staged and verified. From this point onward, the manifest is
+        # invalidated before either member changes and is republished last.
+        manifest_path.unlink(missing_ok=True)
         csv_temp.replace(unresolved_path)
         json_temp.replace(output_path)
         manifest_temp.replace(manifest_path)

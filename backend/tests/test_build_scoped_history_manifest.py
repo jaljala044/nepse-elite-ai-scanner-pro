@@ -177,7 +177,12 @@ class ScopedHistoryManifestTests(unittest.TestCase):
         self.assertTrue(all(
             "evaluated_security_identity_mismatch" in row["blockers"]
             for row in manifest["records"]))
-
+        self.assertTrue(all(
+            row["scope"] is None
+            and row["coverage"] is None
+            and row["evidence_sha256"] is None
+            and row["segment"] is None
+            for row in manifest["records"]))
 
     def test_snapshot_after_evaluation_cutoff_is_rejected(self):
         self.universe.write_text(

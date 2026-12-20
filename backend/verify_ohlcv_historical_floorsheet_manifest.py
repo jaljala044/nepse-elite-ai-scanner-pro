@@ -110,6 +110,11 @@ def verify_manifest(manifest: dict[str, Any], source_root: Path) -> dict[str, in
             ("daily_ohlcv_path", "daily_ohlcv_git_blob_sha", "daily_ohlcv_record_count"),
         ):
             dated_path = assert_session_path(evidence[path_key], day, path_key)
+            expected_root = "floorsheet" if path_key == "floorsheet_path" else "ohlcv"
+            expected_path = Path("data") / expected_root / day[:4] / f"{day}.csv"
+            if dated_path != expected_path:
+                label = "floorsheet" if expected_root == "floorsheet" else "daily OHLCV"
+                raise ValueError(f"{label} evidence path must be {expected_path}: {dated_path}")
             path = source_root / str(dated_path)
             if git_blob_sha(path) != evidence[hash_key]:
                 raise ValueError(f"non-trading file Git blob SHA mismatch: {evidence[path_key]}")

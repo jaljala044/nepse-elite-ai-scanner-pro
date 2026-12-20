@@ -48,7 +48,7 @@ def _connect(path=None, *, session_identity=None, initialize=True):
     # at 0600 before SQLite opens it and tighten the parent directory only when
     # the service account owns it. An externally managed volume the service
     # cannot chmod must not break accounting; the 0600 file keeps it private.
-    prepare_private_sqlite(path)
+    prepare_private_sqlite(path, create=session_identity is None)
     # Revalidate immediately before SQLite resolves the path by name.
     verify_private_sqlite(path)
     identity = private_file_identity(path)

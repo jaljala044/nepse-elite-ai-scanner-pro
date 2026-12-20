@@ -302,6 +302,52 @@ jobs:
             --input data/reports/ohlcv-recovery-evidence-overlay.json \
             --output data/reports/ohlcv-recovery-evidence-overlay-validation.json
           touch data/reports/ohlcv-recovery-evidence-overlay-validation.validated
+      - name: Verify complete checksummed recovery JSON and unresolved CSV pair
+        if: always() && hashFiles('data/reports/ohlcv-recovery-evidence-overlay-validation.validated') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.manifest.json') != ''
+        run: |
+          python - <<'PY'
+          import csv
+          import hashlib
+          import json
+          from pathlib import Path
+
+          root = Path("data/reports")
+          json_path = root / "ohlcv-recovery-evidence-overlay.json"
+          csv_path = root / "ohlcv-recovery-unresolved.csv"
+          manifest_path = root / "ohlcv-recovery-evidence-overlay.manifest.json"
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          assert manifest.get("schema") == "nepse_ohlcv_recovery_artifact_manifest.v1", manifest
+          assert manifest.get("complete") is True, manifest
+          assert set(manifest.get("files", {})) == {json_path.name, csv_path.name}, manifest
+          for path in (json_path, csv_path):
+              assert path.is_file() and path.stat().st_size > 0, path
+              entry = manifest["files"][path.name]
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              assert entry.get("sha256") == digest, (path, entry, digest)
+              assert entry.get("size_bytes") == path.stat().st_size, (path, entry)
+          report = json.loads(json_path.read_text(encoding="utf-8"))
+          rows = report.get("rows")
+          assert isinstance(rows, list) and len(rows) == manifest.get("row_count"), manifest
+          unresolved = [
+              (row["symbol"], row["trade_date"], row["disposition"])
+              for row in rows
+              if row.get("research_candidate_ohlcv") is None
+              and row.get("disposition") != "non_trading_session_excluded"
+          ]
+          with csv_path.open(newline="", encoding="utf-8") as stream:
+              csv_rows = list(csv.DictReader(stream))
+          actual = [(row["symbol"], row["trade_date"], row["disposition"]) for row in csv_rows]
+          assert actual == unresolved, {"csv_rows": len(actual), "expected_rows": len(unresolved)}
+          assert len(csv_rows) == manifest.get("unresolved_row_count"), manifest
+          print(json.dumps({
+              "pair_manifest_valid": True,
+              "json_rows": len(rows),
+              "unresolved_rows": len(csv_rows),
+              "json_sha256": manifest["files"][json_path.name]["sha256"],
+              "csv_sha256": manifest["files"][csv_path.name]["sha256"],
+          }, indent=2))
+          PY
+          touch data/reports/ohlcv-recovery-artifact-pair.validated
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()
         run: |
@@ -380,7 +426,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Upload research-only OHLCV correction candidates
-        if: always() && hashFiles('data/reports/ohlcv-third-party-correction-candidates.json') != '' && hashFiles('data/reports/ohlcv-third-party-correction-candidates.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.json') != '' && hashFiles('data/reports/ohlcv-recovery-unresolved.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.validated') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay-validation.validated') != ''
+        if: always() && hashFiles('data/reports/ohlcv-third-party-correction-candidates.json') != '' && hashFiles('data/reports/ohlcv-third-party-correction-candidates.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.json') != '' && hashFiles('data/reports/ohlcv-recovery-unresolved.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.manifest.json') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.validated') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay-validation.validated') != '' && hashFiles('data/reports/ohlcv-recovery-artifact-pair.validated') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: nepse-ohlcv-third-party-correction-candidates
@@ -389,6 +435,7 @@ jobs:
             data/reports/ohlcv-third-party-correction-candidates.csv
             data/reports/ohlcv-recovery-evidence-overlay.json
             data/reports/ohlcv-recovery-unresolved.csv
+            data/reports/ohlcv-recovery-evidence-overlay.manifest.json
             data/reports/ohlcv-recovery-evidence-overlay-validation.json
           if-no-files-found: error
           retention-days: 90

@@ -96,17 +96,18 @@ async function main(){
   await page.locator('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]').scrollIntoViewIfNeeded();
   const drawingPoint=await page.locator("#price-chart").evaluate(svg=>{
     const min=Number(svg.getAttribute("data-price-scale-min")),max=Number(svg.getAttribute("data-price-scale-max"));
+    const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
     const price=110;
     if(!Number.isFinite(min)||!Number.isFinite(max)||max<=min||price<min||price>max)throw new Error("110 is outside the expanded chart scale");
     const y=310-(price-min)/(max-min)*290;
-    const screen=new DOMPoint(500,y).matrixTransform(svg.getScreenCTM());
+    const screen=new DOMPoint(500,y).matrixTransform(overlay.getScreenCTM());
     return {price,y,clientX:screen.x,clientY:screen.y};
   });
   await page.locator("#price-chart").evaluate(svg=>{
     const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
     overlay.addEventListener("click",event=>{
       const min=Number(svg.getAttribute("data-price-scale-min")),max=Number(svg.getAttribute("data-price-scale-max"));
-      const matrix=svg.getScreenCTM(),q=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+      const matrix=overlay.getScreenCTM(),q=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
       window.__clickedPrice=min+(310-q.y)/290*(max-min);
       window.__clickedHalfPixelPrice=(max-min)/(290*Math.abs(matrix.d))/2;
     },{capture:true,once:true});

@@ -98,7 +98,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  await layout.fire("chart-layout-save","click");
  const savedLayouts=JSON.parse(layoutStore.get(layoutKey));
  assert.equal(savedLayouts.length,1);assert.equal(savedLayouts[0].name,"Swing");
- layout.element("chart-period-rsi").value="21";await layout.fire("chart-settings-apply","click");
+ layout.element("chart-period-rsi").value="21";await layout.fire("chart-period-rsi","input");await layout.fire("chart-settings-apply","click");
  await layout.fire("chart-layout-load","click");
  assert.equal(Number(layout.element("chart-period-rsi").value),14);
  await layout.fire("chart-layout-delete","click");

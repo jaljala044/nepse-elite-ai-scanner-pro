@@ -82,11 +82,47 @@ class RecoveryOverlayTests(unittest.TestCase):
         secondary = {"high": "10", "low": "8", "close": "9", "volume": "100"}
         self.assertEqual(_matches_candidate_to_secondary(candidate, secondary), (True, False))
 
-    def test_owner_approved_missing_date_candidate_requires_valid_ohlcv(self):
-        valid = {"open": "9", "high": "10", "low": "8", "close": "9", "volume": "100"}
-        invalid = {"open": "11", "high": "10", "low": "8", "close": "9", "volume": "100"}
-        self.assertTrue(_valid_candidate_ohlcv(valid))
-        self.assertFalse(_valid_candidate_ohlcv(invalid))
+    def test_valid_candidate_with_missing_secondary_date_stays_quarantined(self):
+        smc = "ef9e217cd143f840ab22521b51293284d8e7a063"
+        sarojrana = "244b9225ebf73bc84c043691f3ab9751e4415e69"
+        socrateai = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
+        samir = "c20b9980baab0ab92dbba8c269d24d302188bc3f"
+        candidate_values = {"open": "9", "high": "10", "low": "8", "close": "9", "volume": "100"}
+        report = build_overlay(
+            {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": [{
+                "symbol": "AAA", "trade_date": "2019-01-02",
+                "status": "secondary_date_row_missing",
+                "secondary_values": {},
+                "smc_source_commit": smc,
+                "smc_source_path": "03_stock_charts_ohlcv/AAA_OHLCV.csv",
+                "smc_source_file_sha256": "a" * 64,
+                "smc_source_csv_line": 2,
+                "smc_raw_ohlcv": {"Date": "2019-01-02", "Open": "8", "High": "10", "Low": "8", "Close": "9", "Volume": "100"},
+                "secondary_source_repository": "sarojrana/nepse-data",
+                "secondary_source_commit": sarojrana,
+                "secondary_source_path": "data/AAA_2000-01-01_2021-12-31.csv",
+            }]},
+            {"external_source": {"commit_sha": socrateai}, "candidates": [{
+                "symbol": "AAA", "trade_date": "2019-01-02",
+                "candidate_evidence": {
+                    "repository": "socrateai-official/nepse-open-data",
+                    "commit_sha": socrateai,
+                    "path": "ohlc_unadjusted_stock/unadj_2019-01-02.csv",
+                    "file_sha256": "b" * 64,
+                    "values": candidate_values,
+                },
+            }]},
+            {"source_repositories": {"socrateai": {"commit_sha": socrateai},
+                                     "samir": {"commit_sha": samir}}, "records": []},
+            require_complete_inventory=False,
+        )
+        row = report["rows"][0]
+        self.assertEqual(row["disposition"], "secondary_date_missing_candidate_quarantined")
+        self.assertIsNone(row["research_candidate_ohlcv"])
+        self.assertIsNone(row["selected_field_sources"])
+        self.assertEqual(row["candidate_source"]["values"], candidate_values)
+        self.assertEqual(report["summary"]["evidence_backed_candidate_rows"], 0)
+        self.assertEqual(report["summary"]["unresolved_rows"], 1)
 
     def test_ambiguous_secondary_rows_can_be_disambiguated_by_candidate(self):
         candidate = {"candidate_evidence": {"values": {

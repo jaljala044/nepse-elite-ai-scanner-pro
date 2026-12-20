@@ -504,7 +504,7 @@ def assert_private_file_identity(path: Path, identity: PrivateFileIdentity,
     a descriptor table the check degrades to the inode comparison and the
     residual is documented rather than hidden.
     """
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     # A replaced *parent* can redirect the final path while the leaf inode
     # still matches (rename the directory, leave a symlink in its place).
     _audit_ancestors(absolute)
@@ -560,7 +560,7 @@ def verify_private_sqlite(path: Path) -> Path:
     ``O_NOFOLLOW`` and re-checking the inode here refuses the replacement; the
     remaining interval is microsecond-scale and documented as residual.
     """
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _reject_symlinked_ancestors(absolute)
     parent_fd = _open_parent_directory(absolute)
     try:
@@ -591,7 +591,7 @@ def prepare_private_sqlite(path: Path, *, create: bool = True) -> Path:
     """Apply the private-file contract; guarded sessions can require an existing inode.""""
 
     path = Path(path)
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _reject_symlinked_ancestors(absolute)
     _audit_ancestors(absolute)
     prepare_directory(absolute.parent)

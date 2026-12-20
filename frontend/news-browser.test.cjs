@@ -70,6 +70,16 @@ async function main(){
     assert.match(await page.locator("#news-status").textContent(),/1 headlines/);
     assert.match(await page.locator("#news-status").textContent(),/next bounded refresh/);
 
+    const callsBeforeGlobalSelection=calls.length;
+    await page.locator("#phase1-symbol-search").fill("NABIL");
+    await page.locator(".phase1-search button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#sd-news-status").textContent.includes("NABIL"));
+    assert.equal(await page.locator("#chart-symbol").inputValue(),"NABIL");
+    assert.equal(await page.locator("#news-symbol").inputValue(),"NABIL");
+    assert.equal(await page.locator("#stock-detail-selection-status").textContent().catch(()=>""),"");
+    assert.equal(calls.length,callsBeforeGlobalSelection,"global symbol selection must not silently issue a company-news query");
+    assert.match(await page.locator("#sd-news-status").textContent(),/load when Company News is opened/);
+
     await page.locator("#news-symbol").fill("NABIL");
     await page.locator("#news-publisher").selectOption("artha_kendra");
     await page.locator("#news-category").selectOption("Dividend / bonus");

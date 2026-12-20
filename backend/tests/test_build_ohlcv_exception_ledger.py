@@ -105,7 +105,7 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertFalse(conflict["resolution_evidence"]["canonical_promotion_allowed"])
         self.assertFalse(conflict["resolution_evidence"]["raw_source_rows_modified"])
 
-    def test_five_user_records_and_three_nepse_field_scoped_records_are_allowlisted(self):
+    def test_five_user_records_and_two_nepse_field_scoped_records_are_allowlisted(self):
         expected = {
             ("BGWT", "2025-07-28"), ("MEHL", "2025-07-28"),
             ("RAWA", "2025-07-28"), ("RHGCL", "2025-07-28"),
@@ -113,12 +113,10 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         }
         self.assertEqual(set(USER_AUTHORITATIVE_RESOLUTIONS), expected)
         self.assertEqual(set(FIELD_SCOPED_NEPSE_RESOLUTIONS), {
-            ("API", "2026-11-19"), ("RHGCL", "2026-11-19"), ("HRL", "2026-11-19"),
+            ("API", "2026-11-19"), ("RHGCL", "2026-11-19"),
         })
         self.assertEqual(FIELD_SCOPED_NEPSE_RESOLUTIONS[("RHGCL", "2026-11-19")]["supported_fields"]["close"], "258.00")
-        self.assertEqual(FIELD_SCOPED_NEPSE_RESOLUTIONS[("HRL", "2026-11-19")]["supported_fields"]["low"], "480.00")
-        self.assertEqual(FIELD_SCOPED_NEPSE_RESOLUTIONS[("HRL", "2026-11-19")]["archive_agreed_fields"], {"open": "483.00"})
-        self.assertNotIn("open", FIELD_SCOPED_NEPSE_RESOLUTIONS[("HRL", "2026-11-19")]["supported_fields"])
+        self.assertNotIn("open", FIELD_SCOPED_NEPSE_RESOLUTIONS[("RHGCL", "2026-11-19")]["supported_fields"])
 
     def test_external_corroboration_is_attached_without_source_selection(self):
         report = report_fixture()
@@ -136,7 +134,7 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertEqual(conflict["disposition"], "quarantined_unresolved")
 
 
-    def test_hrl_2026_11_19_resolves_field_mapping_from_nepse_and_pinned_archives(self):
+    def test_hrl_2026_11_19_stays_quarantined_with_refreshed_decision_evidence(self):
         report = report_fixture()
         report["repositories"]["source-a"]["commit_sha"] = "6b8042e6602efad678743fd585c9b1f960dd0d4a"
         report["repositories"]["source-a"]["files"][0].update({
@@ -158,25 +156,16 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         }
         ledger = build_ledger(report, expected_invalid_rows=0, expected_conflicts=1)
         conflict = ledger["exceptions"][0]
-        self.assertEqual(conflict["disposition"], "resolved_with_nepse_field_evidence")
-        self.assertEqual(conflict["resolution_evidence"]["supported_fields"], {
-            "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420",
-        })
-        self.assertEqual(conflict["resolution_evidence"]["archive_agreed_fields"], {"open": "483.00"})
-        self.assertEqual(conflict["resolution_evidence"]["omitted_fields"], ["open"])
-        self.assertEqual(conflict["resolution_evidence"]["archive_sources"]["jaljala044/nepse-history-starter"]["file_sha256"],
-                         "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3")
-        self.assertEqual(conflict["resolution_evidence"]["archive_sources"]["jaljala044/nepse-smc-data"]["file_sha256"],
-                         "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662")
-        self.assertEqual(conflict["resolution_evidence"]["source_response_sha256"],
+        self.assertEqual(conflict["disposition"], "quarantined_unresolved")
+        self.assertNotIn("resolution_evidence", conflict)
+        context = conflict["project_owner_context"]
+        self.assertEqual(context["current_archive_values"]["low"], "480.00")
+        self.assertEqual(context["current_archive_values"]["close"], "483.90")
+        self.assertEqual(context["primary_nepse_values"]["volume"], "49184")
+        self.assertEqual(context["nepse_response_sha256"],
                          "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d")
-        self.assertEqual(conflict["project_owner_context"]["historical_project_assertion"],
-                         {"open": "483.00", "low": "483.90"})
-        self.assertEqual(conflict["project_owner_context"]["corrected_field_mapping"]["low"], "480.00")
-        self.assertEqual(conflict["project_owner_context"]["corrected_field_mapping"]["close"], "483.90")
-        self.assertFalse(conflict["resolution_evidence"]["canonical_promotion_allowed"])
-        self.assertFalse(conflict["resolution_evidence"]["raw_source_rows_modified"])
-
+        self.assertEqual(context["owner_decision_required"][0], "A: adopt raw Low 480.00")
+        self.assertFalse(context["canonical_promotion_allowed"])
     def test_rhgcl_nepse_evidence_is_field_scoped_and_omits_open(self):
         report = report_fixture()
         for repo in ("source-a", "source-b"):

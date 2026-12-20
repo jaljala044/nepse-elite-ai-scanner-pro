@@ -45,7 +45,7 @@ function positionRows(id) {
       cost_basis:String(cost), realized_pnl:String(realized), market_value:null,
       unrealized_pnl:null, valuation_status:"price_not_supplied",
       corporate_action_status:"not_adjusted_unless_verified_event_is_applied" };
-  }).filter(p => Number(p.quantity) > 0);
+  });
 }
 const server = http.createServer((req,res) => {
   const url = new URL(req.url, "http://127.0.0.1");

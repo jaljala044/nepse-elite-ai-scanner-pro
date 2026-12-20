@@ -51,12 +51,17 @@ FIELD_SCOPED_NEPSE_RESOLUTIONS = {
         "source_reference": "NEPSE security-history raw capture, pinned in data/evidence/raw/nepse/security-history/2026-10-05_to_2026-11-26/symbols",
         "omitted_fields": ["open"],
     },
+}
+
+# Preserve the earlier project assertion separately from source facts. New
+# pinned sources now agree on the OHLCV mapping, but the owner has not selected
+# A/B/C for the historical project assertion; keep the exception quarantined.
+HRL_PROJECT_ASSERTION_CONTEXT = {
     ("HRL", "2026-11-19"): {
-        "supported_fields": {"high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420"},
-        "source_reference": "NEPSE raw capture data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.response-body.bin; SHA-256 5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
-        "parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
-        "response_sha256": "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
-        "archive_agreed_fields": {"open": "483.00"},
+        "historical_project_assertion": {"open": "483.00", "low": "483.90"},
+        "current_archive_values": {"open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184"},
+        "primary_nepse_values": {"high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420"},
+        "nepse_response_sha256": "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
         "archive_sources": {
             "jaljala044/nepse-history-starter": {
                 "commit_sha": "6b8042e6602efad678743fd585c9b1f960dd0d4a",
@@ -69,19 +74,12 @@ FIELD_SCOPED_NEPSE_RESOLUTIONS = {
                 "csv_line": 654,
             },
         },
-        "omitted_fields": ["open"],
-    },
-}
-
-# Preserve the earlier project assertion separately from source facts. The
-# current pinned archives and NEPSE response establish that 483.90 is Close,
-# while the actual Low is 480.00; no source row is rewritten.
-HRL_PROJECT_ASSERTION_CONTEXT = {
-    ("HRL", "2026-11-19"): {
-        "historical_project_assertion": {"open": "483.00", "low": "483.90"},
-        "corrected_field_mapping": {"open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184"},
+        "nepse_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.response-body.bin",
+        "nepse_parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
+        "nepse_omitted_fields": ["open"],
         "finding": "483.90 is the Close field, not the Low field",
-        "disposition": "resolved_with_nepse_field_evidence",
+        "owner_decision_required": ["A: adopt raw Low 480.00", "B: retain 483.90 as a documented geometry exception", "C: keep quarantined"],
+        "disposition": "quarantined_unresolved",
         "canonical_promotion_allowed": False,
         "raw_source_rows_modified": False,
     },
@@ -200,11 +198,11 @@ def build_ledger(report: dict[str, Any], *, external_report: dict[str, Any] | No
         if project_discrepancy:
             record["project_owner_context"] = project_discrepancy
             record["reviewer_rationale"] = (
-                "The historical project assertion labelled 483.90 as Low. The current pinned "
-                "History Starter and SMC rows agree on Open 483.00, High 488.00, Low 480.00, "
-                "Close 483.90 and Volume 49184; the captured NEPSE response independently "
-                "confirms High, Low, Close, Volume and 420 trades. Preserve the earlier assertion "
-                "separately as a field-label correction; do not modify either source row."
+                "Current pinned History Starter and SMC rows agree on Open 483.00, High 488.00, "
+                "Low 480.00, Close 483.90 and Volume 49184; the captured NEPSE response confirms "
+                "High, Low, Close, Volume and 420 trades. The prior project assertion still labels "
+                "483.90 as Low. Preserve that assertion and all source rows; keep quarantined until "
+                "the owner explicitly selects Option A, B or C."
             )
         if field_resolution:
             record["resolution_evidence"] = {

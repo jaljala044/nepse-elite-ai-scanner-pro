@@ -252,7 +252,7 @@ def build_overlay(
             if declared_value is None or audited_value is None or declared_value != audited_value:
                 raise ValueError(f"floorsheet raw {field} mismatch against audited source row for {key}")
 
-    non_trading_by_key: dict[tuple[str, str], dict[str, Any]] = {
+    non_trading_by_key: dict[tuple[str, str], dict[str, Any]] = {}
     for item in floor_manifest.get("non_trading_sessions", []):
         key = (str(item.get("symbol", "")).upper(), str(item.get("date", "")))
         if not all(key) or key in non_trading_by_key:

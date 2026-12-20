@@ -174,17 +174,60 @@ def validate_overlay(
         candidate = row.get("candidate_source")
         if not _valid_ohlcv(values):
             errors.append(f"{label}: research candidate OHLCV geometry is invalid")
-        if not isinstance(candidate, dict) or candidate.get("repository") != "socrateai-official/nepse-open-data":
-            errors.append(f"{label}: candidate source repository is missing")
+        candidate_optional = disposition == "secondary_archive_and_raw_open_high_resolve_conflict"
+        if not isinstance(candidate, dict):
+            if not candidate_optional:
+                errors.append(f"{label}: candidate source repository is missing")
         else:
+            if candidate.get("repository") != "socrateai-official/nepse-open-data":
+                errors.append(f"{label}: candidate source repository is invalid")
             if candidate.get("commit_sha") != SOCRATEAI_COMMIT:
                 errors.append(f"{label}: candidate source commit pin mismatch")
             if not candidate.get("path") or not SHA256.fullmatch(str(candidate.get("file_sha256", ""))):
                 errors.append(f"{label}: candidate source path or SHA-256 is missing")
-            if candidate.get("values") != values:
+
+        raw_ohlcv = raw.get("ohlcv", {})
+        secondary = row.get("secondary_source") or {}
+        secondary_values = secondary.get("values") or {}
+        if disposition in {
+            OWNER_APPROVED,
+            "secondary_duplicate_identical_candidate_open_in_range",
+            "secondary_fields_match_candidate_open_in_range",
+            "two_secondary_sources_agree_on_candidate",
+            "candidate_matches_raw_secondary_close_is_invalid_sentinel",
+        }:
+            if not isinstance(candidate, dict) or candidate.get("values") != values:
                 errors.append(f"{label}: selected research values differ from pinned candidate values")
+            if disposition != OWNER_APPROVED:
+                for field in ("high", "low", "close", "volume"):
+                    if _decimal(values[field], field) != _decimal(secondary_values.get(field), field):
+                        if not (disposition == "candidate_matches_raw_secondary_close_is_invalid_sentinel" and field == "close" and _decimal(secondary_values.get(field), field) <= 0):
+                            errors.append(f"{label}: candidate/secondary {field} does not reconcile")
+                if disposition == "candidate_matches_raw_secondary_close_is_invalid_sentinel":
+                    for field in ("high", "low", "close", "volume"):
+                        raw_name = field.capitalize()
+                        if _decimal(values[field], field) != _decimal(raw_ohlcv.get(raw_name), raw_name):
+                            errors.append(f"{label}: sentinel candidate {field} does not match the raw source")
+        elif disposition == "secondary_fields_override_candidate_non_open_conflict":
+            if not isinstance(candidate, dict) or _decimal(values["open"], "open") != _decimal(candidate.get("values", {}).get("open"), "candidate open"):
+                errors.append(f"{label}: overridden candidate Open is not preserved")
+            for field in ("high", "low", "close", "volume"):
+                if _decimal(values[field], field) != _decimal(secondary_values.get(field), field):
+                    errors.append(f"{label}: secondary override {field} does not reconcile")
+        elif disposition == "secondary_archive_resolves_mixed_conflict_with_raw_open":
+            if _decimal(values["open"], "open") != _decimal(raw_ohlcv.get("Open"), "raw Open"):
+                errors.append(f"{label}: mixed-conflict resolution did not preserve raw Open")
+            for field in ("high", "low", "close", "volume"):
+                if _decimal(values[field], field) != _decimal(secondary_values.get(field), field):
+                    errors.append(f"{label}: mixed-conflict secondary {field} does not reconcile")
+        elif disposition == "secondary_archive_and_raw_open_high_resolve_conflict":
+            if _decimal(values["open"], "open") != _decimal(raw_ohlcv.get("Open"), "raw Open") or _decimal(values["high"], "high") != _decimal(raw_ohlcv.get("High"), "raw High"):
+                errors.append(f"{label}: raw Open/High evidence was not preserved")
+            for field in ("low", "close", "volume"):
+                if _decimal(values[field], field) != _decimal(secondary_values.get(field), field):
+                    errors.append(f"{label}: secondary conflict {field} does not reconcile")
+
         if disposition == OWNER_APPROVED:
-            secondary = row.get("secondary_source", {})
             if secondary.get("commit_sha") != SAROJRANA_COMMIT or secondary.get("selection_status") != OWNER_APPROVED:
                 errors.append(f"{label}: missing-secondary owner disposition is not explicit")
             if secondary.get("values") not in ({}, None):

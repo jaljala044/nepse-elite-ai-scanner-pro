@@ -55,6 +55,8 @@ def _connect(path=None, *, session_identity=None, initialize=True):
     if session_identity is not None and identity[:2] != session_identity[:2]:
         raise PrivatePathError(f"private database was replaced after verification: {path}")
     with connect_guard() as descriptors:
+        if descriptors is None:
+            raise PrivatePathError("cannot verify SQLite handle identity on this platform")
         if session_identity is not None:
             assert_private_file_identity(path, session_identity)
         con = sqlite3.connect(path)

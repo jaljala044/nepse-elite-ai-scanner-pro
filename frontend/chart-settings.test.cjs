@@ -63,7 +63,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  denied.element("chart-period-rsi").value="19";await denied.fire("chart-settings-apply","click");
  assert.match(denied.element("chart-settings-status").textContent,/storage unavailable/);
  const flakyStore=new Map(),flaky=boot(flakyStore,false,true);
- flaky.element("chart-period-rsi").value="19";await flaky.fire("chart-settings-apply","click");
+ flaky.element("chart-period-rsi").value="19";await flaky.fire("chart-period-rsi","input");await flaky.fire("chart-settings-apply","click");
  assert.match(flaky.element("chart-settings-status").textContent,/storage unavailable/);
  assert.equal(flakyStore.has(key),false);
  assert.equal(flakyStore.has("nepse.chart.account-sync.v1"),false);

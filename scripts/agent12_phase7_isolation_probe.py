@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import pwd
 import shutil
 import subprocess
 import tempfile
@@ -35,7 +36,16 @@ def subuid_ids(uid: int) -> bool:
             continue
         for line in lines:
             parts = line.split(":")
-            if len(parts) >= 2 and parts[1].isdigit() and int(parts[1]) == uid:
+            if len(parts) != 3:
+                continue
+            owner, start, count = parts
+            try:
+                owner_uid = int(owner) if owner.isdigit() else pwd.getpwnam(owner).pw_uid
+                start_id, range_count = int(start), int(count)
+            except (KeyError, ValueError):
+                continue
+            if (owner_uid == uid and start_id >= 0 and range_count > 0
+                    and start_id + range_count <= 2**32):
                 return True
     return False
 
@@ -65,6 +75,7 @@ def main() -> int:
     record["attempts"]["user_namespace_id"] = run(["unshare", "-Ur", "id"])
     with tempfile.TemporaryDirectory() as base:
         target = Path(base) / "owner_probe"
+        target.touch(mode=0o600)
         script = (
             "import os, subprocess, sys\n"
             "p = sys.argv[1]\n"

@@ -52,7 +52,10 @@ def principal(request: Request):
 def _connect(path=None, *, session_identity=None):
     # Watchlists are private account data: force 0600 on the database, tighten
     # the parent directory only when we own it, and harden SQLite sidecars.
-    path = prepare_private_sqlite(path if path is not None else Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3")))
+    path = prepare_private_sqlite(
+        path if path is not None else Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3")),
+        create=session_identity is None,
+    )
     # Close the prepare-to-connect gap: a swapped or symlinked replacement is
     # refused here instead of being followed by sqlite3.connect.
     verify_private_sqlite(path)

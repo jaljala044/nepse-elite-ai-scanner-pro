@@ -66,6 +66,8 @@ def _connect(path=None, *, session_identity=None):
     # Compare that resolution with the verified inode before any statement;
     # a substitution is closed unused so no private row reaches the target.
     with connect_guard() as descriptors:
+        if descriptors is None:
+            raise PrivatePathError("cannot verify SQLite handle identity on this platform")
         if session_identity is not None:
             assert_private_file_identity(path, session_identity)
         c=sqlite3.connect(path)

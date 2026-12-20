@@ -230,6 +230,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(JSON.parse(ownerRaceStore.get(syncStateKey)).dirty,true);
  assert.equal(ownerRacePuts,1);
  assert.equal(ownerRaceApp.element("chart-sync-conflict").hidden,false);
+ assert.equal(ownerRaceApp.element("chart-period-rsi").value,"14","another tab's owner switch must hide the prior owner's settings");
  // A competing account revision prompts rather than replacing an unsynchronized local copy.
  const conflictStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:24}})],[layoutKey,"[]"],[ownerBindingKey,ownerA],["nepse.chart.account-sync.v1",JSON.stringify({dirty:true,baseRevision:0,ownerKey:ownerA})]]);
  const conflictFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerB})});

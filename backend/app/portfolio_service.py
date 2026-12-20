@@ -16,7 +16,7 @@ from uuid import uuid4
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
-MAX_TRANSACTION_QUANTITY = Decimal("1000000000000000")
+MAX_TRANSACTION_QUANTITY = Decimal("1E+1000")
 
 
 def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
@@ -268,7 +268,7 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
     if qty != qty.to_integral_value():
         raise ValueError("quantity must be a positive whole share count")
     if qty > MAX_TRANSACTION_QUANTITY:
-        raise ValueError("quantity exceeds supported whole share limit")
+        raise ValueError("quantity exceeds supported whole-share limit")
     unit_price = _decimal(price, "price")
     fee = _decimal(fees, "fees", allow_zero=True)
     date_text = str(trade_date)

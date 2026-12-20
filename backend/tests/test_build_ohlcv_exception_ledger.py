@@ -138,12 +138,24 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
 
     def test_hrl_2026_11_19_resolves_field_mapping_from_nepse_and_pinned_archives(self):
         report = report_fixture()
-        for repo in ("source-a", "source-b"):
-            report["repositories"][repo]["files"][0]["symbol"] = "HRL"
-            report["repositories"][repo]["files"][0]["path"] = "HRL_OHLCV.csv"
-            report["repositories"][repo]["files"][0]["invalid_rows"] = []
+        report["repositories"]["source-a"]["commit_sha"] = "6b8042e6602efad678743fd585c9b1f960dd0d4a"
+        report["repositories"]["source-a"]["files"][0].update({
+            "symbol": "HRL", "path": "03_stock_charts_ohlcv/HRL_OHLCV.csv",
+            "sha256": "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
+            "invalid_rows": [],
+        })
+        report["repositories"]["source-b"]["commit_sha"] = "ef9e217cd143f840ab22521b51293284d8e7a063"
+        report["repositories"]["source-b"]["files"][0].update({
+            "symbol": "HRL", "path": "03_stock_charts_ohlcv/HRL_OHLCV.csv",
+            "sha256": "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
+            "invalid_rows": [],
+        })
         report["cross_source"]["conflicts"][0]["symbol"] = "HRL"
         report["cross_source"]["conflicts"][0]["date"] = "2026-11-19"
+        report["cross_source"]["conflicts"][0]["source_rows"] = {
+            "source-a": {"symbol": "HRL", "date": "2026-11-19", "open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "source_csv_line": 935},
+            "source-b": {"symbol": "HRL", "date": "2026-11-19", "open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "source_csv_line": 654},
+        }
         ledger = build_ledger(report, expected_invalid_rows=0, expected_conflicts=1)
         conflict = ledger["exceptions"][0]
         self.assertEqual(conflict["disposition"], "resolved_with_nepse_field_evidence")
@@ -152,6 +164,10 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         })
         self.assertEqual(conflict["resolution_evidence"]["archive_agreed_fields"], {"open": "483.00"})
         self.assertEqual(conflict["resolution_evidence"]["omitted_fields"], ["open"])
+        self.assertEqual(conflict["resolution_evidence"]["archive_sources"]["source-a"]["file_sha256"],
+                         "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3")
+        self.assertEqual(conflict["resolution_evidence"]["archive_sources"]["source-b"]["file_sha256"],
+                         "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662")
         self.assertEqual(conflict["resolution_evidence"]["source_response_sha256"],
                          "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d")
         self.assertEqual(conflict["project_owner_context"]["historical_project_assertion"],

@@ -134,7 +134,7 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertEqual(conflict["disposition"], "quarantined_unresolved")
 
 
-    def test_hrl_2026_11_19_stays_quarantined_with_refreshed_decision_evidence(self):
+    def test_hrl_2026_11_19_records_owner_authorized_option_a_with_source_evidence(self):
         report = report_fixture()
         report["repositories"]["source-a"]["commit_sha"] = "6b8042e6602efad678743fd585c9b1f960dd0d4a"
         report["repositories"]["source-a"]["files"][0].update({

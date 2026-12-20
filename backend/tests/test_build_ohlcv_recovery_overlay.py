@@ -285,9 +285,17 @@ class RecoveryOverlayTests(unittest.TestCase):
                 "extra_contract_ids": 0, "field_mismatches": 0, "matched_trade_count": 2,
             },
         }
-        with self.assertRaisesRegex(ValueError, "not present in audited invalid-row inventory"):
+        with self.assertRaisesRegex(ValueError, "floorsheet source occurrence csv_line mismatch"):
             build_overlay(
-                {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": []},
+                {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": [{
+                    "symbol": "AAA", "trade_date": "2026-04-24",
+                    "status": "secondary_date_row_missing", "secondary_values": {},
+                    "smc_source_commit": smc,
+                    "smc_source_path": "03_stock_charts_ohlcv/AAA_OHLCV.csv",
+                    "smc_source_file_sha256": "b" * 64,
+                    "smc_source_csv_line": 13,
+                    "smc_raw_ohlcv": {"Open": "7", "High": "6", "Low": "5", "Close": "5.5", "Volume": "100"},
+                }]},
                 {"external_source": {"commit_sha": socrateai}, "candidates": []},
                 {
                     "source_repositories": {"socrateai": {"commit_sha": socrateai}, "samir": {"commit_sha": samir}},

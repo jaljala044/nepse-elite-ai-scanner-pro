@@ -34,8 +34,8 @@ assert.deepEqual(allocation([
   { symbol: "OPEN", quantity: "5", cost_basis: "500" }
 ]), [{ symbol: "OPEN", cost_basis: "500", share_bps: 10000 }]);
 assert.deepEqual(allocation([
-  { symbol: "CLOSED_A", quantity: "0", cost_basis: "0" },
-  { symbol: "CLOSED_B", quantity: "0.0", cost_basis: "0.00" }
+  { symbol: "CLOSEDA", quantity: "0", cost_basis: "0" },
+  { symbol: "CLOSEDB", quantity: "0.0", cost_basis: "0.00" }
 ]), []);
 assert.equal(allocation([{ symbol: "INVALID_CLOSED", quantity: "0", cost_basis: "1" }]), null);
 assert.equal(allocation([{ symbol: "INVALID_OPEN", quantity: "2", cost_basis: "0" }]), null);

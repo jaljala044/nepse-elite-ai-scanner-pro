@@ -2,7 +2,8 @@
   "schema": "nepse-dependency-c208-scoped-evidence/1",
   "source": {
     "pull_request": 589,
-    "pull_request_head": "e5918e18273fc6279444c9521d6b35f3bc117753",
+    "capture_time_head": "ac7b11a35a29987ca61251d365b9619cea183282",
+    "pull_request_head_observed_later": "e5918e18273fc6279444c9521d6b35f3bc117753",
     "checkout_ref": "refs/pull/589/merge",
     "checkout_commit": "ee177c08f633a9514d311eeb46ad6be3d895424b",
     "capture_jobs": [

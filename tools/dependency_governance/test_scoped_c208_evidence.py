@@ -18,9 +18,19 @@ class ScopedC208EvidenceTests(unittest.TestCase):
         self.assertEqual(doc["schema"], "nepse-dependency-c208-scoped-evidence/1")
         source = doc["source"]
         self.assertEqual(source["pull_request"], 589)
-        self.assertRegex(source["pull_request_head"], HEX40)
+        self.assertEqual(
+            source["capture_time_head"],
+            "ac7b11a35a29987ca61251d365b9619cea183282",
+        )
+        self.assertEqual(
+            source["pull_request_head_observed_later"],
+            "e5918e18273fc6279444c9521d6b35f3bc117753",
+        )
         self.assertEqual(source["checkout_ref"], "refs/pull/589/merge")
-        self.assertRegex(source["checkout_commit"], HEX40)
+        self.assertEqual(
+            source["checkout_commit"],
+            "ee177c08f633a9514d311eeb46ad6be3d895424b",
+        )
         self.assertEqual(source["artifact_name"], "resolved-metadata-ci.json")
         self.assertIn("producer-reported", source["provenance"])
         self.assertEqual(len(source["capture_jobs"]), 4)

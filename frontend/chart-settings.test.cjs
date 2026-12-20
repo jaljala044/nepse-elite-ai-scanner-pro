@@ -95,15 +95,16 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(markerInstalled.layouts[0].name,"Account Swing");
  // Legacy local reads remain permissive, but account PUT diagnostics identify
  // a control-character layout by an escaped name and give a repair action.
+ const strictOwner="a".repeat(64);
  const strictLayoutStore=new Map([
   [key,JSON.stringify(defaults)],
   [layoutKey,JSON.stringify([{id:"tab-layout",name:"Swing\tprivate",layout:markerLayout.layout}])],
-  [ownerBindingKey,ownerA],
-  [syncStateKey,JSON.stringify({dirty:true,baseRevision:1,ownerKey:ownerA,generation:1})]
+  [ownerBindingKey,strictOwner],
+  [syncStateKey,JSON.stringify({dirty:true,baseRevision:1,ownerKey:strictOwner,generation:1})]
  ]);
  let strictLayoutPuts=0;
  const strictLayoutFetch=async(url,options={})=>{
-  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerA})};
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:strictOwner})};
   strictLayoutPuts++;return {ok:true,status:200,json:async()=>({revision:2})};
  };
  const strictLayoutApp=boot(strictLayoutStore,false,false,undefined,strictLayoutFetch);

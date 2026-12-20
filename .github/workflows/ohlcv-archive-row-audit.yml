@@ -115,6 +115,49 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check out pinned SMC OHLCV source files read-only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/nepse-smc-data
+          ref: ef9e217cd143f840ab22521b51293284d8e7a063
+          path: artifacts/nepse-smc-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            03_stock_charts_ohlcv/AHPC_OHLCV.csv
+            03_stock_charts_ohlcv/API_OHLCV.csv
+            03_stock_charts_ohlcv/BGWT_OHLCV.csv
+            03_stock_charts_ohlcv/CHL_OHLCV.csv
+            03_stock_charts_ohlcv/HIDCL_OHLCV.csv
+            03_stock_charts_ohlcv/HRL_OHLCV.csv
+            03_stock_charts_ohlcv/KDBY_OHLCV.csv
+            03_stock_charts_ohlcv/KEF_OHLCV.csv
+            03_stock_charts_ohlcv/MERO_OHLCV.csv
+            03_stock_charts_ohlcv/RADHI_OHLCV.csv
+            03_stock_charts_ohlcv/RAWA_OHLCV.csv
+            03_stock_charts_ohlcv/SKBBL_OHLCV.csv
+            03_stock_charts_ohlcv/SPDL_OHLCV.csv
+            03_stock_charts_ohlcv/UAIL_OHLCV.csv
+            03_stock_charts_ohlcv/UNHPL_OHLCV.csv
+      - name: Check out pinned historical NEPSE field archive
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: sarojrana/nepse-data
+          ref: 244b9225ebf73bc84c043691f3ab9751e4415e69
+          path: artifacts/sarojrana-nepse-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            data/AHPC_2000-01-01_2021-12-31.csv
+            data/API_2000-01-01_2021-12-31.csv
+            data/CHL_2000-01-01_2021-12-31.csv
+            data/HIDCL_2000-01-01_2021-12-31.csv
+            data/KEF_2000-01-01_2021-12-31.csv
+            data/MERO_2000-01-01_2021-12-31.csv
+            data/RADHI_2000-01-01_2021-12-31.csv
+            data/SKBBL_2000-01-01_2021-12-31.csv
+            data/SPDL_2000-01-01_2021-12-31.csv
+            data/UNHPL_2000-01-01_2021-12-31.csv
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:

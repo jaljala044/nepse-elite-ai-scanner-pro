@@ -7,6 +7,9 @@ services:
     init: true
     restart: unless-stopped
     environment:
+      NEPSE_DEPLOYMENT_MODE: ${NEPSE_DEPLOYMENT_MODE:-private}
+      NEPSE_PROXY_SECRET: ${NEPSE_PROXY_SECRET:?set NEPSE_PROXY_SECRET}
+      NEPSE_ADMIN_SUBJECTS: ${NEPSE_ADMIN_SUBJECTS:-}
       NEPSE_API_DATABASE: /var/lib/nepse/nepse-api.duckdb
       NEPSE_PORTFOLIO_DB: /var/lib/nepse/portfolios.sqlite3
     # Optional evidence-runtime env file (see deploy/evidence-runtime/).

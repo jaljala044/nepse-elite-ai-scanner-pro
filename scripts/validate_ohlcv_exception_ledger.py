@@ -8,14 +8,13 @@ from pathlib import Path
 PROFILES = {
     "historical": {
         "expected": {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 8},
-        "total": 1339, "unresolved": 1331, "user_resolved": 5, "nepse_resolved": 3,
+        "total": 1339, "unresolved": 1332, "user_resolved": 5, "nepse_resolved": 2,
         "user_keys": {("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),("RHGCL","2025-07-28"),("ULHC","2025-07-28")},
-        "nepse_keys": {("API","2026-11-19"),("RHGCL","2026-11-19"),("HRL","2026-11-19")},
+        "nepse_keys": {("API","2026-11-19"),("RHGCL","2026-11-19")},
         "nepse_fields": {
             ("API","2026-11-19"): {"high","low","close","volume"},
             ("RHGCL","2026-11-19"): {"high","low","close","volume","trades"},
-            ("HRL","2026-11-19"): {"high","low","close","volume","trades"},
-        },
+                },
     },
     "snapshot-2026-12-18": {
         "expected": {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 1},
@@ -29,32 +28,36 @@ USER_FINAL_KEYS = {
     ("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),
     ("RHGCL","2025-07-28"),("ULHC","2025-07-28"),
 }
-NEPSE_FIELD_KEYS = {("API","2026-11-19"),("RHGCL","2026-11-19"),("HRL","2026-11-19")}
+NEPSE_FIELD_KEYS = {("API","2026-11-19"),("RHGCL","2026-11-19")}
 NEPSE_REQUIRED_FIELDS = {
     ("API","2026-11-19"): {"high","low","close","volume"},
     ("RHGCL","2026-11-19"): {"high","low","close","volume","trades"},
     ("HRL","2026-11-19"): {"high","low","close","volume","trades"},
 }
 HRL_CONFLICT_KEY = ("HRL","2026-11-19")
-HRL_NEPSE_VALUES = {"high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420"}
-HRL_ARCHIVE_SOURCES = {
-    "jaljala044/nepse-history-starter": {
-        "commit_sha": "6b8042e6602efad678743fd585c9b1f960dd0d4a",
-        "file_sha256": "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
-        "csv_line": 935,
-    },
-    "jaljala044/nepse-smc-data": {
-        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
-        "file_sha256": "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
-        "csv_line": 654,
-    },
-}
-HRL_PARSED_RESPONSE_PATH = "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json"
 HRL_PROJECT_CONTEXT = {
     "historical_project_assertion": {"open": "483.00", "low": "483.90"},
-    "corrected_field_mapping": {"open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184"},
+    "current_archive_values": {"open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184"},
+    "primary_nepse_values": {"high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420"},
+    "nepse_response_sha256": "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
+    "archive_sources": {
+        "jaljala044/nepse-history-starter": {
+            "commit_sha": "6b8042e6602efad678743fd585c9b1f960dd0d4a",
+            "file_sha256": "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
+            "csv_line": 935,
+        },
+        "jaljala044/nepse-smc-data": {
+            "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+            "file_sha256": "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
+            "csv_line": 654,
+        },
+    },
+    "nepse_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.response-body.bin",
+    "nepse_parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
+    "nepse_omitted_fields": ["open"],
     "finding": "483.90 is the Close field, not the Low field",
-    "disposition": "resolved_with_nepse_field_evidence",
+    "owner_decision_required": ["A: adopt raw Low 480.00", "B: retain 483.90 as a documented geometry exception", "C: keep quarantined"],
+    "disposition": "quarantined_unresolved",
     "canonical_promotion_allowed": False,
     "raw_source_rows_modified": False,
 }
@@ -128,20 +131,12 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
                 if not isinstance(item.get("source_csv_line"),int) or item["source_csv_line"]<2:
                     errors.append(f"conflict record {i} evidence {repository} has invalid source CSV line")
             if key==HRL_CONFLICT_KEY:
-                if disposition!="resolved_with_nepse_field_evidence":
-                    errors.append(f"record {i} HRL field mapping must use captured NEPSE evidence")
+                if disposition!="quarantined_unresolved":
+                    errors.append(f"record {i} HRL conflict must remain quarantined pending owner A/B/C decision")
                 if r.get("project_owner_context")!=HRL_PROJECT_CONTEXT:
-                    errors.append(f"record {i} HRL project assertion and corrected field mapping must be preserved")
-                if resolution.get("source_response_sha256")!="5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d":
-                    errors.append(f"record {i} HRL NEPSE response hash does not match the pinned capture")
-                if resolution.get("archive_agreed_fields")!={"open":"483.00"}:
-                    errors.append(f"record {i} HRL Open must be supported by both pinned archives")
-                if resolution.get("archive_sources")!=HRL_ARCHIVE_SOURCES:
-                    errors.append(f"record {i} HRL archive commits, hashes and row lines do not match")
-                if resolution.get("parsed_response_path")!=HRL_PARSED_RESPONSE_PATH:
-                    errors.append(f"record {i} HRL parsed NEPSE response path does not match")
-                if resolution.get("supported_fields")!=HRL_NEPSE_VALUES:
-                    errors.append(f"record {i} HRL NEPSE-supported values do not match the pinned response")
+                    errors.append(f"record {i} HRL source evidence and pending owner decision must be preserved")
+                if resolution:
+                    errors.append(f"record {i} HRL must not carry resolution_evidence before owner decision")
             elif r.get("project_owner_context") is not None:
                 errors.append(f"record {i} has project-owner context outside the approved HRL key")
     if user_resolved!=user_final_keys: errors.append(f"user-authoritative conflict keys differ: {sorted(user_resolved)}")

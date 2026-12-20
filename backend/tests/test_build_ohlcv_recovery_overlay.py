@@ -1,6 +1,9 @@
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from build_ohlcv_recovery_overlay import _matches_candidate_to_secondary, _matching_secondary_rows, _merge_secondary_with_open, _merge_raw_open_high_with_secondary, _valid_candidate_ohlcv, build_overlay, merge_floor_manifests
+from build_ohlcv_recovery_overlay import _matches_candidate_to_secondary, _matching_secondary_rows, _merge_secondary_with_open, _merge_raw_open_high_with_secondary, _valid_candidate_ohlcv, build_overlay, merge_floor_manifests, write_recovery_outputs
 
 
 class RecoveryOverlayTests(unittest.TestCase):
@@ -168,6 +171,68 @@ class RecoveryOverlayTests(unittest.TestCase):
         secondary = {"high": "50", "low": "50", "close": "50", "volume": "100"}
         merged = _merge_raw_open_high_with_secondary(raw, secondary)
         self.assertEqual(merged, {"open": "51", "high": "51", "low": "50", "close": "50", "volume": "100"})
+
+    def test_floor_reconstruction_must_match_an_audited_source_occurrence(self):
+        smc = "ef9e217cd143f840ab22521b51293284d8e7a063"
+        sarojrana = "244b9225ebf73bc84c043691f3ab9751e4415e69"
+        socrateai = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
+        samir = "c20b9980baab0ab92dbba8c269d24d302188bc3f"
+        floor = {
+            "symbol": "AAA", "date": "2026-04-24",
+            "source_row": {
+                "repository": "jaljala044/nepse-smc-data", "commit_sha": smc,
+                "path": "03_stock_charts_ohlcv/AAA_OHLCV.csv",
+                "file_sha256": "b" * 64, "csv_line": 12,
+                "raw_ohlcv": {"Open": "7", "High": "6", "Low": "5", "Close": "5.5", "Volume": "100"},
+            },
+            "reconstructed_from_floorsheets": {
+                "open": "6", "high": "6", "low": "5", "close": "5.5",
+                "volume": 100, "trades": 2,
+            },
+            "verification": {
+                "source_a": "SocrateAI floorsheet", "source_b": "SamirWagle floorsheet",
+                "exact_contract_id_match": True, "missing_contract_ids": 0,
+                "extra_contract_ids": 0, "field_mismatches": 0, "matched_trade_count": 2,
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "not present in audited invalid-row inventory"):
+            build_overlay(
+                {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": []},
+                {"external_source": {"commit_sha": socrateai}, "candidates": []},
+                {
+                    "source_repositories": {"socrateai": {"commit_sha": socrateai}, "samir": {"commit_sha": samir}},
+                    "floorsheet_files": [{
+                        "date": "2026-04-24",
+                        "socrateai": {"path": "floorsheet/floorsheet_2026-04-24.csv"},
+                        "samir": {"path": "data/floorsheet/floorsheet_2026-04-24.csv"},
+                    }],
+                    "records": [floor],
+                },
+                require_complete_inventory=False,
+            )
+
+    def test_recovery_csv_failure_does_not_leave_json_completion_marker(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "ohlcv-recovery-evidence-overlay.json"
+            csv_output = output.with_name("ohlcv-recovery-unresolved.csv")
+            output.write_text("previous JSON", encoding="utf-8")
+            csv_output.write_text("previous CSV", encoding="utf-8")
+            report = {"rows": [{
+                "symbol": "AAA", "trade_date": "2026-04-24",
+                "disposition": "unresolved", "research_candidate_ohlcv": None,
+            }]}
+            original_open = Path.open
+
+            def fail_csv_temp(path, *args, **kwargs):
+                if path.name == "ohlcv-recovery-unresolved.csv.tmp":
+                    raise OSError("injected CSV publication failure")
+                return original_open(path, *args, **kwargs)
+
+            with patch.object(Path, "open", new=fail_csv_temp):
+                with self.assertRaisesRegex(OSError, "injected CSV publication failure"):
+                    write_recovery_outputs(report, output)
+            self.assertFalse(output.exists())
+            self.assertEqual(csv_output.read_text(encoding="utf-8"), "previous CSV")
 
     def test_non_open_conflict_is_not_accepted(self):
         candidate = {"candidate_evidence": {"values": {

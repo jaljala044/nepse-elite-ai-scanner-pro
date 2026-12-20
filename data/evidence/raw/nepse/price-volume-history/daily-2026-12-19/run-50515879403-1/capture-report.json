@@ -7977,7 +7977,8 @@
           "server": "nepse-website"
         },
         "sha256": "cca881461d563205a8c609c97ca56ed629037478322de2eefdd297a31825710e",
-        "raw_file": "2026-12-19-response-body.bin"
+        "raw_file": null,
+        "raw_file_missing_reason": "Original 27-byte response body was not retained in the capture artifact; the reported digest is unverified and is not a substitute for the missing bytes."
       },
       "request_error": {
         "type": "NepseServerError",

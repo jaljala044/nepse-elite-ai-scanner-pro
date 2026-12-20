@@ -72,13 +72,15 @@ the artifact directory before changing configuration. The provider config is
 written to a private temporary file, fsynced, atomically replaced, and followed
 by a parent-directory fsync. A stale-config comparison detects an operator edit that completes before the
 final comparison; it cannot close the compare-to-rename race against an editor
-that ignores the lock. Operator config edits must take the same stable
-`<ledger_path>.rotation.lock` sidecar lock (or stop all continuation writers)
-before changing the file. Acquire the lock first, then read the current config and edit that copy; never write back bytes read before acquiring the lock. Alternatively, stop all continuation writers before editing. No existing archive is overwritten or deleted.
+that ignores the lock. Operator config edits must either stop all continuation writers for the full edit, or acquire the stable sidecar lock corresponding to the canonical provider config path. For the lock-based procedure: acquire `<config_path>.rotation.lock` using the canonical config path; re-read the config while holding the lock; keep this same lock held through the complete config edit and durable save. The config-sidecar lock must not alias the ledger inode. Never write back bytes read before acquiring and validating the lock. No existing archive is overwritten or deleted.
 
-A stable sidecar lock coordinates current appenders with rotation, and rotation
-also locks the current ledger inode for compatibility with older appenders.
-For the initial handoff from a legacy ledger, the caller must explicitly attest
+The stable config-sidecar lock coordinates current appenders with rotation,
+and rotation also locks the current ledger inode for compatibility with older
+appenders. The first successful handoff pins the original legacy-ledger path
+and exact SHA-256 in `rotation_initial_ledger_path` and
+`rotation_initial_ledger_sha256`. A retry through that original path is
+accepted only while its bytes still match the pinned digest; it is a retry
+alias, never a write target. For the initial handoff from a legacy ledger, the caller must explicitly attest
 that all writer/provider processes are quiesced and restarted/reloaded. The API
 refuses a maintenance rotation without that attestation. This remains an
 operational precondition, not proof that an external process manager stopped
@@ -92,12 +94,30 @@ to fail closed on checkpoint files.
 
 The rotation controller supports subsequent generations: each new generation
 archives the currently pinned checkpoint, links to the previous manifest digest,
-and reprojects the active set. The provider pins the current generation and
+and reprojects the active set. Manifest discovery is content-digest based and
+does not filter by filename suffix; a valid direct-child manifest may use names
+such as `manifest.saved.rotation.lock`. Only the actual config-sidecar lock is
+coordination metadata, and the config is required to remain outside the root. The provider pins the current generation and
 validates its archive/checkpoint pair. Idempotent decision lookup verifies the
 entire signed predecessor chain, including archives and checkpoints, using the
-configured signer-key history. Format-1 checkpoints retain their original
-source-head marker derivation; new checkpoints use format 2 and a source-byte
-SHA-256 marker.
+configured signer-key history. New rotations continue to emit format-1 checkpoints with the original
+source-byte SHA-256 marker so the previously deployed provider can verify the
+signed archive and continue writing. Format 2 remains accepted by this version
+but is not emitted until a separately versioned rollback-compatibility contract
+is deployed across all supported writers and readers.
+
+Rotation artifacts are written and synced in the private `.rotation-tmp` staging
+directory, then hard-linked into their deterministic final names. The history
+scanner and retained-history budget ignore this staging directory, so a hard
+process interruption cannot consume the signed-history file-count budget or
+occupy a final artifact name. Read-only legacy flat files may remain in the
+rotation root; they are not treated as manifests unless their parsed schema
+matches, while every manifest and every referenced archive/checkpoint still
+requires private permissions. The continuation wrapper obtains the rotation
+root from the pinned provider config, so callers retrying with an older
+checkpoint-generation path do not need to duplicate that deployment path.
+Callers should reload the current configured ledger path after handoff; the
+original pre-rotation source path is not a durable write target.
 
 Synthetic tests cover artifact tampering, provider startup, create-only
 publication, multi-generation active-set compatibility, signed continuation

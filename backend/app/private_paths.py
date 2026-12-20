@@ -169,7 +169,7 @@ def close_connection(connection) -> None:
         connection.close()
 
 
-class PrivatePathError(OSError):
+class PrivatePathError(ValueError):
     """Raised when a private store path would leak data or silently change sharing."""
 
 

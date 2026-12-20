@@ -21,7 +21,7 @@ EXPECTED_DISPOSITIONS = {
     "candidate_matches_raw_secondary_close_is_invalid_sentinel": 1,
     "floor_transaction_reconstructed": 23,
     "non_trading_session_excluded": 1,
-    "owner_approved_secondary_date_missing_candidate": 36,
+    "secondary_date_missing_candidate_quarantined": 36,
     "secondary_archive_and_raw_open_high_resolve_conflict": 1,
     "secondary_archive_resolves_mixed_conflict_with_raw_open": 3,
     "secondary_duplicate_identical_candidate_open_in_range": 1,
@@ -29,7 +29,7 @@ EXPECTED_DISPOSITIONS = {
     "secondary_fields_override_candidate_non_open_conflict": 4,
     "two_secondary_sources_agree_on_candidate": 22,
 }
-OWNER_APPROVED = "owner_approved_secondary_date_missing_candidate"
+MISSING_SECONDARY_DATE = "secondary_date_missing_candidate_quarantined"
 NON_TRADING = "non_trading_session_excluded"
 FLOOR = "floor_transaction_reconstructed"
 
@@ -85,21 +85,13 @@ def validate_overlay(
     if summary.get("invalid_rows") != expected_rows:
         errors.append("summary invalid_rows does not match the row inventory")
     expected_non_trading = expected.get(NON_TRADING, 0)
-    if summary.get("evidence_backed_candidate_rows") != expected_rows - expected_non_trading:
-        errors.append("evidence-backed candidate count does not reconcile to the row inventory")
-    if summary.get("unresolved_rows") != 0:
-        errors.append("overlay still contains unresolved rows")
+    expected_unresolved = expected.get(MISSING_SECONDARY_DATE, 0)
+    if summary.get("evidence_backed_candidate_rows") != expected_rows - expected_non_trading - expected_unresolved:
+        errors.append("research candidate count does not reconcile to the row inventory")
+    if summary.get("unresolved_rows") != expected_unresolved:
+        errors.append("unresolved rows do not reconcile to the quarantined missing-date inventory")
     if summary.get("non_trading_session_exclusions") != expected_non_trading:
         errors.append("non-trading exclusion count does not reconcile")
-    approval = report.get("owner_approval", {})
-    if expected.get(OWNER_APPROVED, 0):
-        if approval.get("authorization") != "user instruction received 2026-12-19":
-            errors.append("owner-approved rows lack the recorded owner authorization")
-        if approval.get("canonical_promotion_allowed") is not False:
-            errors.append("owner approval must not authorize canonical promotion")
-        if approval.get("training_use_allowed") is not False or approval.get("production_use_allowed") is not False:
-            errors.append("owner approval must not authorize training or production use")
-
     seen_source_rows: set[tuple[str, str, int]] = set()
     for index, row in enumerate(rows):
         label = f"row[{index}] {row.get('symbol')} {row.get('trade_date')}"
@@ -172,8 +164,6 @@ def validate_overlay(
 
         values = row.get("research_candidate_ohlcv")
         candidate = row.get("candidate_source")
-        if not _valid_ohlcv(values):
-            errors.append(f"{label}: research candidate OHLCV geometry is invalid")
         candidate_optional = disposition == "secondary_archive_and_raw_open_high_resolve_conflict"
         if not isinstance(candidate, dict):
             if not candidate_optional:
@@ -189,8 +179,22 @@ def validate_overlay(
         raw_ohlcv = raw.get("ohlcv", {})
         secondary = row.get("secondary_source") or {}
         secondary_values = secondary.get("values") or {}
+
+        if disposition == MISSING_SECONDARY_DATE:
+            candidate_values = candidate.get("values") if isinstance(candidate, dict) else None
+            if not _valid_ohlcv(candidate_values):
+                errors.append(f"{label}: retained third-party candidate evidence has invalid OHLCV geometry")
+            if values is not None or row.get("selected_field_sources") is not None:
+                errors.append(f"{label}: missing-secondary-date candidate must remain quarantined")
+            if secondary.get("repository") != "sarojrana/nepse-data" or secondary.get("commit_sha") != SAROJRANA_COMMIT:
+                errors.append(f"{label}: missing-secondary-date source pin mismatch")
+            if secondary.get("selection_status") != MISSING_SECONDARY_DATE or secondary_values not in ({}, None):
+                errors.append(f"{label}: missing-secondary-date row unexpectedly has matching secondary evidence")
+            continue
+
+        if not _valid_ohlcv(values):
+            errors.append(f"{label}: research candidate OHLCV geometry is invalid")
         if disposition in {
-            OWNER_APPROVED,
             "secondary_duplicate_identical_candidate_open_in_range",
             "secondary_fields_match_candidate_open_in_range",
             "two_secondary_sources_agree_on_candidate",
@@ -227,19 +231,13 @@ def validate_overlay(
                 if _decimal(values[field], field) != _decimal(secondary_values.get(field), field):
                     errors.append(f"{label}: secondary conflict {field} does not reconcile")
 
-        if disposition == OWNER_APPROVED:
-            if secondary.get("commit_sha") != SAROJRANA_COMMIT or secondary.get("selection_status") != OWNER_APPROVED:
-                errors.append(f"{label}: missing-secondary owner disposition is not explicit")
-            if secondary.get("values") not in ({}, None):
-                errors.append(f"{label}: missing-secondary disposition unexpectedly contains secondary values")
-
     if errors:
         raise ValueError("\n".join(errors))
     return {
         "rows_verified": len(rows),
         "evidence_backed_candidate_rows": summary["evidence_backed_candidate_rows"],
         "unresolved_rows": summary["unresolved_rows"],
-        "owner_approved_secondary_date_missing_rows": counts[OWNER_APPROVED],
+        "missing_secondary_date_quarantined_rows": counts[MISSING_SECONDARY_DATE],
         "floorsheet_reconstructed_rows": counts[FLOOR],
         "non_trading_session_exclusions": counts[NON_TRADING],
         "raw_source_rows_unique": len(seen_source_rows),

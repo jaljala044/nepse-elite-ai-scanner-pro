@@ -71,19 +71,30 @@ apply and readback operation.
    ledger before writing. It then reads back each persisted OHLCV row, the
    deterministic ingestion batch and runtime-visible state. A digest-bound
    readback receipt is published only after every readback succeeds.
-6. The database batch identity is derived from the manifest digest. Re-running
+6. Before the database write, the importer creates a durable write-ahead
+   binding from release version to manifest SHA-256 in the database-scoped
+   sidecar. This binding is fsynced and is intentionally retained even if
+   persistence or readback fails: only a retry with the same manifest bytes
+   and digest may proceed. A different digest cannot reuse that version.
+   The successful readback receipt is separate and is published only after
+   physical and runtime readback both pass.
+7. The database batch identity is derived from the manifest digest. Re-running
    the exact same release is idempotent, including after restoring a database
    backup taken before the release. A receipt is historical evidence, not proof
-   that the current restored database contains the release. A different
-   manifest digest cannot reuse an already receipted release version.
-7. The refresh serializes all release versions targeting the same database across processes.
-   Its lock and digest-bound receipt live beside the exact target DuckDB file
-   in a database-scoped sidecar directory on the same named volume, not beside
-   the manifest. This prevents a second manifest directory from bypassing a
-   version binding. If any validation or readback fails, no success receipt is published.
+   that the current restored database contains the release. The supported
+   restore copies forward the current database-scoped binding/receipt sidecar
+   into the verified recovery volume before swapping it into service. If the
+   restored backup and current sidecar contain different digests for the same
+   version, both pins remain present and the importer fails closed.
+8. The refresh serializes all release versions targeting the same database across processes.
+   Its lock, immutable version bindings and digest-bound receipts live beside
+   the exact target DuckDB file in a database-scoped sidecar directory on the
+   same named volume, not beside the manifest. This prevents a second manifest
+   directory from bypassing a version binding. If any validation or readback
+   fails, no success receipt is published, but the version binding remains.
    Preserve the manifest, payload, database and logs; investigate, then retry
-   with the exact same bytes and digest. Do not delete receipts or edit the
-   database manually to force a retry.
+   with the exact same bytes and digest. Do not delete bindings/receipts or edit
+   the database manually to force a retry.
 
 The healthcheck validates a configured release only when both
 `RELEASE_MANIFEST` and the independently supplied

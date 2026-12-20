@@ -36,6 +36,20 @@ NEPSE_REQUIRED_FIELDS = {
     ("HRL","2026-11-19"): {"high","low","close","volume","trades"},
 }
 HRL_CONFLICT_KEY = ("HRL","2026-11-19")
+HRL_NEPSE_VALUES = {"high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420"}
+HRL_ARCHIVE_SOURCES = {
+    "jaljala044/nepse-history-starter": {
+        "commit_sha": "6b8042e6602efad678743fd585c9b1f960dd0d4a",
+        "file_sha256": "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
+        "csv_line": 935,
+    },
+    "jaljala044/nepse-smc-data": {
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "file_sha256": "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
+        "csv_line": 654,
+    },
+}
+HRL_PARSED_RESPONSE_PATH = "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json"
 HRL_PROJECT_CONTEXT = {
     "historical_project_assertion": {"open": "483.00", "low": "483.90"},
     "corrected_field_mapping": {"open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184"},
@@ -122,6 +136,12 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
                     errors.append(f"record {i} HRL NEPSE response hash does not match the pinned capture")
                 if resolution.get("archive_agreed_fields")!={"open":"483.00"}:
                     errors.append(f"record {i} HRL Open must be supported by both pinned archives")
+                if resolution.get("archive_sources")!=HRL_ARCHIVE_SOURCES:
+                    errors.append(f"record {i} HRL archive commits, hashes and row lines do not match")
+                if resolution.get("parsed_response_path")!=HRL_PARSED_RESPONSE_PATH:
+                    errors.append(f"record {i} HRL parsed NEPSE response path does not match")
+                if resolution.get("supported_fields")!=HRL_NEPSE_VALUES:
+                    errors.append(f"record {i} HRL NEPSE-supported values do not match the pinned response")
             elif r.get("project_owner_context") is not None:
                 errors.append(f"record {i} has project-owner context outside the approved HRL key")
     if user_resolved!=user_final_keys: errors.append(f"user-authoritative conflict keys differ: {sorted(user_resolved)}")

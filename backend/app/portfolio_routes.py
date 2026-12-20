@@ -43,6 +43,8 @@ def create_portfolio(payload: PortfolioCreate, request: Request):
         return service.create_portfolio(_owner(request), payload.name)
     except PrivatePathError as exc:
         raise HTTPException(503, "Private portfolio storage unavailable") from exc
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -59,6 +61,8 @@ def get_portfolio(portfolio_id: str, request: Request):
 def update_portfolio(portfolio_id: str, payload: PortfolioUpdate, request: Request):
     try:
         result = service.update_portfolio(_owner(request), portfolio_id, payload.name)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if result is None:
@@ -107,6 +111,8 @@ def add_transaction(portfolio_id: str, payload: PortfolioTransactionCreate, requ
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -135,5 +141,7 @@ def update_holding_preference(portfolio_id: str, symbol: str,
         )
     except LookupError as exc:
         raise HTTPException(404, "Portfolio not found") from exc
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

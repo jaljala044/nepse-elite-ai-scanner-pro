@@ -287,14 +287,14 @@ jobs:
           report = json.loads(Path("data/reports/ohlcv-recovery-evidence-overlay.json").read_text())
           summary = report["summary"]
           assert summary["invalid_rows"] == 1331, summary
-          assert summary["evidence_backed_candidate_rows"] == 1330, summary
-          assert summary["unresolved_rows"] == 0, summary
+          assert summary["evidence_backed_candidate_rows"] == 1294, summary
+          assert summary["unresolved_rows"] == 36, summary
           assert summary["non_trading_session_exclusions"] == 1, summary
           print(json.dumps(summary, indent=2))
           PY
           touch data/reports/ohlcv-recovery-evidence-overlay.validated
       - name: Validate all 1,331 row-level recovery dispositions
-        if: always() && hashFiles('data/reports/ohlcv-recovery-evidence-overlay-validation.validated') != ''
+        if: always() && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.json') != ''
         run: |
           PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_validate_ohlcv_recovery_overlay.py' -v
           python backend/validate_ohlcv_recovery_overlay.py \

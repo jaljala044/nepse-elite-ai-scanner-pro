@@ -8,4 +8,5 @@ reviews:
     enabled: true
     auto_incremental_review: true
     base_branches:
+      - "^agent9/l3-integrated-qualification$"
       - "^agent9/combined-p0-qualification-2026-12-07$"

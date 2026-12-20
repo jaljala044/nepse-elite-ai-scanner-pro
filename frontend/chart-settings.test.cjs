@@ -93,6 +93,24 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  const markerInstalled=JSON.parse(markerFailureStore.get(accountSnapshotKey));
  assert.equal(markerInstalled.settings.periods.rsi,14);
  assert.equal(markerInstalled.layouts[0].name,"Account Swing");
+ // Legacy local reads remain permissive, but account PUT diagnostics identify
+ // a control-character layout by an escaped name and give a repair action.
+ const strictLayoutStore=new Map([
+  [key,JSON.stringify(defaults)],
+  [layoutKey,JSON.stringify([{id:"tab-layout",name:"Swing\\tprivate",layout:markerLayout.layout}])],
+  [ownerBindingKey,ownerA],
+  [syncStateKey,JSON.stringify({dirty:true,baseRevision:1,ownerKey:ownerA,generation:1})]
+ ]);
+ let strictLayoutPuts=0;
+ const strictLayoutFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerA})};
+  strictLayoutPuts++;return {ok:true,status:200,json:async()=>({revision:2})};
+ };
+ const strictLayoutApp=boot(strictLayoutStore,false,false,undefined,strictLayoutFetch);
+ await strictLayoutApp.settle();await strictLayoutApp.settle();
+ assert.equal(strictLayoutPuts,0);
+ assert.match(strictLayoutApp.element("chart-settings-status").textContent,/Swing\\u0009private/);
+ assert.match(strictLayoutApp.element("chart-settings-status").textContent,/Rename or delete it before syncing/);
  const layoutStore=new Map(),layout=boot(layoutStore);
  layout.element("chart-layout-name").value="Swing";
  await layout.fire("chart-layout-save","click");

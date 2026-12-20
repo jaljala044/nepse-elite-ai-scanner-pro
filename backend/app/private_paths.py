@@ -372,9 +372,11 @@ def _open_parent_directory(path: Path) -> int | None:
         raise
 
 
-def secure_database_file(path: Path, *, create_exclusive: bool = False) -> None:
+def secure_database_file(path: Path, *, create_exclusive: bool = False, create: bool = True) -> None:
     """Create or harden the database file itself; never follow a symlink."""
-    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
+    flags = os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
+    if create:
+        flags |= os.O_CREAT
     if create_exclusive:
         flags |= os.O_EXCL
     parent_fd = _open_parent_directory(path)
@@ -577,16 +579,19 @@ def verify_private_sqlite(path: Path) -> Path:
     return absolute
 
 
-def prepare_private_sqlite(path: Path) -> Path:
-    """Apply the full private-file contract and return the usable path."""
+def prepare_private_sqlite(path: Path, *, create: bool = True) -> Path:
+    """Apply the private-file contract; guarded sessions can require an existing inode.""
+
     path = Path(path)
     absolute = Path(os.path.abspath(path))
     _reject_symlinked_ancestors(absolute)
     _audit_ancestors(absolute)
     prepare_directory(absolute.parent)
+    if not create and _lstat(absolute) is None:
+        raise PrivatePathError(f"verified private database disappeared: {absolute}")
     # The directory contract is the enforceable boundary; verify it after the
     # directory was created/validated and again after connect.
     assert_private_directory_boundary(absolute)
-    secure_database_file(absolute)
+    secure_database_file(absolute, create=create)
     secure_sidecars(absolute)
     return absolute

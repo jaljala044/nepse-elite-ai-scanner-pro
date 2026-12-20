@@ -69,7 +69,7 @@ _STORE_SESSION_LOCKS_GUARD = threading.Lock()
 @contextmanager
 def private_store_session_guard(path: Path, *, allow_create: bool = True):
     """Hold the verified inode's session lock through SQLite close."""
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _reject_symlinked_ancestors(absolute)
     _audit_ancestors(absolute)
     # The registry mutex covers first creation only. Do not open a verification
@@ -177,6 +177,14 @@ def _allow_shared_parent() -> bool:
     return os.getenv(ALLOW_SHARED_PARENT_ENV, "").strip().lower() in {
         "1", "true", "yes", "on",
     }
+
+
+def _absolute_private_path(path: Path) -> Path:
+    """Reject ambiguous traversal before abspath can erase its components."""
+    raw = Path(path)
+    if ".." in raw.parts:
+        raise PrivatePathError(f"private store path must not contain '..': {raw}")
+    return Path(os.path.abspath(raw))
 
 
 def _lstat(path: Path):

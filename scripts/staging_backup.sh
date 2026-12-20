@@ -87,8 +87,19 @@ PY
   docker run --rm -v "$VOLUME:/current:ro" -v "$RECOVER:/recovery" alpine sh -c '
     src=/current/market.duckdb.release-receipts
     dst=/recovery/market.duckdb.release-receipts
-    if [ -d "$src" ]; then mkdir -p "$dst" && cp -an "$src/." "$dst/"; fi
-  ' || die "could not preserve release identity bindings during restore"
+    if [ -d "$src" ]; then
+      mkdir -p "$dst" || exit 1
+      for item in "$src"/*; do
+        [ -f "$item" ] || continue
+        name=${item##*/}
+        if [ -e "$dst/$name" ]; then
+          cmp -s "$item" "$dst/$name" || exit 1
+        else
+          cp -a "$item" "$dst/" || exit 1
+        fi
+      done
+    fi
+  ' || die "could not preserve or reconcile release identity bindings during restore"
 
   log "swapping volumes (original preserved as $PREV)"
   "${COMPOSE[@]}" stop || true

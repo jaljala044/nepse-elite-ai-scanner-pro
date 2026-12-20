@@ -120,7 +120,7 @@ function applySettingsPatch(record,patch){
  return merged;
 }
 async function persistSettingsPatch(patch){
- if(accountBoundAtStartup&&(!remoteReady||remoteConflict))return false;
+ if(remoteConflict||!accountSnapshotVisible())return false;
  unsavedSettingsPatch=mergeSettingsPatch(unsavedSettingsPatch,patch);
  try{
   const locks=globalThis.navigator?.locks;
@@ -198,6 +198,9 @@ async function visibilityChanged(id){
  status("chart-settings-status",saved?(remoteSyncMessage||"Chart visibility saved in this browser."):"Chart visibility applied in memory; browser storage unavailable.");draw();
 }
 if(typeof globalThis.addEventListener==="function")globalThis.addEventListener("storage",async event=>{
+ if(event.key===accountSnapshotKey||event.key===null){
+  if(!accountSnapshotVisible())syncSettings(defaultSettings(),true);
+ }
  if(event.key===settingsKey||event.key===accountSnapshotKey||event.key===null)await reconcileSettingsFromStorage();
  if(event.key===layoutKey||event.key===accountSnapshotKey||event.key===null)refreshLayouts();
 });
@@ -327,7 +330,18 @@ async function remoteRequest(method,payload){
  return fetch("/v1/chart-preferences",options);
 }
 let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve(),currentOwnerKey="",accountBoundAtStartup=false,migrationInFlight=false;
-function accountSnapshotVisible(){return !accountBoundAtStartup||(remoteReady&&!remoteConflict);}
+function accountSnapshotVisible(){
+ let snapshot=null;
+ try{snapshot=readAccountSnapshot();}catch{return false;}
+ if(snapshot?.ownerKey&&currentOwnerKey&&snapshot.ownerKey!==currentOwnerKey){
+  remoteConflict=true;
+  remoteSyncMessage="Another tab changed the chart preference account. Account-bound settings remain hidden until you choose a version.";
+  showRemoteConflict(remoteSyncMessage);
+  return false;
+ }
+ const bound=accountBoundAtStartup||!!snapshot?.ownerKey;
+ return !bound||(remoteReady&&!remoteConflict);
+}
 function readSyncGeneration(){
  const stateRaw=localStorage.getItem(syncStateKey);
  if(stateRaw!==null){
@@ -368,11 +382,12 @@ function clearRemoteDirty(expectedGeneration){
 }
 async function syncRemotePreferences(){
  if(!remoteReady||!currentOwnerKey||migrationInFlight)return false;
- if(remoteConflict)return false;
+ if(remoteConflict||!accountSnapshotVisible())return false;
  try{
   const locks=globalThis.navigator?.locks;
   if(!locks||typeof locks.request!=="function")throw Error("Safe account synchronization requires browser Web Locks.");
   const captured=await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
+   if(!accountSnapshotVisible())throw Error("Account-bound chart preferences changed owner in another tab.");
    const dirty=readRemoteDirty();
    if(!dirty)return null;
    if(dirty.blocked)throw Error("A previous device-version save was refused. Choose Keep this device again to retry explicitly.");
@@ -740,6 +755,7 @@ async function withLayoutLock(task){
 }
 async function layoutAction(action){
  try{
+  if(!accountSnapshotVisible())throw Error("Account-bound chart preferences changed owner in another tab.");
   if(action==="load"){
    const selected=el("chart-layout-list").value;
    const layout=await withLayoutLock(async()=>{

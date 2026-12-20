@@ -154,7 +154,7 @@ def build_overlay(
         "sarojrana": "244b9225ebf73bc84c043691f3ab9751e4415e69",
         "socrateai": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
         "samir": "c20b9980baab0ab92dbba8c269d24d302188bc3f",
-        "history": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "history": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
     }
     observed_pins = {
         "smc": saroj_report.get("source", {}).get("smc_commit")
@@ -500,7 +500,7 @@ def build_overlay(
             "socrateai_commit": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
             "floorsheet_socrateai_commit": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
             "floorsheet_samir_commit": "c20b9980baab0ab92dbba8c269d24d302188bc3f",
-            "historical_floorsheet_commit": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+            "historical_floorsheet_commit": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         },
         "limitations": [
             "The 1,239 rows with secondary non-open-field agreement and 22 rows with two-source agreement still have candidate Open values, not historical transaction-level verification.",

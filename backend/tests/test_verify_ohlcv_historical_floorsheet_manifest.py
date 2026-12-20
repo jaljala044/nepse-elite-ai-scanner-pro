@@ -8,7 +8,7 @@ from pathlib import Path
 from verify_ohlcv_historical_floorsheet_manifest import git_blob_sha, reconstruct_records, verify_manifest
 
 
-COMMIT = "c87b9d774fdd3ee46c3e96af9b72c810347ef47"
+COMMIT = "c87b9d774fdd3ee46c3e96af9b72c810347ef47f"
 
 
 class HistoricalFloorsheetManifestTests(unittest.TestCase):

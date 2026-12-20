@@ -33,7 +33,7 @@ class RecoveryOverlayTests(unittest.TestCase):
         sarojrana = "244b9225ebf73bc84c043691f3ab9751e4415e69"
         socrateai = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
         samir = "c20b9980baab0ab92dbba8c269d24d302188bc3f"
-        history = "c87b9d774fdd3ee46c3e96af9b72c810347ef47"
+        history = "c87b9d774fdd3ee46c3e96af9b72c810347ef47f"
         floor = {
             "symbol": "API", "date": "2016-11-13",
             "source_row": {"commit_sha": smc},

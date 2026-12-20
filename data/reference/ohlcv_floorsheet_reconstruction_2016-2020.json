@@ -9,7 +9,7 @@
     },
     "history": {
       "repository": "rajeevpaudel/nepse-history",
-      "commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+      "commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
       "floorsheet_prefix": "data/floorsheet/",
       "daily_ohlcv_prefix": "data/ohlcv/"
     }
@@ -86,7 +86,7 @@
       "status": "no_trading_session_evidenced",
       "history_source": {
         "repository": "rajeevpaudel/nepse-history",
-        "commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "floorsheet_path": "data/floorsheet/2016/2016-09-03.csv",
         "floorsheet_git_blob_sha": "c75ce923e3f7b1d6288294b166e076ae6e6804d2",
         "floorsheet_transaction_count": 0,
@@ -140,7 +140,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2016/2016-11-13.csv",
         "source_git_blob_sha": "1ec21386a99cc60105ec825fe0ac13d3331d9110",
         "matched_trade_count": 27,
@@ -184,7 +184,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2018/2018-11-06.csv",
         "source_git_blob_sha": "8d329cb7c86338b40d870542bf2746a5e3671b47",
         "matched_trade_count": 3,
@@ -228,7 +228,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2016/2016-09-12.csv",
         "source_git_blob_sha": "d46a3fa54f6c066db2486771f22368cfadd0e728",
         "matched_trade_count": 42,
@@ -272,7 +272,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2018/2018-11-06.csv",
         "source_git_blob_sha": "8d329cb7c86338b40d870542bf2746a5e3671b47",
         "matched_trade_count": 5,
@@ -316,7 +316,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2016/2016-07-21.csv",
         "source_git_blob_sha": "3804e1bb6d3ca8edfdeca147611ade2e704b5cc9",
         "matched_trade_count": 330,
@@ -360,7 +360,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2016/2016-11-13.csv",
         "source_git_blob_sha": "1ec21386a99cc60105ec825fe0ac13d3331d9110",
         "matched_trade_count": 140,
@@ -404,7 +404,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2018/2018-11-06.csv",
         "source_git_blob_sha": "8d329cb7c86338b40d870542bf2746a5e3671b47",
         "matched_trade_count": 1,
@@ -448,7 +448,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2017/2017-03-20.csv",
         "source_git_blob_sha": "e9bf9f991c4cc1d2e95eec3e4386b7dcec813560",
         "matched_trade_count": 1,
@@ -492,7 +492,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2017/2017-04-09.csv",
         "source_git_blob_sha": "6f5f64b45c148f4aad94181646e61df7e14de600",
         "matched_trade_count": 2,
@@ -536,7 +536,7 @@
       },
       "verification": {
         "source_repository": "rajeevpaudel/nepse-history",
-        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
         "source_path": "data/floorsheet/2017/2017-06-18.csv",
         "source_git_blob_sha": "3791c99625cbc1658bb89c0f05a466b6c5a06c73",
         "matched_trade_count": 55,

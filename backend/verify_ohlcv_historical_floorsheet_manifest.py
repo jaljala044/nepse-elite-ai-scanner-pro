@@ -56,7 +56,7 @@ def reconstruct_records(rows: list[dict[str, str]]) -> dict[str, Any]:
 def verify_manifest(manifest: dict[str, Any], source_root: Path) -> dict[str, int]:
     source = manifest["source_repositories"]["history"]
     commit = source["commit_sha"]
-    if commit != "c87b9d774fdd3ee46c3e96af9b72c810347ef47":
+    if commit != "c87b9d774fdd3ee46c3e96af9b72c810347ef47f":
         raise ValueError(f"unexpected historical source commit: {commit}")
 
     files = {}
